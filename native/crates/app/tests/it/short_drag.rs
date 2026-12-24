@@ -4,8 +4,10 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Event, News, Store};
 
+use crate::forks::side_faults::{item, request};
+use crate::threads::choose;
 use crate::window::actions;
 use crate::{scene_with, settle};
 
@@ -174,4 +176,96 @@ fn a_row_the_app_places_itself_is_not_sorted() {
         settle(&mut runtime);
         assert!(told(&runtime).is_empty(), "{thread} of {heading}");
     }
+}
+
+fn heading_menu(runtime: &mut Runtime<App>, heading: &str) {
+    let [x, y, w, h] = rect(runtime, heading);
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+#[test]
+fn a_group_is_pinned_and_unpinned_whole_from_its_menu() {
+    let (mut runtime, folder) = short("thread-groups");
+    let kept = || Store::new(folder.path().to_owned()).short_list();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_preference("confirmThreadUnpin", true.into());
+    heading_menu(&mut runtime, "group-active-g-lamps");
+    choose(&mut runtime, "Pin group");
+    assert_eq!(kept().pinned_groups, Some(vec!["g-lamps".to_owned()]));
+    assert_eq!(names(&runtime)[1], "group-pinned-g-lamps");
+
+    heading_menu(&mut runtime, "group-pinned-g-lamps");
+    choose(&mut runtime, "Unpin group");
+    // Asked first, and no is no.
+    runtime.click("thread-group-cancel");
+    settle(&mut runtime);
+    assert_eq!(kept().pinned_groups, Some(vec!["g-lamps".to_owned()]));
+    heading_menu(&mut runtime, "group-pinned-g-lamps");
+    choose(&mut runtime, "Unpin group");
+    runtime.click("thread-group-confirm");
+    settle(&mut runtime);
+    assert_eq!(kept().pinned_groups, Some(Vec::new()));
+    assert!(names(&runtime).contains(&"group-active-g-lamps".to_owned()));
+    assert!(told(&runtime).is_empty(), "no server is told");
+}
+
+/// The words on the row of a thread.
+fn words(runtime: &Runtime<App>, thread: &str) -> Vec<String> {
+    let [x, y, w, h] = rect(runtime, thread);
+    let elements = runtime.elements().into_iter();
+    elements
+        .filter(|one| {
+            let [ox, oy, ow, oh] = one.rect;
+            ox >= x && oy >= y && ox + ow <= x + w + 1.0 && oy + oh <= y + h + 1.0
+        })
+        .filter_map(|one| one.text.clone())
+        .collect()
+}
+
+#[test]
+fn a_row_says_what_is_asked_in_the_requests_words() {
+    let (mut runtime, _folder) = short("thread-groups");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    let number = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Follow { number, follow }
+            if follow.method == "orchestration.subscribeThread"
+                && follow.payload["threadId"] == "t3" =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let number = number.expect("the thread that asks is followed");
+    let asks = item(
+        "ask",
+        "approval_request",
+        json!({"requestId": "ask", "requestKind": "command", "prompt": "rm -r tide-tables"}),
+    );
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 100, "projection": {
+        "runs": [{"id": "run", "status": "running", "startedAt": "2026-12-21T10:00:00.000Z"}],
+        "turnItems": [asks],
+        "visibleTurnItems": [{"position": 0, "visibility": "local", "sourceThreadId": "t3",
+            "sourceItemId": "ask", "item": asks}],
+        "runtimeRequests": [request("ask", "command", "pending")],
+    }});
+    let has = |runtime: &Runtime<App>| {
+        let words = words(runtime, "t3");
+        assert!(!words.is_empty(), "the row's words are found");
+        words.iter().any(|one| one.contains("rm -r tide-tables"))
+    };
+    assert!(!has(&runtime));
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Streamed {
+            number,
+            news: News::Values(vec![snapshot]),
+        });
+    });
+    settle(&mut runtime);
+    assert!(has(&runtime), "{:?}", words(&runtime, "t3"));
 }
