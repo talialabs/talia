@@ -10,6 +10,10 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+/app/*
+  ! Cache-Control
+  Cache-Control: public, max-age=300
+
 /*.png
   ! Cache-Control
   Cache-Control: public, max-age=86400
