@@ -421,16 +421,24 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 
 /// The keys bound to `command` while the list of models is open.
 pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
-    let all = rules(main.keybindings());
-    let mac = cfg!(target_os = "macos");
     let context = shortcuts::Context {
-        mac,
+        mac: cfg!(target_os = "macos"),
         model_picker_open: true,
         ..shortcuts::Context::default()
     };
+    keys_while(main, command, context)
+}
+
+/// The keys bound to `command` where `context` holds.
+pub(crate) fn keys_while(
+    main: &Main,
+    command: &str,
+    context: shortcuts::Context,
+) -> Option<String> {
+    let all = rules(main.keybindings());
     Some(label_of(
-        shortcuts::shown_while(&all, command, context)?,
-        mac,
+        &*shortcuts::shown_while(&all, command, context)?,
+        context.mac,
     ))
 }
 
@@ -438,7 +446,7 @@ pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
-    Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
+    Some(label_of(&*shortcuts::shown(&all, command, mac)?, mac))
 }
 
 fn sign_of(command: &Command) -> &'static Icon {

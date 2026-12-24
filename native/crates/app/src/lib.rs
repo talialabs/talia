@@ -494,6 +494,7 @@ fn host_in(
                 main.dictation_modifiers(mods, now);
                 main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
                 main.alternate_held = mods.cmd || mods.ctrl;
+                main.command_held = mods.cmd;
             }
             false
         });
