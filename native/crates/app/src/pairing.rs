@@ -5,6 +5,7 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Pairing, Phase, Screen};
 use crate::environments;
+use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 
@@ -174,6 +175,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .radius(16.0)
                 .fill(look.raised)
                 .box_shadow(look.raised_shadow)
+                .children((!more).then(|| logo::large(look)))
                 .child(text(title).role("heading").font(HEADING).color(look.text))
                 .children(
                     (!more)
