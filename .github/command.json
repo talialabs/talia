@@ -1,0 +1,18 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "test",
+  "--locked",
+  "--no-fail-fast",
+  "-p",
+  "talia-native",
+  "--test",
+  "it",
+  "--",
+  "walk::every_control_does_something_or_says_that_it_cannot_part_3"
+ ],
+ "env": {},
+ "build": false
+}
