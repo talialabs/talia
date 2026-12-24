@@ -40,7 +40,6 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
-        joined: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -63,9 +62,7 @@ pub(super) fn view(
         // Its pictures are on the other machine.
         Row::Viewed { .. } => col(),
         Row::Item(item) => match own(&shown, read, item) {
-            Some(drawn) if rows::is_step(item) => {
-                col().pb(if tight { 0.0 } else { 8.0 }).child(drawn)
-            }
+            Some(drawn) if rows::is_step(item) => rows::apart(drawn, tight),
             Some(drawn) => drawn,
             None => rows::view(line, &shown),
         },
@@ -402,9 +399,15 @@ fn user(shown: &Shown, item: &Item) -> El {
         .items_center()
         .group_opacity(0.0, 1.0)
         .children(item.started.or(item.completed).map(|at| {
-            text(talia_native_client::time::clock(at, shown.now))
+            let time = text(talia_native_client::time::clock(at, shown.now))
                 .font(TINY)
-                .color(look.muted)
+                .color(look.muted);
+            match item.kind {
+                Kind::User {
+                    steer: Some(steer), ..
+                } => time.help(events_view::steer_about(steer)),
+                _ => time,
+            }
         }))
         .children(copy);
     col()
@@ -413,9 +416,11 @@ fn user(shown: &Shown, item: &Item) -> El {
         .gap(8.0)
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
-        .children(events_view::steer_mark(look, item))
         .children(files)
-        .children(bubble)
+        .children(bubble.map(|bubble| {
+            let dots = events_view::pending(look, item, shown.links);
+            events_view::beside(bubble, dots, 44.0)
+        }))
         .child(meta)
 }
 

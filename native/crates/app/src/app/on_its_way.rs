@@ -70,6 +70,11 @@ impl State {
 }
 
 impl Main {
+    /// Whether the row `id` is a message of this screen's that the server has not shown yet.
+    pub(crate) fn is_on_its_way(&self, id: &str) -> bool {
+        self.on_its_way.0.iter().any(|sent| sent.item.id == id)
+    }
+
     /// Shows `message` in `thread` from now on. Its `id` is what the server's row is told by.
     pub(super) fn show_sent(&mut self, thread: &str, message: &Outgoing) {
         let running = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());

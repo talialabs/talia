@@ -459,7 +459,6 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
-        joined: (index.checked_sub(1).and_then(|at| chat.rows.get(at))).is_some_and(rows::is_own),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,

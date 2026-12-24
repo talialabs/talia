@@ -182,6 +182,27 @@ fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
 }
 
 #[test]
+fn a_message_on_its_way_has_three_dots_and_stays_where_it_is_as_they_go() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    let bubble = |runtime: &Runtime<App>| {
+        let bubbles = (runtime.elements().into_iter())
+            .filter(|one| one.key.as_deref() == Some("bubble") && !one.exiting);
+        bubbles
+            .map(|one| one.rect)
+            .max_by(|a, b| a[1].total_cmp(&b[1]))
+            .expect("a bubble")
+    };
+    let dots = runtime.find("pending").expect("its dots");
+    assert_eq!(dots.label.as_deref(), Some("Sending message"));
+    let was = bubble(&runtime);
+    server_says(&mut runtime, |view| row_of(view, "theirs", &message));
+    assert!(runtime.find("pending").is_none());
+    let is = bubble(&runtime);
+    assert_eq!([is[0], is[2], is[3]], [was[0], was[2], was[3]]);
+}
+
+#[test]
 fn the_servers_row_may_come_before_its_answer() {
     let mut runtime = scene("tools");
     let message = send(&mut runtime, "Light the lamp");
@@ -378,7 +399,7 @@ fn a_second_message_stands_behind_the_first() {
 }
 
 #[test]
-fn a_steer_stands_in_the_conversation_with_its_mark() {
+fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
     let mut runtime = scene("streaming");
     let message = send(&mut runtime, "Now");
     assert!(!message.queue);
@@ -391,7 +412,8 @@ fn a_steer_stands_in_the_conversation_with_its_mark() {
             ..
         }
     ));
-    assert!(runtime.find("steer").is_some());
+    let dots = runtime.find("pending").expect("its dots");
+    assert_eq!(dots.label.as_deref(), Some("Sending message"));
     // It comes after the work that runs.
     let last = main_of(&runtime).rows.last().expect("rows");
     assert_eq!(last.row.key(), message.id);

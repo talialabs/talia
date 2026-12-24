@@ -13,7 +13,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
@@ -208,6 +208,49 @@ fn a_turn_folded_into_one_line_keeps_retry_there() {
     wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "retry");
     assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+/// The room between the last words of the error and the button under them.
+fn under_the_words(runtime: &Runtime<App>) -> f32 {
+    let elements = runtime.elements();
+    let words = (elements.iter())
+        .find(|one| one.text.as_deref() == Some(ERROR))
+        .expect("the words");
+    let retry = runtime.find("retry").expect("Retry");
+    retry.rect[1] - (words.rect[1] + words.rect[3])
+}
+
+#[test]
+fn retry_stands_as_far_under_the_words_on_the_row_as_at_a_folded_turn() {
+    let mut runtime = scene("run-failed");
+    assert_eq!(under_the_words(&runtime), 8.0);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("turnWorkFoldEnabled", json!(true));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("turn-fold:r1").is_some(), "folded");
+    assert_eq!(under_the_words(&runtime), 8.0);
+}
+
+#[test]
+fn a_title_of_two_lines_keeps_its_sign_and_time_on_the_first() {
+    let runtime = scene_in("run-failed-long", (720.0, 800.0), || NOW);
+    let elements = runtime.elements();
+    let title = (elements.iter())
+        .find(|one| { one.text.as_deref() }.is_some_and(|text| text.starts_with("Provider error")))
+        .expect("the title");
+    assert_eq!(title.rect[3], 45.5, "two lines");
+    let first = title.rect[1] + 22.75 / 2.0;
+    let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
+    let sign = runtime.find("error-sign").expect("its sign");
+    assert!((middle(sign.rect) - first).abs() <= 0.5);
+    // The only other words in the title's line.
+    let line = title.path.rsplit_once('/').expect("a line").0;
+    let time = (elements.iter())
+        .find(|one| one.text.is_some() && one.path != title.path && one.path.starts_with(line))
+        .expect("its time");
+    assert!((middle(time.rect) - first).abs() <= 0.5);
 }
 
 #[test]

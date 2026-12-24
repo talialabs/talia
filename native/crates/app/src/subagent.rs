@@ -14,7 +14,7 @@ use talia_native_client::workflows::tool::Member;
 
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -145,22 +145,27 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
     let line = row()
         .key("subagent")
         .h(24.0)
-        .gap(10.0)
+        .gap(6.0)
         .pr(6.0)
         .items_center()
         .radius(6.0)
-        .child(sign(look, &agent.driver, 14.0))
+        .child(
+            row()
+                .w(24.0)
+                .center()
+                .child(sign(look, &agent.driver, 16.0)),
+        )
         .child(
             text(agent.title.as_str())
-                .font(SMALL)
-                .color(look.text)
+                .font(WORK)
+                .color(look.text.alpha(0.85))
                 .min_w(0.0)
                 .truncate(),
         )
         .children((agent.remote.as_ref()).map(|remote| small(format!("on {}", remote.label))))
         .child(
             text(second)
-                .font(SMALL)
+                .font(WORK)
                 .color(ink)
                 .grow(1.0)
                 .min_w(0.0)
@@ -276,7 +281,7 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
         row()
             .key("more")
             .h(24.0)
-            .ml(18.0)
+            .ml(24.0)
             .px(6.0)
             .gap(4.0)
             .items_center()
