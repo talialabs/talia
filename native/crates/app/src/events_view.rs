@@ -20,7 +20,8 @@ use talia_native_client::thread::{Item, Kind, Status, Steer};
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::failed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
@@ -148,23 +149,24 @@ impl Main {
 }
 
 /// The row, with the button that prepares its run's workspace again.
-pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>) -> El {
+pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: PaneId) -> El {
     let Some((run, asked)) = retry else {
         return row;
     };
-    let run = run.clone();
     let button = Button::new("Retry")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .disabled(*asked)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.prepare_again(&run);
-            }
-        })
         .build(&look.kit)
         .key("prepare-again")
         .label("Retry");
+    let again = run.clone();
+    let button = match asked {
+        true => button,
+        false => failed::presses(button.press_on_return(), run, pane, move |main| {
+            main.prepare_again(&again);
+        }),
+    };
     col()
         .child(row)
         .child(rune::row().pl(26.0).pb(4.0).child(button))

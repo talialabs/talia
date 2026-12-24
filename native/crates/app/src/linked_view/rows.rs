@@ -56,6 +56,7 @@ pub(super) fn view(
         machines: &app.machines.known,
         links: main,
         beside: Some(""),
+        error: Default::default(),
     };
     match line {
         Row::Older(older) => earlier(look, read, *older),

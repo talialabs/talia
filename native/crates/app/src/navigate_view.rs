@@ -198,6 +198,11 @@ fn to_end(look: &Look, main: &Main) -> El {
         (0, 1) => "Subagent approval waiting".to_owned(),
         (0, _) => format!("{below} subagent approvals waiting"),
     };
+    // The row of the error may be out of sight, and nothing else says it then.
+    let words = match main.error_row() {
+        Some(_) => format!("{words} · Provider error"),
+        None => words,
+    };
     let queued = main.thread().map_or(0, |thread| thread.queued.len());
     let button = row()
         .key("to-end")

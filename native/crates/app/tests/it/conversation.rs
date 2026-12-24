@@ -1,11 +1,17 @@
 //! What is done with a thread's messages and runs.
 
-use rune::Runtime;
-use serde_json::json;
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::{Loaded, Opened};
+use talia_native::scenes::NOW;
+use talia_native_client::thread::ThreadView;
+use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -15,35 +21,211 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+const ERROR: &str = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
+
+/// The texts on the screen that say `words`.
+fn saying(runtime: &Runtime<App>, words: &str) -> usize {
+    (runtime.elements().iter())
+        .filter(|one| !one.exiting)
+        .filter(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
+        .count()
+}
+
+/// The calls made since there were `before`.
+fn called(runtime: &Runtime<App>, before: usize) -> Vec<Value> {
+    (actions(runtime).iter().skip(before))
+        .filter_map(|action| match action {
+            Action::Call { call, .. } => Some(call.payload.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Changes the failed thread of the scene "run-failed", its line of the list and its rows.
+fn retell(
+    runtime: &mut Runtime<App>,
+    change: impl FnOnce(&mut Option<String>, &mut ThreadView) + 'static,
+) {
+    let mut change = Some(change);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = main.thread().expect("a thread").clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+        let row = Arc::make_mut(row.expect("its line"));
+        (change.take().expect("once"))(&mut row.error, &mut thread);
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
 #[test]
-fn a_failed_run_is_sent_again_once_and_its_strip_can_be_put_away() {
+fn a_failed_run_is_said_once_by_its_row_which_has_the_time_and_retry() {
+    let runtime = scene("run-failed");
+    assert!(runtime.find("failed-run").is_none(), "no strip beside it");
+    assert_eq!(saying(&runtime, ERROR), 1);
+    assert_eq!(saying(&runtime, "Run failed"), 0);
+    assert_eq!(saying(&runtime, "Provider error"), 1);
+    assert_eq!(saying(&runtime, &clock(NOW - 80_000, NOW)), 1, "when");
+    assert!(runtime.find("retry").is_some());
+}
+
+#[test]
+fn retry_on_the_row_hears_no_press_as_it_comes_up_and_sends_once() {
     let mut runtime = scene("run-failed");
     let sent = actions(&runtime).len();
+    // It has just come up, maybe under a resting pointer.
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent), Vec::<Value>::new());
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "retry");
     // Under way: a second press does nothing.
     click(&mut runtime, "retry");
-    let asked = &actions(&runtime)[sent..];
-    let [Action::Call { call, .. }] = asked else {
+    let asked = called(&runtime, sent);
+    let [message] = &asked[..] else {
         panic!("{asked:?}");
     };
-    assert_eq!(call.payload["type"], "message.dispatch");
-    assert_eq!(call.payload["retryOfRunId"], "r1");
-    assert_eq!(call.payload["text"], "Import last year's tide log.");
+    assert_eq!(message["type"], "message.dispatch");
+    assert_eq!(message["retryOfRunId"], "r1");
+    assert_eq!(message["text"], "Import last year's tide log.");
+    assert!(saying(&runtime, "Retrying...") > 0);
 
     // Taken, but the server has not said yet how the run goes on: still no second press.
-    let &Action::Call { number, .. } = &asked[0] else {
-        unreachable!();
-    };
+    let number = (actions(&runtime).iter().skip(sent))
+        .find_map(|action| match action {
+            Action::Call { number, .. } => Some(*number),
+            _ => None,
+        })
+        .expect("a call");
     let main = runtime.state.main_mut().expect("the main screen");
     let answer = Ok(json!({}));
     main.heard(Event::Answered { number, answer });
-    settle(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "retry");
-    assert_eq!(actions(&runtime).len(), sent + 1);
+    assert_eq!(called(&runtime, sent).len(), 1);
+}
 
+#[test]
+fn retry_on_the_row_answers_the_keyboard_at_once() {
+    let mut runtime = scene("run-failed");
+    let sent = actions(&runtime).len();
+    runtime.update(|_, tx| tx.focus("retry", true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+#[test]
+fn words_that_no_row_says_stay_over_the_field_and_putting_them_away_keeps_retry() {
+    let mut runtime = scene("run-failed");
+    retell(&mut runtime, |error, _| {
+        *error = Some("The sandbox could not be started.".into());
+    });
     assert!(runtime.find("failed-run").is_some());
+    assert_eq!(saying(&runtime, "The sandbox could not be started."), 1);
+    // One Retry, on the row of the run's failure.
+    assert_eq!(saying(&runtime, "Retry"), 1);
     click(&mut runtime, "dismiss");
     assert!(runtime.find("failed-run").is_none());
+    let sent = actions(&runtime).len();
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+#[test]
+fn a_failed_run_without_a_row_keeps_its_strip_with_a_retry_that_waits_too() {
+    let mut runtime = scene("run-failed");
+    retell(&mut runtime, |_, thread| {
+        let rows = thread.items.iter().filter(|item| item.id != "error");
+        thread.items = rows.cloned().collect();
+    });
+    assert!(runtime.find("failed-run").is_some());
+    let sent = actions(&runtime).len();
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent), Vec::<Value>::new());
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "retry");
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+#[test]
+fn nothing_flashes_over_the_field_before_the_rows_are_here() {
+    let mut runtime = scene("run-failed");
+    retell(&mut runtime, |_, thread| {
+        thread.items = Arc::default();
+        thread.loaded = false;
+    });
+    assert!(runtime.find("failed-run").is_none(), "still loading");
+    // Where they cannot be had, the error is said over the field.
+    retell(&mut runtime, |_, thread| {
+        thread.problem = Some("The thread cannot be read.".into());
+    });
+    assert!(runtime.find("failed-run").is_some());
+}
+
+#[test]
+fn a_turn_folded_into_one_line_keeps_retry_there() {
+    let mut runtime = scene("run-failed");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("turnWorkFoldEnabled", json!(true));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("turn-fold:r1").is_some(), "folded");
+    assert!(runtime.find("failed-run").is_none());
+    assert_eq!(saying(&runtime, ERROR), 1);
+    let sent = actions(&runtime).len();
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+#[test]
+fn a_provider_subagent_takes_no_messages_and_so_no_retry() {
+    let mut runtime = scene("run-failed");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+        Arc::make_mut(row.expect("its line")).runs_under = Some("t2".into());
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("retry").is_none());
+    assert_eq!(saying(&runtime, ERROR), 1);
+}
+
+#[test]
+fn scroll_to_end_names_the_error_that_is_out_of_sight() {
+    let mut runtime = scene("run-failed");
+    retell(&mut runtime, |_, thread| {
+        let mut items: Vec<_> = thread.items.to_vec();
+        let answer = items[1].clone();
+        for at in 0..40 {
+            let mut more = (*answer).clone();
+            more.id = format!("more-{at}");
+            items.insert(1, Arc::new(more));
+        }
+        thread.items = items.into();
+    });
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(0);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(&mut runtime);
+    let button = runtime.elements().into_iter();
+    let button = { button }.find(|one| one.key.as_deref() == Some("to-end"));
+    assert_eq!(
+        button.and_then(|one| one.accessible_name).as_deref(),
+        Some("Scroll to end · Provider error")
+    );
 }
 
 #[test]

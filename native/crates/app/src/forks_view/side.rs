@@ -469,6 +469,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         machines: &app.machines.known,
         links: main,
         beside: Some(of_row),
+        error: Default::default(),
     };
     let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
     let drawn = (

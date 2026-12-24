@@ -4302,3 +4302,25 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## A failed run is said once
+
+The row of the failed run says it, with its time and "Retry"; "Run failed" over
+the field (`failed.rs`) is drawn only while no row of the pane says the words of
+the thread list (`Main::error_row`). Which row that is follows the redesigned
+web app (`retry::source`, recorded by `tests/upstream/thread_error.mjs`): an
+error item of the latest run, or of the run that ended last, with the same raw
+words. Our items have no node, so its filter for the root node is not there.
+
+- "Retry" stands at the latest run's error row whatever the list says, and at
+  the line of a folded turn ("Fold each turn's work"), which says the words
+  itself. A thread that takes no messages (a provider's subagent) has none: the
+  server would refuse it. A workspace that failed keeps its own button.
+- Nothing is drawn over the field until the pane's rows are loaded and are not
+  behind the list (`notices::behind`), or the strip would flash.
+- "Retry" comes up by itself, so the pointer is heard only after a double
+  click's time (`failed::presses`); the keyboard at once. When `keys::meant` is
+  in the base, it belongs around this too.
+- "Scroll to end" names the error: the row may be out of sight and nothing else
+  says it.
+

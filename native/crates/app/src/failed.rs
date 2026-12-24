@@ -1,15 +1,83 @@
-//! "Run failed": why the last run of the open thread failed, over the message field, with what
-//! sends its message again.
+//! A failed run is said once: by its row in the conversation, which has "Retry", and else by
+//! "Run failed" over the message field.
 
-use rune::{El, col, el, icon, row, text};
+use rune::{El, LiveRegion, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 
+use crate::app::PaneId;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
+use crate::{actions, keys, pane_view};
+
+/// A "Retry" starts a run and comes up by itself, under a resting pointer too: it hears the
+/// pointer only once it has been there for the time of a double click, and then once. A press begun
+/// on the Retry of one run cannot end on that of another.
+pub(crate) fn presses(
+    button: El,
+    run: &str,
+    pane: PaneId,
+    act: impl Fn(&mut Main) + 'static,
+) -> El {
+    let (came, pressed) = (run.to_owned(), run.to_owned());
+    let send = keys::answers(move |app| {
+        if let Some(main) = app.main_mut() {
+            act(main);
+        }
+    });
+    let button = button
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            let clock = tx.clock();
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.retry_came(&came, clock);
+                }
+            });
+        })
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let (clock, double) = (tx.clock(), tx.double_click_interval());
+            let meant = tx.press_point().is_none()
+                || pane_view::act_in(app, pane, |app| {
+                    (app.main_mut()).is_some_and(|main| main.takes_retry(&pressed, clock, double))
+                });
+            if meant {
+                send(app, tx);
+            }
+        });
+    actions::pinned(run, button)
+}
+
+/// The Retry on the row of the error.
+pub(crate) fn button(look: &Look, run: &str, asked: bool, pane: PaneId) -> El {
+    let words = if asked { "Retrying..." } else { "Retry" };
+    let button = Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .disabled(asked)
+        .build(&look.kit)
+        .key("retry")
+        .label(words);
+    match asked {
+        true => actions::pinned(run, button),
+        false => presses(button.press_on_return(), run, pane, Main::retry_failed),
+    }
+}
+
+/// The row that says the thread's error tells a screen reader, once.
+pub(crate) fn heard(row: El, pane: PaneId) -> El {
+    row.on_mount(move |app: &mut App, tx: &mut Tx| {
+        let words = pane_view::act_in(app, pane, |app| {
+            app.main_mut().and_then(Main::unheard_error)
+        });
+        if let Some(words) = words {
+            tx.announce(words, LiveRegion::Assertive);
+        }
+    })
+}
 
 pub fn strip(look: &Look, main: &Main) -> Option<El> {
     let failure = main.failure()?;
-    let retry = failure.retry.is_some().then(|| {
+    let retry = failure.retry.as_ref().map(|failed| {
         let words = if failure.retrying {
             "Retrying..."
         } else {
@@ -27,14 +95,8 @@ pub fn strip(look: &Look, main: &Main) -> Option<El> {
         if failure.retrying {
             button.aria_disabled(true)
         } else {
-            button
-                .focusable(true)
-                .hover_fill(look.hover)
-                .on_press(|app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.retry_failed();
-                    }
-                })
+            let button = button.focusable(true).hover_fill(look.hover);
+            presses(button, &failed.run, main.pane(), Main::retry_failed)
         }
     });
     let dismiss = el()

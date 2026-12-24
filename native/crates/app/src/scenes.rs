@@ -1124,6 +1124,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("stopped", stopped),
     ("run-failed", |app| run_failed(app, false)),
     ("run-failed-dark", |app| run_failed(app, true)),
+    ("run-failed-stream", |app| run_failed_stream(app, false)),
+    ("run-failed-stream-dark", |app| run_failed_stream(app, true)),
+    ("run-failed-long", |app| run_failed_long(app, false)),
+    ("run-failed-long-dark", |app| run_failed_long(app, true)),
+    ("run-failed-elsewhere", |app| {
+        run_failed_elsewhere(app, false)
+    }),
+    ("run-failed-elsewhere-dark", |app| {
+        run_failed_elsewhere(app, true)
+    }),
     ("sent-pictures", |app| sent_pictures(app, false)),
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
     ("file-open", |app| file_open(app, false)),
@@ -2123,16 +2133,54 @@ fn file_open(app: &mut App, dark: bool) {
 
 /// A run that could not go on, with what says so over the message field.
 fn run_failed(app: &mut App, dark: bool) {
-    let error = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
+    failed_run(
+        app,
+        dark,
+        "Import last year's tide log.",
+        "I'll read the log first.",
+        "Provider error",
+        "API Error: 529 Overloaded. The service is busy; try again in a moment.",
+    );
+}
+
+/// A failed run as the redesigned web app's picture of one has it.
+fn run_failed_stream(app: &mut App, dark: bool) {
+    failed_run(
+        app,
+        dark,
+        "Add storm alerts.",
+        "I'll add the alerts to the forecast page first.",
+        "Provider error",
+        "stream disconnected before completion: Connection reset by peer",
+    );
+}
+
+/// A failed run with a long title and long words, at the end of a long conversation.
+fn run_failed_long(app: &mut App, dark: bool) {
+    let error = "The provider closed the connection while the answer was being written, three \
+                 times in a row. Nothing of the last answer was kept, and the files that were \
+                 being changed are as they were before the turn. Request \
+                 req_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.";
+    failed_run(
+        app,
+        dark,
+        "Import last year's tide log and every log before it that the harbour office has.",
+        &"I'll read the logs one after the other, oldest first.\n\n".repeat(30),
+        "Provider error after several attempts to reach the model of the harbour office",
+        error,
+    );
+}
+
+fn failed_run(app: &mut App, dark: bool, ask: &str, said: &str, label: &str, error: &str) {
     let items = vec![
-        user("ask", "r1", "Import last year's tide log."),
-        answer("first-words", "r1", "I'll read the log first."),
+        user("ask", "r1", ask),
+        answer("first-words", "r1", said),
         item(
             "error",
             "r1",
             Status::Failed,
             Kind::Error(Failure {
-                label: "Provider error".into(),
+                label: label.into(),
                 detail: error.into(),
                 failed: true,
                 ..Failure::default()
@@ -2140,12 +2188,26 @@ fn run_failed(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    said_by_the_list(app, error);
+}
+
+/// The list's line of the thread says `error`.
+fn said_by_the_list(app: &mut App, error: &str) {
     if let Some(main) = app.main_mut() {
         let shell = Arc::make_mut(&mut main.view.shell);
         if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
             Arc::make_mut(row).error = Some(error.into());
         }
     }
+}
+
+/// The list says other words than the row of the failed run: they stand over the field.
+fn run_failed_elsewhere(app: &mut App, dark: bool) {
+    run_failed(app, dark);
+    said_by_the_list(
+        app,
+        "The sandbox of this thread could not be started again.",
+    );
 }
 
 fn waiting(reply: Reply) -> Waiting {

@@ -429,10 +429,11 @@ fn a_thread_works_from_start_to_end() {
 
     // A run that fails says so; Retry sends the message again, which is shown once.
     day.say("fail once please");
-    day.sees("Run failed");
+    day.sees("Provider error");
+    wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Retry");
     day.sees("You said: fail once please");
-    day.gone("Run failed");
+    day.until("Retry going", |day| day.count("button", "Retry") == 0);
     day.rests();
     day.end();
 }
@@ -443,6 +444,8 @@ fn a_retried_message_is_shown_once() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
     day.say("fail once please");
+    day.sees("Provider error");
+    wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Retry");
     day.sees("You said: fail once please");
     day.rests();
@@ -1289,7 +1292,7 @@ fn every_control_of_the_main_path_does_something() {
     day.rests();
 
     day.say("break down");
-    day.sees("Run failed");
+    day.sees("Provider error");
     day.every_control("a failed run", "First thread", &[], &mut dead);
     assert!(dead.is_empty(), "dead: {dead:#?}");
     day.end();
