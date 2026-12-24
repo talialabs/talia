@@ -100,7 +100,8 @@ impl Main {
         };
         let typed = text.text.trim().replace(',', ".");
         let count: f64 = typed.parse().unwrap_or(0.0);
-        *text = TextEdit::new(format!("{}", (count.floor() + f64::from(by)).max(0.0)));
+        // In place: a new one would not have the keyboard.
+        text.replace_text(format!("{}", (count.floor() + f64::from(by)).max(0.0)));
         self.snooze_form_typed();
     }
 
