@@ -425,6 +425,107 @@ fn a_new_thread_that_starts_elsewhere_gives_back_the_tab_it_was_pressed_in() {
     assert_eq!(in_panes(&mut runtime, "env-tower"), [Some(there)]);
 }
 
+/// The same where the thread is all that its server shows: both panes stay.
+#[test]
+fn a_new_thread_that_starts_elsewhere_gives_back_the_only_tab_of_its_server() {
+    for by_hand in [false, true] {
+        let mut runtime = scene("spread-beside");
+        let there = open_on_tower(&mut runtime);
+        let desk = main_of(&mut runtime.state, "env-desk");
+        let first = desk.view.shell.threads[0].id.clone();
+        let project = desk.view.shell.projects[0].id.clone();
+        let one = first.clone();
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_thread(&one);
+            main.new_thread_in(&project);
+        });
+        settle(&mut runtime);
+        poll(&mut runtime);
+        if by_hand {
+            runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+            settle(&mut runtime);
+            poll(&mut runtime);
+        } else {
+            loads(&mut runtime, 0.9, 0.1);
+        }
+        assert_eq!(shown(&runtime), "Tower", "by hand: {by_hand}");
+        assert_eq!(fields(&runtime), 2, "by hand: {by_hand}");
+        assert_eq!(in_panes(&mut runtime, "env-desk"), [Some(first)]);
+        assert_eq!(main_of(&mut runtime.state, "env-desk").tabs_open(), 1);
+        assert_eq!(main_of(&mut runtime.state, "env-tower").tabs_open(), 2);
+        runtime.update(move |app, _| app.main_mut().expect("Tower").step_tab(true));
+        settle(&mut runtime);
+        assert_eq!(in_panes(&mut runtime, "env-tower"), [Some(there)]);
+    }
+}
+
+/// What stood below the thread is there again with it.
+#[test]
+fn the_tab_given_back_brings_what_stood_beside_its_thread() {
+    let mut runtime = scene("spread-beside");
+    open_on_tower(&mut runtime);
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let first = desk.view.shell.threads[0].id.clone();
+    let project = desk.view.shell.projects[0].id.clone();
+    let one = first.clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&one);
+        main.new_terminal();
+    });
+    settle(&mut runtime);
+    let both = [Some(first.clone()), Some(first.clone())];
+    assert_eq!(in_panes(&mut runtime, "env-desk"), both);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&first);
+        main.new_thread_in(&project);
+    });
+    settle(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(in_panes(&mut runtime, "env-desk"), both);
+}
+
+/// It stood left of all that the other server shows, and stands there still.
+#[test]
+fn a_new_thread_that_moves_stands_at_the_edge_of_the_other_servers_panes() {
+    let mut runtime = scene("spread-beside");
+    let there = open_on_tower(&mut runtime);
+    let tower = main_of(&mut runtime.state, "env-tower");
+    let mut row = tower
+        .view
+        .shell
+        .threads
+        .last()
+        .expect("a thread")
+        .as_ref()
+        .clone();
+    row.id = "further".to_owned();
+    Arc::make_mut(&mut tower.view.shell)
+        .threads
+        .push(Arc::new(row));
+    tower.open_beside("further", Direction::Right);
+    settle(&mut runtime);
+    let further = Some("further".to_owned());
+    assert_eq!(
+        in_panes(&mut runtime, "env-tower"),
+        [Some(there.clone()), further.clone()]
+    );
+    let draft = main_of(&mut runtime.state, "env-desk").thread_id();
+    let draft = draft.expect("a new thread").to_owned();
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(
+        in_panes(&mut runtime, "env-tower"),
+        [Some(draft), Some(there), further]
+    );
+}
+
 /// The project was removed from the other server after its load was asked.
 #[test]
 fn a_new_thread_stays_with_its_words_where_the_other_server_has_lost_the_project() {
