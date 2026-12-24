@@ -54,6 +54,7 @@ mod double_press;
 mod drag;
 mod escape;
 mod escape_open;
+mod escape_table;
 mod events;
 mod favicons;
 mod field;
