@@ -51,7 +51,7 @@ The user works on this machine all day, so it does only quick checks; everything
 ## Git
 
 - Work in your own worktree on a branch named after your task. Commit small, described steps; uncommitted work is lost.
-- Do not push, open pull requests or ask anyone for review. The coordinator merges. One exception, which the user allowed: `scripts/heavy` and `~/talia-restart/bin/ci-task` push your work to a `ci-cmd/` or `ci-task/` branch, after a scan for private words, so that GitHub runs the checks.
+- You merge your own finished fix: `~/talia-restart/bin/land <commit> low|medium|high "<what a person gets>"` puts it onto `rewrite`; its first lines say what it needs. Do not push there otherwise, open no pull requests and add no reviewers. Also allowed: `scripts/heavy` and `~/talia-restart/bin/ci-task` push your work to a `ci-cmd/` or `ci-task/` branch, after a scan for private words, so that GitHub runs the checks.
 - Never post or send anything outside this machine (chat apps, issues, comments, email), even if you have a tool that can.
 - Before your final check, `git merge next` and resolve conflicts.
 - What you built goes into `docs/design/as-built/<crate>.md`: short, what exists, what is missing, what surprised you.
