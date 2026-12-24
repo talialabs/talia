@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# GitHub's Mac attaches a long GIF in the packaged app: what it costs while it is seen in its tile
+# and in the viewer, while something else is over it, and while the window is minimised.
+#   native/scripts/mac-moving <talia.app> <folder> <long.gif>
+#
+# It presses keys for the whole machine: not for a Mac somebody works on.
+set -uo pipefail
+export TALIA_AGENT_SCOPES=
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+[ "${CI:-}" = true ] || { echo "only on a build machine: it presses keys for the whole system"; exit 2; }
+app=$(cd "$1" && pwd) || exit 2
+mkdir -p "$2" && out=$(cd "$2" && pwd) || exit 2
+gif=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+here=$(cd "$(dirname "$0")/.." && pwd)
+program=$app/Contents/MacOS/talia-native
+server=$app/Contents/MacOS/talia
+[ -x "$server" ] || { echo "no server is inside $app"; exit 2; }
+dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+pid= world= failed=0 step=0
+
+note() { echo "$*" | tee -a "$out/summary.txt"; }
+error() { echo "::error::$*"; note "FAILED  $*"; failed=1; }
+
+stop() {
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null
+  exec 9>&-
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 40); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
+  rm -rf "$dir"
+}
+trap stop EXIT
+
+swiftc -o "$dir/ax" "$here/scripts/mac-dialogs.swift" 2> "$out/swift.log" || { cat "$out/swift.log"; error "the reader of windows was not built"; exit 1; }
+"$dir/ax" trusted | tee -a "$out/summary.txt"
+
+mkdir -p "$dir/web" "$dir/chosen/several" "$dir/saved" "$dir/home/Library/Application Support/talia desktop"
+echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
+mkfifo "$dir/hold"
+node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+world=$!
+exec 9> "$dir/hold"
+for _ in $(seq 180); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
+[ -s "$dir/world" ] || { cat "$out/server.log"; error "the server with the invented data did not start"; exit 1; }
+
+screencapture -x "$dir/chosen/trial-picture.png"
+echo "one note" > "$dir/chosen/trial-note.txt"
+echo "a" > "$dir/chosen/several/trial-first.txt"
+echo "b" > "$dir/chosen/several/trial-second.txt"
+cat > "$dir/chosen/trial-theme.json" <<'JSON'
+{ "version": 1, "name": "Trial Rosewood", "appearance": "light", "colors": { "canvas": "#fff5f5" } }
+JSON
+
+swiftc -o "$dir/motion" - <<'SWIFT' 2>> "$out/swift.log"
+import AppKit
+print("less motion:", NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+SWIFT
+note "$("$dir/motion") as the machine is"
+defaults write com.apple.universalaccess reduceMotion -bool false 2>> "$out/ax.log" || sudo defaults write com.apple.universalaccess reduceMotion -bool false 2>> "$out/ax.log"
+killall cfprefsd; sleep 2
+note "$("$dir/motion") after it was switched off"
+cp "$dir/session.json" "$dir/home/Library/Application Support/talia desktop/session.json"
+open -n "$app" --env "HOME=$dir/home" --env TALIA_APP_TRIAL=thread --stdout "$out/app.out" --stderr "$out/app.log" ||
+  { error "the app could not be opened"; exit 1; }
+for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+[ -n "$pid" ] || { error "the app did not start"; exit 1; }
+for _ in $(seq 120); do grep -qF "talia: a thread is open" "$out/app.log" && break; sleep 0.5; done
+sleep 4
+
+look() { # look <name>: the screen, and what the app and its dialogs tell a screen reader
+  step=$((step + 1))
+  local name; name=$(printf '%02d-%s' "$step" "$1")
+  screencapture -x "$out/$name.png"
+  "$dir/ax" tree "$pid" > "$out/$name.txt" 2>&1
+}
+press() { "$dir/ax" press "$pid" "$@" 2>> "$out/ax.log"; }
+has() { "$dir/ax" wait "$pid" "$1" "${2:-10}" 2>> "$out/ax.log"; }
+# The system's dialog is a window of the app with one of these identifiers.
+dialog() { "$dir/ax" panel "$pid" "${1:-10}" 2>> "$out/ax.log"; }
+gone() { for _ in $(seq 40); do "$dir/ax" panel "$pid" 0 2>/dev/null || return 0; sleep 0.25; done; return 1; }
+
+opened() { # opened <what>: whether a dialog came up; else what the app shows instead
+  if dialog 10; then sleep 1; look "$1-dialog"; note "ok      $1: the system's dialog is open"; return 0; fi
+  look "$1-no-dialog"; error "$1: no dialog came up"; return 1
+}
+go_to() {
+  "$dir/ax" key 5 cmd shift; sleep 1.5
+  "$dir/ax" type "$1"; sleep 1.5
+  "$dir/ax" key 36; sleep 2
+}
+arrived() { # arrived <what> <text>...
+  local what=$1 text; shift
+  gone || error "$what: the dialog stayed open"
+  for text; do
+    if has "$text" 10; then note "ok      $what: the app shows '$text'"; else error "$what: the app does not show '$text'"; fi
+  done
+  look "$what-arrived"
+}
+attach() {
+  press "Attach files" && return 0
+  press "Attach files or a secret" || return 1
+  sleep 1; press "Files…"
+}
+
+cp "$gif" "$dir/chosen/trial-long.gif"
+seconds() { ps -o time= -p "$pid" | awk '{split($1, a, ":"); print a[1] * 60 + a[2]}'; }
+cost() { # cost <what>: a share of one core over ten seconds, and the memory
+  sleep 4
+  local a b; a=$(seconds); sleep 10; b=$(seconds)
+  note "$(echo "$a $b $(ps -o rss= -p "$pid")" | awk -v what="$1" '{printf "cost    %s: %.1f %% of a core, %d MB", what, ($2 - $1) * 10, $3 / 1024}')"
+  look "$1"
+}
+cost before
+attach || error "the button was not found"
+if opened gif; then
+  go_to "$dir/chosen/trial-long.gif"; "$dir/ax" key 36; arrived gif "Preview trial-long.gif"
+  cost tile
+  press "Preview trial-long.gif" || error "the viewer was not opened"
+  cost viewer
+  # The middle of the screen, where the picture is, six times in three seconds.
+  for i in 1 2 3 4 5 6; do screencapture -x -R 360,260,240,160 "$dir/part-$i.png"; sleep 0.5; done
+  cp "$dir/part-1.png" "$dir/part-6.png" "$out"
+  n=$(md5 -q "$dir"/part-*.png | sort -u | wc -l | tr -d ' ')
+  [ "$n" -gt 3 ] && note "ok      the picture moves: $n of 6 looks differ" || error "the picture stands still: $n of 6 looks differ"
+  press "Close image preview"; sleep 1
+  "$dir/ax" key 43 cmd; cost settings-over-it
+  "$dir/ax" key 53; sleep 2; cost tile-again
+  "$dir/ax" key 46 cmd; cost minimised
+fi
+kill -0 "$pid" 2>/dev/null || error "the app ended by itself"
+grep trial: "$out/app.log" | tee -a "$out/summary.txt"
+du -k "$program" | awk '{print "size    the program: " $1 " kB"}' | tee -a "$out/summary.txt"
+exit $failed

@@ -15,6 +15,7 @@ pub trait Prose {
 impl Prose for El {
     /// The kit puts boxes around the input this is about.
     fn prose(mut self) -> El {
+        if std::env::var_os("TALIA_TRIAL_NO_SPELL").is_some() { return self; }
         let input = self
             .cold
             .get_mut_if_some()

@@ -117,6 +117,7 @@ impl App {
         let held = self.still.get() || self.unseen || covered;
         if held != self.pictures_held {
             self.pictures_held = held;
+            eprintln!("trial: held {held}: less motion {}, unseen {}, covered {covered}", self.still.get(), self.unseen);
             tx.set_animated_images_paused(held);
         }
     }

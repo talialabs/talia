@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# GitHub's Mac writes in the message field of the packaged app: a misspelled word gets the system's
+# mark, code and paths get none, the field's menu offers the right word, and what a key costs in a
+# long draft.
+#   native/scripts/mac-spelling <talia.app> <folder>
+#
+# It presses keys for the whole machine: not for a Mac somebody works on.
+set -uo pipefail
+export TALIA_AGENT_SCOPES=
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+[ "${CI:-}" = true ] || { echo "only on a build machine: it presses keys for the whole system"; exit 2; }
+app=$(cd "$1" && pwd) || exit 2
+mkdir -p "$2" && out=$(cd "$2" && pwd) || exit 2
+here=$(cd "$(dirname "$0")/.." && pwd)
+program=$app/Contents/MacOS/talia-native
+server=$app/Contents/MacOS/talia
+[ -x "$server" ] || { echo "no server is inside $app"; exit 2; }
+dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+pid= world= failed=0 step=0
+
+note() { echo "$*" | tee -a "$out/summary.txt"; }
+error() { echo "::error::$*"; note "FAILED  $*"; failed=1; }
+
+stop() {
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null
+  exec 9>&-
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 40); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
+  rm -rf "$dir"
+}
+trap stop EXIT
+
+swiftc -o "$dir/ax" "$here/scripts/mac-dialogs.swift" 2> "$out/swift.log" || { cat "$out/swift.log"; error "the reader of windows was not built"; exit 1; }
+"$dir/ax" trusted | tee -a "$out/summary.txt"
+
+mkdir -p "$dir/web" "$dir/chosen/several" "$dir/saved" "$dir/home/Library/Application Support/talia desktop"
+echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
+mkfifo "$dir/hold"
+node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+world=$!
+exec 9> "$dir/hold"
+for _ in $(seq 180); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
+[ -s "$dir/world" ] || { cat "$out/server.log"; error "the server with the invented data did not start"; exit 1; }
+
+screencapture -x "$dir/chosen/trial-picture.png"
+echo "one note" > "$dir/chosen/trial-note.txt"
+echo "a" > "$dir/chosen/several/trial-first.txt"
+echo "b" > "$dir/chosen/several/trial-second.txt"
+cat > "$dir/chosen/trial-theme.json" <<'JSON'
+{ "version": 1, "name": "Trial Rosewood", "appearance": "light", "colors": { "canvas": "#fff5f5" } }
+JSON
+
+cp "$dir/session.json" "$dir/home/Library/Application Support/talia desktop/session.json"
+open -n "$app" --env "HOME=$dir/home" --env TALIA_APP_TRIAL=thread ${NO_SPELL:+--env TALIA_TRIAL_NO_SPELL=1} --stdout "$out/app.out" --stderr "$out/app.log" ||
+  { error "the app could not be opened"; exit 1; }
+for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+[ -n "$pid" ] || { error "the app did not start"; exit 1; }
+for _ in $(seq 120); do grep -qF "talia: a thread is open" "$out/app.log" && break; sleep 0.5; done
+sleep 4
+
+look() { # look <name>: the screen, and what the app and its dialogs tell a screen reader
+  step=$((step + 1))
+  local name; name=$(printf '%02d-%s' "$step" "$1")
+  screencapture -x "$out/$name.png"
+  "$dir/ax" tree "$pid" > "$out/$name.txt" 2>&1
+}
+press() { "$dir/ax" press "$pid" "$@" 2>> "$out/ax.log"; }
+has() { "$dir/ax" wait "$pid" "$1" "${2:-10}" 2>> "$out/ax.log"; }
+# The system's dialog is a window of the app with one of these identifiers.
+dialog() { "$dir/ax" panel "$pid" "${1:-10}" 2>> "$out/ax.log"; }
+gone() { for _ in $(seq 40); do "$dir/ax" panel "$pid" 0 2>/dev/null || return 0; sleep 0.25; done; return 1; }
+
+swiftc -o "$dir/field" "$here/scripts/mac-spelling.swift" 2>> "$out/swift.log" || { cat "$out/swift.log"; error "the field's helper was not built"; exit 1; }
+field() { "$dir/field" "$pid" "$@" 2>> "$out/ax.log"; }
+
+look start
+field click 40 || error "the message field was not found"
+sleep 1
+"$dir/ax" type "Recieve the wrnog word, not src/wrnog.rs or fooBarr or "; "$dir/ax" type '`wrnog code`'; "$dir/ax" type " and ein deutsches Wort. "
+sleep 3; look marks
+if [ -z "${NO_SPELL:-}" ]; then
+field right 14; sleep 2; look menu
+if has Receive 5; then
+  note "ok      the menu offers Receive"; press Receive; sleep 2; look replaced
+  has "Receive the wrnog" 5 && note "ok      the word was replaced" || error "the word was not replaced"
+else error "the menu does not offer Receive"; "$dir/ax" key 53; fi
+fi
+
+used() { ps -axo time=,comm= | awk -v want="$1" 'index($0, want) {split($1, a, ":"); s += a[1] * 60 + a[2]} END {printf "%.2f", s + 0}'; }
+cost() { # cost <kB>: 100 keys, ten in a second, behind a draft of that size
+  field click 40; "$dir/ax" key 0 cmd; sleep 0.3; "$dir/ax" key 51; sleep 1
+  if [ "$1" != 0 ]; then
+    awk -v size=$(($1 * 1024)) 'BEGIN { p = "This is a paragrph of ordinary prose with src/app/main.rs and `some code` in it, as one writes to an agent, with a name like fooBar and one sentence more.\n\n"; while (n < size) { printf "%s", p; n += length(p) } }' | pbcopy
+    "$dir/ax" key 9 cmd; sleep 6
+  fi
+  local a b; a="$(used MacOS/talia-native) $(used AppleSpell)"
+  field keys 100
+  sleep 3
+  b="$(used MacOS/talia-native) $(used AppleSpell)"
+  note "$(echo "$a $b" | awk -v kb="$1" '{printf "cost    behind %s kB, of one key: the app %.1f ms, the system checker %.1f ms", kb, ($3 - $1) * 10, ($4 - $2) * 10}')"
+  look "cost-$1"
+}
+for size in 0 2 5 10 20 30; do cost $size; done
+exit $failed

@@ -128,7 +128,8 @@ if opened picture; then
     else error "save: no picture was written, or another one"; fi
   fi
   # Once more over a file of that name: the system asks, and the answer holds.
-  echo "an old file" > "$dir/saved/trial-picture.png"
+  # The notice about the first one lies over the button until it goes.
+  echo "an old file" > "$dir/saved/trial-picture.png"; sleep 12; look replace-before
   press "Save image" || error "replace: the button was not found"
   if opened replace; then
     go_to "$dir/saved"; "$dir/ax" key 36; sleep 2; look replace-asked
