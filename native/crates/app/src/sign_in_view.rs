@@ -9,7 +9,7 @@ use talia_native_client::usage;
 
 use crate::app::codex_setup;
 use crate::app::settings::Page;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::sign_in_terminal_view;
@@ -548,10 +548,7 @@ fn code_step(look: &Look, main: &Main, subject: &Subject) -> El {
     let field = field
         .width(None)
         .disabled(off)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.sign_in_code_mut(),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| Some(main.sign_in_code_mut())))
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send_sign_in_code();
@@ -627,13 +624,7 @@ fn credentials_step(
                             main.send_credentials();
                         }
                     })
-                    .on_edit(move |app: &mut App| match &mut app.screen {
-                        Screen::Main(main) => match main.sign_in_field_mut(index) {
-                            Some(edit) => edit,
-                            None => &mut app.nowhere,
-                        },
-                        Screen::Pairing(_) => &mut app.nowhere,
-                    })
+                    .on_edit(move |app: &mut App| app.field(|main| main.sign_in_field_mut(index)))
                     .build(&look.kit)
                     .key(format!("sign-in-field-{index}"));
                 col()

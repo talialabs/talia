@@ -174,7 +174,7 @@ impl Main {
     /// Follows the installations that are shown or run.
     pub(crate) fn sync_installs(&mut self) {
         let mut wanted = self.updates.installs.also.clone();
-        if self.settings_page() == Some(Page::Providers) {
+        if self.own_settings_page() == Some(Page::Providers) {
             wanted.extend(self.picked_provider());
         }
         // A configuration that has not come says nothing about what is there.

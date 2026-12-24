@@ -10,7 +10,7 @@ use rune_kit::{
 use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
 
 use crate::app::tools::{Editor, Field, Mode, Signer, Step};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view::Asked;
@@ -780,13 +780,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                             .label("Address of the page your browser opened")
                             .width(None)
                             .disabled(finishing)
-                            .on_edit(|app: &mut App| match &mut app.screen {
-                                Screen::Main(main) => match main.mcp_callback_mut() {
-                                    Some(edit) => edit,
-                                    None => &mut app.nowhere,
-                                },
-                                Screen::Pairing(_) => &mut app.nowhere,
-                            })
+                            .on_edit(|app: &mut App| app.field(Main::mcp_callback_mut))
                             .on_submit(|app: &mut App, _: &mut Tx| {
                                 if let Some(main) = app.main_mut() {
                                     main.finish_sign_in();
@@ -958,13 +952,7 @@ fn wrong(look: &Look, problem: Problem) -> El {
 
 /// An edit of one field of the dialog, or nowhere when it is gone.
 fn edited(which: Field) -> impl Fn(&mut App) -> &mut rune::TextEdit + 'static {
-    move |app: &mut App| match &mut app.screen {
-        Screen::Main(main) => match main.mcp_editor_mut().and_then(|one| one.edit_mut(which)) {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    move |app: &mut App| app.field(|main| main.mcp_editor_mut().and_then(|one| one.edit_mut(which)))
 }
 
 struct Input<'a> {

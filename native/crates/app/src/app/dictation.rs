@@ -756,7 +756,7 @@ impl Main {
         self.dictation.deleting = None;
         self.dictation.asked = None;
         self.dictation.picking = None;
-        if self.settings_page() == Some(Page::Voice) {
+        if self.own_settings_page() == Some(Page::Voice) {
             // Whether it may change a key on this server.
             self.check_session();
             self.look_for_microphones();
@@ -776,7 +776,7 @@ impl Main {
 
     /// Asks for the server's speech models, while their settings are looked at.
     fn ask_models(&mut self) {
-        let shown = self.settings_page() == Some(Page::Voice);
+        let shown = self.own_settings_page() == Some(Page::Voice);
         let config = self.settings.config().value();
         if !shown || !Capabilities::read(config).engine {
             return;
