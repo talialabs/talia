@@ -3,7 +3,7 @@
 use rune::{
     Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Menu, MenuItem, Spinner};
+use rune_kit::{Menu, MenuItem};
 use talia_native_client::browser::LocalServer;
 use talia_native_client::details_card::automations;
 use talia_native_client::details_card::load::{Gauge, Level};
@@ -516,7 +516,7 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
 
 fn action(key: &str, name: String, busy: bool, sign: &'static Icon, ink: Color, look: &Look) -> El {
     let drawn = if busy {
-        Spinner::new().size(14.0).color(look.muted).build(&look.kit)
+        look.spinner(14.0, look.muted)
     } else {
         icon(sign, 14.0).color(ink)
     };

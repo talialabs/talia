@@ -3,7 +3,7 @@
 //! which providers it shows: `Main::watch_installs`).
 
 use rune::{El, col, el, row, text};
-use rune_kit::{ButtonVariant, Spinner};
+use rune_kit::ButtonVariant;
 use talia_native_client::updates::install::{Kind, Progress};
 
 use super::button;
@@ -27,7 +27,7 @@ fn bar(look: &Look, progress: &Progress) -> El {
             row()
                 .gap(8.0)
                 .items_center()
-                .child(Spinner::new().size(12.0).color(look.muted).build(&look.kit))
+                .child(look.spinner(12.0, look.muted))
                 .child(
                     text(progress.title.clone())
                         .font(SMALL_MEDIUM)

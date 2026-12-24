@@ -3,7 +3,7 @@
 //! `DesktopUpdateStatusIcon.tsx`, `UpdateEverythingDialog.tsx` and `SidebarUpdateCapsule.tsx`).
 
 use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Spinner};
+use rune_kit::{Button, ButtonVariant};
 
 use crate::app::App;
 use crate::app::everything::{Part, Plan, Row, Run, Sign, Step};
@@ -19,7 +19,7 @@ const WHAT: f32 = 92.0;
 pub fn arrow(app: &App, look: &Look) -> Option<El> {
     let (sign, words) = app.update_sign()?;
     let drawn = |drawn, color| icon(drawn, 16.0).color(color);
-    let spins = || Spinner::new().size(16.0).color(look.muted).build(&look.kit);
+    let spins = || look.spinner(16.0, look.muted);
     let mark = match sign {
         Sign::Checking | Sign::Updating => spins(),
         Sign::Available => drawn(&icons::DOWNLOAD, look.waiting),
@@ -123,7 +123,7 @@ fn heads(look: &Look) -> El {
 
 /// What a machine of a run is at.
 fn step(look: &Look, at: usize, one: &Step) -> El {
-    let spins = || Spinner::new().size(12.0).color(look.muted).build(&look.kit);
+    let spins = || look.spinner(12.0, look.muted);
     let (mark, words, color) = if let Some(why) = one.failure() {
         let mark = icon(&icons::WARNING, 14.0).color(look.failed);
         (mark, why.to_owned(), look.failed)

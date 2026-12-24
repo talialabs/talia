@@ -3,7 +3,7 @@
 //! (`PullRequestReadinessCard`). The merge button under them is `git_actions::pull`'s.
 
 use rune::{Align, El, Side, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Spinner};
+use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pull_checks;
@@ -88,10 +88,7 @@ fn sign(shape: &'static rune::Icon, color: rune::Color) -> El {
 }
 
 fn spinner(look: &Look) -> El {
-    Spinner::new()
-        .size(14.0)
-        .color(look.waiting)
-        .build(&look.kit)
+    look.spinner(14.0, look.waiting)
 }
 
 fn line(look: &Look, words: &str) -> El {

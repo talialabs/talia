@@ -76,6 +76,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+mod label_times;
 pub mod layout_page;
 pub mod link;
 pub mod link_menu;
@@ -241,8 +242,7 @@ use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Rep
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
-use talia_native_client::threads::snooze::wake_label_changes_in;
-use talia_native_client::time::{Millis, age_changes_in, millis, working_changes_in};
+use talia_native_client::time::{Millis, age_changes_in, millis};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
     Action, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
@@ -1210,6 +1210,7 @@ impl App {
         let beside = self.machines.parked_screens().filter(|main| !main.aside);
         { std::iter::once(front).chain(beside) }
             .filter_map(|main| self.next_change_of(main))
+            .chain(self.labels_change_at(front))
             .min()
     }
 
@@ -1217,20 +1218,6 @@ impl App {
         if matches!(main.server, Server::Scripted(_)) {
             return None;
         }
-        let next = |then: Millis| self.now + age_changes_in(then, self.now);
-        let parked = self.machines.parked_screens();
-        let ages = std::iter::once(main)
-            .chain(parked)
-            .flat_map(|main| main.view.shell.threads.iter())
-            .map(|row| {
-                let since = talia_native_client::glance::shown(row, None).since;
-                match (&row.snooze, since) {
-                    (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
-                    (None, Some(since)) => self.now + working_changes_in(self.now - since),
-                    (None, None) => next(row.at),
-                }
-            })
-            .min();
         let panes = main.of_panes(|main| {
             let counts = main.works_since().is_some() || main.setup_since().is_some();
             let second = (counts || main.rows.iter().any(Entry::counts_seconds))
@@ -1252,7 +1239,7 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
         let note = main.dictation_changes_at();
-        { ages.into_iter().chain(git).chain(tasks) }
+        { git.into_iter().chain(tasks) }
             .chain(panes.into_iter().chain(pages).flatten())
             .chain(recordings)
             .chain(main.side_advance_at())

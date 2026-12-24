@@ -3,7 +3,7 @@
 use crate::app::notices::Notice;
 use crate::tables;
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
+use rune_kit::{Button, ButtonVariant, Markdown};
 use talia_native_client::commits::pulls::{self, Detail, PullRef, checks_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pullwork;
@@ -185,7 +185,7 @@ pub(crate) fn waiting(look: &Look, words: &str) -> El {
     row()
         .gap(8.0)
         .items_center()
-        .child(Spinner::new().size(14.0).color(look.muted).build(&look.kit))
+        .child(look.spinner(14.0, look.muted))
         .child(text(words.to_owned()).font(SMALL).color(look.muted))
 }
 
