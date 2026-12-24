@@ -895,3 +895,26 @@ fn a_compaction_that_is_refused_says_why() {
         Some("This login may only read.")
     );
 }
+
+#[test]
+fn a_context_handoff_is_a_line_that_says_from_which_agent_to_which() {
+    let mut runtime = scene("context-handoff");
+    let said = |words: &[String], line: &str| {
+        let said = words.iter().filter(|one| one.ends_with(line));
+        said.count()
+    };
+    let words = |runtime: &Runtime<App>| -> Vec<String> {
+        let elements = runtime.elements().into_iter();
+        elements.filter_map(|one| one.text).collect()
+    };
+    // Under a folded turn they are work like the rest of it.
+    let folded = words(&runtime);
+    assert_eq!(said(&folded, "Context handoff"), 0, "{folded:?}");
+    runtime.click("fold");
+    // Opened, each is there with both of its ends.
+    let words = words(&runtime);
+    assert_eq!(said(&words, "Context handoff"), 2, "{words:?}");
+    // The button under the field may name the same model.
+    assert!(said(&words, "Opus 5.5") >= 2, "{words:?}");
+    assert_eq!(said(&words, "gpt-5.4"), 2, "{words:?}");
+}
