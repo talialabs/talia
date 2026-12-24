@@ -907,6 +907,8 @@ fn save_again_is_heard_on_a_server_out_of_sight() {
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
+    // The window stays where it is.
+    assert_eq!(runtime.state.machines.current.as_deref(), Some("env"));
     let far = runtime.state.scripted_aside("env-far").expect("Far");
     assert!(!far.save_again);
     // Nothing waits there for when it is shown again.
