@@ -26,7 +26,7 @@ async function mac() {
 // The app as its newest version draws it (site-pictures.yml), or the pictures that came with the page.
 const PICTURES = "https://raw.githubusercontent.com/talialabs/talia/site-pictures";
 async function picture(name, request, env) {
-  const got = await fetch(`${PICTURES}/${name}.webp`, { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "400-599": 60 } } }).catch(() => null);
+  const got = await fetch(`${PICTURES}/${name}.webp`, { signal: AbortSignal.timeout(3000), cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "400-599": 60 } } }).catch(() => null);
   if (!got?.ok) return env.ASSETS.fetch(request);
   return new Response(got.body, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
 }
