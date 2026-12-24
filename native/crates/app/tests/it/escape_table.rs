@@ -62,7 +62,15 @@ const OPEN: [Open; 5] = [
     },
     Open {
         scene: "pasted-keys",
-        opener: |runtime| click(runtime, "key-1"),
+        opener: |runtime| {
+            // With words in the field Escape stops no turn from there (`composerEmpty`).
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("a screen");
+                main.draft.replace_text("");
+            });
+            settle(runtime);
+            click(runtime, "key-1");
+        },
         shown: "card-1",
     },
     Open {
