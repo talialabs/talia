@@ -30,9 +30,15 @@ fn looks(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     asked(runtime, "filesystem.getMetadata")
 }
 
-/// What changes something on the server.
+/// What changes something on the server: a message, also a queued one, or a command.
 fn commands(runtime: &Runtime<App>) -> usize {
-    asked(runtime, "orchestration.dispatchCommand").len()
+    { actions(runtime).iter() }
+        .filter(|action| match action {
+            Action::Call { call, .. } => call.method == "orchestration.dispatchCommand",
+            Action::Send { .. } | Action::Queued { .. } => true,
+            _ => false,
+        })
+        .count()
 }
 
 /// Answers the last look at the folder.
