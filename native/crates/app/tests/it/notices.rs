@@ -699,7 +699,7 @@ fn a_failed_pull_is_said_until_it_is_closed_and_a_failed_init_goes() {
     );
     commits::click(&mut runtime, "git-init");
     let main = runtime.state.main_mut().expect("a window");
-    issues_scenes::answer(main, "vcs.init", Err(no("GitCommandError")));
+    issues_scenes::answer(main, "vcs.init", Err(no("VcsProcessExitError")));
     pass(&mut runtime, 0);
     pass(&mut runtime, 4_999);
     let said = toasted(&runtime).expect("five seconds");
