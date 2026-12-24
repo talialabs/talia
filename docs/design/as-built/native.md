@@ -4454,3 +4454,11 @@ was under the width from which a file row says its folder, so two files of one n
 It is 584 there now. The Issues page lays out the same way and has the same width. In a pane under 720 what is chosen still stands in the list's place.
 
 Missing: T3 Code's panel can be dragged to another width, and keeps it.
+
+## The keys that send a comment
+
+As in the web app at `6deba9acf3`: the chord stands inside the button of an issue's "Comment" and
+of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
+to send" under a new line comment of a pull request, in the changes and in the guide
+(`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
+comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
