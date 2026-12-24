@@ -6,7 +6,10 @@ use talia_native::app::App;
 use talia_native::app::comment_help::Field;
 use talia_native::app::pull_code::Tab;
 use talia_native::app::pull_edit::Part;
-use talia_native::{comment_help_scenes, dictation_scenes, issues_scenes, scenes};
+use talia_native::pull_review_scenes::talk_activity;
+use talia_native::{
+    comment_help_scenes, dictation_scenes, issues_scenes, pull_code_scenes, scenes,
+};
 use talia_native_client::dictation::{Ask, Failure, Heard};
 
 use crate::pulls::{asked, press, says};
@@ -379,6 +382,42 @@ fn a_recording_ends_with_a_reply_that_is_folded_away() {
 }
 
 #[test]
+fn words_spoken_while_a_read_takes_the_field_are_said() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "pull-reply:t1");
+    reach(&mut runtime, "dictate:pull-reply");
+    let mut resolved = talia_native::pull_review_scenes::talk_activity();
+    resolved["reviewThreads"][0]["isResolved"] = true.into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    for (method, value) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", comment_help_scenes::detail()),
+        ("pullRequests.activity", resolved),
+    ] {
+        let main = runtime.state.main_mut().expect("main");
+        talia_native::issues_scenes::answer(main, method, Ok(value));
+        settle(&mut runtime);
+    }
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!cancelled(&runtime));
+    told(
+        &mut runtime,
+        Heard::Transcript("The lamp is out.".to_owned()),
+    );
+    let said = main_of(&runtime).notices_said();
+    let (_, title, words) = said.first().expect("a notice");
+    assert_eq!(
+        title,
+        "The field you were dictating into is gone. Your words:"
+    );
+    assert_eq!(words.as_deref(), Some("The lamp is out."));
+    assert!(asked(&runtime, "pullRequests.replyToThread").is_empty());
+}
+
+#[test]
 fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
     let mut runtime = speaking("pull-help");
     reach(&mut runtime, "pull-mode:approve");
@@ -402,29 +441,6 @@ fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
     let sent = asked(&runtime, "pullRequests.replyToThread");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["body"], "Done.");
-}
-
-/// The pointer's press and its release on a control, with a frame between them as in a window.
-/// What was there is returned, for a failure to say.
-fn clicked(runtime: &mut Runtime<App>, key: &str) -> String {
-    let rect = |runtime: &Runtime<App>| {
-        let mut all = runtime.elements().into_iter();
-        all.find(|one| one.key.as_deref() == Some(key))
-            .map(|one| one.rect)
-    };
-    let before = rect(runtime);
-    // The middle of it.
-    let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
-    runtime.pointer_move(x, y);
-    runtime.frame(crate::FRAME);
-    let moved = rect(runtime);
-    runtime.pointer_down(x, y);
-    runtime.frame(crate::FRAME);
-    settle(runtime);
-    let down = rect(runtime);
-    runtime.pointer_up(x, y);
-    settle(runtime);
-    format!("at {x},{y}: {before:?}, moved {moved:?}, down {down:?}")
 }
 
 /// What the host answers for a list after `sigil`, and the row that is clicked.
@@ -458,77 +474,440 @@ fn page_across(runtime: &Runtime<App>) -> f32 {
     of_the_page(runtime).iter().map(across).fold(0.0, f32::max)
 }
 
-/// The list after `sigil` in a field, and a click on one row of it.
-fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
-    let mut runtime = scene(scene_name);
-    if field == Field::Reply {
-        let main = runtime.state.main_mut().expect("the main screen");
-        let pane = comment_help_scenes::page_pane(main).expect("the page's pane");
-        main.in_pane(pane, |main| main.toggle_pull_reply("t1"));
-        settle(&mut runtime);
+/// A field that opens the list, as a test comes to it.
+#[derive(Clone, Copy, Debug)]
+enum At {
+    Comment,
+    /// The same field as the summary of a review.
+    Summary,
+    Reply,
+    Rewrite,
+    Gone,
+    Body,
+    Line,
+    /// On the last line of a file, with the next file's row under the field.
+    LastLine,
+    Guide,
+}
+
+/// The fields of the Summary tab.
+const TALK: [At; 6] = [
+    At::Comment,
+    At::Summary,
+    At::Reply,
+    At::Rewrite,
+    At::Gone,
+    At::Body,
+];
+
+/// A pull request's page with that field empty of the list and in the window: the field, the key
+/// it has and the scene. `right` shows the page in the right one of two panes.
+fn at(field: At, right: bool) -> (Runtime<App>, Field, String) {
+    let scene_name = match (field, right) {
+        (At::Line | At::LastLine, false) => "pull-help-lines",
+        (At::Line | At::LastLine, true) => "pull-help-right-lines",
+        (At::Guide, false) => "pull-help-guide",
+        (At::Guide, true) => "pull-help-right-guide",
+        (_, false) => "pull-help",
+        (_, true) => "pull-help-right",
+    };
+    let mut runtime = timed(scene_name);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let pane = comment_help_scenes::page_pane(main).expect("the page's pane");
+    let (of, key) = main
+        .in_pane(pane, |main| match field {
+            At::Comment => (Field::Draft, "pull-draft"),
+            At::Summary => {
+                main.set_pull_mode("approve");
+                (Field::Draft, "pull-draft")
+            }
+            At::Reply => {
+                main.toggle_pull_reply("t1");
+                (Field::Reply, "pull-reply")
+            }
+            At::Rewrite => {
+                main.rewrite_pull_comment("c1", "Seen again tonight.");
+                (Field::Rewrite, "pull-comment-edit")
+            }
+            At::Gone => (Field::Gone, "pull-comment-gone-field"),
+            At::Body => {
+                main.edit_pull(Part::Body);
+                (Field::Body, "pull-body-field")
+            }
+            At::Line => (Field::Line, "pull-line-comment"),
+            At::LastLine => {
+                main.cancel_pull_comment();
+                // The new file's sixth line is the last of `src/lamp.ts`.
+                pull_code_scenes::comment_on(main, 6, 6, "");
+                (Field::Line, "pull-line-comment")
+            }
+            // The number of the first draft.
+            At::Guide => (Field::Guide(1), "pull-guide-line:"),
+        })
+        .expect("the pane");
+    settle(&mut runtime);
+    if matches!(field, At::Gone) {
+        delete_while_rewritten(&mut runtime);
     }
-    let words = format!("See {sigil}");
+    let key = if matches!(field, At::Guide) {
+        // Lines are chosen on the diff, which opens the field under them.
+        let long = { runtime.elements().into_iter() }
+            .filter_map(|one| one.accessible_name)
+            .find(|name| name.starts_with("added line 4: "))
+            .expect("the line");
+        crate::pull_guide::choose(&mut runtime, &long);
+        { runtime.elements().into_iter() }
+            .filter_map(|one| one.key)
+            .filter(|one| one.starts_with(key) && !one.contains(":pane:"))
+            .min_by_key(String::len)
+            .expect("the field under the lines")
+    } else {
+        key.to_owned()
+    };
     // Down the page until the field is there. In two panes the page is the rightmost thing.
     let across = page_across(&runtime);
     for _ in 0..40 {
-        if runtime.find(key).is_some() {
-            break;
+        let found = runtime.find(&key);
+        match found {
+            Some((_, y)) if (100.0..700.0).contains(&y) => break,
+            Some((_, y)) => runtime.wheel(across, 450.0, 450.0 - y),
+            None => runtime.wheel(across, 450.0, -300.0),
         }
-        runtime.wheel(across, 450.0, -300.0);
         settle(&mut runtime);
     }
     assert!(
-        runtime.find(key).is_some(),
-        "{scene_name} {key} {sigil}: no field at {across}: {:?}",
+        runtime.find(&key).is_some(),
+        "{field:?} {scene_name}: no {key} at {across}: {:?}",
         of_the_page(&runtime)
     );
-    typed(&mut runtime, key, &words);
-    let (options, token) = offered(sigil);
-    answered(&mut runtime, options);
-    let context = format!("{scene_name} {key} {sigil}");
-    let row = format!("comment-suggestion:{token}");
-    assert!(runtime.find(&row).is_some(), "{context}: no list");
-    let sent = crate::window::actions(&runtime).len();
-    let there = clicked(&mut runtime, &row);
-    let context = format!("{context} ({there})");
-    let text = |runtime: &Runtime<App>| {
-        let edit = main_of(runtime).help_edit(field).expect("the field");
+    (runtime, of, key)
+}
+
+/// The first comment rewritten, and gone from the host when the save looks for it.
+fn delete_while_rewritten(runtime: &mut Runtime<App>) {
+    reach(runtime, "pull-edit:c1");
+    typed(runtime, "pull-comment-edit", " Mine.");
+    reach(runtime, "pull-comment-save");
+    let mut without = talk_activity();
+    let comments = without["comments"].as_array_mut().expect("comments");
+    comments.remove(0);
+    for (method, value) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.activity", without.clone()),
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", comment_help_scenes::detail()),
+        ("pullRequests.activity", without),
+    ] {
+        crate::pulls::heard(runtime, method, value);
+    }
+}
+
+fn rect_of(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key))
+        .map(|one| one.rect)
+}
+
+/// The rows of the open list, the top one first.
+fn rows(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
+    let all = runtime.elements().into_iter();
+    let mut rows: Vec<_> = all
+        .filter_map(|one| {
+            let key = one.key?;
+            let row = key.starts_with("comment-suggestion:") && !key.contains('/');
+            row.then_some((key, one.rect))
+        })
+        .collect();
+    rows.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+    rows
+}
+
+fn written(runtime: &Runtime<App>, field: Field) -> (String, (usize, usize)) {
+    let main = main_of(runtime);
+    let pane = comment_help_scenes::page_pane(main).expect("the page's pane");
+    let edit = main.with_pane(pane, |main| {
+        let edit = main.help_edit(field).expect("the field");
         (edit.text.to_string(), edit.range())
-    };
-    let put = format!("See {token} ");
+    });
+    edit.expect("the pane")
+}
+
+/// Types the sign at the end of the field's line, with a space behind it: in a wrapped text
+/// `End` is the end of the line in sight, and the caret may stand within the text.
+fn typed_sign(runtime: &mut Runtime<App>, key: &str, sigil: &str) {
+    reach(runtime, key);
+    runtime.key(KeyEvent::from(Key::End));
+    for letter in [" ", sigil, " "] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    runtime.key(KeyEvent::from(Key::Left));
+    settle(runtime);
+}
+
+/// The sign typed and the host's answer to it.
+fn listed(runtime: &mut Runtime<App>, key: &str, sigil: &str, options: Value) {
+    typed_sign(runtime, key, sigil);
+    answered(runtime, options);
+}
+
+/// Where across a row it is pressed: its left end, its middle and its right end.
+const ACROSS: [f32; 3] = [0.0, 0.5, 1.0];
+
+/// Presses the first row of the open list at its place: the word is in the field, the keyboard
+/// stays and nothing else happened.
+fn first_row_is_pressed(runtime: &mut Runtime<App>, field: Field, across: f32, context: &str) {
+    let (row, [x, y, width, height]) = rows(runtime)
+        .first()
+        .cloned()
+        .unwrap_or_else(|| panic!("{context}: no list"));
+    let token = row.trim_start_matches("comment-suggestion:").to_owned();
+    let (before, (caret, _)) = written(runtime, field);
+    let asked = crate::window::actions(runtime).len();
+    // A few points inside its box.
+    let place = (x + 3.0 + (width - 6.0) * across, y + height / 2.0);
+    let context = format!("{context} at {place:?}");
+    press_at(runtime, place.0, place.1);
+    let (head, tail) = (&before[..caret - 1], &before[caret..]);
+    let gap = if tail.starts_with(' ') { "" } else { " " };
+    let put = format!("{head}{token}{gap}{tail}");
+    let end = head.len() + token.len() + 1;
     assert_eq!(
-        text(&runtime),
-        (put.clone(), (put.len(), put.len())),
+        written(runtime, field),
+        (put.clone(), (end, end)),
         "{context}"
     );
-    assert!(runtime.find(&row).is_none(), "{context}: the list stays");
+    assert!(rows(runtime).is_empty(), "{context}: the list stays");
     assert_eq!(
-        crate::window::actions(&runtime).len(),
-        sent,
+        crate::window::actions(runtime).len(),
+        asked,
         "{context}: sent"
     );
     // The keyboard is still the field's, with the caret behind the word.
     runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
-    settle(&mut runtime);
-    assert_eq!(text(&runtime).0, format!("{put}x"), "{context}: typing");
+    settle(runtime);
+    let typed = format!("{}x{}", &put[..end], &put[end..]);
+    assert_eq!(written(runtime, field).0, typed, "{context}: typing");
+}
+
+fn a_click_puts_it_in(field: At, right: bool, sigil: &str, across: f32) {
+    let (mut runtime, of, key) = at(field, right);
+    let (options, token) = offered(sigil);
+    listed(&mut runtime, &key, sigil, options);
+    let context = format!("{field:?} right={right} {sigil} {across}");
+    let first = rows(&runtime).first().map(|(key, _)| key.clone());
+    let wanted = if sigil == "@" { "@mira" } else { token };
+    assert_eq!(
+        first,
+        Some(format!("comment-suggestion:{wanted}")),
+        "{context}"
+    );
+    first_row_is_pressed(&mut runtime, of, across, &context);
+}
+
+/// Every sign in the middle of the row, and `@` at both ends too.
+fn presses() -> impl Iterator<Item = (&'static str, f32)> {
+    let ends = [("@", ACROSS[0]), ("@", ACROSS[2])];
+    let middle = ["@", "#", "!"].map(|sigil| (sigil, ACROSS[1]));
+    middle.into_iter().chain(ends)
 }
 
 #[test]
 fn a_click_on_a_row_puts_the_word_into_the_comment_and_the_reply() {
-    for (scene_name, sigil) in ["pull-help", "pull-help-right"]
-        .into_iter()
-        .flat_map(|scene_name| ["@", "#", "!"].map(|sigil| (scene_name, sigil)))
-    {
-        a_click_puts_it_in(scene_name, Field::Draft, "pull-draft", sigil);
-        a_click_puts_it_in(scene_name, Field::Reply, "pull-reply", sigil);
+    for right in [false, true] {
+        for field in TALK {
+            for (sigil, across) in presses() {
+                a_click_puts_it_in(field, right, sigil, across);
+            }
+        }
     }
 }
 
 #[test]
 fn a_click_on_a_row_puts_the_word_into_a_comment_on_a_line() {
-    for scene_name in ["pull-help-lines", "pull-help-right-lines"] {
-        for sigil in ["@", "#", "!"] {
-            a_click_puts_it_in(scene_name, Field::Line, "pull-line-comment", sigil);
+    for right in [false, true] {
+        for field in [At::Line, At::LastLine, At::Guide] {
+            for (sigil, across) in presses() {
+                a_click_puts_it_in(field, right, sigil, across);
+            }
+        }
+    }
+}
+
+/// As many users as a list takes.
+fn many() -> Value {
+    let mut options = comment_help_scenes::options();
+    let authors: Vec<_> = (0..20)
+        .map(|n| json!({"login": format!("keeper{n:02}"), "name": null, "avatarUrl": null}))
+        .collect();
+    options["authors"] = authors.into();
+    options
+}
+
+#[test]
+fn near_the_bottom_of_the_window_the_whole_list_is_in_it_and_takes_the_press() {
+    const WINDOW: [f32; 2] = [1360.0, 900.0];
+    for (field, right) in [At::Reply, At::Rewrite, At::Line]
+        .into_iter()
+        .flat_map(|field| [false, true].map(|right| (field, right)))
+    {
+        let context = format!("{field:?} right={right}");
+        let (mut runtime, of, key) = at(field, right);
+        listed(&mut runtime, &key, "@", many());
+        // The field to the bottom edge of what shows it: the window, or the right pane, which ends
+        // above the window. A lower window where the page turns no further.
+        let across = page_across(&runtime);
+        let mut height = WINDOW[1];
+        let edge = |runtime: &Runtime<App>, height: f32| {
+            rect_of(runtime, "pull-tabbed").map_or(height, |[_, y, _, h]| y + h)
+        };
+        let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
+        let floor = edge(&runtime, height);
+        runtime.wheel(across, floor / 2.0, floor - 8.0 - (y + tall));
+        settle(&mut runtime);
+        // What lies under the panel differs from tab to tab, so a second turn may be needed.
+        for _ in 0..2 {
+            let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
+            let below = edge(&runtime, height) - (y + tall);
+            if below > 60.0 {
+                height -= below - 40.0;
+                runtime.set_viewport((WINDOW[0], height), 1.0);
+                settle(&mut runtime);
+            }
+        }
+        let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
+        let below = edge(&runtime, height) - (y + tall);
+        assert!(
+            (0.0..=60.0).contains(&below),
+            "{context}: {below} below the field, at {y}"
+        );
+
+        let [x, top, width, long] = rect_of(&runtime, "comment-suggestions")
+            .unwrap_or_else(|| panic!("{context}: no list"));
+        assert!(
+            x >= 0.0 && top >= 0.0 && x + width <= WINDOW[0] && top + long <= height,
+            "{context}: the list at {x},{top} {width}x{long} in {height}"
+        );
+        assert!(top < y, "{context}: above, {top} over {y}");
+        let rows = rows(&runtime);
+        assert!(rows.len() > 4, "{context}: {}", rows.len());
+        for (row, [_, at, _, high]) in rows {
+            assert!(
+                at >= top && at + high <= top + long,
+                "{context}: {row} at {at} outside {top}+{long}"
+            );
+        }
+        first_row_is_pressed(&mut runtime, of, ACROSS[1], &context);
+    }
+}
+
+/// The pointer pressed and released at a place.
+fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
+    runtime.pointer_move(x, y);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_down(x, y);
+    runtime.frame(crate::FRAME);
+    settle(runtime);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn the_last_line_of_a_file_has_the_next_files_row_under_its_field() {
+    for right in [false, true] {
+        let (mut runtime, _, key) = at(At::LastLine, right);
+        listed(&mut runtime, &key, "@", offered("@").0);
+        let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
+        let [_, top, _, long] = rect_of(&runtime, "comment-suggestions").expect("the list");
+        let under = runtime.elements().into_iter().any(|one| {
+            let [_, at, _, _] = one.rect;
+            let named = one.accessible_name.as_deref();
+            named.is_some_and(|name| name.contains("src/lamp.test.ts"))
+                && at > y + tall
+                && at < top + long
+        });
+        assert!(
+            under,
+            "right={right}: nothing of the next file under the list"
+        );
+    }
+}
+
+#[test]
+fn a_press_on_an_empty_list_or_its_border_does_nothing_underneath() {
+    let cases = [
+        (At::Comment, "pull-send"),
+        (At::Reply, "pull-reply-send"),
+        (At::Rewrite, "pull-comment-save"),
+        (At::Gone, "pull-comment-discard"),
+        (At::Body, "pull-body-save"),
+        (At::Line, "pull-line-add"),
+        (At::LastLine, "pull-line-cancel"),
+        (At::Guide, "pull-guide-add"),
+    ];
+    for (field, button) in cases {
+        let mut nobody = comment_help_scenes::options();
+        nobody["authors"] = json!([]);
+        for (said, answer) in [
+            ("Searching users...", None),
+            ("No matching users", Some(nobody)),
+        ] {
+            let context = format!("{field:?} {said:?}");
+            let (mut runtime, of, key) = at(field, false);
+            // Words that are nobody's, and the typing rested, so the host is being asked.
+            typed_sign(&mut runtime, &key, "@zz");
+            pass(&mut runtime, 1_000);
+            if let Some(answer) = answer {
+                answered(&mut runtime, answer);
+            }
+            assert!(says(&runtime, said), "{context}");
+            let [x, y, width, height] = rect_of(&runtime, "comment-suggestions")
+                .unwrap_or_else(|| panic!("{context}: no list"));
+            let mut places = vec![
+                (x + width / 2.0, y + height / 2.0),
+                (x + 0.5, y + height / 2.0),
+                (x + width - 0.5, y + height / 2.0),
+                (x + width / 2.0, y + 0.5),
+                (x + width / 2.0, y + height - 0.5),
+            ];
+            // Where the list lies over the button that would send or drop the words.
+            if let Some([bx, by, bw, bh]) = rect_of(&runtime, button) {
+                let (left, right) = (bx.max(x), (bx + bw).min(x + width));
+                let (over, under) = (by.max(y), (by + bh).min(y + height));
+                if left < right && over < under {
+                    places.push(((left + right) / 2.0, (over + under) / 2.0));
+                }
+            }
+            if matches!(field, At::Reply) {
+                assert_eq!(
+                    places.len(),
+                    6,
+                    "{context}: \"Send reply\" is not under the list"
+                );
+            }
+            let before = (
+                written(&runtime, of),
+                crate::window::actions(&runtime).len(),
+            );
+            for (x, y) in places {
+                press_at(&mut runtime, x, y);
+                let now = (
+                    written(&runtime, of),
+                    crate::window::actions(&runtime).len(),
+                );
+                assert_eq!(now, before, "{context}: a press at {x},{y}");
+                assert!(says(&runtime, said), "{context}: gone after {x},{y}");
+                assert!(
+                    rect_of(&runtime, button).is_some(),
+                    "{context}: {button} went"
+                );
+            }
+            // The keyboard is still the field's.
+            runtime.key(KeyEvent::from(Key::Text("m".to_owned())));
+            settle(&mut runtime);
+            assert!(
+                written(&runtime, of).0.contains("@zzm"),
+                "{context}: typing"
+            );
         }
     }
 }
@@ -560,4 +939,37 @@ fn the_list_is_drawn_only_while_its_field_is() {
     settle(&mut runtime);
     assert!(runtime.find("pull-reply").is_none());
     assert!(!open(&runtime, "oskar"), "the reply is closed");
+}
+
+#[test]
+fn words_spoken_while_the_detail_takes_the_composer_are_said() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "dictate:pull-draft");
+    let mut shut = comment_help_scenes::detail();
+    shut["viewerPermissions"]["comment"] = false.into();
+    shut["viewerPermissions"]["verdicts"] = serde_json::json!([]);
+    runtime.state.main_mut().expect("main").refresh_pull();
+    for (method, value) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", shut),
+    ] {
+        let main = runtime.state.main_mut().expect("main");
+        talia_native::issues_scenes::answer(main, method, Ok(value));
+        settle(&mut runtime);
+    }
+    assert!(runtime.find("pull-draft").is_none());
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!cancelled(&runtime));
+    told(
+        &mut runtime,
+        Heard::Transcript("The lamp is out.".to_owned()),
+    );
+    let said = main_of(&runtime).notices_said();
+    assert!(said.iter().any(|(_, title, words)| {
+        title == "The field you were dictating into is gone. Your words:"
+            && words.as_deref() == Some("The lamp is out.")
+    }));
 }

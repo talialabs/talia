@@ -56,6 +56,8 @@ pub struct Page {
     pub detail: Option<Detail>,
     pub error: Option<String>,
     pub talk: Option<Talk>,
+    /// The comments of long threads that were asked for, which a new read does not have.
+    loaded: pull_talk::Loaded,
     pub said_error: Option<String>,
     /// The chosen way of merging, where one was chosen.
     pub method: Option<String>,
@@ -642,16 +644,28 @@ impl Main {
             };
             page.lost = page.lost.or(lost);
             match answer {
-                Ok(answer) => {
-                    page.talk = Some(pull_talk::read(&answer));
-                    main.pull_talk.read_back(&key);
-                    main.hear_pull_activity(&key, &answer);
-                    main.settle_pull_link(&key);
+                Ok(mut answer) => {
+                    page.loaded.put(&mut answer);
+                    main.keeping_spoken(|main| {
+                        if let Some(page) = main.commits.pulls.pages.get_mut(&key) {
+                            page.talk = Some(pull_talk::read(&answer));
+                        }
+                        main.pull_talk.read_back(&key);
+                        main.hear_pull_activity(&key, &answer);
+                        main.settle_pull_link(&key);
+                    });
                     main.hear_pull_verdicts(&key, &answer);
+                    main.reach_pull_rewrite(&key);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
+    }
+
+    /// What was asked for of long threads on this page.
+    pub(crate) fn pull_loaded(&mut self, key: &str) -> Option<&mut pull_talk::Loaded> {
+        let page = self.commits.pulls.pages.get_mut(key);
+        page.map(|page| &mut page.loaded)
     }
 
     /// The conversation was added to: the page draws it from the new activity.
@@ -674,7 +688,7 @@ impl Main {
         };
         let asked = shown.clone();
         self.call(call, move |main, answer| {
-            main.read_detail(shown, number, answer, then);
+            main.keeping_spoken(|main| main.read_detail(shown, number, answer, then));
         });
         if !merges {
             self.ask_activity(&asked, number);

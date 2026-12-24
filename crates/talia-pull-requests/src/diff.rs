@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
-use crate::github::{Context, GitHubError, RestRequest, RestResponse, carrying};
+use crate::github::{GitHubError, RestRequest, RestResponse, carrying};
 use crate::list::{Listing, Repository};
 use crate::summary::ReadFailure;
 
@@ -351,7 +351,7 @@ impl Listing {
         mut request: RestRequest,
     ) -> Result<RestResponse, GitHubError> {
         request.timeout = Some(TIMEOUT);
-        let context = Context::new(&repository.host, OPERATION);
+        let context = repository.context(OPERATION);
         self.github.rest(&context, request).await
     }
 

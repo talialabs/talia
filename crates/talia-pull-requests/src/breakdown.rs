@@ -226,7 +226,7 @@ impl Listing {
             let operation = "getPullRequestFileStats";
             let data = self
                 .graphql(
-                    &repository.host,
+                    repository,
                     operation,
                     "PullRequestFileStats",
                     QUERY,

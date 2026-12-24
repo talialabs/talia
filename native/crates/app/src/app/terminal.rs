@@ -13,7 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
-use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal, STALLED};
 
 use super::Main;
 use super::right::Surface;
@@ -575,7 +575,7 @@ impl Main {
         if self.terminal.metadata.is_some() {
             return;
         }
-        let follow = Follow::always("subscribeTerminalMetadata", json!({}));
+        let follow = Follow::retrying("subscribeTerminalMetadata", json!({}));
         let number = self.follow(follow, |main, news| match news {
             News::Values(values) => {
                 for value in values {
@@ -589,7 +589,10 @@ impl Main {
                 main.terminal.known = false;
                 main.forget_runs();
             }
-            News::Ended(_) => main.terminal.metadata = None,
+            // The server failed it: the client asks again by itself, after longer and longer.
+            News::Ended(Some(why)) if why.tag == STALLED => {}
+            // Refused: not followed again over this connection.
+            News::Ended(why) => main.ended_with(why.as_ref(), |main| main.terminal.metadata = None),
         });
         self.terminal.metadata = Some(number);
     }
@@ -790,6 +793,13 @@ impl Main {
             return;
         };
         self.follow_terminals();
+        // One that is only drawn waits for the connection, which comes back here: asked without
+        // one it would stay refused. A command that waits for its shell is told at once.
+        if !matches!(self.view.connection, Connection::Connected { .. })
+            && !self.terminal.to_run.contains_key(&id)
+        {
+            return;
+        }
         // `confirm_splits` comes back to it when the list has come.
         if self.terminal.unconfirmed.contains(&id) {
             return;
@@ -801,6 +811,14 @@ impl Main {
         self.call(
             Call::change("terminal.open", payload),
             move |main, answer| {
+                // Nothing reached the server: there is no shell, and nothing was typed. Kept as
+                // not started, it is opened again with the connection.
+                if answer.as_ref().is_err_and(Refusal::never_sent)
+                    && !main.terminal.to_run.contains_key(&id)
+                {
+                    main.terminal.terms.remove(&id);
+                    return;
+                }
                 let Some(term) = main.term_mut(&id) else {
                     // Its tab was closed meanwhile.
                     if answer.is_ok() {

@@ -45,6 +45,8 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// What a server said as it was put aside, until another is shown.
+    pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
 }
@@ -149,6 +151,10 @@ impl State {
     pub(super) fn at(&self, at: usize) -> Option<(&str, &Main)> {
         let (id, main) = self.parked.get(at)?;
         Some((id, main))
+    }
+
+    pub(super) fn keep_unsaid(&mut self, said: Option<String>) {
+        self.unsaid = said.or_else(|| self.unsaid.take());
     }
 
     /// The shown server and one that is not change places. False when there is no such one.
@@ -279,6 +285,19 @@ impl App {
         self.machines.parked_main(environment_id)
     }
 
+    /// For tests: another connection takes the place of the shown one, as after pairing again. It
+    /// has said nothing yet.
+    #[doc(hidden)]
+    pub fn replace_scripted(&mut self) {
+        let Screen::Main(shown) = &mut self.screen else {
+            return;
+        };
+        let mut new = Box::new(Main::new(Server::Scripted(Vec::new())));
+        new.tabs_as_kept_by(shown);
+        let old = std::mem::replace(shown, new);
+        shown.take_over(*old);
+    }
+
     /// Puts the shown server aside.
     pub(super) fn park(&mut self) {
         let Some(id) = self.machines.current.take() else {
@@ -287,7 +306,8 @@ impl App {
         self.end_recordings();
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
-                main.put_aside();
+                let said = main.put_aside();
+                self.machines.keep_unsaid(said);
                 self.window_left(&id);
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
@@ -319,6 +339,9 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        if let Some(width) = self.window.width {
+            main.drawn_in(width);
+        }
         main.take_up(!self.away, self.time());
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
@@ -827,6 +850,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            main.gone_while_away();
             changed |= main.hear_pictures();
         }
         changed
@@ -838,6 +862,9 @@ impl Main {
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        self.take_over_keyboard(&mut old);
+        // A recording that still runs ends here, so that its words come with the rest.
+        old.close_microphones();
         old.hear_closing();
         old.hear_behind();
         old.hear_pictures();
@@ -973,9 +1000,10 @@ impl Main {
             return false;
         };
         let news = client.news();
-        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let mut events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
         let changed = news.is_some() || !events.is_empty();
         if let Some(view) = news {
+            events = self.hear_refused(&view, events);
             self.show_at_once(view);
         }
         for event in events {

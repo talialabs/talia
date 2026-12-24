@@ -1183,6 +1183,10 @@ impl Main {
 
     /// Closes the microphone and forgets the recording.
     pub fn cancel_dictation(&mut self) {
+        let aimed = self.dictation.run.as_mut();
+        if let Some(offer) = aimed.and_then(|run| run.aimed.as_mut()?.take_offer()) {
+            self.dismiss_notice(offer);
+        }
         if let Some(run) = self.dictation.run.take()
             && !matches!(run.phase, Phase::Silent { .. })
             && run.audio.is_none()
@@ -1285,10 +1289,7 @@ impl Main {
 
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
-        if (self.dictation.run.as_ref()).is_some_and(|run| run.aimed.is_some()) {
-            self.field_send_dropped("you left this server.");
-            self.cancel_dictation();
-        }
+        self.field_server_left();
         self.stop_recording_player(None);
         self.where_dictated(|main| {
             main.dictation_leaves();
@@ -1319,8 +1320,13 @@ impl Main {
         self.dictation.told.append(&mut old.dictation.told);
         self.dictation.enable = old.dictation.enable.take();
         let mut run = old.dictation.run.take()?;
+        // What offered to try it again would press on nothing.
+        if let Some(offer) = run.aimed.as_mut().and_then(field::Aimed::take_offer) {
+            old.dismiss_notice(offer);
+        }
         // A Send pressed before the new pairing does not go out on the new connection.
-        if run.aimed.as_mut().is_some_and(field::Aimed::forget_send) {
+        let field_send = run.aimed.as_mut().is_some_and(field::Aimed::forget_send);
+        if run.send.take().is_some() || field_send {
             self.notify(Notice::error("Not sent: the server was paired again."));
         }
         match run.phase {
@@ -1766,7 +1772,8 @@ impl Main {
         let run = self.dictation.run.as_ref();
         if run.is_some_and(|run| run.aimed.is_some()) {
             // A pull request's field that is gone takes no words.
-            if self.field_recording_hidden() {
+            let lost = (run.and_then(|run| run.aimed.as_ref())).is_some_and(|one| one.lost);
+            if self.field_recording_hidden() && !lost && !self.field_server_was_left() {
                 self.field_send_dropped("the field you were dictating into is gone.");
                 self.cancel_dictation();
                 changed = true;
@@ -1868,6 +1875,21 @@ mod tests {
         assert_eq!(new.dictation.number(), 5);
         new.voice_heard(5, Heard::Transcript("not these".to_owned()));
         new.voice_heard(4, Heard::Transcript("the words".to_owned()));
+        assert_eq!(new.draft_words(), "the words");
+    }
+
+    #[test]
+    fn a_recording_that_still_runs_when_the_server_is_paired_again_is_written_down() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        crate::dictation_scenes::able(&mut old, crate::dictation_scenes::microphone());
+        old.selected = Some("t".to_owned());
+        old.press_dictation();
+        assert!(old.is_recording());
+        let number = old.dictation.next;
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        assert!(!new.is_recording());
+        new.voice_heard(number, Heard::Transcript("the words".to_owned()));
         assert_eq!(new.draft_words(), "the words");
     }
 }

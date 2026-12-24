@@ -2,7 +2,7 @@
 //! `PullRequestComposer`): comments, line threads that can be replied to and resolved, reactions,
 //! and which reviews may be given.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -328,6 +328,128 @@ pub fn add_comments(activity: &mut Value, thread: &str, cursor: &str, answer: &V
     false
 }
 
+/// Where the next comments of this thread are read from, in an activity as it was read.
+#[must_use]
+pub fn cursor_of(activity: &Value, thread: &str) -> Option<String> {
+    let lists = ["reviewThreads", "overviewThreads"];
+    let mut threads = lists.iter().filter_map(|list| activity[list].as_array());
+    let found = threads.find_map(|list| list.iter().find(|one| one["id"] == thread))?;
+    found["nextCommentsCursor"].as_str().map(str::to_owned)
+}
+
+/// What was read with [`MORE`], by thread: an activity has only the first comments of each, and
+/// is given these again.
+#[derive(Clone, Debug, Default)]
+pub struct Loaded(BTreeMap<String, Rest>);
+
+#[derive(Clone, Debug, Default)]
+struct Rest {
+    comments: Vec<Value>,
+    next: Value,
+}
+
+impl Loaded {
+    /// Holds on to an answer of [`MORE`].
+    pub fn keep(&mut self, thread: &str, answer: &Value) {
+        let Some(more) = answer["comments"].as_array() else {
+            return;
+        };
+        let rest = self.0.entry(thread.to_owned()).or_default();
+        for comment in more {
+            let mut held = rest.comments.iter_mut();
+            match held.find(|one| one["id"] == comment["id"]) {
+                Some(held) => held.clone_from(comment),
+                None => rest.comments.push(comment.clone()),
+            }
+        }
+        rest.next = answer["nextCursor"].clone();
+    }
+
+    /// Adds what is held to a newly read activity, as the web app keeps its loaded pages.
+    pub fn put(&self, activity: &mut Value) {
+        for list in ["reviewThreads", "overviewThreads"] {
+            let Some(threads) = activity[list].as_array_mut() else {
+                continue;
+            };
+            for thread in threads {
+                let Some(rest) = thread["id"].as_str().and_then(|id| self.0.get(id)) else {
+                    continue;
+                };
+                // Without a cursor the first page is the whole of it.
+                if !thread["nextCommentsCursor"].is_string() {
+                    continue;
+                }
+                let count = thread["commentCount"].as_u64();
+                let Some(comments) = thread["comments"].as_array_mut() else {
+                    continue;
+                };
+                for comment in &rest.comments {
+                    if !comments.iter().any(|one| one["id"] == comment["id"]) {
+                        comments.push(comment.clone());
+                    }
+                }
+                let held = comments.len() as u64;
+                // Read to its end: offered again from the start only where more have come since.
+                if rest.next.is_string() || count.is_none_or(|count| count <= held) {
+                    thread["nextCommentsCursor"] = rest.next.clone();
+                }
+            }
+        }
+    }
+
+    fn comment(&mut self, id: &str) -> Option<&mut Value> {
+        let mut all = self.0.values_mut().flat_map(|rest| &mut rest.comments);
+        all.find(|one| one["id"] == id)
+    }
+
+    /// The host took new words for this comment.
+    pub fn edit(&mut self, id: &str, body: &str) {
+        if let Some(comment) = self.comment(id) {
+            comment["body"] = body.into();
+        }
+    }
+
+    /// The host took a reaction to this comment, or its taking back.
+    pub fn react(&mut self, id: &str, content: &str, wanted: bool) {
+        let Some(comment) = self.comment(id) else {
+            return;
+        };
+        let read = Vec::<Reaction>::deserialize(&comment["reactions"]).unwrap_or_default();
+        let now = crate::reactions::with_pressed(&read, &[(content, wanted)]);
+        if let Ok(now) = serde_json::to_value(now) {
+            comment["reactions"] = now;
+        }
+    }
+
+    /// The host no longer has this comment.
+    pub fn forget(&mut self, id: &str) {
+        for rest in self.0.values_mut() {
+            rest.comments.retain(|one| one["id"] != id);
+        }
+    }
+}
+
+/// The thread this comment is in; none where it stands alone.
+#[must_use]
+pub fn thread_of<'a>(talk: &'a Talk, id: &str) -> Option<&'a Thread> {
+    talk.items.iter().find_map(|item| match item {
+        Item::Thread(thread) => (thread.comments.iter())
+            .any(|one| one.id == id)
+            .then_some(thread),
+        Item::Comment(_) => None,
+    })
+}
+
+/// Whether a comment of this thread that was not read may be on a page not yet read.
+#[must_use]
+pub fn may_be_ahead(talk: &Talk, thread: Option<&str>) -> bool {
+    thread.is_some_and(|id| {
+        talk.items
+            .iter()
+            .any(|item| matches!(item, Item::Thread(one) if one.id == id && one.cursor.is_some()))
+    })
+}
+
 /// The words of this comment, wherever it stands.
 #[must_use]
 pub fn body_of(talk: &Talk, id: &str) -> Option<String> {
@@ -357,6 +479,37 @@ pub struct Draft {
     /// The summary was in a review that a host may have taken in part.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary_unsure: bool,
+    /// The comment's words went out and nothing was heard of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text_unsure: bool,
+    /// The same of replies, by thread.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub replies_unsure: BTreeSet<String>,
+    /// Replies being written, by thread.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub replies: BTreeMap<String, String>,
+    /// The thread whose reply field is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replying: Option<String>,
+    /// Comments being rewritten, by id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub edits: BTreeMap<String, Edited>,
+    /// The comment whose field is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editing: Option<String>,
+}
+
+/// A comment being rewritten, as it is written down.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Edited {
+    pub words: String,
+    /// What the host had when the rewriting began.
+    pub from: String,
+    /// The thread the comment is in, which says where it is read.
+    pub thread: Option<String>,
+    /// What the host was found to have instead: shown again before anything goes over it.
+    pub changed: Option<String>,
 }
 
 /// One server's drafts, by page.

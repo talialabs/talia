@@ -224,13 +224,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .box_shadow(look.raised_shadow)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            if event.key != Key::Escape {
-                return false;
-            }
-            act(app, Main::close_issue_menu);
-            true
-        })
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_issue_menu))
         .children(rows)
 }
 
@@ -1600,6 +1594,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
                 });
             }
         })
+        .on_link_hover(crate::links_view::hover)
         .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
         .build(&look.kit)
@@ -1993,13 +1988,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .fill(look.raised)
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
-            .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                if event.key != Key::Escape {
-                    return false;
-                }
-                act(app, close);
-                true
-            })
+            .on_escape(move |app: &mut App, _: &mut Tx| act(app, close))
             .children(choices)
             .anchored(
                 pane_view::way_back(how.main, &key),

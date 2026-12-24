@@ -405,7 +405,7 @@ fn asking_about_a_stop_goes_into_the_thread_beside() {
 }
 
 /// A press on the number of a line of an excerpt, named as it is read out.
-fn choose(runtime: &mut Runtime<App>, line: &str) {
+pub(crate) fn choose(runtime: &mut Runtime<App>, line: &str) {
     let key = { runtime.elements().into_iter() }
         .find(|one| one.accessible_name.as_deref() == Some(line))
         .and_then(|one| one.key)

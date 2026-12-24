@@ -62,6 +62,26 @@ pub(crate) fn program(home: &Path, script: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `cat` and `dirname` alone, for a made-up program whose `PATH` is `folder`:
+/// no other program of this machine can run there.
+pub(crate) fn link_tools(folder: &Path) -> anyhow::Result<()> {
+    // A Mac has `cat` only in `/bin`, and `dirname` only in `/usr/bin`.
+    for tool in ["/bin/cat", "/usr/bin/dirname"] {
+        let name = Path::new(tool).file_name().unwrap();
+        std::os::unix::fs::symlink(tool, folder.join(name))?;
+    }
+    Ok(())
+}
+
+/// The folder in `home` where `fj` keeps its accounts, `keys.json`.
+pub(crate) fn fj_folder(home: &Path) -> std::path::PathBuf {
+    home.join(if cfg!(target_os = "macos") {
+        "Library/Application Support/forgejo-cli.forgejo-cli"
+    } else {
+        ".local/share/forgejo-cli"
+    })
+}
+
 /// A `gt` that answers what upstream's was answered in one case when the
 /// expectations were recorded (`upstream/forgejo.mjs`), and notes each call.
 pub(crate) fn replay(home: &Path, case: &Value) -> anyhow::Result<()> {

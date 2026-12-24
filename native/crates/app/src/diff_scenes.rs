@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune_kit::diff::{LineRange, LineRef, Side};
 use serde_json::{Value, json};
 use talia_native_client::changes::{Totals, Turn};
+use talia_native_client::review::{self, Record};
 use talia_native_client::rewind::Scope as Snapshots;
 use talia_native_client::{Action, Event, News};
 
@@ -145,6 +146,33 @@ pub fn commented(app: &mut App) {
     }
     if let Some(lines) = line(main, "README.md", 3) {
         main.start_line_comment(lines);
+    }
+}
+
+/// A comment on a line of a file, in the message of the open thread.
+pub fn kept_comment(main: &mut Main, words: &str) {
+    let Some(thread) = main.thread_id().map(str::to_owned) else {
+        return;
+    };
+    let path = "src/signal.rs";
+    let section = review::file_section(path);
+    let excerpt = review::file_excerpt("pub const LIMIT: u32 = 900;\n", 1, 1);
+    let record = Record::new("comment-kept", &section, path, &excerpt, words);
+    main.draft.insert_pill(record.link(), &record.label);
+    main.draft.insert(" ");
+    main.restore_line_comments(&thread, vec![record]);
+}
+
+/// A comment on a line of a file that is being written, and not added yet.
+pub fn writing_comment(main: &mut Main, words: &str) {
+    let Some(thread) = main.thread_id().map(str::to_owned) else {
+        return;
+    };
+    let path = "src/signal.rs";
+    let place = (thread.clone(), review::file_section(path).id);
+    main.comment_on_file(thread, path, "pub const LIMIT: u32 = 900;\n", 1, 1);
+    if let Some(field) = main.line_comment_field(&place) {
+        field.insert(words);
     }
 }
 

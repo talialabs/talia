@@ -1,7 +1,7 @@
 //! The rows of the repositories the thread changed (`ThreadRepositorySections.tsx`): each one's
 //! branch and changed lines, and, where the card has the Git actions, its own list of them.
 
-use rune::{El, Key, KeyEvent, Side, Tx, col, el, icon, row, text};
+use rune::{El, Side, Tx, col, el, icon, row, text};
 use talia_native_client::details_card::repositories::{
     Origin, Pinned, Repository, VISIBLE, subtitle,
 };
@@ -139,12 +139,10 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
-                return false;
-            };
-            main.close_git_menus();
-            true
+        .on_escape(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_git_menus();
+            }
         })
         .children(entries)
         .anchored(OTHER, Side::Bottom, rune::Align::Start, 4.0);

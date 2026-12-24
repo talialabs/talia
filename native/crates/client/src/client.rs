@@ -7,6 +7,7 @@
 mod act;
 mod calls;
 mod details;
+mod early;
 mod kept;
 mod opened;
 mod outbox;
@@ -453,6 +454,7 @@ impl Client {
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
+            early: Some(Vec::new()),
             kept,
             watches: Watches::default(),
             wakes: Wakes::default(),
@@ -598,6 +600,9 @@ struct Worker {
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
+    /// What was asked while the first connection was still being made (`early.rs`); none once
+    /// that has ended, either way.
+    early: Option<Vec<Action>>,
     /// The copy of the list and the opened threads, when one is kept.
     kept: Option<Keeper>,
     watches: Watches,
@@ -687,6 +692,7 @@ impl Worker {
                 Err(Closed) => return,
             };
             let mut effect = step(&mut self.state, event, fraction());
+            self.give_up_early();
             loop {
                 let wait = match effect {
                     Some(Effect::Wait(delay)) => delay,
@@ -825,6 +831,7 @@ impl Worker {
             tokio::select! {
                 opened = &mut opened => break opened,
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
+                    action if self.early.is_some() && early::waits(&action) => self.keep_early(action),
                     Action::Open(thread) => {
                         self.open(thread);
                         self.show_kept_threads().await;
@@ -1090,7 +1097,8 @@ impl Worker {
             }
             command.send(link).await?;
         }
-        self.follow_again(link).await
+        self.follow_again(link).await?;
+        self.ask_early(link).await
     }
 
     async fn subscribe_shell(&mut self, link: &mut Link) -> Result<(), Ended> {

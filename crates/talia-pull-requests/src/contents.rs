@@ -8,7 +8,7 @@ use futures_util::future::try_join;
 use serde_json::{Value, json};
 
 use crate::detail::encoded;
-use crate::github::{Context, GitHubError, RestRequest, RestResponse};
+use crate::github::{GitHubError, RestRequest, RestResponse};
 use crate::list::{Listing, Repository};
 use crate::summary::ReadFailure;
 
@@ -205,7 +205,7 @@ impl Listing {
         mut request: RestRequest,
     ) -> Result<RestResponse, GitHubError> {
         request.timeout = Some(TIMEOUT);
-        let context = Context::new(&repository.host, OPERATION);
+        let context = repository.context(OPERATION);
         self.github.rest(&context, request).await
     }
 }

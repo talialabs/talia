@@ -36,6 +36,23 @@ fn add(app: &mut App, dark: bool) {
     });
 }
 
+/// A question that stands aside, over what is on the screen.
+pub(crate) fn aside(app: &mut App) {
+    let target = Target {
+        alias: "devbox".into(),
+        hostname: "devbox".into(),
+        username: Some("keeper".into()),
+        port: None,
+    };
+    let question = Question {
+        id: 1,
+        kind: Kind::Password,
+        words: "keeper@devbox's password:".into(),
+    };
+    app.ssh.assume_asked(target, question);
+    app.ssh.assume_aside();
+}
+
 fn asks(app: &mut App, dark: bool, kind: Kind) {
     add(app, dark);
     let words = if kind == Kind::HostKey {

@@ -276,6 +276,82 @@ fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
     }
 }
 
+/// Everything the window says.
+fn read(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let words = elements.flat_map(|one| [one.label, one.text]);
+    words.flatten().collect::<Vec<_>>().join("\n")
+}
+
+fn fields(runtime: &Runtime<App>) -> usize {
+    let elements = runtime.elements();
+    { elements.iter() }
+        .filter(|one| one.path.ends_with("/composer"))
+        .count()
+}
+
+/// Its tab goes with it: a tab that nothing can be written in was left (finding 320).
+#[test]
+fn a_new_thread_that_moves_beside_another_server_leaves_no_tab_behind() {
+    for by_hand in [false, true] {
+        let mut runtime = scene("spread-beside");
+        type_words(&mut runtime, "sound the horn");
+        poll(&mut runtime);
+        if by_hand {
+            runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+            settle(&mut runtime);
+            poll(&mut runtime);
+        } else {
+            loads(&mut runtime, 0.9, 0.1);
+        }
+        assert_eq!(shown(&runtime), "Tower", "by hand: {by_hand}");
+        assert_eq!(words(&runtime), "sound the horn");
+        let read = read(&runtime);
+        assert!(!read.contains("Choose a thread."), "{read}");
+        assert_eq!(fields(&runtime), 1, "{read}");
+    }
+}
+
+#[test]
+fn a_new_thread_that_moves_leaves_the_other_tabs_of_its_server() {
+    let mut runtime = scene("spread-beside");
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let thread = desk.view.shell.threads[0].id.clone();
+    let other = thread.clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let draft = main.thread_id().expect("a new thread").to_owned();
+        main.open_in_tab(&other);
+        main.open_thread(&draft);
+    });
+    settle(&mut runtime);
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(words(&runtime), "sound the horn");
+    let read = read(&runtime);
+    assert!(!read.contains("Choose a thread."), "{read}");
+    assert_eq!(fields(&runtime), 2, "{read}");
+    let desk = main_of(&mut runtime.state, "env-desk");
+    assert_eq!(desk.thread_id(), Some(&*thread));
+}
+
+/// The project was removed from the other server after its load was asked.
+#[test]
+fn a_new_thread_stays_with_its_words_where_the_other_server_has_lost_the_project() {
+    let mut runtime = scene("spread-beside");
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-tower");
+        Arc::make_mut(&mut main.view.shell).projects.clear();
+    });
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(words(&runtime), "sound the horn");
+}
+
 #[test]
 fn a_send_that_waits_goes_out_when_the_other_servers_pane_is_pressed_meanwhile() {
     let mut runtime = scene("spread-beside");
@@ -549,4 +625,189 @@ fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
         "{:?}",
         said(&runtime)
     );
+}
+
+/// Both servers say that they take one message to several models, and `gone` is a model that
+/// the other one does not have.
+fn servers_of_several_models(runtime: &mut Runtime<App>, gone: Option<&str>) {
+    let gone = gone.map(str::to_owned);
+    runtime.update(move |app, _| {
+        for machine in ["env-desk", "env-tower"] {
+            let main = main_of(app, machine);
+            let mut config = main.server_config().value().clone();
+            config["environment"]["capabilities"]["requiredWorktreeBootstrap"] = json!(true);
+            if machine == "env-tower"
+                && let Some(gone) = &gone
+            {
+                for provider in config["providers"].as_array_mut().expect("providers") {
+                    let models = provider["models"].as_array_mut().expect("models");
+                    models.retain(|model| model["slug"] != json!(gone));
+                }
+            }
+            main.set_config(&config);
+        }
+    });
+    settle(runtime);
+}
+
+fn model(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.selection().expect("a model").model.clone()
+}
+
+fn several(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("the main screen");
+    let several = main.several_models().unwrap_or_default();
+    several.iter().map(|one| one.model.clone()).collect()
+}
+
+fn run_on_tower(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+    settle(runtime);
+    poll(runtime);
+    assert_eq!(shown(runtime), "Tower");
+}
+
+/// As the web app, which keeps a model that was chosen (`seedDraftModelSelection.ts`).
+#[test]
+fn a_chosen_model_goes_along_to_a_machine_chosen_by_hand() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.choose_model("claudeAgent", "claude-sonnet-5-5");
+    });
+    run_on_tower(&mut runtime);
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    assert!(!said(&runtime).iter().any(|one| one.contains("model")));
+}
+
+#[test]
+fn several_chosen_models_go_along_to_the_other_machine() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.toggle_model("claudeAgent", "claude-sonnet-5-5");
+    });
+    let chosen = several(&runtime);
+    assert_eq!(chosen.len(), 2);
+    run_on_tower(&mut runtime);
+    assert_eq!(several(&runtime), chosen);
+}
+
+#[test]
+fn a_model_that_the_other_machine_does_not_have_is_named() {
+    for of_several in [false, true] {
+        let mut runtime = scene("spread");
+        servers_of_several_models(&mut runtime, Some("claude-sonnet-5-5"));
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("main");
+            if of_several {
+                main.toggle_model("claudeAgent", "claude-sonnet-5-5");
+            } else {
+                main.choose_model("claudeAgent", "claude-sonnet-5-5");
+            }
+        });
+        run_on_tower(&mut runtime);
+        assert_ne!(model(&runtime), "claude-sonnet-5-5");
+        assert!(several(&runtime).is_empty(), "{:?}", several(&runtime));
+        let said = said(&runtime);
+        let named = |one: &String| one.contains("does not have claude-sonnet-5-5");
+        assert!(said.iter().any(named), "of several {of_several}: {said:?}");
+    }
+}
+
+/// As in the web app, where the draft keeps what its words link to.
+#[test]
+fn comments_and_linked_things_go_along_to_the_other_machine() {
+    let mut runtime = scene("spread");
+    refs(&mut runtime, "env-desk");
+    let thread = runtime.state.main().expect("main").view.shell.threads[0].clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        talia_native::diff_scenes::kept_comment(main, "Why 900 metres?");
+        let link = talia_native_client::forks::aside::link(&thread.title, &thread.id);
+        main.draft.insert(&format!(" and {link}"));
+    });
+    settle(&mut runtime);
+    run_on_tower(&mut runtime);
+    refs(&mut runtime, "env-tower");
+    send(&mut runtime);
+    no_commands(&mut runtime, "env-tower");
+    let started = asked(&mut runtime, "env-tower", "orchestration.launchThread");
+    let (_, payload) = started
+        .first()
+        .unwrap_or_else(|| panic!("{:?}", said(&runtime)));
+    let payload = payload.to_string();
+    assert!(payload.contains("Why 900 metres?"), "{payload}");
+    assert!(payload.contains(r#""kind":"thread""#), "{payload}");
+    assert!(
+        payload.contains(r#""environmentId":"env-desk""#),
+        "{payload}"
+    );
+}
+
+/// A comment that is not added yet has no way to the other machine: the thread stays.
+#[test]
+fn a_comment_being_written_keeps_the_new_thread_where_it_is() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        talia_native::diff_scenes::writing_comment(main, "half a thought");
+    });
+    settle(&mut runtime);
+    runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    let said = said(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.starts_with("Finish or cancel your comment")),
+        "{said:?}"
+    );
+}
+
+/// The server that is asked for the words is this one: the thread stays until they are there.
+#[test]
+fn a_new_thread_is_not_moved_by_hand_before_its_spoken_words_are_written() {
+    let mut runtime = scene("spread");
+    let mic = crate::raw_audio::armed(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let heard = talia_native::dictation_scenes::config();
+    config["environment"]["capabilities"] = heard["environment"]["capabilities"].clone();
+    main.set_config(&config);
+    let openai = talia_native_client::dictation::Provider::Openai;
+    talia_native::dictation_scenes::offered(main, false, vec![openai]);
+    poll(&mut runtime);
+    runtime.state.main_mut().expect("main").press_dictation();
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    let choose = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+        settle(runtime);
+        poll(runtime);
+    };
+    // While it records, and while the words are written down.
+    choose(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(mic.open.get(), 1);
+    let waits = |one: &String| one.starts_with("Wait for the words of your recording.");
+    let said_then = said(&runtime);
+    assert!(said_then.iter().any(waits), "{said_then:?}");
+    runtime.state.main_mut().expect("main").finish_dictation();
+    choose(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    let main = runtime.state.main_mut().expect("main");
+    let words = talia_native_client::dictation::Heard::Transcript("sound it".to_owned());
+    talia_native::dictation_scenes::told(main, words);
+    settle(&mut runtime);
+    poll(&mut runtime);
+    // Refused, not moved by hand: the machine is still the app's to choose, and takes the words.
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(self::words(&runtime), "sound it");
 }
