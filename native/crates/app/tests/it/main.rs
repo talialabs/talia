@@ -103,6 +103,7 @@ mod mouseless;
 mod names;
 mod narrow;
 mod navigate;
+mod no_skip;
 mod notes_kept;
 mod notices;
 mod offline;
