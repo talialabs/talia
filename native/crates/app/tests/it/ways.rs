@@ -1,6 +1,6 @@
 //! Sending while a file goes up, on to another thread, and putting a prompt aside.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::client::News;
@@ -419,11 +419,38 @@ fn what_is_said_about_keys_names_those_of_this_machine() {
     let help = send
         .and_then(|one| one.help.as_deref())
         .expect("what it says");
-    let expected = [
-        format!("{command} with Return steers instead"),
-        format!("{command} with Return queues it instead"),
-    ];
-    assert!(expected.iter().any(|one| one == help), "{help}");
+    let keys = if cfg!(target_os = "macos") {
+        "⌘Enter"
+    } else {
+        "Ctrl+Enter"
+    };
+    let expected = format!("Click to steer, {command}-click or {keys} to queue");
+    assert_eq!(help, expected);
+
+    // Where Return sends only with a key held, the other way takes Shift too.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.keep_preference("sendShortcut", json!("mod-enter"));
+        }
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let send = elements.iter().find(|one| one.path.ends_with("/send"));
+    let help = send
+        .and_then(|one| one.help.as_deref())
+        .expect("what it says");
+    let keys = if cfg!(target_os = "macos") {
+        "⇧⌘Enter"
+    } else {
+        "Ctrl+Shift+Enter"
+    };
+    assert!(help.ends_with(&format!(" or {keys} to queue")), "{help}");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.keep_preference("sendShortcut", json!("enter"));
+        }
+    });
+    settle(&mut runtime);
 
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
@@ -438,4 +465,40 @@ fn what_is_said_about_keys_names_those_of_this_machine() {
         .iter()
         .find(|one| one.path.ends_with("/stash-none"));
     assert_eq!(none.and_then(|one| one.text.as_deref()), Some(&*said));
+}
+
+/// `handleSubmitMessage` and `watchModifier`: a click does what "Follow-up behavior" says, with ⌘
+/// (Ctrl) held it does the other, and the button says which of the two it is.
+#[test]
+fn a_click_with_command_held_sends_the_other_way() {
+    for (setting, held, queued) in [
+        ("steer", false, false),
+        ("steer", true, true),
+        ("queue", false, true),
+        ("queue", true, false),
+    ] {
+        let mut runtime = scene("streaming");
+        runtime.update(|app, _| {
+            if let Some(main) = app.main_mut() {
+                main.keep_preference("followUpBehavior", json!(setting));
+            }
+        });
+        writing(&mut runtime, "and the lamp");
+        let mods = if held { command() } else { Mods::default() };
+        runtime.physical_input(PhysicalInput::Modifiers(mods));
+        settle(&mut runtime);
+        let elements = runtime.elements();
+        let send = elements.iter().find(|one| one.path.ends_with("/send"));
+        let name = send.and_then(|one| one.label.as_deref());
+        let expected = if queued {
+            "Queue message"
+        } else {
+            "Steer message"
+        };
+        assert_eq!(name, Some(expected), "{setting}, held: {held}");
+        runtime.click("send");
+        settle(&mut runtime);
+        let went: Vec<bool> = sent(&runtime).iter().map(|one| one.1.queue).collect();
+        assert_eq!(went, [queued], "{setting}, held: {held}");
+    }
 }

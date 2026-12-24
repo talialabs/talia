@@ -990,6 +990,32 @@ impl Main {
         }
     }
 
+    /// On how many issues words stand that have not gone out: a comment, or a title or a text
+    /// being rewritten.
+    pub(super) fn issues_written_on(&self) -> usize {
+        let written = |words: &str| !words.trim().is_empty();
+        let writing = self.issues.writing.as_deref();
+        let mut on: HashSet<&str> = { self.issues.drafts.iter() }
+            .filter(|(id, words)| Some(id.as_str()) != writing && written(words))
+            .map(|(id, _)| id.as_str())
+            .collect();
+        if written(&self.issues.comment.text.to_string()) {
+            on.extend(writing);
+        }
+        for (id, opened) in &self.issues.opened {
+            let detail = opened.detail.as_ref();
+            let changed = |editor: &Option<Rewriting>, was: Option<&str>| {
+                { editor.iter() }.any(|one| Some(one.field.text.to_string().as_str()) != was)
+            };
+            let title = detail.map(|detail| detail.entry.title.as_str());
+            let body = detail.map(|detail| detail.body.as_str());
+            if changed(&opened.title, title) || changed(&opened.body, body) {
+                on.insert(id);
+            }
+        }
+        on.len()
+    }
+
     /// Whether the comment goes to the customer, where the tracker keeps notes apart.
     pub fn set_comment_public(&mut self, id: &str, public: bool) {
         if public {

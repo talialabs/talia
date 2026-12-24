@@ -4,6 +4,7 @@
 use rune::text::MiddleTruncate;
 use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::middle;
+use talia_native_client::quotes::chips;
 use talia_native_client::thread_groups;
 use talia_native_client::threads::Mode;
 
@@ -68,8 +69,15 @@ fn message(app: &App, main: &Main, dark: bool, words: &str) -> El {
     col().key("sent-message").children(rows)
 }
 
-/// Only its words: what was asked for before the app was closed.
+/// Only its words, each chip as what it says: what was asked for before the app was closed.
 fn said(look: &Look, words: &str) -> El {
+    let (mut out, mut at) = (String::new(), 0);
+    for (range, name) in chips(words) {
+        out.push_str(&words[at..range.start]);
+        out.push_str(&name);
+        at = range.end;
+    }
+    out.push_str(&words[at..]);
     row().justify_end().child(
         col()
             .key("sent-message")
@@ -79,7 +87,7 @@ fn said(look: &Look, words: &str) -> El {
             .radius(14.0)
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
-            .child(text(words.to_owned()).font(SMALL).color(look.text).wrap()),
+            .child(text(out).font(SMALL).color(look.text).wrap()),
     )
 }
 
@@ -220,17 +228,13 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .gap(10.0)
             .items_center()
             .radius(8.0)
-            .fill(if chosen {
-                look.card
-            } else {
-                look.card.alpha(0.0)
-            })
+            .fill(starts_view::chosen_fill(look, chosen))
             .hover_fill(look.hover)
             .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(
                 text(project.title.clone())
                     .font(SMALL_MEDIUM)
-                    .color(look.text)
+                    .color(if chosen { look.title } else { look.text })
                     .truncate(),
             )
             .child(

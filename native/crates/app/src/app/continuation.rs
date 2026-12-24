@@ -27,6 +27,9 @@ impl Main {
         let row = self.thread_row()?;
         let thread = self.thread().filter(|thread| thread.id == row.id)?;
         thread.continuation.as_ref()?;
+        if self.missing_folder().is_some() {
+            return None;
+        }
         let written = !self.draft.text.trim().is_empty()
             || !self.pictures().is_empty()
             || !self.files().is_empty()

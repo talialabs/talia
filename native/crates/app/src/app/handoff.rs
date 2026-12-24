@@ -540,6 +540,9 @@ impl App {
 
     /// Shows the moved thread where it went on.
     pub fn open_moved(&mut self, environment_id: &str, thread: &str, tx: &mut Tx) {
+        // Opened there and then shown: what that server had open is no stop of Back.
+        self.open_there(environment_id, tx, |main| main.open_thread(thread));
+        // One that has no screen yet is switched to first.
         self.go_to_machine(environment_id, tx);
         if self.machines.current.as_deref() == Some(environment_id)
             && let Some(main) = self.main_mut()

@@ -463,6 +463,12 @@ pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
         if app.main_mut().is_some_and(|main| main.ask_before_told(of)) {
             return;
         }
+        // Opened there and then shown, as a thread picked in the list: what that server had
+        // open is no stop of Back, since nobody went there.
+        app.open_there(&of.server, tx, |main| {
+            main.show_told(&of.thread);
+        });
+        // One that has no screen yet is only switched to.
         app.go_to_machine(&of.server, tx);
     }
     if shown(app)

@@ -183,7 +183,7 @@ impl App {
         self.keep_short(|old| *old = kept);
         if changed && let Some(main) = self.main() {
             // No press of the user's moves these rows: the guard takes it for a server's news.
-            main.list_news();
+            main.list_news(true);
         }
         changed
     }

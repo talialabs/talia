@@ -20,7 +20,6 @@ const LABEL_MAX: usize = 48;
 /// The limits of the contract.
 const COMMENT_MAX: usize = 8_000;
 const PAGE_MAX: usize = 2_048;
-const RECORDS_MAX: usize = 100;
 const ELEMENTS_MAX: usize = 50;
 pub const CHANGES_MAX: usize = 200;
 const SHORT_MAX: usize = 2_048;
@@ -224,42 +223,26 @@ pub fn link(record: &Value) -> String {
     format!("[{label}]({})", href(record).unwrap_or_default())
 }
 
-/// Once the server has the pictures: each drawing's record names its own, and a record of the
-/// picture goes with it (`buildMessageContext`, `attachmentContextRecord`).
-pub fn bind_pictures(context: &mut Value, pictures: &[Picture], stored: &Value) {
-    let Some(records) = context["records"].as_array_mut() else {
-        return;
-    };
-    let mut images = Vec::new();
-    for record in records.iter_mut() {
-        if record["kind"] != "preview-annotation" {
-            continue;
+/// The drawing whose picture this is (`previewAnnotationContextRecord`'s `screenshotContextId`).
+#[must_use]
+pub fn drawn(picture: &str) -> Option<&str> {
+    let id = picture.strip_prefix("preview-annotation-")?;
+    id.strip_suffix(".png").filter(|id| !id.is_empty())
+}
+
+/// Once the server has the pictures, each drawing's record names its own.
+pub(crate) fn bind_pictures(context: &mut Value, pictures: &[Picture]) {
+    for record in context["records"].as_array_mut().into_iter().flatten() {
+        let drawing = record["kind"] == "preview-annotation";
+        let id = record["annotationId"].as_str().filter(|_| drawing);
+        let picture = id.and_then(|id| {
+            let mut all = pictures.iter();
+            all.find(|picture| drawn(&picture.name) == Some(id))
+        });
+        if let Some(picture) = picture.filter(|picture| !picture.id.is_empty()) {
+            record["screenshotContextId"] = crate::attached::words::picture_id(picture).into();
         }
-        let Some(id) = record["annotationId"].as_str().map(str::to_owned) else {
-            continue;
-        };
-        let name = picture_name(&id);
-        let Some(at) = pictures.iter().position(|picture| picture.name == name) else {
-            continue;
-        };
-        let Some(attachment) = stored[at]["id"].as_str() else {
-            continue;
-        };
-        let image = format!("image_{id}");
-        record["screenshotContextId"] = image.clone().into();
-        images.push(json!({
-            "version": 1,
-            "contextId": image,
-            "label": name,
-            "attachmentId": attachment,
-            "name": name,
-            "mimeType": pictures[at].mime,
-            "sizeBytes": pictures[at].bytes.len(),
-            "kind": "image",
-        }));
     }
-    let room = RECORDS_MAX.saturating_sub(records.len());
-    records.extend(images.into_iter().take(room));
 }
 
 /// Puts the ink of a round dot of `radius` on the pixels around a point.

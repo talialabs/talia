@@ -183,6 +183,10 @@ pub fn decode(text: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
+/// The tag of the refusal of [`read`] for a file that is not text. The server says it in the
+/// words of any failed read, and only in its field `failure`.
+pub const BINARY: &str = "ProjectReadFileError/binary_file";
+
 /// Reads a file of `cwd`; [`contents`] reads the answer.
 #[must_use]
 pub fn read(cwd: &str, path: &str) -> Call {
