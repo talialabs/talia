@@ -9,7 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, scenes};
 use talia_native_client::shell::{Section, ThreadRow};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Store};
 
 use crate::held_keys::stroke;
 use crate::short_drag::{names, rect, short_in};
@@ -312,6 +312,65 @@ fn the_list_is_chosen_in_the_settings_and_kept() {
     assert!(runtime.find("short-list").is_some());
     assert_eq!(choose(&mut runtime, 0), "cards");
     assert!(runtime.find("short-list").is_none());
+}
+
+/// The app is closed and opened again on the same files.
+#[test]
+fn the_chosen_list_is_there_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let start = || {
+        let store = Store::new(folder.path());
+        let mut runtime = scene("several");
+        // As the app does it for every server it shows. A scene keeps nothing.
+        runtime.update(move |app, _| {
+            app.main_mut().expect("main").load_preferences(store);
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let mut runtime = start();
+    assert!(runtime.find("short-list").is_none());
+    for (at, value, short) in [(1, "short", true), (0, "cards", false)] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::General);
+        settle(&mut runtime);
+        crate::appearance::click(&mut runtime, "set-thread-list-trigger");
+        settle(&mut runtime);
+        runtime.click(&format!("set-thread-list-option-{at}"));
+        settle(&mut runtime);
+        drop(runtime);
+
+        runtime = start();
+        assert_eq!(runtime.find("short-list").is_some(), short, "{value}");
+        assert_eq!(main_of(&runtime).device().value("sidebarThreadList"), value);
+    }
+}
+
+/// In the dark the open row stands out among the selected ones, in the light both are alike.
+#[test]
+fn a_selected_row_is_fainter_than_the_open_one_in_the_dark() {
+    for (name, alike) in [
+        ("short-list-picked", true),
+        ("short-list-picked-dark", false),
+    ] {
+        let (runtime, _folder) = listed(name);
+        let fill = |thread: &str| {
+            let card = format!("{thread}/card");
+            let mut all = runtime.elements().into_iter();
+            let row = all.find(|one| one.path.ends_with(&card)).expect("a row");
+            row.fill.a
+        };
+        let open = main_of(&runtime).thread_id().expect("a thread").to_owned();
+        let selected = picked(&runtime);
+        let other = selected.iter().find(|one| **one != open);
+        let other = other.expect("a selected row that is not open");
+        assert!(fill(other) > 0.0, "{name}");
+        assert_eq!(
+            fill(other).to_bits() == fill(&open).to_bits(),
+            alike,
+            "{name}"
+        );
+    }
 }
 
 #[test]

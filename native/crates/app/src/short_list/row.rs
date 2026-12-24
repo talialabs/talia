@@ -17,8 +17,9 @@ use super::values::{
     BADGES_FADE, BADGES_GAP, BADGES_INK, BADGES_PART, CHILD_GAP, CHILD_PART, CONTROL_GAP,
     CONTROL_ICON, CONTROL_IN, CONTROL_OUT, DISCARD_IN, HEADING_LINE, HEADING_SIZE, ICON, INSET,
     LIFTED_LINE, LIFTED_TINT, MACHINE_PART, MARK_GAP, PIN, PIN_GAP, PIN_INK, QUIET_INK, ROW,
-    ROW_IN, ROW_TOP, SECOND_GAP, SECOND_LINE, SLIM, SLIM_GAP, SLIM_ICON, SLIM_IN, SMALL_SIZE,
-    TITLE_FADE, TITLE_GAP, TITLE_LINE, TITLE_SIZE, VERB_GAP, VERB_ICON, WAKE_GAP, WAKE_ICON,
+    ROW_IN, ROW_TOP, SECOND_GAP, SECOND_LINE, SELECTED_PART, SLIM, SLIM_GAP, SLIM_ICON, SLIM_IN,
+    SMALL_SIZE, TITLE_FADE, TITLE_GAP, TITLE_LINE, TITLE_SIZE, VERB_GAP, VERB_ICON, WAKE_GAP,
+    WAKE_ICON,
 };
 use super::{CORNER, icons, mark};
 use crate::app::glance::card::Part as CardPart;
@@ -348,7 +349,14 @@ impl It<'_> {
             row
         };
         let of = self.app.main().unwrap_or(self.main);
-        tidy_view::marked(self.look, row, of, self.server, &self.thread.id).radius(CORNER)
+        let row = tidy_view::marked(self.look, row, of, self.server, &self.thread.id);
+        let row = if self.look.is_dark() && self.picked() && !self.chosen {
+            let fill = self.look.card.alpha(SELECTED_PART);
+            row.fill(fill).hover_fill(fill)
+        } else {
+            row
+        };
+        row.radius(CORNER)
     }
 
     /// The icon of its project, none for a thread without one.
@@ -716,6 +724,9 @@ fn detail(look: &Look, line: &Line, words: &str) -> El {
         .child(said(asked).shrink())
 }
 
+/// A button's ring beside a row's own, as the fork's page draws them.
+const BUTTON_RING: f32 = 0.5;
+
 /// A button at the end of a title.
 fn control(look: &Look, key: &str, words: &str) -> El {
     row()
@@ -724,14 +735,13 @@ fn control(look: &Look, key: &str, words: &str) -> El {
         .focusable(true)
         .press_on_return()
         .label(words)
-/// A button's ring beside a row's own, as the fork's page draws them.
-const BUTTON_RING: f32 = 0.5;
-
         .h(TITLE_LINE)
         .px(CONTROL_IN)
         .gap(CONTROL_GAP)
         .center()
         .radius(CORNER)
+        // Inside the button: what reaches past it, the row's edge cuts off.
+        .focus_ring(2.0, -3.0, look.kit.c.border_focus.alpha(BUTTON_RING))
         .hover_group()
         .hover_fill(look.hover.alpha(0.0))
 }
@@ -740,8 +750,6 @@ const BUTTON_RING: f32 = 0.5;
 fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = (Arc::clone(server), thread.to_owned());
     button
-        // Inside the button: what reaches past it, the row's edge cuts off.
-        .focus_ring(2.0, -3.0, look.kit.c.border_focus.alpha(BUTTON_RING))
         .child(
             icon(&icons::CLOSE, CONTROL_ICON)
                 .color(look.section)

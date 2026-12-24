@@ -3795,8 +3795,7 @@ on this device (`sidebarThreadList`) and holds at once.
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
 - The search, its results, the top line and the project folders are those of the cards.
-- Not there: rows that slide to a new place, the fork's own top line, and the alarm clock of a snoozed
-  row.
+- Not there: rows that slide to a new place, and the fork's own top line.
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
   `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
 - `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
