@@ -1,5 +1,7 @@
 //! The keys for threads: next, previous, by number; the arrows in the search.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
@@ -10,6 +12,7 @@ use talia_native_client::shell::Section;
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::gone::{without, writing};
 use crate::held_keys::{stroke, tab_to};
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
@@ -495,4 +498,82 @@ fn a_field_and_a_button_keep_return_and_escape_from_the_approval() {
     // Return is the button's own: it declines and approves nothing.
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(answers(&runtime), [Decision::Decline]);
+}
+
+/// The scene "approval" with a tab of another thread behind that of the one that asks.
+fn asked_to_beside_another() -> Runtime<App> {
+    let mut runtime = asked_to();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_in_tab("t3");
+        main.open_in_tab("t1");
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    runtime
+}
+
+#[test]
+fn a_key_meant_for_a_thread_that_went_answers_no_approval_of_the_next() {
+    let mut runtime = asked_to_beside_another();
+    let asking = main_of(&runtime).view.thread.clone().expect("a thread");
+    without(&mut runtime, "t1");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    // Its approval comes.
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (*asking).clone();
+        thread.id = "t3".to_owned();
+        view.thread = Some(Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    assert!(main_of(&runtime).approvals().next().is_some());
+    press(&mut runtime, Key::Enter, Mods::default());
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    // Once the person has gone to the field, the keys are the card's again.
+    runtime.click("message");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Text("a".to_owned()), Mods::default());
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+}
+
+#[test]
+fn an_answer_to_a_thread_that_then_went_leaves_the_keyboard_out_of_the_next() {
+    let mut runtime = asked_to_beside_another();
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+    without(&mut runtime, "t1");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    assert!(!writing(&runtime));
+}
+
+#[test]
+fn return_and_escape_answer_no_approval_under_a_menu() {
+    let mut runtime = asked_to();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_menu(talia_native::field::Menu::Model);
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    let open = |runtime: &Runtime<App>| {
+        let mut shown = runtime.elements().into_iter();
+        shown.any(|one| !one.exiting && matches!(one.role, "menu" | "listbox" | "dialog"))
+    };
+    assert!(open(&runtime), "the menu is open");
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
 }

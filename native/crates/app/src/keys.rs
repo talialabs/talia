@@ -74,7 +74,8 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 
 /// Return approves and Escape declines when the keyboard is in no field, button or dialog
 /// (`keepsApprovalKeys` in the web app's `TimelinePendingApprovalRow.tsx`). Of what else takes the
-/// keyboard here, the card's scroll boxes keep no keys there.
+/// keyboard here, the card's scroll boxes keep no keys there. Like a question's digits, the keys do
+/// nothing under a menu, nor when they may be meant for a thread that has gone.
 fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let approve = match event.key {
         Key::Enter => true,
@@ -84,12 +85,21 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let free = tx.focused().is_none_or(|key| {
         (key.ends_with("-box") || key == "files" || key == "diff") && tx.focus_within("approval")
     });
+    let answers = |main: &Main| {
+        main.takes_thread_keys()
+            && !main.meant_for_gone()
+            && main.approval_for_key(approve).is_some()
+    };
+    if !free || event.mods != Mods::default() || !app.main().is_some_and(answers) {
+        return false;
+    }
     let (held, clock, wait) = (tx.key_repeat(), tx.clock(), tx.double_click_interval());
-    free && event.mods == Mods::default()
-        && app
-            .main_mut()
-            .filter(|main| !main.covered() && !main.meant_for_gone())
-            .is_some_and(|main| main.answer_by_key(approve, held, clock, wait))
+    uncovered(tx, move |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.answer_by_key(approve, held, clock, wait);
+        }
+    });
+    true
 }
 
 /// What nothing that has the keyboard has taken.

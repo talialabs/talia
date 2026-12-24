@@ -86,8 +86,10 @@ What `native/` does with a thread. The layout of the workspace is in
 - Return approves and Escape declines the first approval of the open thread while the
   keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
   takes no key for half a second (or the double-click time), and as long after a key
-  answered the one before; a held key answers once. Not as in the web app: no "⏎" hint on
-  Approve, and no keys for the approvals of a subagent or side chat.
+  answered the one before; a held key answers once. As a question's digits, the keys do
+  nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
+  Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
+  subagent or side chat.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold);
   a list of the Changes tab opened by the keyboard has it and gives it back to its button;

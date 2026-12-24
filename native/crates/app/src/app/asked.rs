@@ -78,40 +78,32 @@ impl Main {
         self.decide(request, decision);
     }
 
-    /// Return approves and Escape declines the first approval of the open thread that can still be
-    /// answered (the web app's `TimelinePendingApprovalRow.tsx`). `held` is a key that repeats,
-    /// which answers nothing. False where there is no such card to answer.
-    pub(crate) fn answer_by_key(
-        &mut self,
-        approve: bool,
-        held: bool,
-        clock: f64,
-        wait: f64,
-    ) -> bool {
-        let live = self
-            .approvals()
-            .find(|one| one.waiting.reply != Reply::Lost);
-        let Some(approval) = live else {
-            return false;
-        };
-        let (request, buttons) = (approval.request.clone(), approval.buttons());
-        let card = self.cards.get(&request);
-        let Some(card) = card.filter(|card| card.shown.is_some() && !card.responding) else {
-            return false;
-        };
+    /// What Return (`approve`) or Escape would answer: the first approval of the open thread that
+    /// can still be answered, and how (the web app's `TimelinePendingApprovalRow.tsx`).
+    pub(crate) fn approval_for_key(&self, approve: bool) -> Option<(String, Decision)> {
+        let mut live = self.approvals();
+        let approval = live.find(|one| one.waiting.reply != Reply::Lost)?;
+        let card = self.cards.get(&approval.request)?;
+        if card.shown.is_none() || card.responding {
+            return None;
+        }
+        let buttons = approval.buttons();
         let one = match approve {
             // "Always allow this session" makes the approval count for the session.
             true if card.always => buttons.session.or(buttons.primary),
             true => buttons.primary,
             false => buttons.decline,
         };
-        let Some(one) = one else {
-            return false;
-        };
-        if !held {
-            self.answer_from_card(&request, one.decision, Some((clock, wait)));
+        Some((approval.request.clone(), one?.decision))
+    }
+
+    /// `held` is a key that repeats, which answers nothing.
+    pub(crate) fn answer_by_key(&mut self, approve: bool, held: bool, clock: f64, wait: f64) {
+        if let Some((request, decision)) = self.approval_for_key(approve)
+            && !held
+        {
+            self.answer_from_card(&request, decision, Some((clock, wait)));
         }
-        true
     }
 
     /// The answered approval has gone: the message field has the keyboard, unless it is elsewhere.
