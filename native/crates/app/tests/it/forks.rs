@@ -101,6 +101,10 @@ fn an_answer_is_forked_from_and_a_refusal_is_said() {
     answered(&mut runtime, number, Err(refused));
     let notice = main_of(&runtime).notice.as_deref();
     assert_eq!(notice, Some("Thread t1 was deleted."));
+    // Not as part of a double press.
+    for _ in 0..60 {
+        runtime.frame(FRAME);
+    }
     press_fork(&mut runtime);
     assert_eq!(actions(&runtime).len(), sent + 1);
 }
