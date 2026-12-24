@@ -892,10 +892,7 @@ fn segment_rows(
         let made = segment
             .iter()
             .filter(|item| answer.is_some() && is_created(item));
-        rows.extend(made.map(|item| Row::Card {
-            key: format!("card:{}", item.id),
-            item: Arc::clone(item),
-        }));
+        rows.extend(made.map(card));
     };
     // What was made after the answer has only its card.
     let after =
@@ -957,6 +954,14 @@ fn segment_rows(
 
 fn is_created(item: &Item) -> bool {
     matches!(item.kind, Kind::Created { .. })
+}
+
+/// The card of a thread that a turn made.
+fn card(item: &Arc<Item>) -> Row {
+    Row::Card {
+        key: format!("card:{}", item.id),
+        item: Arc::clone(item),
+    }
 }
 
 fn fold_label(took: Option<Millis>, run: Option<&RunTimes>, continued: bool) -> String {
@@ -1509,6 +1514,89 @@ mod tests {
         assert_eq!(rows[..4], ["never", "ask", "so far", "also"]);
         assert!(rows[4].starts_with("Worked for"), "{rows:?}");
         assert_eq!(rows[5..], ["answer"]);
+    }
+
+    /// What one line for each finished turn must not take: each of these had a row before.
+    #[test]
+    fn one_line_for_a_turn_keeps_made_threads_inherited_wakes_and_every_last_word() {
+        let made = |id: &str| {
+            let kind = Kind::Created {
+                thread: "other".into(),
+                title: None,
+            };
+            item(id, "a", kind)
+        };
+        let done = RunStatus::Completed;
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            made("one"),
+            answer("answer", "a"),
+            made("two"),
+            user("next", "b"),
+        ];
+        let made = thread(items, &[("a", done), ("b", RunStatus::Running)]);
+        let line = "Worked for";
+        let shut = by_turn(&made, &[]);
+        assert!(shut[1].starts_with(line), "{shut:?}");
+        assert_eq!(shut[2..5], ["answer", "card:one", "card:two"]);
+        assert!(by_turn(&made, &["turn-fold:a"]).contains(&"one".to_owned()));
+
+        // A fork knows none of the runs it inherited.
+        let wake = Kind::Wake(crate::background::Wake {
+            words: "The subagent is done".into(),
+            source: "subagent".into(),
+            failed: false,
+            summary: String::new(),
+            body: String::new(),
+            child: None,
+            pulls: Vec::new(),
+        });
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("answer", "a"),
+            item("wake", "b", wake),
+            tool("more", "b"),
+            answer("last", "b"),
+        ];
+        let mut fork = thread(items, &[]);
+        let report = |of: &str| {
+            let stamp = times::Stamp {
+                report: Some(Arc::new(times::Report {
+                    outcome: "completed".into(),
+                    of: of.into(),
+                    tasks: Vec::new(),
+                    run: Some("a".into()),
+                    child: None,
+                })),
+                ..Default::default()
+            };
+            Arc::new(times::Stamps::from([(Arc::from("wake"), stamp)]))
+        };
+        fork.stamps = report("subagent");
+        let rows = by_turn(&fork, &[]);
+        assert!(rows.iter().any(|row| row == "wake"), "{rows:?}");
+        let lines = rows.iter().filter(|row| row.starts_with("Worked"));
+        assert_eq!(lines.count(), 2, "{rows:?}");
+
+        // The provider calls what it says before a word sent in a commentary.
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("so far", "a"),
+            user("also", "a"),
+            tool("more", "a"),
+            answer("answer", "a"),
+        ];
+        let mut steered = thread(items, &[("a", done)]);
+        let stamp = times::Stamp {
+            phase: times::Phase::Commentary,
+            ..Default::default()
+        };
+        steered.stamps = Arc::new(times::Stamps::from([(Arc::from("so far"), stamp)]));
+        let rows = by_turn(&steered, &[]);
+        assert_eq!(rows[..3], ["ask", "so far", "also"]);
     }
 
     #[test]
