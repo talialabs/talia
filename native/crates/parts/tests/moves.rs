@@ -1,9 +1,9 @@
 //! What a person sees of each part's movement, on Rune's own clock.
 
-use rune::{App as Host, AppSpec, Color, Cx, El, Env, Runtime, col};
+use rune::{Align, App as Host, AppSpec, Color, Cx, El, Env, Runtime, Side, col};
 use rune_kit::{Kit, PaletteSeed};
 use talia_native_parts::news::News;
-use talia_native_parts::{Paint, list, switch};
+use talia_native_parts::{Paint, list, popover, switch};
 
 struct Page {
     kit: Kit,
@@ -128,6 +128,8 @@ fn rest(runtime: &mut Runtime<Page>) {
     for _ in 0..60 {
         if !runtime.frame(FRAME) {
             assert!(!runtime.animating());
+            // Nor does it wait to be woken for a start that is put off.
+            assert!(runtime.next_wake().is_none());
             return;
         }
     }
@@ -203,4 +205,172 @@ fn news_that_do_not_ask_to_move_land_at_once() {
 
 fn color(name: &str) -> Color {
     rune::hex(name).expect("a colour")
+}
+
+struct Floats {
+    kit: Kit,
+    open: bool,
+    chosen: u32,
+}
+
+fn floating(page: &Floats, _: &mut Cx<Floats>) -> El {
+    let trigger = col()
+        .key("trigger")
+        .size(80.0, 28.0)
+        .absolute(20.0, 50.0)
+        .on_press(|page: &mut Floats| page.open = !page.open);
+    let under = col()
+        .key("under")
+        .size(400.0, 500.0)
+        .on_press(|page: &mut Floats| page.chosen += 100);
+    // What the popover is opened from stands in a box smaller than it, which cuts what is in it.
+    let mut room = col()
+        .key("room")
+        .absolute(0.0, 450.0)
+        .size(150.0, 150.0)
+        .clip_rounded(0.0)
+        .child(trigger);
+    let window = col().w_full().h_full().child(under);
+    if !page.open {
+        return window.child(room).child(popover::layer());
+    }
+    let at = popover::At {
+        anchor: "trigger".to_owned(),
+        side: Side::Top,
+        align: Align::Start,
+    };
+    let panel = popover::popover::<Floats>(paint(&page.kit), at, "menu")
+        .key("panel")
+        .w(200.0)
+        .h(100.0)
+        .child(
+            col()
+                .key("row")
+                .h(28.0)
+                .on_press(|page: &mut Floats| page.chosen += 1),
+        );
+    let close = |page: &mut Floats| page.open = false;
+    let [left, right, top, bottom] = popover::beyond("beyond", "room", close);
+    room = room
+        .child(popover::scrim("scrim", "trigger", close))
+        .child(popover::float("over", [left, right, top, bottom, panel]));
+    window.child(room).child(popover::layer())
+}
+
+fn floats() -> Runtime<Floats> {
+    let spec = AppSpec::new("floats", (400.0, 600.0), || unreachable!(), floating);
+    let host = Host::new_with(spec, move || Floats {
+        kit: Kit::from_palette(PaletteSeed {
+            bg: color("#f5f5f5"),
+            fg: Color::BLACK,
+            accent: color("#1b4ed8"),
+        }),
+        open: false,
+        chosen: 0,
+    });
+    let mut runtime = host.headless_runtime((400.0, 600.0), Env::new(false, 1.0));
+    while runtime.frame(FRAME) {}
+    runtime
+}
+
+/// The panel's top, how much of it is seen, and whether it is leaving.
+fn panel(runtime: &Runtime<Floats>) -> Option<(f32, f32, bool)> {
+    let mut all = runtime.elements().into_iter();
+    let panel = all.find(|one| one.key.as_deref() == Some("panel"))?;
+    Some((panel.rect[1], panel.opacity, panel.exiting))
+}
+
+fn still_rest(runtime: &mut Runtime<Floats>) {
+    for _ in 0..60 {
+        if !runtime.frame(FRAME) {
+            assert!(!runtime.animating());
+            // Nor does it wait to be woken for a start that is put off.
+            assert!(runtime.next_wake().is_none());
+            return;
+        }
+    }
+    panic!("it never comes to rest");
+}
+
+#[test]
+fn a_popover_floats_and_fades_in_and_out() {
+    let mut runtime = floats();
+    let under = |runtime: &Runtime<Floats>| runtime.find("under").expect("what is under");
+    let before = under(&runtime);
+    runtime.click("trigger");
+    runtime.frame(FRAME);
+    let (_, first, _) = panel(&runtime).expect("it is there");
+    assert!(first < 0.5, "{first}");
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    let (_, half, _) = panel(&runtime).expect("it is there");
+    assert!(half > first && half < 1.0, "{half}");
+    still_rest(&mut runtime);
+    let (top, seen, _) = panel(&runtime).expect("it is there");
+    assert_eq!(seen, 1.0);
+    // Over the trigger, and nothing has made room for it.
+    assert!((top - (500.0 - 4.0 - 100.0)).abs() < 0.5, "{top}");
+    assert_eq!(under(&runtime), before);
+    runtime.click("scrim");
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
+    let (_, seen, leaving) = panel(&runtime).expect("it is seen leaving");
+    assert!(leaving && seen < 1.0, "{seen}");
+    still_rest(&mut runtime);
+    assert!(panel(&runtime).is_none());
+}
+
+#[test]
+fn an_empty_place_of_a_popover_takes_the_press() {
+    let mut runtime = floats();
+    runtime.click("trigger");
+    still_rest(&mut runtime);
+    // Under its one row the panel is empty, and lies over what can be pressed.
+    let (top, ..) = panel(&runtime).expect("it is there");
+    press(&mut runtime, 100.0, top + 70.0);
+    assert_eq!(runtime.state.chosen, 0);
+    assert!(runtime.state.open);
+    // Its row stands above the box its button is in, which does not cut it.
+    assert!(top + 14.0 < 450.0);
+    press(&mut runtime, 180.0, top + 14.0);
+    assert_eq!(runtime.state.chosen, 1);
+    runtime.state.chosen = 0;
+    press(&mut runtime, 300.0, 200.0);
+    assert_eq!(runtime.state.chosen, 0, "a press beside it only closes it");
+    assert!(!runtime.state.open);
+}
+
+#[test]
+fn a_popover_that_leaves_takes_no_press() {
+    let mut runtime = floats();
+    runtime.click("trigger");
+    still_rest(&mut runtime);
+    let (top, ..) = panel(&runtime).expect("it is there");
+    runtime.click("scrim");
+    runtime.frame(FRAME);
+    assert!(panel(&runtime).expect("it is seen leaving").2);
+    press(&mut runtime, 100.0, top + 14.0);
+    // The press has gone to what is under it, not to the row that leaves.
+    assert_eq!(runtime.state.chosen, 100);
+}
+
+#[test]
+fn with_reduced_motion_a_popover_does_not_grow() {
+    let mut runtime = floats();
+    runtime.set_system_reduced_motion(true);
+    runtime.click("trigger");
+    runtime.frame(FRAME);
+    let (top, ..) = panel(&runtime).expect("it is there");
+    assert!((top - 396.0).abs() < 0.5, "{top}");
+    still_rest(&mut runtime);
+}
+
+fn press(runtime: &mut Runtime<Floats>, x: f32, y: f32) {
+    runtime.pointer_move(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y);
+    runtime.frame(FRAME);
 }

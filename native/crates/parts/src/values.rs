@@ -135,6 +135,11 @@ pub const THUMB: f32 = 16.0;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:16`
 pub const THUMB_SMALL: f32 = 14.0;
 
+/// How far a popover stands from what opened it.
+///
+/// `apps/web/src/components/ui/popover.tsx:49`
+pub const GAP: f32 = 4.0;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -222,4 +227,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 6c2634681b0776ac18cb47bcf776dff7c5f971bbab697929ac0763dd03140ee4
+// dfe809b9a02fbc537382e4f87210db5108e0381be6e32519f3ca04cbba07fe2c
