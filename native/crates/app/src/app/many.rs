@@ -585,7 +585,8 @@ impl Main {
     /// The words of the presses that are under way, for the disk: what the app ends before it
     /// hears of goes back into the field.
     pub(super) fn unsent_rounds(&self, all: &mut BTreeMap<String, Unsent>) {
-        for round in &self.many.rounds {
+        // Also what waits for "Restore prompt": the message and its button end with the app.
+        for round in self.many.rounds.iter().chain(&self.many.held) {
             let one = all.entry(round.draft.clone()).or_insert_with(|| Unsent {
                 thread: round.draft.clone(),
                 ..Unsent::default()
