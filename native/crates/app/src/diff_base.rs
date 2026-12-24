@@ -4,6 +4,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::changes::base::Choice;
 
+use crate::app::changes::Menu;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -58,7 +59,8 @@ fn lit(main: &Main, lines: &[(String, Option<String>)]) -> Option<usize> {
 /// The keys of the search field. Escape closes the list; the field would only give up the
 /// keyboard. The arrows go from line to line, round its ends, and Return takes the one that is lit.
 fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(main) = app.main_mut() else {
+    let open = |main: &&mut Main| main.diff().menu == Some(Menu::Base);
+    let Some(main) = app.main_mut().filter(open) else {
         return false;
     };
     if event.key == Key::Escape {

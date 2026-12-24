@@ -858,31 +858,42 @@ fn the_base_of_the_branch_is_chosen_with_the_keys() {
 }
 
 #[test]
-fn a_long_name_leaves_the_buttons_of_the_diff_in_reach() {
+fn a_narrow_panel_keeps_the_buttons_of_the_diff_in_reach() {
     let long = "feature/the-lamp-turns-at-night-and-the-fog-signal-sounds-by-day-in-every-harbour";
-    let mut runtime = crate::scene_in("panel", (1000.0, 700.0), || talia_native::scenes::NOW);
-    settle(&mut runtime);
-    runtime.update(move |app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.choose_diff_base(Some(long.to_owned()));
-    });
-    settle(&mut runtime);
-    let elements = runtime.elements();
-    let rect = |key: &str| {
-        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
-        found.unwrap_or_else(|| panic!("no {key}")).rect
-    };
-    let base = rect("diff-base");
-    let mut from = base[0] + base[2];
-    assert!(base[2] >= 36.0, "{base:?}");
-    for button in ["diff-split", "diff-more"] {
-        let [left, _, wide, _] = rect(button);
-        assert!(
-            left >= from && left + wide <= 1000.0 - 8.0,
-            "{button} at {left}"
-        );
-        assert!((wide - 28.0).abs() < 0.5, "{button} is {wide} wide");
-        from = left + wide;
+    for (screen, size) in [
+        ("panel", (1000.0, 700.0)),
+        ("panel", (640.0, 700.0)),
+        ("panel", (420.0, 700.0)),
+        ("diff-repositories", (420.0, 700.0)),
+        ("diff-commits", (420.0, 700.0)),
+    ] {
+        let mut runtime = crate::scene_in(screen, size, || talia_native::scenes::NOW);
+        settle(&mut runtime);
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.choose_diff_base(Some(long.to_owned()));
+        });
+        settle(&mut runtime);
+        let elements = runtime.elements();
+        let mut from = 0.0;
+        for button in ["diff-tree-toggle", "diff-split", "diff-more"] {
+            let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(button));
+            let Some([left, _, wide, _]) = found.map(|one| one.rect) else {
+                assert_eq!(button, "diff-tree-toggle", "{screen} {size:?}");
+                continue;
+            };
+            assert!(
+                left >= from && left + wide <= size.0 && (wide - 28.0).abs() < 0.5,
+                "{screen} {size:?}: {button} at {left}, {wide} wide"
+            );
+            let hit = runtime.element_at(left + 14.0, found.expect("it").rect[1] + 14.0);
+            let hit = hit.map(|hit| hit.path().to_owned()).unwrap_or_default();
+            assert!(
+                hit.contains(button),
+                "{screen} {size:?}: {button} is under {hit}"
+            );
+            from = left + wide;
+        }
     }
 }
 

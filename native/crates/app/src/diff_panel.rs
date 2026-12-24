@@ -118,7 +118,8 @@ fn header(look: &Look, main: &Main) -> El {
     let base = main.diff_base().map(|base| {
         row()
             .key("diff-base")
-            .role("button")
+            // As in the web app, so that a digit pressed here answers no question.
+            .role("combobox")
             .focusable(true)
             .label(format!("Change comparison target. Currently {base}"))
             .expanded(main.diff().menu == Some(Menu::Base))
@@ -183,16 +184,19 @@ fn header(look: &Look, main: &Main) -> El {
                 }
             })
     });
-    row()
-        .h(40.0)
-        .px(12.0)
+    let scope = at(main, "diff-scope", scope);
+    // What gives way in a narrow panel; the buttons at the right keep their place.
+    let said = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .shrink()
+        .clip_x()
         .gap(8.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(if gives {
-            at(main, "diff-scope", scope).min_w(56.0).shrink()
+            scope.min_w(56.0).shrink()
         } else {
-            at(main, "diff-scope", scope)
+            scope
         })
         .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| {
@@ -201,9 +205,14 @@ fn header(look: &Look, main: &Main) -> El {
                 .key("diff-commit")
                 .child(text(sha).font(TINY.mono()).color(look.muted))
         }))
-        // The buttons at the right stay in reach: the words of these give way.
-        .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()))
-        .child(el().grow(1.0))
+        .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()));
+    row()
+        .h(40.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(said)
         .children(tree)
         .child(split)
         .child(at(main, "diff-more", more))
