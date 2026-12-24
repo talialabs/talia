@@ -42,11 +42,11 @@ use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
 
 use super::pages::Page;
-use super::{App, Main};
+use super::{App, Main, Wakes};
 use crate::notices_view::{NOTICES, PEEK, top, visible};
 
 /// The wake-up that takes a message away.
-pub(super) const WAKE: WakeKey = WakeKey::new(40);
+const WAKE: WakeKey = WakeKey::new(40);
 /// How long the place of a message that left still takes a press. The web app's card slides out in
 /// 500 ms, and is past the place of its cross after some 220.
 const LEAVING: Millis = 250;
@@ -630,9 +630,9 @@ fn said(notice: &Notice) -> String {
     all
 }
 
-/// Takes away what is over, and says in `soonest` when the next is. True when there is something new to
+/// Takes away what is over, and asks to be woken for the next. True when there is something new to
 /// draw.
-pub(super) fn poll(app: &mut App, now: Millis, soonest: &mut Option<Millis>, tx: &mut Tx) -> bool {
+pub(super) fn poll(app: &mut App, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
     let fresh =
         app.main().is_some_and(Main::undo_is_fresh) || { app.machines.every_parked_by_id() }
@@ -658,6 +658,6 @@ pub(super) fn poll(app: &mut App, now: Millis, soonest: &mut Option<Millis>, tx:
         changed |= there.expire_undos(now);
         due = due.into_iter().chain(there.notices.undos.due()).min();
     }
-    *soonest = due.into_iter().chain(*soonest).min();
+    wakes.at(WAKE, due);
     changed
 }
