@@ -130,6 +130,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
+    crate::player_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,

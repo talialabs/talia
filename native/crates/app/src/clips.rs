@@ -74,8 +74,12 @@ pub trait Clips {
     fn video(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip>;
     /// A sound at an address.
     fn sound(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Clip>;
-    /// A sound that was read by [`read`]. None where nothing can be heard.
+    /// A sound that was read by [`Clips::read`]. None where nothing can be heard.
     fn read_sound(&self, sound: AudioClip, waker: Option<Waker>) -> Option<Rc<dyn Clip>>;
+    /// Reads a sound's file beside the thread that draws, and wakes the app when it has.
+    fn read(&self, bytes: Arc<[u8]>, waker: Option<Waker>) -> Receiver<Decoded> {
+        read(bytes, waker)
+    }
 }
 
 /// This machine's.
@@ -238,8 +242,7 @@ impl Clip for Read {
 /// A sound's samples and the heights of its waveform's bars.
 pub type Decoded = Option<(AudioClip, Vec<f32>)>;
 
-/// Reads a sound beside the thread that draws, and wakes the app when it has.
-pub fn read(bytes: Arc<[u8]>, waker: Option<Waker>) -> Receiver<Decoded> {
+fn read(bytes: Arc<[u8]>, waker: Option<Waker>) -> Receiver<Decoded> {
     let (tell, told) = channel();
     std::thread::spawn(move || {
         let sound = AudioClip::decode(bytes.to_vec()).ok();

@@ -1782,6 +1782,9 @@ impl Main {
         });
         // A file's page and a pull request's have pictures too.
         self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        if !tx.window_visible() {
+            self.pause_players(true);
+        }
         changed |= self.tick_full_player();
         self.every_pane(|main| {
             let (turned, due) = main.tick_players(now);

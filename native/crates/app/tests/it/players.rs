@@ -1,0 +1,202 @@
+//! Videos and sounds in a conversation. What plays them is made up and stands where it is put.
+
+use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use talia_native::app::App;
+use talia_native::app::players::{Face, Lost};
+use talia_native::clips::{State, begin};
+use talia_native::player_scenes::{HORN, Made, QUAY, RUN, set_up};
+use talia_native::viewer_scenes::serve;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
+
+use crate::window::{actions, main_of, toasted};
+use crate::{scene_folder, settle};
+
+fn ready(clock: fn() -> i64) -> (Runtime<App>, Rc<Made>) {
+    let host = host_with(Store::new(scene_folder()), clock);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let made = set_up(&mut runtime.state, false);
+    settle(&mut runtime);
+    (runtime, made)
+}
+
+fn face(runtime: &Runtime<App>, key: &str) -> Face {
+    let shown = main_of(runtime).seen().player(key);
+    shown.expect("a player").face
+}
+
+/// Presses `key` of the player that stands `at` this place in the answer.
+fn press(runtime: &mut Runtime<App>, at: usize, key: &str) {
+    let [x, y, w, h] = rect(runtime, at, key);
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+fn rect(runtime: &Runtime<App>, at: usize, key: &str) -> [f32; 4] {
+    let place = format!("media-{at}");
+    let elements = runtime.elements();
+    let found = { elements.iter() }
+        .find(|one| one.key.as_deref() == Some(key) && one.path.contains(&place));
+    found.unwrap_or_else(|| panic!("no {key} in {place}")).rect
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    elements
+        .iter()
+        .any(|one| one.text.as_deref() == Some(words))
+}
+
+fn key(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+#[test]
+fn none_starts_by_itself_and_only_one_is_heard() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    assert_eq!(made.times.get(), 4, "each is opened once");
+    for one in ["horn.mp3", "run.mp4", "quay.mp4", "output.png"] {
+        assert_eq!(made.clip(one).state.get(), State::Ready, "{one}");
+    }
+    assert!(!runtime.frame(1.0 / 60.0), "it rests");
+    press(&mut runtime, 0, "play");
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Playing);
+    press(&mut runtime, 1, "start");
+    assert_eq!(made.clip("run.mp4").state.get(), State::Playing);
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Ready, "silenced");
+    assert!(!face(&runtime, HORN).playing);
+    // As a voice message or an answer that is read would.
+    begin();
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert_eq!(made.clip("run.mp4").state.get(), State::Ready);
+}
+
+#[test]
+fn the_keyboard_plays_moves_mutes_and_fills_the_window() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    let run = made.clip("run.mp4");
+    // The slider comes to the keyboard when it is pressed, at the place that was pressed.
+    press(&mut runtime, 1, "position");
+    assert!((run.time.get() - 21.0).abs() < 0.5, "{}", run.time.get());
+    assert!(!run.roughly.get(), "exact once let go");
+    key(&mut runtime, Key::Right);
+    assert!((run.time.get() - 26.0).abs() < 0.5, "{}", run.time.get());
+    key(&mut runtime, Key::Home);
+    assert!(run.time.get().abs() < f64::EPSILON);
+    key(&mut runtime, Key::Text(" ".into()));
+    assert_eq!(run.state.get(), State::Playing);
+    key(&mut runtime, Key::Text("k".into()));
+    assert_eq!(run.state.get(), State::Ready);
+    key(&mut runtime, Key::Text("m".into()));
+    assert!(run.muted.get());
+    key(&mut runtime, Key::Text("f".into()));
+    assert!(runtime.find("full-player").is_some());
+    assert!(says(&runtime, "Playing in the full window"));
+    key(&mut runtime, Key::Escape);
+    assert!(runtime.find("full-player").is_none());
+    assert_eq!(made.times.get(), 4, "the same player all along");
+}
+
+#[test]
+fn a_sound_has_its_waveform_and_its_speed() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    let shown = main_of(&runtime).seen().player(HORN).expect("a player");
+    assert!(!shown.bars.is_empty());
+    assert!(says(&runtime, "0:00 / 1:48"));
+    press(&mut runtime, 0, "speed");
+    assert!((made.clip("horn.mp3").rate.get() - 1.25).abs() < f32::EPSILON);
+    assert!(says(&runtime, "1.25×"));
+}
+
+#[test]
+fn the_controls_of_a_video_go_while_it_plays_and_nothing_is_drawn_then() {
+    static CLOCK: AtomicI64 = AtomicI64::new(scenes::NOW);
+    let (mut runtime, made) = ready(|| CLOCK.load(SeqCst));
+    press(&mut runtime, 1, "start");
+    assert!(face(&runtime, RUN).controls, "the pointer is over it");
+    CLOCK.fetch_add(3_000, SeqCst);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(!face(&runtime, RUN).controls);
+    let version = main_of(&runtime).seen().player(RUN).expect("one").face;
+    made.clip("run.mp4").time.set(9.0);
+    CLOCK.fetch_add(3_000, SeqCst);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert_eq!(face(&runtime, RUN), version, "its rows are left alone");
+    let [x, y, ..] = rect(&runtime, 1, "controls");
+    runtime.pointer_move(x + 30.0, y + 5.0);
+    settle(&mut runtime);
+    assert!(face(&runtime, RUN).controls);
+    assert!(says(&runtime, "0:09 / 0:42"));
+}
+
+#[test]
+fn what_the_system_cannot_play_is_read_here_or_says_so() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    for name in ["horn.mp3", "run.mp4"] {
+        made.clip(name).state.set(State::Failed);
+    }
+    runtime.update(|_, _| ());
+    serve(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    // The sound is small: it was fetched and read by the app.
+    assert_eq!(face(&runtime, HORN).lost, None);
+    press(&mut runtime, 0, "play");
+    assert_eq!(made.clip("read").state.get(), State::Playing);
+    // The video has a card, with a way to open it and to try again.
+    assert_eq!(face(&runtime, RUN).lost, Some(Lost::Unplayable));
+    assert!(says(&runtime, "This format can’t be played here."));
+    press(&mut runtime, 1, "open");
+    let asked = format!("{:?}", actions(&runtime).last());
+    assert!(asked.contains("Reach"), "{asked}");
+    assert_eq!(toasted(&runtime), None);
+    press(&mut runtime, 1, "again");
+    serve(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    assert_eq!(face(&runtime, RUN).lost, None);
+}
+
+#[test]
+fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() {
+    static CLOCK: AtomicI64 = AtomicI64::new(scenes::NOW);
+    let (mut runtime, made) = ready(|| CLOCK.load(SeqCst));
+    press(&mut runtime, 1, "start");
+    made.clip("run.mp4").time.set(20.0);
+    CLOCK.fetch_add(3_700_000, SeqCst);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    made.clip("run.mp4").state.set(State::Failed);
+    made.clip("run.mp4").time.set(0.0);
+    runtime.update(|_, _| ());
+    serve(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    let run = made.clip("run.mp4");
+    assert_eq!(made.times.get(), 5);
+    assert_eq!(run.state.get(), State::Playing);
+    assert!((run.time.get() - 20.0).abs() < 0.1, "{}", run.time.get());
+}
+
+#[test]
+fn the_settings_pause_it_and_another_thread_ends_it() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    press(&mut runtime, 0, "play");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(talia_native::app::settings::Page::General);
+    settle(&mut runtime);
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Ready);
+    let quay = made.clip("quay.mp4");
+    assert_eq!(Rc::strong_count(&quay), 3, "the player holds it");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread("another");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).seen().player(QUAY).is_none());
+    assert_eq!(Rc::strong_count(&quay), 2, "it is gone with its thread");
+}

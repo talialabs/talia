@@ -87,7 +87,8 @@ struct Held {
     place: Option<Place>,
     clip: Option<Rc<dyn Clip>>,
     size: Option<u64>,
-    opened: Millis,
+    /// When its clip was made, from the first look at it.
+    opened: Option<Millis>,
     /// What it got from [`clips::begin`] when it was last started.
     turn: u64,
     /// The person wants it to play.
@@ -120,7 +121,7 @@ impl Held {
             place: None,
             clip: None,
             size: None,
-            opened: 0,
+            opened: None,
             turn: 0,
             wanted: false,
             fresh: true,
@@ -362,16 +363,14 @@ impl Main {
     }
 
     fn open_player(&mut self, key: &str, address: &str) {
-        let Machine {
-            clips, waker, now, ..
-        } = &self.players;
-        let (Some(clips), waker, now) = (clips.clone(), waker.clone(), *now) else {
+        let waker = self.players.waker.clone();
+        let Some(clips) = self.players.clips.clone() else {
             return;
         };
         let Some(held) = self.seen.players.held.get_mut(key) else {
             return;
         };
-        held.opened = now;
+        held.opened = None;
         held.put(match held.media {
             Media::Audio => clips.sound(address, waker),
             _ => clips.video(address, waker),
@@ -431,11 +430,12 @@ impl Main {
             |_| None,
             move |main, file| {
                 let waker = main.players.waker.clone();
+                let clips = main.players.clips.clone();
                 let Some(held) = main.seen.players.held.get_mut(&key) else {
                     return;
                 };
                 match file {
-                    Ok(file) => held.reading = Some(clips::read(file.bytes, waker)),
+                    Ok(file) => held.reading = clips.map(|clips| clips.read(file.bytes, waker)),
                     Err(Refusal { .. }) if held.by_hand => main.lose_player(&key, Lost::Gone),
                     Err(_) => {}
                 }
@@ -565,7 +565,7 @@ impl Main {
     }
 
     /// The server is put aside, or something lies over its panes.
-    pub(super) fn pause_players(&mut self, videos_only: bool) {
+    pub(crate) fn pause_players(&mut self, videos_only: bool) {
         self.every_pane(|main| {
             let mut paused = false;
             for held in main.seen.players.held.values_mut() {
@@ -608,7 +608,7 @@ impl Main {
                         let clip = sound.and_then(|sound| clips?.read_sound(sound, waker.clone()));
                         match clip {
                             Some(clip) => held.put(clip),
-                            None => failed.push(key.clone()),
+                            None => failed.push((key.clone(), false)),
                         }
                     }
                 }
@@ -617,8 +617,10 @@ impl Main {
                 held.pause();
             }
             held.note();
+            let opened = *held.opened.get_or_insert(now);
+            let old = now >= opened + AGAIN;
             if held.state() == State::Failed {
-                failed.push(key.clone());
+                failed.push((key.clone(), old));
             }
             let face = held.face(now);
             if face.playing {
@@ -631,8 +633,8 @@ impl Main {
                 changed = true;
             }
         }
-        for key in failed {
-            self.player_failed(&key, now);
+        for (key, old) in failed {
+            self.player_failed(&key, old);
             changed = true;
         }
         if changed {
@@ -641,7 +643,7 @@ impl Main {
         (changed, due)
     }
 
-    fn player_failed(&mut self, key: &str, now: Millis) {
+    fn player_failed(&mut self, key: &str, old: bool) {
         let asked = self.seen.players.asks.contains_key(key);
         let Some(held) = self.seen.players.held.get_mut(key) else {
             return;
@@ -649,7 +651,7 @@ impl Main {
         let small = held.size.is_some_and(|size| size <= READ);
         let served = matches!(held.place, Some(Place::Path(_)));
         // It could be read before: its address ran out, or the server was away.
-        if held.seconds.is_some() && asked && !held.by_hand && now >= held.opened + AGAIN {
+        if held.seconds.is_some() && asked && !held.by_hand && old {
             self.reopen_player(key);
         } else if held.media == Media::Audio && served && small && !held.by_hand {
             held.clip = None;

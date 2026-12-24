@@ -64,4 +64,4 @@ counts as "same" where the same can be done.
 | Right-click: copy paths or URL, open, save, copy image | none in the viewer | missing |
 | The picture's size in pixels in the bar | `viewer_view.rs` (`bar`) | same |
 | Snapshot's accessibility text in place of the picture | none | missing |
-| Video in the viewer and in an answer, with controls | a card; the system's player opens it (`media.rs:365`) | differs |
+| Video in the viewer and in an answer, with controls | in an answer and a message its own player (`player_view.rs`), with a full window; none in the viewer | same |

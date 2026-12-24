@@ -110,6 +110,13 @@ fn named(path: &str) -> Vec<u8> {
     }
 }
 
+/// Where the system's player would have the file at `path` from.
+fn played(path: &str) -> Arc<[u8]> {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let played = json!({"address": format!("http://127.0.0.1:1/made-up/{name}"), "size": 90_000});
+    played.to_string().into_bytes().into()
+}
+
 /// Answers what was asked of the server, and what that asks in turn, with invented pictures.
 pub fn serve(main: &mut Main) {
     serve_at(main, "first");
@@ -161,10 +168,8 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let bytes: Arc<[u8]> = match source {
                         Source::File(bytes) => bytes,
                         Source::Path(path) => named(&path).into(),
-                        Source::Own(_)
-                        | Source::Played(_)
-                        | Source::Reach
-                        | Source::AgentIcon(_) => continue,
+                        Source::Played(path) => played(&path),
+                        Source::Own(_) | Source::Reach | Source::AgentIcon(_) => continue,
                         Source::Web(_) => named("/harbour.png").into(),
                         Source::Media { kind: true, .. } => b"image/png".as_slice().into(),
                         Source::Media {

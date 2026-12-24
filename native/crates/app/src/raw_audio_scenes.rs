@@ -14,7 +14,7 @@ use crate::dictation_scenes;
 
 /// Two made-up seconds that swell and fade a few times.
 #[expect(clippy::cast_precision_loss, reason = "a few thousand samples")]
-fn sound() -> Vec<u8> {
+pub(crate) fn sound() -> Vec<u8> {
     let samples: Vec<f32> = (0..32_000)
         .map(|at| {
             let part = at as f32 / 32_000.0;

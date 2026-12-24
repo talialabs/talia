@@ -43,6 +43,7 @@ pub(in crate::client) fn worker() -> (
     });
     let (events, said) = mpsc::unbounded_channel();
     let worker = Worker {
+        relay: Arc::default(),
         gate: Gate::new(
             Session {
                 origin: "http://127.0.0.1:1".to_owned(),

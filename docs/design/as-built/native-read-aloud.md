@@ -18,7 +18,7 @@ Compared with the web app at `6deba9acf3` (`apps/web/src/speech/*`, `ReadAloudBa
 | Stop in the bar | yes | same |
 | "Jump to current" when the word is out of view | yes | from any scroll of the user until pressed (also while the word is in view: Rune tells no highlight's place) |
 | The thread follows the word | yes | when the word leaves the view, to the middle; the web keeps it in the 20–80 % band and takes up again by itself 3 s after a scroll |
-| A video starting on the page pauses the reading | yes | missing |
+| A video starting on the page pauses the reading | yes | same, and a sound does too (`clips::begin`) |
 | The word being said is marked | yes | same |
 | What is tinted around it | the whole block | differs: the longest stretch of its line that the answer shows |
 | A formula being said is tinted | yes | missing: the mark stays where it was |

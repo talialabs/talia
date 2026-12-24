@@ -213,6 +213,7 @@ pub mod pdf_scenes;
 mod pdf_view;
 mod pin_view;
 pub mod plan;
+pub mod player_scenes;
 mod player_view;
 mod preferences_scenes;
 mod preferences_view;
