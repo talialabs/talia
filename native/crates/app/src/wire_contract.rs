@@ -32,7 +32,11 @@ pub(crate) fn answer(name: &str, answer: Result<&Value, &Refusal>) {
             Ok(value) => check_answer(name, value, Missing::Allowed),
             // An HTTP route refuses as HTTP does.
             Err(_) if name.starts_with('/') => Ok(()),
-            Err(refusal) => check_refusal(name, &refusal.tag),
+            // The client writes the reason behind some errors' names (`rpc::answer`).
+            Err(refusal) => {
+                let sent = refusal.tag.split('/').next().unwrap_or_default();
+                check_refusal(name, sent)
+            }
         });
     }
     #[cfg(not(feature = "contract-check"))]
