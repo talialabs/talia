@@ -297,6 +297,7 @@ fn a_word_of_a_message_leads_to_the_message_on_a_real_server() {
 
     // Another thread is open while the first is looked for.
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     runtime.click("search");
     typed_live(&mut runtime, "lighthouse lamp");
     until(&mut runtime, "the found message", |runtime| {

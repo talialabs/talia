@@ -126,14 +126,6 @@ pub(crate) fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, 
     })
 }
 
-/// `chat.new`: a thread is begun and its message field has the keyboard.
-pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.new_thread();
-        composer::focus(main, tx);
-    }
-}
-
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // A question has the keyboard to itself; the window keeps its zoom.

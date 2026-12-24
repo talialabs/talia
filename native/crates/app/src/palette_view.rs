@@ -545,7 +545,16 @@ pub(crate) fn keycap(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
 }
 
-fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
+fn line(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    entry: &Entry,
+    query: &str,
+    index: usize,
+    lit: bool,
+) -> El {
+    let look = app.look(dark);
     let name = entry.name();
     let mut line = row()
         .key(row_key(index, &entry.command))
@@ -586,15 +595,19 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
         Shape::Project { root } => {
-            let under = match &entry.machine {
-                Some(machine) => format!("{machine} \u{b7} {root}"),
-                None => root.clone(),
+            // A project of another server has its icon there.
+            let (of, command) = match &entry.command {
+                Command::There(server, command) => (app.server_screen(server), &**command),
+                command => (Some(main), command),
             };
-            line.child(match &entry.command {
-                Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
+            let mark = match (of, command) {
+                (Some(of), Command::Project(id) | Command::NewThread(id)) => {
+                    icon::of(look, of, id, 16.0)
+                }
                 _ => el(),
-            })
-            .child(grow().child(title(look, entry)).child(dim(look, &under)))
+            };
+            line.child(mark)
+                .child(grow().child(title(look, entry)).child(dim(look, root)))
         }
         Shape::Recent {
             provider,
@@ -722,7 +735,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
         for entry in &group.entries {
             let lit = at == highlighted;
-            list.push(line(look, main, entry, &listed.hit_query, at, lit));
+            list.push(line(app, main, dark, entry, &listed.hit_query, at, lit));
             at += 1;
         }
     }
