@@ -1,11 +1,14 @@
 //! The second of two quick presses of the pointer at one place, where the first closed a list, sent
 //! or approved something: it approves, declines, sends and stops nothing (row 459).
 
+use std::sync::Arc;
+
 use rune::Runtime;
 use talia_native::app::App;
 use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::background;
+use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::no_second_approve::{another, beside};
 use crate::window::{actions, main_of};
@@ -78,7 +81,8 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
         let rows: Vec<_> = all
             .filter(|one| {
                 let key = one.key.as_deref();
-                !one.exiting && key.is_some_and(|key| key.starts_with("option:"))
+                let row = |key: &str| key.starts_with("option:") || key.starts_with("access:");
+                !one.exiting && key.is_some_and(row)
             })
             .map(|one| one.rect)
             .collect();
@@ -113,6 +117,104 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
     println!("{tried} double presses");
     assert!(tried > 50, "{tried}");
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The same list over what waits to be sent, and over a question that can be skipped.
+#[test]
+fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_nothing() {
+    let question = || {
+        let mut runtime = scene("question");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            let mut view = main.view.clone();
+            let thread = view.thread.as_deref().cloned().expect("a thread");
+            let mut items: Vec<Arc<Item>> = thread.items.to_vec();
+            for item in &mut items {
+                if let Kind::Question(asked) = &mut Arc::make_mut(item).kind
+                    && asked.waiting.pending
+                {
+                    asked.message = true;
+                    asked.questions.truncate(1);
+                    asked.questions[0].multi_select = Some(true);
+                }
+            }
+            let items = items.into();
+            view.thread = Some(Arc::new(ThreadView { items, ..thread }));
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let queue = || scene("queue");
+    let ways: [(fn() -> Runtime<App>, _); 2] = [
+        (queue, ["send-queued", "remove-queued"]),
+        (question, ["skip", "next"]),
+    ];
+    let said = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let ask = main.ask().map(|ask| (ask.index, ask.responding));
+        let chosen = main.answer().map(|answer| answer.selected);
+        format!("{ask:?} {chosen:?} {}", actions(runtime).len())
+    };
+    for (make, buttons) in ways {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        let runtime = make();
+        let columns: Vec<_> = { buttons.iter() }
+            .flat_map(|button| places(&runtime, button))
+            .map(|rect| middle(rect)[0])
+            .collect();
+        assert!(!columns.is_empty(), "{buttons:?} are shown");
+        for list in ["effort", "access"] {
+            let mut open = make();
+            open.click(list);
+            settle(&mut open);
+            let [x, y, width, height] = places(&open, "menu")[0];
+            // What lies under the list, whatever its rows are, and the buttons' own columns.
+            let across = { (0..8).map(|part| x + width * (part as f32 + 0.5) / 8.0) }
+                .chain(columns.iter().copied())
+                .filter(|at| (x..=x + width).contains(at));
+            for x in across {
+                for down in 0..(height / 14.0) as usize {
+                    let at = [x, y + 8.0 + down as f32 * 14.0];
+                    let mut runtime = make();
+                    runtime.click(list);
+                    settle(&mut runtime);
+                    press(&mut runtime, at);
+                    if main_of(&runtime).menu().is_some() {
+                        continue;
+                    }
+                    wait(&mut runtime, 0.3);
+                    let before = said(&runtime);
+                    press(&mut runtime, at);
+                    settle(&mut runtime);
+                    tried += 1;
+                    let after = said(&runtime);
+                    if before != after {
+                        wrong.push(format!("{list}, {at:?}: {before} -> {after}"));
+                    }
+                }
+            }
+        }
+        println!("{buttons:?}: {tried} double presses");
+        assert!(tried > 20, "{buttons:?}: {tried}");
+        assert!(wrong.is_empty(), "{buttons:?}: {wrong:#?}");
+    }
+}
+
+/// The next message of the queue comes up to where the one was that is sent or taken away.
+#[test]
+fn a_double_press_in_the_queue_is_for_one_message() {
+    for button in ["send-queued", "remove-queued"] {
+        let mut runtime = scene("queue");
+        let had = actions(&runtime).len();
+        let at = middle(places(&runtime, button)[0]);
+        press(&mut runtime, at);
+        assert_eq!(actions(&runtime).len(), had + 1, "{button}");
+        wait(&mut runtime, 0.3);
+        press(&mut runtime, at);
+        settle(&mut runtime);
+        assert_eq!(actions(&runtime).len(), had + 1, "{button}, pressed again");
+    }
 }
 
 /// The list of commands is a dialog, behind which the window itself hears no press.
