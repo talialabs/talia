@@ -265,12 +265,16 @@ fn a_digit_in_the_settings_of_a_project_answers_nothing() {
 /// What lies beside the conversation for as long as one likes takes no digit from the question.
 #[test]
 fn a_digit_beside_search_results_or_a_pages_sign_in_answers() {
-    for (screen, part) in [
-        ("search", "found"),
-        ("browser-sign-in", "browser-sign-in"),
-    ] {
+    for (screen, part) in [("search", "found"), ("browser-sign-in", "browser-sign-in")] {
         let mut runtime = scene(screen);
-        assert!(ask(&mut runtime), "{screen}: a question waits");
+        ask(&mut runtime);
+        // The browser has a pane of its own.
+        let state = |runtime: &Runtime<App>| {
+            crate::beside::talk(runtime, |main| {
+                Some((main.ask()?.index, main.answer()?.selected))
+            })
+        };
+        assert!(state(&runtime).is_some(), "{screen}: a question waits");
         runtime.update(|_, tx| tx.blur());
         settle(&mut runtime);
         assert!(runtime.find(part).is_some(), "{screen}: it is shown");
