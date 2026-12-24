@@ -319,12 +319,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => col().pb(10.0).child(events_view::answered(
-            shown,
-            &item.id,
-            text,
-            said(look, &item.id, text, *streaming, shown),
-        )),
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(events_view::answered(
+                shown,
+                &item.id,
+                text,
+                said(look, &item.id, text, *streaming, shown),
+            ))
+            .children(events_view::cut_off(look, item)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -713,6 +716,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(events_view::ended(look, item))
         .children(
             shown
                 .aside

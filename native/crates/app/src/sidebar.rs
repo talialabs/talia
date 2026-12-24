@@ -14,7 +14,7 @@ use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::threads::actions::RowAction;
@@ -28,6 +28,7 @@ use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
 use crate::app::one_list::{Listed, RowHints};
+use crate::app::short_list as short_rules;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -42,11 +43,13 @@ use crate::glance_view;
 use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
+use crate::logo;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::{keycap, keys_of};
 use crate::project_setup_view::icon;
 use crate::row_layout_view::{self, Pieces};
+use crate::short_list;
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
@@ -56,8 +59,8 @@ use crate::{pressure_view, release_view};
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
-/// So wide the list has room for the name beside the window's buttons and the arrows.
-const NAMED: f32 = 236.0;
+/// So wide the list has room for the drawn name beside the window's buttons, the mark and the arrows.
+const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -101,7 +104,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let folders = app_folders::on(main);
     let hints = app.row_hints();
     if !searching {
-        main.list_seen(app_tidy::drawn(app), app.time());
+        main.list_seen(app_tidy::placed(app), app.time());
     }
     // What is written and not sent stands above the threads.
     let drafts = app.every_draft(main);
@@ -110,6 +113,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && drafts.is_empty()
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
+    let short = (listing && !none && short_rules::on(main))
+        .then(|| short_list::view(app, main, &hints, dark));
     let list = if searching {
         find_view::results(app, main, dark).key("found")
     } else if let Some(words) = recent {
@@ -147,7 +152,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
     // After the last card, and scrolled with it. In a short list they stand at the foot.
-    let shelves = listing.then(|| {
+    let shelves = (listing && short.is_none()).then(|| {
         let shelves = [
             (Shelf::Working, Section::Working),
             (Shelf::Snoozed, Section::Snoozed),
@@ -174,7 +179,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .h_full()
         .role("navigation")
         .label("Threads")
-        .child(header(look, main, width(main, window)))
+        .child(header(look, main, wide, agents_work(&all)))
         // The place to pin lies over the search field: nothing under the pointer moves.
         .child(
             col()
@@ -184,7 +189,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     over.fill(look.raised).radius(8.0).child(place)
                 })),
         )
-        .child(
+        .child(short.unwrap_or_else(|| {
             col()
                 .key("thread-list")
                 .mt(6.0)
@@ -203,8 +208,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 )
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder))
-                .children(shelves.into_iter().flatten()),
-        )
+                .children(shelves.into_iter().flatten())
+        }))
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(
@@ -223,10 +228,31 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(tidy_view::handle(wide, window))
 }
 
+/// A row of the list says "Working".
+fn agents_work(all: &[Listed]) -> bool {
+    let works = |row: &ThreadRow| {
+        matches!(
+            row.shown_state(),
+            ThreadState::Working | ThreadState::Starting
+        )
+    };
+    all.iter().any(|one| works(&one.row))
+}
+
+/// The mark and the drawn name. Where the list is at its narrowest the mark stands alone.
+fn brand(look: &Look, wide: f32, open: bool) -> El {
+    let name = (wide >= NAMED).then(|| logo::name(look, 15.0));
+    let both = row()
+        .key("brand")
+        .gap(6.0)
+        .items_center()
+        .child(logo::mark(look, 17.0, open))
+        .children(name);
+    logo::named(both)
+}
+
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
-fn header(look: &Look, main: &Main, wide: f32) -> El {
-    // Not in the way of the arrows where the list is at its narrowest.
-    let name = (wide >= NAMED).then(|| text("talia").font(TITLE).color(look.text).px(4.0));
+fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
     let back = main.can_go(true);
     let forward = main.can_go(false);
     row()
@@ -251,8 +277,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             },
             hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
-        .children(name)
-        .child(el().grow(1.0))
+        .child(row().grow(1.0).child(brand(look, wide, working)))
         .child(tool(
             look,
             "back",
@@ -873,7 +898,7 @@ pub(crate) const DELETING: &str = "Deleting…";
 
 /// How long a snoozed thread sleeps, or how old the newest thing of a row is, which stands in the
 /// corner where no word does.
-fn when(thread: &ThreadRow, now: Millis) -> String {
+pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
     match &thread.snooze {
         Some(snooze) => wake_label(snooze.until, now),
         None => age(thread.at, now),
@@ -1044,7 +1069,7 @@ pub(crate) struct ThreadDrag {
 
 /// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
 /// row that the list has just moved (the web app's shift guard).
-fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
     !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
 }
@@ -1059,7 +1084,7 @@ fn close_details_card(app: &mut App) {
 }
 
 /// What a press does on a row, on the screen of its server.
-fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
+pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
     let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
@@ -1132,6 +1157,9 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
 /// is read over a conversation, and askew once it has left the list.
 fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     let main = app.server_screen(server);
+    if app.main().is_some_and(short_rules::on) {
+        return short_list::lifted(app, server, thread, dark);
+    }
     let Some((main, thread)) = main.and_then(|main| Some((main, main.view.shell.thread(thread)?)))
     else {
         return el();
@@ -1219,7 +1247,7 @@ pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
 /// Project and status, title, and where it runs with which agent.
 /// The title as a field, while the thread is being renamed: Return and leaving it keep the words,
 /// Escape drops them.
-fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
+pub(crate) fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
     let (edited, sent, dropped, left) = (
         Arc::clone(server),
         Arc::clone(server),
@@ -1373,7 +1401,7 @@ fn card(
 }
 
 /// The two lines of a row in a project folder, as the row layout has them.
-fn folder_lines(
+pub(crate) fn folder_lines(
     look: &Look,
     layout: &Layout,
     main: &Main,
@@ -1505,7 +1533,7 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(
+pub(crate) fn row_entry(
     server: &Arc<str>,
     thread: &str,
     action: RowAction,
