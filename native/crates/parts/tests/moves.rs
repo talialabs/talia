@@ -334,7 +334,7 @@ fn a_row_from_the_foot_of_a_long_list_goes_to_its_top() {
     // The other way it is in another part of the list: it fades, though it goes one place only.
     runtime.update(|page, tx| {
         page.rows = vec!["s", "a", "b", "c", "d", "e"];
-        page.foot = vec!["f", "Settled", "t", "u"];
+        page.foot = vec!["Settled", "f", "t", "u"];
         page.news.ask((), tx, list::curve());
     });
     frames(&mut runtime, 1);
