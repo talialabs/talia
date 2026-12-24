@@ -68,6 +68,23 @@ fn fix_writes_the_task_into_the_field_and_sends_nothing() {
 }
 
 #[test]
+fn the_cards_row_says_under_the_title_that_checks_fail() {
+    let said = |name: &str| {
+        let runtime = scene(name);
+        let mut all = runtime.elements().into_iter();
+        let row = all.find(|one| one.key.as_deref() == Some("thread-pull"));
+        row.expect("the row").label.unwrap_or_default()
+    };
+    assert_eq!(
+        said("pull-fix"),
+        "#52 Start the horn on time, 1 of 2 failing"
+    );
+    // A draft and one in conflict have something else to be done first.
+    assert_eq!(said("pull-ready"), "#52 Start the horn on time");
+    assert_eq!(said("pull-resolve"), "#52 Start the horn on time");
+}
+
+#[test]
 fn resolve_writes_about_the_conflicts() {
     let mut runtime = scene("pull-resolve");
     press(&mut runtime, "pull-card-resolve");

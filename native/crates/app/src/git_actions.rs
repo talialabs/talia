@@ -11,6 +11,7 @@ use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 
 use crate::app::commits::Success;
+use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -226,10 +227,11 @@ fn square(key: &str, name: &str) -> El {
 /// The linked pull requests, which need no repository.
 pub fn pulls(look: &Look, main: &Main) -> Vec<El> {
     let mut rows = Vec::new();
-    rows.extend(
-        main.thread_pull()
-            .map(|pull| crate::pullwork_view::card(look, main, pull::card_row(look, &pull))),
-    );
+    let read = main.pullwork_detail(At::Card);
+    rows.extend(main.thread_pull().map(|pull| {
+        let line = pull::card_row(look, &pull, read);
+        crate::pullwork_view::card(look, main, line)
+    }));
     rows.extend(crate::thread_pulls_view::card(look, main));
     rows
 }
