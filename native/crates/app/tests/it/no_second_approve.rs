@@ -174,6 +174,50 @@ fn a_second_press_after_an_approval_leaves_a_question_alone() {
     assert_eq!(sent(&runtime).len(), 1, "{:?}", sent(&runtime));
 }
 
+/// The keyboard is on the only approval's Approve when the card goes, answered here or on another
+/// device: it is then on no button, and the presses that were on their way do nothing.
+#[test]
+fn the_last_card_hands_the_keyboard_to_no_button() {
+    let mut wrong = Vec::new();
+    for side in [false, true] {
+        for here in [true, false] {
+            let mut runtime = match side {
+                true => aside(
+                    &[may("one")],
+                    &json!([request("one", "command", "pending")]),
+                ),
+                false => scene("approval"),
+            };
+            let button = approves(&runtime)[0].clone();
+            tab_to(&mut runtime, &button);
+            if here {
+                press(&mut runtime, Key::Text(" ".to_owned()));
+            }
+            match side {
+                true => hear(&mut runtime, &[], &json!([])),
+                false => change(&mut runtime, "delete", resolve),
+            }
+            assert!(approves(&runtime).is_empty());
+            let case = format!("side {side}, answered here {here}");
+            let mut all = runtime.elements().into_iter();
+            if let Some(on) = all.find(|one| one.focused && one.role != "textbox") {
+                wrong.push(format!(
+                    "{case}: the keyboard is on {} {}",
+                    on.role, on.path
+                ));
+            }
+            let before = actions(&runtime).len();
+            press(&mut runtime, Key::Text(" ".to_owned()));
+            press(&mut runtime, Key::Enter);
+            if actions(&runtime).len() != before {
+                let more = &actions(&runtime)[before..];
+                wrong.push(format!("{case}: {more:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Who wants to approve both can: Tab goes on to the other card.
 #[test]
 fn both_are_approved_when_both_are_chosen() {
