@@ -281,6 +281,15 @@ pub(crate) fn row_at(
         },
         _ => Default::default(),
     };
+    let of_a_run = match &entry.row {
+        Row::Item(item) => matches!(item.kind, Kind::Error(_)),
+        Row::Fold { turn, .. } => turn.is_some(),
+        _ => false,
+    };
+    let error = match of_a_run {
+        true => main.error_place(entry.row.key()),
+        false => Default::default(),
+    };
     let shown = Shown {
         look: app.look(dark),
         open: main.open.contains(entry.row.key()),
@@ -300,6 +309,7 @@ pub(crate) fn row_at(
         machines: &app.machines.known,
         links: main,
         beside: None,
+        error: error.clone(),
         html: &main.html,
         apps: &main.mcp_frame,
         dark,
@@ -357,6 +367,7 @@ pub(crate) fn row_at(
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
         broadcast_view::on(app),
+        error,
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {

@@ -149,7 +149,21 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         runtime
     };
     let queue = || scene("queue");
-    let failed = || scene("run-failed");
+    // With no row of its own for the error, "Retry" stands over the field, where lists close.
+    let failed = || {
+        let mut runtime = scene("run-failed");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            let mut view = main.view.clone();
+            let thread = view.thread.as_deref().cloned().expect("a thread");
+            let items = thread.items.iter().filter(|item| item.id != "error");
+            let items = items.cloned().collect::<Vec<_>>().into();
+            view.thread = Some(Arc::new(ThreadView { items, ..thread }));
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        runtime
+    };
     let ways: [(Scene, &[&str]); 3] = [
         (queue, &["send-queued", "remove-queued"]),
         (question, &["skip", "answer"]),

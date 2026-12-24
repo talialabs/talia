@@ -7,7 +7,7 @@ use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd
 use crate::app::App;
 use crate::look::{BODY, Look, SMALL_MEDIUM};
 use crate::rows::{Shown, chevron, toggle};
-use crate::{diff_stat, icons};
+use crate::{diff_stat, failed, icons};
 
 pub(crate) fn view(
     shown: &Shown,
@@ -72,7 +72,7 @@ pub(crate) fn view(
         }),
         _ => end.said.clone().map(|words| (words, look.text)),
     };
-    col()
+    let line = col()
         .pt(20.0)
         .pb(7.0)
         .child(head)
@@ -85,6 +85,16 @@ pub(crate) fn view(
                 .wrap_anywhere()
                 .selectable(true)
         }))
+        // A turn that failed says its error here, so the Retry is here too.
+        .children((shown.error.retry.as_ref()).map(|(run, asked)| {
+            row()
+                .pt(8.0)
+                .child(failed::button(look, run, *asked, shown.pane))
+        }));
+    match shown.error.said {
+        true => failed::heard(line, shown.pane),
+        false => line,
+    }
 }
 
 /// The words of a running turn's line, which open and close its work where not all of it shows.
