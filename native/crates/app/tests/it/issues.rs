@@ -341,7 +341,10 @@ fn a_refusal_that_comes_after_the_issue_was_closed_is_said_on_the_page() {
             .to_owned(),
     };
     answer(&mut runtime, "issues.update", Err(refused));
-    assert!(says(&runtime, "#41: Could not change labels: Not yours."));
+    assert!(says(
+        &runtime,
+        "Harbour/Lighthouse#41: Could not change labels: Not yours."
+    ));
     press(&mut runtime, "issues-notice-close");
     assert!(runtime.find("issues-notice").is_none());
 }

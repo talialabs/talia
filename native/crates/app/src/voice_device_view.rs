@@ -1,13 +1,14 @@
 //! This device on Settings → Voice: which language is spoken, and which microphones
 //! record.
 
-use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
+use rune::{Align, El, ScrollSpec, Side, col, icon, row, text};
 use talia_native_client::dictation::{
     AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TITLE};
@@ -139,21 +140,14 @@ pub(crate) fn entry(
 
 /// The open list, under its button, and what closes it on a press beside it.
 pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
-    let scrim = el()
-        .key("voice-pick-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(anchor)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.pick_voice(None);
-            }
-        });
+    let scrim = crate::floats::scrim("voice-pick-scrim", anchor, |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.pick_voice(None);
+        }
+    });
     let list = col()
         .key("voice-pick")
-        .role("menu")
+        .surface("menu")
         .label(label.to_owned())
         .anchored(anchor, Side::Bottom, Align::End, 4.0)
         .w(240.0)

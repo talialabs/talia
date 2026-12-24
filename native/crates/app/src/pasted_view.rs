@@ -114,7 +114,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
             .build(&look.kit)
             .key("cancel");
         let paste = small("Paste as is", ButtonVariant::Danger)
-            .on_press(move |app: &mut App| act(app, |main| main.paste_plain_key(id)))
+            .on_press(crate::keys::meant_for(move |main| main.paste_plain_key(id)))
             .build(&look.kit)
             .key("paste")
             .disabled(busy);
@@ -182,7 +182,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
             .child(button)
     });
     let remove = small("Remove", ButtonVariant::Ghost)
-        .on_press(move |app: &mut App| act(app, |main| main.remove_key(id)))
+        .on_press(crate::keys::meant_for(move |main| main.remove_key(id)))
         .build(&look.kit)
         .key("remove")
         .disabled(busy);

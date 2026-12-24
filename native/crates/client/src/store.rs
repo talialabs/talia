@@ -526,6 +526,14 @@ impl Store {
         })
     }
 
+    /// Whether the file with the paired servers is there and not all of it can be understood, so
+    /// that fewer servers are listed than were paired. The file, or what was not understood of
+    /// it, stays beside the next one.
+    #[must_use]
+    pub fn machines_damaged(&self) -> bool {
+        self.kept().map_or(true, |kept| kept.lossy.is_some())
+    }
+
     /// Every paired server, in the order they were paired.
     #[must_use]
     pub fn machines(&self) -> Vec<Machine> {
@@ -852,6 +860,14 @@ fn bytes_of(file: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Writes beside the file and then takes its place, so that a write that is cut off leaves the
+/// old one.
+pub(crate) fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = beside(file, "new");
+    std::fs::write(&new, bytes)?;
+    std::fs::rename(new, file)
 }
 
 /// `sessions.json.new` for `sessions.json` and `new`.

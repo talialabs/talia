@@ -152,7 +152,8 @@ impl App {
             return Some((self.fronted(), main));
         }
         let mut parked = self.machines.every_parked_by_id();
-        parked.find(|(_, main)| !main.aside && main.has_pane(pane))
+        // One out of sight is reached only through its messages.
+        parked.find(|(_, main)| (!main.aside || main.speaks_from_aside()) && main.has_pane(pane))
     }
 
     /// The screen a pane is of.
@@ -405,6 +406,17 @@ impl App {
         }
     }
 
+    /// The side of server `other` that this one stands on, where both are on the window.
+    pub(super) fn side_on_window(&self, this: &str, other: &str) -> Option<Direction> {
+        let at = |id: &str| self.window.servers.iter().position(|one| one == id);
+        let (this, other) = (at(this)?, at(other)?);
+        Some(if this < other {
+            Direction::Left
+        } else {
+            Direction::Right
+        })
+    }
+
     /// Does what the servers on the window asked of it. True when one did.
     pub(crate) fn window_asks(&mut self, tx: &mut Tx) -> bool {
         // Not while something is done in a pane: this moves the servers.
@@ -434,6 +446,10 @@ impl App {
             .is_some_and(|main| main.is_hovered(pane))
         {
             self.keyboard_in(pane, tx);
+            // Who presses in a thread has seen it: the next key is meant for it.
+            if let Some(main) = self.main_mut() {
+                main.found_keyboard();
+            }
             crate::pane_view::pressed_beside(self, tx);
         }
     }

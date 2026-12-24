@@ -9,6 +9,7 @@ mod repositories;
 use std::collections::HashMap;
 
 use rune::TextEdit;
+use talia_native_client::commands;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
@@ -48,7 +49,7 @@ pub struct State {
 }
 
 pub struct List {
-    cwd: String,
+    pub(crate) cwd: String,
     query: String,
     /// The pages that came, none while the first one is asked for.
     pub refs: Option<Refs>,
@@ -209,9 +210,7 @@ impl Main {
 
     /// What has to be asked when a list of the strip opens.
     pub(super) fn draft_menu_opened(&mut self) {
-        self.starts.list = None;
-        self.starts.search = TextEdit::default();
-        self.starts.lit = None;
+        self.clear_ref_search();
         let Some(draft) = self.new_draft() else {
             return;
         };
@@ -242,7 +241,13 @@ impl Main {
         let Some(draft) = self.new_draft() else {
             return;
         };
-        let (cwd, query) = (draft.folder().to_owned(), self.starts.search.text.clone());
+        let cwd = draft.folder().to_owned();
+        self.search_refs_in(cwd);
+    }
+
+    /// The same for the folder of a thread that has started.
+    pub(super) fn search_refs_in(&mut self, cwd: String) {
+        let query = self.starts.search.text.clone();
         let kept = self.starts.list.take().and_then(|list| list.refs);
         self.starts.list = Some(List {
             cwd: cwd.clone(),
@@ -437,6 +442,53 @@ impl Main {
                 }
                 Err(refusal) => main.refused("Failed to create and switch ref.", &refusal),
             }
+        });
+    }
+
+    /// Forgets what was typed over a list of refs.
+    pub(crate) fn clear_ref_search(&mut self) {
+        self.starts.list = None;
+        self.starts.search = TextEdit::default();
+        self.starts.lit = None;
+    }
+
+    /// What is typed over the branches of a thread is looked up on the server.
+    pub(crate) fn search_branches(&mut self) {
+        self.starts.lit = None;
+        match self.menu_row().map(|row| row.cwd.clone()) {
+            Some(cwd) if !self.starts.search.text.trim().is_empty() => self.search_refs_in(cwd),
+            _ => self.starts.list = None,
+        }
+    }
+
+    /// Makes a ref in the thread's folder, checks it out and records it for the thread
+    /// (`createRef`).
+    pub fn create_branch(&mut self, typed: &str) {
+        let name = starts::new_ref_name(typed);
+        let target = self.menu_row().map(|row| (row.id.clone(), row.cwd.clone()));
+        let Some((thread, cwd)) = target.filter(|_| !name.is_empty() && !self.starts.busy) else {
+            return;
+        };
+        self.close_menu();
+        self.starts.busy = true;
+        let call = Call::change("vcs.createRef", starts::create_ref(&cwd, &name));
+        self.call(call, move |main, answer| {
+            main.starts.busy = false;
+            let answer = match answer {
+                Ok(answer) => answer,
+                Err(refusal) => {
+                    main.refused("Failed to create and switch ref.", &refusal);
+                    return;
+                }
+            };
+            let made = answer["refName"].as_str().map_or(name, str::to_owned);
+            let id = main.new_id("command");
+            let command = commands::branch(&id, &thread, &made);
+            main.call(Call::command(command), move |main, answer| {
+                if let Err(refusal) = answer {
+                    main.say(Some(&thread), refusal.text);
+                }
+            });
         });
     }
 

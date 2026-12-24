@@ -42,11 +42,11 @@ use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
 
 use super::pages::Page;
-use super::{App, Main};
+use super::{App, Main, Wakes};
 use crate::notices_view::{NOTICES, PEEK, top, visible};
 
 /// The wake-up that takes a message away.
-pub(super) const WAKE: WakeKey = WakeKey::new(40);
+const WAKE: WakeKey = WakeKey::new(40);
 /// How long the place of a message that left still takes a press. The web app's card slides out in
 /// 500 ms, and is past the place of its cross after some 220.
 const LEAVING: Millis = 250;
@@ -227,6 +227,9 @@ pub struct State {
     keybindings: Option<String>,
     /// What a screen reader was last told of each message, by its number.
     told: HashMap<u64, String>,
+    /// A button that goes somewhere was pressed while this server was out of sight: the window
+    /// is to show it.
+    pub(crate) asks_front: bool,
     /// Where the keyboard was before it went to the messages.
     from: Option<String>,
 }
@@ -393,7 +396,8 @@ impl Main {
         });
         // The button may take the keyboard somewhere else than it came from.
         self.leave_notices(tx);
-        if let Some((_, Some(run))) = run {
+        if let Some((label, Some(run))) = run {
+            self.goes_there(&label);
             run(self, tx);
         }
     }
@@ -401,8 +405,9 @@ impl Main {
     /// A button that keeps its message was pressed.
     pub(crate) fn press_kept(&mut self, id: u64, at: usize) {
         let notice = self.notices.stack.get_mut(id);
-        let run = notice.and_then(|notice| notice.kept.get(at));
-        if let Some(run) = run.map(|(_, run)| Rc::clone(run)) {
+        let kept = notice.and_then(|notice| notice.kept.get(at));
+        if let Some((label, run)) = kept.map(|(label, run)| (label.clone(), Rc::clone(run))) {
+            self.goes_there(&label);
             run(self, id);
         }
     }
@@ -517,10 +522,39 @@ impl Main {
     pub(crate) fn shows_notice(&self, notice: &Notice) -> bool {
         !self.says_on_screen(notice)
             && notice.thread.as_deref().is_none_or(|thread| {
-                self.settings_page().is_none()
+                // No thread of a server out of sight is on the window.
+                !self.aside
+                    && self.settings_page().is_none()
                     && !self.covers_panes()
                     && self.pane_of(thread).is_some()
             })
+    }
+
+    /// This server is out of sight and has a message that bringing it over would break: its
+    /// button, or what will take its place, is this server's. It is drawn from here.
+    pub(crate) fn speaks_from_aside(&self) -> bool {
+        self.aside
+            && self.notices.stack.entries().iter().any(|entry| {
+                let notice = &entry.item;
+                let bound = notice.button.is_some()
+                    || notice.other.is_some()
+                    || !notice.kept.is_empty()
+                    || notice.kind == Kind::Loading;
+                bound && self.shows_notice(notice)
+            })
+    }
+
+    /// A press on a button labelled `label`: one that opens something is of no use out of sight.
+    fn goes_there(&mut self, label: &str) {
+        let goes = label.starts_with("Open")
+            || [
+                "Voice settings",
+                "Restore prompt",
+                "Add to chat",
+                "Check out",
+            ]
+            .contains(&label);
+        self.notices.asks_front |= goes && self.aside;
     }
 
     fn tick_notices(&mut self, now: Millis) -> bool {
@@ -630,9 +664,9 @@ fn said(notice: &Notice) -> String {
     all
 }
 
-/// Takes away what is over, and says in `soonest` when the next is. True when there is something new to
+/// Takes away what is over, and asks to be woken for the next. True when there is something new to
 /// draw.
-pub(super) fn poll(app: &mut App, now: Millis, soonest: &mut Option<Millis>, tx: &mut Tx) -> bool {
+pub(super) fn poll(app: &mut App, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
     let fresh =
         app.main().is_some_and(Main::undo_is_fresh) || { app.machines.every_parked_by_id() }
@@ -656,8 +690,13 @@ pub(super) fn poll(app: &mut App, now: Millis, soonest: &mut Option<Millis>, tx:
     for there in app.machines.every_parked() {
         there.notices.undos.speak(tx);
         changed |= there.expire_undos(now);
+        // What is drawn of a server out of sight has its time there.
+        if there.speaks_from_aside() {
+            changed |= there.tick_notices(now);
+            due = due.into_iter().chain(there.notices_due()).min();
+        }
         due = due.into_iter().chain(there.notices.undos.due()).min();
     }
-    *soonest = due.into_iter().chain(*soonest).min();
+    wakes.at(WAKE, due);
     changed
 }

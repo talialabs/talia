@@ -102,14 +102,14 @@ fn two_servers_are_switched_between_and_removed() {
     runtime.click("cancel-pairing");
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
-    // Escape does the same, also from the field of the link.
+    // Escape is that way back too, from the field as well.
     runtime.click("environments");
     runtime.click("add-environment");
     runtime.click("link");
-    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
-    // What was left is read from its file first.
-    runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
     assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
     runtime.click("environments");
     runtime.click("add-environment");
     runtime.click("link");
@@ -182,6 +182,69 @@ fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
     assert!(runtime.find("remove-confirm").is_none());
     runtime.click("remove-environment:laptop");
     assert!(runtime.find("remove-confirm").is_some());
+}
+
+/// The web app's cases (`parseRemotePairingFields`).
+#[test]
+fn the_two_pairing_fields_are_read_as_the_web_reads_them() {
+    let read = |host, code| {
+        talia_native_client::Pairing::from_fields(host, code)
+            .map(|one| (one.origin, one.code))
+            .map_err(|error| error.to_string())
+    };
+    let both = |origin: &str, code: &str| Ok((origin.to_owned(), code.to_owned()));
+    let refused = |words: &str| Err(words.to_owned());
+    assert_eq!(
+        read("box.example", " CODE "),
+        both("https://box.example", "CODE")
+    );
+    assert_eq!(
+        read("localhost:4773", "A"),
+        both("https://localhost:4773", "A")
+    );
+    assert_eq!(
+        read("http://127.0.0.1:4773/", "A"),
+        both("http://127.0.0.1:4773", "A")
+    );
+    // A link goes before the code field, also a hosted one and one without a scheme.
+    assert_eq!(
+        read("http://127.0.0.1:4773/pair#token=LINK", "OTHER"),
+        both("http://127.0.0.1:4773", "LINK")
+    );
+    assert_eq!(
+        read("app.example/pair?host=box.example#token=X", "OTHER"),
+        both("https://box.example", "X")
+    );
+    assert_eq!(
+        read(
+            "app.example/pair?host=http://box.example:4773#token=X",
+            "OTHER"
+        ),
+        both("http://box.example:4773", "X")
+    );
+    // A hosted link that names no server is not taken for the server itself.
+    assert_eq!(
+        read(
+            "https://app.example/pair?host=ftp%3A%2F%2Fbox#token=X",
+            "OTHER"
+        ),
+        refused("The server this link names is not an address.")
+    );
+    assert_eq!(read(" ", "A"), refused("Enter a backend host."));
+    assert_eq!(read("", ""), refused("Enter a backend host."));
+    assert_eq!(read("box.example", "  "), refused("Enter a pairing code."));
+}
+
+#[test]
+fn the_question_about_forgetting_a_server_says_where_it_is() {
+    let mut runtime = scene("environments");
+    runtime.click("remove-environment:laptop");
+    settle(&mut runtime);
+    let says_where = runtime.elements().iter().any(|one| {
+        one.path.contains("remove-question") && { one.accessible_name.as_deref() }
+            .is_some_and(|name| name.contains("127.0.0.1:4773"))
+    });
+    assert!(says_where);
 }
 
 /// Tab, until the control with this key has the keyboard.
@@ -797,6 +860,66 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     assert!(
         said.as_ref()
             .is_some_and(|(title, _)| title.ends_with("” was not saved")),
+        "{said:?}"
+    );
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        [&one.label, &one.text]
+            .iter()
+            .any(|said| said.as_deref().is_some_and(|said| said.contains(words)))
+    })
+}
+
+const UNREAD: &str = "The saved pairing could not be read";
+
+#[test]
+fn a_file_of_pairings_that_cannot_be_read_is_said() {
+    for (held, said) in [
+        (None, false),
+        (Some(""), true),
+        (Some("{\"current\": \"a\", \"sess"), true),
+    ] {
+        let own = Home::new();
+        let home = own.path().join("home");
+        let folder = crate::kept_folder(&home);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        if let Some(held) = held {
+            std::fs::write(folder.join("sessions.json"), held).expect("a file");
+        }
+        let host = host_with(Store::in_home(&home), standing);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        // The session is gone on with after the first frame, and drawn in the next.
+        crate::settle(&mut runtime);
+        assert_eq!(says(&runtime, UNREAD), said, "{held:?}");
+    }
+}
+
+#[test]
+fn a_server_that_comes_after_an_unread_file_says_it_too() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let kept = own.path().join("home");
+    let folder = crate::kept_folder(&kept);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(folder.join("sessions.json"), "half").expect("a file");
+
+    let host = host_with(Store::in_home(&kept), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    let said = main_of(&runtime).notices_said();
+    assert!(
+        { said.iter() }.any(|(_, title, _)| title.starts_with(UNREAD)),
         "{said:?}"
     );
     drop(runtime);

@@ -38,20 +38,36 @@ pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
         let Block::Open(server, beside) = block else {
             continue;
         };
-        if server == app.fronted() {
-            continue;
+        if server != app.fronted() {
+            let right = INSET + depth(all.len()) * (WIDTH + INSET);
+            all.extend(of_server(app, server, beside, dark, window, right));
         }
-        let right = INSET + depth(all.len()) * (WIDTH + INSET);
-        let region = app.drawn_in(server, || view(app, beside, dark, window));
-        all.extend(region.map(|region| {
-            let region = region
-                .key(format!("{NOTICES}:{server}"))
-                .label(format!("Notifications of {}", beside.environment))
-                .pin(None, Some(top(beside)), Some(right), None);
-            crate::pane_view::own(beside.pane(), region)
-        }));
+    }
+    // A server out of sight keeps the messages whose buttons are its own, and the web app has
+    // every message on the window.
+    for (server, aside) in app.machines.every_parked_by_id() {
+        if aside.speaks_from_aside() {
+            let right = INSET + depth(all.len()) * (WIDTH + INSET);
+            all.extend(of_server(app, server, aside, dark, window, right));
+        }
     }
     all
+}
+
+fn of_server(
+    app: &App,
+    server: &str,
+    main: &Main,
+    dark: bool,
+    window: f32,
+    right: f32,
+) -> Option<El> {
+    let region = app.drawn_in(server, || view(app, main, dark, window))?;
+    let region = region
+        .key(format!("{NOTICES}:{server}"))
+        .label(format!("Notifications of {}", main.environment))
+        .pin(None, Some(top(main)), Some(right), None);
+    Some(crate::pane_view::own(main.pane(), region))
 }
 
 /// The messages that are on the screen, the newest first.

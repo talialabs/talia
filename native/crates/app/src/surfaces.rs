@@ -113,7 +113,7 @@ fn offers(main: &Main) -> Vec<Opens> {
     );
     offer(place, 't', &icons::TERMINAL, "Terminal", none());
     offer(folder, 'f', &icons::FOLDER_TREE, "Files", none());
-    let repository = main.own_changes().is_some();
+    let repository = main.diff_offered();
     offer(repository, 'd', &icons::DIFF, "Diff", none());
     let sign = &icons::PULL_REQUEST;
     if linked > 1 {

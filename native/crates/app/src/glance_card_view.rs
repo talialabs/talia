@@ -15,6 +15,7 @@ use crate::app::glance::card::{Part, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::composer;
+use crate::floats::Floats as _;
 use crate::glance_view;
 use crate::icons;
 use crate::issues_view::state_sign;
@@ -71,10 +72,7 @@ pub(crate) fn keeps_presses(body: El) -> El {
         .my(-PADDING)
         .padding(PADDING)
         .hit()
-        .preserve_focus_on_press(true)
-        .on_press(|_: &mut App| {})
-        // Not a button, which something that takes a press would be by itself.
-        .role("group")
+        .surface("group")
         .child(body)
 }
 

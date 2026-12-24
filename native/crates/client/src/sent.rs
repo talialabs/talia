@@ -9,6 +9,7 @@ mod mentions;
 
 pub use mentions::SKILL;
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
@@ -72,7 +73,7 @@ pub fn sent(
         at = link.range.end;
     }
     markdown.push_str(&words[at..]);
-    let found = mentions::mentions(&keys(&markdown), known.cwd, known.skill);
+    let found = mentions::mentions(&keys(&markdown), known.cwd, known.skill, false);
     let mut skills = Vec::new();
     for (url, name) in found.skills {
         if !skills.contains(&name) {
@@ -86,6 +87,32 @@ pub fn sent(
         chips: taking,
         files: found.files,
         skills,
+    }
+}
+
+/// What an agent said, with the name of each skill the provider has as a link to
+/// [`SKILL`] and the name (`renderSkillInlineMarkdownChildren`); and the names that are
+/// among them, each once.
+#[must_use]
+pub fn answered<'a>(
+    words: &'a str,
+    skill: &dyn Fn(&str) -> Option<String>,
+) -> (Cow<'a, str>, Vec<String>) {
+    // Most answers name no skill, and are not read here.
+    if !words.contains(crate::places::is_currency) {
+        return (Cow::Borrowed(words), Vec::new());
+    }
+    let found = mentions::mentions(words, "", skill, true);
+    let mut names = Vec::new();
+    for (_, name) in found.skills {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    if names.is_empty() {
+        (Cow::Borrowed(words), names)
+    } else {
+        (Cow::Owned(found.markdown), names)
     }
 }
 
@@ -440,5 +467,22 @@ mod tests {
             assert_eq!(sent.markdown, words);
             assert!(sent.files.is_empty(), "{words}");
         }
+    }
+
+    #[test]
+    fn a_skill_in_an_answer_is_a_chip_where_the_web_app_makes_one() {
+        let skill = |name: &str| (name == "tide-tables").then(|| "Tide tables".to_owned());
+        let said = "Run **$tide-tables**, not $nope.\n\n| a |\n|---|\n| $tide-tables |\n\n\
+                    # On $tide-tables\n\n`$tide-tables` [$tide-tables](a.md)";
+        let chip = "[Tide tables](t3-context://v1/mentioned-skill/tide-tables)";
+        let (words, names) = answered(said, &skill);
+        assert_eq!(
+            words,
+            format!(
+                "Run **{chip}**, not $nope.\n\n| a |\n|---|\n| {chip} |\n\n\
+                 # On $tide-tables\n\n`$tide-tables` [$tide-tables](a.md)"
+            )
+        );
+        assert_eq!(names, ["tide-tables"]);
     }
 }

@@ -18,6 +18,7 @@ pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         branch(look, main),
         goal(look, main),
         stop(look, main, now),
+        fresh(look, main),
     ];
     lines.into_iter().flatten().collect()
 }
@@ -72,12 +73,12 @@ fn button(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Main, Mi
     if on {
         button
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
+            .on_press(crate::keys::meant(move |app, _| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
                     press(main, now);
                 }
-            })
+            }))
     } else {
         button.aria_disabled(true).opacity(0.5)
     }
@@ -122,6 +123,24 @@ fn dismiss(look: &Look, key: &str, name: &str, press: fn(&mut Main, Millis)) -> 
                 press(main, now);
             }
         })
+}
+
+/// What `/clear` has armed, and the way back.
+fn fresh(look: &Look, main: &Main) -> Option<El> {
+    if !main.fresh_armed() {
+        return None;
+    }
+    let keep = dismiss(look, "fresh-keep", "Keep the current session", |main, _| {
+        main.disarm_fresh();
+    });
+    Some(line(
+        look,
+        "fresh-session",
+        &icons::ERASER,
+        "Your next message starts a fresh session",
+        "The agent won't see earlier messages in this thread.",
+        vec![keep],
+    ))
 }
 
 fn limit(look: &Look, main: &Main, now: Millis) -> Option<El> {

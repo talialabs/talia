@@ -13,6 +13,7 @@ use crate::app::pages::Page as Pages;
 use crate::app::pull_ask::Ask;
 use crate::app::pull_head::{Approval, Findings, Threads};
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::git_actions::pull::{button, colour, quiet, web};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::small_menu_view::pull_number;
@@ -578,9 +579,7 @@ fn short(app: &App, look: &Look, detail: &Detail) -> El {
         .fill(look.panel)
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         // It stands over the page: a press between its words ends here.
-        .preserve_focus_on_press(true)
-        .on_press(|_: &mut App| {})
-        .role("group")
+        .surface("group")
         .child(text(author(detail)).font(SMALL).color(look.muted))
         .child(
             text(detail.title.clone())

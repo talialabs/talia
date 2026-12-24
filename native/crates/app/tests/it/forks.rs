@@ -148,6 +148,38 @@ fn a_fork_says_where_it_came_from_and_forks_its_inherited_answers_there() {
     assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
 }
 
+#[test]
+fn a_fork_whose_source_is_gone_from_the_list_opens_it_only_when_the_server_still_has_it() {
+    for still in [false, true] {
+        let mut runtime = scene("forked");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let mut shell = (*view.shell).clone();
+            shell.threads.retain(|row| row.id != "t2");
+            view.shell = shell.into();
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        let open = main_of(&runtime).thread_id().map(str::to_owned);
+        runtime.click("forked");
+        settle(&mut runtime);
+        let (number, payload) = asked(&runtime);
+        assert_eq!(payload, json!({"threadIds": ["t2"]}));
+        // Of a deleted thread the server says nothing.
+        let found = json!({"t2": {"title": "The source", "projectId": "p1"}});
+        let found = if still { found } else { json!({}) };
+        answered(&mut runtime, number, Ok(found));
+        let gone = (runtime.elements().into_iter()).any(|one| {
+            let name = one.accessible_name.unwrap_or_default();
+            name.contains("This thread is no longer available")
+        });
+        assert_eq!(gone, !still);
+        let shown = main_of(&runtime).thread_id().map(str::to_owned);
+        assert_eq!(shown, if still { Some("t2".to_owned()) } else { open });
+    }
+}
+
 fn answers(runtime: &Runtime<App>) -> Vec<String> {
     let thread = runtime.state.main().and_then(|main| main.thread());
     let items = thread.iter().flat_map(|thread| thread.items.iter());

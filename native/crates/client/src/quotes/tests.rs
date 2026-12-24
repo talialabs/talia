@@ -180,3 +180,13 @@ fn a_part_is_found_though_the_screen_has_more_bytes() {
     };
     assert!(selected(markdown, &[nothing]).is_none());
 }
+
+#[test]
+fn a_card_stands_only_where_an_answer_has_the_link_as_a_link() {
+    let link = "[Assistant quote](t3-citation://v1/e/t/m?text=low&start=0&end=3&prefix=&suffix=)";
+    assert_eq!(collect(link).len(), 1);
+    let words = format!("See {link}.\n\n`{link}`\n\n```\n{link}\n```\n\n| a |\n|---|\n| {link} |");
+    let found = linked(&words);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].range.start, 4);
+}

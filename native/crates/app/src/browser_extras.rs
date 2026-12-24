@@ -28,6 +28,9 @@ fn card(look: &Look) -> El {
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .hit()
+        // It ends here: `hit` alone lets the pointer through to what is underneath.
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
 }
 
 fn words(look: &Look, words: impl Into<String>) -> El {
@@ -157,6 +160,9 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             .px(20.0)
             .fill(Color::BLACK.alpha(0.25))
             .hit()
+            // It ends here: `hit` alone lets the pointer through to what is underneath.
+            .preserve_focus_on_press(true)
+            .on_press(|_: &mut App| {})
             .child(dialog),
     )
 }
@@ -339,6 +345,9 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .hit()
+        // It ends here: `hit` alone lets the pointer through to what is underneath.
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
         .child(
             col()
                 .grow(1.0)

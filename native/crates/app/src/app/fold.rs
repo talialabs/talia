@@ -22,6 +22,9 @@ impl Main {
     pub(super) fn refold(&mut self) {
         self.follow_opening();
         self.keep_cards();
+        if let Some(view) = self.own_thread().cloned() {
+            self.settle_sent(&view);
+        }
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
         let calls = Calls::of_id(
@@ -36,6 +39,9 @@ impl Main {
             rows_folded(thread, &self.open, asks, &asking, calls, by_turn)
         });
         self.add_child_cards(&mut rows);
+        if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {
+            rows.extend(self.sent_rows(open));
+        }
         // Without a connection nobody knows how long a turn has run, or whether it still does.
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             for row in &mut rows {
@@ -91,6 +97,7 @@ impl Main {
         if let Row::Answer(item) = row {
             aside.fork = self.fork_button(item);
             aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
+            aside.events = self.told_events(item);
         }
         let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;

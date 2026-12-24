@@ -33,15 +33,20 @@ fn under_the_header(element: &ElementInfo) -> bool {
     element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
 }
 
-/// What comes up over a page: the cards of a link or an issue while the pointer rests on it, a
-/// pull request's list of labels or people, and the Diff tab's lists. The controls of the diff that
-/// lie under such a list ("Comment on this line", "Copy file path") are not in reach while it is
-/// open: a press between its rows ends at the list. The scenes of the diff without a list press them.
-const OVER_THE_PAGE: [&str; 4] = [
+/// What comes up over a page: the cards of a link or an issue while the pointer rests on it, and the
+/// lists of a page, such as a pull request's labels or people and those of the Diff tab. A control
+/// whose middle lies under such a list ("Comment on this line", "Copy file path") is not in reach
+/// while it is open: a press between its rows ends at the list. The scenes without a list press it.
+const OVER_THE_PAGE: [&str; 9] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
     "diff-menu",
+    "issue-menu",
+    "issue-submenu",
+    "pull-menu",
+    "pull-submenu",
+    "views-menu",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes

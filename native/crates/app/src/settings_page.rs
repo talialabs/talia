@@ -39,6 +39,13 @@ use crate::upkeep_view::picker::machine_picker;
 use crate::usage_sources_view;
 
 const NAV: f32 = 230.0;
+/// The web app's `max-md`: in a window narrower than this the settings' sidebar is a strip of signs.
+pub(crate) const STRIPPED: f32 = 768.0;
+const STRIP: f32 = 56.0;
+/// The web app's widest page of providers (`max-w-[808px]`), and the narrowest on which the list
+/// and the detail of one stand side by side (`@min-[44rem]`).
+const PROVIDERS: f32 = 808.0;
+const BESIDE: f32 = 704.0;
 /// The widest the sections are.
 pub(crate) const CONTENT: f32 = 640.0;
 
@@ -140,11 +147,22 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     } else {
         (80.0, 40.0)
     };
+    let narrow = window.0 < STRIPPED;
+    // The search opens the strip to the whole sidebar.
+    let strip = narrow && !main.preferences.searching();
+    let most = if page == Page::Providers {
+        PROVIDERS
+    } else {
+        CONTENT
+    };
+    // The sheet's border and the column's own room are beside the page.
+    let nav_width = if strip { STRIP } else { NAV };
+    let column = (window.0 - 2.0 * x - nav_width - 2.0 - 48.0).clamp(0.0, most);
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main, &mut layer),
+        Page::Appearance => appearance(look, app, main, column, narrow, &mut layer),
         Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
@@ -156,12 +174,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 let part = crate::read_aloud_view::settings(look, main, &mut layer);
                 preferences_view::around(look, main, "read-aloud", part)
             })),
-        Page::Providers => providers(look, main, &mut layer),
-        Page::Threads => threads_page::threads(look, app, main, &mut layer),
+        Page::Providers => providers(look, main, column >= BESIDE, &mut layer),
+        Page::Threads => threads_page::threads(look, app, main, column, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
-        Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::Keybindings => shortcuts_view::page(look, main, column, &mut layer),
         Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
         Page::Browser => browser_settings_view::page(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
@@ -226,16 +244,16 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         })
         .child(if app.black_chrome() {
             let chrome = app.look(true);
-            nav(chrome, app, main, page, chrome.window)
+            nav(chrome, app, main, page, chrome.window, strip)
         } else {
-            nav(look, app, main, page, look.panel)
+            nav(look, app, main, page, look.panel, strip)
         })
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
-                .child(header(look, app, main, page, &mut layer))
+                .child(header(look, app, main, page, narrow, &mut layer))
                 .children(problem)
                 .child(
                     col()
@@ -249,7 +267,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                         .child(
                             col()
                                 .w_full()
-                                .max_w(CONTENT + 48.0)
+                                .max_w(most + 48.0)
                                 .px(24.0)
                                 .pt(24.0)
                                 .pb(32.0)
@@ -293,7 +311,14 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     )
 }
 
-fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
+fn header(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    page: Page,
+    narrow: bool,
+    layer: &mut Vec<El>,
+) -> El {
     row()
         .h(52.0)
         .pl(20.0)
@@ -313,7 +338,7 @@ fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) 
         .children(machine_picker(look, app, main, page, layer))
         .children(preferences_view::scope_picker(look, main, page, layer))
         // Appearance has it beside its first heading.
-        .children((page == Page::General).then(|| restore_view::button(look, app, main)))
+        .children((page == Page::General).then(|| restore_view::button(look, app, main, narrow)))
         .child(
             el().key("close-settings")
                 .size(28.0, 28.0)
@@ -333,7 +358,7 @@ fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) 
         )
 }
 
-fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color) -> El {
+fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color, strip: bool) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -343,21 +368,26 @@ fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color) -> El {
             .label(one.name())
             .checked(on)
             .h(32.0)
-            .px(10.0)
             .gap(9.0)
             .radius(8.0)
             .items_center()
-            .child(icon(sign, 15.0).color(if on { look.text } else { look.muted }))
-            .child(
-                text(one.name())
-                    .font(TITLE)
-                    .color(if on { look.text } else { look.muted }),
-            )
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_settings(one);
-                }
-            });
+            .child(icon(sign, 15.0).color(if on { look.text } else { look.muted }));
+        let entry = if strip {
+            entry.justify_center().help(one.name())
+        } else {
+            entry
+                .px(10.0)
+                .child(
+                    text(one.name())
+                        .font(TITLE)
+                        .color(if on { look.text } else { look.muted }),
+                )
+        };
+        let entry = entry.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(one);
+            }
+        });
         if on {
             entry.fill(look.raised).border(1.0, look.line)
         } else {
@@ -384,7 +414,7 @@ fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color) -> El {
                 .filter(|(one, _)| one.built() && offered(*one))
                 .peekable();
             shown.peek()?;
-            let above = (!heading.is_empty()).then(|| {
+            let above = (!heading.is_empty() && !strip).then(|| {
                 row()
                     .h(32.0)
                     .pt(8.0)
@@ -408,13 +438,17 @@ fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color) -> El {
         .key("settings-nav")
         .role("navigation")
         .label("Settings sections")
-        .w(NAV)
+        .w(if strip { STRIP } else { NAV })
         .h_full()
-        .padding(12.0)
+        .padding(if strip { 8.0 } else { 12.0 })
         .gap(2.0)
         .fill(ground)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .child(preferences_view::search_field(look, main))
+        .child(if strip {
+            preferences_view::search_sign(look)
+        } else {
+            preferences_view::search_field(look, main)
+        })
         .children(match preferences_view::results(look, main) {
             Some(found) => vec![found],
             // More than a low window has room for.
@@ -427,14 +461,14 @@ fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color) -> El {
                     .scroll(ScrollSpec {
                         stick_bottom: false,
                     })
-                    .children(failing(look, main, page))
+                    .children(failing(look, main, page, strip))
                     .children(groups),
             ],
         })
 }
 
 /// Above the pages, when agents could not start an MCP server: to where that is seen to.
-fn failing(look: &Look, main: &Main, page: Page) -> Option<El> {
+fn failing(look: &Look, main: &Main, page: Page, strip: bool) -> Option<El> {
     let said = match main.mcp_failing() {
         0 => return None,
         1 => "1 MCP server needs attention".to_owned(),
@@ -445,6 +479,7 @@ fn failing(look: &Look, main: &Main, page: Page) -> Option<El> {
         .role("button")
         .focusable(true)
         .label(said.clone())
+        .help(said.clone())
         // At Tools a press leads nowhere else.
         .checked(page == Page::Tools)
         .px(10.0)
@@ -454,7 +489,7 @@ fn failing(look: &Look, main: &Main, page: Page) -> Option<El> {
         .items_center()
         .hover_fill(look.hover)
         .child(el().size(8.0, 8.0).radius(4.0).fill(look.waiting))
-        .child(text(said).font(TINY).color(look.text).wrap().grow(1.0))
+        .children((!strip).then(|| text(said).font(TINY).color(look.text).wrap().grow(1.0)))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_settings(Page::Tools);
@@ -556,10 +591,17 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
         })
 }
 
-fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+fn appearance(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    column: f32,
+    narrow: bool,
+    layer: &mut Vec<El>,
+) -> El {
     let current = app.appearance();
     let black = app.black_chrome();
-    let width = (CONTENT - 2.0 * 16.0) / 3.0;
+    let width = (column - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
         let on = current == one;
         let inner = width - 16.0;
@@ -594,7 +636,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                 .items_center()
                 .child(heading(look, "Appearance mode"))
                 .child(el().grow(1.0))
-                .child(restore_view::button(look, app, main)),
+                .child(restore_view::button(look, app, main, narrow)),
         )
         .child(
             row()
@@ -619,7 +661,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .gap(16.0)
         .child(modes)
-        .child(appearance_view::page(look, app, main, layer))
+        .child(appearance_view::page(look, app, main, column, layer))
 }
 
 /// "Light mode options": what is around the conversation in the light.
@@ -699,7 +741,7 @@ fn status(look: &Look, one: &Provider) -> El {
 }
 
 /// The list of providers, each with its switch, and the chosen one's state.
-fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+fn providers(look: &Look, main: &Main, beside: bool, layer: &mut Vec<El>) -> El {
     let all = settings::providers(main.server_config());
     let picked = main.picked_provider();
     let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
@@ -764,9 +806,9 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });
-    let list = col()
-        .key("providers")
-        .w(240.0)
+    let list = col().key("providers");
+    let list = if beside { list.w(240.0) } else { list.w_full() };
+    let list = list
         .padding(6.0)
         .gap(2.0)
         .radius(12.0)
@@ -813,30 +855,25 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .children(empty)
         .children(picked.map(|picked| {
             // By key: what a session is told appears above it.
-            row()
-                .key("providers-body")
-                .gap(20.0)
-                .items_start()
-                .child(list)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(12.0)
-                        .children(
-                            sign_in_view::account(look, main, &picked.instance).filter(|_| !locked),
-                        )
-                        .child(detail(look, main, picked))
-                        .children(updates_view::provider(look, main, &picked.instance))
-                        .children(held(
-                            providers_view::sections(look, main, layer, picked),
-                            locked,
-                        ))
-                        // Not held: favourites, order and what the picker shows are settings.
-                        .children(crate::provider_models_view::section(
-                            look, main, layer, picked,
-                        )),
-                )
+            let body = if beside { row().items_start() } else { col() };
+            let chosen = col().min_w(0.0).gap(12.0);
+            let chosen = if beside { chosen.grow(1.0) } else { chosen };
+            body.key("providers-body").gap(20.0).child(list).child(
+                chosen
+                    .children(
+                        sign_in_view::account(look, main, &picked.instance).filter(|_| !locked),
+                    )
+                    .child(detail(look, main, picked))
+                    .children(updates_view::provider(look, main, &picked.instance))
+                    .children(held(
+                        providers_view::sections(look, main, layer, picked),
+                        locked,
+                    ))
+                    // Not held: favourites, order and what the picker shows are settings.
+                    .children(crate::provider_models_view::section(
+                        look, main, layer, picked,
+                    )),
+            )
         }))
         .children(main.server_config().loaded().then(|| {
             let part = usage_sources_view::section(look, main);

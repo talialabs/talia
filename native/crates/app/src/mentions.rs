@@ -7,6 +7,7 @@ use talia_native_client::places::{self, Kind, Sign, State};
 use crate::agent_sign;
 use crate::app::places::Suggestions;
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
@@ -226,10 +227,7 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
         .hit()
         // A press anywhere in the list keeps the caret in the field. Without it the field
         // loses it, the list goes with it, and the release hits nothing.
-        .preserve_focus_on_press(true)
-        // It ends here: `hit` alone lets the pointer through to what is underneath.
-        .on_press(|_: &mut App| {})
-        .role("listbox")
+        .surface("listbox")
         .child(body)
         .child(footer(look, empty))
 }

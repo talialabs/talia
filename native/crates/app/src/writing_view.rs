@@ -8,7 +8,6 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_client::pasted_links::{PictureRole, in_code, picture_role, restore_links};
-use talia_native_client::send::Picture;
 use talia_native_client::writing::{self, language_label};
 
 use crate::app::writing::Language;
@@ -231,11 +230,10 @@ pub(crate) fn picture_of(main: &mut Main, content: &ClipboardContent, thread: &s
     if role == PictureRole::Left {
         return false;
     }
-    let Some(picture) = Picture::new("pasted.png", image.png().to_vec()) else {
-        return false;
-    };
-    main.attach_to(thread, picture);
-    role == PictureRole::Instead
+    // Brought down where it is too large, as a picture pasted alone is, and said where that
+    // cannot be done.
+    let taken = main.take_picture(thread, "pasted.png", image.png().to_vec(), None);
+    taken && role == PictureRole::Instead
 }
 
 /// The clipboard's text with the addresses of its links written in, as the web app pastes it into

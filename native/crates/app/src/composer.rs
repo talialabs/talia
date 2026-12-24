@@ -562,12 +562,13 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         if main.turn_stopping(now) {
             return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
         }
-        return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
+        let stop = keys::meant(|app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.stop(now);
             }
         });
+        return round(look, "stop", "Stop", &icons::STOP, true).on_press(stop);
     }
     if let Some(offer) = main.resume_offer() {
         return resume(look, &offer);
@@ -622,7 +623,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         None => send,
     };
     if can {
-        send.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
+        send.on_press(keys::meant(|app, tx| sends(app, tx, Main::send)))
     } else {
         send
     }
@@ -652,7 +653,9 @@ fn resume(look: &Look, offer: &Resume) -> El {
     };
     let button = button.help(offer.status.unwrap_or(name));
     if on {
-        button.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::resume_thread))
+        button.on_press(keys::meant(|app, tx| {
+            sends(app, tx, Main::resume_thread);
+        }))
     } else {
         button
     }
