@@ -37,6 +37,8 @@ pub enum Submenu {
     Copy,
     /// What moves it to another project or into a group.
     Organize,
+    /// The groups that several selected threads can join.
+    Group,
 }
 
 /// What of a thread is put on the clipboard.
