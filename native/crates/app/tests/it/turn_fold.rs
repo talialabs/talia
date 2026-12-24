@@ -6,6 +6,8 @@ use crate::window::main_of;
 use crate::{scene_with, settle};
 use rune::Runtime;
 use talia_native::{SIZE, scenes};
+use talia_native_client::thread::Kind;
+use talia_native_client::timeline::turn_fold::history_key;
 
 fn turns(folder: &std::path::Path) -> Runtime<App> {
     // Tall enough for all of it, so the first turn's line can be pressed without scrolling.
@@ -236,4 +238,85 @@ fn a_message_of_a_steered_turn_is_gone_to_where_it_stands() {
         assert!(now.iter().any(|row| row == item), "{now:?}");
         assert_eq!(now != shut, opens, "{item}");
     }
+}
+
+/// The chip at the end of the running turn's line: its path and name.
+fn chip(runtime: &Runtime<App>) -> (String, String) {
+    let elements = runtime.elements();
+    let chip = { elements.iter() }
+        .find(|one| !one.exiting && one.path.to_string().ends_with("/trouble"))
+        .expect("a chip on the line");
+    let name = chip.label.clone().unwrap_or_default();
+    (chip.path.to_string(), name)
+}
+
+#[test]
+fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
+    let home = tempfile::tempdir().expect("a folder");
+    let low = (SIZE.0, 420.0);
+    let mut runtime = scene_with(home.path().to_path_buf(), "fold-approval", low, || {
+        scenes::NOW
+    });
+    // With the turn's work opened, its card is far under the line.
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("main");
+        let run = main.thread().and_then(|thread| thread.runs.last());
+        let run = run.expect("a run").id.clone();
+        main.toggle(&history_key(&run));
+        let timeline = main.scroll_key();
+        tx.release_stick_bottom(timeline);
+        tx.scroll_key_to("working", 40.0);
+    });
+    settle(&mut runtime);
+    let at = rows(&runtime).iter().position(|row| row == "publish");
+    let at = at.expect("the card's row");
+    let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
+    let before = seen(&runtime);
+    assert!(!before.contains(&at), "{at} in {before:?}");
+    let (path, name) = chip(&runtime);
+    assert_eq!(name, "Approve git push. Scroll to approval");
+    runtime.click(&path);
+    settle(&mut runtime);
+    let waits = main_of(&runtime).thread().is_some_and(|thread| {
+        { thread.items.iter() }
+            .any(|item| matches!(&item.kind, Kind::Approval(approval) if approval.waiting.pending))
+    });
+    assert!(waits, "the chip answered the request");
+    let after = seen(&runtime);
+    assert!(after.contains(&at), "{at}: {before:?} -> {after:?}");
+}
+
+#[test]
+fn the_chip_of_a_question_opens_it_and_gives_the_field_the_keyboard() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_with(home.path().to_path_buf(), "fold-question", SIZE, || {
+        scenes::NOW
+    });
+    runtime.update(|app, tx| {
+        app.main_mut().expect("main").collapse();
+        tx.blur();
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).ask().is_some_and(|ask| ask.collapsed));
+    let (path, name) = chip(&runtime);
+    assert!(name.ends_with(". Answer in the message field"), "{name}");
+    runtime.click(&path);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).ask().is_some_and(|ask| !ask.collapsed));
+    let elements = runtime.elements();
+    let focused = elements
+        .iter()
+        .find(|one| one.focused)
+        .expect("the keyboard");
+    assert_eq!(focused.role, "textbox", "{}", focused.path);
+}
+
+#[test]
+fn the_line_says_that_the_setup_failed() {
+    let home = tempfile::tempdir().expect("a folder");
+    let runtime = scene_with(home.path().to_path_buf(), "fold-setup", SIZE, || {
+        scenes::NOW
+    });
+    assert_eq!(says(&runtime, "Setup failed"), 1);
+    chip(&runtime);
 }

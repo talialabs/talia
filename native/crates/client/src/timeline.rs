@@ -536,7 +536,11 @@ pub fn rows_folded(
             if window.thinking && paused.is_none() && !compacting {
                 under.push(turn_fold::thinking(&run.id));
             }
-            window.history
+            let trouble = turn_fold::waits(thread, asks).or(window.history.trouble);
+            turn_fold::History {
+                trouble,
+                ..window.history
+            }
         });
         rows.insert(
             at.unwrap_or(rows.len()),

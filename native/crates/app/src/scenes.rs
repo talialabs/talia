@@ -2221,7 +2221,7 @@ fn run_failed_elsewhere(app: &mut App, dark: bool) {
     );
 }
 
-fn waiting(reply: Reply) -> Waiting {
+pub(crate) fn waiting(reply: Reply) -> Waiting {
     Waiting {
         pending: true,
         reply,
@@ -2230,7 +2230,7 @@ fn waiting(reply: Reply) -> Waiting {
     }
 }
 
-fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
+pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
     Kind::Approval(Approval {
         request: request.into(),
         what: what.into(),

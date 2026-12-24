@@ -4392,8 +4392,13 @@ says "Limited at" with no words under it; the strip says them.
 
 Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
 by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
-rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
-failed setup or a waiting request.
+rows by estimated height, not a box that scrolls.
+
+At its end the "Working" line of a folded turn says one thing, the first of these: an approval that
+waits (a press goes to its card and answers nothing), a question that waits (a press opens it and gives
+the message field the keyboard), "Reconnecting", failed tests, a failed setup of the worktree, else the
+lines changed. The warnings stand before it. As in the web app, a request inside a subagent's own
+thread is not said there.
 
 ## Skipped runs kept
 

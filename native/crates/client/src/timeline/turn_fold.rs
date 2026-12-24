@@ -12,6 +12,7 @@ mod attempts;
 use super::times::{Phase, Report, Stamps, stamp};
 use super::{Calls, Folds, Row, agents_in_sight, edited, shown_state};
 use crate::changes;
+use crate::requests::{Approval, Reply};
 use crate::thread::agent::State;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
 use crate::time::{Millis, clock, duration};
@@ -73,25 +74,84 @@ pub struct History {
     pub trouble: Option<Trouble>,
 }
 
-/// The chips of the "Working" line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The one thing that the "Working" line says beside its time (`WorkingBarSlot`), the most urgent
+/// first.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trouble {
+    /// An approval waits, in the row of this item.
+    Approval { row: String, words: String },
+    /// A question waits.
+    Question(String),
     /// The provider is trying a dropped connection again.
     Reconnecting,
     /// The last run of the tests failed, with how many of them where it says.
     TestsFailed(Option<u64>),
+    /// The worktree of the turn could not be set up. Its card scrolls away as work arrives.
+    SetupFailed,
 }
 
 impl Trouble {
     #[must_use]
-    pub fn words(self) -> String {
+    pub fn words(&self) -> String {
         match self {
+            Self::Approval { words, .. } | Self::Question(words) => words.clone(),
+            Self::SetupFailed => "Setup failed".to_owned(),
             Self::Reconnecting => "Reconnecting".to_owned(),
             Self::TestsFailed(None) => "Tests failed".to_owned(),
             Self::TestsFailed(Some(1)) => "1 test failed".to_owned(),
             Self::TestsFailed(Some(count)) => format!("{count} tests failed"),
         }
     }
+}
+
+/// `pendingApprovalSlotLabel`.
+fn approve(approval: &Approval) -> String {
+    let what = match approval.what.as_str() {
+        "command" => {
+            let is_variable = |word: &str| {
+                word.split_once('=').is_some_and(|(name, _)| {
+                    name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+                })
+            };
+            let words = approval.prompt.split_whitespace();
+            let words: Vec<&str> = words.filter(|word| !is_variable(word)).take(2).collect();
+            match words.is_empty() {
+                true => "command".to_owned(),
+                false => words.join(" "),
+            }
+        }
+        "file-read" => "file read".to_owned(),
+        "file-change" => "file change".to_owned(),
+        "mcp-elicitation" if approval.app.is_empty() => "app access".to_owned(),
+        "mcp-elicitation" => approval.app.clone(),
+        _ => "permission".to_owned(),
+    };
+    format!("Approve {what}")
+}
+
+/// What of the thread waits for the user (`timelinePendingRequest`): an approval before a question.
+/// One that a message may answer later counts only while the thread is listed as asking.
+pub(super) fn waits(thread: &ThreadView, asks: bool) -> Option<Trouble> {
+    let approval = thread.items.iter().find_map(|item| match &item.kind {
+        Kind::Approval(approval) if approval.waiting.pending => Some(Trouble::Approval {
+            row: item.id.clone(),
+            words: approve(approval),
+        }),
+        _ => None,
+    });
+    approval.or_else(|| {
+        let questions = thread.items.iter().filter_map(|item| match &item.kind {
+            Kind::Question(asked) if asked.waiting.pending => Some(asked),
+            _ => None,
+        });
+        let asked = questions.min_by_key(|asked| asked.waiting.since)?;
+        let blocks = asks || asked.waiting.reply != Reply::Message;
+        let question = asked.questions.first().filter(|_| blocks)?;
+        Some(Trouble::Question(question.question.clone()))
+    })
 }
 
 /// `commandRunsTests`.
@@ -1313,6 +1373,31 @@ mod tests {
             .collect()
     }
 
+    /// Upstream's own cases, and one with an app.
+    #[test]
+    fn an_approval_is_named_by_what_it_would_run() {
+        for (what, prompt, app, words) in [
+            ("command", "git push origin main", "", "Approve git push"),
+            ("command", "CI=1 bun test", "", "Approve bun test"),
+            ("command", "", "", "Approve command"),
+            ("file-change", "", "", "Approve file change"),
+            ("mcp-elicitation", "", "Calendar", "Approve Calendar"),
+            ("permission", "", "", "Approve permission"),
+        ] {
+            let approval = Approval {
+                request: "r".into(),
+                what: what.into(),
+                prompt: prompt.into(),
+                reason: String::new(),
+                app: app.into(),
+                options: None,
+                files: Vec::new(),
+                waiting: Default::default(),
+            };
+            assert_eq!(approve(&approval), words);
+        }
+    }
+
     fn cases() -> Vec<Value> {
         let cases = include_str!("../../tests/upstream/expected/turn_fold.json");
         serde_json::from_str(cases).unwrap()
@@ -1415,11 +1500,11 @@ mod tests {
                     Folds::TurnsAndRunning,
                 );
                 let trouble = rows.iter().find_map(|row| match row {
-                    Row::Working { history, .. } => history.as_ref()?.trouble,
+                    Row::Working { history, .. } => history.as_ref()?.trouble.clone(),
                     _ => None,
                 });
                 assert_eq!(
-                    json!(trouble.map(Trouble::words)),
+                    json!(trouble.as_ref().map(Trouble::words)),
                     case["trouble"],
                     "{}",
                     case["name"]

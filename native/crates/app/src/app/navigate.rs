@@ -495,6 +495,11 @@ impl Main {
         self.navigate.scroll = Some(Scroll::Hit(key));
     }
 
+    /// Goes to a row of the conversation.
+    pub(crate) fn go_to_row(&mut self, key: &str) {
+        self.navigate.scroll = Some(Scroll::Hit(key.to_owned()));
+    }
+
     /// Opens the row of the shown hit, when the words may be in a part of it that is folded: a
     /// long message, what an agent or a task sent, an answered question, the script of a
     /// workflow's own thread.
