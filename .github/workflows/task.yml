@@ -28,7 +28,7 @@ env:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       everything: ${{ steps.plan.outputs.everything }}
@@ -58,7 +58,7 @@ jobs:
   lint:
     needs: plan
     if: needs.plan.outputs.lint != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -67,11 +67,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - if: matrix.area == 'server'
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get ${{ matrix.area }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: matrix.area == 'server' && steps.warm.outputs.there != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           save-if: false
-      - if: matrix.area == 'native'
+      - if: matrix.area == 'native' && steps.warm.outputs.there != 'true'
         uses: Swatinem/rust-cache@v2
         env:
           CARGO_BUILD_JOBS: 4
@@ -98,12 +103,18 @@ jobs:
   crates:
     needs: plan
     if: needs.plan.outputs.few == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - uses: Swatinem/rust-cache@v2
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
           save-if: false
@@ -133,7 +144,7 @@ jobs:
   server:
     needs: plan
     if: needs.plan.outputs.server == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       name: ${{ steps.kept.outputs.name }}
@@ -149,6 +160,9 @@ jobs:
       - if: steps.kept.outputs.there != 'true'
         run: rustup show
       - if: steps.kept.outputs.there != 'true'
+        id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+      - if: steps.kept.outputs.there != 'true' && steps.warm.outputs.there != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
@@ -170,12 +184,18 @@ jobs:
   archive:
     needs: plan
     if: needs.plan.outputs.wide == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - uses: Swatinem/rust-cache@v2
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
           save-if: false
@@ -192,7 +212,7 @@ jobs:
 
   test:
     needs: [plan, archive]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -227,7 +247,7 @@ jobs:
   walk:
     needs: [plan, server]
     if: needs.plan.outputs.walks != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -253,7 +273,7 @@ jobs:
   parity:
     needs: [plan, server]
     if: needs.plan.outputs.parity_parts != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -286,7 +306,7 @@ jobs:
   chosen:
     needs: [plan, server]
     if: needs.plan.outputs.chosen == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -326,14 +346,20 @@ jobs:
   native-build:
     needs: plan
     if: needs.plan.outputs.native == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       CARGO_BUILD_JOBS: 4
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - uses: Swatinem/rust-cache@v2
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get native; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
         with:
           shared-key: check
           save-if: false
@@ -363,7 +389,7 @@ jobs:
 
   native:
     needs: [plan, server, native-build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -390,7 +416,7 @@ jobs:
   result:
     needs: [plan, lint, crates, server, archive, test, walk, parity, chosen, native-build, native]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

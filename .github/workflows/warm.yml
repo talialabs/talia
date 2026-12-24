@@ -20,7 +20,8 @@ env:
 
 jobs:
   warm:
-    runs-on: ubuntu-latest
+    # The one that command.yml and task.yml use, and as old as the shared machine.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false

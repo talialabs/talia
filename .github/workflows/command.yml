@@ -14,6 +14,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Part of the caches' names (rust-cache reads the variables that begin with CARGO): as in ci.yml and native.yml.
@@ -24,16 +25,21 @@ env:
 
 jobs:
   command:
-    # A program that is to run on the shared machine must not need a newer glibc than that has (Ubuntu 24.04).
-    runs-on: ${{ startsWith(github.ref, 'refs/heads/ci-cmd/build-') && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    # As old as the shared machine: a program built here must not need a newer glibc than that has.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - id: ask
         run: jq -r '"area=\(.area)", "nextest=\(.args[1] == "nextest")", "tests=\(.args[1] == "nextest" or .args[1] == "test")", "build=\(.build)"' .github/command.json >> "$GITHUB_OUTPUT"
       - run: rustup show
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get ${{ steps.ask.outputs.area }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       # One cache for each of the two workspaces, saved on `main` only (ci.yml and native.yml).
-      - if: steps.ask.outputs.area == 'native'
+      - if: steps.ask.outputs.area == 'native' && steps.warm.outputs.there != 'true'
         uses: Swatinem/rust-cache@v2
         env:
           CARGO_BUILD_JOBS: 4
@@ -43,7 +49,7 @@ jobs:
           workspaces: |
             native
             .
-      - if: steps.ask.outputs.area == 'server'
+      - if: steps.ask.outputs.area == 'server' && steps.warm.outputs.there != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
