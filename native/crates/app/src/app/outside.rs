@@ -23,7 +23,7 @@ use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
-use talia_native_client::updater::swap;
+use talia_native_client::updater::{swap, versions};
 use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::alerts::Told;
@@ -1584,7 +1584,12 @@ impl Start {
                 updater::prove(installed.clone(), host.handle());
             }
             let handle = host.handle();
-            handle.update(move |app, _| app.is_installed(installed, proving));
+            handle.update(move |app, _| {
+                let (named, home) = (std::env::var_os(versions::SETTING), std::env::home_dir());
+                let folder = versions::folder(named, &app.store, home.as_deref());
+                app.updater.versions.folder = folder;
+                app.is_installed(installed, proving);
+            });
         }
         // Elsewhere the system passes links and files as arguments; with these the host would
         // read the arguments itself.

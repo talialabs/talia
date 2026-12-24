@@ -104,6 +104,20 @@ fn group(app: &mut App, tx: &mut Tx, thread: &str, way: GroupWay) {
     }
 }
 
+/// Add, rename and remove of a saved server: they are the app's, not the shown server's.
+fn of_environments(app: &mut App, tx: &mut Tx, command: Command) {
+    let Some(main) = app.main_mut() else { return };
+    close(main, tx);
+    if let Command::RenameEnvironment(id) = &command {
+        return app.ask_to_rename(id);
+    }
+    main.open_settings(crate::app::settings::Page::Environments);
+    match command {
+        Command::RemoveEnvironment(id) => app.ask_to_remove(Some(&id)),
+        _ => app.add_environment(None),
+    }
+}
+
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::There(server, command) = command {
@@ -129,6 +143,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
+    if let Command::AddEnvironment | Command::RenameEnvironment(_) | Command::RemoveEnvironment(_) =
+        command
+    {
+        return of_environments(app, tx, command);
+    }
     // A greyed row does nothing, and the palette stays.
     if matches!(command, Command::Off(_)) {
         return;
@@ -138,6 +157,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     let now = app.now;
     let snapshot = command == Command::TakeSnapShot;
+    let update = command == Command::UpdateTalia;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
@@ -250,6 +270,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Setting(id) => main.open_setting(id, tx),
         // Taken below: it needs the system's way, which the app holds.
         Command::TakeSnapShot
+        | Command::UpdateTalia
         | Command::There(..)
         | Command::ChooseProject
         | Command::ChooseAppearance
@@ -266,10 +287,16 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::Ports(_)
         | Command::ChooseTheme
         | Command::Theme(_)
-        | Command::ThemeEditor => {}
+        | Command::ThemeEditor
+        | Command::AddEnvironment
+        | Command::RenameEnvironment(_)
+        | Command::RemoveEnvironment(_) => {}
     }
     if snapshot {
         app.take_snapshot();
+    }
+    if update {
+        app.press_update();
     }
 }
 
@@ -366,7 +393,7 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 
 /// The keys bound to `command` while the list of models is open.
 pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
-    let all = rules(&main.server_config().value()["keybindings"]);
+    let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
     let context = shortcuts::Context {
         mac,
@@ -381,7 +408,7 @@ pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
 
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
-    let all = rules(&main.server_config().value()["keybindings"]);
+    let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
     Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
 }
@@ -407,6 +434,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
         Command::TakeSnapShot => &icons::CAMERA,
+        Command::UpdateTalia => &icons::UPDATE,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::BlackChrome => &icons::APP_WINDOW,
         Command::Appearance(appearance) => match appearance.dark() {
@@ -447,6 +475,9 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::PinProject(_, true) => &icons::PIN,
         Command::PinProject(_, false) => &icons::PIN_OFF,
         Command::Setting(_) => &icons::SETTINGS,
+        Command::AddEnvironment | Command::RenameEnvironment(_) | Command::RemoveEnvironment(_) => {
+            &icons::SERVER
+        }
     }
 }
 

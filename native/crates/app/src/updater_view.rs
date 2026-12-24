@@ -13,7 +13,7 @@ use crate::release_view::{SIGN, foot_button, notes};
 /// The sign, while there is something to do or it is being fetched.
 pub fn sign(app: &App, look: &Look) -> Option<El> {
     let update = app.updater.update()?;
-    let words = update.words();
+    let words = words(app, update);
     let button = |drawn, color| {
         let drawn = icon(drawn, 16.0).color(color);
         foot_button(look, SIGN)
@@ -35,17 +35,25 @@ pub fn sign(app: &App, look: &Look) -> Option<El> {
     }
 }
 
+fn words(app: &App, update: &Update) -> String {
+    if app.updater.versions.waits() {
+        let version = update.version().unwrap_or_default();
+        return format!("Update {version} is installed when no agent is working.");
+    }
+    update.words()
+}
+
 /// What the About page says of the update, while there is something to say, and its button when that
 /// does not look for one (`AboutVersionSection` in `SettingsPanels.tsx`).
-pub fn about(update: &Update) -> (Option<String>, Option<&'static str>) {
+pub fn about(app: &App, update: &Update) -> (Option<String>, Option<&'static str>) {
     let button = match (update.status, update.action()) {
         (Status::Downloading, _) => Some("Downloading…"),
         (_, Action::Download) => Some("Download"),
         (_, Action::Install) => Some("Install"),
         (_, Action::None) => None,
     };
-    let says = button.is_some() || update.status == Status::Disabled;
-    (says.then(|| update.words()), button)
+    let says = button.is_some() || update.status == Status::Disabled || update.refused.is_some();
+    (says.then(|| words(app, update)), button)
 }
 
 /// Asked before the app restarts into the new version. Nothing else installs one.
@@ -62,6 +70,13 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
         .build(&look.kit)
         .key("update-later")
         .press_on_return();
+    let when_done = (here > 0 && !preparing).then(|| {
+        Button::new("When they are done")
+            .on_press(App::update_when_done)
+            .build(&look.kit)
+            .key("update-when-done")
+            .press_on_return()
+    });
     let restart = Button::new(if preparing {
         "Restarting…"
     } else {
@@ -95,6 +110,7 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
                 .pt(10.0)
                 .child(el().grow(1.0))
                 .child(later)
+                .children(when_done)
                 .child(restart),
         );
     Some(

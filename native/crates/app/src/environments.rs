@@ -144,23 +144,29 @@ fn entries(app: &App, main: &Main, look: &Look) -> Vec<El> {
     entries
 }
 
+/// How the connection to a saved server stands, where it has a screen. `main` is the shown one.
+pub(crate) fn connection_of<'a>(app: &'a App, main: &'a Main, id: &str) -> Option<&'a Connection> {
+    if app.machines.current.as_deref() == Some(id) {
+        return Some(&main.view.connection);
+    }
+    app.machines.parked(id).map(|kept| &kept.view.connection)
+}
+
+/// Where a server is reached: the name SSH has for it, or its address.
+pub(crate) fn address_of(app: &App, machine: &Machine) -> String {
+    let over = app.ssh.name(&machine.environment_id);
+    over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned())
+}
+
 /// What the list says under a server's name: its address, and that it is not reached when that is
 /// known.
 fn said(app: &App, main: &Main, machine: &Machine) -> String {
-    let shown = app.machines.current.as_deref() == Some(machine.environment_id.as_str());
-    let kept = app.machines.parked(&machine.environment_id);
-    let state = match (shown, kept) {
-        (true, _) => Some(&main.view.connection),
-        (false, Some(kept)) => Some(&kept.view.connection),
-        (false, None) => None,
-    };
     let id = machine.environment_id.as_str();
-    let over = app.ssh.name(id);
-    let origin = over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned());
+    let origin = address_of(app, machine);
     if app.ssh.connecting(id) {
         return format!("Connecting… · {origin}");
     }
-    match state {
+    match connection_of(app, main, id) {
         Some(Connection::Waiting { .. } | Connection::Blocked { .. }) => {
             format!("Not connected · {origin}")
         }

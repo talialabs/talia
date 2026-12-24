@@ -6,11 +6,11 @@ use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::requests::Decision;
 use talia_native_client::shell::Section;
 use talia_native_client::thread::ThreadView;
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Machine, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::gone::{without, writing};
@@ -215,6 +215,41 @@ fn the_users_own_keys_from_the_server_are_honoured() {
     letter(&mut runtime, '3');
     letter(&mut runtime, '1');
     assert_eq!(open(&runtime), order[2]);
+}
+
+/// The keys are this computer's, whatever server the thread in front is of.
+#[test]
+fn a_binding_of_this_computer_holds_while_another_server_has_the_keyboard() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-here");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "tools")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env-far");
+        let known = |id: &str, origin: &str| Machine {
+            environment_id: id.to_owned(),
+            label: id.to_owned(),
+            origin: origin.to_owned(),
+            current: id == "env-far",
+        };
+        app.machines.known = vec![
+            known("env-far", "https://far.example.test"),
+            known("env-here", "http://127.0.0.1:4000"),
+        ];
+        let here = app.scripted_aside("env-here").expect("this computer");
+        here.set_config(
+            &json!({"keybindings": [{"command": "appearance.cycle", "shortcut": {
+            "key": "f9", "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": false, "modKey": false}}]}),
+        );
+    });
+    settle(&mut runtime);
+    let before = (runtime.state.appearance(), runtime.state.black_chrome());
+    press(&mut runtime, Key::Function(9), Mods::default());
+    let after = (runtime.state.appearance(), runtime.state.black_chrome());
+    assert_ne!(after, before, "the key bound on this computer");
 }
 
 #[test]

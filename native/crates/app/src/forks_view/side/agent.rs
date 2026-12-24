@@ -8,14 +8,14 @@ use talia_native_client::thread::agent::{self, Agent, elapsed};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{icons, subagent};
+use crate::{agent_sign, icons, subagent};
 
 /// Its title, how far it is, and what can be done with it as a whole.
 pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let look = app.look(dark);
     let row_of = main.view.shell.thread(thread);
     let title = row_of.map_or_else(|| "Subagent".to_owned(), |row| agent::title(&row.title));
-    let driver = row_of.map_or("", |row| row.provider.as_str());
+    let driver = row_of.map_or("", |row| agent_sign::driver(main, &row.provider));
     // The row that started it, where that is in the conversation beside: a subagent of a
     // subagent has none here.
     let told = main.thread().and_then(|open| {
@@ -132,5 +132,6 @@ fn stop(look: &Look, main: &Main, thread: &str, told: Option<&Agent>) -> Option<
 pub fn read_only(look: &Look, main: &Main, row: &ThreadRow) -> El {
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(look, model, &row.provider, None)
+    let driver = agent_sign::driver(main, &row.provider);
+    subagent::bar(look, model, driver, None)
 }

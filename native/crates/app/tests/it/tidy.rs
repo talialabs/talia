@@ -1115,3 +1115,47 @@ fn the_list_scrolls_to_a_thread_that_is_opened_by_a_key() {
         "it moved from {half} to {after}"
     );
 }
+
+/// As `useLocalStorage` in `Sidebar.tsx`: opened or closed by hand, a section is so again.
+#[test]
+fn a_section_opened_or_closed_by_hand_is_so_again_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let started = || {
+        let mut runtime = scene("several");
+        kept_in(&mut runtime, folder.path());
+        // One thread sleeps, so that both shelves are there.
+        let until = runtime.state.time() + 3 * 60 * 60_000;
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        let row = shell.threads.iter_mut().find(|row| row.id == "t4");
+        let row = row.expect("the thread");
+        *row = Arc::new((**row).clone().snoozed(until));
+        main.view.shell = Arc::new(shell);
+        settle(&mut runtime);
+        runtime
+    };
+    let open = |runtime: &Runtime<App>| {
+        ["Snoozed", "Settled"].map(|name| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.key.as_deref() == Some(name));
+            found.expect(name).expanded
+        })
+    };
+    let press = |runtime: &mut Runtime<App>, name: &str| {
+        runtime.click(name);
+        settle(runtime);
+    };
+
+    let mut runtime = started();
+    assert_eq!(open(&runtime), [Some(false), Some(false)]);
+    press(&mut runtime, "Settled");
+    press(&mut runtime, "Snoozed");
+    press(&mut runtime, "Snoozed");
+    assert_eq!(open(&runtime), [Some(false), Some(true)]);
+    assert_eq!(open(&started()), [Some(false), Some(true)]);
+
+    let mut again = started();
+    press(&mut again, "Settled");
+    press(&mut again, "Snoozed");
+    assert_eq!(open(&started()), [Some(true), Some(false)]);
+}

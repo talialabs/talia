@@ -16,8 +16,8 @@ const SIGN: &str = "host-pressure";
 /// And of its list.
 const LIST: &str = "pressure-list";
 
-/// What goes at the right end of the sidebar's foot: what `release` has there, and after it the
-/// warning.
+/// What goes at the right end of the sidebar's foot: the warning, and after it what `release` has
+/// there, so that the arrow of an update always stands in the corner.
 pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El> {
     let shown = app.strained(main);
     let Some(words) = pressure::sign_words(&shown) else {
@@ -36,11 +36,14 @@ pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El
                 tx.focus(LIST, false);
             }
         });
-    // One gap pushes both to the end; `release` brings its own.
+    // What `release` ends with stands last. One gap pushes both to the end; it brings its own.
+    let last = release.len().saturating_sub(1);
     if release.is_empty() && !pages_view::covered(main) {
         release.push(el().key("pressure-gap").grow(1.0));
+        release.push(sign);
+    } else {
+        release.insert(last, sign);
     }
-    release.push(sign);
     release
 }
 

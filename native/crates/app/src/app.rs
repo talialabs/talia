@@ -26,6 +26,7 @@ pub mod browser_settings;
 pub mod browser_settings_profiles;
 pub mod browser_style;
 mod calls;
+mod came_back;
 pub mod carry;
 pub mod changes;
 mod children;
@@ -311,6 +312,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
+    bindings_here: Option<Rc<serde_json::Value>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
     pub(crate) pointer: pointer::Pointer,
@@ -461,10 +464,14 @@ pub struct Main {
     /// What to say again at a thread whose words are in its field although the server may have
     /// them.
     doubts: HashMap<String, String>,
+    /// What came back into a field although the server may have it, by thread.
+    came_back: HashMap<String, came_back::CameBack>,
     /// The threads whose next message starts a fresh session.
     fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
     pub save_again: bool,
+    /// So was "Restart to update".
+    pub update_asked: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -636,6 +643,8 @@ pub struct Ask {
     pub error: Option<String>,
     /// Since when the question at [`Self::index`] has been on the screen.
     pub(crate) shown: Option<f64>,
+    /// Read from the disk, and not shown since.
+    restored: bool,
 }
 
 struct Asking {
@@ -754,6 +763,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            bindings_here: None,
             pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
@@ -1342,6 +1352,7 @@ fn smoothing(device: &Device) -> Option<FontSmoothing> {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.updater.versions.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
     app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
@@ -1360,7 +1371,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if asked {
             app.save_again();
         }
-        asked
+        let main = app.main_mut();
+        let update = main.is_some_and(|main| std::mem::take(&mut main.update_asked));
+        if update {
+            app.press_update();
+        }
+        asked | update
     });
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
@@ -1379,6 +1395,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After what a restart waits for was heard.
+    let (due, told) = app.versions_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
@@ -1387,6 +1409,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
+    app.follow_bindings();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
@@ -1655,8 +1678,10 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
+            came_back: HashMap::new(),
             fresh: std::collections::HashSet::new(),
             save_again: false,
+            update_asked: false,
             environment: String::new(),
             details_hidden: false,
             card_floating: None,
@@ -2066,14 +2091,25 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.sent_gone(&thread, &message.id);
                 // The message that was to start over comes back: so does its arm.
-                if message.fresh {
-                    self.fresh.insert(thread.clone());
-                }
+                let fresh = message.fresh && self.fresh.insert(thread.clone());
+                // Where the server may have it, what comes back is kept in mind.
+                let part = maybe_arrived.then(|| {
+                    (
+                        came_back::Part::of(&message, fresh),
+                        self.field_words(&thread),
+                        self.may_have_arrived(&thread),
+                    )
+                });
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
+                if let Some((part, before, doubted)) = part {
+                    self.came_back(&thread, part, before, doubted);
+                    // The thread may show it already.
+                    self.refold_sent(&thread);
+                }
             }
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));

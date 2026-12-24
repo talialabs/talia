@@ -33,9 +33,13 @@ pub struct Told {
 
 pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     if driver == "claudeAgent" {
-        icon(&icons::CLAUDE, size).color(look.claude)
+        icon(&icons::CLAUDE, size)
+            .color(look.claude)
+            .key("sign-claude")
     } else {
-        icon(&icons::AGENT, size).color(look.muted)
+        icon(&icons::AGENT, size)
+            .color(look.muted)
+            .key("sign-agent")
     }
 }
 

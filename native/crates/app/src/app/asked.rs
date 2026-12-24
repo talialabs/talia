@@ -1,5 +1,9 @@
 //! Approvals and questions: what the user does with them.
 
+use std::collections::BTreeMap;
+
+use talia_native_client::unsent::{Answering, Unsent};
+
 use super::*;
 use crate::app::notices::Notice;
 
@@ -420,6 +424,52 @@ impl Main {
         }
     }
 
+    /// Half the answers, of every thread, for the disk: a quit is no reason to begin again.
+    pub(super) fn unsent_answers(&self, all: &mut BTreeMap<String, Unsent>) {
+        // What stands in the fields has not gone to its question yet.
+        let in_fields = self.of_all_panes(|main| {
+            let request = main.asking.as_ref()?.request.clone();
+            Some((request, main.current_question()?, main.answer()?))
+        });
+        let mut halves: Vec<_> = { self.asks.iter() }
+            .filter(|(_, ask)| !ask.responding)
+            .map(|(request, ask)| {
+                let mut answers = ask.answers.clone();
+                let field = in_fields.iter().flatten().find(|(of, ..)| of == request);
+                if let Some((_, question, answer)) = field {
+                    answers.insert(question.clone(), answer.clone());
+                }
+                let half = half(request, ask.index, &ask.questions, answers);
+                (ask.thread.clone(), half)
+            })
+            .collect();
+        halves.extend(self.side_answers());
+        halves.sort_by(|(_, one), (_, other)| one.request.cmp(&other.request));
+        for (thread, half) in halves {
+            let said = |(_, answer): &(String, Answer)| *answer != Answer::default();
+            if half.index > 0 || half.answers.iter().any(said) {
+                let one = all.entry(thread.clone()).or_insert_with(|| Unsent {
+                    thread,
+                    ..Unsent::default()
+                });
+                one.answering.push(half);
+            }
+        }
+    }
+
+    /// What was read of it waits for its question. If that is gone, its words go to the message.
+    pub(super) fn bring_back_answer(&mut self, thread: &str, half: Answering) {
+        let ask = Ask {
+            thread: thread.to_owned(),
+            questions: half.answers.iter().map(|(id, _)| id.clone()).collect(),
+            index: half.index.min(half.answers.len().saturating_sub(1)),
+            answers: half.answers.into_iter().collect(),
+            restored: true,
+            ..Ask::default()
+        };
+        self.asks.insert(half.request, ask);
+    }
+
     /// Gives the field back to the message.
     pub(super) fn park(&mut self) {
         self.store_field();
@@ -457,6 +507,7 @@ impl Main {
                     ..Ask::default()
                 });
                 ask.collapsed = false;
+                ask.restored = false;
                 // What is written about a quote goes into its chip while that is in the field.
                 self.close_comment();
                 let kept = self.draft_words();
@@ -509,6 +560,21 @@ impl Main {
             return;
         }
         self.append_to_draft(&all_typed(&ask.questions, ask.answers, None));
+    }
+}
+
+/// What is known of the answers to `request`, for the disk.
+pub(super) fn half(
+    request: &str,
+    index: usize,
+    questions: &[String],
+    mut answers: HashMap<String, Answer>,
+) -> Answering {
+    let answer = |id: &String| (id.clone(), answers.remove(id).unwrap_or_default());
+    Answering {
+        request: request.to_owned(),
+        index,
+        answers: questions.iter().map(answer).collect(),
     }
 }
 

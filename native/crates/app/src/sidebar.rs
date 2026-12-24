@@ -976,6 +976,7 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
             Shelf::Snoozed => main.snoozed_open = Some(open),
             Shelf::Settled => main.settled_open = Some(open),
         }
+        main.keep_shelf(which as usize, open);
     }
 }
 
