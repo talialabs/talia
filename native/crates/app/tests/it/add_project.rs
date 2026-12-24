@@ -171,10 +171,9 @@ fn offered(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// What the open step says went wrong.
-fn error(runtime: &Runtime<App>) -> Option<String> {
-    let app = &runtime.state;
-    [DESK, TOWER].iter().find_map(|server| {
-        let adding = app.screen_of(server)?.places.adding.as_ref()?;
+fn error(runtime: &mut Runtime<App>) -> Option<String> {
+    [DESK, TOWER].into_iter().find_map(|server| {
+        let adding = at(runtime, server).places.adding.as_ref()?;
         adding.error.clone()
     })
 }
@@ -355,7 +354,10 @@ fn a_machine_that_leaves_gives_a_sentence_and_not_another_machine() {
     connection(&mut runtime, TOWER, false);
     assert_eq!(offered(&runtime), ["Desk"]);
     hit(&mut runtime, Key::Enter);
-    assert_eq!(error(&runtime).as_deref(), Some("Tower is not connected."));
+    assert_eq!(
+        error(&mut runtime).as_deref(),
+        Some("Tower is not connected.")
+    );
     assert_eq!(machine(&runtime), None);
 
     // After it was chosen: at the folder, and in both forms.
@@ -366,7 +368,10 @@ fn a_machine_that_leaves_gives_a_sentence_and_not_another_machine() {
     let away = Some("Tower is not connected".to_owned());
     assert_eq!(machine(&runtime), away);
     press(&mut runtime, "add-submit");
-    assert_eq!(error(&runtime).as_deref(), Some("Tower is not connected."));
+    assert_eq!(
+        error(&mut runtime).as_deref(),
+        Some("Tower is not connected.")
+    );
     for (source, words) in [("source-new", "The Lamp Room"), ("source-github", "a/b")] {
         let mut runtime = on_tower();
         press(&mut runtime, source);
