@@ -307,6 +307,11 @@ jobs:
           app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
           codesign --verify --strict "$app"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION" ]
+          # The icon, under the name that Info.plist has for it. An older commit has none.
+          if [ -d src/native/icon ]; then
+            icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")
+            test -s "$app/Contents/Resources/$icon.icns"
+          fi
           program="$app/Contents/MacOS/talia-native"
           export HOME="$RUNNER_TEMP/home"
           "$program" --list-scenes >/dev/null

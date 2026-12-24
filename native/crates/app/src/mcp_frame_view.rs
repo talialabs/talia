@@ -10,6 +10,7 @@ use crate::app::html::{Size, Spot};
 use crate::app::live_html::State as Live;
 use crate::app::mcp_frame::{Question, State};
 use crate::app::{App, Main};
+use crate::keys;
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
 
@@ -129,9 +130,12 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     }
     let mut buttons = row().key("answers").gap(8.0);
     if !cut {
-        buttons = buttons.child(button("allow", "Allow", look).on_press(answer(true)));
+        buttons =
+            buttons.child(button("allow", "Allow", look).on_press(keys::answers(answer(true))));
     }
-    card.child(buttons.child(button("decline", "Decline", look).on_press(answer(false))))
+    card.child(
+        buttons.child(button("decline", "Decline", look).on_press(keys::answers(answer(false)))),
+    )
 }
 
 #[must_use]
