@@ -191,5 +191,16 @@ jobs:
             signed/talia-mac-app-arm64.zip signed/talia-mac-app-arm64.dmg signed/SHA256SUMS
           note=$(gh api "repos/$GH_REPO/git/blobs" -f "content=$COMMIT" --jq .sha)
           gh api "repos/$GH_REPO/git/refs" -f "ref=refs/published/$VERSION" -f "sha=$note" --silent
-          gh release edit "v$VERSION" --draft=false --prerelease
+          # A workflow can have changed on `main` since. What could not be published was seen by nobody: its number is free again.
+          for _ in 1 2 3 4 5; do
+            gh release edit "v$VERSION" --draft=false --prerelease && break
+            sleep 30
+            main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) && [ "$on" = "$COMMIT" ] && [ "$(workflows "$COMMIT")" != "$(workflows "$main")" ] && on=$main
+            gh release edit "v$VERSION" --target "$on" || true
+          done
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = true ]; then
+            gh api -X DELETE "repos/$GH_REPO/git/refs/published/$VERSION"
+            echo "::error::v$VERSION could not be published. It is asked for again within the hour."
+            exit 1
+          fi
           gh release view "v$VERSION" --json url,isDraft,isPrerelease,assets --jq '[.url, .isDraft, .isPrerelease, (.assets | map(.name) | join(" "))] | @tsv'

@@ -147,6 +147,8 @@ class Decide(unittest.TestCase):
         w.ref("published/0.1.0-rehearsal.9", self.old)
         w.ref("published/0.1.0-rehearsal.20", self.old)
         self.whole = w.complete(50, self.mid, 5)
+        for number, sha, hours_ago in (38, self.old, 9), (39, self.new, 1):
+            w.complete(number, sha, hours_ago, "skipped", 1)  # the empty one of the push
         w.runs["version"], w.runs["sign"], w.runs["again"] = [], [], []
         self.trial = w.run("update-trial", 60, self.mid, 4, branch="ci-update/daily", jobs=[job("mac", log=MAC, ended=3)])
         decide.TOP, decide.api, decide.gh, decide.pause = w.repo, w.api, w.gh, lambda _: None
@@ -322,6 +324,15 @@ class Decide(unittest.TestCase):
         run["updated_at"] = stamp(8)
         self.assertTrue(decide.ask(self.new)["build"])
 
+    def test_what_was_red_before_the_mark_and_turned_green_after_it_waits(self):
+        self.w.complete(48, self.old, 6)
+        self.w.ref("looked/48-2", self.old)
+        run = self.first_red()
+        run["attempts"] = {"2": {"conclusion": "failure", "run_attempt": 2, "updated_at": run["updated_at"]}}
+        self.assertTrue(decide.waiting(self.whole) == {})
+        run.update(run_attempt=3, conclusion="success", updated_at=stamp(1))
+        self.no("run 49: server talia-auth::it a::a_token_ends (green at a later attempt")
+
     def test_what_waits_does_not_end_by_falling_off_the_list(self):
         self.first_red()
         for n in range(150):
@@ -444,6 +455,11 @@ class Decide(unittest.TestCase):
         self.sign()
         self.w.complete(51, self.new, 0.3, "failure")
         self.refused("is red")
+
+    def test_the_run_of_the_push_is_missing(self):
+        self.ready()
+        self.w.runs["task"] = [r for r in self.w.runs["task"] if r["id"] != 39]
+        self.refused("does not name the run", decide.Broken)
 
     def test_nobody_looked(self):
         self.built()

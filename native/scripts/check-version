@@ -23,7 +23,7 @@ version=$(sed -n 's/^release //p' "$work/$name/VERSION")
 [ -z "${2:-}" ] || [ "$2" = "$version" ] || fail "it is version $version, not $2"
 # Before anything of it runs.
 codesign --verify --deep --strict "$app" || fail "its signature is broken"
-said=$(spctl -a -vv -t exec "$app" 2>&1) || fail "Gatekeeper refuses it: $said"
+said=$(spctl -a -vv -t exec "$app" 2>&1) || fail "Gatekeeper refuses it: $(grep -v '^origin=' <<<"$said")" # not whose signature it is
 [ "$("$program" --release-version 2>/dev/null)" = "talia $version" ] || fail "it does not say that it is $version"
 answer=$("$program" --check-version "$app" "$version") || fail "${answer#no: }"
 other=$work/other.app

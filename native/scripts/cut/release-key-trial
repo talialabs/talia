@@ -32,7 +32,7 @@ case "$1 $2" in
     */environments/release) cat $S/open ;;
     */deployment-branch-policies) cat $S/branches ;;
     */git/ref/heads/signing) cat $S/head ;;
-    */rules/branches/signing) case "$4" in *ruleset_id*) echo 7 ;; *) cat $S/rules ;; esac ;;
+    */rules/branches/signing) case "$4" in *ruleset_id*) cat $S/ids ;; *) cat $S/rules ;; esac ;;
     */rulesets/7) cat $S/bypass ;;
     */environments/release/secrets) ls $S/secrets | xargs ;;
     *) exit 1 ;; esac ;;
@@ -54,8 +54,8 @@ put(f"{top}/release-key", other)
 count = 0
 
 
-def locks(opened="true false", branches="branch signing", rules="creation deletion non_fast_forward update", head="1" * 40, bypass="active 0"):
-    for name, text in (("open", opened), ("branches", branches), ("rules", rules), ("head", head), ("bypass", bypass)):
+def locks(opened="true false", branches="branch signing", rules="creation deletion non_fast_forward update", head="1" * 40, bypass="active 0", ids="7"):
+    for name, text in (("ids", ids), ("open", opened), ("branches", branches), ("rules", rules), ("head", head), ("bypass", bypass)):
         put(f"{state}/{name}", text + "\n", 0o644)
 
 
@@ -116,7 +116,8 @@ def certificate(name, team="KMW2MBWU83", key=None, days="400"):
 for change, words in ((dict(opened="true true"), "is not locked"), (dict(opened="false false"), "is not locked"), (dict(branches="branch main,branch signing"), "is open to something else"),
                       (dict(rules="deletion non_fast_forward update"), "no rule against: creation"), (dict(rules=""), "no rule against: creation"),
                       (dict(rules="creation deletion non_fast_forward"), "no rule against: update"), (dict(head=""), "there is no branch signing"),
-                      (dict(bypass="active 1"), "may go past"), (dict(bypass="evaluate 0"), "may go past")):
+                      (dict(bypass="active 1"), "may go past"), (dict(bypass="evaluate 0"), "may go past"),
+                      (dict(bypass="active unknown"), "may go past"), (dict(ids=""), "does not say where the rules"), (dict(ids="8"), "GitHub did not answer (rulesets/8)")):
     locks(**change)
     no(words, "request")
 locks()

@@ -285,10 +285,11 @@ def waiting(run):
         # The first attempt is the empty one of the push.
         for n in range(min(2, other["run_attempt"]), other["run_attempt"] + 1):
             now = other if n == other["run_attempt"] else api(f"actions/runs/{other['id']}/attempts/{n}")
-            if now["status"] != "completed" or now["conclusion"] in ("success", "skipped") or now["updated_at"] < seen:
+            again = n < other["run_attempt"] and other["conclusion"] == "success"  # the same commit, so nothing was repaired
+            # What was red before the mark was looked at for it, but not that it is green now.
+            if now["status"] != "completed" or now["conclusion"] in ("success", "skipped") or now["updated_at"] < seen and not again:
                 continue
             stopped = now["conclusion"] == "cancelled"  # by somebody, maybe because of a red test
-            again = n < other["run_attempt"] and other["conclusion"] == "success"  # the same commit, so nothing was repaired
             alone = None
             for job in api(f"actions/runs/{other['id']}/attempts/{n}/jobs?per_page=100")["jobs"]:
                 if job["name"] == "result" or job["conclusion"] in ("success", "skipped", None) or not job.get("steps"):
@@ -524,6 +525,9 @@ def fit(n):
     pushed = pushes()
     if sha not in [c for c, _ in pushed] or not within(sha, git("rev-parse", "refs/remotes/origin/main")):
         raise No(f"{sha[:10]} is not in main, or was never its head", tell=True)
+    # Every push to the line leaves a run, an empty one at first. A list without it is not whole, and a red one may be missing in it.
+    if sha not in [r["head_sha"] for line in LINES for r in complete_runs(line)]:
+        raise Broken(f"GitHub does not name the run that the push of {sha[:10]} left")
     whole = green(pushed)
     if not within(whole["head_sha"], sha):
         raise No(f"{whole['head_sha'][:10]}, which was tried as a whole, is newer than {sha[:10]}")

@@ -23,8 +23,8 @@ team=KMW2MBWU83
 request=$HOME/Desktop/talia.certSigningRequest
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 fail() { echo "release-key: $*" >&2; exit 1; }
-unfinished=
-trap '[ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. Nothing secret was left on this Mac." >&2; exit 130' INT TERM HUP
+unfinished= left="Nothing secret was left on this Mac."
+trap '[ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. $left" >&2; exit 130' INT TERM HUP
 [ "$(uname)" = Darwin ] || fail "this is for a Mac"
 [ -t 0 ] || fail "start it by hand, in a terminal"
 command -v gh >/dev/null || fail "it needs gh, GitHub's program"
@@ -32,7 +32,7 @@ gh auth status >/dev/null 2>&1 || fail "sign in first: gh auth login"
 
 ask() { gh api "repos/$repository/$1" --jq "$2" 2>/dev/null || fail "GitHub did not answer ($1)"; }
 locked() {
-  local open rules rule id
+  local open rules rule ids id open_to
   open=$(ask environments/release '[.deployment_branch_policy.custom_branch_policies, .can_admins_bypass] | map(tostring) | join(" ")')
   [ "$open" = "true false" ] || fail "the environment 'release' is not locked at GitHub ($open). Nothing was sent"
   open=$(ask environments/release/deployment-branch-policies '[.branch_policies[] | "\(.type) \(.name)"] | join(",")')
@@ -44,8 +44,12 @@ locked() {
   for rule in creation deletion non_fast_forward update; do
     case " $rules " in *" $rule "*) ;; *) fail "the branch signing has no rule against: $rule. Nothing was sent" ;; esac
   done
-  for id in $(ask rules/branches/signing '[.[].ruleset_id] | unique | .[]'); do
-    [ "$(ask "rulesets/$id" '"\(.enforcement) \(.bypass_actors | length)"')" = "active 0" ] || fail "somebody may go past the rules of the branch signing. Nothing was sent"
+  ids=$(ask rules/branches/signing '[.[].ruleset_id] | unique | .[]')
+  [ -n "$ids" ] || fail "GitHub does not say where the rules of the branch signing are from. Nothing was sent"
+  for id in $ids; do
+    # Who may go past them is left out for a login that may not know it.
+    open_to=$(ask "rulesets/$id" '"\(.enforcement) \(if (.bypass_actors | type) == "array" then .bypass_actors | length else "unknown" end)"')
+    [ "$open_to" = "active 0" ] || fail "somebody may go past the rules of the branch signing. Nothing was sent"
   done
   echo "The locks at GitHub are on. What signs is commit ${open:0:10}."
 }
@@ -64,7 +68,7 @@ request() {
   key=$(openssl genrsa 2048 2>/dev/null)
   public=$(printf '%s\n' "$key" | openssl pkey -pubout 2>/dev/null)
   [ -n "$public" ] || fail "no key could be made"
-  printf '%s\n' "$key" | openssl req -new -sha256 -key /dev/stdin -subj "/CN=talia versions" -out "$request"
+  printf '%s\n' "$key" | openssl req -new -sha256 -key /dev/stdin -subj "/CN=talia versions" -out "$request" 2>/dev/null || { rm -f "$request"; fail "the request could not be made"; }
   [ "$(openssl req -in "$request" -noout -pubkey)" = "$public" ] || { rm -f "$request"; fail "the request could not be made"; }
   printf '%s\n' "$key" | send SIGNING_KEY || { rm -f "$request"; exit 1; }
   key= unfinished=
@@ -74,12 +78,18 @@ Done. The key is at GitHub and nowhere else.
 On your Desktop is talia.certSigningRequest. Send it to the holder of the Apple account; it is not secret. They open
 developer.apple.com > Certificates > +, choose "Developer ID Application" (and "G2 Sub-CA", if asked), take this file, and send
 you back the .cer. Keep the request until then.
+
+Ask them also for a login for Apple's notary: appstoreconnect.apple.com > Users and Access > Integrations > App Store Connect
+API > Team Keys > +, access "Developer". That gives a file AuthKey_XXXXXXXXXX.p8, which Apple lets them download once; the ten
+letters are its Key ID, and the Issuer ID stands above the list. The .p8 IS secret: from hand to hand, by AirDrop or a password
+manager, not by mail or chat, and never to an agent. Then: release-key store <the .cer> <the .p8>
 NEXT
 }
 
 store() {
   local certificate=$1 login=$2 subject id issuer answer names said
   [ -f "$certificate" ] && [ -f "$login" ] || fail "one of the two files is not there"
+  left="$login is still on this Mac, and it is secret."
   names=$(there)
   case " $names " in *" SIGNING_KEY "*) ;; *) fail "there is no signing key at GitHub yet: release-key request comes first" ;; esac
   [ -f "$request" ] || fail "$request is gone; it says which key the certificate has to be for"
