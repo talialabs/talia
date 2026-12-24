@@ -85,13 +85,13 @@ fn unchanged(path: PathBuf, began: Stamp) -> Result<PathBuf, &'static str> {
     }
 }
 
-/// `program --pdf-worker` with nothing of the app's environment, which may hold keys, and away
-/// from its folder.
-fn command(program: &Path) -> Command {
+/// `program --pdf-worker`, or another `kind` of worker, with nothing of the app's environment,
+/// which may hold keys, but the variables named in `keep`, and away from its folder.
+pub(crate) fn command(program: &Path, kind: &str, keep: &[&str]) -> Command {
     let mut command = Command::new(program);
-    command.arg("--pdf-worker").env_clear();
+    command.arg(kind).env_clear();
     // What the system needs to start a program at all.
-    for name in ["LD_LIBRARY_PATH", "SystemRoot"] {
+    for name in ["LD_LIBRARY_PATH", "SystemRoot"].iter().chain(keep) {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);
         }
@@ -175,7 +175,7 @@ impl Worker {
         heard: mpsc::Sender<Heard>,
         waker: Option<Waker>,
     ) -> io::Result<Self> {
-        let mut child = command(program).spawn()?;
+        let mut child = command(program, "--pdf-worker", &[]).spawn()?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::ErrorKind::BrokenPipe.into());
         };
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn the_worker_gets_none_of_the_apps_environment() {
-        let command = command(Path::new("/app"));
+        let command = command(Path::new("/app"), "--pdf-worker", &[]);
         let kept: Vec<_> = command
             .get_envs()
             .filter(|(_, value)| value.is_some())

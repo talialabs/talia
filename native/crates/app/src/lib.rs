@@ -193,6 +193,7 @@ mod offline_view;
 mod opened;
 mod outside_scenes;
 mod outside_view;
+pub mod page;
 pub mod pages_view;
 pub mod pairing;
 mod palette_scenes;
