@@ -56,7 +56,7 @@ ticket=$folder/talia.app/Contents/CodeResources
 [ -z "$differs" ] ||
   { [ "$differs" = "Only in talia.app/Contents: CodeResources" ] && [ -f "$ticket" ] && [ ! -L "$ticket" ]; } ||
   fail "the app in the image is not the one in $folder:"$'\n'"$differs"
-codesign --verify --strict "$disk/talia.app"
+codesign --verify --deep --strict "$disk/talia.app"
 # `diff` looks through links.
 [ -d "$disk/$papers" ] && [ ! -L "$disk/$papers" ] && [ -z "$(find "$disk/$papers" -mindepth 1 ! -type f)" ] ||
   fail "$papers in the image holds more than files"
