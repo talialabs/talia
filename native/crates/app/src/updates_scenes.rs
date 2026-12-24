@@ -161,6 +161,7 @@ fn run(programs: &Part, itself: &Part) -> Run {
             step("Harbour", &Part::Done, &Part::Done),
         ],
         app: Some("0.2.0".to_owned()),
+        waited: false,
     }
 }
 

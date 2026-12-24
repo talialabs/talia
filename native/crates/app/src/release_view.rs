@@ -9,7 +9,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::everything_view;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pages_view;
 use crate::updater_view;
 
@@ -237,6 +237,14 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         .min_w(0.0)
         .gap(3.0)
         .child(title)
+        .children(state.halves.clone().map(|halves| {
+            text(halves.clone())
+                .key("release-halves")
+                .label(halves)
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+        }))
         .child(
             text(said)
                 .key("release-said")

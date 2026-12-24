@@ -103,6 +103,7 @@ pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
 pub mod preferences;
+pub mod presence;
 mod pressure;
 mod proactive;
 pub mod project;
@@ -359,6 +360,8 @@ pub struct App {
     pub releases: releases::State,
     /// The update of this app itself.
     pub updater: updater::State,
+    /// Whether somebody is at this computer.
+    pub presence: presence::Presence,
     /// The window that updates every machine at once.
     pub everything: everything::State,
     /// Math is typeset aside; this window hears when an equation is ready.
@@ -777,6 +780,7 @@ impl App {
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
+            presence: presence::Presence::default(),
             everything: everything::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
@@ -1386,6 +1390,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= told;
     if let Some(due) = due {
         tx.wake_at_unix_key(everything::WAKE, due);
+    }
+    if app.updater.versions.takes_a_look() {
+        tx.read_elements(|app: &mut App, shown, _| {
+            if !crate::keys::in_use(shown) {
+                app.restart_that_waited();
+            }
+        });
     }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();

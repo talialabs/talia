@@ -13,7 +13,13 @@
 set -uo pipefail
 export TALIA_AGENT_SCOPES=
 [ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
-[ "${CI:-}" = true ] || { echo "only on a build machine: it replaces /Applications/talia.app"; exit 2; }
+# On a person's Mac it would delete their app and their versions. CI=true is easily set by hand, so
+# also the runner's own account has to be there, and no app that this did not put there.
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "$HOME" = /Users/runner ] && [ -d "${RUNNER_TEMP:-/none}" ] ||
+  { echo "only on a Mac of GitHub's: it replaces /Applications/talia.app"; exit 2; }
+for theirs in /Applications/talia.app "$HOME/talia-signed" "$HOME/Library/Application Support/talia desktop"; do
+  [ ! -e "$theirs" ] || { echo "$theirs is there already, and not from here"; exit 2; }
+done
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 trial=$(absolute "$1") usual=$(absolute "$2") server=$(absolute "$3")
 mkdir -p "$4" && out=$(cd "$4" && pwd) || exit 2

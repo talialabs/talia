@@ -12,7 +12,8 @@ use crate::release_view::notes;
 fn words(app: &App, update: &Update) -> String {
     if app.updater.versions.waits() {
         let version = update.version().unwrap_or_default();
-        return format!("Update {version} is installed when no agent is working.");
+        let when = app.updater.versions.waits_for();
+        return format!("Update {version} is installed {when}.");
     }
     update.words()
 }

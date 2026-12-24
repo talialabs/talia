@@ -75,6 +75,16 @@ fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
     field || floats || elsewhere
 }
 
+/// The person is in the middle of something that a restart would take away: a menu, a list or a
+/// dialog is open, or the keyboard is in a field other than a message's, whose words are kept.
+pub(crate) fn in_use(shown: &[ElementInfo]) -> bool {
+    { shown.iter().filter(|one| !one.exiting) }.any(|one| {
+        let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
+        LAYERS.contains(&one.role)
+            || (one.focused && field && one.key.as_deref() != Some(composer::FIELD))
+    })
+}
+
 /// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
 /// details card lies over the window: Tab leaves those open, and what it reaches is not seen. From
 /// the pointer it does nothing as the second of a double press ([`meant`]).

@@ -52,6 +52,10 @@ pub struct Versions {
     pub(super) unasked: Option<bool>,
     /// The person chose to restart once no agent works. Since when none does.
     waits: Option<Option<Millis>>,
+    /// The person agreed that agents are interrupted: only a moment without them is waited for.
+    interrupts: bool,
+    /// The window is to be looked at: nothing else is in the way of the restart.
+    look_at_window: bool,
     /// Until when dictated words are waited for.
     words: Option<Millis>,
     /// The person was told that the version that runs is withdrawn.
@@ -78,9 +82,26 @@ impl Versions {
         self.waits.is_some()
     }
 
+    /// When what waits is installed: "when no agent is working".
+    #[must_use]
+    pub fn waits_for(&self) -> &'static str {
+        if self.interrupts {
+            "as soon as you pause"
+        } else {
+            "when no agent is working"
+        }
+    }
+
+    /// Whether the window is to be looked at now, said once.
+    pub(in crate::app) fn takes_a_look(&mut self) -> bool {
+        std::mem::take(&mut self.look_at_window)
+    }
+
     /// The person decided something else.
     pub(super) fn wait_no_more(&mut self) {
         self.waits = None;
+        self.interrupts = false;
+        self.look_at_window = false;
         self.words = None;
     }
 
@@ -148,18 +169,44 @@ impl App {
         }
     }
 
-    /// The restart after everything else was updated, which the updates window asked about.
+    /// The restart that was asked for in the updates window, by a press just now.
     pub(in crate::app) fn restart_now(&mut self) {
         self.updater.versions.wait_no_more();
         self.updater.asking = self.updater.ready.is_some();
         self.restart_to_update();
     }
 
+    /// The restart after everything else was updated. That took minutes: the person may be in the
+    /// middle of something, or gone. `interrupts`: they agreed that agents are interrupted.
+    pub fn restart_when_free(&mut self, interrupts: bool) {
+        self.updater.versions.wait_no_more();
+        self.updater.versions.waits = Some(None);
+        self.updater.versions.interrupts = interrupts;
+    }
+
+    /// The restart that waited, unless something came between.
+    pub(in crate::app) fn restart_that_waited(&mut self) {
+        let versions = &self.updater.versions;
+        let interrupts = versions.interrupts;
+        if !versions.waits() || !(interrupts || self.is_quiet()) || self.is_dictated_to() {
+            return;
+        }
+        self.updater.versions.wait_no_more();
+        self.updater.asking = self.updater.ready.is_some();
+        self.updater.versions.unasked = (!interrupts).then_some(true);
+        self.restart();
+    }
+
+    fn is_dictated_to(&self) -> bool {
+        let mut screens = self.screens_to_ask().into_iter();
+        screens.any(|(_, screen)| screen.is_dictated_to())
+    }
+
     /// "When they are done" of the question.
     pub fn update_when_done(&mut self) {
         if self.updater.asking && !self.updater.preparing {
             self.updater.asking = false;
-            self.updater.versions.waits = Some(None);
+            self.restart_when_free(false);
         }
     }
 
@@ -222,20 +269,23 @@ impl App {
         let mut changed = self.look_in_folder(now);
         changed |= self.say_what_is_ready();
         changed |= self.written_down(now);
+        let mut again = None;
         if let Some(since) = self.updater.versions.waits {
-            let since = self.is_quiet().then(|| since.unwrap_or(now));
+            let there = self.presence.is_there();
+            // Whoever left did not mean the agents that began since.
+            self.updater.versions.interrupts &= there;
+            let quiet = self.updater.versions.interrupts || self.is_quiet();
+            let since = quiet.then(|| since.unwrap_or(now));
             self.updater.versions.waits = Some(since);
-            if since.is_some_and(|since| now >= since + QUIET) {
-                self.updater.versions.waits = None;
-                self.updater.asking = self.updater.ready.is_some();
-                self.updater.versions.unasked = Some(true);
-                self.restart();
-                changed = true;
+            if let Some(since) = since {
+                let long_enough = now >= since + QUIET;
+                self.updater.versions.look_at_window |= long_enough && self.presence.pauses();
+                // Nothing tells that somebody comes, pauses or closes a menu.
+                again = Some(if long_enough { now } else { since } + QUIET);
             }
         }
         let state = &self.updater.versions;
-        let quiet = state.waits.flatten().map(|since| since + QUIET);
-        let due = [state.due, quiet, state.words];
+        let due = [state.due, again, state.words];
         (due.into_iter().flatten().min(), changed)
     }
 

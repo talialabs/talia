@@ -173,6 +173,8 @@ pub struct Run {
     pub steps: Vec<Step>,
     /// The version this app restarts into once the others are done.
     pub app: Option<String>,
+    /// It waited until no agent worked: this app's restart does too.
+    pub waited: bool,
 }
 
 impl Run {
@@ -408,7 +410,8 @@ impl App {
         if self.updater.versions.waits() {
             let version = { update }.and_then(|update| update.version());
             let version = version.unwrap_or_default();
-            let words = format!("Update {version} is installed when no agent is working.");
+            let when = self.updater.versions.waits_for();
+            let words = format!("Update {version} is installed {when}.");
             return Some((Sign::Updating, words));
         }
         let plan = self.everything();
@@ -576,6 +579,9 @@ impl App {
             self.everything.waits = Some(since);
             if since.is_some_and(|since| now >= since + QUIET) {
                 self.update_everything();
+                if let Some(run) = &mut self.everything.run {
+                    run.waited = true;
+                }
                 changed = true;
             }
         }
@@ -627,7 +633,7 @@ impl App {
         run.app = None;
         if ready {
             self.everything.open = false;
-            self.restart_now();
+            self.restart_when_free(!run.waited);
         }
         true
     }

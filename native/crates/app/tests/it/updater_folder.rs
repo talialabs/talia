@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use rune::{Runtime, Shell};
+use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native_client::dictation::{Failure, Heard};
@@ -451,6 +451,78 @@ fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     assert!(!folder.runtime.state.updater.preparing());
     folder.pass(5_000);
     folder.is_restarting("press");
+}
+
+/// One that waits for agents that are done by now.
+fn waiting() -> Folder {
+    let mut folder = with_agents();
+    folder.press_update();
+    folder.click("update-when-done");
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    folder
+}
+
+fn begins_not(folder: &mut Folder, what: &str) {
+    folder.pass(60_000);
+    let versions = &folder.runtime.state.updater;
+    assert!(!versions.preparing() && versions.versions.waits(), "{what}");
+}
+
+#[test]
+fn a_restart_that_waited_begins_only_when_somebody_is_there_and_pauses() {
+    let mut folder = waiting();
+    let heard = |folder: &mut Folder, event| {
+        let app = |app: &mut App, _: &mut rune::Tx| app.presence.heard(event);
+        folder.runtime.update(app);
+    };
+    heard(&mut folder, PowerEvent::ScreenLocked);
+    begins_not(&mut folder, "locked");
+    heard(&mut folder, PowerEvent::ScreenUnlocked);
+    heard(&mut folder, PowerEvent::SessionInactive);
+    begins_not(&mut folder, "another person's session");
+    heard(&mut folder, PowerEvent::SessionActive);
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(60));
+    begins_not(&mut folder, "the screen may sleep");
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(1));
+    begins_not(&mut folder, "somebody types");
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
+    folder.pass(60_000);
+    folder.is_restarting("the pause");
+}
+
+#[test]
+fn a_restart_that_waited_does_not_close_what_is_open() {
+    let mut folder = waiting();
+    folder.runtime.update(|app, _| {
+        let now = app.time();
+        app.main_mut().expect("main").open_palette(now);
+    });
+    settle(&mut folder.runtime);
+    begins_not(&mut folder, "a dialog");
+    folder.runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut folder.runtime);
+    folder.pass(60_000);
+    folder.is_restarting("the closed dialog");
+}
+
+#[test]
+fn a_restart_agreed_to_interrupts_agents_but_not_those_of_later() {
+    let mut folder = with_agents();
+    folder.runtime.update(|app, _| app.restart_when_free(true));
+    settle(&mut folder.runtime);
+    assert!(says(&folder.runtime, "is installed as soon as you pause"));
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(60));
+    begins_not(&mut folder, "gone");
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
+    begins_not(&mut folder, "agents that began meanwhile");
+    assert!(says(&folder.runtime, "when no agent is working"));
+
+    let mut folder = with_agents();
+    folder.runtime.update(|app, _| app.restart_when_free(true));
+    folder.pass(0);
+    folder.pass(60_000);
+    folder.is_restarting("agreed to");
 }
 
 #[test]

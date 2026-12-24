@@ -251,6 +251,22 @@ fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
 }
 
 #[test]
+fn the_about_page_names_two_halves_of_different_commits() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    released(&mut runtime.state, serve(&[]));
+    runtime.update(|app, _| {
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("release-halves").is_none());
+    runtime.state.releases.halves = Some("app 1a2b3c4, server 5d6e7f8".to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(says(&runtime, "app 1a2b3c4, server 5d6e7f8"));
+}
+
+#[test]
 fn a_build_from_source_says_nothing_of_versions() {
     let mut runtime = scene("light");
     runtime.update(|app, _| {

@@ -133,6 +133,10 @@ pub enum Failure {
     Signature(String),
     #[error("Version {0} does not start on this computer. The version before is back.")]
     DoesNotStart(String),
+    #[error(
+        "Version {0} showed no window while nobody was at the computer: the screen may have been locked or asleep. The version before is back. Install it again."
+    )]
+    Unseen(String),
     #[error("The update to {0} was cut off, and the version before stayed.")]
     CutOff(String),
     #[error("Stopped.")]

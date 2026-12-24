@@ -466,6 +466,9 @@ fn host_in(
         app.speaker = notify.then(speaker::machine);
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;
+        if notify {
+            app.presence.idle = rune::system_idle_time;
+        }
         // Only the app itself installs the command; a test says its own computer.
         app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
             Some(app::about::Computer {
@@ -500,15 +503,18 @@ fn host_in(
             app.woke(Wake::Seen);
         }
     })
-    .on_power(|app: &mut App, event, _| match event {
-        PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
-        PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
-        PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
-            if let Some(main) = app.main_mut() {
-                main.close_microphones();
+    .on_power(|app: &mut App, event, _| {
+        app.presence.heard(event);
+        match event {
+            PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
+            PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+            PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
+                if let Some(main) = app.main_mut() {
+                    main.close_microphones();
+                }
             }
+            _ => {}
         }
-        _ => {}
     })
     // A wake is told this way where the above is not (Linux): the client's clocks know it.
     .on_clock_change(|app: &mut App, kind, _| {

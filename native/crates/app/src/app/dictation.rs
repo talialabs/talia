@@ -707,6 +707,11 @@ impl Main {
         }
     }
 
+    /// Something is recorded, or a recording is still being written down.
+    pub(super) fn is_dictated_to(&self) -> bool {
+        self.dictation.run.as_ref().is_some_and(Run::is_busy)
+    }
+
     /// Another thread or a comment is recorded, or its recording is still being written down.
     #[must_use]
     pub fn dictating_elsewhere(&self) -> bool {
