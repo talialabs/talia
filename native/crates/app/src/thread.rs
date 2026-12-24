@@ -1,6 +1,6 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
+use rune::{El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, memo, row, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
@@ -163,6 +163,16 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .scroll(ScrollSpec { stick_bottom: true })
         .on_layout(navigate_view::laid_out)
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
+            let news = by_hand
+                && app
+                    .main_mut()
+                    .is_some_and(|main| main.scrolled_by_hand(pane));
+            if !news {
+                tx.live_only();
+            }
+        })
         .child(rows)
 }
 

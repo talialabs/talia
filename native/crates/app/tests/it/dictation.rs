@@ -2379,3 +2379,23 @@ fn the_keys_of_dictation_speak_into_a_comment_beside_its_conversation() {
         [Some("Heard."), Some("")]
     );
 }
+
+#[test]
+fn a_comment_keeps_its_words_in_the_field_while_it_is_dictated_into() {
+    let shown = |runtime: &Runtime<App>| {
+        let nodes = runtime.accessibility_tree().nodes;
+        let comment = nodes
+            .into_iter()
+            .find(|(_, node)| node.label() == Some("Comment on selected text"));
+        let (_, node) = comment.expect("the comment's field");
+        node.value().map(str::to_owned)
+    };
+    let (mut runtime, _mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    // An empty field would draw "Add an optional comment..." over the words.
+    assert_eq!(shown(&runtime).as_deref(), Some("Only on calm ones?"));
+    // And nothing typed gets in while the words are recorded.
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(said_of(&runtime).as_deref(), Some("Only on calm ones?"));
+}

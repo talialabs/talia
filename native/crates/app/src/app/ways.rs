@@ -292,6 +292,7 @@ impl Main {
             model,
             access,
             compact_first: compacts && resume::compacts_first(false, &typed),
+            fresh: self.fresh.remove(thread),
         };
         self.doubts.remove(thread);
         self.message_sent_off(thread);
@@ -418,6 +419,7 @@ impl Main {
         let value = followed.value.as_ref()?;
         let thread = self.thread().filter(|one| one.id == followed.thread)?;
         let free = !self.ways.dismissed.contains(&value.0)
+            && !self.fresh_armed()
             && thread.queued.is_empty()
             && self.draft.text.is_empty()
             && self.pictures().is_empty()

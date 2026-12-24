@@ -152,7 +152,8 @@ impl App {
             return Some((self.fronted(), main));
         }
         let mut parked = self.machines.every_parked_by_id();
-        parked.find(|(_, main)| !main.aside && main.has_pane(pane))
+        // One out of sight is reached only through its messages.
+        parked.find(|(_, main)| (!main.aside || main.speaks_from_aside()) && main.has_pane(pane))
     }
 
     /// The screen a pane is of.

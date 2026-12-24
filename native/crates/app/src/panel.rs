@@ -321,9 +321,11 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
         .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
         .radius(7.0)
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu(Menu::Branch);
+                // As under the field: the list's search has the keyboard at once.
+                choose::focus_list(main, tx, false);
             }
         })
 }

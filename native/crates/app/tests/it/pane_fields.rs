@@ -85,7 +85,11 @@ fn path_of(runtime: &mut Runtime<App>, pane: PaneId, key: &str, last: bool) -> S
     let elements = runtime.elements();
     let paths = elements.iter().map(|one| &*one.path);
     let mut found = paths.filter(|path| path.contains(&inside) && path.ends_with(&end));
-    let found = if last { found.next_back() } else { found.next() };
+    let found = if last {
+        found.next_back()
+    } else {
+        found.next()
+    };
     if let Some(found) = found {
         return found.to_owned();
     }

@@ -579,6 +579,7 @@ pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
 pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
+    let viewed = matches!(of, Zoomed::Viewer);
     let (measured, pinched) = (of.clone(), of);
     let picture = el()
         .key("picture")
@@ -586,6 +587,12 @@ pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
         .label(label)
         .size(width * scale, height * scale)
         .pixels_fit(&shown.pixels, SurfaceFit::Fill);
+    // In the viewer a press on the empty ground closes; one on the picture itself does not.
+    let picture = if viewed {
+        picture.on_press(|_: &mut App| {})
+    } else {
+        picture
+    };
     col()
         .key(AREA)
         .grow(1.0)
