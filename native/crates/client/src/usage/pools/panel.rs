@@ -188,8 +188,8 @@ fn natives<'a>(
         if routed.is_some_and(|all| !key.as_ref().is_some_and(|key| all.contains(key))) {
             continue;
         }
-        let row = { key.clone() }
-            .unwrap_or_else(|| format!("instance:{}", text(provider, "instanceId")));
+        let row =
+            { key.clone() }.unwrap_or_else(|| format!("instance:{}", text(provider, "instanceId")));
         let banked = provider["usageLimits"]["resetCredits"].is_object();
         let Some(seen) = found.iter_mut().find(|one| one.row == row) else {
             found.push(Native {
@@ -237,9 +237,7 @@ fn native_credits(native: &Native<'_>, keys: &Keys, shown: &[Value], now: Millis
     let hub = theirs.first();
     let own = native.credits.map(|one| &one["usageLimits"]);
     let banked = match hub {
-        Some((_, one))
-            if own.is_none_or(|own| checked(&one["usageLimits"]) > checked(own)) =>
-        {
+        Some((_, one)) if own.is_none_or(|own| checked(&one["usageLimits"]) > checked(own)) => {
             &one["usageLimits"]["resetCredits"]
         }
         _ => match own {
@@ -280,9 +278,13 @@ fn pool_notice(config: &Value, selected: &Value) -> Option<String> {
     {
         return None;
     }
-    let failed = hubs(config)
-        .iter()
-        .find_map(|one| Some(format!("{}: {}", text(one, "label"), one["error"].as_str()?)));
+    let failed = hubs(config).iter().find_map(|one| {
+        Some(format!(
+            "{}: {}",
+            text(one, "label"),
+            one["error"].as_str()?
+        ))
+    });
     Some(failed.unwrap_or_else(|| {
         let name = match text(selected, "displayName").trim() {
             "" => limits::driver_name(driver),
@@ -299,7 +301,8 @@ fn pool_notice(config: &Value, selected: &Value) -> Option<String> {
 /// of their limits.
 #[must_use]
 pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) -> Option<Report> {
-    let selected = { list(config, "providers").iter() }.find(|one| one["instanceId"] == instance)?;
+    let selected =
+        { list(config, "providers").iter() }.find(|one| one["instanceId"] == instance)?;
     let driver = text(selected, "driver");
     // Only of an instance that is sent to a hub is it known which accounts it reaches.
     let endpoint = selected["auth"]["endpoint"].as_str();
@@ -354,7 +357,12 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
             plan: some(text(&provider["auth"], "label")),
             accent: some(text(provider, "accentColor")),
             credits: native_credits(native, &keys, shown, now),
-            ..account(text(provider, "instanceId").to_owned(), driver, label, usage)
+            ..account(
+                text(provider, "instanceId").to_owned(),
+                driver,
+                label,
+                usage,
+            )
         });
     }
     let mut notices: Vec<String> = Vec::new();
@@ -402,7 +410,11 @@ fn capital(driver: &str) -> String {
         return "Claude".to_owned();
     }
     let mut letters = driver.chars();
-    let first: String = letters.next().into_iter().flat_map(char::to_uppercase).collect();
+    let first: String = letters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .collect();
     first + letters.as_str()
 }
 
@@ -428,9 +440,10 @@ mod tests {
 
     #[test]
     fn the_panel_is_the_web_apps() {
-        let said: Value =
-            serde_json::from_str(include_str!("../../../tests/upstream/expected/limits_panel.json"))
-                .expect("expectations");
+        let said: Value = serde_json::from_str(include_str!(
+            "../../../tests/upstream/expected/limits_panel.json"
+        ))
+        .expect("expectations");
         let now = said["now"].as_i64().expect("a time");
         let cases = said["cases"].as_array().expect("cases");
         assert!(cases.len() > 10);

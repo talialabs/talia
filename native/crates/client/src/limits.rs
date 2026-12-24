@@ -477,13 +477,20 @@ struct Moment {
 }
 
 /// How much of the window's time is left, in a hundred.
-fn time_left(window: &Window, now: Millis) -> Option<u8> {
+#[must_use]
+pub fn time_left(window: &Window, now: Millis) -> Option<u8> {
     elapsed(window, now).map(|gone| percent(round((1.0 - gone) * 100.0)))
+}
+
+/// Whether the window is spent faster than it elapses.
+#[must_use]
+pub fn pace(window: &Window, now: Millis) -> Option<Pace> {
+    elapsed(window, now).map(|gone| pace_of(window.used, gone))
 }
 
 fn read_window(window: &Window, pool: Option<&Pooled>, now: Millis) -> Moment {
     let Some(pool) = pool else {
-        let pace = elapsed(window, now).map(|gone| pace_of(window.used, gone));
+        let pace = pace(window, now);
         let time = time_left(window, now);
         let left = left(window);
         return Moment {
@@ -1284,6 +1291,28 @@ mod tests {
         assert_eq!(duration(1), "1m");
         assert_eq!(duration(2 * HOUR + 5 * MINUTE), "2h 5m");
         assert_eq!(duration(3 * DAY + 4 * HOUR), "3d 4h");
+    }
+
+    #[test]
+    fn a_thread_goes_on_only_with_an_account_of_the_same_session() {
+        let one = |id: &str, driver: &str, group: Option<&str>| {
+            json!({"instanceId": id, "driver": driver, "enabled": id != "off",
+                "continuation": {"groupKey": group}})
+        };
+        let config = json!({"providers": [
+            one("work", "claudeAgent", Some("home")),
+            one("spare", "claudeAgent", Some("home")),
+            one("other", "claudeAgent", Some("elsewhere")),
+            one("off", "claudeAgent", Some("home")),
+            one("codex", "codex", Some("home")),
+            one("google", "antigravity", None),
+            one("google_two", "antigravity", None),
+        ]});
+        let goes = |own: &str, chosen: &str| goes_on_with(&config, own, chosen);
+        assert!(goes("work", "work") && goes("work", "spare"));
+        assert!(!goes("work", "other") && !goes("work", "off") && !goes("work", "codex"));
+        assert!(goes("google", "google") && !goes("google", "google_two"));
+        assert!(goes("gone", "gone") && !goes("gone", "work"));
     }
 
     #[test]

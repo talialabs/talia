@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 use talia_native_client::time::Millis;
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::scenes::{self, NOW};
 
 const MINUTE: Millis = 60_000;
@@ -64,6 +64,47 @@ pub fn limits(app: &mut App, dark: bool, session: u8) {
         main.set_config(&config(session));
         // The thread's model is one the configuration has.
         main.choose_model("claudeAgent", "claude-opus-5-5");
+    }
+}
+
+/// Several accounts of one provider, one of them a connection without limits.
+fn several(main: &mut Main) {
+    let mut config = config(86);
+    let first = config["providers"][0].clone();
+    let mut second = first.clone();
+    second["instanceId"] = json!("claude_spare");
+    second["displayName"] = json!("Spare");
+    second["accentColor"] = json!("#3b82f6");
+    second["auth"]["email"] = json!("spare@example.com");
+    second["usageLimits"]["resetCredits"] = json!({"availableCount": 1});
+    let mut third = first;
+    third["instanceId"] = json!("claude_key");
+    third["displayName"] = json!("Key");
+    third["auth"] = json!({"status": "authenticated", "type": "apiKey"});
+    third["usageLimits"] = json!({"checkedAt": at(-1), "windows": [],
+        "unavailable": {"reason": "unsupported"},
+        "externalUsage": {"url": "https://example.com/usage"}});
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.extend([second, third]);
+    }
+    main.set_config(&config);
+}
+
+/// `/usage-limits`: the limits over the message field.
+pub fn limits_panel(app: &mut App, dark: bool) {
+    limits(app, dark, 86);
+    if let Some(main) = app.main_mut() {
+        several(main);
+        main.open_limits_panel();
+    }
+}
+
+/// The same under the share of the low-usage notice.
+pub fn shares(app: &mut App, dark: bool) {
+    limits(app, dark, 86);
+    if let Some(main) = app.main_mut() {
+        several(main);
+        main.toggle_low();
     }
 }
 

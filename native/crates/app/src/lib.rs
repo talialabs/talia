@@ -157,6 +157,7 @@ mod layout_editor_view;
 mod layout_page_view;
 mod left;
 pub mod limits;
+mod limits_panel_view;
 mod link_card;
 mod link_menu_view;
 mod link_scenes;
@@ -381,6 +382,7 @@ mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
 pub mod usage_scenes;
+mod usage_segment_view;
 mod usage_sources_view;
 pub mod usage_view;
 pub mod viewer_scenes;
@@ -1003,6 +1005,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
+            limits_panel_view::pop_up(app, main, dark, cx.window_size().0, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }
