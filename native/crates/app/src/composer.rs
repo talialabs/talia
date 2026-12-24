@@ -113,7 +113,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_key_preview(key)
         .on_input_selection(typed)
         // Delete takes out the chip behind the caret, which stays where it is.
-        .on_input_change(|app: &mut App, _: &mut Tx| {
+        .on_change(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut()
                 && let Some(thread) = main.thread_id().map(str::to_owned)
             {

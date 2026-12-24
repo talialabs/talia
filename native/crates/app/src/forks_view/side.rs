@@ -524,7 +524,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             }
         })
         // Delete takes out the chip behind the caret, which stays where it is.
-        .on_input_change(move |app: &mut App, _: &mut Tx| {
+        .on_change(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.follow_chips(&changed);
             }
