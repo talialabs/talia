@@ -13,6 +13,7 @@ use talia_native_client::places::files::Upload;
 use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
+use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 
@@ -692,6 +693,10 @@ impl App {
             return;
         };
         let alone = main.is_only_tab_of(id);
+        let side = self.side_on_window(&from, &target.environment);
+        let Some(main) = self.main_mut() else {
+            return;
+        };
         let Some(carried) = main.lift_draft(id) else {
             return;
         };
@@ -704,7 +709,7 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        main.land_draft(&target.project, carried);
+        main.land_draft(&target.project, carried, side.filter(|_| alone));
         composer::focus(main, tx);
         tx.wake_at_unix_key(WAKE, self.time());
     }
@@ -846,6 +851,7 @@ impl Main {
         }
         self.leave_checkout(id);
         self.finish_recording_of(id);
+        let instead_of = self.new_draft().and_then(|draft| draft.instead_of.clone());
         // First of all that goes: without it nothing is taken from here.
         let placed = self.remove_draft(id)?;
         // What the words link to goes with them, and is read before anything here is forgotten.
@@ -862,6 +868,9 @@ impl Main {
         // The other machine is sent each file anew: this one's copy goes.
         self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
+        if let Some((tab, content)) = instead_of {
+            self.give_tab_back(id, &tab, content);
+        }
         self.close_thread_tab(id, |main| {
             main.new_tab();
             main.leave_thread();
@@ -883,7 +892,7 @@ impl Main {
     }
 
     /// Puts it on this server's screen, as a new thread of this project.
-    fn land_draft(&mut self, project: &str, carried: Carried) {
+    fn land_draft(&mut self, project: &str, carried: Carried, beside: Option<Direction>) {
         let Carried {
             id,
             words,
@@ -897,7 +906,7 @@ impl Main {
         } = carried;
         placed.route.carried_base = placed.base.as_ref().map(|base| base.name.clone());
         let chosen_several = placed.several.take();
-        if !self.adopt_draft(project, &id, placed) {
+        if !self.adopt_draft(project, &id, placed, beside) {
             return;
         }
         self.draft = words;
