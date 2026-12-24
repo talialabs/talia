@@ -126,7 +126,9 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
         .build(&look.kit)
         .key(FILTER)
         .label("Filter comments")
-        .expanded(main.pull_talk_menu());
+        .opens_list(main.pull_talk_menu(), "pull-talk-menu", |app: &mut App| {
+            act(app, Main::close_pull_talk_menu)
+        });
     let newest = main.pull_talk_newest_first();
     let order = press(
         look,

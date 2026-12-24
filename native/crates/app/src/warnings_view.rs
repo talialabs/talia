@@ -52,7 +52,11 @@ pub fn chip(
         .role("button")
         .focusable(true)
         .label(label)
-        .expanded(open)
+        .opens_list(open, "turn-warnings-list", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.fold(ROW);
+            }
+        })
         .h(24.0)
         .px(8.0)
         .gap(6.0)
@@ -130,6 +134,8 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
         .key("turn-warnings-list")
         .role("dialog")
         .label(heading)
+        // Its words have nothing to press: Tab from the button comes to the list.
+        .focusable(true)
         .anchored(
             pane_view::way_back(main, &place(beside)),
             Side::Bottom,
@@ -149,7 +155,7 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
         .on_escape(move |app: &mut App, tx: &mut rune::Tx| close(app, tx))
         .closes_when_left(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.toggle(ROW);
+                main.fold(ROW);
             }
         })
         .children(entries.collect::<Vec<_>>());

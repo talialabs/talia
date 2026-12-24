@@ -227,7 +227,9 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
 pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El {
     let open = main.pulls.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "pull-menu", |app: &mut App| {
+            act(app, Main::close_pull_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 

@@ -346,7 +346,11 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
             .role("button")
             .focusable(true)
             .label(format!("Diff scope: {words}"))
-            .expanded(main.pull_code.menu.is_some())
+            .opens_list(
+                main.pull_code.menu.is_some(),
+                "pull-code-menu",
+                |app: &mut App| act(app, close_menus),
+            )
             .h(28.0)
             .px(8.0)
             .gap(6.0)
@@ -419,7 +423,9 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                 &icons::DOTS,
                 main.pull_code.more,
             )
-            .expanded(main.pull_code.more)
+            .opens_list(main.pull_code.more, "pull-code-menu", |app: &mut App| {
+                act(app, close_menus)
+            })
             .on_press(|app: &mut App| {
                 act(app, |main| {
                     main.pull_code.menu = None;

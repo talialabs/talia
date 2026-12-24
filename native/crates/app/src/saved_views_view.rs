@@ -43,7 +43,9 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         .role("button")
         .focusable(true)
         .label(label)
-        .expanded(V::menu_open(main))
+        .opens_list(V::menu_open(main), "views-menu", |app: &mut App| {
+            act(app, V::close_menu)
+        })
         .h(32.0)
         .max_w(220.0)
         .px(10.0)

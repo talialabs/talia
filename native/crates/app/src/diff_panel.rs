@@ -85,7 +85,11 @@ fn header(look: &Look, main: &Main) -> El {
         .role("button")
         .focusable(true)
         .label(format!("Diff scope: {words}"))
-        .expanded(main.scope_menu_is_open())
+        .opens_list(main.scope_menu_is_open(), "diff-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
+            }
+        })
         .h(28.0)
         .px(8.0)
         .gap(6.0)
@@ -155,7 +159,15 @@ fn header(look: &Look, main: &Main) -> El {
             }
         });
     let more = sign(look, "diff-more", "More diff actions", &icons::DOTS, false)
-        .expanded(main.diff().menu == Some(Menu::More))
+        .opens_list(
+            main.diff().menu == Some(Menu::More),
+            "diff-menu",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.diff_mut().menu = None;
+                }
+            },
+        )
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_diff_menu(Menu::More);
@@ -205,7 +217,15 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .role("button")
             .focusable(true)
             .label(format!("Repository: {words}"))
-            .expanded(main.diff().menu == Some(menu))
+            .opens_list(
+                main.diff().menu == Some(menu),
+                "diff-menu",
+                |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.diff_mut().menu = None;
+                    }
+                },
+            )
             .h(28.0)
             .min_w(0.0)
             .px(8.0)

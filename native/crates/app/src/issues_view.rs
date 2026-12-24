@@ -187,7 +187,9 @@ pub(crate) fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> 
 fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
     let open = main.issues.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "issue-menu", |app: &mut App| {
+            act(app, Main::close_issue_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
 }
 
@@ -1950,7 +1952,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
         .size(24.0, 22.0)
-        .expanded(open)
+        .opens_list(open, "issue-menu", move |app: &mut App| act(app, close))
         .on_press(move |app: &mut App| act(app, |main| toggle(main, &toggled)));
     let menu = open.then(|| {
         let scrim = el()

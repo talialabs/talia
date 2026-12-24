@@ -27,7 +27,11 @@ pub fn environment(main: &Main, line: El) -> El {
     line.key("environment")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(format!("Run on: {}", main.environment))
         .radius(7.0)
         .on_press(|app: &mut App| {
@@ -50,7 +54,11 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         .key("open-in")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(words)
         .h(28.0)
         .pl(10.0)
@@ -197,7 +205,11 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
     };
     let more = square("git-options", "Git action options")
         .focusable(true)
-        .expanded(main.commits.menu)
+        .opens_list(main.commits.menu, "git-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_git_menus();
+            }
+        })
         .hover_fill(look.hover)
         .help("Git action options")
         .on_press(|app: &mut App| {

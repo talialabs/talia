@@ -428,7 +428,15 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
         .build(&look.kit)
         .key(WAYS)
         .label(said)
-        .expanded(main.pull_methods_open());
+        .opens_list(
+            main.pull_methods_open(),
+            "pull-methods-menu",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_pull_methods();
+                }
+            },
+        );
     pane_view::opens(main, WAYS, button)
 }
 

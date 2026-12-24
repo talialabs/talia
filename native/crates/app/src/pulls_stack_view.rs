@@ -22,6 +22,7 @@ use crate::diff_stat::grouped;
 use crate::git_actions::pull::web;
 use crate::icons;
 use crate::issues_view::{chevron, entry, scrolls};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 use crate::pulls_view::{Lines, act, floating, lines, sized};
@@ -83,7 +84,11 @@ pub(crate) fn standing(
             .label(format!("{prefix}{words}, Checks: {whole}"))
             .radius(5.0)
             .hover_fill(look.hover)
-            .expanded(is_open(main, Dropdown::Checks, &key))
+            .opens_list(
+                is_open(main, Dropdown::Checks, &key),
+                "pull-menu",
+                |app: &mut App| act(app, Main::close_pull_menu),
+            )
             .on_press(move |app: &mut App| {
                 act(app, |main| {
                     main.toggle_pull_row_menu(Dropdown::Checks, &anchor, &about);
@@ -166,7 +171,11 @@ pub(crate) fn chip(look: &Look, main: &Main, one: &Entry) -> Option<El> {
         .radius(5.0)
         .items_center()
         .hover_fill(look.hover)
-        .expanded(is_open(main, Dropdown::Stack, &key))
+        .opens_list(
+            is_open(main, Dropdown::Stack, &key),
+            "pull-menu",
+            |app: &mut App| act(app, Main::close_pull_menu),
+        )
         .on_press(move |app: &mut App| {
             act(app, |main| {
                 main.toggle_pull_row_menu(Dropdown::Stack, &anchor, &about);

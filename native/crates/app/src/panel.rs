@@ -319,7 +319,11 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
     line.role("button")
         .focusable(true)
         .label(format!("Branch: {branch}"))
-        .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
+        .opens_list(
+            main.menu() == Some(Menu::Branch) && main.menu_of().is_none(),
+            "menu",
+            crate::choose::close,
+        )
         .radius(7.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
@@ -419,6 +423,9 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
         })
 }
 
+/// What is in the card while that lies over the window.
+pub(crate) const FLOATING: &str = "details-floating";
+
 /// The card over the window, under the button, where it has no place beside the conversation. A
 /// press beside it closes it, and so does Escape.
 pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
@@ -443,11 +450,6 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .fill(look.panel)
         .box_shadow(look.raised_shadow)
         .scroll(crate::issues_view::scrolls())
-        .closes_when_left(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_floating_card();
-            }
-        })
         .on_escape(|app: &mut App, tx: &mut Tx| {
             let escape = KeyEvent::from(Key::Escape);
             // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`).
@@ -462,7 +464,18 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
                 }
             }
         })
-        .child(card(look, app, main, app.now));
+        .child(
+            // The pane has the card's own word of the keyboard.
+            col()
+                .key(FLOATING)
+                .w_full()
+                .closes_when_left(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.close_floating_card();
+                    }
+                })
+                .child(card(look, app, main, app.now)),
+        );
     [behind, shown]
 }
 

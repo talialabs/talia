@@ -593,7 +593,7 @@ pub fn view(look: &Look, main: &Main) -> El {
         .key("menu")
         .role("menu")
         .label("Model")
-        .closes_when_left(choose::close)
+        .closes_when_left(crate::choose::close)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)

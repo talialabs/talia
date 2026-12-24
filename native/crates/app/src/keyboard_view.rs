@@ -4,10 +4,11 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, shortcuts};
-use crate::{ask, composer, find_view, pane_view};
+use crate::{ask, composer, find_view, left, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    app.tabbed = event.key == Key::Tab;
     pane_view::walks(app, event);
     if tx.focused().is_some()
         && let Some(main) = app.main_mut()
@@ -31,6 +32,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.own_input();
     }
     pane_view::follow_caret(app, tx);
+    if left::into_card(app, event, tx) {
+        return true;
+    }
     shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
 }
 

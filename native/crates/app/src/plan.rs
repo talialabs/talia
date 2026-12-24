@@ -39,9 +39,12 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
         .focusable(true)
         .label("Plan actions")
         .fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_plan_menu(&id);
+                if main.turns.plan_menu.is_some() {
+                    tx.focus_when_shown("plan-copy", false);
+                }
             }
         })
         .child(icon(&icons::DOTS, 16.0).color(look.text));

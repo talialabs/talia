@@ -1,0 +1,239 @@
+//! A list or a card over the page is closed as soon as Tab takes the keyboard out of it, so that
+//! nothing behind it, such as an "Approve", is pressed unseen (row 421).
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use talia_native::app::App;
+use talia_native::pull_review_scenes::{edit_detail, talk_activity};
+use talia_native::{SIZE, issues_scenes, scenes};
+
+use crate::{scene_in, settle};
+
+const LOW: (f32, f32) = (1000.0, 560.0);
+const NARROW: (f32, f32) = (900.0, SIZE.1);
+
+fn tab(runtime: &mut Runtime<App>, back: bool) {
+    let mods = Mods {
+        shift: back,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Tab,
+        mods,
+    });
+    settle(runtime);
+}
+
+fn held(runtime: &Runtime<App>) -> String {
+    let held = runtime.elements().into_iter().find(|one| one.focused);
+    held.map(|one| one.path).unwrap_or_default()
+}
+
+/// Where the list or card with this key is drawn.
+fn open(runtime: &Runtime<App>, list: &str) -> Option<String> {
+    { runtime.elements().into_iter() }
+        .find(|one| !one.exiting && one.key.as_deref() == Some(list))
+        .map(|one| one.path)
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Tabs until the list is closed. What went wrong, and how many places in the list were reached.
+fn walk(
+    runtime: &mut Runtime<App>,
+    opener: &str,
+    list: &str,
+    back: bool,
+) -> (Option<String>, usize) {
+    let mut inside = Vec::new();
+    let mut note = |runtime: &Runtime<App>, at: &str| {
+        let held = held(runtime);
+        let within = held.starts_with(&format!("{at}/"));
+        if within && !inside.contains(&held) {
+            inside.push(held.clone());
+        }
+        let own = held.rsplit('/').next() == Some(opener);
+        (!within && !own && held != at && !held.is_empty()).then_some(held)
+    };
+    let mut wrong = None;
+    for tabs in 0..80 {
+        let Some(at) = open(runtime, list) else {
+            return (wrong, inside.len());
+        };
+        if let Some(behind) = note(runtime, &at) {
+            wrong = Some(format!("after {tabs} Tab at {behind} with {list} open"));
+            break;
+        }
+        tab(runtime, back);
+    }
+    (wrong.or(Some(format!("{list} never closed"))), inside.len())
+}
+
+const LINK: &str = "https://github.com/harbour/lighthouse/pull/44";
+
+/// The scene, with a pull request's page beside the thread in "links".
+fn at(scene: &str, size: (f32, f32)) -> Runtime<App> {
+    let mut runtime = scene_in(scene, size, || scenes::NOW);
+    if scene == "links" {
+        click(&mut runtime, LINK);
+        let main = runtime.state.main_mut().expect("a screen");
+        issues_scenes::answer(main, "pullRequests.detail", Ok(edit_detail()));
+        issues_scenes::answer(main, "pullRequests.activity", Ok(talk_activity()));
+        settle(&mut runtime);
+    }
+    runtime
+}
+
+/// The scene, its size, what is pressed first, the button and what it opens.
+type Case = (
+    &'static str,
+    (f32, f32),
+    &'static [&'static str],
+    &'static str,
+    &'static str,
+);
+
+const CASES: [Case; 17] = [
+    ("approval", LOW, &[], "model", "menu"),
+    ("approval", LOW, &[], "access", "menu"),
+    ("queue", NARROW, &[], "details-toggle", "details"),
+    (
+        "events-running",
+        SIZE,
+        &[],
+        "turn-warnings",
+        "turn-warnings-list",
+    ),
+    ("start-modes", SIZE, &["env-mode"], "env-mode", "draft-menu"),
+    ("links", SIZE, &[], "pull-labels", "pick-menu"),
+    ("links", SIZE, &[], "pull-methods", "pull-methods-menu"),
+    ("pulls", SIZE, &[], "pull-filters", "pull-menu"),
+    ("pulls", SIZE, &[], "pull-sort", "pull-menu"),
+    ("pulls", SIZE, &[], "saved-views", "views-menu"),
+    ("issues", SIZE, &[], "issue-filters", "issue-menu"),
+    ("issues", SIZE, &[], "saved-views", "views-menu"),
+    ("queue", SIZE, &["changes"], "diff-scope", "diff-menu"),
+    ("queue", SIZE, &["changes"], "diff-more", "diff-menu"),
+    ("git", SIZE, &[], "git-options", "git-menu"),
+    ("actions", SIZE, &[], "actions", "actions-list"),
+    ("plan", SIZE, &[], "plan-menu:proposed", "plan-actions"),
+];
+
+#[test]
+fn tab_out_of_a_list_or_a_card_closes_it() {
+    let mut wrong = Vec::new();
+    for (scene, size, first, opener, list) in CASES {
+        for back in [false, true] {
+            let case = format!("{scene}: {opener}, back: {back}");
+            let mut runtime = at(scene, size);
+            for key in first {
+                click(&mut runtime, key);
+            }
+            if open(&runtime, list).is_none() {
+                let Some((x, y)) = runtime.find(opener) else {
+                    wrong.push(format!("{case}: no {opener}"));
+                    continue;
+                };
+                if scene == "links" && !(100.0..750.0).contains(&y) {
+                    runtime.wheel(x, 450.0, 450.0 - y);
+                    settle(&mut runtime);
+                }
+                click(&mut runtime, opener);
+            }
+            if open(&runtime, list).is_none() {
+                wrong.push(format!("{case}: no {list}"));
+                continue;
+            }
+            let start = held(&runtime);
+            let (behind, inside) = walk(&mut runtime, opener, list, back);
+            println!("TAB {case}: from {start}, {inside} places in it, {behind:?}");
+            if let Some(behind) = behind {
+                wrong.push(format!("{case}: {behind}"));
+                continue;
+            }
+            // Tab goes into it first.
+            if !back && inside == 0 {
+                wrong.push(format!("{case}: never in {list}"));
+            }
+            // Its button still opens it, and closes it with the keyboard in it.
+            click(&mut runtime, opener);
+            if open(&runtime, list).is_none() {
+                wrong.push(format!("{case}: it does not open again"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Row 421: a low window, the model menu over a waiting approval, Shift+Tab and Space.
+#[test]
+fn space_after_tab_out_of_the_model_menu_approves_nothing_under_it() {
+    let mut runtime = scene_in("approval", LOW, || scenes::NOW);
+    click(&mut runtime, "model");
+    let menu = open(&runtime, "menu").expect("the model menu");
+    let mut stops = Vec::new();
+    for back in [false, false, false, true, true, true, true, true, true] {
+        tab(&mut runtime, back);
+        if open(&runtime, "menu").is_none() {
+            break;
+        }
+        let held = held(&runtime);
+        assert!(held.starts_with(&menu), "{held}");
+        stops.push(held);
+    }
+    stops.sort();
+    stops.dedup();
+    assert!(stops.len() > 2, "Tab goes about in the menu: {stops:?}");
+    assert!(open(&runtime, "menu").is_none());
+    // The card that was pushed out of sight is there again before anything of it is pressed.
+    let shown = runtime.elements();
+    let one = shown
+        .iter()
+        .find(|one| one.key.as_deref() == Some("approve"));
+    let [_, top, _, high] = one.expect("the approval's button").rect;
+    assert!(top >= 0.0 && top + high <= LOW.1, "{top}");
+}
+
+/// The keyboard in a list and the pointer on its button: the press closes, once.
+#[test]
+fn a_press_on_the_button_closes_a_list_with_the_keyboard_in_it() {
+    let mut runtime = scene_in("approval", SIZE, || scenes::NOW);
+    click(&mut runtime, "model");
+    tab(&mut runtime, false);
+    assert!(open(&runtime, "menu").is_some());
+    click(&mut runtime, "model");
+    assert!(open(&runtime, "menu").is_none());
+}
+
+/// The card's shortcut leaves the caret in the message field: Tab goes into the card from there, and out of a list of the card never to what is under both.
+#[test]
+fn tab_never_goes_on_under_the_floating_card() {
+    for (size, lists) in [(NARROW, true), (NARROW, false), (LOW, false)] {
+        for back in [false, true] {
+            let mut runtime = scene_in("git", size, || scenes::NOW);
+            click(&mut runtime, "message");
+            if open(&runtime, "details").is_none() {
+                // As its shortcut does; a press takes the caret out of the field.
+                runtime.update(|app, _| app.main_mut().expect("a screen").toggle_card());
+                settle(&mut runtime);
+            } else if open(&runtime, "details-floating").is_none() {
+                continue;
+            }
+            assert!(held(&runtime).contains("/message"), "{}", held(&runtime));
+            if lists {
+                click(&mut runtime, "git-options");
+                let (wrong, inside) = walk(&mut runtime, "git-options", "git-menu", back);
+                assert!(wrong.is_none(), "back: {back}, {wrong:?}");
+                assert!(back || inside > 0);
+            } else {
+                tab(&mut runtime, back);
+                let card = open(&runtime, "details").expect("the card");
+                assert!(held(&runtime).starts_with(&card), "{}", held(&runtime));
+            }
+            let (wrong, _) = walk(&mut runtime, "details-toggle", "details", back);
+            assert!(wrong.is_none(), "back: {back}, {wrong:?}");
+        }
+    }
+}

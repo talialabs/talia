@@ -85,7 +85,15 @@ fn other(look: &Look, main: &Main) -> El {
         return line.aria_disabled(true);
     }
     line.focusable(true)
-        .expanded(main.repository_picker_open())
+        .opens_list(
+            main.repository_picker_open(),
+            "repositories-picker",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_git_menus();
+                }
+            },
+        )
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {

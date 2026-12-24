@@ -1,7 +1,7 @@
 //! This device on Settings → Voice: which language is spoken, and which microphones
 //! record.
 
-use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
 use talia_native_client::dictation::{
     AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
@@ -73,7 +73,11 @@ fn setting(
         .role("button")
         .focusable(true)
         .label(format!("{name}: {now}"))
-        .expanded(open)
+        .opens_list(open, "voice-pick", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.pick_voice(None);
+            }
+        })
         .h(32.0)
         .px(10.0)
         .gap(6.0)

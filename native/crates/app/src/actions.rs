@@ -839,7 +839,11 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
         .filter(|_| main.can_stop_servers())
         .and_then(|(action, server)| stop_button(look, main, action, server));
     let more = small("actions", "Project actions", &icons::CHEVRON_DOWN, look)
-        .expanded(main.actions_open)
+        .opens_list(main.actions_open, "actions-list", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.actions_open = false;
+            }
+        })
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_actions();

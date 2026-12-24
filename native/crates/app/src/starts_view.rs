@@ -429,7 +429,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     });
     frame(look, "Work in")
         .focus_group()
-        .chain_on_key_preview(close_on_escape)
+        .on_key_preview(close_on_escape)
         .child(choice(Mode::Checkout, here))
         .child(choice(Mode::Worktree, Mode::Worktree.words()))
         .children(previous)

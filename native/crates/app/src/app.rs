@@ -342,7 +342,7 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
-    /// Whether the last key pressed in a list that closes behind the keyboard was Tab.
+    /// Whether the last key pressed was Tab.
     pub(crate) tabbed: bool,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
