@@ -196,6 +196,16 @@ pub(super) fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Liste
     })
 }
 
+impl App {
+    /// No files are held over the list any more, whichever server was shown when they came. True
+    /// where some were.
+    pub(crate) fn let_files_go(&mut self) -> bool {
+        let shown = self.main_mut().is_some_and(Main::let_files_go);
+        let mut parked = self.machines.every_parked();
+        parked.fold(shown, |any, main| main.let_files_go() || any)
+    }
+}
+
 /// Leaves the threads of the servers `hidden` out of the list, and keeps that for the next
 /// start. A project of theirs that the list was narrowed to no longer narrows it. Returns when the
 /// search wants to look again.
@@ -799,10 +809,10 @@ impl Main {
         }
     }
 
-    /// The files have been let go.
-    pub fn let_files_go(&mut self) {
-        self.tidy.over = false;
-        self.tidy.over_row = None;
+    /// No files are held here any more. True where some were.
+    fn let_files_go(&mut self) -> bool {
+        let row = self.tidy.over_row.take().is_some();
+        std::mem::take(&mut self.tidy.over) || row
     }
 
     pub fn show_more_settled(&mut self) {
