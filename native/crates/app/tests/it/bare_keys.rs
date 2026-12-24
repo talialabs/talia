@@ -74,7 +74,10 @@ fn over(runtime: &Runtime<App>) -> Vec<String> {
     let holds = |path: &str| held.is_some_and(|one| one.path.starts_with(&format!("{path}/")));
     let floats = |path: &str| {
         let part = path.split('/').nth(1);
-        !matches!(part, Some("main-column" | "sidebar"))
+        !matches!(
+            part,
+            Some("main-column" | "sidebar" | "details-column" | "details-toggle")
+        )
     };
     let beside = ["/search-results", "/browser-sign-in", "/browser-files"];
     { shown.iter() }
@@ -328,4 +331,28 @@ fn a_digit_in_one_pane_answers_no_question_of_the_other() {
     settle(&mut runtime);
     digit(&mut runtime, "1");
     assert_ne!(asked(&mut runtime), before, "in its own pane it answers");
+}
+
+/// The docked details card and its button are part of the window, not a layer over it: with the
+/// keyboard on them a digit still answers.
+#[test]
+fn a_digit_with_the_keyboard_in_the_docked_details_card_answers() {
+    for part in ["/details-column/", "/details-toggle"] {
+        let mut runtime = scene("question");
+        let before = state(&runtime);
+        let held = |runtime: &Runtime<App>| {
+            let mut shown = runtime.elements().into_iter();
+            shown.any(|one| one.focused && one.path.contains(part))
+        };
+        for _ in 0..200 {
+            if held(&runtime) {
+                break;
+            }
+            press(&mut runtime, Key::Tab);
+        }
+        assert!(held(&runtime), "Tab comes to {part}");
+        assert_eq!(state(&runtime), before);
+        digit(&mut runtime, "1");
+        assert_ne!(state(&runtime), before, "{part}");
+    }
 }

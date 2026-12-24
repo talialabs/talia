@@ -70,7 +70,10 @@ fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
     let field = matches!(held.role, "textbox" | "searchbox" | "combobox")
         && held.key.as_deref() != Some(composer::FIELD);
     let mut parts = held.path.split('/');
-    let floats = !matches!(parts.nth(1), Some("main-column" | "sidebar"));
+    let floats = !matches!(
+        parts.nth(1),
+        Some("main-column" | "sidebar" | "details-column" | "details-toggle")
+    );
     let elsewhere = parts.any(|part| part.starts_with("pane:") && part != pane);
     field || floats || elsewhere
 }
