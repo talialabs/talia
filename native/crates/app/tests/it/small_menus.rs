@@ -9,8 +9,8 @@ use talia_native::viewer_scenes::serve;
 use talia_native::workflows_scenes::files;
 use talia_native_client::Action;
 
-use crate::window::{actions, main_of};
 use crate::threads::choose;
+use crate::window::{actions, main_of};
 use crate::{dictation, find, scene, settle, workflows};
 
 /// Right presses the first element with `key` anywhere in its path.
@@ -298,7 +298,7 @@ fn archive_in_the_menu_of_a_found_thread_archives_that_one_and_not_the_open_one(
         .find(|(_, id)| *id != open && !id.contains('/'))
         .expect("a result that is not open");
     right(&mut runtime, &found);
-    choose(&mut runtime, "Archive thread");
+    choose(&mut runtime, "Archive");
     let command = (actions(&runtime).iter().rev())
         .find_map(|action| match action {
             Action::Call { call, .. } if call.payload["type"] == "thread.archive" => {
