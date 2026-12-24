@@ -4450,6 +4450,11 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 - `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
   page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::SentMessage`: the text an agent sent with `send_to_user` (`client/src/sent_message.rs`, compared with
+  `sentMessageFromToolItem`). Only a call that is done and did not fail is one; any other is the tool's row. It draws as
+  an answer does (Markdown, links, pictures, skills) and can be cited, by its item since it has no message. It is no
+  answer: it ends no turn, has no copy button, fork or reading aloud, and no fold hides it. As in the web app the find in
+  the thread does not look in it. Unlike there, an "Insight" in it is a card, as in an answer.
 - `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
   upstream's phone app only.
 - `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app
