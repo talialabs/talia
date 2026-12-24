@@ -8,7 +8,6 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::attached::words;
-use crate::browser_draw;
 use crate::client::Call;
 use crate::commands::{self, Delivery};
 use crate::places::files::{self, File};

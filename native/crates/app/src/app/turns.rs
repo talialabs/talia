@@ -70,6 +70,10 @@ fn edit_key(thread: &str) -> String {
     format!("{thread}\u{241f}edit")
 }
 
+pub(super) fn is_edit_key(key: &str) -> bool {
+    key.ends_with("\u{241f}edit")
+}
+
 /// An edit of a queued message on its way.
 struct Saving {
     thread: String,

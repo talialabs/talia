@@ -214,8 +214,8 @@ impl Main {
     /// What is still being made for `from` goes to `to` instead.
     pub(super) fn move_coming(&mut self, from: &str, to: &str) {
         let waiting = self.field.coming.waiting.iter_mut();
-        for (_, of) in waiting.filter(|(_, of)| of == from) {
-            to.clone_into(of);
+        for one in waiting.filter(|one| one.thread == from) {
+            to.clone_into(&mut one.thread);
         }
     }
 
