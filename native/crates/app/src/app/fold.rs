@@ -239,6 +239,13 @@ impl Main {
         }
     }
 
+    /// Closes it if it is open.
+    pub(crate) fn fold(&mut self, key: &str) {
+        if self.open.contains(key) {
+            self.toggle(key);
+        }
+    }
+
     /// Opens or closes a fold or a tool call.
     pub fn toggle(&mut self, key: &str) {
         let open = !self.open.remove(key);

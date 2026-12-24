@@ -1,11 +1,11 @@
 //! The tabs of a pull request's page, and its Code tab: the files with their diff.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::Checkbox;
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::{self as code, Commit};
 use talia_native_client::pull_review::term;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
@@ -15,6 +15,7 @@ use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::floats::Floats as _;
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
 use crate::small_menu_view::pull_number;
@@ -346,7 +347,11 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
             .role("button")
             .focusable(true)
             .label(format!("Diff scope: {words}"))
-            .expanded(main.pull_code.menu.is_some())
+            .opens_list(
+                main.pull_code.menu.is_some(),
+                "pull-code-menu",
+                |app: &mut App| act(app, close_menus),
+            )
             .h(28.0)
             .px(8.0)
             .gap(6.0)
@@ -419,7 +424,9 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                 &icons::DOTS,
                 main.pull_code.more,
             )
-            .expanded(main.pull_code.more)
+            .opens_list(main.pull_code.more, "pull-code-menu", |app: &mut App| {
+                act(app, close_menus)
+            })
             .on_press(|app: &mut App| {
                 act(app, |main| {
                     main.pull_code.menu = None;
@@ -604,7 +611,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, close_menus))
+        .closes(|app: &mut App| act(app, close_menus))
         .children(rows);
     vec![scrim, list]
 }
@@ -743,7 +750,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
                     main.toggle_viewed(&path, main.pull_review.speed());
                 });
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key(format!("viewed:{}", file.path))
             .label(words)
     });

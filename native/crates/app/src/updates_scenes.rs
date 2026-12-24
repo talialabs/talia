@@ -5,6 +5,7 @@ use talia_native_client::attached::File;
 use talia_native_client::updates::install;
 use talia_native_client::{Action, Event, News, Refusal};
 
+use crate::app::everything::{Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::{self, Scene};
@@ -20,6 +21,19 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.update_server();
         }
+    }),
+    ("updates-window", |app| window(app, false)),
+    ("updates-window-dark", |app| window(app, true)),
+    ("updates-window-running", |app| {
+        window(app, false);
+        // The machine that is shown goes through it: a run looks at what its machines do.
+        app.update_everything();
+    }),
+    ("updates-window-failed", |app| {
+        window(app, false);
+        let why = "Server update failed: The download did not finish.";
+        let failed = Part::Failed(why.to_owned());
+        app.everything.show(run(&Part::Done, &failed));
     }),
     ("update-running", |app| {
         running(app, false);
@@ -124,6 +138,32 @@ fn offered(app: &mut App, dark: bool, method: &str) {
         main.set_config(&config(method));
         main.choose_model("claudeAgent", "claude-opus-5-5");
         session(main);
+    }
+}
+
+/// The window of the arrow, before anything is pressed.
+fn window(app: &mut App, dark: bool) {
+    offered(app, dark, "respawn");
+    app.everything.open = true;
+    app.everything.unfolded = true;
+}
+
+fn run(programs: &Part, itself: &Part) -> Run {
+    let step = |label: &str, programs: &Part, itself: &Part| Step {
+        server: label.to_owned(),
+        label: label.to_owned(),
+        programs: programs.clone(),
+        itself: itself.clone(),
+        interrupts: false,
+        after: None,
+    };
+    Run {
+        steps: vec![
+            step("Lighthouse", programs, itself),
+            step("Harbour", &Part::Done, &Part::Done),
+        ],
+        app: Some("0.2.0".to_owned()),
+        interrupts: false,
     }
 }
 
