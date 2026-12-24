@@ -5,9 +5,12 @@
 
 use talia_native_client::glance;
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::thread_groups;
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
+use talia_native_client::timeline::Row;
 
+use super::right::Surface;
 use super::{App, Main, Server, folders, tidy};
 
 const SECOND: Millis = 1_000;
@@ -50,29 +53,99 @@ impl App {
         if matches!(front.server, Server::Scripted(_)) {
             return None;
         }
-        // Whatever else lists threads lists those of closed shelves too.
-        let everywhere = front.page().is_some()
-            || front.palette().is_some()
-            || front.settings_page().is_some()
-            || !front.thread_query().is_empty();
-        let shelved = tidy::working_shelf(front) || front.lists_short();
-        let foldered = folders::on(front) && !front.lists_short();
-        let open = [Section::Working, Section::Snoozed, Section::Settled]
-            .map(|section| (section, front.shelf_open_here(section)));
-        let seen = |main: &Main, row: &ThreadRow| {
-            let shown = match row.section {
+        let screens = || std::iter::once(front).chain(self.machines.parked_screens());
+        let mut shelves = Shelves::of(front);
+        // What a task asks on one server takes the thread that gave it, on another, off its shelf.
+        shelves.all |= screens().any(|main| main.view.shell.tasks_ask());
+        screens()
+            .filter_map(|main| {
+                let open = main.of_all_panes(|main| main.thread_id().map(str::to_owned));
+                let open: Vec<String> = open.into_iter().flatten().collect();
+                let groups = thread_groups::enabled(main.server_config().value());
+                { main.view.shell.threads.iter() }
+                    .filter_map(|row| {
+                        // A closed shelf shows the open thread's own row, and its page says when it
+                        // wakes.
+                        let seen = shelves.show(row, groups) || open.contains(&row.id);
+                        changes_at(row, seen, self.now)
+                    })
+                    .min()
+            })
+            .min()
+    }
+}
+
+/// Which rows the window has in sight.
+struct Shelves {
+    /// Also those of closed shelves.
+    all: bool,
+    open: [(Section, bool); 3],
+}
+
+impl Shelves {
+    fn of(front: &Main) -> Self {
+        let short = front.lists_short();
+        // What runs is in the list where there is no Working section.
+        let unshelved = !short && !tidy::working_shelf(front);
+        Self {
+            // Whatever else lists threads lists those of closed shelves too.
+            all: front.page().is_some()
+                || front.palette().is_some()
+                || front.settings_page().is_some()
+                || !front.thread_query().is_empty()
+                || folders::on(front) && !short,
+            open: [
+                (
+                    Section::Working,
+                    unshelved || front.shelf_open_here(Section::Working),
+                ),
+                (Section::Snoozed, front.shelf_open_here(Section::Snoozed)),
+                (Section::Settled, front.shelf_open_here(Section::Settled)),
+            ],
+        }
+    }
+
+    /// Whether the row is in sight. `groups`: its server has thread groups on.
+    fn show(&self, row: &ThreadRow, groups: bool) -> bool {
+        self.all
+            || match row.section {
                 Section::Active => true,
                 Section::Unlisted => false,
-                Section::Working if !shelved => true,
-                section => foldered || open.contains(&(section, true)),
-            };
-            // A closed shelf shows the open thread's own row.
-            shown || everywhere || main.thread_id() == Some(row.id.as_str())
+                // One in a group stays with it while it works (`thread_groups::in_place`).
+                Section::Working if groups && row.group.is_some() => true,
+                section => self.open.contains(&(section, true)),
+            }
+    }
+}
+
+impl Main {
+    /// Whether a thread in a tab or beside a workflow says how long it has been working.
+    #[must_use]
+    pub fn counts_beside(&self) -> bool {
+        let counts = |rows: &[Row]| {
+            { rows.iter() }.any(|row| {
+                matches!(
+                    row,
+                    Row::Working {
+                        since: Some(_),
+                        paused: None,
+                        ..
+                    }
+                )
+            })
         };
-        { std::iter::once(front).chain(self.machines.parked_screens()) }
-            .flat_map(|main| main.view.shell.threads.iter().map(move |row| (main, row)))
-            .filter_map(|(main, row)| changes_at(row, seen(main, row), self.now))
-            .min()
+        let of_pane = |main: &Self| match main.surface() {
+            Some(Surface::Linked {
+                machine, thread, ..
+            }) => {
+                { main.linked(machine, thread) }.is_some_and(|read| counts(read.rows(main.pane())))
+            }
+            _ => false,
+        };
+        self.shown_beside().any(|thread| {
+            self.side_chat(&thread)
+                .is_some_and(|chat| counts(&chat.rows))
+        }) || self.of_all_panes(of_pane).contains(&true)
     }
 }
 
@@ -121,6 +194,20 @@ mod tests {
             .map(|at| row(ThreadState::Working, at * 37))
             .collect();
         assert_eq!(builds(&young, true), 60);
+    }
+
+    #[test]
+    fn a_thread_at_work_in_a_group_is_in_sight_under_a_closed_shelf() {
+        let shelves = Shelves {
+            all: false,
+            open: [Section::Working, Section::Snoozed, Section::Settled].map(|one| (one, false)),
+        };
+        let mut works = row(ThreadState::Working, 0);
+        works.section = Section::Working;
+        assert!(!shelves.show(&works, true));
+        works.group = Some(Default::default());
+        assert!(shelves.show(&works, true));
+        assert!(!shelves.show(&works, false), "its server has groups off");
     }
 
     #[test]

@@ -2522,7 +2522,9 @@ What the app costs while nobody touches it is decided in four places.
 - **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty.
 - **Times on the rows** (`app/label_times.rs`) change together: seconds at each whole second, all
   others at each tenth second, so an age is up to ten seconds late. Rows in a closed shelf ask for
-  nothing, but a snooze still ends to the moment.
+  nothing, but a snooze still ends to the moment. A thread that works in a group is in sight under a
+  closed shelf. A side chat or linked thread in a tab asks for its own seconds
+  (`Main::counts_beside`): it has no row that would.
 - **Messages of a server** (`Main::draws_as`, `client/src/shell/unseen.rs`). Of 227 messages of ten
   busy threads 221 changed only when the thread was written last, which nothing shows. The window is
   built anew only if something drawn differs. Both comparisons name every field, so a new one does
