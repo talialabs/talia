@@ -20,6 +20,10 @@ native/crates/app/src/app/updater.rs
 native/crates/app/src/app/updater
 native/crates/app/src/app/releases.rs
 native/crates/app/src/app/first_run.rs
+# What the update window lists, and whether nobody works here just now.
+native/crates/app/src/app/everything.rs
+native/crates/app/src/everything_view.rs
+native/crates/app/src/app/presence.rs
 native/crates/app/src/app/outside.rs
 native/crates/app/src/app/file_tools/quit.rs
 native/crates/app/src/app/trial.rs
