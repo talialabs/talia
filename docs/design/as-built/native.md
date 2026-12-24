@@ -8,8 +8,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons (no key answers it), a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -81,6 +81,48 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## Keys and the menu bar
 
+- Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
+  whole window; a repeat presses nothing).
+- Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
+  approves and Escape declines the first approval of the open thread while the
+  keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
+  takes no key for half a second (or the double-click time), and as long after a key
+  answered the one before or any other key was pressed; a held key answers once.
+  `tests/it/answer_keys.rs` is the table of every key that answers, both ways. As a question's digits, the keys do
+  nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
+  Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
+  subagent or side chat.
+- What is typed while nothing has the keyboard goes to the end of the message (`composer.rs`,
+  `typed_beside`), also over a selection in an answer, as in the web app; not after a press on a
+  button or another control that is still there (`keys::notes_control`), which would have the
+  keyboard in a browser.
+- A second press answers nothing that was not there before the first. A key answers an approval or
+  a question only once its card has stood for half a second (the double-click time, at most a
+  second); a question counts again from each of its parts, and one out of sight takes no key
+  (`Main::approval_settled`, `question_settled`). When a question or approval goes, Return in the
+  message field sends nothing for as long (`return_settled`), unless words were typed since: that
+  is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return there gives
+  up, and nothing is trusted. The keyboard does not go from a
+  button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
+  the buttons below a question are others for each part. After a choice made by key the keyboard
+  is on the next part's choice, as in the web app.
+  `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
+  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  guard: one press does nothing on a button that answers an approval or a question when that button
+  has just come to where the pointer rests, by a new card, a list that closes, a new message or a
+  card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
+  (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
+  so is one that was on the button before. The press is not given to what was there before.
+  `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
+- As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
+  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
+  into a folder or to the one above);
+  a list of the Changes tab opened by the keyboard has it and gives it back to its button;
+  Escape on "Add environment" does what "Cancel" does; Tab reaches the pin and the
+  "Project settings" sign of a project's line; F2 renames the row that has the keyboard.
+  Missing: F2 right after a click on a row.
 - With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
   shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
   keyboard sends (`app/tests/it/keys.rs`).
@@ -2119,7 +2161,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
   that pane the keys (finding 224). What closes a menu or a dialog still gives the focus back
   (`focus_return`, `modal`); whatever else takes a control away and wants the keyboard to go on
-  says `pane_view::focus` itself. A single pane keeps the rescue.
+  says `pane_view::focus` itself. A single pane keeps the rescue, except from the card of an
+  approval or a question.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the

@@ -198,7 +198,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .children(above.map(|above| above.key("side-above")))
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
-        .children(ask::card(look, main, thread))
+        .children(ask::card(look, main, thread, app.in_field))
         .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
@@ -539,8 +539,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 }
             },
         )
-        .on_submit(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_submit(move |app: &mut App, tx: &mut Tx| {
+            let (clock, wait) = (tx.clock(), tx.double_click_interval());
+            // As in the thread's field: a held key and the second of two presses send nothing.
+            if let Some(main) = app.main_mut()
+                && !tx.key_repeat()
+                && main.return_settled(Some(&sent), clock, wait)
+            {
                 main.send_side(&sent);
             }
         })
@@ -571,6 +576,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 .grow(1.0)
                 .flex_basis(composer::FIELD_LEAST)
                 .min_w(0.0)
+                .on_focus_within_change(composer::notes_field)
                 .child(input),
         )
         .child(

@@ -16,6 +16,7 @@ use crate::app::{App, Main, Screen};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::{button, chevron, entry, page_notice, scrolls, tool};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
@@ -227,7 +228,9 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
 pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El {
     let open = main.pulls.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "pull-menu", |app: &mut App| {
+            act(app, Main::close_pull_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 
@@ -245,7 +248,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_menu))
+        .closes(|app: &mut App| act(app, Main::close_pull_menu))
         .children(rows)
 }
 
