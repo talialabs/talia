@@ -53,6 +53,7 @@ pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
 mod families;
+pub mod fault_reports;
 pub mod favicons;
 pub mod file_tools;
 pub mod find;
@@ -614,6 +615,7 @@ pub struct Main {
     pub tools: tools::State,
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
+    pub fault_reports: fault_reports::State,
     pub device_settings: device_settings::State,
     pub upkeep: upkeep::State,
     pub resume: resume::State,
@@ -1841,6 +1843,7 @@ impl Main {
             tools: tools::State::default(),
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
+            fault_reports: fault_reports::State::default(),
             device_settings: device_settings::State::default(),
             upkeep: upkeep::State::default(),
             resume: resume::State::default(),

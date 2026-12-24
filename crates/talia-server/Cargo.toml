@@ -99,6 +99,7 @@ talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
 talia-report-names = { path = "../talia-report-names" }
+talia-report-sender = { path = "../talia-report-sender" }
 talia-rpc = { path = "../talia-rpc" }
 talia-run = { path = "../talia-run" }
 talia-schedules = { path = "../talia-schedules" }

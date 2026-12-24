@@ -205,6 +205,29 @@ fn numbers_in_a_row_are_held_back_over_dashes_and_lines() {
     }
 }
 
+/// Also of a project that was deleted, whose address nobody knows any more, and
+/// where every part of it is a plain word.
+#[test]
+fn an_address_of_a_repository_is_held_back_without_being_known() {
+    for address in [
+        "north/window",
+        "github.com/north/window",
+        "https://github.com/north/window",
+        "https://github.com/north/window/issues/3",
+        "git@github.com:north/window.git",
+        "ssh://git@code.example/north/window",
+        "north/window#3",
+        "(north/window)",
+    ] {
+        let text = format!("The project {address} was gone.");
+        let held = issue(&report(&text), &[]);
+        assert!(
+            matches!(held, Err(Held::Doubtful(_) | Held::Private)),
+            "{text}: {held:?}"
+        );
+    }
+}
+
 /// Any program of the user can write a file into the folder.
 #[test]
 fn a_field_that_is_not_one_of_ours_is_held_back() {

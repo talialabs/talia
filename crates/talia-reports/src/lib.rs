@@ -1,6 +1,7 @@
 //! Reports of faults in talia that an agent (`talia_report`) or a person
 //! (`talia report`) files. Each is one JSON file in `<state>/reports`.
 //! **Nothing here can send anything**: the crate has no way to the network.
+//! `talia-report-sender` sends one when its user presses for that one report.
 //!
 //! A text goes through [`clean`] before it is kept. That filter is made for
 //! what is recognisable; it cannot know every private word. [`issue`] turns it
@@ -14,7 +15,7 @@ pub mod scrub;
 mod vocabulary;
 
 pub use build::{running, system, version_in};
-pub use folder::{Folder, KEPT, Listed};
+pub use folder::{Folder, KEPT, Listed, SENT_PER_DAY, sent_lately};
 pub use issue::{Held, Issue, REPOSITORY, issue, page};
 pub use names::last_part;
 pub use vocabulary::{is_plain, is_subject};

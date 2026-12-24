@@ -55,6 +55,7 @@ pub mod dictation;
 pub mod directives;
 pub mod emoji;
 pub mod events;
+pub mod fault_reports;
 pub mod favicons;
 pub mod file_icons;
 pub mod file_link;
