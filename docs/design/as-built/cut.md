@@ -9,7 +9,9 @@ coordinator's machine and not in this repository.
   trial). Nothing is added to the commit and nothing is passed in, so the workflow and the scripts that made
   a version are the ones that were merged. `native/scripts/cut/plan` finds the last good cut on GitHub and
   takes from it the number, what is new (the commits of the app and the server since), the build folder and
-  the server. `first` holds the first number.
+  the server. It goes on only from a cut whose commit is in its own history: a commit pushed to `cut` past `next`
+  may bring a changed workflow, and what it leaves must not get into a version that is signed. (`plan-test`.)
+  `first` holds the first number; if the history of `next` were ever rewritten, it has to be raised.
   - Job `app`: builds the app, packs it (`assemble`) and tries the package (`trial`): opened as with a double
     click, it connects to the server inside it and shows a thread. A cut is good when this passed.
   - Job `long`, beside the signing: `mac-run` and the measuring. Red is told and takes nothing back.

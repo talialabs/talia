@@ -4,10 +4,16 @@
   native/scripts/cut/plan <out file>
 
 A good cut is a run of cut.yml whose job `app` passed, on the branch `cut` or on the one this run is on (a trial).
+SECURITY: and its commit is in the history of this one. What it left is built into this version, which is signed because
+ITS commit was merged and is green: a run of a commit that was pushed to `cut` past `next` may have changed the workflow.
 It gives the number (one more; the first is in the file `first`), what is new (the commits since) and the run whose
 server and build folder are taken. Writes `about.json`'s fields as lines name=value. Needs gh and some history.
 """
-import json, os, re, subprocess, sys
+import json
+import os
+import re
+import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ["GITHUB_REPOSITORY"]
@@ -30,6 +36,9 @@ def last_good():
         if str(run["id"]) == os.environ["GITHUB_RUN_ID"] or run["head_branch"] not in ("cut", BRANCH):
             continue
         if run["head_repository"]["full_name"] != REPO:
+            continue
+        if subprocess.run(["git", "merge-base", "--is-ancestor", run["head_sha"], "HEAD"], capture_output=True).returncode:
+            print(f"plan: run {run['id']} is of {run['head_sha']}, which is not in the history of this commit: nothing is taken from it")
             continue
         if not any(j["name"] == "app" and j["conclusion"] == "success" for j in api(f"runs/{run['id']}/jobs")["jobs"]):
             continue
@@ -62,8 +71,7 @@ def main():
     else:
         name, number = about["version"].rsplit(".", 1)
         version = f"{name}.{int(number) + 1}"
-        known = subprocess.run(["git", "cat-file", "-e", about["commit"]], capture_output=True).returncode == 0
-        new = new_since(about["commit"]) if known else "What came since the version before"
+        new = new_since(run["head_sha"])
     if not re.fullmatch(r"\d+\.\d+\.\d+-[a-z]+\.\d+", version):
         sys.exit(f"plan: not a version: {version}")
     said = {"version": version, "commit": head, "new": new, "before": run["id"] if run else "",

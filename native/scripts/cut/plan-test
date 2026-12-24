@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Tries `plan` with a stand-in for `gh`, in a repository of its own: which cut it goes on from, and which not.
+#
+#   native/scripts/cut/plan-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
+mkdir "$top/bin" "$top/repo" "$top/temp"
+# $STATE/runs: number, branch, commit, what became of `app`, repository, artifacts by comma.
+cat >"$top/bin/gh" <<'S2'
+#!/usr/bin/env python3
+import json, os, sys
+S = os.environ["STATE"]; given = sys.argv[1:]
+runs = [l.split() for l in open(f"{S}/runs")]
+if given[0] == "run":
+    to = given[given.index("-D") + 1]; run = next(r for r in runs if r[0] == given[2]); os.makedirs(to, exist_ok=True)
+    json.dump({"version": f"0.1.0-rehearsal.{run[0]}", "commit": run[2]}, open(f"{to}/about.json", "w")); sys.exit()
+path = given[-1].split("actions/", 1)[1]
+if path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]}} for r in runs]}
+else:
+    run = next(r for r in runs if r[0] == path.split("/")[1])
+    if "/jobs" in path: a = {"jobs": [{"name": "app", "conclusion": run[3]}, {"name": "long", "conclusion": "failure"}]}
+    else: a = {"artifacts": [{"name": n, "expired": False} for n in run[5].split(",")]}
+print(json.dumps(a))
+S2
+chmod +x "$top/bin/gh"
+export STATE=$top PATH=$top/bin:$PATH GITHUB_REPOSITORY=talialabs/talia GITHUB_RUN_ID=99 RUNNER_TEMP=$top/temp
+cd "$top/repo"; git init -q -b next .; git config user.name x; git config user.email x@example.com
+commit() { mkdir -p native/crates/app/src docs; echo "$1" >"$2"; git add -A; git commit -qm "$1"; git rev-parse HEAD; }
+a=$(commit "native: one" native/crates/app/src/a.rs)
+git switch -q -c past; past=$(commit "native: never merged" native/crates/app/src/past.rs); git switch -q next
+b=$(commit "native: two" native/crates/app/src/a.rs); commit "docs: three" docs/x >/dev/null
+T=talialabs/talia all=about,warm,server,talia-mac-app-arm64
+count=0
+# is <branch> <runs> <the run it goes on from> <version> <warm> <server> <new>
+is() {
+  count=$((count + 1)); printf '%b' "$2" >"$top/runs"; : >"$top/out"
+  GITHUB_REF_NAME=$1 "$here/plan" "$top/out" >"$top/said" 2>&1 || { cat "$top/said"; exit 1; }
+  local wanted; wanted=$(printf '%s\n' "version=$4" "commit=$(git rev-parse HEAD)" "new=$7" "before=$3" "warm=$5" "server=$6")
+  [ "$(cat "$top/out")" = "$wanted" ] || { echo "plan-test: $count: not as it should be:"; diff <(echo "$wanted") "$top/out"; exit 1; }
+}
+first=$(cat "$here/first") begins="The first version that is cut by the clock"
+is cut "" "" "$first" "" "" "$begins"
+is cut "20 cut $a success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
+is cut "20 cut $a success $T $all\n21 cut $b failure $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+# SECURITY: a commit past next, another repository, a trial.
+is cut "20 cut $a success $T $all\n21 cut $past success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is cut "21 cut 1234567890123456789012345678901234567890 success $T $all\n" "" "$first" "" "" "$begins"
+is cut "20 cut $a success $T $all\n21 cut $b success somebody/talia $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
+# GitHub has thrown the build folder away; and a cut that did not come to its end.
+is cut "20 cut $a success $T about,server\n" 20 0.1.0-rehearsal.21 "" 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $b success $T warm,server\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+echo "plan-test: $count passed"
