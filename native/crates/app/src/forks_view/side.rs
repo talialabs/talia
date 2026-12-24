@@ -574,9 +574,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .build(&look.field)
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
-    row()
-        .key(composer_key(main))
-        .mx(INSET)
+    let line = row().key(composer_key(main));
+    let line = if chat.field.focused {
+        line.on_escape(composer::escape).escape_band(composer::LAST)
+    } else {
+        line
+    };
+    line.mx(INSET)
         .mt(6.0)
         .pl(6.0)
         .pr(8.0)
