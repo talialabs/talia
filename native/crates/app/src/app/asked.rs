@@ -1,5 +1,9 @@
 //! Approvals and questions: what the user does with them.
 
+use std::collections::BTreeMap;
+
+use talia_native_client::unsent::{Answering, Unsent};
+
 use super::*;
 use crate::app::notices::Notice;
 
@@ -131,7 +135,7 @@ impl Main {
         self.compose_after = None;
         // Not into the thread that came in the place of one that went.
         if !self.covered() && !self.meant_for_gone() && tx.focused().is_none() {
-            self.field_back = Some(tx.clock());
+            self.field_is_back(None, tx.clock());
             crate::composer::focus(self, tx);
         }
     }
@@ -175,43 +179,67 @@ impl Main {
     /// The question that is asked now, here or in a side chat, has come on the screen. True when
     /// a key picked the answer before it, so that the keyboard goes along.
     pub(crate) fn question_seen(&mut self, side: Option<&str>, clock: f64) -> bool {
-        let shown = match side {
-            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
-            None => self.ask_mut().map(|ask| &mut ask.shown),
-        };
-        if let Some(shown) = shown {
+        if let Some(shown) = self.question_since(side) {
             *shown = Some(clock);
         }
         std::mem::take(&mut self.picked_by_key)
     }
 
-    /// Whether a key may answer the question that is asked now: it was there before the press.
-    pub(crate) fn question_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
-        let shown = match side {
-            Some(thread) => self.side_asked(thread).and_then(|(_, ask, ..)| ask.shown),
-            None => self.ask().and_then(|ask| ask.shown),
+    fn question_since(&mut self, side: Option<&str>) -> Option<&mut Option<f64>> {
+        match side {
+            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
+            None => self.ask_mut().map(|ask| &mut ask.shown),
+        }
+    }
+
+    /// Whether a key may answer the question that is asked now: it was there before the press. One
+    /// that came too early starts the time anew, so that who presses the same key again and again
+    /// answers the first question alone.
+    pub(crate) fn question_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+        let Some(Some(shown)) = self.question_since(side) else {
+            return false;
         };
-        shown.is_some_and(|shown| crate::keys::settled(shown, clock, wait))
+        let settled = crate::keys::settled(*shown, clock, wait);
+        if !settled {
+            *shown = clock;
+        }
+        settled
     }
 
     /// The question has left the field, which is the message's again.
-    pub(crate) fn question_left(&mut self, clock: f64) {
-        self.field_back = Some(clock);
+    pub(crate) fn question_left(&mut self, side: Option<&str>, clock: f64) {
+        self.field_is_back(side, clock);
         self.picked_by_key = false;
     }
 
+    fn field_is_back(&mut self, side: Option<&str>, clock: f64) {
+        let words = self.words_in_field(side).to_owned();
+        let of = side.map(str::to_owned);
+        self.field_back.insert(of, (clock, words));
+    }
+
+    fn words_in_field(&self, side: Option<&str>) -> &str {
+        match side {
+            Some(thread) => (self.side_chat(thread)).map_or("", |chat| &chat.field.text),
+            None => &self.draft.text,
+        }
+    }
+
     /// Whether Return may send what is in the field, here or in a side chat. The second of two
-    /// presses, which was meant for the question or the approval before, sends no draft; nor does
-    /// it take an answer of before for a question that has just come, unless words are written.
-    pub(crate) fn return_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+    /// presses, which was meant for the question or the approval before, sends no draft, but one
+    /// after words were typed since is no second press, and sends them. Nor does Return take an
+    /// answer of before for a question that has just come, unless words are written.
+    pub(crate) fn return_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
         let words = match side {
             Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
             None => self.answer().map(|answer| answer.custom),
         };
-        let back = self.field_back;
         let new = words.is_some_and(|words| words.trim().is_empty())
             && !self.question_settled(side, clock, wait);
-        !new && back.is_none_or(|back| crate::keys::settled(back, clock, wait))
+        let back = self.field_back.get(&side.map(str::to_owned));
+        !new && back.is_none_or(|(back, words)| {
+            words != self.words_in_field(side) || crate::keys::settled(*back, clock, wait)
+        })
     }
 
     /// A key picked the choice that was just picked.
@@ -420,6 +448,52 @@ impl Main {
         }
     }
 
+    /// Half the answers, of every thread, for the disk: a quit is no reason to begin again.
+    pub(super) fn unsent_answers(&self, all: &mut BTreeMap<String, Unsent>) {
+        // What stands in the fields has not gone to its question yet.
+        let in_fields = self.of_all_panes(|main| {
+            let request = main.asking.as_ref()?.request.clone();
+            Some((request, main.current_question()?, main.answer()?))
+        });
+        let mut halves: Vec<_> = { self.asks.iter() }
+            .filter(|(_, ask)| !ask.responding)
+            .map(|(request, ask)| {
+                let mut answers = ask.answers.clone();
+                let field = in_fields.iter().flatten().find(|(of, ..)| of == request);
+                if let Some((_, question, answer)) = field {
+                    answers.insert(question.clone(), answer.clone());
+                }
+                let half = half(request, ask.index, &ask.questions, answers);
+                (ask.thread.clone(), half)
+            })
+            .collect();
+        halves.extend(self.side_answers());
+        halves.sort_by(|(_, one), (_, other)| one.request.cmp(&other.request));
+        for (thread, half) in halves {
+            let said = |(_, answer): &(String, Answer)| *answer != Answer::default();
+            if half.index > 0 || half.answers.iter().any(said) {
+                let one = all.entry(thread.clone()).or_insert_with(|| Unsent {
+                    thread,
+                    ..Unsent::default()
+                });
+                one.answering.push(half);
+            }
+        }
+    }
+
+    /// What was read of it waits for its question. If that is gone, its words go to the message.
+    pub(super) fn bring_back_answer(&mut self, thread: &str, half: Answering) {
+        let ask = Ask {
+            thread: thread.to_owned(),
+            questions: half.answers.iter().map(|(id, _)| id.clone()).collect(),
+            index: half.index.min(half.answers.len().saturating_sub(1)),
+            answers: half.answers.into_iter().collect(),
+            restored: true,
+            ..Ask::default()
+        };
+        self.asks.insert(half.request, ask);
+    }
+
     /// Gives the field back to the message.
     pub(super) fn park(&mut self) {
         self.store_field();
@@ -457,6 +531,7 @@ impl Main {
                     ..Ask::default()
                 });
                 ask.collapsed = false;
+                ask.restored = false;
                 // What is written about a quote goes into its chip while that is in the field.
                 self.close_comment();
                 let kept = self.draft_words();
@@ -509,6 +584,21 @@ impl Main {
             return;
         }
         self.append_to_draft(&all_typed(&ask.questions, ask.answers, None));
+    }
+}
+
+/// What is known of the answers to `request`, for the disk.
+pub(super) fn half(
+    request: &str,
+    index: usize,
+    questions: &[String],
+    mut answers: HashMap<String, Answer>,
+) -> Answering {
+    let answer = |id: &String| (id.clone(), answers.remove(id).unwrap_or_default());
+    Answering {
+        request: request.to_owned(),
+        index,
+        answers: questions.iter().map(answer).collect(),
     }
 }
 

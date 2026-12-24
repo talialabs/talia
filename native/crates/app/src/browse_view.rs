@@ -1084,6 +1084,7 @@ fn switches(look: &Look, now: Switches, disabled: bool) -> El {
             .key(key)
             .role("button")
             .label(label)
+            .help(label)
             .checked(on)
             .h(24.0)
             .min_w(26.0)

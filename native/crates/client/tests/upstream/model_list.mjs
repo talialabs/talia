@@ -57,6 +57,34 @@ const names = [
   "Claude", "Claude Work", "claude_work", "ClaudeProx", "ClaudeProx Work", "Codex (hub)",
   "Theo's Codex", "Codex 'hub'", "codexPersonalAccount", "a b c", "x", "Grok Build (legacy ACP)",
   "C++ box", "work.account@home", "Éclair local", "  spaced   out  ", "42", "",
+  // Other letters and emoji: whole characters, joined marks, names that are nothing but marks.
+  "🚀 Rocket", "Team 🚀", "👩‍💻 Dev", "🇪🇸 Spain", "👍🏽", "E\u0301clair local", "straße", "ﬁne print",
+  "Ünal Öz", "Дом работа", "仕事 アカウント", "#️⃣ Work", "\u0301", "’quoted’ name", "O'Brien", "Ilya – lab",
+  "aBcDe", "iPhone", "한글", "\u1112\u1161\u11ab\u1100\u1173\u11af",
+];
+
+// Accounts side by side, for the letters that tell two of the same pair apart. Every name is made
+// up.
+const account = (displayName, more = {}) => ({ displayName, driverKind: "claudeAgent", enabled: true, ...more });
+const teams = [
+  ["Job Harness · Owen", "Job Harness · Angel"].map((name) => account(name)),
+  ["Job Harness · Owen", "Job Harness · Omar", "Job Harness · Olga"].map((name) => account(name)),
+  ["Work", "Work", "Workshop"].map((name) => account(name)),
+  ["Claude Work", "Claude Web", "Claude Wide", "CW"].map((name) => account(name)),
+  ["Acme Lab", "Acme Lab Two", "Acme Lab Three"].map((name) => account(name)),
+  ["Me Account", "Me Again", "Other"].map((name) => account(name)),
+  ["Red Team", "Red Tape"].map((name) => account(name)),
+  ["ClaudeProx", "Claude Personal"].map((name) => account(name)),
+  ["Team 🚀 Alpha", "Team 🚀 Avocado", "Team 🚀 Beta"].map((name) => account(name)),
+  [account("Shop Night"), account("Shop North", { enabled: false }), account("Shop Noon")],
+  [account("Shop Night", { enabled: false }), account("Shop North", { enabled: false })],
+  [account("Shop Night"), account("Shop North", { driverKind: "codex" })],
+  [
+    account("Box One", { driverKind: "acpRegistry", acpRegistryAgentId: "a" }),
+    account("Box Other", { driverKind: "acpRegistry", acpRegistryAgentId: "b" }),
+    account("Box Only", { driverKind: "acpRegistry", acpRegistryAgentId: "a" }),
+  ],
+  [account("Work"), account("Home")],
 ];
 
 const states = [];
@@ -164,6 +192,9 @@ try {
       one(display, "providerInstanceGlyphs"),
       one(display, "providerInstanceWords"),
       one(display, "providerInstanceInitials"),
+      one(display, "distinguishingInitials"),
+      one(display, "isBadgeSibling"),
+      one(display, "resolveProviderInstanceInitials"),
       one(instances, "isProviderInstanceHealthy"),
       one(instances, "isProviderInstancePickerReady"),
     ].join("\n"),
@@ -195,6 +226,10 @@ try {
       lags: updates.providerUpdateChannelLags(provider, query),
     })),
     initials: names.map((name) => ({ name, initials: web.providerInstanceInitials(name) })),
+    teams: teams.map((team) => {
+      const entries = team.map((entry, at) => ({ instanceId: `i${at}`, ...entry }));
+      return { entries, letters: entries.map((entry) => web.resolveProviderInstanceInitials(entry, entries)) };
+    }),
     ready: states.map((state) => ({
       state,
       ready: web.isProviderInstancePickerReady({

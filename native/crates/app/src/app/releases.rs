@@ -32,6 +32,8 @@ pub struct State {
     retried: bool,
     answer: Latest<Result<Option<Newer>, LookError>>,
     newer: Option<Newer>,
+    /// The newest in a folder on this computer.
+    pub(super) in_folder: Option<Newer>,
     dismissed: Option<String>,
     /// The notice at the foot of the sidebar is open.
     pub open: bool,
@@ -53,6 +55,7 @@ impl State {
             retried: false,
             answer: Latest::default(),
             newer: None,
+            in_folder: None,
             dismissed,
             open: false,
             checking: false,
@@ -80,7 +83,12 @@ impl State {
     /// The newer release, whether or not its notice was put away.
     #[must_use]
     pub fn newer(&self) -> Option<&Newer> {
-        self.newer.as_ref()
+        match (&self.newer, &self.in_folder) {
+            (Some(newer), Some(own)) if releases::is_later(&newer.version, &own.version) => {
+                Some(newer)
+            }
+            (newer, own) => own.as_ref().or(newer.as_ref()),
+        }
     }
 
     /// The release to tell about unasked: a newer one that was not put away.
@@ -169,6 +177,7 @@ impl App {
             return;
         }
         self.updater.look_started();
+        self.updater.versions.look_now();
         self.releases.checking = true;
         self.releases.current = false;
         self.releases.ask();

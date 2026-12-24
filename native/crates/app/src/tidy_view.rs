@@ -8,7 +8,6 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
-use talia_native_client::outside;
 use talia_native_client::tidy::{self, Pick, Several};
 
 use crate::app::notices::Notice;
@@ -163,7 +162,10 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
         let each = ordered.into_iter().map(|one| {
             let id = one.environment_id.clone();
             let listed = !hidden.contains(&id);
-            let here = outside::on_this_machine(&one.origin);
+            // Said of the server whose data is on this machine, where the web app says it of the
+            // one that sent its page. An address says as little of a forwarded port.
+            let screen = app.server_screen(&one.environment_id);
+            let here = screen.is_some_and(|screen| screen.has_these_files());
             let key = format!("machine:{id}");
             choice(look, key, &one.label, sign(), Some(listed))
                 .children(here.then(|| text("This machine").font(TINY).color(look.muted)))
@@ -271,6 +273,7 @@ pub fn show_more(look: &Look, hidden: usize) -> Option<El> {
         .radius(8.0)
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(words.clone())
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {

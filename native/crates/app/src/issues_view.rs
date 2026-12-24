@@ -214,6 +214,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .surface("menu")
+        .focus_group()
         .label(label.to_owned())
         .w(250.0)
         .max_h(420.0)

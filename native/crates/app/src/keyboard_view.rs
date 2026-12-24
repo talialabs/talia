@@ -11,6 +11,14 @@ use crate::{ask, composer, find_view, left, pane_view};
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     app.tabbed = event.key == Key::Tab;
     app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
+    // The next key after a second press on the open row: F2 renames it, wherever the keyboard is.
+    if !matches!(event.key, Key::Modifier { .. })
+        && let Some((server, thread)) = app.rename_next.take()
+        && event.key == Key::Function(2)
+    {
+        app.rename_row(&server, &thread, tx);
+        return true;
+    }
     pane_view::walks(app, event);
     if tx.focused().is_some()
         && let Some(main) = app.main_mut()

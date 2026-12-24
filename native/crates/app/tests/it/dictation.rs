@@ -119,13 +119,13 @@ pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     woken(runtime);
 }
 
-fn heard(runtime: &mut Runtime<App>, what: Heard) {
+pub(crate) fn heard(runtime: &mut Runtime<App>, what: Heard) {
     told(runtime.state.main_mut().expect("the main screen"), what);
     settle(runtime);
     woken(runtime);
 }
 
-fn written(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn written(runtime: &mut Runtime<App>, words: &str) {
     heard(runtime, Heard::Transcript(words.to_owned()));
 }
 

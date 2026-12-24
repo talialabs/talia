@@ -13,12 +13,14 @@ use crate::pane_view;
 use crate::{icons, keys};
 
 /// Nothing while no question waits.
-pub fn panel(look: &Look, main: &Main) -> Option<El> {
+/// `in_field`: a message field has the keyboard.
+pub fn panel(look: &Look, main: &Main, in_field: bool) -> Option<El> {
     let (asked, ask, answer) = (main.question()?, main.ask()?, main.answer()?);
     let question = asked.questions.get(ask.index)?;
     let total = asked.questions.len();
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
+    let name = named(asked, ask.index);
 
     let sub = if ask.collapsed {
         question.question.as_str()
@@ -61,7 +63,8 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .color(look.muted),
         );
     let close = dismissible.then(|| {
-        reached(row().key("dismiss").role("button"))
+        let button = reached(row().key("dismiss").role("button"));
+        keys::comes(button, format!("{name}:dismiss"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
             .size(24.0, 24.0)
@@ -103,9 +106,12 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                     // With the keyboard in a side chat, the digits are its question's.
                     .child(choices(
                         look,
+                        &name,
                         question,
                         &answer,
-                        main.side_has_keyboard().is_none(),
+                        main.side_has_keyboard()
+                            .is_none()
+                            .then_some(in_field && !off),
                         off,
                     )),
             )
@@ -126,8 +132,8 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .pb(8.0)
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
-    let card =
-        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
+    let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
+        .on_unmount(|app: &mut App, tx: &mut Tx| left(app, None, tx));
     Some(
         card.key("question")
             .child(seen(None, asked, ask.index, question, &answer))
@@ -178,17 +184,24 @@ pub(crate) fn seen(
 }
 
 /// The field is the message's again.
-pub(crate) fn left(app: &mut App, tx: &mut Tx) {
+pub(crate) fn left(app: &mut App, side: Option<&str>, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
-        main.question_left(tx.clock());
+        main.question_left(side, tx.clock());
     }
 }
 
+/// The question `index` of a request, as [`keys::comes`] tells its buttons from the next one's.
+pub(crate) fn named(asked: &Asked, index: usize) -> String {
+    format!("{}:{index}", asked.request)
+}
+
+/// `badges`: whether the digits are typed in a field, if the choices say theirs.
 fn choices(
     look: &Look,
+    name: &str,
     question: &Question,
     answer: &requests::Answer,
-    badges: bool,
+    badges: Option<bool>,
     off: bool,
 ) -> El {
     let many = question.multi_select == Some(true);
@@ -199,7 +212,7 @@ fn choices(
             .then(|| choice.description.clone());
         let row = option(
             look,
-            badges.then_some(index),
+            badges.and_then(|in_field| badge(index, in_field)),
             &choice.label,
             description,
             many,
@@ -210,7 +223,8 @@ fn choices(
         if off {
             return row;
         }
-        reached(row).on_press(keys::answers_question(None, move |app, by_key| {
+        let row = keys::comes(reached(row), format!("{name}:{index}"));
+        row.on_press(keys::answers_question(None, move |app, by_key| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.pick(&value, now);
@@ -224,7 +238,7 @@ fn choices(
         let typed = answer.custom.trim();
         let row = option(
             look,
-            badges.then_some(question.options.len()),
+            badges.and_then(|in_field| badge(question.options.len(), in_field)),
             "Let me write an answer",
             (!typed.is_empty()).then(|| typed.to_owned()),
             many,
@@ -256,23 +270,37 @@ pub(crate) fn reached(button: El) -> El {
         .preserve_focus_on_press(true)
 }
 
-/// `index`: its place, where pressing that digit would choose it; the badge says so.
+/// What to press for the choice at `index`: the digit, and in a field, where the digit alone is
+/// typed, Option or Alt with it (`shortcutBadgePrefix`).
+pub(crate) fn badge(index: usize, in_field: bool) -> Option<String> {
+    let held = match (in_field, cfg!(target_os = "macos")) {
+        (false, _) => "",
+        (true, true) => "⌥",
+        (true, false) => "Alt+",
+    };
+    (index < 9).then(|| format!("{held}{}", index + 1))
+}
+
+/// `badge`: what to press for it, where a key chooses it.
 pub(crate) fn option(
     look: &Look,
-    index: Option<usize>,
+    badge: Option<String>,
     label: &str,
     description: Option<String>,
     many: bool,
     selected: bool,
     off: bool,
 ) -> El {
-    let digit = index.filter(|index| *index < 9).map(|index| {
+    let badge = badge.map(|keys| {
         row()
-            .size(20.0, 20.0)
+            .key("badge")
+            .h(20.0)
+            .min_w(20.0)
+            .px(4.0)
             .center()
             .radius(5.0)
             .fill(look.code)
-            .child(text(format!("{}", index + 1)).font(TINY).color(look.muted))
+            .child(text(keys).font(TINY).color(look.muted))
     });
     let words = col()
         .grow(1.0)
@@ -303,7 +331,7 @@ pub(crate) fn option(
         .radius(8.0)
         .opacity(if off { 0.5 } else { 1.0 });
     let row = if selected { row.fill(look.hover) } else { row };
-    row.children(digit).child(words).child(mark)
+    row.children(badge).child(words).child(mark)
 }
 
 fn footer(
@@ -328,8 +356,9 @@ fn footer(
     } else {
         "Answer"
     };
+    let name = named(asked, ask.index);
     let skip = dismissible.then(|| {
-        Button::new("Skip")
+        let button = Button::new("Skip")
             .control_size(ControlSize::Small)
             .disabled(ask.responding)
             .on_press(keys::answers_question(None, |app, _| {
@@ -339,7 +368,8 @@ fn footer(
             }))
             .build(&look.kit)
             .key("skip")
-            .press_on_return()
+            .press_on_return();
+        keys::comes(button, format!("{name}:skip"))
     });
     let previous = (ask.index > 0).then(|| {
         Button::new("Previous")
@@ -353,6 +383,8 @@ fn footer(
             .build(&look.kit)
             .key("previous")
             .press_on_return()
+            // The answer goes on being typed (`preventPointerFocus` of the web app's button).
+            .preserve_focus_on_press(true)
     });
     // A pasted key that waits in the field holds the answer, and the button says why.
     let blocked = main.keys_block();
@@ -367,7 +399,10 @@ fn footer(
         }))
         .build(&look.kit)
         .key("answer")
-        .press_on_return();
+        .press_on_return()
+        // To the next question the caret comes along; after the last one there is no answer.
+        .preserve_focus_on_press(!last);
+    let send = keys::comes(send, format!("{name}:answer"));
     let send = match blocked {
         Some(why) => send.help(why),
         None => send,
@@ -528,6 +563,11 @@ fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
         return None;
     }
     digit_choice(asked.questions.get(ask.index)?, digit)
+}
+
+/// Whether the question that waits takes `typed` as one of its digits.
+pub(crate) fn takes_digit(main: &Main, typed: &str) -> bool {
+    digit_of(typed).is_some_and(|digit| chosen(main, digit).is_some())
 }
 
 /// Whether the key repeats, and when it was pressed: the moment, and how far apart the presses of

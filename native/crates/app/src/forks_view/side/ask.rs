@@ -1,20 +1,22 @@
 //! The question of a side chat, above its field (`ComposerPendingUserInputPanel`).
 
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::requests::{self, Reply};
 
-use crate::app::Main;
 use crate::app::pasted::Place;
-use crate::ask::{left, option, reached, seen};
+use crate::app::{App, Main};
+use crate::ask::{badge, left, named, option, reached, seen};
 use crate::keys;
 use crate::look::{Look, TINY};
 
-pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
+/// `in_field`: a message field has the keyboard.
+pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El> {
     let (asked, ask, question, answer) = main.side_asked(thread)?;
     let total = asked.questions.len();
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
     let side = Some(thread.to_owned());
+    let name = named(asked, ask.index);
     let many = question.multi_select == Some(true);
     // Digits choose here only while this pane has the keyboard.
     let badges = !off && main.side_has_keyboard() == Some(thread);
@@ -25,7 +27,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .then(|| choice.description.clone());
         let row = option(
             look,
-            badges.then_some(index),
+            badges.then(|| badge(index, in_field)).flatten(),
             &choice.label,
             description,
             many,
@@ -37,7 +39,8 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             return row;
         }
         let thread = thread.to_owned();
-        reached(row).on_press(keys::answers_question(side.clone(), move |app, by_key| {
+        let row = keys::comes(reached(row), format!("{name}:{index}"));
+        row.on_press(keys::answers_question(side.clone(), move |app, by_key| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.side_pick(&thread, &value, now);
@@ -49,11 +52,16 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
     });
     let place = Place::side(thread);
     let (saving, blocked) = (main.is_saving_at(&place), main.keys_block_at(&place));
+    let unanswered = requests::answer_of(question, &answer).is_none();
     let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: ButtonVariant| {
         let thread = thread.to_owned();
         // While a key waits in the field, the answer does not go and the field stays.
-        let held = key == "side-answer" && blocked.is_some() || key == "side-previous" && saving;
-        Button::new(label)
+        let held = match key {
+            "side-answer" => blocked.is_some() || unanswered,
+            "side-previous" => saving,
+            _ => false,
+        };
+        let button = Button::new(label)
             .variant(variant)
             .control_size(ControlSize::Small)
             .disabled(off || held)
@@ -65,6 +73,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .build(&look.kit)
             .key(key)
             .press_on_return()
+            // As in the thread: the caret stays in the field while there is an answer to type.
+            .preserve_focus_on_press(
+                key == "side-previous" || key == "side-answer" && ask.index + 1 < total,
+            );
+        keys::comes(button, format!("{name}:{key}"))
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let next = if ask.index + 1 < total {
@@ -120,8 +133,9 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .role("alert")
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
-    let box_ =
-        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
+    let gone = thread.to_owned();
+    let box_ = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
+        .on_unmount(move |app: &mut App, tx: &mut Tx| left(app, Some(&gone), tx));
     Some(
         box_.key("side-question")
             .child(seen(Some(thread), asked, ask.index, question, &answer))

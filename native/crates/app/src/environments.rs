@@ -1,7 +1,7 @@
 //! The paired servers, at the foot of the sidebar: which one is shown, the list to switch with,
 //! "Add environment" and removing one.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
@@ -10,7 +10,7 @@ use crate::app::{App, Main, pins};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::pin_view::pin;
-use crate::{icons, sidebar};
+use crate::{icons, keys, sidebar};
 
 /// On the rail: which server this is, and whether it is reached. A press shows the list.
 pub fn sign(main: &Main, look: &Look) -> El {
@@ -103,6 +103,17 @@ pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
         .child(el().h(1.0).fill(look.line))
         .child(head)
         .children(list)
+        // Not wherever the keyboard is: the list can stay open while a turn runs, and Escape in
+        // the message is for that turn.
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let closes =
+                app.machines.open && event.key == Key::Escape && event.mods == Mods::default();
+            if closes {
+                app.toggle_machines();
+                tx.focus("environments", tx.focus_visible());
+            }
+            closes
+        })
 }
 
 /// The saved servers, the pinned ones first and each part under its heading (`ConnectionsSettings`).
@@ -133,23 +144,29 @@ fn entries(app: &App, main: &Main, look: &Look) -> Vec<El> {
     entries
 }
 
+/// How the connection to a saved server stands, where it has a screen. `main` is the shown one.
+pub(crate) fn connection_of<'a>(app: &'a App, main: &'a Main, id: &str) -> Option<&'a Connection> {
+    if app.machines.current.as_deref() == Some(id) {
+        return Some(&main.view.connection);
+    }
+    app.machines.parked(id).map(|kept| &kept.view.connection)
+}
+
+/// Where a server is reached: the name SSH has for it, or its address.
+pub(crate) fn address_of(app: &App, machine: &Machine) -> String {
+    let over = app.ssh.name(&machine.environment_id);
+    over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned())
+}
+
 /// What the list says under a server's name: its address, and that it is not reached when that is
 /// known.
 fn said(app: &App, main: &Main, machine: &Machine) -> String {
-    let shown = app.machines.current.as_deref() == Some(machine.environment_id.as_str());
-    let kept = app.machines.parked(&machine.environment_id);
-    let state = match (shown, kept) {
-        (true, _) => Some(&main.view.connection),
-        (false, Some(kept)) => Some(&kept.view.connection),
-        (false, None) => None,
-    };
     let id = machine.environment_id.as_str();
-    let over = app.ssh.name(id);
-    let origin = over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned());
+    let origin = address_of(app, machine);
     if app.ssh.connecting(id) {
         return format!("Connecting… · {origin}");
     }
-    match state {
+    match connection_of(app, main, id) {
         Some(Connection::Waiting { .. } | Connection::Blocked { .. }) => {
             format!("Not connected · {origin}")
         }
@@ -177,7 +194,7 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -
         .radius(8.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&switch, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&switch, tx))
         .child(
             el().size(14.0, 14.0)
                 .children(shown.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
@@ -297,6 +314,12 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                 .wrap_anywhere(),
         )
         .children(lost)
+        .children(
+            app.machines
+                .removing_loses
+                .clone()
+                .map(|words| text(words).font(TINY).color(look.failed).wrap()),
+        )
         .child(
             row()
                 .gap(6.0)
@@ -323,7 +346,8 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                         .radius(7.0)
                         .border(1.0, look.failed)
                         .hover_fill(look.hover)
-                        .on_press(move |app: &mut App, tx: &mut Tx| app.remove_machine(&id, tx))
+                        // A question that closes above moves this one under the pointer.
+                        .on_press(keys::meant(move |app, tx| app.remove_machine(&id, tx)))
                         .child(text("Remove").font(SMALL_MEDIUM).color(look.failed)),
                 ),
         )

@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, PhysicalKeyCode, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::composer::FIELD;
 use talia_native::{SIZE, scenes};
@@ -13,6 +14,7 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::answer_covered::{aside, wait_here};
 use crate::answer_keys::{done, scroll_away, send, stroke};
+use crate::forks::side_faults::{ASIDE, asked as asked_aside, hear, waits};
 use crate::panes::main_mut;
 use crate::requests::{change, resolve};
 use crate::window::{actions, main_of};
@@ -170,6 +172,43 @@ fn a_choice_pressed_twice_answers_only_the_question_it_was_read_for() {
     }
 }
 
+/// Who presses the same key again and again has read the first question alone, however long that
+/// goes on. After a rest a press is for the one that is there now.
+#[test]
+fn a_choice_pressed_again_and_again_answers_one_question() {
+    let mut wrong = Vec::new();
+    for code in [
+        PhysicalKeyCode::Digit1,
+        PhysicalKeyCode::Enter,
+        PhysicalKeyCode::Space,
+    ] {
+        for gap in [0.15, 0.25, 0.4] {
+            let mut runtime = asked();
+            if code == PhysicalKeyCode::Digit1 {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+            } else {
+                hold(&mut runtime, "choice:1");
+            }
+            press(&mut runtime, code, 0.2);
+            go_on(&mut runtime);
+            assert_eq!(index(&runtime), 1);
+            for _ in 0..8 {
+                press(&mut runtime, code, gap);
+            }
+            let after = done(&runtime);
+            if after != ["Pick 1"] {
+                wrong.push(format!("{code:?}, every {gap} s: {after:?}"));
+                continue;
+            }
+            runtime.frame(0.6);
+            press(&mut runtime, code, 0.1);
+            assert_ne!(done(&runtime), ["Pick 1"], "{code:?}, {gap}: after a rest");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The message that was being written comes back into the field when the question goes.
 fn drafted() -> Runtime<App> {
     let mut runtime = scene("question");
@@ -227,6 +266,85 @@ fn an_answer_pressed_twice_sends_no_draft() {
             let own = usize::from(from == FIELD && gap > 1.0);
             assert_eq!(sent(&runtime), own, "{case}");
         }
+    }
+}
+
+/// A letter as the person types it.
+fn write(runtime: &mut Runtime<App>, letter: &str) {
+    runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    runtime.frame(0.01);
+}
+
+/// A Return after words were typed since the question went is no second press.
+#[test]
+fn words_typed_since_the_question_went_are_sent_at_once() {
+    for typed in [false, true] {
+        let mut runtime = drafted();
+        runtime.click(FIELD);
+        is_answered(&mut runtime, "limit");
+        assert_eq!(&*main_of(&runtime).draft.text, "half a message");
+        if typed {
+            write(&mut runtime, "!");
+        }
+        press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
+        assert_eq!(sent(&runtime), usize::from(typed), "typed: {typed}");
+    }
+}
+
+/// The caret alone writes nothing: the Return may still be the one for the question.
+#[test]
+fn a_caret_that_moved_since_the_question_went_sends_no_draft() {
+    let mut runtime = drafted();
+    runtime.click(FIELD);
+    is_answered(&mut runtime, "limit");
+    runtime.key(KeyEvent::from(Key::Left));
+    runtime.frame(0.01);
+    press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
+    assert_eq!(sent(&runtime), 0);
+}
+
+#[test]
+fn words_typed_since_the_approval_went_are_sent_at_once() {
+    for typed in [false, true] {
+        let mut runtime = scene("approval");
+        let id: &'static str = approval(&runtime).id.clone().leak();
+        main_mut(&mut runtime).draft.insert("half a message");
+        runtime.frame(1.0);
+        hold(&mut runtime, "approve");
+        press(&mut runtime, PhysicalKeyCode::Enter, 1.0);
+        is_answered(&mut runtime, id);
+        assert!(held(&runtime).is_some(), "the field has the keyboard");
+        if typed {
+            write(&mut runtime, "!");
+        }
+        press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
+        assert_eq!(sent(&runtime), usize::from(typed), "typed: {typed}");
+    }
+}
+
+#[test]
+fn words_typed_in_a_side_chat_since_its_question_went_are_sent_at_once() {
+    for typed in [false, true] {
+        let mut runtime = aside(false);
+        hear(&mut runtime, &[], &json!([]));
+        let field = format!("side-field-{ASIDE}");
+        runtime.click(&field);
+        for letter in ["h", "a"] {
+            write(&mut runtime, letter);
+        }
+        let question = [asked_aside(&[("colour", ["Red", "Blue"])])];
+        hear(&mut runtime, &question, &waits());
+        assert!(main_of(&runtime).side_asked(ASIDE).is_some());
+        runtime.frame(1.0);
+        runtime.click(&field);
+        hear(&mut runtime, &[], &json!([]));
+        let chat = main_of(&runtime).side_chat(ASIDE).expect("the side chat");
+        assert_eq!(&*chat.field.text, "ha");
+        if typed {
+            write(&mut runtime, "!");
+        }
+        press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
+        assert_eq!(sent(&runtime), usize::from(typed), "typed: {typed}");
     }
 }
 

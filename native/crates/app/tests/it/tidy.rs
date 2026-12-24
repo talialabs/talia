@@ -26,7 +26,7 @@ const CTRL: Mods = Mods {
     alt: false,
     logo: false,
 };
-const SHIFT: Mods = Mods {
+pub(crate) const SHIFT: Mods = Mods {
     cmd: false,
     shift: true,
     ctrl: false,
@@ -34,18 +34,18 @@ const SHIFT: Mods = Mods {
     logo: false,
 };
 
-fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
+pub(crate) fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
     runtime.physical_input(PhysicalInput::Modifiers(mods));
     runtime.click(key);
     runtime.physical_input(PhysicalInput::Modifiers(Mods::default()));
     settle(runtime);
 }
 
-fn pick(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn pick(runtime: &mut Runtime<App>, thread: &str) {
     click_holding(runtime, &format!("{thread}/card"), CTRL);
 }
 
-fn picked(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn picked(runtime: &Runtime<App>) -> Vec<String> {
     let all = main_of(runtime).picked().into_iter();
     let mut all: Vec<String> = all.map(|one| one.thread).collect();
     all.sort();
@@ -53,7 +53,7 @@ fn picked(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// The commands sent so far, with the numbers their answers go by.
-fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     let mut all = Vec::new();
     for action in actions(runtime) {
         if let Action::Call { number, call } = action
@@ -70,16 +70,16 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     all
 }
 
-fn commands(runtime: &Runtime<App>) -> Vec<Value> {
+pub(crate) fn commands(runtime: &Runtime<App>) -> Vec<Value> {
     sent(runtime).into_iter().map(|(_, value)| value).collect()
 }
 
-fn command(kind: &str, thread: &str) -> Value {
+pub(crate) fn command(kind: &str, thread: &str) -> Value {
     json!({"type": kind, "threadId": thread})
 }
 
 /// Answers the command for `thread`: well, or with these words.
-fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
+pub(crate) fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     let all = sent(runtime);
     let found = all
         .iter()
@@ -98,7 +98,7 @@ fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     settle(runtime);
 }
 
-fn entries(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn entries(runtime: &Runtime<App>) -> Vec<String> {
     let mut all = Vec::new();
     for one in runtime.elements() {
         if one.role == "menuitem"
@@ -110,7 +110,7 @@ fn entries(runtime: &Runtime<App>) -> Vec<String> {
     all
 }
 
-fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+pub(crate) fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let all = main_of(runtime).notices_said().into_iter();
     all.map(|(_, title, text)| (title, text.unwrap_or_default()))
         .collect()
@@ -604,6 +604,8 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     right_click(&mut runtime, "one");
     choose(&mut runtime, "Settle (2)");
+    // The menu is on the screen of the other server, and goes all the same.
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     until(
         &mut runtime,
         "both are settled and offered back",
@@ -626,7 +628,14 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     pick(&mut runtime, "two");
     right_click(&mut runtime, "one");
+    choose(&mut runtime, "Snooze (2)");
+    choose(&mut runtime, "Custom…");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    right_click(&mut runtime, "one");
     choose(&mut runtime, "Delete (2)");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     let asked = |runtime: &Runtime<App>| {
         runtime.elements().into_iter().any(|one| {
             let said = [one.text, one.label, one.accessible_name];
@@ -779,7 +788,7 @@ fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
     settle(runtime);
 }
 
-fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
+pub(crate) fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.load_tidy(Store::new(folder), Default::default());
     settle(runtime);
@@ -830,10 +839,7 @@ fn settled_threads_come_a_page_at_a_time() {
     runtime.click("Settled");
     settle(&mut runtime);
     assert!(said(&runtime, "Settled, 35"));
-    // The row is at the end of the shelf.
-    let [x, y, w, h] = place(&runtime, "shelves");
-    runtime.wheel(x + w / 2.0, y + h - 20.0, -4000.0);
-    settle(&mut runtime);
+    // The list goes to the end of what was opened.
     assert!(said(&runtime, "Show 25 more"));
     runtime.click("settled-more");
     settle(&mut runtime);
@@ -877,7 +883,7 @@ fn files_settle(runtime: &mut Runtime<App>) {
 }
 
 /// The scene's server, made to have its data in `folder`, so that its paths are this machine's.
-fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
+pub fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
     std::fs::write(folder.join("environment-id"), "here").expect("written");
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_config(&json!({
@@ -959,7 +965,7 @@ fn many_folders_dropped_together_are_all_taken() {
 }
 
 /// Twenty threads more than fit the sidebar, none pinned, and those of `new`, which are newer.
-fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
+pub(crate) fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
     let thread = |id: &str, title: &str, minute: usize| {
         let at = format!("2026-12-21T{:02}:{:02}:00Z", 9 + minute / 60, minute % 60);
         json!({
@@ -991,7 +997,7 @@ fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
     settle(runtime);
 }
 
-fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
+pub(crate) fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let list = all.find(|one| one.key.as_deref() == Some("thread-list"));
     list.expect("the list").rect
@@ -1062,7 +1068,7 @@ fn a_row_that_a_server_just_moved_takes_no_press() {
 }
 
 /// The list's card with this title, and where it is.
-fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
+pub(crate) fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let card = all.find(|one| {
         let name = one.accessible_name.as_deref().unwrap_or_default();
@@ -1071,7 +1077,7 @@ fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
     card.expect("the card is drawn").rect
 }
 
-fn in_sight(runtime: &Runtime<App>, title: &str) {
+pub(crate) fn in_sight(runtime: &Runtime<App>, title: &str) {
     let ([_, top, _, height], [_, list, _, room]) = (card_rect(runtime, title), list_rect(runtime));
     assert!(
         top >= list - 0.5 && top + height <= list + room + 0.5,
@@ -1114,4 +1120,48 @@ fn the_list_scrolls_to_a_thread_that_is_opened_by_a_key() {
         (after - half).abs() < 0.5,
         "it moved from {half} to {after}"
     );
+}
+
+/// As `useLocalStorage` in `Sidebar.tsx`: opened or closed by hand, a section is so again.
+#[test]
+fn a_section_opened_or_closed_by_hand_is_so_again_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let started = || {
+        let mut runtime = scene("several");
+        kept_in(&mut runtime, folder.path());
+        // One thread sleeps, so that both shelves are there.
+        let until = runtime.state.time() + 3 * 60 * 60_000;
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        let row = shell.threads.iter_mut().find(|row| row.id == "t4");
+        let row = row.expect("the thread");
+        *row = Arc::new((**row).clone().snoozed(until));
+        main.view.shell = Arc::new(shell);
+        settle(&mut runtime);
+        runtime
+    };
+    let open = |runtime: &Runtime<App>| {
+        ["Snoozed", "Settled"].map(|name| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.key.as_deref() == Some(name));
+            found.expect(name).expanded
+        })
+    };
+    let press = |runtime: &mut Runtime<App>, name: &str| {
+        runtime.click(name);
+        settle(runtime);
+    };
+
+    let mut runtime = started();
+    assert_eq!(open(&runtime), [Some(false), Some(false)]);
+    press(&mut runtime, "Settled");
+    press(&mut runtime, "Snoozed");
+    press(&mut runtime, "Snoozed");
+    assert_eq!(open(&runtime), [Some(false), Some(true)]);
+    assert_eq!(open(&started()), [Some(false), Some(true)]);
+
+    let mut again = started();
+    press(&mut again, "Settled");
+    press(&mut again, "Snoozed");
+    assert_eq!(open(&started()), [Some(true), Some(false)]);
 }

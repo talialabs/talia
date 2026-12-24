@@ -2,8 +2,8 @@
 //! unless there is something to send.
 
 use rune::{
-    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration, Tx,
-    col, el, icon, row, text,
+    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration,
+    TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Spinner, TextArea};
 use talia_native_client::connection::State as Connection;
@@ -18,7 +18,8 @@ use talia_native_client::turns::resume;
 use crate::app::continuation::Resume;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
@@ -30,7 +31,7 @@ use crate::{
 pub const FIELD: &str = "message";
 
 /// Escape in the field comes after every menu, card and dialog.
-const LAST: EscapeBand = EscapeBand::new("message", -100);
+pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
@@ -78,6 +79,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     } else {
         None
     }
+}
+
+/// The keyboard came into a message field, or left it: the digits on a question's choices say so.
+pub(crate) fn notes_field(app: &mut App, within: bool, _: &mut Tx) {
+    app.in_field = within;
 }
 
 /// The least width of the message field beside its buttons.
@@ -166,7 +172,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .filter(|_| main.editing_queued().is_none())
                 .and_then(|thread| attachments::view(look, main, thread)),
         )
-        .children(ask::panel(look, main))
+        .children(ask::panel(look, main, app.in_field))
         .children(notice)
         .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
@@ -193,6 +199,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .grow(1.0)
                         .flex_basis(FIELD_LEAST)
                         .min_w(0.0)
+                        .on_focus_within_change(notes_field)
                         .child(field),
                 )
                 .child(
@@ -282,11 +289,114 @@ fn typed(app: &mut App, _: &mut Tx) {
     }
 }
 
+/// What is typed or pasted while nothing has the keyboard, such as after a press on the
+/// conversation, goes to the end of the message, whose field has the keyboard from then on
+/// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
+pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_some() {
+        app.pressed_control = None;
+        return false;
+    }
+    let mods = event.mods;
+    let pastes = mods.cmd && !mods.alt && keys::letter(event) == Some('v');
+    let letter = match &event.key {
+        Key::Text(typed) if !(mods.cmd || mods.ctrl || mods.alt || mods.logo) => {
+            Some(typed.clone()).filter(|typed| typed.chars().count() == 1)
+        }
+        _ => None,
+    };
+    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+        return false;
+    };
+    // Beside a diff or a page it is the message of the same thread.
+    let pane = main.talk_pane();
+    let written = main.with_pane(pane, |main| {
+        let answered = main.ask().is_some_and(|ask| ask.responding);
+        let takes = main.is_drawn() && takes_text(main) && !answered;
+        main.thread_id().filter(|_| takes).map(str::to_owned)
+    });
+    let Some(thread) = written.flatten() else {
+        return false;
+    };
+    if main.meant_for_gone() || !main.takes_thread_keys() {
+        return false;
+    }
+    let Some(letter) = letter else {
+        let event = event.clone();
+        keys::uncovered_beside(tx, move |app, tx| {
+            pasted_beside(app, pane, thread, &event, tx)
+        });
+        return true;
+    };
+    // The digits of a question, the letters of a new tab, and the one command whose key a letter
+    // can be. The button that had the keyboard may have gone with a question's answer, and the
+    // second of two presses of Space was meant for that.
+    if ask::takes_digit(main, &letter)
+        || surfaces::opens_with(main, event)
+        || letter == " " && main.question().is_some()
+        || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
+    {
+        return false;
+    }
+    keys::uncovered_beside(tx, move |app, tx| {
+        at_end(app, pane, &thread, tx, |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.draft.insert(&letter);
+            }
+        });
+    });
+    true
+}
+
+/// ⌘V beside the field: as in it, but at the end of the message.
+fn pasted_beside(app: &mut App, pane: PaneId, thread: String, event: &KeyEvent, tx: &mut Tx) {
+    if paste(app, event, &thread) {
+        return at_end(app, pane, &thread, tx, |_, _| {});
+    }
+    let plain = event.mods.shift;
+    tx.read_clipboard(move |app: &mut App, content, tx| {
+        if content.text().is_empty() && content.image().is_none() {
+            return;
+        }
+        at_end(app, pane, &thread, tx, |app, tx| {
+            if !plain && crate::writing_view::pasted(app, content, tx) {
+                return;
+            }
+            if let Some(main) = app.main_mut() {
+                main.paste_plain(content.text());
+            }
+        });
+    });
+}
+
+/// Writes at the end of the message of `thread`, if its pane still shows that, and gives the
+/// field the keyboard.
+fn at_end(
+    app: &mut App,
+    pane: PaneId,
+    thread: &str,
+    tx: &mut Tx,
+    write: impl FnOnce(&mut App, &mut Tx),
+) {
+    pane_view::act_in(app, pane, |app| {
+        let Some(main) = { app.main_mut() }.filter(|main| main.thread_id() == Some(thread)) else {
+            return;
+        };
+        let end = main.draft.text.len();
+        main.draft.set_caret(end);
+        pane_view::focus_now(main, tx, FIELD, false);
+        write(app, tx);
+        typed(app, tx);
+    });
+}
+
 /// The keys the field does not take as text: those of an open list, the other way of sending, and
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
+        && (main.suggestion_key(event, tx)
+            || crate::ways_view::key(main, event)
+            || crate::new_thread::field_key(main, event, tx))
     {
         return true;
     }
@@ -307,14 +417,22 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     thread.is_some_and(|thread| paste(app, event, &thread))
 }
 
-/// Escape in the field, when nothing that lies over the window was there to be closed
-/// (`deferEscapeStop` in `useChatShortcuts.ts`). The field alone would only lose the keyboard:
-/// here Escape also stops the turn.
-fn escape(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = { app.main_mut() }.filter(|main| main.editing_queued().is_some()) {
-        main.cancel_queued_edit();
-    } else if !keys::key(app, &KeyEvent::from(Key::Escape), tx) {
-        tx.blur();
+/// Escape in a message field, also a side chat's, when nothing that lies over the window was there
+/// to be closed (`deferEscapeStop` in `useChatShortcuts.ts`). The thread's own stops the turn, but
+/// only while it is empty. The field keeps the keyboard, whatever comes of it: it would lose it by
+/// itself, and the next Escape would then stop a turn while words stand in it.
+pub(crate) fn escape(app: &mut App, tx: &mut Tx) {
+    let several = app.main_mut().is_some_and(|main| {
+        let side = main.side_has_keyboard().map(str::to_owned);
+        let field = match &side {
+            Some(thread) => main.side_field(thread),
+            None => Some(&mut main.draft),
+        };
+        field.is_some_and(TextEdit::clear_extra_carets)
+    });
+    // More than one caret becomes one again, as in every field of this app.
+    if !several {
+        keys::key(app, &KeyEvent::from(Key::Escape), tx);
     }
 }
 
@@ -407,21 +525,18 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
     let asked_from = app.place();
     let pane = app.main().map(Main::pane);
-    tx.open_files(
-        FileDialogOptions::default(),
-        move |app: &mut App, chosen, _: &mut Tx| {
-            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                return;
-            };
-            // The files were chosen for the thread the button was pressed on.
-            if app.place() == asked_from
-                && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
-            {
-                main.attach_files(&paths);
-            }
-            app.leave_pane(entered);
-        },
-    );
+    dialogs::open_several(tx, FileDialogOptions::default(), move |app, paths| {
+        let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+            return;
+        };
+        // The files were chosen for the thread the button was pressed on.
+        if app.place() == asked_from
+            && let Some(main) = app.main_mut()
+        {
+            main.attach_files(&paths);
+        }
+        app.leave_pane(entered);
+    });
 }
 
 /// What the empty field says.

@@ -3,7 +3,7 @@
 
 use rune::{
     ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
-    ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text,
+    ScrollSpec, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -14,6 +14,8 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
+use crate::details_card_view::{heading, section_body};
+use crate::dialogs;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
@@ -32,42 +34,19 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
         return None;
     }
     let running = lines.iter().filter(|line| line.running).count();
-    let heading = row()
+    let heading = heading(look, "Side chats")
         .key("side-chats-heading")
-        .h(28.0)
-        .pl(12.0)
-        .pr(8.0)
-        .items_center()
-        .child(
-            text("Side chats")
-                .font(SMALL_MEDIUM)
-                .color(look.muted)
-                .grow(1.0),
-        )
         .children((running > 0).then(|| {
             text(format!("{running} running"))
                 .font(TINY)
                 .color(look.muted)
         }));
-    let alpha = if look.kit.dark { 0.24 } else { 0.06 };
-    let listed = col()
-        .key("side-chats-list")
-        .padding(2.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .box_shadow(Shadow {
-            y: 1.0,
-            blur: 2.0,
-            color: Color::BLACK.alpha(alpha),
-            ..Shadow::default()
-        })
-        .children(lines.into_iter().map(|line| entry(look, line)));
+    let listed = section_body().children(lines.into_iter().map(|line| entry(look, line)));
     Some(
         col()
             .key("side-chats")
             .role("group")
             .label("Side chats")
-            .gap(4.0)
             .child(heading)
             .child(listed),
     )
@@ -219,7 +198,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .children(above.map(|above| above.key("side-above")))
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
-        .children(ask::card(look, main, thread))
+        .children(ask::card(look, main, thread, app.in_field))
         .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
@@ -475,6 +454,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         machines: &app.machines.known,
         links: main,
         beside: Some(of_row),
+        error: Default::default(),
     };
     let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
     let drawn = (
@@ -572,9 +552,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .build(&look.field)
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
-    row()
-        .key(composer_key(main))
-        .mx(INSET)
+    let line = row().key(composer_key(main));
+    let line = if chat.field.focused {
+        line.on_escape(composer::escape).escape_band(composer::LAST)
+    } else {
+        line
+    };
+    line.mx(INSET)
         .mt(6.0)
         .pl(6.0)
         .pr(8.0)
@@ -596,6 +580,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 .grow(1.0)
                 .flex_basis(composer::FIELD_LEAST)
                 .min_w(0.0)
+                .on_focus_within_change(composer::notes_field)
                 .child(input),
         )
         .child(
@@ -622,13 +607,13 @@ fn attach(look: &Look, thread: &str) -> El {
             let pane = app.main().map(Main::pane);
             let thread = thread.clone();
             let options = FileDialogOptions::default();
-            tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+            dialogs::open_several(tx, options, move |app, paths| {
                 let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
                     return;
                 };
                 // The files were chosen for the side chat the button was pressed on.
                 if app.place() == asked_from
-                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                    && let Some(main) = app.main_mut()
                 {
                     main.attach_files_to(&thread, &paths);
                 }

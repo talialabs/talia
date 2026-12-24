@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
+use talia_native::app::palette::Page;
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
 use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::shell::ThreadState;
@@ -199,7 +200,17 @@ fn stopped_under_a_list(
             continue;
         }
         lists += 1;
-        let stopped = escape(&mut runtime);
+        let deeper = |runtime: &Runtime<App>| {
+            let open = runtime.state.main().and_then(|main| main.palette());
+            open.is_some_and(|palette| palette.page != Page::Root)
+        };
+        let inside = deeper(&runtime);
+        let mut stopped = escape(&mut runtime);
+        // In a list the palette opened, such as "New thread in…", the first Escape goes back to
+        // the palette and the next closes it (`handleSubmenuEscape`).
+        if inside && !stopped && !deeper(&runtime) {
+            stopped = escape(&mut runtime);
+        }
         let left = lists_of(&runtime);
         if stopped || opened.iter().all(|one| left.contains(one)) {
             let said = format!("{screen}: {} opened {opened:?}", name(control));
@@ -396,4 +407,44 @@ fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_esc
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `rightPanelLayout.ts`: up to 980 points the web app's panel is a sheet, which Escape closes.
+/// With the keyboard in the message Escape is the turn's, as there with the sheet closed.
+#[test]
+fn escape_puts_a_docked_panel_away_where_the_web_app_has_a_sheet() {
+    for (wide, sheet) in [(800.0, true), (980.0, true), (981.0, false)] {
+        let mut runtime = scene_in("queue", (wide, SIZE.1), || scenes::NOW);
+        let panes = |runtime: &Runtime<App>| runtime.state.main().expect("a screen").panes().len();
+        runtime.update(|app, _| app.main_mut().expect("a screen").open_diff());
+        settle(&mut runtime);
+        assert_eq!(panes(&runtime), 2, "{wide}: beside the conversation");
+        assert!(runtime.find("message").is_some(), "{wide}");
+        assert_eq!(escape(&mut runtime, false), !sheet, "{wide}");
+        assert_eq!(panes(&runtime), if sheet { 1 } else { 2 }, "{wide}");
+    }
+    let mut runtime = scene_in("queue", (900.0, SIZE.1), || scenes::NOW);
+    runtime.update(|app, _| app.main_mut().expect("a screen").open_diff());
+    settle(&mut runtime);
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(escape(&mut runtime, false), "the message has the keyboard");
+}
+
+/// The list of servers folds out in the sidebar and may stay open while one works.
+#[test]
+fn escape_closes_the_list_of_servers_while_the_keyboard_is_there() {
+    let mut runtime = scene_in("queue", SIZE, || scenes::NOW);
+    let open = |runtime: &Runtime<App>| runtime.find("environment-list").is_some();
+    runtime.click("environments");
+    settle(&mut runtime);
+    assert!(open(&runtime));
+    assert!(!escape(&mut runtime, false), "the turn goes on");
+    assert!(!open(&runtime), "the list is closed");
+    runtime.click("environments");
+    settle(&mut runtime);
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(escape(&mut runtime, false), "the message has the keyboard");
+    assert!(open(&runtime));
 }

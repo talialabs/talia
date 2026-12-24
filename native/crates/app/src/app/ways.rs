@@ -295,6 +295,8 @@ impl Main {
             fresh: self.fresh.remove(thread),
         };
         self.doubts.remove(thread);
+        self.forget_gone_draft(thread);
+        self.came_back.remove(thread);
         self.message_sent_off(thread);
         self.sending(thread, &message);
         self.show_sent(thread, &message);

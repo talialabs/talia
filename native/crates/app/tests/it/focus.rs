@@ -78,7 +78,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "one device's tab is renamed at a time: leaving the field ends it",
     ),
     ("row_menu.rs", 1, "the list of threads is there once"),
-    ("sidebar.rs", 1, "the list of threads is there once"),
+    ("sidebar.rs", 1, "the button that hides or shows the list"),
     ("diff_panel.rs", 1, "the pane is in the key"),
     (
         "pressure_view.rs",
@@ -94,7 +94,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "find_view.rs",
-        2,
+        4,
         "the search of the list of threads is there once",
     ),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
@@ -119,6 +119,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
+    (
+        "environments.rs",
+        1,
+        "the foot of the list of threads is there once",
+    ),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),

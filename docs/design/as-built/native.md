@@ -9,7 +9,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
 | Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -92,15 +92,40 @@ What `native/` does with a thread. The layout of the workspace is in
   nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
   Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
   subagent or side chat.
+- What is typed while nothing has the keyboard goes to the end of the message (`composer.rs`,
+  `typed_beside`), also over a selection in an answer, as in the web app; not after a press on a
+  button or another control that is still there (`keys::notes_control`), which would have the
+  keyboard in a browser.
 - A second press answers nothing that was not there before the first. A key answers an approval or
   a question only once its card has stood for half a second (the double-click time, at most a
   second); a question counts again from each of its parts, and one out of sight takes no key
-  (`Main::approval_settled`, `question_settled`). When a question or approval goes, Return in the
-  message field sends nothing for as long (`return_settled`). The keyboard does not go from a
+  (`Main::approval_settled`, `question_settled`). A key that comes too early for a question starts
+  its time anew: the same digit again and again answers one part. When a question or approval goes,
+  Return in the message field sends nothing for as long (`return_settled`), unless words were typed
+  since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
+  there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
   the buttons below a question are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app. The pointer is not held back.
+  is on the next part's choice, as in the web app.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
+  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  guard: one press does nothing on a button that answers an approval or a question when that button
+  has just come to where the pointer rests, by a new card, a list that closes, a new message or a
+  card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
+  (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
+  so is one that was on the button before. The press is not given to what was there before.
+  `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
+- Escape never takes the keyboard from a message field, the thread's or a side chat's
+  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
+  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  file, no question, no queued message being edited, nothing being dictated). The edit of a queued
+  message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
@@ -120,6 +145,12 @@ What `native/` does with a thread. The layout of the workspace is in
   without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
+<<<<<<< dbfef45936
+The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at each card before the card's own Snooze and
+Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
+button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
+act there. A test counts the stops: a new button in a card belongs after the card.
+=======
 - What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
   for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
   anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
@@ -131,6 +162,7 @@ What `native/` does with a thread. The layout of the workspace is in
   Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
   Under an open menu (not a dialog) settle and pin still act here, and there do not.
+>>>>>>> b138717af1
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -570,6 +602,18 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
+- The open thread's shelf, group and folder are open (`app/selected_place.rs`): opening a
+  thread opens what it lies in, however it is opened and also what was closed by hand, and so
+  does its move to another section while it is open. What a person closes while the thread is
+  open stays closed and shows that one row, also when the thread leaves it and comes back (a
+  message in a closed Working); opening another thread, or this one again from outside the
+  list, ends that. How a person left a place holds again once the thread is left. The web app
+  keeps only the row. How the places were left is kept over a start, but the thread that is open
+  then opens its own.
+- The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
+  thread when it is opened or moves to another section, unless the pointer is on the list
+  (`App::reveal_row`, `App::show_shelf`).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
@@ -808,6 +852,14 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
+
+The card's shell (`panel.rs`, refurnish's `ThreadDetailsBlocks.tsx` and `threadWorkspace.css`): one surface 280 wide,
+no trays. A block says its kind (`panel.rs` `Kind`); neighbours of one kind share a group, a section is a group of its
+own, and a line stands before every group but the first; a block that draws nothing belongs to none. Blocks are flat
+children of the card, keyed `slot-<block>`, so that a press or the focus is kept when a group around one changes. The
+grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
+takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
+first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
@@ -857,6 +909,14 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projects.ensureScratch`; the draft moves once the list has that project, and
   not if another thread or project was chosen since. The row is not there when the
   server has no `scratchWorkspaceRoot`.
+- The machine stands in the strip as soon as a second one is known: a button where
+  the project is on several, else only its name, also without a project
+  (`spread_view::chip`). The web app leaves the name out for the machine it is
+  served from; here nothing else on the page says where the first message starts an
+  agent.
+- A project's folder, on this page and on a new tab, is cut in the middle by the web
+  app's rule (`client/src/middle.rs`, checked against `ui/middle-truncate.tsx` by
+  `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
 - From a pull request, in the list of refs: a typed number, address or checkout
@@ -881,6 +941,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   looked-up repository is not read, the Git URL step does not take a pasted page
   address or `owner/repo`, and after a publish nothing suggests giving the host's
   app access.
+- Once a second machine is known, every step of "Add project" and its two forms say
+  which machine they work on ("On Desk"), and say so when it is not connected
+  (`app/src/app/adding.rs`, `add_project::machine`).
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list
@@ -1521,7 +1584,9 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
+  row of places (`Trail`) is the window's and each place has its server: one of another server
+  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
 - Each server has its own tabs. Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
@@ -2339,6 +2404,25 @@ app does not update itself).
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
 
+## The system's file dialogs
+
+`dialogs.rs` is the only place that opens one: `open_one`, `open_several`, `save`. They hand on what was
+chosen; cancelled they say nothing; a dialog that cannot be shown is told as "Unable to open the file
+dialog" with the reason (on Linux: no desktop portal). Seven places use it: a message's files, a side
+chat's, a page's file picker in the browser, a project's icon (one picture, in the project's folder), a
+theme brought in (`.json`, several, from VS Code's extensions where they are) and written out, a picture
+saved. What a file cannot be used for is said by the place that takes it.
+
+- Until Dec 24 no dialog ever opened: Rune was compiled without its feature `native-file-dialog`, answers
+  every request with an error then, and six of the seven places dropped the error. `dialogs.rs` names
+  something that exists only with the feature, so the app does not compile without it.
+- The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
+- Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
+  keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
+- Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
+  folders itself.
+
 ## Two servers on the window
 
 `app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
@@ -3067,6 +3151,34 @@ Missing or not tried:
 - If the screen shows no frame of the new version within a minute (a locked Wayland session may not), it counts as not
   starting and the version before comes back.
 
+### Out of a folder on this computer
+
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
+`native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
+
+- It is the second `Source` of `fetch.rs`: only the bytes come from elsewhere. The archive is copied into the updater's own
+  folder and its sum taken there; everything after that is the way of a download, up to the watcher. Folder and files have to be
+  the user's own, writable by nobody else, and no links. The later of GitHub's newest and the folder's is offered.
+- What lies ready is asked with `--release-version` what it needs. It answers `talia-needs protocol <n>` on stderr (stdout is
+  compared whole by the versions before). Another protocol than a connected server's, or a server in the app whose
+  `service last-migration` differs from the one that runs, is refused aloud (`Needs::refusal`). A server that is not connected
+  at that moment is not known, so nothing is said of it.
+- One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
+  no agent has worked for five seconds.
+- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
+  before the swap. For the version that runs it is only said.
+- **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
+  the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
+  fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+  (`swap::PATIENCE`), in which there is no app.
+- **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
+  (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
+  app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
+  arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
+  `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
+
 ## Settings: general, chat, threads and diffs (row 67)
 
 - `client/src/preferences.rs` holds the web app's list of settings (`preferences/items.json`,
@@ -3731,6 +3843,38 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## The short list ("Thread list: Short")
+
+A second list of threads, by what they need, as the `refurnish` fork has it: `client/src/short_list.rs`
+(the choice, and what this device keeps), `client/src/shell/inbox.rs` (sections), `shell/remote.rs`,
+`shell/short_drag.rs`, `app/src/app/short_list.rs`, `short_drag.rs`, `app/src/short_list*`. "Cards" is
+the default and is not changed by it. The choice is in Settings, General, and in the palette; it is kept
+on this device (`sidebarThreadList`) and holds at once.
+
+- The sections are Pinned, groups, Needs you, Idle, Drafts, Working, Snoozed, Settled. `sections` takes
+  what `across::merged` gives, `lift`, `mark` and `line` one row.
+- Snoozed and Settled are closed at every start and are not the shelves of the cards
+  (`Window::low_open_in_short`). A closed section or group shows the open thread's row and stays closed.
+- A selection ends when the other list is chosen. Deleting several goes by where the rows were drawn
+  since the question was answered (`Window::drawn_in_short`): one that has gone into a closed section
+  since is kept and named.
+- A wake by the clock and results that no longer count as unread move rows without any news from a
+  server; here the shift guard takes both for news.
+- Whole groups are pinned on this device, not on the servers.
+- The search, its results, the top line and the project folders are those of the cards.
+- Not there: rows that slide to a new place, the fork's own top line, and the alarm clock of a snoozed
+  row.
+- The time is given, and the views have to be of the same time: `ShellFold::observe`, then
+  `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
+- `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
+  request is to be read; its words are not in the list.
+- The thread below that asked last (`ThreadRow::newest_ask`) need not be the one that marks the row
+  (`ThreadRow::asking`): the line and the time go by the former, as in the fork.
+- A guest's message does not take a working thread out of Working here (`Glance::runs`); in the list
+  of today it does (`Glance::at_work`).
+- `tests/upstream/inbox.mjs` writes the expectations and needs a clone of the fork and a built copy
+  of it, not only the upstream checkout. `cargo test` needs neither.
+
 ## The list by project folders
 
 `client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
@@ -4342,3 +4486,39 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## A failed run is said once
+
+The row of the failed run says it, with its time and "Retry"; "Run failed" over
+the field (`failed.rs`) is drawn only while no row of the pane says the words of
+the thread list (`Main::error_row`). Which row that is follows the redesigned
+web app (`retry::source`, recorded by `tests/upstream/thread_error.mjs`): an
+error item of the latest run, or of the run that ended last, with the same raw
+words. Our items have no node, so its filter for the root node is not there.
+
+- "Retry" stands at the latest run's error row whatever the list says, and at
+  the line of a folded turn ("Fold each turn's work"), which says the words
+  itself. A thread that takes no messages (a provider's subagent) has none: the
+  server would refuse it. A workspace that failed keeps its own button.
+- Nothing is drawn over the field until the pane's rows are loaded and are not
+  behind the list (`notices::behind`), or the strip would flash.
+- "Retry" comes up by itself, so the pointer is heard only after a double
+  click's time, and then through `keys::meant_for` (`failed::presses`); the
+  keyboard at once, but not under a list, a dialog or the details card.
+- "Scroll to end" names the error: the row may be out of sight and nothing else
+  says it.
+
+## The logo
+
+`app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
+
+- **Where:** the top of the list (mark and drawn name, one picture called "talia"), the first pairing screen and the
+  welcome (the mark), About (both). In a list narrower than 255 the mark stands alone; the web app keeps its name in
+  sight too, by not letting the list get narrower than it.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list. It is one drawing
+  in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced motion to stop. The opening and
+  the blink of `mark-opens.gif` are not built.
+- **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
+- **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
+  and `assets/icon.svg` beside it. Tried without a window only.
+- Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.

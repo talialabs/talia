@@ -129,16 +129,15 @@ fn fix(look: &Look, main: &Main, page: &str, index: usize, check: &Check) -> Opt
     }
     let here = main.hands_off();
     let words = if here { "Fix in this thread" } else { "Fix" };
-    // A new thread gets a checkout of its own, which takes both rights.
-    let may = main.pull_may_write() && main.pull_may_operate();
     let (page, run) = (page.to_owned(), Run::of(check));
     let button = Button::new(words)
         .variant(ButtonVariant::Ghost)
-        .disabled(!here && (main.pull_preparing() || !may))
-        .on_press(move |app: &mut App| {
+        .disabled(!here && main.pull_fix_off())
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.fix_pull_check(&page, &run);
             }
+            app.hand_over(tx);
         })
         .build(&look.kit)
         .key(format!("pull-fix:{index}"))
@@ -490,6 +489,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
     let list = col()
         .key("pull-methods-menu")
         .surface("menu")
+        .focus_group()
         .label("Merge method")
         .w(220.0)
         .padding(4.0)

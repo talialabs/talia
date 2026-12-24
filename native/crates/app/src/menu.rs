@@ -10,7 +10,7 @@ use talia_native_client::shortcuts::page::menu_keys;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::front::Front;
-use crate::{keys, surfaces, terminal_view};
+use crate::{surfaces, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
 /// Without a server there is nothing for them to do, and they are off. `released`: this build has a
@@ -106,7 +106,7 @@ fn settings(app: &mut App, _: &mut Tx) {
 
 fn new_thread(app: &mut App, tx: &mut Tx) {
     if behind(app, Front::Nothing).is_some() {
-        keys::new_thread(app, tx);
+        app.new_thread_asked(tx);
     }
 }
 

@@ -440,8 +440,9 @@ fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question
         .radius(7.0)
         .items_start()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             act(app, |main| main.ask_about_stop(&page, &stop, at, &question));
+            app.hand_over(tx);
         })
         .child(icon(&icons::QUESTION, 14.0).color(look.muted))
         .child(col().min_w(0.0).child(said(words, look.text)));

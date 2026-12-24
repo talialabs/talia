@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx};
+use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx, el};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
@@ -80,26 +80,68 @@ fn layered(shown: &[ElementInfo], beside: &[&[&str]]) -> bool {
 /// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
 /// window, or in another pane.
 pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
-    unless_covered(tx, &[&BESIDE], act);
+    unless_covered(tx, &[&BESIDE], |app, _, tx| act(app, tx));
 }
 
 /// The same for the digits of a question, which answer under a card that came up under the pointer
 /// too.
 pub(crate) fn uncovered_digit(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
-    unless_covered(tx, &[&BESIDE, &HOVERS], act);
+    unless_covered(tx, &[&BESIDE, &HOVERS], |app, _, tx| act(app, tx));
+}
+
+/// What takes the keyboard from a press in the web app, whose browser gives it to the control that
+/// was pressed (`TYPE_TO_FOCUS_INTERACTIVE_SELECTOR`). Here the press leaves the keyboard nowhere.
+const CONTROLS: [&str; 11] = [
+    "application",
+    "button",
+    "checkbox",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "switch",
+    "tab",
+];
+
+/// Notes the control under a press at `place`.
+pub(crate) fn notes_control(place: [f32; 2], tx: &mut Tx) {
+    tx.read_elements(move |app: &mut App, shown, tx| {
+        let hit = |one: &&ElementInfo| {
+            let [x, y, width, height] = one.visible;
+            !one.exiting
+                && CONTROLS.contains(&one.role)
+                && (x..x + width).contains(&place[0])
+                && (y..y + height).contains(&place[1])
+        };
+        app.pressed_control = shown.iter().rfind(hit).map(|one| one.path.clone());
+        tx.live_only();
+    });
+}
+
+/// The same as [`uncovered`] for what is typed beside the message field: nothing after a press on a
+/// control that is still there.
+pub(crate) fn uncovered_beside(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
+    unless_covered(tx, &[&BESIDE], |app, shown, tx| {
+        let held = app.pressed_control.as_ref();
+        if !held.is_some_and(|held| shown.iter().any(|one| !one.exiting && one.path == *held)) {
+            act(app, tx);
+        }
+    });
 }
 
 fn unless_covered(
     tx: &mut Tx,
     beside: &'static [&'static [&'static str]],
-    act: impl FnOnce(&mut App, &mut Tx) + 'static,
+    act: impl FnOnce(&mut App, &[ElementInfo], &mut Tx) + 'static,
 ) {
     tx.read_elements(move |app: &mut App, shown, tx| {
         let Some(pane) = app.main().map(Main::keyboard_key) else {
             return;
         };
         if !is_covered(shown, &pane, beside) {
-            act(app, tx);
+            act(app, shown, tx);
         }
     });
 }
@@ -125,12 +167,15 @@ fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
 
 /// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
 /// details card lies over the window: Tab leaves those open, and what it reaches is not seen. From
-/// the pointer it does nothing as the second of a double press ([`meant`]).
+/// the pointer it does nothing in a row of quick presses at one place but for the first, as the next
+/// request comes up to where the answered one was, nor on a button that has just come to where the
+/// pointer rests ([`comes`]).
 pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
-            if is_meant(app, tx) {
+            let presses = &app.presses;
+            if tx.press_point().is_none() || !(presses.follows() || presses.early()) {
                 act(app);
             }
             return;
@@ -145,6 +190,26 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
             }
         });
     }
+}
+
+/// Notes where a button that [`answers`] lies. `name` tells it from every other one, also from what
+/// stands in the same place for the next request.
+pub(crate) fn comes(button: El, name: String) -> El {
+    let gone = name.clone();
+    let mark = el().key(format!("comes:{name}"));
+    button.child(
+        mark.absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .on_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
+                app.presses.lies(&name, rect, tx.clock());
+                tx.live_only();
+            })
+            .on_unmount(move |app: &mut App, tx: &mut Tx| {
+                app.presses.gone(&gone);
+                tx.live_only();
+            }),
+    )
 }
 
 /// A press that answers the question of `side`, or of the thread. A key does so only once the
@@ -163,7 +228,7 @@ pub(crate) fn answers_question(
         let (act, side) = (Rc::clone(&act), side.clone());
         answers(move |app| {
             let settled = |(clock, wait): (f64, f64)| {
-                let main = app.main();
+                let main = app.main_mut();
                 main.is_some_and(|main| main.question_settled(side.as_deref(), clock, wait))
             };
             if by_key.is_none_or(settled) {
@@ -211,14 +276,6 @@ pub(crate) fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, 
             act(main);
         }
     })
-}
-
-/// `chat.new`: a thread is begun and its message field has the keyboard.
-pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.new_thread();
-        composer::focus(main, tx);
-    }
 }
 
 /// Whether what came up at `since` has stood for longer than the presses of a double click are
@@ -300,12 +357,13 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || crate::tidy_view::key(app, event)
         || event.key == Key::Escape && event.mods == Mods::default() && close(app, event, tx)
         || approval(app, event, tx)
+        || composer::typed_beside(app, event, tx)
         || shortcuts::press(app, event, tx, false)
         || dictation_view::escape_away(app, event)
 }
 
 /// Escape closes what is open before it stops the turn: the message field's list, its put-away
-/// messages, and in a narrow window the panel that lies over the conversation
+/// messages, and in a narrow window the panel beside or over the conversation
 /// (`RightPanelSheet.tsx`).
 fn close(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if crate::choose::key(app, event, tx) {
