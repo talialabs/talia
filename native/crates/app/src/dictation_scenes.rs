@@ -9,13 +9,14 @@ use talia_native_client::dictation::{
     Ask, Chosen, ChosenMicrophone, Engine, EngineStatus, Failure, Gpu, Heard, Model, Models, Offer,
     Provider, VoiceDevice, Way, order::Entry,
 };
+use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event};
 
 use crate::app::dictation::Microphone;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::microphone::{Opened, Recording};
-use crate::{read_aloud_scenes, settings_scenes, usage_scenes};
+use crate::{read_aloud_scenes, scenes, settings_scenes, usage_scenes};
 
 /// A second of a made-up voice, loud and soft by turns.
 #[must_use]
@@ -203,6 +204,103 @@ pub fn recording(app: &mut App, dark: bool) {
         tentative: " its retry button".to_owned(),
     };
     told(main, partial);
+}
+
+/// The words so far in an empty message field, `ago` milliseconds after they came.
+fn into_empty(app: &mut App, dark: bool, words: [&str; 2], ago: Millis) {
+    ready(app, dark);
+    // Else the fade is over before the picture is taken.
+    app.hold_clock(|| scenes::NOW);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.press_dictation();
+    main.hear_microphone();
+    let [committed, tentative] = words.map(str::to_owned);
+    main.note_time(scenes::NOW - ago);
+    told(
+        main,
+        Heard::Partial {
+            committed,
+            tentative,
+        },
+    );
+    main.note_time(scenes::NOW);
+}
+
+const SAID: [&str; 2] = [
+    "Before the release, check that the upload keeps",
+    " its retry button",
+];
+const LONG: [&str; 2] = [
+    "Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz and \
+     https://example.com/a/path/that/has/no/space/and/does/not/fit/into/one/line/of/a/narrow/window",
+    " are long, and so is what comes after them, which goes on for a few more words than one line holds",
+];
+
+/// The microphone and the words in an empty field, each state in the light and in the dark.
+pub(crate) const SCENES: &[(&str, scenes::Scene)] = &[
+    ("dictation-ready", |app| ready(app, false)),
+    ("dictation-ready-dark", |app| ready(app, true)),
+    ("dictation-unavailable", |app| no_way(app, false)),
+    ("dictation-unavailable-dark", |app| no_way(app, true)),
+    ("dictation-preparing", |app| preparing(app, false)),
+    ("dictation-preparing-dark", |app| preparing(app, true)),
+    ("dictation-words-start", |app| {
+        into_empty(app, false, SAID, 0);
+    }),
+    ("dictation-words-start-dark", |app| {
+        into_empty(app, true, SAID, 0);
+    }),
+    ("dictation-words-middle", |app| {
+        into_empty(app, false, SAID, 110);
+    }),
+    ("dictation-words-middle-dark", |app| {
+        into_empty(app, true, SAID, 110);
+    }),
+    ("dictation-empty", |app| {
+        into_empty(app, false, SAID, 5_000);
+    }),
+    ("dictation-empty-dark", |app| {
+        into_empty(app, true, SAID, 5_000);
+    }),
+    ("dictation-words-long", |app| {
+        into_empty(app, false, LONG, 5_000);
+    }),
+    ("dictation-words-long-dark", |app| {
+        into_empty(app, true, LONG, 5_000);
+    }),
+    ("dictation-transcribing", |app| ended(app, false)),
+    ("dictation-transcribing-dark", |app| ended(app, true)),
+    ("dictation-failed-dark", |app| failed(app, true)),
+];
+
+fn ended(app: &mut App, dark: bool) {
+    into_empty(app, dark, SAID, 5_000);
+    if let Some(main) = app.main_mut() {
+        main.finish_dictation();
+    }
+}
+
+/// The system asks whether the app may record.
+fn preparing(app: &mut App, dark: bool) {
+    ready(app, dark);
+    if let Some(main) = app.main_mut() {
+        able(
+            main,
+            Rc::new(|_, _, _| Ok(Opened::Asking(Box::new(|| None)))),
+        );
+        main.press_dictation();
+    }
+}
+
+/// The server has no key any more.
+fn no_way(app: &mut App, dark: bool) {
+    settings(app, dark);
+    if let Some(main) = app.main_mut() {
+        offered(main, false, Vec::new());
+        main.close_settings();
+    }
 }
 
 pub fn transcribing(app: &mut App, dark: bool) {

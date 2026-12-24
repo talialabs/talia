@@ -434,6 +434,7 @@ impl Main {
         let thread = self.thread().filter(|one| one.id == followed.thread)?;
         let free = !self.ways.dismissed.contains(&value.0)
             && !self.fresh_armed()
+            && !self.dictation_under_way()
             && thread.queued.is_empty()
             && self.draft.text.is_empty()
             && self.pictures().is_empty()
