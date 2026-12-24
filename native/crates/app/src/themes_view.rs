@@ -1,6 +1,8 @@
 //! The themes of the page Appearance (`ThemeSettings.tsx`, `ThemeImportDialog.tsx`) and the theme
 //! editor, which lies over the window so that what it changes is seen (`ThemeEditorPanel.tsx`).
 
+use std::path::PathBuf;
+
 use rune::{
     Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
 };
@@ -11,6 +13,7 @@ use talia_native_client::themes::{self, Mode, Theme};
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
+use crate::dialogs;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::opened::opened;
@@ -50,11 +53,7 @@ pub(crate) fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
             file_name: Some(format!("{id}.json")),
             ..FileDialogOptions::default()
         };
-        tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-            if let Ok(Some(path)) = chosen {
-                app.export_theme(&id, &path);
-            }
-        });
+        dialogs::save(tx, options, move |app, path| app.export_theme(&id, &path));
     }
 }
 
@@ -315,19 +314,23 @@ fn bring(look: &Look) -> El {
         .child(add)
 }
 
+/// Where VS Code keeps its themes, when it is on this computer: the dialog starts there
+/// (`pickThemeFiles`).
+fn installed_extensions() -> Option<PathBuf> {
+    let folder = std::env::home_dir()?.join(".vscode").join("extensions");
+    folder.is_dir().then_some(folder)
+}
+
 /// Where a theme's file is dropped, or chosen.
 fn drop_box(look: &Look, file: Option<&str>) -> El {
     let choose = button("Choose files", ButtonVariant::Neutral)
         .on_press(|_: &mut App, tx: &mut Tx| {
             let options = FileDialogOptions {
-                filters: vec![("Theme files".to_owned(), vec!["json".to_owned()])],
+                directory: installed_extensions(),
+                filters: vec![("JSON".to_owned(), vec!["json".to_owned()])],
                 ..FileDialogOptions::default()
             };
-            tx.open_files(options, |app: &mut App, chosen, _: &mut Tx| {
-                if let Ok(Some(paths)) = chosen {
-                    app.import_theme_files(&paths);
-                }
-            });
+            dialogs::open_several(tx, options, |app, paths| app.import_theme_files(&paths));
         })
         .build(&look.kit)
         .key("theme-import");

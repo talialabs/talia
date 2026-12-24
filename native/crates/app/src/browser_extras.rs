@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use rune::{Color, El, FileDialogError, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::attached::bytes;
 use talia_native_client::browser::origin;
@@ -12,6 +12,7 @@ use talia_native_client::browser_extras::{Chooser, endings};
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::{App, Main, PaneId};
+use crate::dialogs;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 
@@ -187,11 +188,9 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
         // The files are chosen for this picker of this machine's thread.
         let (from, asked) = (app.place(), asked.clone());
         let pane = app.main().map(Main::pane);
-        let give = move |app: &mut App, chosen: Result<Vec<PathBuf>, FileDialogError>| {
+        let give = move |app: &mut App, files: Vec<PathBuf>| {
             let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                if chosen.is_ok_and(|files| !files.is_empty())
-                    && let Some(main) = app.main_mut()
-                {
+                if let Some(main) = app.main_mut() {
                     main.browser_files_chosen(&(0, String::new()), Vec::new());
                 }
                 return;
@@ -201,26 +200,18 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
                 app.leave_pane(entered);
                 return;
             };
-            match chosen {
-                Err(error) => {
-                    let title = "Unable to open the file dialog";
-                    main.notify(Notice::error(title).text(error.0));
-                }
-                Ok(files) if files.is_empty() => {}
+            if elsewhere {
                 // No picker's number is zero: these are dropped, and it is said.
-                Ok(files) if elsewhere => main.browser_files_chosen(&(0, String::new()), files),
-                Ok(files) => main.browser_files_chosen(&asked, files),
+                main.browser_files_chosen(&(0, String::new()), files);
+            } else {
+                main.browser_files_chosen(&asked, files);
             }
             app.leave_pane(entered);
         };
         if multiple {
-            tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
-                give(app, chosen.map(Option::unwrap_or_default));
-            });
+            dialogs::open_several(tx, options, give);
         } else {
-            tx.open_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-                give(app, chosen.map(|file| file.into_iter().collect()));
-            });
+            dialogs::open_one(tx, options, move |app, file| give(app, vec![file]));
         }
     })
     .build(&look.kit)
