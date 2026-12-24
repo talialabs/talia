@@ -1,7 +1,7 @@
 //! What the next message runs with, under the field: model, its options and access, each with a
 //! list that opens above. The branch is here too while the details card, which has it, is not shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::catalog::{MODES, bars, chosen};
 use talia_native_client::{many, preferences};
 
@@ -296,15 +296,25 @@ fn item(
         })
 }
 
-/// A line of the access list, which says what it allows while the keyboard or the pointer is
-/// on it.
+/// A line of the access list, which says what it allows while the keyboard is on it or the
+/// pointer moves over it. A pointer that only rests says nothing: the list comes up under it,
+/// and the sentence is to be of the line Return takes.
 fn previews(line: El, mode: &'static str) -> El {
-    let preview = move |app: &mut App, on: bool, _: &mut Tx| {
+    line.on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
         if let Some(main) = app.main_mut() {
-            main.preview_access(mode, on);
+            main.access_focus(mode, on);
         }
-    };
-    line.on_focus_change(preview).on_hover_change(preview)
+    })
+    .on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.access_point(mode, true);
+        }
+    })
+    .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+        if let Some(main) = app.main_mut().filter(|_| !on) {
+            main.access_point(mode, false);
+        }
+    })
 }
 
 /// The sentence under the access list.
@@ -373,7 +383,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                 });
                 rows.push(previews(line.description(access_says(mode)), mode));
             }
-            // Of the line the keyboard or the pointer is on, else of the chosen one.
+            // Of the line the pointer moved over or the keyboard is on, else of the chosen one.
             if let Some(mode) = main.access_previewed().or(access) {
                 rows.push(says(look, access_says(mode)));
             }

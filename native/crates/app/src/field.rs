@@ -263,17 +263,28 @@ impl Main {
         }
     }
 
-    /// The access mode the keyboard or the pointer is on in the open list.
+    /// The access mode whose line of the open list the pointer moved over, else the keyboard's.
     pub(crate) fn access_previewed(&self) -> Option<&'static str> {
-        self.access_previewed
+        self.access_pointed.or(self.access_focused)
     }
 
-    /// The keyboard or the pointer came to the line of `mode`, or left it.
-    pub(crate) fn preview_access(&mut self, mode: &'static str, on: bool) {
+    /// The keyboard came to the line of `mode`, or left it. Where it goes, the pointer's line
+    /// counts no longer: Return takes the keyboard's.
+    pub(crate) fn access_focus(&mut self, mode: &'static str, on: bool) {
         if on {
-            self.access_previewed = Some(mode);
-        } else if self.access_previewed == Some(mode) {
-            self.access_previewed = None;
+            self.access_focused = Some(mode);
+            self.access_pointed = None;
+        } else if self.access_focused == Some(mode) {
+            self.access_focused = None;
+        }
+    }
+
+    /// The pointer moved on the line of `mode`, or left it.
+    pub(crate) fn access_point(&mut self, mode: &'static str, on: bool) {
+        if on {
+            self.access_pointed = Some(mode);
+        } else if self.access_pointed == Some(mode) {
+            self.access_pointed = None;
         }
     }
 
@@ -287,7 +298,7 @@ impl Main {
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
-        self.access_previewed = None;
+        (self.access_focused, self.access_pointed) = (None, None);
         if self.menu == Some(Menu::Model) {
             self.start_model_list();
         }

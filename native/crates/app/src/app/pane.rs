@@ -55,8 +55,10 @@ pub struct Pane {
     pub(crate) menu: Option<crate::field::Menu>,
     /// The side chat from whose field the list was opened; none for the thread's own.
     pub(crate) menu_of: Option<String>,
-    /// The access mode whose line in the list the keyboard or the pointer is on.
-    pub(crate) access_previewed: Option<&'static str>,
+    /// The access mode whose line in the open list the keyboard is on.
+    pub(crate) access_focused: Option<&'static str>,
+    /// The one whose line the pointer moved on since.
+    pub(crate) access_pointed: Option<&'static str>,
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
@@ -142,7 +144,8 @@ impl Pane {
             notice: None,
             menu: None,
             menu_of: None,
-            access_previewed: None,
+            access_focused: None,
+            access_pointed: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
             secrets: secrets::Secrets::default(),

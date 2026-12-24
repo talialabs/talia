@@ -344,3 +344,40 @@ fn the_access_list_says_what_the_line_the_keyboard_is_on_allows() {
     click(&mut runtime, "access");
     assert_eq!(says(&runtime), "Allow commands and edits without prompts.");
 }
+
+/// The list comes up under a pointer that does not move, or a moved one passes over a line: the
+/// sentence is then of the line the arrows are on, which Return takes.
+#[test]
+fn the_sentence_goes_back_to_the_keyboards_line_when_the_pointer_leaves() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Up);
+    on(&runtime, "access:auto");
+    let at = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        let [left, top, wide, high] = found.expect("a line").rect;
+        (left + wide / 2.0, top + high / 2.0)
+    };
+    let (x, y) = at(&runtime, "access:approval-required");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    assert_eq!(says(&runtime), "Ask before commands and file changes.");
+    let (x, y) = at(&runtime, "access-says");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    on(&runtime, "access:auto");
+    assert_eq!(
+        says(&runtime),
+        "Supported providers approve routine actions; others still ask."
+    );
+    // With the pointer resting on a line, the arrows have the word again.
+    let (x, y) = at(&runtime, "access:approval-required");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    stroke(&mut runtime, Key::Up);
+    assert_eq!(
+        says(&runtime),
+        "Auto-approve edits, ask before other actions."
+    );
+}
