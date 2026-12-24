@@ -137,7 +137,12 @@ impl Folder {
                 Some(asked) => break assert_eq!(asked, Shell::Quit),
                 None => {
                     let said = main_of(&self.runtime).notices_said();
-                    assert!(start.elapsed() < Duration::from_secs(5), "{how}: {said:?}");
+                    let open: Vec<_> = { self.runtime.elements().into_iter() }
+                        .filter(|one| one.focused || one.role.contains("dialog"))
+                        .map(|one| (one.role, one.key.clone(), one.path.clone(), one.exiting))
+                        .collect();
+                    let late = start.elapsed() >= Duration::from_secs(5);
+                    assert!(!late, "{how}: {said:?}, {open:?}");
                     self.pass(0);
                 }
             }
@@ -231,57 +236,6 @@ fn a_folder_that_is_not_there_or_holds_nothing_newer_changes_nothing() {
     gone(&mut folder);
     std::fs::remove_dir_all(&folder.versions).expect("removed");
     gone(&mut folder);
-}
-
-#[test]
-fn a_withdrawn_version_is_not_installed_and_the_one_before_it_is_offered() {
-    let mut folder = Folder::new(scene("light"));
-    folder.put("0.1.1", "Lists scroll again", FITS);
-    folder.put("0.2.0", "Lists scroll faster", FITS);
-    folder.is_ready("0.2.0");
-    let withdraw = |folder: &Folder, version: &str, why: &str| {
-        std::fs::write(folder.versions.join(version).join("withdrawn"), why).expect("written");
-    };
-    // Right before the restart, which no look has seen yet.
-    withdraw(&folder, "0.2.0", "The tests are red\n");
-    ask(&mut folder.runtime);
-    folder.until("the refusal", |runtime| {
-        !runtime.state.updater.preparing() && !runtime.state.updater.asking()
-    });
-    let said = format!("{:?}", main_of(&folder.runtime).notices_said());
-    assert!(
-        said.contains("It was withdrawn. The tests are red"),
-        "{said}"
-    );
-    folder.is_ready("0.1.1");
-    withdraw(&folder, "0.1.1", "");
-    folder.until("nothing to install", |runtime| {
-        let update = runtime.state.updater.update();
-        update.is_some_and(|update| update.version().is_none())
-    });
-    folder.pass(0);
-    assert!(folder.runtime.find("release").is_none());
-    assert_eq!(
-        toasted(&folder.runtime),
-        toast("Update 0.1.1 was withdrawn", "No reason was given.")
-    );
-}
-
-#[test]
-fn that_the_version_that_runs_is_withdrawn_is_said_once() {
-    let mut folder = Folder::new(scene("light"));
-    folder.put("0.1.0", "This one", FITS);
-    let said = |folder: &Folder| main_of(&folder.runtime).notices_said().len();
-    let before = said(&folder);
-    std::fs::write(folder.versions.join("0.1.0/withdrawn"), "It loses drafts").expect("written");
-    folder.until("the message", |runtime| toasted(runtime).is_some());
-    assert_eq!(
-        toasted(&folder.runtime),
-        toast("The version you use was withdrawn", "It loses drafts")
-    );
-    folder.pass(60_000);
-    folder.pass(60_000);
-    assert_eq!(said(&folder), before + 1);
 }
 
 #[test]

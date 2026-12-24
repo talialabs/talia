@@ -15,7 +15,8 @@
 //!    until that has shown its window. If it does not, the watcher swaps them back.
 //!
 //! Whatever fails before the swap deletes what was fetched and leaves the app as it is. The version
-//! before stays in the folder beside the app until the next update.
+//! before lies in the folder beside the app until the new one has shown its window, and is deleted
+//! then.
 
 pub mod attempts;
 pub mod fetch;

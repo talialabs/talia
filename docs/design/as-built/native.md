@@ -2978,7 +2978,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 - What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
   which says how many threads are interrupted: those of the server that ends with the app. Others go on.
-- Beside the app lies `.<name>.update` (0700): `download`, `next/`, and after an update `before/`, the version before.
+- Beside the app lies `.<name>.update` (0700): `download` and `next/`. After the swap the version before lies in `next/` until
+  the new one has shown its window, and is deleted then. No version is kept to go back to by hand.
 - The restart: the app starts itself once more as the watcher and quits as at any quit (drafts written, unsaved files
   asked about, its server stopped). A quit that is answered with no ends the watcher. The watcher waits for the end of
   the app, checks everything again, swaps, starts the new version and waits a minute at most for its window. The new
@@ -3029,7 +3030,7 @@ Missing or not tried:
 
 ### Out of a folder on this computer
 
-`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs),
 `app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
 `native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
 
@@ -3047,8 +3048,6 @@ Missing or not tried:
   within the last five, no menu, list or dialog is open, no field but a message's has the keyboard, and nothing is dictated. Behind a
   locked or sleeping screen a Mac gives a window no frame, and `swap` takes a version without one for broken. Where that
   happens all the same, `Failure::Unseen` says so and does not blame the version.
-- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
-  before the swap. For the version that runs it is only said.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
