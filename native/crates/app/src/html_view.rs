@@ -178,7 +178,11 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
         let frame = own_page_view::frame(look, page, spot, state, dark, room, None);
         let shown = state.own.get(spot, &page.attachment);
         let is_there = shown.is_some_and(|shown| !shown.strips.is_empty());
-        let frame = col().key("own-page").w_full().child(frame);
+        let frame = col()
+            .key("own-page")
+            .w_full()
+            .hover_group_pointer()
+            .child(frame);
         return col().w_full().pb(12.0).child(if is_there {
             frame.child(enlarge(look, page, spot))
         } else {
@@ -194,6 +198,7 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
     // Another element in the other theme, so that it is measured, and so asked for, again.
     let frame = col()
         .key(if dark { "page-dark" } else { "page-light" })
+        .hover_group_pointer()
         .w_full();
     let mut frame = measured(frame, look, page, spot, dark, None)
         .children(strips(look, page, spot, state, room));
@@ -207,7 +212,8 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
     col().w_full().pb(12.0).child(frame)
 }
 
-/// "Open full screen", at the far corner, away from where a page begins.
+/// "Open full screen", at the far corner, away from where a page begins. It lies over the page, so
+/// it is there only while the mouse is.
 fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
     let large = page.clone();
     let pane = spot.pane;
@@ -222,6 +228,7 @@ fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
         .focusable(true)
         .label(format!("Open {} full screen", page.title))
         .help("Open full screen")
+        .group_opacity(0.0, 1.0)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.enlarge_page(pane, large.clone());
