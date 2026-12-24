@@ -240,9 +240,13 @@ impl Main {
         let files = self.take_files(thread);
         let comments = self.take_line_comments(thread, &words);
         let doubt = self.doubts.remove(thread);
+        self.forget_gone_draft(thread);
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
-                if doubt.is_some() && main.notice == doubt {
+                let line = main.notice.as_ref();
+                if (doubt.as_ref())
+                    .is_some_and(|doubt| line.is_some_and(|line| line.contains(doubt)))
+                {
                     main.notice = None;
                 }
                 main.mark_line_comments();

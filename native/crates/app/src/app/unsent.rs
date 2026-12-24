@@ -314,7 +314,7 @@ impl Main {
     /// What stands over the field of a thread when it is brought: what is not known of a message
     /// of it, and what did not come back of its draft.
     pub(super) fn field_says(&self, thread: &str) -> Option<String> {
-        let doubt = self.doubts.get(thread).cloned();
+        let doubt = self.doubts_of(thread);
         let gone = self.unsent.gone.get(&file_name(thread));
         match (gone.copied().and_then(lost_words), doubt) {
             (Some(gone), Some(doubt)) => Some(format!("{gone} {doubt}")),
@@ -445,7 +445,7 @@ impl Main {
         self.forget_sent(thread);
         self.side_forget(thread);
         self.unsent.edits.remove(thread);
-        self.doubts.remove(thread);
+        self.forget_doubt(thread);
         self.forget_gone_draft(thread);
         self.fresh.remove(thread);
         self.forget_line_comments(thread);

@@ -250,6 +250,7 @@ impl Main {
         if kept.is_empty() && no_files && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
             self.doubts.remove(id);
         }
+        self.settle_said_beside(id);
         self.notice = self.field_says(id);
         self.selected = Some(id.to_owned());
         // Another thread's list starts closed.

@@ -139,19 +139,8 @@ impl Main {
 
     /// Nothing is left that could be sent a second time.
     fn drop_doubt(&mut self, thread: &str) {
-        if !self.may_have_arrived(thread) {
-            return;
-        }
-        let at = self
-            .side_parent(thread)
-            .unwrap_or_else(|| thread.to_owned());
-        let said = self.doubts.remove(&at);
-        if let Some(pane) = self.pane_of(&at) {
-            self.in_pane(pane, |main| {
-                if main.notice == said {
-                    main.notice = None;
-                }
-            });
+        if self.may_have_arrived(thread) {
+            self.forget_doubt(thread);
         }
     }
 }

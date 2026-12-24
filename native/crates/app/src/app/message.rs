@@ -30,19 +30,87 @@ impl Main {
     /// screen, and otherwise when it is opened, for as long as the words it is about are there. A
     /// side chat is never open itself: its news is said over the field of the thread beside it.
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
-        let (thread, said) = self.heard_where(thread, said);
-        if let Some(pane) = self.pane_of(&thread) {
-            self.in_pane(pane, |main| main.say_here(said));
+        let (at, heard) = self.heard_where(thread, said.clone());
+        if let Some(pane) = self.pane_of(&at) {
+            self.in_pane(pane, |main| main.say_here(heard));
         } else {
-            self.doubts.insert(thread, said);
+            self.doubts.insert(thread.to_owned(), said);
         }
+    }
+
+    /// The thread beside whose field that of `thread` is, and what `thread` is called there: a
+    /// side chat's, or a subagent's that is not open itself.
+    fn field_beside(&self, thread: &str) -> Option<(String, &'static str)> {
+        if let Some(parent) = self.side_parent(thread) {
+            return Some((parent, "Side chat"));
+        }
+        let row = self.view.shell.thread(thread)?;
+        let parent = row.kin.parent.as_deref().filter(|_| row.kin.agent)?;
+        let parent = self.view.shell.thread(parent)?.id.clone();
+        self.pane_of(thread)
+            .is_none()
+            .then_some((parent, "Subagent"))
     }
 
     /// The thread over whose field news of `thread` is read, and the news as it is said there.
     fn heard_where(&self, thread: &str, said: String) -> (String, String) {
-        match self.side_parent(thread) {
-            Some(parent) => (parent, format!("Side chat: {said}")),
+        match self.field_beside(thread) {
+            Some((parent, name)) => (parent, format!("{name}: {said}")),
             None => (thread.to_owned(), said),
+        }
+    }
+
+    /// The threads beside `parent` that something is said of.
+    fn said_beside(&self, parent: &str) -> Vec<String> {
+        let mut beside: Vec<String> = (self.doubts.keys())
+            .filter(|thread| self.field_beside(thread).is_some_and(|(of, _)| of == parent))
+            .cloned()
+            .collect();
+        beside.sort_unstable();
+        beside
+    }
+
+    /// What is said over the field of `thread` of its own messages, and of those written beside
+    /// it.
+    pub(super) fn doubts_of(&self, thread: &str) -> Option<String> {
+        let own = self.doubts.get(thread).cloned();
+        let beside = self.said_beside(thread).into_iter().filter_map(|beside| {
+            let said = self.doubts.get(&beside)?.clone();
+            Some(self.heard_where(&beside, said).1)
+        });
+        let all: Vec<String> = own.into_iter().chain(beside).collect();
+        (!all.is_empty()).then(|| all.join(" "))
+    }
+
+    /// What was said of a message beside `parent` goes with the words it was about.
+    pub(super) fn settle_said_beside(&mut self, parent: &str) {
+        for thread in self.said_beside(parent) {
+            let written = self.side_drafts().any(|(of, _)| *of == thread)
+                || self
+                    .drafts
+                    .get(&thread)
+                    .is_some_and(|words| !words.is_empty())
+                || !self.pictures_for(&thread).is_empty()
+                || !self.files_for(&thread).is_empty();
+            if !written {
+                self.doubts.remove(&thread);
+            }
+        }
+    }
+
+    /// What was said of `thread`'s message is done with: it leaves the line where it is said.
+    pub(super) fn forget_doubt(&mut self, thread: &str) {
+        let Some(said) = self.doubts.remove(thread) else {
+            return;
+        };
+        let (at, heard) = self.heard_where(thread, said);
+        if let Some(pane) = self.pane_of(&at) {
+            self.in_pane(pane, |main| {
+                let line = main.notice.as_ref();
+                if line.is_some_and(|line| line.contains(&heard)) {
+                    main.notice = main.field_says(&at);
+                }
+            });
         }
     }
 
@@ -65,32 +133,35 @@ impl Main {
     pub(super) fn doubt_message(&mut self, thread: &str, reason: &str) -> String {
         let said =
             format!("{NOT_KNOWN_SENT} {reason} Look at the thread before you send it again.");
-        let (at, kept) = self.heard_where(thread, said.clone());
-        self.doubts.insert(at, kept);
+        self.doubts.insert(thread.to_owned(), said.clone());
         said
     }
 
     /// What was said of a side chat's message before the list said whose side chat it is: it is
     /// said beside that thread when the chat is there.
     pub(super) fn say_side_doubt(&mut self, thread: &str) {
-        if let Some(said) = self.doubts.remove(thread) {
-            let (at, kept) = self.heard_where(thread, said.clone());
-            self.doubts.insert(at, kept);
-            self.say_of(thread, said);
+        let Some((parent, _)) = self.field_beside(thread) else {
+            return;
+        };
+        if let Some(pane) = self
+            .pane_of(&parent)
+            .filter(|_| self.doubts.contains_key(thread))
+        {
+            self.in_pane(pane, |main| {
+                if let Some(said) = main.field_says(&parent) {
+                    main.say_here(said);
+                }
+            });
         }
     }
 
     /// Whether what stands written for `thread` may have arrived already, as was said of it: that
     /// is kept with the words, so that a start says it again.
     pub(super) fn may_have_arrived(&self, thread: &str) -> bool {
+        let said = self.doubts.get(thread);
         [NOT_KNOWN_SENT, UNKNOWN_LAUNCH, STARTED_BEFORE]
             .iter()
-            .any(|start| {
-                let (at, start) = self.heard_where(thread, (*start).to_owned());
-                self.doubts
-                    .get(&at)
-                    .is_some_and(|said| said.starts_with(&start))
-            })
+            .any(|start| said.is_some_and(|said| said.starts_with(start)))
     }
 
     /// Puts a message that did not arrive back into its thread's field.
@@ -287,9 +358,9 @@ impl Main {
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
-        self.notice = None;
         self.doubts.remove(&thread);
         self.forget_gone_draft(&thread);
+        self.notice = self.field_says(&thread);
         self.came_back.remove(&thread);
         tx.scroll_to_bottom(self.scroll_key());
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
