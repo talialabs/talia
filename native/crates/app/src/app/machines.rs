@@ -637,6 +637,8 @@ impl App {
                         let notice = Notice::warning(format!("“{}” was not saved", held.label))
                             .text(words)
                             .action("Save again", |main| main.save_again = true)
+                            // The window's own server is the one that is heard.
+                            .action_goes()
                             .stays();
                         (on, main.notify(notice))
                     });

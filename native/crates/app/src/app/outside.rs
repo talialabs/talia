@@ -745,7 +745,7 @@ impl Main {
         then: impl FnOnce(&mut Main, &mut Tx) + 'static,
     ) {
         let notice = Notice::warning(title).text(words).action_tx(yes, then);
-        self.ask_question(notice.stays());
+        self.ask_question(notice.action_goes().stays());
     }
 
     /// Puts a question of a link to the person. One stands at a time, so that no other takes the
