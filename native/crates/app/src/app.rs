@@ -398,6 +398,7 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    pub(crate) kept_list: one_list::Kept,
     /// The window is covered or put away.
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
@@ -897,6 +898,7 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            kept_list: one_list::Kept::default(),
             unseen: false,
             pictures_held: false,
             tabbed: false,
@@ -1258,15 +1260,23 @@ impl App {
             let second = (counts || main.rows.iter().any(Entry::counts_seconds))
                 .then(|| self.now - self.now % 1_000 + 1_000);
             let background = main.background_due(self.now);
-            { second.into_iter().chain(main.advance_at) }
+            let next = self.now - self.now % 1_000 + 1_000;
+            let due = { second.into_iter().chain(main.advance_at) }
                 .chain(main.turn_stop_due(self.now))
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
-                .chain(main.lineage_changes_at(self.now))
-                .min()
+                .min();
+            // Asked last: it is much to put together, and never due before the next second.
+            match due {
+                Some(at) if at <= next => due,
+                _ => due
+                    .into_iter()
+                    .chain(main.lineage_changes_at(self.now))
+                    .min(),
+            }
         });
         let pages = main.of_all_panes(|main| main.browser_due());
         let recordings = main.recordings_due();

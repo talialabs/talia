@@ -23,15 +23,21 @@ fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
     }
 }
 
+/// Asks where a thread of any server goes on. The question is that server's, and what is on the
+/// window stays.
+pub(crate) fn ask(app: &mut App, server: &str, thread: &str) {
+    if let Some(main) = app.server_mut(server) {
+        main.ask_move(thread);
+    }
+}
+
 /// The entry of a thread's menu, where the server links to other machines.
 pub fn menu_item(main: &Main, server: &Arc<str>, row: &ThreadRow) -> Option<MenuItem> {
     let enabled = main.continue_elsewhere(row)?;
     let (server, id) = (Arc::clone(server), row.id.clone());
     let item = MenuItem::new("Continue on another machine…")
         .aria_disabled(!enabled)
-        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            app.open_there(&server, tx, |main| main.ask_move(&id));
-        });
+        .on_select(move |app: &mut App| ask(app, &server, &id));
     Some(item)
 }
 
@@ -143,7 +149,7 @@ fn found_project(app: &App, look: &Look, dialog: &Dialog) -> Option<El> {
         .as_ref()
         .filter(|_| !target.project_selection_required)?;
     // Its name is known where that machine has been open since the app started.
-    let there = app.machines.parked(&target.environment_id);
+    let there = app.screen_of(&target.environment_id);
     let project =
         there.and_then(|there| there.view.shell.projects.iter().find(|one| one.id == *id));
     let words = match project {
@@ -213,8 +219,15 @@ fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
         .key(key)
 }
 
-/// The question of where the thread goes on.
+/// The question of where a thread goes on, or where a project is added, of whichever server.
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let asks = |main: &Main| main.handoff.add.is_some() || main.handoff.dialog.is_some();
+    let (server, main) = app.screen_with(main, asks)?;
+    let drawn = app.drawn_in(&server, || question(app, main, dark))?;
+    Some(crate::pane_view::own_machine(&server, drawn))
+}
+
+fn question(app: &App, main: &Main, dark: bool) -> Option<El> {
     if let Some(form) = &main.handoff.add {
         return Some(crate::second_machine_view::dialog(app, form, dark));
     }
@@ -245,10 +258,10 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                 Button::new("Link a machine")
                     .variant(ButtonVariant::Neutral)
                     .on_press(|app: &mut App| {
-                        act(app, |main| {
-                            main.close_move_question();
-                            main.open_settings(Page::Links);
-                        });
+                        act(app, Main::close_move_question);
+                        let server = app.shown_server().to_owned();
+                        app.stop_lending();
+                        app.open_settings_of(&server, Page::Links);
                     })
                     .build(&look.kit)
                     .key("handoff-link")

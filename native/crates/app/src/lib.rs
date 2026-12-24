@@ -874,7 +874,10 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    let drawn = drawn(app, cx);
+    let drawn = {
+        let _once = app.kept_list.steady();
+        drawn(app, cx)
+    };
     front::seen(app, &drawn);
     broadcast_view::shown(app, drawn)
 }
@@ -1038,7 +1041,18 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     rename_view::dialog(app, dark, &mut questions);
     pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
-    actions::question(app, main, dark, &mut questions);
+    // The page of a project may be about another server.
+    let about = main.settings_about();
+    let subject = about.map_or(Some(&**main), |about| app.screen_of(about));
+    let of_page = |drawn: El| match about {
+        Some(about) => pane_view::own_machine(about, drawn),
+        None => drawn,
+    };
+    if let Some(subject) = subject {
+        let mut asked = Vec::new();
+        app.of_machine(about, || actions::question(app, subject, dark, &mut asked));
+        questions.extend(asked.into_iter().map(of_page));
+    }
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);
     mcp_sign_in_card::dialog(app, main, dark, &mut questions);
@@ -1049,6 +1063,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(everything_view::window(app, dark));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
+    let removing = subject
+        .and_then(|main| app.of_machine(about, || project_menu::dialog(look, app, main)))
+        .map(of_page);
     let window = drag_view::takes_rows(row());
     // News of the threads move their list, and nothing the pointer may be over.
     let window = app.news.places.window(window);
@@ -1121,7 +1138,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
-        .children(project_menu::dialog(look, app, main))
+        .children(removing)
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))

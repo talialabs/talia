@@ -8,7 +8,7 @@ use talia_native_client::linking;
 
 use crate::app::linking::{Form, Question};
 use crate::app::settings::Page;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::handoff_view::said;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 
@@ -154,12 +154,14 @@ fn form(look: &Look, form: &Form) -> El {
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.handoff.link.form {
-                Some(form) => &mut form.address,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(|app: &mut App| {
+            app.field(|main| {
+                main.handoff
+                    .link
+                    .form
+                    .as_mut()
+                    .map(|form| &mut form.address)
+            })
         })
         .disabled(form.busy)
         .on_change(|app: &mut App, _: &mut Tx| act(app, Main::link_address_changed))
@@ -175,12 +177,8 @@ fn form(look: &Look, form: &Form) -> El {
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.handoff.link.form {
-                Some(form) => &mut form.code,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(|app: &mut App| {
+            app.field(|main| main.handoff.link.form.as_mut().map(|form| &mut form.code))
         })
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_link))
         .build(&look.kit)

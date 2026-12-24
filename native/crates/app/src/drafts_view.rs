@@ -219,11 +219,11 @@ pub fn menu(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         let of = Arc::clone(&server);
         let item = MenuItem::new("Project settings")
             .key(format!("{KEY}-project"))
-            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            .on_select_tx(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.server_mut(&of) {
                     main.close_draft_row_menu();
                 }
-                app.open_project_page_on(&of, &project, tx);
+                app.open_project_page_on(&of, &project);
             });
         menu = menu.item(item);
     }
