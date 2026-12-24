@@ -2,12 +2,11 @@
 // sheet, bundled with the packages a checkout of the web app already has. Nothing is installed.
 //
 //   node web-switch.mjs --component <refurnish checkout> --packages <web app checkout> --out <directory>
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { bundle } from "./bundle.mjs";
 import { openBrowser } from "./cdp.mjs";
 import { fontFaces } from "./fonts.mjs";
 
@@ -21,29 +20,12 @@ const { values } = parseArgs({
 });
 const scene = JSON.parse(readFileSync(new URL("scenes/switch.json", import.meta.url), "utf8"));
 const source = join(values.component, "apps", "web", "src");
-const modules = join(values.packages, "apps", "web", "node_modules");
 
-/** A package from the store of the web app's checkout, whoever there depends on it. */
-function load(name) {
-  const store = join(values.packages, "node_modules", ".pnpm");
-  const prefix = `${name.replace("/", "+")}@`;
-  const found = readdirSync(store).filter((one) => one.startsWith(prefix)).sort().at(-1);
-  if (!found) throw new Error(`${name} is not in ${store}`);
-  return createRequire(join(store, found, "node_modules", name, "package.json"))(name);
-}
-
-const work = mkdtempSync(join(tmpdir(), "parts-video-switch-"));
-let script, style;
-try {
-  symlinkSync(modules, join(work, "node_modules"));
-  // The component imports one helper of the app's, which brings half the app with it.
-  writeFileSync(
-    join(work, "utils.ts"),
-    'import { cx } from "class-variance-authority";\nimport { twMerge } from "tailwind-merge";\nexport const cn = (...inputs) => twMerge(cx(inputs));\n',
-  );
-  writeFileSync(
-    join(work, "entry.tsx"),
-    `import { useState } from "react";
+const { script, style } = await bundle({
+  packages: values.packages,
+  source,
+  files: ["components/ui/switch.tsx"],
+  entry: `import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Switch } from ${JSON.stringify(join(source, "components", "ui", "switch.tsx"))};
@@ -60,29 +42,7 @@ function Page() {
 flushSync(() => createRoot(document.getElementById("root")).render(<Page />));
 window.turn = (next) => flushSync(() => set(next));
 `,
-  );
-  const built = await load("esbuild").build({
-    entryPoints: [join(work, "entry.tsx")],
-    bundle: true,
-    write: false,
-    format: "iife",
-    jsx: "automatic",
-    alias: { "~/lib/utils": join(work, "utils.ts") },
-    nodePaths: [modules],
-    define: { "process.env.NODE_ENV": '"production"' },
-  });
-  script = built.outputFiles[0].text;
-  const { compile } = load("@tailwindcss/node");
-  const sheet = readFileSync(join(source, "index.css"), "utf8");
-  for (const name of ["classicLayout.css"]) {
-    writeFileSync(join(work, name), readFileSync(join(source, name)));
-  }
-  const compiler = await compile(sheet, { base: work, onDependency() {} });
-  const words = readFileSync(join(source, "components", "ui", "switch.tsx"), "utf8");
-  style = compiler.build(words.split(/[\s"'`]+/));
-} finally {
-  rmSync(work, { recursive: true, force: true });
-}
+});
 
 const page = `<!doctype html><html class="${values.dark ? "dark" : ""}"><meta charset="utf-8"><style>
 ${style}
@@ -93,7 +53,7 @@ body{font:13px Inter,system-ui,sans-serif}
 #root{padding:16px}
 p{display:flex;gap:12px;align-items:center;margin:0 0 12px}
 </style><div id="root"></div><script>
-${script.replaceAll("</script", "<\\/script")}
+${script}
 let running = [];
 window.change = (next) => {
   window.turn(next);

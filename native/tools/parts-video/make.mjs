@@ -2,7 +2,7 @@
 // are put side by side.
 //
 //   node make.mjs --gallery <parts-gallery program> --web <web app checkout> --out <directory>
-//     [--look <refurnish checkout>] [--slow 10] [--keep <directory>]
+//     [--look <refurnish checkout>] [--only threads,switch,messages] [--slow 10] [--keep <directory>]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -16,6 +16,7 @@ const { values } = parseArgs({
     out: { type: "string" },
     web: { type: "string", default: process.env.PARTS_WEB },
     look: { type: "string", default: join(homedir(), "code", "refurnish") },
+    only: { type: "string", default: "threads,switch,messages" },
     slow: { type: "string", default: "10" },
     keep: { type: "string" },
   },
@@ -46,14 +47,14 @@ try {
   // The gallery is given a home of its own: nothing of the person's is read or written.
   const home = join(work, "home");
   mkdirSync(home, { recursive: true });
-  for (const scene of ["threads", "switch"]) {
+  for (const scene of values.only.split(",")) {
     const ours = join(work, `ours-${scene}`);
     const file = join(here, "scenes", `${scene}.json`);
     run(values.gallery, ["record", file, ours], { HOME: home, XDG_RUNTIME_DIR: "" });
     pictures(ours);
     const web = join(work, `web-${scene}`);
-    if (scene === "threads") node("web-threads.mjs", ["--repo", values.web, "--out", web]);
-    else node("web-switch.mjs", ["--component", values.look, "--packages", values.web, "--out", web]);
+    if (scene === "switch") node("web-switch.mjs", ["--component", values.look, "--packages", values.web, "--out", web]);
+    else node(`web-${scene}.mjs`, ["--repo", values.web, "--out", web]);
     node("compose.mjs", ["--scene", scene, "--ours", ours, "--web", web, "--out", values.out, "--slow", values.slow]);
   }
 } finally {

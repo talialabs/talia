@@ -108,10 +108,20 @@ function figures(change, frames) {
   });
   return {
     x,
-    markup: `${graph("place, points: top of a row, left of a knob (solid ours, dashed web)", Math.max(...tops), (p) => p.top)}
+    markup: `${graph("place, points: top of a row, left of a knob or a message (solid ours, dashed web)", Math.max(...tops), (p) => p.top)}
 ${graph("opacity", 1, (p) => p.opacity)}
 <table><tr><th>row</th><th colspan="3">ours: first · last change (ms) · goes (pt)</th><th colspan="3">web: first · last change (ms) · goes (pt)</th></tr>${lines.join("")}</table>`,
   };
+}
+
+/** A side's picture, which has to be the scene's size: any other would be drawn stretched. */
+function picture(path) {
+  const data = readFileSync(path);
+  const [wide, high] = [data.readUInt32BE(16), data.readUInt32BE(20)];
+  if (wide !== scene.width * 2 || high !== scene.height * 2) {
+    throw new Error(`${path} is ${wide}x${high}, not ${scene.width * 2}x${scene.height * 2}`);
+  }
+  return data.toString("base64");
 }
 
 mkdirSync(values.out, { recursive: true });
@@ -133,7 +143,7 @@ try {
       const moment = frames[1][at].at;
       const shown = sides.map((side) => {
         const path = join(side.folder, change.id, `${String(at).padStart(3, "0")}.png`);
-        return existsSync(path) ? readFileSync(path).toString("base64") : "";
+        return existsSync(path) ? picture(path) : "";
       });
       const clock = moment < 0 ? "before" : `${String(Math.round(moment)).padStart(3, " ")} ms`;
       await sized.evaluate(`window.show(${JSON.stringify(shown)}, ${JSON.stringify(clock)}, ${drawn.x(moment)})`);

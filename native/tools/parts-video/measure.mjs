@@ -24,8 +24,9 @@ export function series(frames) {
         (left && ghost ? frame.rows.find((it) => it.row === row) : undefined);
       return { at: frame.at, top: one ? one.top : null, opacity: one ? one.opacity : 0 };
     });
-    // Beside a row that stays, what is left at its old place fades there.
-    const called = ghost && !left ? `${row} (old place)` : name;
+    // One that goes is called the same on both sides, also where a side only drops it. Beside a row
+    // that stays, what is left at its old place fades there.
+    const called = left ? `${row} (leaving)` : ghost ? `${row} (old place)` : name;
     out.push({ name: called, row, ghost, points });
   }
   return out;
