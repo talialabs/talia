@@ -122,6 +122,7 @@ mod modal_keys;
 mod models;
 mod mouseless;
 mod moved_button;
+mod moving;
 mod names;
 mod narrow;
 mod navigate;

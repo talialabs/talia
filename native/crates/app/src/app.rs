@@ -92,6 +92,7 @@ mod message;
 pub mod missing_folder;
 pub mod model_editor;
 pub mod model_picker;
+mod moving;
 pub mod navigate;
 pub(crate) mod news;
 pub mod notices;
@@ -390,6 +391,10 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The window is covered or put away.
+    pub(crate) unseen: bool,
+    /// Pictures that move stand still.
+    pictures_held: bool,
     /// Whether the last key pressed was Tab.
     pub(crate) tabbed: bool,
     /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
@@ -879,6 +884,8 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            unseen: false,
+            pictures_held: false,
             tabbed: false,
             bare_keys_approve: false,
             pressed_at: [None, None],
@@ -1570,6 +1577,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    app.hold_pictures(tx);
     let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
@@ -1751,7 +1759,9 @@ impl Main {
                 changed = true;
             }
         });
-        self.each_pane(|main| changed |= main.answer_pictures_arrived());
+        // A file's page and a pull request's have pictures too.
+        self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
         changed |= self.registry_tick(now);

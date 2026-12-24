@@ -1336,7 +1336,7 @@ timeline and body previews are held against the web's code by
   and files are kept, the oldest not on screen go first, and all of a pull
   request's when its page is left. Each is scaled to 1600 points and refused
   over 32 MB or 32 million pixels. A failed one stays failed until pressed.
-  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
+  HEIC and TIFF cannot be drawn here and are links, on Linux AVIF too.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -3165,6 +3165,31 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
+
+## Pictures that move, and formats
+
+`app/src/app/moving.rs`; Rune's features `animated`, `avif`, `bmp` and `icc`.
+
+- GIF, animated WebP and animated PNG play in a message, an answer, a file's page, the viewer, a pull request and
+  over the message field (its tile). A still copy is shown first; the frames take its place once a thread of
+  their own has read them.
+- Only what is painted asks for its next frame, so one that is scrolled away, in a hidden tab or behind another page
+  costs no processor time. All stand still under reduced motion, while the window is covered or minimised, and under
+  the settings and the usage page. (The web app plays them under reduced motion too.) Once reduced motion is switched
+  off they go on with the next thing that draws the window.
+- Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file, two more frames and the canvas they
+  are drawn on. One of more than 4 million dots stands still (2560 x 1440 plays): Rune keeps at most 64 MiB of
+  canvases, eight bytes a dot, and reads neither to its end when two in view need more. The same can still happen
+  to three of 2560 x 1440 or five of 1920 x 1080 that are seen at once.
+- One that comes back into the message field because it could not be sent stands still in its tile.
+- Measured on GitHub's Mac with a GIF of 800 x 600 dots, 20 frames a second, 20 s, 6.2 MB: 28 % of a core in the
+  tile, 46 % in the viewer (the tile plays on beside it), nothing under the settings or minimised; 110 MB before
+  it, 193 MB at the end. That Mac has reduced motion switched on: `accessibilityDisplayShouldReduceMotion`.
+- The clipboard gets the first frame.
+- BMP is drawn. AVIF: a Mac's system reads it; on Linux an installed `libdav1d` or `libheif`, otherwise the picture is
+  shown as one that cannot be read. An AVIF that moves is not read. Colour profiles in the file are followed.
+- Not drawn, where the web app has a decoder of its own: HEIC and TIFF. Rune's `heif` wants a library that a Mac does
+  not come with, and it has no TIFF.
 
 ## A newer version of this app
 
