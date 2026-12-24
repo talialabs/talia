@@ -2253,6 +2253,9 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
+  A link to a thread (`composer::follow`) gives the message field of that thread the caret, also
+  where it is open in another pane, as the web app does when it opens a thread. Without it the
+  caret stayed in the thread that was left, and Escape stopped its run (finding 603).
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave

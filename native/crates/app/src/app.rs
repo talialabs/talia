@@ -1971,7 +1971,7 @@ impl Main {
         for (key, by) in self.take_page_scrolls() {
             tx.scroll_by_f64(key, None, Some(by));
         }
-        for url in self.open_page_links() {
+        for url in crate::composer::follow(self, tx, Self::open_page_links) {
             if tx.open_url(&url).is_err() {
                 self.notify(notices::Notice::error("Unable to open link").text(url));
             }
