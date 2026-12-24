@@ -291,14 +291,12 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
             .child(glance_view::machine(look, kind).help(words));
     }
     let pin = tidy_view::project_pin(app, look, &name_of_pin, &pins);
-    choice
-        .hover_group()
-        .children(pin)
-        .child(settings)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+    choice.hover_group().children(pin).child(settings).on_press(
+        move |app: &mut App, tx: &mut Tx| {
             let more = tx.mods().shift;
             pick(app, tx, &members, on, more);
-        })
+        },
+    )
 }
 
 /// A line of the list under the button.

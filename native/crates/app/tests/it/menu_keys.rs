@@ -439,7 +439,9 @@ fn the_filter_by_project_takes_the_arrows() {
 
 #[test]
 fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
-    let mut runtime = scene("new-tab");
+    let mut runtime = scene("tabs");
+    crate::beside::new_tab(&mut runtime);
+    on(&runtime, "new-tab-list");
     // An archived project has no row, and no stop.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
@@ -460,10 +462,9 @@ fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
         "{stands:?}"
     );
     let mut stops = Vec::new();
-    // As a tab that was just opened has it.
-    runtime.update(|_, tx| tx.focus("new-tab-list", true));
-    settle(&mut runtime);
+    on(&runtime, "new-tab-list");
     stroke(&mut runtime, Key::Home);
+    on(&runtime, &stands[0]);
     let first = focused(&runtime);
     loop {
         let at = focused(&runtime);

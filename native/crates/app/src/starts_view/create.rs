@@ -19,6 +19,7 @@ pub(crate) fn add_project(look: &Look) -> El {
         .role("listitem")
         .focusable(true)
         .press_on_return()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .label("Add project\u{2026}")
         .h(34.0)
         .px(10.0)
