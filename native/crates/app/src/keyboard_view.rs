@@ -4,10 +4,13 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, shortcuts};
-use crate::{ask, composer, find_view, pane_view};
+use crate::pairing;
+use crate::{ask, composer, find_view, left, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    app.tabbed = event.key == Key::Tab;
+    app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
     // The next key after a second press on the open row: F2 renames it, wherever the keyboard is.
     if !matches!(event.key, Key::Modifier { .. })
         && let Some((server, thread)) = app.rename_next.take()
@@ -39,7 +42,13 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.own_input();
     }
     pane_view::follow_caret(app, tx);
-    shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
+    if left::field_into_card(app, event, tx) {
+        return true;
+    }
+    // Ahead of the fields, whose Escape would only give up the keyboard.
+    pairing::escape(app, event, tx)
+        || shortcuts::press(app, event, tx, true)
+        || ask::capture(app, event, tx)
 }
 
 /// The arrows, Return and Escape in the search field (`handleThreadSearchKeyDown`).

@@ -13,6 +13,7 @@ use talia_native_client::time::Millis;
 use crate::app::commits::Success;
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The key of the commit's message.
@@ -26,7 +27,11 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
     line.key("environment")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(format!("Run on: {}", main.environment))
         .radius(8.0)
         .hover_fill(look.hover)
@@ -50,7 +55,11 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         .key("open-in")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(words)
         .h(28.0)
         .pl(10.0)
@@ -136,7 +145,7 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                     .child(text("Open in…").font(TINY).color(look.muted)),
             )
             .children(all)
-            .on_escape(|app: &mut App, _: &mut Tx| {
+            .closes(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.commits.editors_open = false;
                 }
@@ -198,7 +207,11 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
     };
     let more = square("git-options", "Git action options")
         .focusable(true)
-        .expanded(main.commits.menu)
+        .opens_list(main.commits.menu, "git-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_git_menus();
+            }
+        })
         .hover_fill(look.hover)
         .help("Git action options")
         .on_press(|app: &mut App| {
@@ -471,7 +484,7 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             main.git_error_in(cwd)
                 .map(|words| warning(words.to_owned(), look.failed)),
         )
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_git_menus();
             }

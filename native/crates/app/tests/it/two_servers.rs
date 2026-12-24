@@ -629,6 +629,8 @@ fn a_key_that_stops_or_answers_does_it_only_where_the_keyboard_is() {
     two.until("both questions", |two| {
         two.find(A, "choice:1").is_some() && two.find(B, "choice:1").is_some()
     });
+    // No key answers a question that has only just come.
+    two.runtime.frame(1.0);
     let blue = r#"They said: {"Which colour?":"Blue"}"#;
     for (at, other) in [(A, Some(B)), (B, None)] {
         two.click(at, "message");
@@ -1355,6 +1357,8 @@ fn a_press_beside_the_caret_lets_no_key_reach_the_other_server() {
     two.click(B, "message");
     enter(&mut two.runtime, "wonder Which colour?");
     two.until("the question", |two| two.find(B, "choice:1").is_some());
+    // From here on a digit would answer it.
+    two.runtime.frame(1.0);
     for secondly in [false, true] {
         two.click(A, "message");
         press_the_link(&mut two, B, secondly);

@@ -171,6 +171,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let wide = width(main, window);
     col()
         .key("sidebar")
+        .on_key(crate::left::into_card)
         .w(wide)
         .h_full()
         .role("navigation")
@@ -309,6 +310,7 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
 fn rail(main: &Main, look: &Look) -> El {
     col()
         .key("sidebar")
+        .on_key(crate::left::into_card)
         .w(RAIL)
         .h_full()
         // Without the window's buttons there is nothing to stand below.
@@ -1041,7 +1043,8 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
             shown.mark.map_or("idle", Mark::spoken)
         ))
         .focus_selected(chosen)
-        // A stop of Tab before its buttons: Return and Space open it.
+        // A stop of Tab before its buttons: Return and Space open it, the Menu key and Shift+F10
+        // give its menu. A press of the pointer does not focus it.
         .focusable(true)
         .press_on_return()
         .keyboard_focus_only()

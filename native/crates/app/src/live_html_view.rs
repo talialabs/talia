@@ -220,7 +220,15 @@ pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .fill(look.panel)
-        .child(room);
+        .child(room)
+        // The list of a `<select>` goes with the keyboard, however it leaves.
+        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !within
+            {
+                main.page_unlist(number);
+            }
+        });
     if let Some(menu) = &live.select {
         // The list of a `<select>` of the page, which its pictures do not show.
         let choices = menu
@@ -271,6 +279,11 @@ pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
                 .fill(look.raised)
                 .border(1.0, look.line)
                 .role("listbox")
+                .on_escape(move |app: &mut App, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.page_unlist(number);
+                    }
+                })
                 .scroll(rune::ScrollSpec::default())
                 .children(choices),
         );

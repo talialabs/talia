@@ -486,6 +486,16 @@ impl Main {
             }
             return Pressed::Done;
         }
+        // Escape and Tab close the open list of a `<select>`, and the page gets nothing of them.
+        if matches!(event.key, rune::Key::Escape | rune::Key::Tab)
+            && let Ok((_, (name, ..))) = page_key(true, event)
+        {
+            let live = self.html.live.number(number);
+            let held = live.is_some_and(|live| live.keys.iter().any(|(one, ..)| *one == name));
+            if (down && self.page_unlist(number)) || (!down && !held) {
+                return Pressed::Done;
+            }
+        }
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => return pressed,
@@ -553,6 +563,14 @@ impl Main {
                 );
             }
         }
+    }
+
+    /// Closes a page's list with nothing chosen. Whether one was open.
+    pub fn page_unlist(&mut self, number: u64) -> bool {
+        let live = self.html.live.number(number);
+        let open = live.is_some_and(|live| live.select.take().is_some());
+        self.html.version += u64::from(open);
+        open
     }
 
     /// Chooses an entry of a page's list.
