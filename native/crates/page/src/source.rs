@@ -31,7 +31,9 @@ pub(crate) fn fitted(html: &str, look: &Look) -> String {
     let script = html[theme_end..].find("<script").map(|at| theme_end + at);
     let bootstrap = script.and_then(|start| {
         let end = start + html[start..].find("</script>")?;
-        html[start..end].contains("t3-theme").then_some((start, end + 9))
+        html[start..end]
+            .contains("t3-theme")
+            .then_some((start, end + 9))
     });
     let (before, after) = bootstrap.unwrap_or((theme_end, theme_end));
     format!("{}{style}{}", &html[..before], &html[after..])

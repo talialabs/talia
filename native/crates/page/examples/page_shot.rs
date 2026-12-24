@@ -95,7 +95,11 @@ impl Tools {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
-        encoder.write_header().ok()?.write_image_data(&pixels).ok()?;
+        encoder
+            .write_header()
+            .ok()?
+            .write_image_data(&pixels)
+            .ok()?;
         let places: Vec<_> = page.places();
         let places: Vec<_> = places
             .iter()

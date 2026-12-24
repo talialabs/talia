@@ -30,10 +30,13 @@ use crate::layout::LayoutPassState;
 use super::collapsed_borders::CollapsedBorders;
 use super::damage::{CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC};
 use super::resolve_calc_value;
+use super::table_columns::{CellWidth, Wanted};
 
 pub struct TableTreeWrapper<'a, 'doc> {
     pub(crate) doc: &'a mut LayoutPassState<'doc>,
     pub(crate) ctx: Arc<TableContext>,
+    /// The table's style with the columns' widths for the place it is laid out in
+    pub(super) style: Option<taffy::Style<Atom>>,
 }
 
 // Deliberately not `Clone`: `style` may hold raw pointers into `calc_values`.
@@ -49,6 +52,8 @@ pub struct TableContext {
     pub computed_grid_info: AtomicRefCell<Option<DetailedGridInfo<Atom>>>,
     pub border_collapse: BorderCollapse,
     pub collapsed_borders: CollapsedBorders,
+    /// What the `<col>` of each column asks for; `None` in the fixed table layout
+    pub(super) auto_columns: Option<Vec<Wanted>>,
     /// Backing storage for `calc()` track sizes synthesised by the table layout code.
     /// Taffy stores calc values as raw pointers, so these must outlive the `style`.
     #[allow(dead_code)]
@@ -74,6 +79,7 @@ pub struct TableCell {
     /// In the collapsing border model: how much wider the cell's place in the grid is than its
     /// own box on each side (half of the border there, less the border the cell itself has).
     pub outset: taffy::Rect<f32>,
+    pub(super) width: CellWidth,
     style: taffy::Style<Atom>,
 }
 
@@ -259,7 +265,8 @@ pub(crate) fn build_table_context(
     for child_id in children.iter().copied() {
         collect_columns(doc, child_id, wm, &mut columns, &mut column_sizes);
     }
-    // Percentage column widths only take effect in the fixed table layout algorithm
+    let auto_columns = (!is_fixed).then(|| column_sizes.iter().map(Wanted::from).collect());
+    // For the automatic layout `auto_columns` has them
     if !is_fixed {
         for column in column_sizes.iter_mut() {
             if column.max.into_raw().tag() == taffy::CompactLength::PERCENT_TAG {
@@ -430,6 +437,7 @@ pub(crate) fn build_table_context(
             computed_grid_info: AtomicRefCell::new(None),
             border_collapse,
             collapsed_borders,
+            auto_columns,
             calc_values,
         },
         layout_children,
@@ -714,6 +722,7 @@ fn collect_table_cells(
                 }
             }
 
+            let width = CellWidth::of(&style);
             style.size.width = style_helpers::auto();
             cells.push(TableCell {
                 node_id,
@@ -722,6 +731,7 @@ fn collect_table_cells(
                 rowspan,
                 colspan,
                 outset: taffy::Rect::ZERO,
+                width,
                 style,
             });
 
@@ -802,7 +812,7 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
     type CustomIdent = Atom;
 
     fn get_core_container_style(&self, _node_id: taffy::NodeId) -> &taffy::Style<Atom> {
-        &self.ctx.style
+        self.style.as_ref().unwrap_or(&self.ctx.style)
     }
 
     fn resolve_calc_value(&self, calc: CalcHandle, parent_size: f32) -> f32 {

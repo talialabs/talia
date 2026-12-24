@@ -259,7 +259,10 @@ impl Page {
     /// The size of the whole page on the screen, in its pixels.
     #[must_use]
     pub fn pixels(&self) -> (u32, u32) {
-        (self.size.physical(self.size.width), self.size.physical(self.height))
+        (
+            self.size.physical(self.size.width),
+            self.size.physical(self.height),
+        )
     }
 
     /// Gives the page another width or another sharpness.
@@ -461,9 +464,14 @@ impl Page {
             scene
         });
         let top = f64::from(rows.start);
-        painter.paint(width, rows.end.saturating_sub(rows.start).max(1), into, |to| {
-            scene.replay(to, kurbo::Affine::translate((0.0, -top)));
-        });
+        painter.paint(
+            width,
+            rows.end.saturating_sub(rows.start).max(1),
+            into,
+            |to| {
+                scene.replay(to, kurbo::Affine::translate((0.0, -top)));
+            },
+        );
         self.scene = Some(scene);
     }
 }
@@ -483,9 +491,9 @@ impl Painter {
         into: &mut Vec<u8>,
         draw: impl FnOnce(&mut <VelloCpuImageRenderer as anyrender::ImageRenderer>::ScenePainter<'_>),
     ) {
-        let (size, renderer) = self.0.get_or_insert_with(|| {
-            ((width, height), VelloCpuImageRenderer::new(width, height))
-        });
+        let (size, renderer) = self
+            .0
+            .get_or_insert_with(|| ((width, height), VelloCpuImageRenderer::new(width, height)));
         if *size == (width, height) {
             renderer.reset();
         } else {
@@ -527,7 +535,11 @@ fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
         if UNKNOWN.contains(&name) {
             return Err(Unsupported::Element(name.to_owned()));
         }
-        runs |= name == "script" || element.attrs().iter().any(|attr| attr.name.local.starts_with("on"));
+        runs |= name == "script"
+            || element
+                .attrs()
+                .iter()
+                .any(|attr| attr.name.local.starts_with("on"));
     }
     Ok(runs)
 }
