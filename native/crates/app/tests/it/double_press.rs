@@ -121,7 +121,8 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The same list over what waits to be sent, and over a question that can be skipped.
+/// The same list over what waits to be sent, over a question that can be skipped and over a run
+/// that failed.
 #[test]
 fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_nothing() {
     let question = || {
@@ -148,9 +149,12 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         runtime
     };
     let queue = || scene("queue");
-    let ways: [(Scene, _); 2] = [
-        (queue, ["send-queued", "remove-queued"]),
-        (question, ["skip", "answer"]),
+    let failed = || scene("run-failed");
+    let ways: [(Scene, &[&str]); 3] = [
+        (queue, &["send-queued", "remove-queued"]),
+        (question, &["skip", "answer"]),
+        // A run that failed is sent again by one press.
+        (failed, &["retry"]),
     ];
     let said = |runtime: &Runtime<App>| {
         let main = main_of(runtime);
