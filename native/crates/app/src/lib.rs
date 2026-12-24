@@ -177,6 +177,7 @@ mod mcp_sign_in_scenes;
 mod media;
 pub mod mentions;
 pub mod menu;
+mod meter_scenes;
 pub mod microphone;
 mod missing_folder_view;
 mod model_editor_view;
