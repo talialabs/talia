@@ -580,7 +580,7 @@ fn leave_and_begin_again(runtime: &mut Runtime<App>) {
         row.selection.instance_id = "claude_1".to_owned();
         row.selection.model = "claude-opus-5-5".to_owned();
         let id = row.id.clone();
-        main.act(Action::Open(Some(id)));
+        main.open_thread(&id);
     });
     settle(runtime);
     assert_eq!(model(runtime).0, "claude_1");
