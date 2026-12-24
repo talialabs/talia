@@ -92,7 +92,7 @@ impl Main {
                 let id = self.new_id("command");
                 steps.push_back(plan::leave_plan_mode(&id, &thread));
             }
-            let model = catalog::selection(self.selection_of(&row));
+            let model = catalog::selection(&self.sent_selection(&row));
             let id = self.new_id("command");
             steps.push_back(commands::continuation(&id, &thread, &run, model));
         }

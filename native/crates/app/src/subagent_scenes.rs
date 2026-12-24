@@ -201,6 +201,7 @@ pub(crate) fn card(app: &mut App, dark: bool) {
             select: false,
             reasoning: false,
             steps: Vec::new(),
+            current: None,
         });
     }
     let shell = Arc::make_mut(&mut main.view.shell);

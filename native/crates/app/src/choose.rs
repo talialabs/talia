@@ -6,6 +6,7 @@ use rune::{
     Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el, icon, row, text,
 };
 use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::effort_button;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
@@ -53,7 +54,7 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 
 fn part(look: &Look, signs: Vec<El>, words: &str) -> El {
     let words = (!words.is_empty()).then(|| {
-        let words = text(words).font(TINY_MEDIUM).color(look.muted);
+        let words = text(words.to_owned()).font(TINY_MEDIUM).color(look.muted);
         // Cut off where the line has no room for them.
         words.truncate().shrink().min_w(0.0)
     });
@@ -146,8 +147,8 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
         Menu::Model => pane_view::focus(main, tx, model_picker_view::SEARCH),
         Menu::Options => {
             let key = main.menu_selection().and_then(|selection| {
-                let one = main.catalog().shown(selection).model?.traits.first()?;
-                let set = chosen(selection, one).or_else(|| one.choices.first())?;
+                let one = main.catalog().shown(&selection).model?.traits.first()?;
+                let set = chosen(&selection, one).or_else(|| one.offered().next())?;
                 Some(format!("option:{}:{}", one.id, set.label))
             });
             if let Some(key) = key {
@@ -215,7 +216,7 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     };
     let selection = main.selection_of(thread);
     let access = main.access_of(thread);
-    let shown = main.catalog().shown(selection);
+    let shown = main.catalog().shown(&selection);
     let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<&str>> =
         several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
@@ -223,18 +224,19 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(names) => many::label(names),
         None => shown.words.into_owned(),
     };
-    // The effort, or what comes first.
+    // The effort with the speed and Ultracode, or what comes first of a model without them.
     let option = shown.model.and_then(|model| {
-        let effort = model
-            .traits
-            .iter()
-            .find(|one| one.id.to_lowercase().contains("effort"));
-        let one = effort.or(model.traits.first())?;
-        let choice = chosen(selection, one)?;
-        let bars = preferences::effort_bars(main.device())
-            .then(|| bars(one, &choice.value))
-            .flatten();
-        Some((choice.label.as_str(), bars))
+        let as_bars = preferences::effort_bars(main.device());
+        effort_button::said(model, &selection, as_bars).or_else(|| {
+            let one = model.traits.first()?;
+            let choice = chosen(&selection, one)?;
+            Some(effort_button::Said {
+                bars: bars(one, &choice.value).filter(|_| as_bars),
+                words: vec![choice.label.clone()],
+                ultracode: false,
+                detail: choice.label.clone(),
+            })
+        })
     });
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);
@@ -287,25 +289,33 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
                 None => part,
             }
         })
-        .children(option.map(|(words, bars)| match bars {
-            // The bars say it; the name is left to the screen reader and the hint.
-            Some(bars) => {
-                let signs = vec![effort_bars(look, bars)];
-                self::opens(
-                    look,
-                    main,
-                    (of, Menu::Options),
-                    "Effort",
-                    signs,
-                    (words, ""),
-                )
-            }
-            None => opens(
-                Menu::Options,
+        .children(option.map(|said| {
+            let sign = match said.bars {
+                // The bars say it; the name is left to the screen reader and the hint.
+                Some(bars) => effort_bars(look, bars),
+                None => drawn(look, &icons::GAUGE),
+            };
+            let words = if narrow {
+                String::new()
+            } else {
+                said.words.join(" ")
+            };
+            let part = self::opens(
+                look,
+                main,
+                (of, Menu::Options),
                 "Effort",
-                vec![drawn(look, &icons::GAUGE)],
-                words,
-            ),
+                vec![sign],
+                (&said.detail, &words),
+            );
+            let workflows = said.ultracode.then(|| drawn(look, &icons::WORKFLOW));
+            let part = part.children(workflows.map(|sign| sign.key("ultracode")));
+            // The hint says what the button only draws.
+            if words.is_empty() || words == said.detail {
+                part
+            } else {
+                part.help(said.detail)
+            }
         }))
         .child(opens(
             Menu::Access,
@@ -428,12 +438,12 @@ pub fn menu(
     let (name, body) = match menu {
         Menu::Model => ("Model", Some(model_picker_view::view(look, main))),
         Menu::Options => {
-            let shown = main.catalog().shown(selection);
+            let shown = main.catalog().shown(&selection);
             let traits = shown.model.map_or(&[][..], |model| &model.traits);
             for one in traits {
                 rows.push(heading(look, &one.label));
-                let set = chosen(selection, one);
-                for choice in &one.choices {
+                let set = chosen(&selection, one);
+                for choice in one.offered() {
                     let (id, value) = (one.id.clone(), choice.value.clone());
                     let on = set.is_some_and(|set| set.value == choice.value);
                     let key = format!("option:{id}:{}", choice.label);

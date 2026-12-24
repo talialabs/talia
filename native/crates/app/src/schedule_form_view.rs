@@ -356,6 +356,7 @@ fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
         let model = catalog.model(&selection)?;
         let one = (model.traits.iter()).find(|one| one.id.to_lowercase().contains("effort"))?;
         let options = (one.choices.iter().enumerate())
+            .filter(|(_, choice)| !choice.typed)
             .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
             .collect();
         let current = chosen(&selection, one)
