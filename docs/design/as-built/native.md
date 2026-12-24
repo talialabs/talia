@@ -3022,6 +3022,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   off they go on with the next thing that draws the window.
 - Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file, two more frames and the canvas they
   are drawn on. One of more than 32 million dots stands still: a small file would take over a gigabyte.
+- Measured on GitHub's Mac with a GIF of 800 x 600 dots, 20 frames a second, 20 s, 6.2 MB: 28 % of a core in the
+  tile, 46 % in the viewer (the tile plays on beside it), nothing under the settings or minimised; 110 MB before
+  it, 193 MB at the end. That Mac has reduced motion switched on: `accessibilityDisplayShouldReduceMotion`.
 - The clipboard gets the first frame.
 - BMP is drawn. AVIF: a Mac's system reads it; on Linux an installed `libdav1d` or `libheif`, otherwise the picture is
   shown as one that cannot be read. An AVIF that moves is not read. Colour profiles in the file are followed.
