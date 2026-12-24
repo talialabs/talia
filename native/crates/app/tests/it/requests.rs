@@ -112,7 +112,16 @@ fn an_approval_is_answered_once() {
 #[test]
 fn the_switch_makes_an_approval_count_for_the_session() {
     let mut runtime = scene("approval");
+    // It is seen: a check in place of the shield.
+    assert!(runtime.find("always-on").is_none());
     click(&mut runtime, "session");
+    assert!(runtime.find("always-on").is_some());
+    // And heard.
+    let mut nodes = runtime.accessibility_tree().nodes.into_iter();
+    let node = nodes.find(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)");
+    assert!(
+        node.is_some_and(|(_, node)| node.label().is_some_and(|label| label.contains("lways")))
+    );
     click(&mut runtime, "approve");
     assert!(
         matches!(
@@ -245,6 +254,8 @@ fn an_approval_that_did_not_arrive_waits_to_be_given_again() {
         // It stands there with why, and nothing goes by itself.
         assert!(runtime.find("delete/approval").is_some());
         assert_eq!(decisions(&runtime), 1);
+        // Whoever reads that presses later than a double press (row 459).
+        runtime.frame(1.0);
         click(&mut runtime, "approve");
         assert_eq!(decisions(&runtime), 2);
     }

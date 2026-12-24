@@ -469,6 +469,7 @@ impl Main {
         };
         chat.field.replace_text(String::new());
         chat.wrote = true;
+        self.came_back.remove(thread);
         let waiting: Vec<String> = (self.side_items(thread))
             .filter_map(|kind| match kind {
                 Kind::Approval(approval) if approval.waiting.pending => {
