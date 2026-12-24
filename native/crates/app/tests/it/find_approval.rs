@@ -222,6 +222,8 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
             main.notify(Notice::error("Failed to move thread"));
         }
     });
+    // The pointer is where the find bar's close was: on a stack it would spread it out.
+    runtime.pointer_move(size.0 / 2.0, size.1 / 2.0);
     for _ in 0..60 {
         runtime.frame(FRAME);
     }
@@ -316,6 +318,10 @@ fn pressed_through(over: Over) -> (String, bool, usize) {
         for _ in 0..300 {
             if let Some((x, y)) = blank_over_allow(&runtime, over) {
                 tried += 1;
+                if over == Over::Peeking {
+                    let wide = |key| found(&runtime, key).expect("a card").rect[2];
+                    assert!(wide("notice-1") < wide("notice-2"), "it only peeks");
+                }
                 // At once: a pointer that rests on the stack spreads it out.
                 runtime.pointer_move(x, y);
                 let before = asked(&runtime).len();
