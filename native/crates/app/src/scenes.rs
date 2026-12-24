@@ -99,6 +99,7 @@ pub type Scene = fn(&mut App);
 const PARTS: &[&[(&str, Scene)]] = &[
     FIRST,
     crate::glance_scenes::ALL,
+    dictation_scenes::SCENES,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
@@ -320,12 +321,6 @@ const FIRST: &[(&str, Scene)] = &[
     ("dictation", |app| dictation_scenes::recording(app, false)),
     ("dictation-dark", |app| {
         dictation_scenes::recording(app, true)
-    }),
-    ("dictation-empty", |app| {
-        dictation_scenes::into_empty(app, false)
-    }),
-    ("dictation-empty-dark", |app| {
-        dictation_scenes::into_empty(app, true)
     }),
     ("dictation-failed", |app| {
         dictation_scenes::failed(app, false)

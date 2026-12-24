@@ -168,7 +168,7 @@ impl LiveWords {
 
     /// Whether they are to be drawn again, and when to look next.
     fn moves(&mut self, now: Millis) -> (bool, Option<Millis>) {
-        let changed = self.drawn < self.until;
+        let changed = self.drawn < self.until && self.drawn < now;
         self.drawn = now;
         (changed, (now < self.until).then_some(now + FRAME))
     }
