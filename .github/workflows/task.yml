@@ -77,7 +77,7 @@ jobs:
       - run: rustup show
       # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
       - id: warm
-        run: if scripts/ci-warm get ${{ matrix.area }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        run: if scripts/ci-warm get ${{ matrix.area }}-check; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       - if: matrix.area == 'server' && steps.warm.outputs.there != 'true'
@@ -108,7 +108,7 @@ jobs:
           # What no other job runs of native/.
           scripts/sign-mac-test
           scripts/put-version-test
-          cargo test --locked -p talia-native-contract
+          cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
 
   # The tests of a few crates: built and run on one machine.
   crates:
