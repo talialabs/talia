@@ -21,6 +21,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::tabs::{Content, Direction};
 use talia_native_client::thread_groups::{Group, Member};
 use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
@@ -108,6 +109,8 @@ pub struct Draft {
     pub(super) tracks: bool,
     /// Which machine it is on, where new threads are spread.
     pub(super) route: Route,
+    /// The tab it was given and what that showed: it comes back if this goes to another machine.
+    pub(super) instead_of: Option<(String, Content)>,
     /// Of the new threads, the later one has the greater number.
     begun: u64,
     /// What was last asked of its folder, if anything.
@@ -386,11 +389,19 @@ impl Main {
 
     /// Opens the new thread that came from another screen, in this project. False where the
     /// project is gone.
-    pub(super) fn adopt_draft(&mut self, project: &str, id: &str, placed: Placed) -> bool {
+    pub(super) fn adopt_draft(
+        &mut self,
+        project: &str,
+        id: &str,
+        placed: Placed,
+        beside: Option<Direction>,
+    ) -> bool {
         if self.project(project).is_none() {
             return false;
         }
-        self.begin_thread(project, id.to_owned());
+        self.begin_thread(project, id.to_owned(), |main, id| {
+            main.place_arrival(id, beside)
+        });
         let Some(draft) = self.threads.find_mut(id) else {
             return false;
         };
@@ -456,7 +467,13 @@ impl Main {
         let of = group.as_ref().map(|group| group.id.as_str());
         let id = self.empty_draft(&project.id, of);
         let id = id.unwrap_or_else(|| self.new_id("thread"));
-        self.begin_thread(&project.id, id.clone());
+        self.begin_thread(&project.id, id.clone(), |main, id| {
+            let instead_of = main.gives_way(id);
+            main.give_tab_to(id);
+            if let (Some(_), Some(draft)) = (&instead_of, main.threads.find_mut(id)) {
+                draft.instead_of = instead_of;
+            }
+        });
         // Also takes the group's current name.
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
@@ -464,7 +481,7 @@ impl Main {
     }
 
     /// Opens the new thread of this id, with what is written where it is one already.
-    fn begin_thread(&mut self, project: &str, id: String) {
+    fn begin_thread(&mut self, project: &str, id: String, place: impl FnOnce(&mut Self, &str)) {
         let Some(project) = self.project(project) else {
             return;
         };
@@ -487,6 +504,7 @@ impl Main {
                 several: None,
                 tracks: false,
                 route: Route::default(),
+                instead_of: None,
                 begun: self.next_begun(),
                 read_for: None,
             };
@@ -497,7 +515,7 @@ impl Main {
             );
             self.threads.drafts.push(draft);
         }
-        self.give_tab_to(&id);
+        place(self, &id);
         self.open_thread(&id);
         self.ask_refs(&id);
     }
@@ -1081,6 +1099,7 @@ impl Main {
             several: None,
             tracks: false,
             route: Route::default(),
+            instead_of: None,
             begun: new.begun,
             read_for: None,
         };

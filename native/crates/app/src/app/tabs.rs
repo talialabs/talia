@@ -763,6 +763,56 @@ impl Main {
         });
     }
 
+    /// The tab that the new thread `id` is given, and what it shows if that is there to come back.
+    pub(super) fn gives_way(&self, id: &str) -> Option<(String, Content)> {
+        let layout = self.tabs.layout.as_ref()?;
+        if layout.find_content(&self.chat(id)).is_some() {
+            return None;
+        }
+        let tab = layout.tab_at(layout.anchor()?);
+        let keeps = self.is_worth_keeping(&tab.content);
+        keeps.then(|| (tab.id.clone(), tab.content.clone()))
+    }
+
+    fn is_worth_keeping(&self, content: &Content) -> bool {
+        match content {
+            Content::Chat(target) => self.is_there(target),
+            Content::Surface { thread, .. } => {
+                let read = self.tabs.companions.held_in(content).is_some();
+                read && self.is_there(&Target::Thread(thread.clone()))
+            }
+            Content::Page { .. } => true,
+            Content::Launcher { .. } => false,
+        }
+    }
+
+    /// A new thread that came from another server takes no tab away here. `beside`: it stood in a
+    /// pane on that side of this server's, which is gone from the window with it.
+    pub(super) fn place_arrival(&mut self, id: &str, beside: Option<Direction>) {
+        if self.gives_way(id).is_none() {
+            self.give_tab_to(id);
+        } else if let Some(side) = beside {
+            self.open_at_edge(id, side);
+        } else {
+            self.open_in_tab(id);
+        }
+    }
+
+    /// The new thread goes to another server: its tab shows again what it was given instead of.
+    pub(super) fn give_tab_back(&mut self, id: &str, tab: &str, content: Content) {
+        let still = self.tab_of(id).is_some_and(|now| now.id == tab);
+        let layout = self.tabs.layout();
+        let elsewhere = layout.is_some_and(|all| all.find_content(&content).is_some());
+        if still && !elsewhere && self.is_worth_keeping(&content) {
+            let page = self.pages.open;
+            // What stood beside it comes back too.
+            self.walk_to(|layout, ids| {
+                layout.replace(tab, content, false, ids);
+            });
+            self.show_page_again(page);
+        }
+    }
+
     /// Something has been opened: where nothing is now, the user closed it.
     pub(super) fn has_tabs(&self) -> bool {
         self.tabs.layout.is_some()
@@ -971,6 +1021,16 @@ impl Main {
         layout.is_some_and(|layout| layout.workspace().tabs().all(|one| one.id == tab))
     }
 
+    /// For tests: how many tabs there are, in all panes.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn tabs_open(&self) -> usize {
+        self.tabs
+            .layout
+            .as_ref()
+            .map_or(0, |layout| layout.workspace().tabs().count())
+    }
+
     /// This server has no tab but that of the thread.
     pub(super) fn is_only_tab_of(&self, thread: &str) -> bool {
         self.tab_of(thread)
@@ -1031,6 +1091,23 @@ impl Main {
             let here = layout.pane().map(|pane| Destination::split(&pane.id, side));
             if let Some(here) = here {
                 layout.place(chat, &here, ids);
+            }
+        });
+    }
+
+    /// Opens the thread in a pane of its own on this side of all that are there.
+    fn open_at_edge(&mut self, thread: &str, side: Direction) {
+        let chat = self.chat(thread);
+        self.rearrange(|layout, ids| {
+            let columns = &layout.workspace().columns;
+            let column = match side {
+                Direction::Left => columns.first(),
+                _ => columns.last(),
+            };
+            let pane = column.and_then(|column| column.panes.first());
+            let there = pane.map(|pane| Destination::split(&pane.id, side));
+            if let Some(there) = there {
+                layout.place(chat, &there, ids);
             }
         });
     }
