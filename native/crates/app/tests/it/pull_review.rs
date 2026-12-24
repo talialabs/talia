@@ -457,7 +457,7 @@ fn an_answer_after_the_page_changed_leaves_the_other_page_alone() {
     assert_eq!(main_of(&runtime).pull_draft().text, "");
     // A press drawn for the page that was left does nothing.
     let main = runtime.state.main_mut().expect("the main screen");
-    main.send_pull_review("p1:github.com/Harbour/Lighthouse#44", "comment", None);
+    main.send_pull_review("p1:github.com/harbour/lighthouse#44", "comment", None);
     settle(&mut runtime);
     assert_eq!(asked(&runtime, "pullRequests.comment").len(), 1);
     turn_to(&mut runtime, 44);
@@ -497,7 +497,7 @@ fn a_lost_reply_resolving_or_reaction_is_not_said_to_have_failed() {
     );
     assert_eq!(newest(&runtime).1, unsure);
     let main = runtime.state.main_mut().expect("the main screen");
-    let page = "p1:github.com/Harbour/Lighthouse#44";
+    let page = "p1:github.com/harbour/lighthouse#44";
     main.react_to_pull(page, "", "heart", true);
     settle(&mut runtime);
     answered(&mut runtime, "pullRequests.setReaction", Err(lost()));

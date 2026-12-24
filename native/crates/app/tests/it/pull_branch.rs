@@ -336,7 +336,7 @@ fn a_layer_of_a_stack_is_not_armed_and_its_rebase_says_what_stays() {
 fn a_press_drawn_for_another_page_or_while_something_runs_does_nothing() {
     let mut runtime = timed("pull-branch");
     let drawn = Drawn {
-        page: "p1:github.com/Harbour/Lighthouse#1".to_owned(),
+        page: "p1:github.com/harbour/lighthouse#1".to_owned(),
         head: behind()["headSha"].as_str().map(str::to_owned),
     };
     let main = runtime.state.main_mut().expect("main");
