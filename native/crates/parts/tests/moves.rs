@@ -9,6 +9,7 @@ use talia_native_parts::{Paint, checkbox, list};
 struct Page {
     kit: Kit,
     on: bool,
+    ticked: bool,
     size: Size,
     mixed: bool,
     disabled: bool,
@@ -67,9 +68,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .h_full()
         .child(turn)
         .child(tick("unticked", false, false))
-        .child(tick("ticked", true, false))
+        .child(tick("ticked", page.ticked, false))
         .child(tick("some", false, true))
-        .child(checkbox::mark(paint(&page.kit), true).key("mark-ticked"))
+        .child(checkbox::mark(paint(&page.kit), page.ticked).key("mark-ticked"))
         .child(checkbox::mark(paint(&page.kit), false).key("mark-unticked"))
         .child(
             page.news.moves(
@@ -93,6 +94,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
     let host = Host::new_with(spec, move || Page {
         kit: dressed(),
         on: false,
+        ticked: true,
         size: Size::Usual,
         mixed: false,
         disabled: false,
@@ -161,7 +163,8 @@ fn frames(runtime: &mut Runtime<Page>, count: usize) {
 
 fn rest(runtime: &mut Runtime<Page>) {
     for _ in 0..60 {
-        if !runtime.frame(FRAME) {
+        // What waits for its delayed start sleeps: no frame, and a wake that is set.
+        if !runtime.frame(FRAME) && runtime.next_wake().is_none() {
             assert!(!runtime.animating());
             return;
         }
@@ -194,6 +197,34 @@ fn with_reduced_motion_the_knob_is_there_at_once() {
     frames(&mut runtime, 1);
     assert_eq!(knob(&runtime), 14.0);
     rest(&mut runtime);
+}
+
+/// How many of the frames of a second ask for one more, at once or at a later time.
+fn asked(runtime: &mut Runtime<Page>) -> usize {
+    let more = |_: &usize| runtime.frame(FRAME) || runtime.next_wake().is_some();
+    (0..60).filter(more).count()
+}
+
+#[test]
+fn a_switch_and_a_box_that_have_turned_ask_for_no_more_frames() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| {
+        page.on = true;
+        page.ticked = false;
+    });
+    rest(&mut runtime);
+    assert_eq!(asked(&mut runtime), 0);
+}
+
+#[test]
+fn a_switch_and_a_box_that_turn_in_a_covered_window_ask_for_no_frame() {
+    let mut runtime = window(&[]);
+    runtime.set_live_visible(false);
+    told(&mut runtime, |page| {
+        page.on = true;
+        page.ticked = false;
+    });
+    assert_eq!(asked(&mut runtime), 0);
 }
 
 #[test]
