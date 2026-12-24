@@ -56,7 +56,10 @@ impl Given<'_> {
     /// That many numbers from there on. None if one is missing or endless: then nothing happens.
     fn numbers<const N: usize>(&self, at: usize) -> Option<[f64; N]> {
         let numbers = std::array::from_fn(|place| self.number(at + place));
-        numbers.iter().all(|number| number.is_finite()).then_some(numbers)
+        numbers
+            .iter()
+            .all(|number| number.is_finite())
+            .then_some(numbers)
     }
 
     fn text(&self, at: usize) -> String {
@@ -155,7 +158,8 @@ impl Canvas {
         self.is_changed = true;
         if self.is_opaque {
             let (rule, still, all) = (Fill::NonZero, Affine::IDENTITY, self.bounds());
-            self.scene.fill(rule, still, Color::BLACK, None, &all, AntiAliasing::Enabled);
+            self.scene
+                .fill(rule, still, Color::BLACK, None, &all, AntiAliasing::Enabled);
             self.commands = 1;
         }
     }
@@ -186,7 +190,8 @@ impl Canvas {
         };
         let everything = (reach.to_path(0.1), Fill::NonZero);
         let (edge, rule) = clips.next().unwrap_or(&everything);
-        self.scene.push_layer(*rule, blend, 1.0, still, edge, None, None);
+        self.scene
+            .push_layer(*rule, blend, 1.0, still, edge, None, None);
         let inner = clips.len();
         for (clip, rule) in clips {
             self.scene.push_clip_layer(*rule, still, clip);
@@ -223,7 +228,14 @@ impl Canvas {
         self.draw(bounds, |scene, state| {
             if let Some((paint, own)) = state.fill.paint(state.alpha) {
                 let place = Some(state.transform * own);
-                scene.fill(rule, Affine::IDENTITY, &paint, place, path, AntiAliasing::Enabled);
+                scene.fill(
+                    rule,
+                    Affine::IDENTITY,
+                    &paint,
+                    place,
+                    path,
+                    AntiAliasing::Enabled,
+                );
             }
         });
     }
@@ -240,7 +252,14 @@ impl Canvas {
         let bounds = path.bounding_box().inflate(reach, reach);
         self.draw(transform.transform_rect_bbox(bounds), |scene, state| {
             if let Some((paint, own)) = state.stroke.paint(state.alpha) {
-                scene.stroke(&style, transform, &paint, Some(own), &path, AntiAliasing::Enabled);
+                scene.stroke(
+                    &style,
+                    transform,
+                    &paint,
+                    Some(own),
+                    &path,
+                    AntiAliasing::Enabled,
+                );
             }
         });
     }
@@ -261,7 +280,14 @@ impl Canvas {
         };
         self.mix(erased, bounds, |scene, _| {
             let (rule, still) = (Fill::NonZero, Affine::IDENTITY);
-            scene.fill(rule, still, Color::BLACK, None, &path, AntiAliasing::Enabled);
+            scene.fill(
+                rule,
+                still,
+                Color::BLACK,
+                None,
+                &path,
+                AntiAliasing::Enabled,
+            );
         });
     }
 
@@ -329,11 +355,19 @@ impl Canvases {
     fn told_size(doc: &BaseDocument, node: NodeId) -> (f64, f64) {
         let element = doc.get_node(node).and_then(|node| node.element_data());
         let side = |name, usual: f64| {
-            let text = element.and_then(|element| element.attr(name)).unwrap_or_default().trim();
-            let end = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(text.len());
+            let text = element
+                .and_then(|element| element.attr(name))
+                .unwrap_or_default()
+                .trim();
+            let end = text
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(text.len());
             text[..end].parse().unwrap_or(usual)
         };
-        (side(local_name!("width"), 300.0), side(local_name!("height"), 150.0))
+        (
+            side(local_name!("width"), 300.0),
+            side(local_name!("height"), 150.0),
+        )
     }
 
     /// The sides in whole pixels, or none if that is too large a canvas.
@@ -363,7 +397,10 @@ impl Canvases {
         let sides = self.fitted(width, height);
         if let Some(canvas) = self.all.get_mut(&id) {
             let new = Canvas::new(canvas.node, sides, canvas.is_opaque);
-            *canvas = Canvas { used: canvas.used, ..new };
+            *canvas = Canvas {
+                used: canvas.used,
+                ..new
+            };
         }
     }
 
@@ -371,13 +408,20 @@ impl Canvases {
     /// when all together have too many pixels.
     fn make_room(&mut self) {
         let size = |canvas: &Canvas| canvas.width as usize * canvas.height as usize;
-        let mut held: usize = self.all.values().filter(|one| one.picture.is_some()).map(size).sum();
+        let mut held: usize = self
+            .all
+            .values()
+            .filter(|one| one.picture.is_some())
+            .map(size)
+            .sum();
         while held > MOST_IN_ALL {
-            let loose = self.all.values_mut().filter(|one| {
-                one.picture.is_some() && one.node.is_none() && one.used != self.now
-            });
+            let loose = self
+                .all
+                .values_mut()
+                .filter(|one| one.picture.is_some() && one.node.is_none() && one.used != self.now);
             let Some(oldest) = loose.min_by_key(|one| one.used) else {
-                self.needs.get_or_insert_with(|| "more canvas than there is room for".to_owned());
+                self.needs
+                    .get_or_insert_with(|| "more canvas than there is room for".to_owned());
                 return;
             };
             held -= size(oldest);
@@ -417,15 +461,21 @@ impl Canvases {
         let whole = [0.0, 0.0, width, height];
         let (from, to) = match given.0.len() {
             0..6 => {
-                let Some([x, y]) = given.numbers(2) else { return };
+                let Some([x, y]) = given.numbers(2) else {
+                    return;
+                };
                 (whole, [x, y, width, height])
             }
             6..10 => {
-                let Some(to) = given.numbers::<4>(2) else { return };
+                let Some(to) = given.numbers::<4>(2) else {
+                    return;
+                };
                 (whole, to)
             }
             _ => {
-                let Some([sx, sy, sw, sh, x, y, w, h]) = given.numbers(2) else { return };
+                let Some([sx, sy, sw, sh, x, y, w, h]) = given.numbers(2) else {
+                    return;
+                };
                 ([sx, sy, sw, sh], [x, y, w, h])
             }
         };
@@ -455,12 +505,21 @@ impl Canvases {
             let at = transform * place;
             let brush = part.brush(state.alpha, state.is_smooth && !pixels::is_exact(at));
             let edges = AntiAliasing::Enabled;
-            scene.fill(Fill::NonZero, transform, &Paint::Image(brush), Some(place), &to, edges);
+            scene.fill(
+                Fill::NonZero,
+                transform,
+                &Paint::Image(brush),
+                Some(place),
+                &to,
+                edges,
+            );
         });
     }
 
     fn draw_text(&mut self, id: u32, given: &Given<'_>, is_outline: bool) {
-        let Some([x, y]) = given.numbers(2) else { return };
+        let Some([x, y]) = given.numbers(2) else {
+            return;
+        };
         let most = given.number(4);
         if given.0.len() > 4 && (most.is_nan() || most <= 0.0) {
             return;
@@ -470,7 +529,11 @@ impl Canvases {
             return;
         };
         let line = self.lines.line(fonts, &canvas.state.font, &text);
-        let squeeze = if most < line.width { most / line.width } else { 1.0 };
+        let squeeze = if most < line.width {
+            most / line.width
+        } else {
+            1.0
+        };
         let origin = canvas.text_origin(&line, line.width * squeeze, x, y);
         // The place is in the letters' own positions, so that a gradient stays where it is.
         let squeezed = Affine::new([squeeze, 0.0, 0.0, 1.0, origin.x, 0.0]);
@@ -480,7 +543,11 @@ impl Canvases {
         let bounds = line.ink.union(Rect::new(0.0, 0.0, line.width, 0.0));
         let bounds = (bounds + Vec2::new(0.0, origin.y)).inflate(edge, edge);
         canvas.draw(transform.transform_rect_bbox(bounds), |scene, state| {
-            let ink = if is_outline { &state.stroke } else { &state.fill };
+            let ink = if is_outline {
+                &state.stroke
+            } else {
+                &state.fill
+            };
             let Some((paint, own)) = ink.paint(state.alpha) else {
                 return;
             };
@@ -537,7 +604,10 @@ impl Canvases {
             return HostValue::None;
         };
         let node = canvas.node;
-        canvas.state.set(&name, value, doc, node).unwrap_or(HostValue::None)
+        canvas
+            .state
+            .set(&name, value, doc, node)
+            .unwrap_or(HostValue::None)
     }
 
     fn set_ink(&mut self, id: u32, given: &Given<'_>) {
@@ -570,7 +640,11 @@ impl Canvases {
             _ => (true, true),
         };
         let size = |one: &Pattern| one.picture.width as usize * one.picture.height as usize;
-        self.patterns.push_back(Pattern { id: self.next, picture, repeats });
+        self.patterns.push_back(Pattern {
+            id: self.next,
+            picture,
+            repeats,
+        });
         while self.patterns.len() > MOST_PATTERNS
             || (self.patterns.len() > 1 && self.patterns.iter().map(size).sum::<usize>() > MOST)
         {
@@ -676,7 +750,9 @@ impl Canvases {
             }
             "beginPath" => canvas.path = BezPath::new(),
             // A `Path2D` is walked along anew each time it is used.
-            "enter" => canvas.outer.push((std::mem::take(&mut canvas.path), transform)),
+            "enter" => canvas
+                .outer
+                .push((std::mem::take(&mut canvas.path), transform)),
             "leave" => {
                 if let Some((path, transform)) = canvas.outer.pop() {
                     canvas.path = path;
@@ -766,7 +842,9 @@ impl Canvases {
                 }
             }
             "getTransform" => {
-                return Ok(HostValue::Numbers(canvas.state.transform.as_coeffs().to_vec()));
+                return Ok(HostValue::Numbers(
+                    canvas.state.transform.as_coeffs().to_vec(),
+                ));
             }
             "set" => return Ok(self.set(doc, id, given)),
             "ink" => self.set_ink(id, given),
@@ -842,7 +920,11 @@ impl Canvases {
             }
             _ => return Err(format!("a canvas can't {name}")),
         }
-        if self.all.get(&id).is_some_and(|canvas| canvas.commands > MOST_COMMANDS) {
+        if self
+            .all
+            .get(&id)
+            .is_some_and(|canvas| canvas.commands > MOST_COMMANDS)
+        {
             self.picture(id);
         }
         Ok(HostValue::None)
@@ -855,7 +937,10 @@ pub(crate) struct Shared(Rc<RefCell<Canvases>>);
 
 impl Shared {
     pub(crate) fn new(fonts: FontContext) -> Self {
-        let canvases = Canvases { fonts: Some(fonts), ..Canvases::default() };
+        let canvases = Canvases {
+            fonts: Some(fonts),
+            ..Canvases::default()
+        };
         Self(Rc::new(RefCell::new(canvases)))
     }
 
@@ -866,7 +951,11 @@ impl Shared {
 
     /// Whether an element's canvas looks different from what the page shows.
     pub(crate) fn is_changed(&self) -> bool {
-        self.0.borrow().all.values().any(|canvas| canvas.is_changed && canvas.node.is_some())
+        self.0
+            .borrow()
+            .all
+            .values()
+            .any(|canvas| canvas.is_changed && canvas.node.is_some())
     }
 
     /// Puts what was drawn into the elements.
@@ -879,7 +968,9 @@ impl Shared {
             };
             canvas.settle(&mut canvases.painter);
             canvas.is_changed = false;
-            let Some(element) = doc.get_node_mut(node).and_then(|node| node.element_data_mut())
+            let Some(element) = doc
+                .get_node_mut(node)
+                .and_then(|node| node.element_data_mut())
             else {
                 continue;
             };

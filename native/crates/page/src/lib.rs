@@ -17,7 +17,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyrender::{ImageRenderer as _, Scene};
+use anyrender::{AntiAliasing, ImageRenderer as _, PaintScene as _, Scene};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::{BaseDocument, Document, DocumentConfig, Node, PlainDocument, local_name};
 use blitz_html::{DocumentHtmlParser, HtmlProvider};
@@ -25,6 +25,8 @@ use blitz_traits::events::UiEvent;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use blitz_traits::time::Timestamp;
 use blitz_vibey_script::ScriptDocument;
+use kurbo::{Affine, Rect};
+use peniko::{Color, Fill};
 use serde::{Deserialize, Serialize};
 
 pub use engine::Engine;
@@ -108,6 +110,7 @@ pub struct Page {
     host: Arc<Host>,
     /// What its scripts draw.
     canvases: canvas::Shared,
+    backdrop: Option<Color>,
     size: Size,
     height: f32,
     /// Whether the page is told its own height as the window's. Not when it then grows again,
@@ -184,6 +187,7 @@ impl Page {
             kind,
             host,
             canvases,
+            backdrop: source::backdrop(html, look),
             size,
             height: FIRST_HEIGHT,
             follows: true,
@@ -525,6 +529,11 @@ impl Page {
         }
         let size = self.pixels();
         let mut scene = Scene::new();
+        if let Some(color) = self.backdrop {
+            let all = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
+            let edges = AntiAliasing::Enabled;
+            scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &all, edges);
+        }
         let mut doc = self.kind.document().inner_mut();
         self.canvases.show(&mut doc);
         blitz_paint::paint_scene(&mut scene, &mut doc, 1.0, size.0, size.1, 0, 0);
@@ -564,7 +573,7 @@ impl Page {
         let top = f64::from(rows.start);
         let height = rows.end.saturating_sub(rows.start).max(1);
         painter.paint(self.recorded.0, height, into, |to| {
-            self.scene.replay(to, kurbo::Affine::translate((0.0, -top)));
+            self.scene.replay(to, Affine::translate((0.0, -top)));
         });
     }
 }
@@ -692,7 +701,10 @@ const UNKNOWN_INPUTS: [&str; 7] = [
 
 /// Whether the page wants a script that would be beside it, had it been saved with all its files.
 fn lacks_script(doc: &BaseDocument) -> bool {
-    let mut nodes = doc.tree().iter().filter_map(|(_, node)| node.element_data());
+    let mut nodes = doc
+        .tree()
+        .iter()
+        .filter_map(|(_, node)| node.element_data());
     nodes.any(|element| {
         let src = element.attr(local_name!("src"));
         element.name.local == local_name!("script")

@@ -1,4 +1,5 @@
-// Writes beside each page here what Chromium makes of it: where every element is.
+// Writes beside each page here what Chromium makes of it: where every element is, and what the
+// page's own script says in `<pre id="said">`.
 //
 //   node native/crates/page/tests/pages/record.mjs <chrome-headless-shell>
 //
@@ -72,6 +73,7 @@ const MEASURE = `document.fonts.ready.then(() => new Promise((resolve) => reques
       const { x, y, width, height } = one.getBoundingClientRect();
       return [one.tagName.toLowerCase(), ...[x, y, width, height].map(round)];
     }),
+    said: document.getElementById("said")?.textContent.split("\\n") ?? [],
   }));
 }))))`;
 
@@ -90,9 +92,10 @@ for (const file of fs.readdirSync(here).filter((name) => name.endsWith(".html"))
     const { result } = await page("Runtime.evaluate", { expression: MEASURE, awaitPromise: true, returnByValue: true });
     widths[width] = JSON.parse(result.value);
   }
-  const lines = Object.entries(widths).map(([width, { height, places }]) => {
-    const rows = places.map((one) => `   ${JSON.stringify(one)}`).join(",\n");
-    return ` "${width}": {"height": ${height}, "places": [\n${rows}\n ]}`;
+  const lines = Object.entries(widths).map(([width, { height, places, said }]) => {
+    const rows = (all) => all.map((one) => `   ${JSON.stringify(one)}`).join(",\n");
+    const words = said.length ? `, "said": [\n${rows(said)}\n ]` : "";
+    return ` "${width}": {"height": ${height}, "places": [\n${rows(places)}\n ]${words}}`;
   });
   fs.writeFileSync(path.join(here, `${name}.json`), `{\n${lines.join(",\n")}\n}\n`);
   console.log(name, Object.values(widths).map(({ height }) => height).join(" "));

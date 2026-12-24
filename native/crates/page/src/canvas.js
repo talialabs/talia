@@ -148,7 +148,7 @@
     fillStyle: "#000000", strokeStyle: "#000000", globalAlpha: 1, lineWidth: 1, lineCap: "butt",
     lineJoin: "miter", miterLimit: 10, lineDashOffset: 0, shadowColor: "rgba(0, 0, 0, 0)",
     shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, font: "10px sans-serif",
-    textAlign: "start", textBaseline: "alphabetic", direction: "ltr", letterSpacing: "0px",
+    textAlign: "start", textBaseline: "alphabetic", direction: "inherit", letterSpacing: "0px",
     wordSpacing: "0px", globalCompositeOperation: "source-over", imageSmoothingEnabled: true,
     // These are only remembered.
     imageSmoothingQuality: "low", fontKerning: "auto", fontStretch: "normal",

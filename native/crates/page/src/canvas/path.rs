@@ -8,10 +8,13 @@ use super::Given;
 
 /// Where the part of the path that is being drawn began.
 fn start(path: &BezPath) -> Option<Point> {
-    path.elements().iter().rev().find_map(|element| match element {
-        PathEl::MoveTo(point) => Some(*point),
-        _ => None,
-    })
+    path.elements()
+        .iter()
+        .rev()
+        .find_map(|element| match element {
+            PathEl::MoveTo(point) => Some(*point),
+            _ => None,
+        })
 }
 
 /// Goes on from where the path is, or begins it there.
@@ -30,7 +33,11 @@ fn ensure(path: &mut BezPath, point: Point) {
 /// How far an arc turns: at most once around, and never back.
 fn turn(start: f64, end: f64, is_left: bool) -> f64 {
     let ahead = if is_left { start - end } else { end - start };
-    let turn = if ahead >= TAU { TAU } else { ahead.rem_euclid(TAU) };
+    let turn = if ahead >= TAU {
+        TAU
+    } else {
+        ahead.rem_euclid(TAU)
+    };
     if is_left { -turn } else { turn }
 }
 
@@ -51,7 +58,12 @@ fn add_arc(path: &mut BezPath, transform: Affine, arc: Arc) {
     }
 }
 
-fn ellipse(path: &mut BezPath, transform: Affine, [x, y, rx, ry, tilt, from, to]: [f64; 7], is_left: bool) {
+fn ellipse(
+    path: &mut BezPath,
+    transform: Affine,
+    [x, y, rx, ry, tilt, from, to]: [f64; 7],
+    is_left: bool,
+) {
     let arc = Arc::new((x, y), (rx, ry), from, turn(from, to, is_left), tilt);
     add_arc(path, transform, arc);
 }
@@ -60,7 +72,10 @@ fn ellipse(path: &mut BezPath, transform: Affine, [x, y, rx, ry, tilt, from, to]
 fn arc_to(path: &mut BezPath, transform: Affine, [ax, ay, bx, by, radius]: [f64; 5]) {
     let (a, b) = (Point::new(ax, ay), Point::new(bx, by));
     ensure(path, transform * a);
-    let last = path.elements().last().and_then(|element| element.end_point());
+    let last = path
+        .elements()
+        .last()
+        .and_then(|element| element.end_point());
     let from = transform.inverse() * last.unwrap_or(transform * a);
     let (back, on) = (from - a, b - a);
     let cross = back.cross(on);
@@ -79,7 +94,11 @@ fn arc_to(path: &mut BezPath, transform: Affine, [ax, ay, bx, by, radius]: [f64;
     if sweep > PI {
         sweep -= TAU;
     }
-    add_arc(path, transform, Arc::new(center, (radius, radius), start, sweep, 0.0));
+    add_arc(
+        path,
+        transform,
+        Arc::new(center, (radius, radius), start, sweep, 0.0),
+    );
 }
 
 fn rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4]) {
@@ -98,9 +117,16 @@ fn round_rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4], rad
     }
     let [a, b, c, d] = corners;
     // Too large ones share the side they are on.
-    let sides = [(w, a.x + b.x), (h, b.y + c.y), (w, c.x + d.x), (h, d.y + a.y)];
+    let sides = [
+        (w, a.x + b.x),
+        (h, b.y + c.y),
+        (w, c.x + d.x),
+        (h, d.y + a.y),
+    ];
     let fits = sides.iter().filter(|(_, taken)| *taken > 0.0);
-    let scale = fits.fold(1.0_f64, |least, (side, taken)| least.min(side.abs() / taken));
+    let scale = fits.fold(1.0_f64, |least, (side, taken)| {
+        least.min(side.abs() / taken)
+    });
     let (sx, sy) = (w.signum(), h.signum());
     let at = |px: f64, py: f64| transform * Point::new(x + sx * px, y + sy * py);
     let (w, h) = (w.abs(), h.abs());
@@ -111,9 +137,17 @@ fn round_rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4], rad
     path.line_to(at(w - b.x, 0.0));
     path.curve_to(at(w - b.x * reach, 0.0), at(w, b.y * reach), at(w, b.y));
     path.line_to(at(w, h - c.y));
-    path.curve_to(at(w, h - c.y * reach), at(w - c.x * reach, h), at(w - c.x, h));
+    path.curve_to(
+        at(w, h - c.y * reach),
+        at(w - c.x * reach, h),
+        at(w - c.x, h),
+    );
     path.line_to(at(d.x, h));
-    path.curve_to(at(d.x * reach, h), at(0.0, h - d.y * reach), at(0.0, h - d.y));
+    path.curve_to(
+        at(d.x * reach, h),
+        at(0.0, h - d.y * reach),
+        at(0.0, h - d.y),
+    );
     path.line_to(at(0.0, a.y));
     path.curve_to(at(0.0, a.y * reach), at(a.x * reach, 0.0), at(a.x, 0.0));
     path.close_path();
@@ -123,7 +157,10 @@ fn round_rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4], rad
 pub(super) fn add(path: &mut BezPath, transform: Affine, name: &str, given: &Given<'_>) -> bool {
     match name {
         "closePath" => {
-            let is_open = path.elements().last().is_some_and(|last| *last != PathEl::ClosePath);
+            let is_open = path
+                .elements()
+                .last()
+                .is_some_and(|last| *last != PathEl::ClosePath);
             if is_open {
                 path.close_path();
             }
@@ -151,7 +188,11 @@ pub(super) fn add(path: &mut BezPath, transform: Affine, name: &str, given: &Giv
             if let Some([ax, ay, bx, by, x, y]) = given.numbers(1) {
                 let bend = transform * Point::new(ax, ay);
                 ensure(path, bend);
-                path.curve_to(bend, transform * Point::new(bx, by), transform * Point::new(x, y));
+                path.curve_to(
+                    bend,
+                    transform * Point::new(bx, by),
+                    transform * Point::new(x, y),
+                );
             }
         }
         "arc" => {

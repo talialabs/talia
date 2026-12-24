@@ -1,4 +1,5 @@
-//! Every element of a few pages is where Chromium has it (`tests/pages/record.mjs`).
+//! Every element of a few pages is where Chromium has it (`tests/pages/record.mjs`), and what a
+//! page's own script finds out is what it finds there.
 
 use std::collections::BTreeMap;
 
@@ -10,6 +11,8 @@ use crate::open;
 struct Recorded {
     height: f64,
     places: Vec<(String, f64, f64, f64, f64)>,
+    #[serde(default)]
+    said: Vec<String>,
 }
 
 /// So far off is the same place: a pixel of a screen that is not sharp.
@@ -28,6 +31,24 @@ fn is_excused(name: &str, tag: &str, at: usize) -> bool {
         "words" => at == 5,
         _ => matches!(tag, "style" | "script"),
     }
+}
+
+/// Whether two lines of a page's script say the same. One that is a name, a number and more numbers
+/// says how far each of them may be off.
+fn is_same(here: &str, there: &str) -> bool {
+    let read = |line: &str| {
+        let start = line.find(|c: char| c.is_ascii_digit() || c == '-')?;
+        let (name, numbers) = line.split_at(start);
+        let numbers = numbers.split(' ').map(str::parse);
+        let numbers = numbers.collect::<Result<Vec<f64>, _>>().ok()?;
+        Some((name.to_owned(), numbers))
+    };
+    let (Some((name, a)), Some((there_name, b))) = (read(here), read(there)) else {
+        return here == there;
+    };
+    let off = b[0] + 0.001;
+    let near = |(a, b): (&f64, &f64)| (a - b).abs() <= off;
+    name == there_name && a.len() == b.len() && a.iter().zip(&b).all(near)
 }
 
 fn compare(name: &str, html: &str, recorded: &str) {
@@ -51,6 +72,14 @@ fn compare(name: &str, html: &str, recorded: &str) {
             }
         }
         assert!(off.is_empty(), "{name} {width}:\n{}", off.join("\n"));
+        if !there.said.is_empty() {
+            let here = page.text("said").expect("it says something");
+            let here: Vec<&str> = here.lines().collect();
+            let differ = here.iter().zip(&there.said).filter(|(a, b)| !is_same(a, b));
+            let differ: Vec<_> = differ.map(|(a, b)| format!("{a}\n  there {b}")).collect();
+            assert!(differ.is_empty(), "{name}:\n{}", differ.join("\n"));
+            assert_eq!(here.len(), there.said.len());
+        }
         let height = f64::from(page.height());
         assert!(
             (height - there.height).abs() <= NEAR,
@@ -80,4 +109,5 @@ pages! {
     painted_boxes "paint";
     drawings "drawings";
     a_page_that_a_script_makes "lamp-hours";
+    drawings_on_a_canvas "canvas";
 }

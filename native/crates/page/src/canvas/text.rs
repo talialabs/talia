@@ -103,7 +103,10 @@ pub(super) struct Lines {
 
 /// What the letters of a run cover, from where it begins.
 fn ink(font: &FontRef<'_>, run: &Run, ascent: f64) -> Option<Rect> {
-    let coords = run.coords.iter().map(|coord| NormalizedCoord::from_bits(*coord));
+    let coords = run
+        .coords
+        .iter()
+        .map(|coord| NormalizedCoord::from_bits(*coord));
     let coords: Vec<_> = coords.collect();
     let metrics = font.glyph_metrics(Size::new(run.size), LocationRef::new(&coords));
     let boxes = run.glyphs.iter().filter_map(|glyph| {
@@ -128,7 +131,12 @@ fn ink(font: &FontRef<'_>, run: &Run, ascent: f64) -> Option<Rect> {
 }
 
 impl Lines {
-    fn shape(&mut self, fonts: &mut FontContext, font: &Font, text: &str) -> (Vec<Run>, f64, f64, f64) {
+    fn shape(
+        &mut self,
+        fonts: &mut FontContext,
+        font: &Font,
+        text: &str,
+    ) -> (Vec<Run>, f64, f64, f64) {
         let mut builder = self.layouts.ranged_builder(fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(
             font.family.as_str().into(),
@@ -160,7 +168,11 @@ impl Lines {
                 runs.push(Run {
                     font: run.font().clone(),
                     size: run.font_size(),
-                    coords: run.normalized_coords().iter().map(|coord| coord.to_bits()).collect(),
+                    coords: run
+                        .normalized_coords()
+                        .iter()
+                        .map(|coord| coord.to_bits())
+                        .collect(),
                     skew: skew.map(|skew| Affine::skew(skew, 0.0)),
                     glyphs: glyphs
                         .positioned_glyphs()
@@ -190,15 +202,26 @@ impl Lines {
         let text = &key.1;
         // The font itself says how high the letters are, not one that stands in for a sign.
         let (first, _, ascent, descent) = self.shape(fonts, font, "x");
-        let (ascent, descent) = (ascent.round(), descent.round());
+        // Chromium's way of not losing the lowest row of letters to the rounding.
+        let is_cut = descent.round() < descent && ascent.round() >= 1.0;
+        let lost = if is_cut { 1.0 } else { 0.0 };
+        let (ascent, descent) = (ascent.round() - lost, descent.round() + lost);
         let typo = first.first().and_then(|run| {
             let font = FontRef::from_index(run.font.data.as_ref(), run.font.index).ok()?;
             let os2 = font.os2().ok()?;
-            Some((f64::from(os2.s_typo_ascender()), -f64::from(os2.s_typo_descender())))
+            Some((
+                f64::from(os2.s_typo_ascender()),
+                -f64::from(os2.s_typo_descender()),
+            ))
         });
-        let (up, down) = typo.filter(|(up, down)| *up >= 0.0 && up + down > 0.0 && *down >= 0.0)
+        let (up, down) = typo
+            .filter(|(up, down)| *up >= 0.0 && up + down > 0.0 && *down >= 0.0)
             .unwrap_or((ascent, descent));
-        let up = if up + down > 0.0 { font.size * up / (up + down) } else { font.size };
+        let up = if up + down > 0.0 {
+            font.size * up / (up + down)
+        } else {
+            font.size
+        };
         let (runs, width, ..) = if text.is_empty() {
             Default::default()
         } else {
@@ -209,7 +232,9 @@ impl Lines {
             ink(&font, run, ascent)
         });
         let line = Rc::new(Line {
-            ink: covered.reduce(|all, one| all.union(one)).unwrap_or(Rect::ZERO),
+            ink: covered
+                .reduce(|all, one| all.union(one))
+                .unwrap_or(Rect::ZERO),
             runs,
             width,
             ascent,

@@ -1,5 +1,7 @@
 //! The page's text as the server wrapped it, made to fit the app.
 
+use peniko::Color;
+
 /// The colours, sizes and fonts pages are drawn with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Look {
@@ -37,6 +39,18 @@ pub(crate) fn fitted(html: &str, look: &Look) -> String {
     });
     let (before, after) = bootstrap.unwrap_or((theme_end, theme_end));
     format!("{}{style}{}", &html[..before], &html[after..])
+}
+
+/// What a browser has behind a page that did not come from the server's tools, such as a file
+/// somebody saved. The app's own colour is behind the others.
+pub(crate) fn backdrop(html: &str, look: &Look) -> Option<Color> {
+    let may_be_dark = look.dark && html.contains("color-scheme");
+    let color = if may_be_dark {
+        Color::from_rgb8(18, 18, 18)
+    } else {
+        Color::WHITE
+    };
+    (!html.contains(THEME)).then_some(color)
 }
 
 #[cfg(test)]

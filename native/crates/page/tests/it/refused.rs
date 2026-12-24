@@ -58,8 +58,14 @@ fn what_is_elsewhere_is_refused_and_not_fetched() {
 fn a_canvas_that_is_more_than_there_is_is_refused() {
     for (what, needs) in [
         ("getContext('webgl')", "webgl"),
-        ("getContext('2d').filter = 'blur(2px)'", "a filter on a canvas"),
-        ("width = 99999; c.getContext('2d')", "a canvas of 99999 by 150 pixels"),
+        (
+            "getContext('2d').filter = 'blur(2px)'",
+            "a filter on a canvas",
+        ),
+        (
+            "width = 99999; c.getContext('2d')",
+            "a canvas of 99999 by 150 pixels",
+        ),
     ] {
         let why = refused(&format!("<canvas id=c></canvas><script>c.{what}</script>"));
         assert_eq!(why, Unsupported::Outside(needs.to_owned()));

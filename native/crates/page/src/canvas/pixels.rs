@@ -33,7 +33,11 @@ pub(super) fn is_exact(transform: Affine) -> bool {
 fn premultiply(pixel: [u8; 4]) -> [u8; 4] {
     let [r, g, b, a] = pixel;
     let by = |level: u8| ((u32::from(level) * u32::from(a) + 127) / 255) as u8;
-    if a == 255 { pixel } else { [by(r), by(g), by(b), a] }
+    if a == 255 {
+        pixel
+    } else {
+        [by(r), by(g), by(b), a]
+    }
 }
 
 fn straighten(pixel: [u8; 4]) -> [u8; 4] {
@@ -50,7 +54,12 @@ fn straighten(pixel: [u8; 4]) -> [u8; 4] {
 impl Picture {
     fn new(width: u32, height: u32, data: Vec<u8>, alpha: ImageAlphaType) -> Self {
         let data = Blob::new(Arc::new(data));
-        Self { width, height, data, alpha }
+        Self {
+            width,
+            height,
+            data,
+            alpha,
+        }
     }
 
     pub(super) fn premultiplied(width: u32, height: u32, data: Vec<u8>) -> Self {
@@ -67,7 +76,10 @@ impl Picture {
             NodeImage::Raster(image) => Some((f64::from(image.width), f64::from(image.height))),
             NodeImage::Svg(image) => {
                 let size = image.tree.size();
-                Some((f64::from(size.width().round()), f64::from(size.height().round())))
+                Some((
+                    f64::from(size.width().round()),
+                    f64::from(size.height().round()),
+                ))
             }
             NodeImage::None => None,
         }
@@ -128,7 +140,10 @@ impl Picture {
         let rows = rows.skip(part.y0 as usize).take(part.height() as usize);
         let data = rows.flat_map(|row| &row[left..right]).copied().collect();
         let (width, height) = (part.width() as u32, part.height() as u32);
-        (Self::new(width, height, data, self.alpha), part.origin().to_vec2())
+        (
+            Self::new(width, height, data, self.alpha),
+            part.origin().to_vec2(),
+        )
     }
 
     /// The picture with empty pixels around it, for one that is not repeated that way.
@@ -160,7 +175,11 @@ impl Picture {
         let sampler = ImageSampler {
             x_extend: Extend::Pad,
             y_extend: Extend::Pad,
-            quality: if is_smooth { ImageQuality::Medium } else { ImageQuality::Low },
+            quality: if is_smooth {
+                ImageQuality::Medium
+            } else {
+                ImageQuality::Low
+            },
             alpha: alpha as f32,
         };
         ImageBrush { image, sampler }
@@ -257,7 +276,9 @@ impl Picture {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
-        let written = encoder.write_header().and_then(|mut to| to.write_image_data(&pixels));
+        let written = encoder
+            .write_header()
+            .and_then(|mut to| to.write_image_data(&pixels));
         match written {
             Ok(()) => format!("data:image/png;base64,{}", STANDARD.encode(&file)),
             Err(_) => "data:,".to_owned(),

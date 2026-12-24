@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use anyrender::Paint;
-use blitz_dom::{BaseDocument, NodeId};
+use blitz_dom::{BaseDocument, Node, NodeId};
 use blitz_vibey_script::HostValue;
 use kurbo::{Affine, BezPath, Cap, Join, Rect, Shape as _, Stroke, Vec2};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
@@ -39,10 +39,19 @@ fn stops(numbers: &[f64]) -> Vec<ColorStop> {
     stops.sort_by(|a, b| a.offset.total_cmp(&b.offset));
     // The first and the last colour go on to the ends.
     if let Some(first) = stops.first().copied().filter(|first| first.offset > 0.0) {
-        stops.insert(0, ColorStop { offset: 0.0, ..first });
+        stops.insert(
+            0,
+            ColorStop {
+                offset: 0.0,
+                ..first
+            },
+        );
     }
     if let Some(last) = stops.last().copied().filter(|last| last.offset < 1.0) {
-        stops.push(ColorStop { offset: 1.0, ..last });
+        stops.push(ColorStop {
+            offset: 1.0,
+            ..last
+        });
     }
     stops
 }
@@ -91,9 +100,10 @@ impl Ink {
         Some(match self {
             Self::None => return None,
             Self::Plain(color) => (Paint::Solid(color.multiply_alpha(alpha)), Affine::IDENTITY),
-            Self::Gradient(gradient, own) => {
-                (Paint::Gradient((**gradient).clone().multiply_alpha(alpha)), *own)
-            }
+            Self::Gradient(gradient, own) => (
+                Paint::Gradient((**gradient).clone().multiply_alpha(alpha)),
+                *own,
+            ),
             Self::Pattern(brush, own) => {
                 let mut brush = brush.clone();
                 brush.sampler.alpha = alpha;
@@ -172,7 +182,11 @@ fn written(color: [f32; 4]) -> String {
     let alpha = f64::from(a) / 255.0;
     let short = (alpha * 100.0).round() / 100.0;
     let is_enough = (short * 255.0).round() as u8 == a;
-    let alpha = if is_enough { short } else { (alpha * 1000.0).round() / 1000.0 };
+    let alpha = if is_enough {
+        short
+    } else {
+        (alpha * 1000.0).round() / 1000.0
+    };
     format!("rgba({r}, {g}, {b}, {alpha})")
 }
 
@@ -227,7 +241,9 @@ pub(super) fn is_local(blend: BlendMode) -> bool {
 /// A length in pixels; `em` is the size of the letters.
 fn length(text: &str, em: f64) -> Option<f64> {
     let text = text.trim();
-    let end = text.find(|c: char| !(c.is_ascii_digit() || "+-.".contains(c))).unwrap_or(text.len());
+    let end = text
+        .find(|c: char| !(c.is_ascii_digit() || "+-.".contains(c)))
+        .unwrap_or(text.len());
     let (number, unit) = text.split_at(end);
     let number: f64 = number.parse().ok()?;
     let unit = match unit.to_ascii_lowercase().as_str() {
@@ -272,7 +288,8 @@ fn font(text: &str, em: f64, before: &Font) -> Option<(Font, String)> {
         word_spacing: before.word_spacing,
         ..Font::default()
     };
-    let mut words = String::new();
+    // As browsers write it, whatever the order was: style, weight, letters and width.
+    let mut words = [String::new(), String::new(), String::new(), String::new()];
     let mut rest = text.trim();
     loop {
         // The size may have a line's height behind it, with room around the stroke.
@@ -286,20 +303,24 @@ fn font(text: &str, em: f64, before: &Font) -> Option<(Font, String)> {
         let small = word.to_ascii_lowercase();
         if small == "normal" {
         } else if small == "small-caps" {
-            words.push_str("small-caps ");
+            words[2] = "small-caps ".to_owned();
         } else if small == "bolder" || small == "lighter" {
             let is_bolder = small == "bolder";
             font.weight = parley::FontWeight::new(if is_bolder { 700.0 } else { 100.0 });
-            words.push_str(if is_bolder { "bold " } else { "100 " });
+            words[1] = if is_bolder { "bold " } else { "100 " }.to_owned();
         } else if let Some(style) = parley::FontStyle::parse_css(&small) {
             font.style = style;
-            words.push_str(&format!("{small} "));
+            words[0] = "italic ".to_owned();
         } else if let Some(weight) = parley::FontWeight::parse_css(&small) {
             font.weight = weight;
-            words.push_str(&format!("{small} "));
+            words[1] = match weight.value() {
+                400.0 => String::new(),
+                700.0 => "bold ".to_owned(),
+                weight => format!("{weight} "),
+            };
         } else {
             font.width = parley::FontWidth::parse_css(&small).filter(|_| !small.ends_with('%'))?;
-            words.push_str(&format!("{small} "));
+            words[3] = format!("{small} ");
         }
         rest = after.trim_start();
     }
@@ -313,10 +334,14 @@ fn font(text: &str, em: f64, before: &Font) -> Option<(Font, String)> {
         return None;
     }
     let is_system = |name: &str| matches!(name, "-apple-system" | "BlinkMacSystemFont");
-    let families: Vec<_> = parts().map(|name| if is_system(name) { "system-ui" } else { name }).collect();
+    let families: Vec<_> = parts()
+        .map(|name| if is_system(name) { "system-ui" } else { name })
+        .collect();
     // What browsers end every list with.
     font.family = format!("{}, serif", families.join(", "));
-    let written = format!("{words}{}px {}", font.size, parts().collect::<Vec<_>>().join(", "));
+    let size = (font.size * 10_000.0).round() / 10_000.0;
+    let families = parts().collect::<Vec<_>>().join(", ");
+    let written = format!("{}{size}px {families}", words.concat());
     Some((font, written))
 }
 
@@ -346,7 +371,11 @@ impl State {
     pub(super) fn shadow(&self) -> Option<(Vec2, f32, Color)> {
         let is_seen = self.shadow_color.components[3] > 0.0
             && (self.shadow_blur > 0.0 || self.shadow_offset != Vec2::ZERO);
-        is_seen.then_some((self.shadow_offset, self.shadow_blur as f32, self.shadow_color))
+        is_seen.then_some((
+            self.shadow_offset,
+            self.shadow_blur as f32,
+            self.shadow_color,
+        ))
     }
 
     pub(super) fn align(&self) -> Align {
@@ -452,8 +481,13 @@ impl State {
                 return same;
             }
             "font" => {
-                let style = node.and_then(|node| doc.get_node(node)?.primary_styles());
-                let em = style.map(|style| style.get_font().font_size.used_size().px());
+                // One that is not shown has no style; the one around it is mostly the same.
+                let node = node.and_then(|node| doc.get_node(node));
+                let around = |node: &&Node| node.parent.and_then(|parent| doc.get_node(parent));
+                let mut nodes = std::iter::successors(node, around);
+                let em = nodes
+                    .find_map(|node| node.primary_styles())
+                    .map(|style| style.get_font().font_size.used_size().px());
                 let (font, written) = font(text, f64::from(em.unwrap_or(10.0)), &self.font)?;
                 self.font = Rc::new(font);
                 return Some(HostValue::Text(written));
