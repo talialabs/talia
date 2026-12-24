@@ -17,7 +17,10 @@ use crate::store::{TEAM, requirement};
 /// whole. Nothing that is set, asked or answered later turns it on, and `--check-version`, which
 /// `scripts/put-version` asks of a version before a person gets it, says no in such a build. As it is
 /// released (without debug assertions) it does not even compile.
-pub const TRIAL: bool = matches!(option_env!("TALIA_TRIAL_SIGNATURES"), Some("yes"));
+pub const TRIAL: bool = match option_env!("TALIA_TRIAL_SIGNATURES") {
+    Some(set) => matches!(set.as_bytes(), b"yes"),
+    None => false,
+};
 const _: () = assert!(!TRIAL || cfg!(debug_assertions));
 
 const CODESIGN: &str = "/usr/bin/codesign";
