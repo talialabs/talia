@@ -5,7 +5,7 @@
 # machines that run them as artifacts. The last job, `result`, is green only when all is, and prints nothing but the failures.
 #
 # A push to `rewrite` (or main) only makes the run of that commit and leaves it empty: every job is skipped, which counts as no answer.
-# Every four hours the run of the newest commit is started again, and that second attempt is the complete run. So whatever asks
+# Four hours after the last one, or later when nothing was new, the run of the newest commit is started again, and that second attempt is the complete run. So whatever asks
 # GitHub for "a push to `rewrite`, this commit, job `result`" finds the complete run or nothing green. By hand: "Re-run all jobs".
 name: Task
 

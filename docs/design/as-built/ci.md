@@ -2,7 +2,7 @@
 
 How it works: `docs/ci.md`. This page is what exists, what is missing and what surprised.
 
-**Exists.** `task.yml` (a finished task, and every four hours the newest commit of `rewrite` in full), `command.yml` (one cargo command of somebody who is
+**Exists.** `task.yml` (a finished task, and at most every four hours the newest commit of `rewrite` in full), `command.yml` (one cargo command of somebody who is
 writing), `warm.yml` (the compiled build folders), and the scripts `scripts/ci-*`. Outside the repository, on the shared
 machine: `bin/ci-task`, `bin/on-github`, `bin/elsewhere`.
 
