@@ -97,7 +97,7 @@ impl Server {
     pub fn keep(&self, id: &str, actual: &str) {
         let tools = ["talia_report", "create_threads", "t3_thread_read"];
         let count = self.folder.list().unwrap().reports.len();
-        let places = ["server", "app", "browser"];
+        let places = ["server", "settings", "browser"];
         let draft = Draft {
             kind: "bug".to_owned(),
             place: places[count % 3].to_owned(),
