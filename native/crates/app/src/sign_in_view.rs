@@ -12,7 +12,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::{pane_view, sign_in_terminal_view, terminal_view};
+use crate::{sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
@@ -1084,7 +1084,8 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
                             {
                                 // The caret goes where the sign-in is typed, as in the web app.
                                 let screen = terminal_view::key(&main.terminal_active(&tab));
-                                pane_view::focus(main, tx, &screen);
+                                // Its tab can have come up in a pane of its own.
+                                tx.focus_when_shown_in(main.keyboard_key(), screen, false);
                             }
                         })
                         .build(&look.kit)

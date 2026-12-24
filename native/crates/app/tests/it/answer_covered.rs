@@ -331,6 +331,8 @@ fn the_keyboard_approves_beside_search_results_and_a_pages_sign_in() {
             runtime.update(|_, tx| tx.focus("approve", true));
             settle(&mut runtime);
             assert!(is_at(&runtime, "approve"), "{screen}: at Approve");
+            // A card that has only just come takes no key.
+            runtime.frame(1.0);
             let before = answers(&runtime);
             key(&mut runtime, press.clone(), false);
             assert_ne!(answers(&runtime), before, "{screen}: {press:?}");

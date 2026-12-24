@@ -214,7 +214,7 @@ fn f2_renames_the_row_of_the_sidebar_that_has_the_keyboard() {
     };
     assert_eq!(renaming(&runtime).as_deref(), Some("t3"));
     assert!(
-        focused(&runtime).0.ends_with("/rename"),
+        focused(&runtime).0.contains("/rename/"),
         "{:?}",
         focused(&runtime)
     );
@@ -251,11 +251,16 @@ fn arrows_move_between_the_rows_of_the_file_tree_and_fold_its_folders() {
     assert!(runtime.find("src/signal/horn.rs").is_none());
     press(&mut runtime, Key::Right, "/src/signal");
     assert_eq!(focused(&runtime).2, Some(true));
+    crate::browse::answer(
+        &mut runtime,
+        "projects.listEntries",
+        json!({"entries": [{"path": "src/signal/horn.rs", "kind": "file"}], "truncated": false}),
+    );
     // From an open folder Right goes into it, and Left goes back out.
     runtime.key(KeyEvent::from(Key::Right));
     settle(&mut runtime);
     let inside = tree_row(&runtime).unwrap_or_default();
-    assert!(!inside.ends_with("/src/signal"), "{inside:?}");
+    assert!(inside.ends_with("/src/signal/horn.rs"), "{inside:?}");
     press(&mut runtime, Key::Left, "/src/signal");
     assert_eq!(focused(&runtime).2, Some(true));
     press(&mut runtime, Key::Left, "/src/signal");
