@@ -971,6 +971,16 @@ impl Main {
         layout.is_some_and(|layout| layout.workspace().tabs().all(|one| one.id == tab))
     }
 
+    /// For tests: how many tabs there are, in all panes.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn tabs_open(&self) -> usize {
+        self.tabs
+            .layout
+            .as_ref()
+            .map_or(0, |layout| layout.workspace().tabs().count())
+    }
+
     /// This server has no tab but that of the thread.
     pub(super) fn is_only_tab_of(&self, thread: &str) -> bool {
         self.tab_of(thread)
