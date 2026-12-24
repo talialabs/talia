@@ -37,6 +37,8 @@ pub enum Submenu {
     Copy,
     /// What moves it to another project or into a group.
     Organize,
+    /// The groups that several selected threads can join.
+    Group,
 }
 
 /// What of a thread is put on the clipboard.
@@ -264,6 +266,12 @@ impl Main {
                 main.notify(Notice::error("Could not dismiss Woke").text(why));
             }
         });
+    }
+
+    /// Whether this thread is on its way out of the list from under the user, who is moved off it
+    /// once the server has answered.
+    pub(in crate::app) fn departs(&self, thread: &str) -> bool {
+        (self.threads.parting.as_ref()).is_some_and(|it| it.thread == thread)
     }
 
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {

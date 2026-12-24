@@ -254,19 +254,24 @@ fn sort_menu(look: &Look, main: &Main) -> Menu {
         })
         .on_close(|app: &mut App| act(app, |main| main.thread_pulls.sorting = false));
     for sort in Sort::ALL {
-        let mut item = MenuItem::new(sort.words())
+        let sign = match sort {
+            Sort::Ready => &icons::LIST_CHECKS,
+            Sort::Blocked => &icons::USER_LOCK,
+            Sort::Updated => &icons::CLOCK,
+            Sort::Number => &icons::HASH,
+        };
+        let item = MenuItem::new(sort.words())
             .key(format!("sort:{}", sort.words()))
+            .icon(sign)
+            .radio(sort == main.thread_pulls.sort)
             .on_select(move |app: &mut App| act(app, |main| main.sort_pulls(sort)));
-        if sort == main.thread_pulls.sort {
-            item = item.icon(&icons::CHECK);
-        }
         menu = menu.item(item);
     }
     menu
 }
 
 /// One pull request of the tab's list.
-fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
+fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool, now: Millis) -> El {
     let link = line.link;
     let snapshot = link.snapshot.as_ref();
     let (color, state) = state(look, snapshot);
@@ -276,7 +281,7 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
     let small = |words: String| text(words).font(TINY).color(look.muted);
     let open_now = snapshot.is_some_and(|one| one.state == "open");
 
-    let head = row()
+    let mut head = row()
         .gap(6.0)
         .items_center()
         .child(
@@ -351,7 +356,7 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
     if let Some(one) = snapshot
         && let (Some(added), Some(removed)) = (one.additions, one.deletions)
     {
-        under = under
+        head = head
             .child(text(format!("+{added}")).font(TINY.mono()).color(look.done))
             .child(
                 text(format!("-{removed}"))
@@ -359,6 +364,9 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
                     .color(look.failed),
             );
     }
+    let changed = snapshot.and_then(|one| one.updated_at.as_deref());
+    let age = changed.map(|at| issues::ago(at, now));
+    under = under.children(age.filter(|age| !age.is_empty()).map(small));
 
     let key = which.key();
     let pressed = key.clone();
@@ -543,7 +551,11 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
                 .gap(2.0)
                 .children(above)
                 .children(inside)
-                .children(lines.iter().map(|one| line(look, main, one, several))),
+                .children(
+                    lines
+                        .iter()
+                        .map(|one| line(look, main, one, several, app.now)),
+                ),
         )
         .child(footer)
 }

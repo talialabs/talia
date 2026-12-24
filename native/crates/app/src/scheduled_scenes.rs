@@ -1,10 +1,14 @@
 //! Made-up data for pictures of the scheduled tasks.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event};
 
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
+use crate::beside_scenes;
 use crate::details_card_scenes;
 use crate::settings_scenes;
 
@@ -73,6 +77,34 @@ pub fn page_for(app: &mut App, dark: bool, list: &Value, permissions: &[&str]) {
         main.set_scheduled(list);
         details_card_scenes::allow(main, permissions);
     }
+}
+
+/// The page on "Desk", with "Tower" connected beside it, which has its own copy of the project.
+pub fn two_machines(app: &mut App, dark: bool) {
+    page(app, dark, &list());
+    let mut other = beside_scenes::taken(app);
+    let mut shell = (*other.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let project = Arc::make_mut(project);
+            project.id = "far-p1".to_owned();
+            project.workspace_root = "/tower/lighthouse".to_owned();
+        }
+    }
+    other.view.shell = Arc::new(shell);
+    other.view.connection = Connection::Connected { failures: 0 };
+    // As when the app was switched away from it.
+    other.close_settings();
+    page(app, dark, &list());
+    if let Some(main) = app.main_mut() {
+        main.environment = "Desk".into();
+    }
+    app.machines.known = vec![
+        beside_scenes::known("env-desk", "Desk"),
+        beside_scenes::known("env-tower", "Tower"),
+    ];
+    app.machines.current = Some("env-desk".to_owned());
+    app.machines.hold_screen("env-tower", other);
 }
 
 /// The dialog of a new task.

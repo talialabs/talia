@@ -202,6 +202,7 @@ impl Worker {
     }
 
     pub(super) async fn subscribe_threads(&mut self, link: &mut Link) -> Result<(), Ended> {
+        let mut anew = Vec::new();
         for one in self.threads.iter_mut().filter(|one| !one.asked) {
             if let Some(old) = one.request.take() {
                 link.interrupt(old).await?;
@@ -218,6 +219,11 @@ impl Worker {
             let method = "orchestration.subscribeThread";
             one.request = Some(link.request(method, &payload).await?);
             one.asked = true;
+            one.fold.await_sync();
+            anew.push(one.fold.id().to_owned());
+        }
+        for thread in anew {
+            self.publish_thread(&thread);
         }
         Ok(())
     }

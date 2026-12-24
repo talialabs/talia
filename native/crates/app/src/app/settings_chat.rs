@@ -62,9 +62,27 @@ pub(crate) struct Coming {
     /// None in the app: nothing waits.
     gate: Option<Gate>,
     worker: Option<Worker>,
-    /// Each one's number and the thread whose message it is for.
-    waiting: Vec<(u64, String)>,
+    waiting: Vec<Waiting>,
     tags: u64,
+}
+
+struct Waiting {
+    tag: u64,
+    /// The thread whose message it is for.
+    thread: String,
+    /// Behind which words of it its chip is to stand. None for a picture without one.
+    place: Option<String>,
+}
+
+impl Coming {
+    /// A chip was put behind these words: what waits for the same place comes behind it.
+    pub(super) fn moved(&mut self, thread: &str, from: &str, to: &str) {
+        for one in &mut self.waiting {
+            if one.thread == thread && one.place.as_deref() == Some(from) {
+                one.place = Some(to.to_owned());
+            }
+        }
+    }
 }
 
 impl Worker {
@@ -179,7 +197,7 @@ impl Main {
     #[must_use]
     pub fn pictures_coming(&self, thread: &str) -> usize {
         let waiting = self.field.coming.waiting.iter();
-        waiting.filter(|(_, of)| of == thread).count()
+        waiting.filter(|one| one.thread == thread).count()
     }
 
     /// The number of the last picture that was begun beside the window.
@@ -189,7 +207,8 @@ impl Main {
 
     /// The thread's message is given up: what is still being made is not wanted.
     pub(super) fn forget_coming(&mut self, thread: &str) {
-        self.field.coming.waiting.retain(|(_, of)| of != thread);
+        let waiting = &mut self.field.coming.waiting;
+        waiting.retain(|one| one.thread != thread);
     }
 
     fn make_ready(
@@ -201,10 +220,18 @@ impl Main {
         waker: Waker,
     ) {
         let resize = self.device().on("resizeImageAttachments");
+        let place = match &from {
+            Given::Path(_, Kind::File) => Some(self.words_at_caret(thread).1),
+            _ => self.picture_place(thread),
+        };
         let coming = &mut self.field.coming;
         coming.tags += 1;
         let tag = coming.tags;
-        coming.waiting.push((tag, thread.to_owned()));
+        coming.waiting.push(Waiting {
+            tag,
+            thread: thread.to_owned(),
+            place,
+        });
         let gate = coming.gate.clone();
         let worker = (coming.worker).get_or_insert_with(|| Worker::start(waker, gate));
         let name = name.to_owned();
@@ -261,7 +288,8 @@ impl Main {
             Some(picture) => {
                 // Added while a message waits: the person has not seen it go.
                 self.take_back_held(thread, ADDED_LATE);
-                self.put_picture(thread, picture);
+                let place = self.picture_place(thread);
+                self.put_picture(thread, picture, place.as_deref());
                 true
             }
             None => {
@@ -279,13 +307,14 @@ impl Main {
             { self.field.coming.worker.as_ref() }.and_then(|worker| worker.done.try_recv().ok())
         {
             let waiting = &mut self.field.coming.waiting;
-            let Some(at) = waiting.iter().position(|(tag, _)| *tag == made.tag) else {
+            let Some(at) = waiting.iter().position(|one| one.tag == made.tag) else {
                 continue;
             };
-            let (_, thread) = waiting.remove(at);
+            let Waiting { thread, place, .. } = waiting.remove(at);
             heard = true;
             match made.what {
                 What::Picture(picture) => {
+                    let picture = self.name_picture(picture);
                     // A message that waits for it goes with it, if the person had added it when
                     // they pressed. A snapshot is never taken along: they have not seen it.
                     if picture.source.is_some() {
@@ -295,14 +324,15 @@ impl Main {
                     } else {
                         self.held_gets(&thread, &picture);
                     }
-                    self.put_picture(&thread, picture);
+                    self.put_picture(&thread, picture, place.as_deref());
                 }
                 What::File(bytes) => {
                     let late = self.added_since_sent(&thread, made.tag);
                     if late {
                         self.take_back_held(&thread, FILE_ADDED_LATE);
                     }
-                    let tag = self.attach_typed(&thread, &made.name, bytes, None);
+                    let place = place.as_deref();
+                    let tag = self.attach_behind(&thread, &made.name, bytes, None, place);
                     match tag {
                         Some(tag) => self.held_gets_file(&thread, tag),
                         // There was no room for it: the message does not go without it.

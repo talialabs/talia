@@ -144,8 +144,9 @@ impl Main {
     #[must_use]
     pub fn failure(&self) -> Option<Failure> {
         let row = self.thread_row()?;
-        // A usage limit has a notice of its own, which says it once (`timelineThreadError`).
-        if row.limited.is_some() {
+        // A usage limit has a notice of its own, which says it once (`timelineThreadError`), and
+        // so has a folder that is gone.
+        if row.limited.is_some() || self.missing_folder().is_some() {
             return None;
         }
         let error = row.error.as_ref()?;
@@ -218,7 +219,7 @@ impl Main {
     /// that takes no messages.
     fn retryable(&self) -> Option<(Failed, bool)> {
         let (thread, row) = self.current_thread()?;
-        if row.limited.is_some() || row.runs_under.is_some() {
+        if row.limited.is_some() || row.runs_under.is_some() || self.missing_folder().is_some() {
             return None;
         }
         let failed = retry::failed(thread)?;

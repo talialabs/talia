@@ -7,7 +7,7 @@ use serde_json::json;
 use talia_native_client::thread_groups::{Group, Member};
 
 use crate::app::App;
-use crate::app::thread_groups::Asks;
+use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::threads::menu::Submenu;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
@@ -41,11 +41,11 @@ fn menu(app: &mut App, dark: bool) {
 
 fn add(app: &mut App, dark: bool) {
     grouped(app, dark);
-    app.ask_group(Asks::Add {
+    app.ask_group(Asks::Add(vec![Grouping {
         server: "".into(),
         thread: "t1".to_owned(),
         was: None,
-    });
+    }]));
 }
 
 fn edit(app: &mut App, dark: bool) {

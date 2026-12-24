@@ -178,6 +178,7 @@ pub(crate) fn add(methods: &mut Vec<Value>, definitions: &mut Map<String, Value>
     ]});
     file_changed(methods);
     diff_route(methods, definitions);
+    report_routes(methods);
     methods.push(json!({
         "method": "agentSessions.importWithProgress",
         "stream": true,
@@ -204,8 +205,8 @@ fn file_changed(methods: &mut [Value]) {
     write["error"] = json!({"anyOf": [write["error"].take(), changed]});
 }
 
-/// The one request of the app that goes over HTTP by a `Call`, with its path as the name: upstream
-/// has its types in `packages/contracts/src/pullRequest.ts`, which the export does not reach. Its
+/// A request of the app that goes over HTTP by a `Call`, with its path as the name: upstream has
+/// its types in `packages/contracts/src/pullRequest.ts`, which the export does not reach. Its
 /// refusals are HTTP's and are not held against a list.
 #[expect(
     clippy::expect_used,
@@ -235,6 +236,37 @@ fn diff_route(methods: &mut Vec<Value>, definitions: &Map<String, Value>) {
             "nextCursor": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
             "omittedFileStats": {"type": "array", "items": omitted},
             "withheldFilesReadable": {"type": "boolean"}}},
+        "error": {},
+    }));
+}
+
+/// talia's own two: the reports of faults in it, and sending one (`talia-report-sender`).
+fn report_routes(methods: &mut Vec<Value>) {
+    let text = json!({"type": "string"});
+    let number = json!({"type": "integer", "minimum": 0});
+    let report = json!({"type": "object", "additionalProperties": false,
+        "required": ["id", "createdAt", "seen", "kind", "place", "actual"], "properties": {
+        "id": text, "createdAt": text, "seen": number, "kind": text, "place": text,
+        "actual": text, "title": text, "body": text, "why": text, "issue": text,
+        "sentAt": text}});
+    methods.push(json!({
+        "method": "/api/talia/reports",
+        "stream": false,
+        "payload": {"type": "object", "additionalProperties": false, "properties": {}},
+        "success": {"type": "object", "additionalProperties": false,
+            "required": ["repository", "perDay", "left", "more", "reports"], "properties": {
+            "repository": text, "perDay": number, "left": number, "more": number,
+            "reports": {"type": "array", "items": report}}},
+        "error": {},
+    }));
+    methods.push(json!({
+        "method": "/api/talia/reports/send",
+        "stream": false,
+        "payload": {"type": "object", "additionalProperties": false,
+            "required": ["id", "title", "body"],
+            "properties": {"id": text, "title": text, "body": text}},
+        "success": {"type": "object", "additionalProperties": false, "required": ["sent"],
+            "properties": {"sent": {"type": "boolean"}, "issue": text, "why": text, "page": text}},
         "error": {},
     }));
 }

@@ -109,6 +109,8 @@ mod environments_page;
 mod events_scenes;
 mod events_view;
 pub mod failed;
+pub mod fault_reports_scenes;
+mod fault_reports_view;
 mod favicons_scenes;
 pub mod field;
 mod file_icons;
@@ -172,6 +174,7 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+mod missing_folder_view;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
@@ -494,6 +497,7 @@ fn host_in(
                 main.dictation_modifiers(mods, now);
                 main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
                 main.alternate_held = mods.cmd || mods.ctrl;
+                main.command_held = mods.cmd;
             }
             false
         });
@@ -612,7 +616,13 @@ pub fn clock() -> Millis {
 /// The panes side by side, each with its tabs, in `room` points across: those of every server on
 /// the window, one server after the other. `beside`: the pane
 /// whose thread has the card right of it.
-fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room: f32) -> El {
+fn panes(
+    app: &App,
+    front: &Main,
+    dark: bool,
+    beside: Option<app::PaneId>,
+    (window, room): (f32, f32),
+) -> El {
     let blocks = app.blocks(front);
     let counts: Vec<usize> = { blocks.iter() }
         .map(|block| match block {
@@ -625,6 +635,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     for (block, count) in blocks.iter().zip(&counts) {
         let first = columns.len();
         let of = Columns {
+            window,
             first,
             last: all - 1,
             // Each column of the window is as wide as another, but for what its server says.
@@ -662,6 +673,8 @@ fn share(columns: usize) -> f32 {
 
 /// Where the columns of a server stand on the window.
 struct Columns {
+    /// How wide the window is.
+    window: f32,
     first: usize,
     /// The last column of the window.
     last: usize,
@@ -723,7 +736,8 @@ impl Columns {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
-                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                    } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
+                    {
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
@@ -913,7 +927,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             each.drawn_in(width);
             each.drawn_still(cx.is_reduced_motion());
             each.card_inline.set(inline);
-            let corner = !one && talk.is_some() && at + 1 == blocks.len();
+            // Where the card has no column of its own, its button lies over the last strip's end.
+            let column = inline && !main.details_hidden;
+            let corner = !column && talk.is_some() && at + 1 == blocks.len();
             each.card_corner.set(corner);
         }
     }
@@ -922,7 +938,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, beside, room);
+    let thread = panes(app, main, dark, beside, (width, room));
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
@@ -946,6 +962,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             browser_extras_more::menus(app, main, dark, &mut browser);
             pages_view::panel_menu(app, main, dark, &mut browser);
             pulls_stack_view::overlays(app, main, dark, &mut browser);
+            pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });
@@ -978,7 +995,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
-    thread_groups_view::dialog(app, main, dark, &mut questions);
+    thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
