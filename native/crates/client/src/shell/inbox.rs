@@ -476,6 +476,17 @@ pub fn mark(row: &ThreadRow, link: Option<Link>, before: Millis, now: Millis) ->
     marked(row, link, before, now).1
 }
 
+/// What the age of a row that rests counts from: of a settled one, when it was settled
+/// (`resolveSettledThreadTimestamp`).
+#[must_use]
+pub fn rested_at(row: &ThreadRow) -> Millis {
+    if row.section == Shelf::Settled && !row.pinned {
+        row.order
+    } else {
+        row.at
+    }
+}
+
 /// What stands at the end of a row's title.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clock {

@@ -30,13 +30,15 @@ use crate::keys::meant;
 use crate::look::Look;
 use crate::project_setup_view::icon as project_icon;
 use crate::sidebar::{self, DELETING, counts, jump_hint, presses, title_field};
-use crate::{composer, folders_view, glance_card_view, glance_view, icons as signs, tidy_view};
+use crate::{composer, folders_view, glance_card_view, glance_view, tidy_view};
 
 const TITLE: TextStyle = TextStyle::new(TITLE_SIZE, 500.0).lh(TITLE_LINE);
 const RESTING: TextStyle = TextStyle::new(TITLE_SIZE, 400.0).lh(TITLE_LINE);
 const SMALL: TextStyle = TextStyle::new(SMALL_SIZE, 400.0).lh(SECOND_LINE);
-/// The words of a button of a row, and when one that rests wakes.
+/// The words of a button of a row.
 const CONTROL: TextStyle = TextStyle::new(HEADING_SIZE, 400.0).lh(HEADING_LINE);
+/// When one that rests wakes, or how old it is.
+const AGE: TextStyle = CONTROL.features("'tnum' 1");
 
 /// What a row of the list is drawn with.
 struct It<'a> {
@@ -320,13 +322,17 @@ impl It<'_> {
                 words
             };
             // Under the word "Pinned" the pin is only the button that takes it off.
-            let pin = self.thread.pinned && (hovered || grouped || self.kind != Kind::Pinned);
+            // At rest it has its room there, so that the title is cut where it was.
+            let hidden = !hovered && !grouped && self.kind == Kind::Pinned;
             row()
                 .h(TITLE_LINE)
                 .gap(PIN_GAP)
                 .items_center()
                 .child(words)
-                .children(pin.then(|| self.unpin(hovered)))
+                .children(self.thread.pinned.then(|| {
+                    let pin = self.unpin(hovered);
+                    if hidden { pin.opacity(0.0) } else { pin }
+                }))
         };
         let title = if let Some(field) = &self.field {
             title_line((field.clone(), end), None, false)
@@ -371,13 +377,17 @@ impl It<'_> {
         let snooze = self.thread.can_snooze(self.app.now).then(|| {
             // While it says that it woke, its menu puts that away.
             let (words, sign, color) = if glance::woke(self.thread) {
-                ("Woke from snooze", &signs::ALARM, look.working)
+                ("Woke from snooze", &icons::WOKE, look.working)
             } else {
-                ("Snooze thread", &signs::CLOCK, look.muted)
+                ("Snooze thread", &icons::CLOCK, look.muted)
             };
             let (of, id) = (Arc::clone(self.server), self.thread.id.clone());
             control(look, "row-snooze", words)
-                .child(icon(sign, CONTROL_ICON).color(color))
+                .child(
+                    icon(sign, CONTROL_ICON)
+                        .color(color)
+                        .group_color(look.title),
+                )
                 .on_press(meant(move |app: &mut App, tx: &mut Tx| {
                     if !counts(app, &of, &id, tx) {
                         return;
@@ -391,8 +401,17 @@ impl It<'_> {
         let settle = (!self.thread.settled).then(|| {
             control(look, "row-settle", "Settle thread")
                 .mr(-CONTROL_OUT)
-                .child(icon(&signs::CHECK, CONTROL_ICON).color(look.muted))
-                .child(text("Settle").font(CONTROL).color(look.muted))
+                .child(
+                    icon(&icons::CHECK, CONTROL_ICON)
+                        .color(look.muted)
+                        .group_color(look.title),
+                )
+                .child(
+                    text("Settle")
+                        .font(CONTROL)
+                        .color(look.muted)
+                        .group_color(look.title),
+                )
                 .on_press(meant(sidebar::row_entry(
                     self.server,
                     &self.thread.id,
@@ -448,15 +467,15 @@ impl It<'_> {
             row()
                 .gap(WAKE_GAP)
                 .items_center()
-                .child(icon(&signs::ALARM, WAKE_ICON).color(look.working))
+                .child(icon(&icons::ALARM, WAKE_ICON).color(look.working))
                 .child(
                     text(wake_label(snooze.until, self.app.now))
-                        .font(CONTROL)
+                        .font(AGE)
                         .color(look.working),
                 )
         } else {
-            text(age(self.thread.at, self.app.now))
-                .font(CONTROL)
+            text(age(inbox::rested_at(self.thread), self.app.now))
+                .font(AGE)
                 .color(look.faint)
         };
         let end = match self.hint.as_deref() {
@@ -464,14 +483,14 @@ impl It<'_> {
             None if self.deleting => end,
             None => {
                 let (words, sign, size, action) = if settled {
-                    ("Un-settle thread", &signs::UNDO, 14.0, RowAction::Unsettle)
+                    ("Un-settle thread", &icons::UNDO, 14.0, RowAction::Unsettle)
                 } else {
-                    ("Wake thread now", &signs::ALARM_OFF, 12.0, RowAction::Wake)
+                    ("Wake thread now", &icons::ALARM_OFF, 12.0, RowAction::Wake)
                 };
                 let back = control(look, "row-back", words)
                     .h(24.0)
                     .mr(-4.0)
-                    .child(icon(sign, size).color(look.muted))
+                    .child(icon(sign, size).color(look.muted).group_color(look.title))
                     .on_press(sidebar::row_entry(self.server, &self.thread.id, action));
                 el().min_w(32.0)
                     .child(
@@ -607,7 +626,11 @@ fn control(look: &Look, key: &str, words: &str) -> El {
 fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str, guarded: bool) -> El {
     let (of, id) = (Arc::clone(server), thread.to_owned());
     button
-        .child(icon(&signs::CLOSE, CONTROL_ICON).color(look.muted))
+        .child(
+            icon(&icons::CLOSE, CONTROL_ICON)
+                .color(look.muted)
+                .group_color(look.title),
+        )
         .on_press(meant(move |app: &mut App, tx: &mut Tx| {
             if guarded && !counts(app, &of, &id, tx) {
                 return;

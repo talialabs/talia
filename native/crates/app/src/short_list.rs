@@ -23,7 +23,7 @@ use crate::app::one_list::RowHints;
 use crate::app::short_list::{Line, Short, is_slim};
 use crate::app::{App, Main};
 use crate::look::{BODY, Look};
-use crate::{broadcast_view, icons as signs, thread_groups_view};
+use crate::{broadcast_view, thread_groups_view};
 use values::{BETWEEN, HEADING, LIST_INSET, MORE, MORE_ICON, ROW, SLIM};
 
 /// The scroller with the whole list, for the room between the search field and the foot.
@@ -165,7 +165,7 @@ fn more(look: &Look, hidden: usize) -> El {
                 main.show_more_settled();
             }
         })
-        .child(icon(&signs::CHEVRON_DOWN, MORE_ICON).color(look.muted))
+        .child(icon(&icons::CHEVRON_DOWN, MORE_ICON).color(look.muted))
         .child(text(words).font(BODY).color(look.muted))
 }
 

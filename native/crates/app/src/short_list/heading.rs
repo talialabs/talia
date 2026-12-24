@@ -14,22 +14,22 @@ use super::values::{
     PINNED_GROUP_GAP, PINNED_GROUP_ICON, PINNED_GROUP_INK, SMALL_SIZE, TITLE_LINE, TITLE_SIZE,
     WAKE_GAP, WAKE_ICON,
 };
-use super::{CORNER, mark};
+use super::{CORNER, icons, mark};
 use crate::app::App;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Head;
 use crate::look::Look;
-use crate::{group_icon_view, icons, thread_groups_view};
+use crate::{group_icon_view, thread_groups_view};
 
 const WORD: TextStyle = TextStyle::new(HEADING_SIZE, 500.0).lh(HEADING_LINE);
 /// A number beside a word.
 pub(super) const COUNT: TextStyle = TextStyle::new(SMALL_SIZE, 400.0)
     .lh(HEADING_LINE)
-    .features("tnum");
+    .features("'tnum' 1");
 const NAME: TextStyle = TextStyle::new(TITLE_SIZE, 500.0).lh(TITLE_LINE);
 const PINNED_COUNT: TextStyle = TextStyle::new(HEADING_SIZE, 400.0)
     .lh(HEADING_LINE)
-    .features("tnum");
+    .features("'tnum' 1");
 
 fn word(kind: Kind) -> &'static str {
     match kind {
