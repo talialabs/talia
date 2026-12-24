@@ -41,7 +41,10 @@ for line in lines:
 bad = [name for name, job in needs.items() if job["result"] not in ("success", "skipped")]
 # The hourly version is signed on the word of this job: a complete run is green only when every part of it ran.
 # `crates` and `chosen` are the forms that `test`, `walk` and `parity` take for a single task.
-if needs["plan"].get("outputs", {}).get("everything") == "true":
+everything = needs["plan"].get("outputs", {}).get("everything") == "true"
+if not everything and os.environ.get("GITHUB_REF") == "refs/heads/rewrite":
+    bad.append("plan (not everything was asked for)")
+if everything:
     bad += [name + " (did not run)" for name, job in needs.items() if job["result"] == "skipped" and name not in ("crates", "chosen")]
 print(f"=== {'GREEN' if not bad else 'RED: ' + ', '.join(bad)}")
 sys.exit(bool(bad))

@@ -51,6 +51,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+      - run: scripts/ci-test
       - id: plan
         run: scripts/ci-plan
 

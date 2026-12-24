@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# ci-test   may the green of a run be trusted? The rules of scripts/ci-plan and scripts/ci-result for `rewrite`, tried in a few seconds
+# in a checkout of its own. First step of .github/workflows/task.yml.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+top=$PWD work=$(mktemp -d)
+trap 'git worktree remove --force "$work/tree" 2>/dev/null; rm -rf "$work"' EXIT
+git worktree add -q --detach "$work/tree" HEAD
+cp scripts/ci-plan scripts/ci-result "$work/tree/scripts/"
+cd "$work/tree"
+rm -f .github/task.json
+failed=0
+is() { if [ "$2" = "$3" ]; then echo "ok      $1"; else echo "error: $1: $2, expected $3"; failed=1; fi; }
+plan() { # <ref>: "all", "a part" or "refused"
+  : > "$work/out"
+  if ! GITHUB_REF=$1 GITHUB_OUTPUT=$work/out scripts/ci-plan 2> "$work/said"; then
+    if [ -s "$work/out" ]; then echo "refused, but with a plan"; else echo refused; fi
+  elif grep -qx everything=true "$work/out"; then echo all; else echo "a part"; fi
+}
+result() { # <ref> <NEEDS>
+  if GITHUB_REF=$1 NEEDS=$2 GITHUB_REPOSITORY=x GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1 PATH="$work/bin:$PATH" scripts/ci-result > "$work/said"; then echo green; else echo red; fi
+}
+is "a push to rewrite" "$(plan refs/heads/rewrite)" all
+here=$(git rev-parse HEAD)
+echo "{\"commit\": \"$here\", \"base\": \"$here\", \"all\": false}" > .github/task.json
+is "a task" "$(plan refs/heads/ci-task/one)" "a part"
+is "a task's file on rewrite" "$(plan refs/heads/rewrite)" refused
+is "a task's file on main" "$(plan refs/heads/main)" refused
+echo '{"all": true}' > .github/task.json
+is "also one that asks for everything" "$(plan refs/heads/rewrite)" refused
+echo 'no json' > .github/task.json
+is "also one that nobody can read" "$(plan refs/heads/rewrite)" refused
+
+mkdir "$work/bin" && printf '#!/bin/sh\necho "{}"\n' > "$work/bin/gh" && chmod +x "$work/bin/gh"
+needs() { # <everything> <result of walk> <result of plan>
+  echo "{\"plan\": {\"result\": \"$3\", \"outputs\": {\"everything\": \"$1\"}}, \"walk\": {\"result\": \"$2\"}, \"chosen\": {\"result\": \"skipped\"}}"
+}
+is "all ran, rewrite" "$(result refs/heads/rewrite "$(needs true success success)")" green
+is "one part was skipped, rewrite" "$(result refs/heads/rewrite "$(needs true skipped success)")" red
+is "only a part was asked for, rewrite" "$(result refs/heads/rewrite "$(needs false skipped success)")" red
+is "only a part was asked for, a task" "$(result refs/heads/ci-task/one "$(needs false skipped success)")" green
+is "the plan failed, rewrite" "$(result refs/heads/rewrite "$(needs "" skipped failure)")" red
+is "the plan was stopped, rewrite" "$(result refs/heads/rewrite "$(needs "" skipped cancelled)")" red
+cd "$top"
+exit $failed

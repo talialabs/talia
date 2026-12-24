@@ -16,7 +16,8 @@ The machine on which talia is written does only quick checks; all others run on 
 ## The pipeline
 
 `scripts/ci-plan` decides what runs; `.github/task.json`, which `ci-task` puts into the commit it pushes, says what was
-asked for. Without that file it is everything.
+asked for. Without that file it is everything. On `rewrite` and `main` the file must not exist: there the plan fails, and `result`
+is red unless everything was asked for and ran (`scripts/ci-test`, the first step of every run, tries these rules).
 
 | job | a task | everything |
 | --- | ------ | ---------- |

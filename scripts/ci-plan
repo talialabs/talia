@@ -4,7 +4,9 @@
 .github/task.json, which bin/ci-task puts into the commit it pushes, says what is asked for:
   {"commit": the agent's own commit, "base": what it is compared with, "all": false,
    "walk": [words of a step], "parity": [scenario], "tests": [words in the names of the native app's tests]}
-Without that file (a push to main, a pull request) it is everything, and on main only what saves the caches."""
+Without that file (a push to `rewrite`, a pull request) it is everything, and on main only what saves the caches.
+On `rewrite` and main nobody may ask for less: the green of such a run decides what is signed. A task's commit that got there
+by mistake brings the file with it, and then this fails."""
 import json, os, re, subprocess, sys
 
 TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
@@ -16,6 +18,9 @@ def git(*a):
     return subprocess.run(["git", *a], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
+LINES = ("refs/heads/rewrite", "refs/heads/main")
+if os.environ.get("GITHUB_REF") in LINES and os.path.lexists(".github/task.json"):
+    sys.exit("error: .github/task.json is on this branch, where every run checks everything: a task's commit was merged. Take the file out.")
 try:
     ask = json.load(open(".github/task.json"))
 except OSError:
