@@ -1,0 +1,13 @@
+{
+  "name": "switch",
+  "width": 320,
+  "height": 96,
+  "until": 200,
+  "switches": ["one", "two"],
+  "on": [false, true],
+  "titles": {
+    "one": ["", "Turned on by the server's answer"],
+    "two": ["", "Turned off by the server's answer"]
+  },
+  "steps": [{ "id": "answer", "what": "the server's answer turns both switches, nobody presses", "on": [true, false] }]
+}
