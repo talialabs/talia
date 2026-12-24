@@ -77,6 +77,9 @@ pub struct State {
     /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
     over_row: Option<String>,
+    /// The pointer is on the list's edge, and a press of it holds the edge.
+    edge_pointed: bool,
+    edge_held: bool,
 }
 
 /// One call of several that are told together.
@@ -699,6 +702,20 @@ impl Main {
     #[must_use]
     pub fn files_over_list(&self) -> bool {
         self.tidy.over && self.tidy.over_row.is_none()
+    }
+
+    /// Whether the list's edge shows its line.
+    #[must_use]
+    pub fn edge_lit(&self) -> bool {
+        self.tidy.edge_pointed || self.tidy.edge_held
+    }
+
+    pub fn point_edge(&mut self, on: bool) {
+        self.tidy.edge_pointed = on;
+    }
+
+    pub fn hold_edge(&mut self, held: bool) {
+        self.tidy.edge_held = held;
     }
 
     pub fn hold_files_over_list(&mut self, over: bool) {
