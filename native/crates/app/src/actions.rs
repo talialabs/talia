@@ -701,7 +701,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.new_action();
-                    pane_view::focus_now(main, tx, NAME, true);
+                    pane_view::focus_card_now(main, tx, NAME, true);
                 }
             }),
         );
@@ -877,7 +877,7 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.toggle_new_action();
-                        pane_view::focus_now(main, tx, NAME, true);
+                        pane_view::focus_card_now(main, tx, NAME, true);
                     }
                 })
         }
@@ -979,7 +979,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     .on_press(move |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.edit_action(&id, &command);
-            pane_view::focus_now(main, tx, NAME, true);
+            pane_view::focus_card_now(main, tx, NAME, true);
         }
     });
     let both = row()
@@ -1194,7 +1194,7 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
             if let Some(form) = main.form() {
                 name.clone_into(&mut form.icon);
                 form.picking = false;
-                pane_view::focus_now(main, tx, "action-icon", true);
+                pane_view::focus_card_now(main, tx, "action-icon", true);
             }
         })
     };

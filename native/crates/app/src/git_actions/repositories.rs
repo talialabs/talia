@@ -185,7 +185,7 @@ fn offered(look: &Look, one: Pinned) -> El {
                 main.pick_repository(one.clone());
                 // A row that is there at once is where the eyes and the keys go next.
                 if main.task_folder().is_none() {
-                    pane_view::focus(main, tx, &format!("{row_key}/repository-head"));
+                    pane_view::focus_card(main, tx, &format!("{row_key}/repository-head"));
                 }
             }
         })

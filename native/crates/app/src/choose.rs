@@ -131,6 +131,10 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
                 pane_view::focus_now(main, tx, &key, ring);
             }
         }
+        // The card has this list while it lies over the window.
+        Menu::Branch if branch_menu_view::on_card(main) => {
+            pane_view::focus_card(main, tx, branch_menu_view::SEARCH);
+        }
         Menu::Branch => pane_view::focus(main, tx, branch_menu_view::SEARCH),
     }
 }
