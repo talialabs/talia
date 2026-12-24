@@ -392,6 +392,7 @@ impl Row {
     pub fn spoken(&self, at: impl Fn(Millis) -> String) -> String {
         let mut parts = vec![self.title.clone()];
         parts.extend(self.timing(at));
+        parts.extend(self.runs_out.map(runs_out_words));
         parts.extend(self.account.clone());
         parts.join(". ")
     }
@@ -667,9 +668,15 @@ fn routes<'a>(
     }
 }
 
-/// The pooled accounts of the hubs a login without limits of its own spends (`hubPool`).
-fn hub_pool(config: &Value, driver: &str, model: Option<&str>, now: Millis) -> Option<Vec<Entry>> {
-    let sources = list(config, "usageLimitSources");
+/// The pooled accounts of `sources`, the hubs a login without limits of its own is sent to
+/// (`hubPool`).
+fn hub_pool(
+    config: &Value,
+    sources: &[Value],
+    driver: &str,
+    model: Option<&str>,
+    now: Millis,
+) -> Option<Vec<Entry>> {
     let routes = routes(sources, driver, model);
     let routed: Vec<Value> = sources
         .iter()
@@ -769,12 +776,19 @@ pub fn details(
             own.windows.sort_by(|a, b| pools::compare(driver, a, b));
         }
         let why = notice(&own);
-        let hubbed = account.endpoint.as_deref().is_some_and(|endpoint| {
-            let mut sources = list(config, "usageLimitSources").iter();
-            sources.any(|source| source["origin"] == endpoint)
-        });
-        let pool = (why.is_some() && hubbed)
-            .then(|| hub_pool(config, driver, model, now))
+        // Another hub's accounts are not the ones this login spends (`instanceHubs`).
+        let hubs: Vec<Value> = account
+            .endpoint
+            .as_deref()
+            .map_or_else(Vec::new, |endpoint| {
+                let sources = list(config, "usageLimitSources").iter();
+                sources
+                    .filter(|source| source["origin"] == endpoint)
+                    .cloned()
+                    .collect()
+            });
+        let pool = (why.is_some() && !hubs.is_empty())
+            .then(|| hub_pool(config, &hubs, driver, model, now))
             .flatten();
         match pool {
             Some(pool) => entries = pool,

@@ -496,15 +496,12 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
     if reason.is_some() {
         return button.disabled(true);
     }
-    // It asks the agent for work: the second press of a double one is not another.
+    // It asks the agent for work: the second press of a double one is not another. It stands in the
+    // card that may float over the window, so a key is taken there too.
     button
         .focusable(true)
         .hover_fill(look.text.alpha(0.1))
-        .on_press(crate::keys::answers(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.compact();
-            }
-        }))
+        .on_press(crate::keys::meant_for(Main::compact))
 }
 
 /// The card over the window, under the button, where it has no place beside the conversation. A
