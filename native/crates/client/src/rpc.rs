@@ -215,7 +215,10 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
     let defect = exit.cause.iter().find_map(|cause| cause.get("defect"));
     Err(match (error, defect) {
         (Some(error), _) => {
-            let tag = error["_tag"].as_str().unwrap_or_default().to_owned();
+            let mut tag = error["_tag"].as_str().unwrap_or_default().to_owned();
+            if tag == "ProjectReadFileError" && error["failure"] == "binary_file" {
+                crate::file_link::BINARY.clone_into(&mut tag);
+            }
             // Why a linked thread could not be read is in its other fields.
             let text = match tag == crate::linked::NOT_READ {
                 true => talia_json::stringify(error),
