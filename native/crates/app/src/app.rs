@@ -620,6 +620,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Read from the disk, and not shown since.
+    restored: bool,
 }
 
 struct Asking {
@@ -1350,11 +1352,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
-    let (due, told) = app.versions_tick(app.time());
-    changed |= told;
-    if let Some(due) = due {
-        tx.wake_at_unix_key(updater::versions::WAKE, due);
-    }
     changed |= app.theme_search_tick();
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
@@ -1367,6 +1364,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After what a restart waits for was heard.
+    let (due, told) = app.versions_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();

@@ -313,6 +313,7 @@ impl Main {
             questions: half.answers.iter().map(|(id, _)| id.clone()).collect(),
             index: half.index.min(half.answers.len().saturating_sub(1)),
             answers: half.answers.into_iter().collect(),
+            restored: true,
             ..Ask::default()
         };
         self.asks.insert(half.request, ask);
@@ -355,6 +356,7 @@ impl Main {
                     ..Ask::default()
                 });
                 ask.collapsed = false;
+                ask.restored = false;
                 // What is written about a quote goes into its chip while that is in the field.
                 self.close_comment();
                 let kept = self.draft_words();

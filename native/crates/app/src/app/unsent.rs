@@ -418,6 +418,7 @@ impl Main {
             });
         }
         self.drafts.remove(thread);
+        self.asks.retain(|_, ask| ask.thread != thread);
         self.forget_sent(thread);
         self.side_forget(thread);
         self.unsent.edits.remove(thread);

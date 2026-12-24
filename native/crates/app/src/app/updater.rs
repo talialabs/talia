@@ -253,7 +253,11 @@ impl State {
 
     /// Nothing about the version is changed by a look now.
     pub(super) fn is_busy(&self) -> bool {
-        self.is_downloading() || self.asking || self.versions.waits() || self.watcher.is_some()
+        self.is_downloading()
+            || self.asking
+            || self.preparing
+            || self.versions.waits()
+            || self.watcher.is_some()
     }
 
     pub(super) fn look_started(&mut self) {
@@ -397,9 +401,13 @@ impl App {
         let Some(version) = update.available.clone() else {
             return;
         };
+        // A copy costs nothing, so one out of a folder is only not tried again while the app runs.
+        let is_local = newer.is_some_and(|newer| newer.folder.is_some());
+        let failed = is_local && state.versions.failed.as_ref() == Some(&version);
         if update.status == Status::Available
             && update.not_applied.as_ref() != Some(&version)
-            && attempts::begin(&self.store, &version, false, now)
+            && !failed
+            && (is_local || attempts::begin(&self.store, &version, false, now))
         {
             self.fetch_update(false);
         }
@@ -470,7 +478,17 @@ impl App {
 
     /// "Restart to update" of the question.
     pub fn restart_to_update(&mut self) {
+        self.updater.versions.unasked = None;
+        self.restart();
+    }
+
+    fn restart(&mut self) {
         let state = &mut self.updater;
+        let refused = |update: &Update| update.refused.is_some();
+        if state.update.as_ref().is_some_and(refused) {
+            state.asking = false;
+            return;
+        }
         if state.asking && !std::mem::replace(&mut state.preparing, true) {
             self.write_down_first();
         }
@@ -586,7 +604,15 @@ impl App {
                     main.notify(Notice::success("Update downloaded").text(words));
                 }
             }
+            // The watcher of the last update is about to end: this is looked for again.
+            Err(Failure::Busy) if is_local && !pressed => {
+                update.withdrawn();
+                self.releases.in_folder = None;
+            }
             Err(why) => {
+                if is_local {
+                    state.versions.failed.clone_from(&update.available);
+                }
                 update.download_failed(&why.to_string());
                 // Whoever put it into the folder waits for it.
                 if pressed || is_local {
@@ -604,14 +630,17 @@ impl App {
             return;
         }
         match prepared {
+            // Between the press and now an agent has begun to work.
+            Ok(_) if self.stops_agents_unasked() => {}
             Ok(watcher) => {
-                state.watcher = Some(watcher);
+                self.updater.watcher = Some(watcher);
                 // Everything a quit asks about is asked now. `Tx::quit` asks nobody.
                 if super::quit_requested(self, tx) == QuitResponse::Quit {
                     tx.quit();
                 }
             }
             Err(why) => {
+                let state = &mut self.updater;
                 let words = why.to_string();
                 if let Some(update) = &mut state.update {
                     if matches!(why, Failure::Busy | Failure::Place(_)) {
@@ -631,11 +660,8 @@ impl App {
     /// How many threads run on the server that ends with the app, and on others.
     #[must_use]
     pub fn threads_running(&self) -> (usize, usize) {
-        let Some(main) = self.main() else {
-            return (0, 0);
-        };
         let (mut here, mut elsewhere) = (0, 0);
-        for (server, screen) in self.every_screen(main) {
+        for (server, screen) in self.all_screens() {
             let running = screen.running_threads();
             if self.here.ends_with_the_app(server) {
                 here += running;
