@@ -78,6 +78,7 @@ impl Main {
     pub(super) fn outbox_heard(&mut self) {
         self.outbox.under = None;
         self.show_outbox();
+        self.note_pins();
         self.replay_outbox();
     }
 
