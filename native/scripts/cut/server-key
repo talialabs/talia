@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What talia's server is built from, as one hash: two commits with the same key have the same server.
 #
-#   native/scripts/quick/server-key [commit]
+#   native/scripts/cut/server-key [commit]
 #
 # All of crates/, with the tests, the lock file, the toolchain and cargo's settings: rather a server that
 # is built once too often than one that does not match. Needs git's trees and no file.

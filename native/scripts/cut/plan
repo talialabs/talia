@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""What this cut is, from the last good one before it on GitHub: nobody passes anything in.
+
+  native/scripts/cut/plan <out file>
+
+A good cut is a run of cut.yml whose job `app` passed, on the branch `cut` or on the one this run is on (a trial).
+It gives the number (one more; the first is in the file `first`), what is new (the commits since) and the run whose
+server and build folder are taken. Writes `about.json`'s fields as lines name=value. Needs gh and some history.
+"""
+import json, os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.environ["GITHUB_REPOSITORY"]
+BRANCH = os.environ["GITHUB_REF_NAME"]
+LONGEST = 300
+
+
+def out(*cmd):
+    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+
+
+def api(path):
+    return json.loads(out("gh", "api", f"repos/{REPO}/actions/{path}"))
+
+
+def last_good():
+    """The newest good cut and its about.json."""
+    runs = api("workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"]
+    for run in sorted(runs, key=lambda run: run["id"], reverse=True):
+        if str(run["id"]) == os.environ["GITHUB_RUN_ID"] or run["head_branch"] not in ("cut", BRANCH):
+            continue
+        if run["head_repository"]["full_name"] != REPO:
+            continue
+        if not any(j["name"] == "app" and j["conclusion"] == "success" for j in api(f"runs/{run['id']}/jobs")["jobs"]):
+            continue
+        kept = {a["name"] for a in api(f"runs/{run['id']}/artifacts?per_page=100")["artifacts"] if not a["expired"]}
+        if "about" not in kept:
+            continue
+        folder = os.path.join(os.environ["RUNNER_TEMP"], "about")
+        out("gh", "run", "download", str(run["id"]), "-R", REPO, "-n", "about", "-D", folder)
+        return run, json.load(open(f"{folder}/about.json")), kept
+    return None, None, set()
+
+
+def new_since(commit):
+    """One line for the person: what the commits of the app since then say, without what only tests change."""
+    subjects = out("git", "log", "--no-merges", "--format=%s", f"{commit}..HEAD", "--",
+                   "native/crates/app/src", "native/crates/client/src", "crates").splitlines()
+    subjects = [re.sub(r"^(fix\(native\)|native): *", "", s) for s in subjects if "tests:" not in s.split(" ")[:2]]
+    if not subjects:
+        return "Nothing you can see"
+    line = f"{len(subjects)} change{'' if len(subjects) == 1 else 's'}: " + "; ".join(subjects)
+    line = "".join(c for c in line if c.isprintable())
+    return line if len(line) <= LONGEST else line[:LONGEST - 3].rsplit(" ", 1)[0] + "..."
+
+
+def main():
+    head = out("git", "rev-parse", "HEAD").strip()
+    run, about, kept = last_good()
+    if run is None:
+        version, new = open(f"{HERE}/first").read().strip(), "The first version that is cut by the clock"
+    else:
+        name, number = about["version"].rsplit(".", 1)
+        version = f"{name}.{int(number) + 1}"
+        known = subprocess.run(["git", "cat-file", "-e", about["commit"]], capture_output=True).returncode == 0
+        new = new_since(about["commit"]) if known else "What came since the version before"
+    if not re.fullmatch(r"\d+\.\d+\.\d+-[a-z]+\.\d+", version):
+        sys.exit(f"plan: not a version: {version}")
+    said = {"version": version, "commit": head, "new": new, "before": run["id"] if run else "",
+            "warm": run["id"] if "warm" in kept else "", "server": run["id"] if "server" in kept else ""}
+    with open(sys.argv[1], "a") as f:
+        f.writelines(f"{name}={value}\n" for name, value in said.items())
+    print(json.dumps(said, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -5,7 +5,6 @@
 #   native/scripts/sign-mac [--wait <minutes>] <run id> <identity> [keychain profile]
 #   native/scripts/sign-mac [--wait <minutes>] --resume <folder>
 #   native/scripts/sign-mac --no-notarize <run id> <identity> [keychain profile]
-#   native/scripts/sign-mac --quick <commit> <run id> <identity> [keychain profile]
 #
 # Run it by hand, in a terminal on the Mac that holds the key: the key stays in its keychain, and
 # nothing of it goes to GitHub or into this repository. It needs `gh`, signed in.
@@ -18,8 +17,6 @@
 #   --wait            how long Apple's answer is waited for, default 60 minutes
 #   --resume          goes on with what an earlier call kept: signs nothing, and submits only what
 #                     Apple does not have yet
-#   --quick           the run is one of the Quick version workflow and built this commit (all 40 digits):
-#                     for the folder that a Mac of one's own updates from, never to be published
 #   --no-notarize     ends with the signed app and disk image; --resume has them notarized later
 #
 # All of it is kept in signed/run-<run id> of the folder it is called in, whatever happens then.
@@ -44,20 +41,19 @@ fail() {
 # The exit codes of other programs are not passed on: `spctl` has a 3 and `gh` a 4 of its own.
 # In `$( )` bash 3.2 calls this even where `||` follows; what counts is heard of outside.
 trap '[ "$BASH_SUBSHELL" != 0 ] || fail "line $LINENO went wrong"' ERR
-usage() { sed -n 2,29p "$0" >&2; exit 2; }
-minutes=60 notarize=true resume= quick=
+usage() { sed -n 2,26p "$0" >&2; exit 2; }
+minutes=60 notarize=true resume=
 while [ $# -gt 0 ]; do
   case $1 in
     --wait) [[ ${2:-} =~ ^[0-9]{1,4}$ ]] || usage; minutes=$((10#$2)); shift 2 ;;
     --resume) [ -n "${2:-}" ] || usage; resume=$2; shift 2 ;;
     --no-notarize) notarize=false; shift ;;
-    --quick) [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || usage; quick=$2; shift 2 ;;
     -*) usage ;;
     *) break ;;
   esac
 done
 if [ -n "$resume" ]; then
-  [ $# = 0 ] && [ "$notarize" = true ] && [ -z "$quick" ] || usage
+  [ $# = 0 ] && [ "$notarize" = true ] || usage
 else
   [ $# = 2 ] || [ $# = 3 ] || usage
 fi
@@ -96,19 +92,12 @@ sign() {
   # name are the fork's. So it has to be started by hand, here, and from a commit that is in main.
   about=$(gh api "repos/$repository/actions/runs/$run" \
     -q '[.path, .event, .head_repository.full_name, .head_branch, .conclusion] | join(" ")')
+  [ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
+    fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
   sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
-  if [ -n "$quick" ]; then
-    # A push to a branch of this repository: only who may write to it can make one. Its commit is not in
-    # main, and it is not published; that the app is of the commit that was asked for is looked at below.
-    [[ $about =~ ^\.github/workflows/quick\.yml\ push\ $repository\ ci-quick/[0-9a-z-]+\ success$ ]] ||
-      fail "run $run is not a Quick version run of this repository that passed, but: $about"
-  else
-    [ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
-      fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
-    where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
-    [ "$where" = identical ] || [ "$where" = behind ] ||
-      fail "run $run is of $sha, which is not a commit of main ($where)"
-  fi
+  where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
+  [ "$where" = identical ] || [ "$where" = behind ] ||
+    fail "run $run is of $sha, which is not a commit of main ($where)"
   # The team of the identity, as its name ends with it, is the one the app takes updates of.
   team=$(security find-identity -v -p codesigning | grep -F -- "$identity" | sed -n 's/.*(\([A-Z0-9]\{10\}\))"$/\1/p' | sort -u)
   [[ $team =~ ^[A-Z0-9]{10}$ ]] || fail "the keychain has no one identity '$identity'"
@@ -116,11 +105,10 @@ sign() {
     -H 'Accept: application/vnd.github.raw' >"$work/store.rs"
   "$tools/mac-team" "$team" "$work/store.rs" || fail "the app of run $run would not take updates of this identity"
   gh run download "$run" -R "$repository" -n "$name" -D "$work/app"
-  # Of a quick version it lies beside the app.
-  [ -n "$quick" ] || gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
+  gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
   # Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
   zip=$(find "$work/app" -name "$name.zip")
-  said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work" -name SHA256SUMS)")
+  said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work/sums" -name SHA256SUMS)")
   is=$(shasum -a 256 "$zip" | awk '{ print $1 }')
   [ -n "$said" ] && [ "$said" = "$is" ] || fail "the zip is not the one in the run's SHA256SUMS"
 
@@ -132,8 +120,6 @@ sign() {
   version=$(sed -n 's/^release //p' "$folder/VERSION")
   commit=$(sed -n 's/^talia //p' "$folder/VERSION")
   [ -n "$version" ] && [ -n "$commit" ] || fail "the download does not say its version"
-  # Said by what this run built, not by whoever started it.
-  [ -z "$quick" ] || [[ ${#commit} -ge 7 && $quick == "$commit"* ]] || fail "run $run built $commit, not $quick"
 
   if [ -f "$app/Contents/MacOS/talia" ]; then
     codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/talia"
@@ -265,10 +251,6 @@ rm -f "$kept/packing.zip"
 ditto -c -k --keepParent "$folder" "$kept/packing.zip"
 mv "$kept/packing.zip" "$out"
 shasum -a 256 "$out" "$image"
-if grep -q '^server ' "$folder/VERSION"; then
-  echo "sign-mac: done, signed and notarized: $out (a quick version: not to be published)"
-  exit 0
-fi
 cat <<NEXT
 sign-mac: done, signed and notarized: $out and $image
 

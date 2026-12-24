@@ -2,9 +2,9 @@
 # Keeps cargo's build folder of the app from one machine to the next, with the compiler's own notes of the
 # build before (incremental), so that a fix compiles what it changed.
 #
-#   native/scripts/quick/warm pack <file>      after a build
-#   native/scripts/quick/warm unpack <file>    before one, in a fresh checkout
-#   native/scripts/quick/warm mark             only the last part of `unpack`, for a trial of it
+#   native/scripts/cut/warm pack <file>      after a build
+#   native/scripts/cut/warm unpack <file>    before one, in a fresh checkout
+#   native/scripts/cut/warm mark             only the last part of `unpack`, for a trial of it
 #
 # Cargo goes by the time a file was written, and a checkout writes all of them now. So the pack holds the
 # list of its sources by content, and a file that is the same as then is given an old time. Every other

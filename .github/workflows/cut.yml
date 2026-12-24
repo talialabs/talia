@@ -1,0 +1,149 @@
+# A version of the Mac app for a Mac that takes its updates from a folder: every hour the newest commit of `next`.
+# Started by a push of that commit itself, with nothing added, to the branch `cut` (`cut-try/**` for a trial), so
+# the workflow and the scripts are that commit's own. What else it needs it finds out from the last good cut
+# (native/scripts/cut/plan). Only the app is built, on the build folder of that cut; the server inside is that
+# cut's too while its sources are the same, and is built here when they are not.
+#
+# Beside it the complete run of native.yml goes over the same commit. Nothing here is published or signed for
+# anybody: the Mac with the key signs only when both passed. docs/design/as-built/cut.md
+name: Cut
+
+on:
+  push:
+    branches: [cut, "cut-try/**"]
+
+permissions:
+  contents: read
+  actions: read
+
+# The next one takes its number and its build folder from this one.
+concurrency:
+  group: cut-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_AGENT_SCOPES: ""
+
+jobs:
+  app:
+    runs-on: macos-15
+    # The server alone takes 25 minutes when it changed.
+    timeout-minutes: 100
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CARGO_INCREMENTAL: "1"
+      # As many as the machine has cores.
+      CARGO_BUILD_JOBS: "3"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The history for what is new.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 500
+          filter: blob:none
+      - name: What it is
+        id: plan
+        run: native/scripts/cut/plan "$GITHUB_OUTPUT"
+      - name: The compiler
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - name: The build folder of the cut before
+        if: steps.plan.outputs.warm != ''
+        env:
+          WARM: ${{ steps.plan.outputs.warm }}
+        run: |
+          set -euo pipefail
+          gh run download "$WARM" -R "$GITHUB_REPOSITORY" -n warm -D "$RUNNER_TEMP/warm"
+          echo "fetched in $SECONDS s"
+          native/scripts/cut/warm unpack "$RUNNER_TEMP/warm/warm.tar.zst"
+          rm "$RUNNER_TEMP/warm/warm.tar.zst"
+          echo "and unpacked at $SECONDS s"
+      - name: The server inside the app
+        env:
+          BEFORE: ${{ steps.plan.outputs.server }}
+        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: server
+          path: ${{ runner.temp }}/server
+          if-no-files-found: error
+          retention-days: 14
+      - name: The app
+        working-directory: native
+        env:
+          TALIA_RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: cargo build --release --locked -p talia-native --timings
+      - name: talia.app
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          NEW: ${{ steps.plan.outputs.new }}
+        run: |
+          set -euo pipefail
+          native/scripts/mac-app native/target/release/talia-native made "$RUNNER_TEMP/server/talia"
+          native/scripts/cut/assemble "$VERSION" "$NEW" made/talia.app "$RUNNER_TEMP/server" out
+      - name: It opens, connects and shows a thread
+        timeout-minutes: 5
+        run: native/scripts/cut/trial out/talia-mac-app-arm64/talia.app "$RUNNER_TEMP/trial"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: trial
+          path: |
+            ${{ runner.temp }}/trial/*.png
+            ${{ runner.temp }}/trial/*.log
+            native/target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
+          retention-days: 3
+      # What the Mac with the key takes: it asks GitHub for the sum of this artifact.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talia-mac-app-arm64
+          path: out/talia-mac-app-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: The build folder for the next one
+        run: native/scripts/cut/warm pack "$RUNNER_TEMP/warm.tar.zst"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: warm
+          path: ${{ runner.temp }}/warm.tar.zst
+          compression-level: 0
+          retention-days: 3
+      # Last: a cut without it is none for the next one.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: about
+          path: out/about.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # Every scene, both looks and the measuring: red here is told and takes nothing back.
+  long:
+    needs: app
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The packaged app
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n talia-mac-app-arm64 -D "$RUNNER_TEMP/zip"
+          ditto -x -k "$RUNNER_TEMP/zip/talia-mac-app-arm64.zip" "$RUNNER_TEMP"
+      - name: The app with a server
+        timeout-minutes: 20
+        run: |
+          app=$RUNNER_TEMP/talia-mac-app-arm64/talia.app
+          native/scripts/mac-run "$app" "$app/Contents/MacOS/talia" pictures
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Measure
+        continue-on-error: true
+        run: native/scripts/measure "$RUNNER_TEMP/talia-mac-app-arm64/talia.app/Contents/MacOS/talia-native"
