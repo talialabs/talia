@@ -11,9 +11,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 area=$2 target=target
 [ "$area" != native ] || target=native/target
+# Not the lock file: cargo compiles anew what another version of a dependency touches, and most branches differ a little there.
 name() {
-  { rustc --version; git rev-parse HEAD:rust-toolchain.toml; cat "$([ "$area" = native ] && echo native/Cargo.lock || echo Cargo.lock)"; uname -m; . /etc/os-release; echo "$VERSION_ID"; } |
-    sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"
+  { rustc --version; cat rust-toolchain.toml; uname -m; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"
 }
 case $1 in
   name) name ;;
