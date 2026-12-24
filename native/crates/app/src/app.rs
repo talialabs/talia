@@ -85,6 +85,7 @@ pub mod mcp_sign_in;
 mod message;
 pub mod model_editor;
 pub mod model_picker;
+mod moving;
 pub mod navigate;
 pub mod notices;
 pub mod offline;
@@ -352,6 +353,10 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The window is covered or put away.
+    pub(crate) unseen: bool,
+    /// Pictures that move stand still.
+    pictures_held: bool,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -790,6 +795,8 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            unseen: false,
+            pictures_held: false,
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1406,6 +1413,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    app.hold_pictures(tx);
     let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))

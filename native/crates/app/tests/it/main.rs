@@ -103,6 +103,7 @@ mod menu_keys;
 mod microphone_closed;
 mod models;
 mod mouseless;
+mod moving;
 mod names;
 mod narrow;
 mod navigate;

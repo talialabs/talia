@@ -14,6 +14,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, commits, file_link};
 
 use super::Main;
+use super::moving;
 use super::right::Surface;
 use crate::app::Notice;
 
@@ -45,7 +46,9 @@ pub enum Opened {
 
 #[derive(Clone)]
 pub struct Picture {
-    pub pixels: Pixels,
+    still: Pixels,
+    /// Its frames, when it moves.
+    moving: Option<Box<Image>>,
     /// Its own width and height.
     pub natural: (f32, f32),
     file: Arc<[u8]>,
@@ -60,11 +63,28 @@ impl Picture {
         let natural = (width.max(1) as f32, height.max(1) as f32);
         let (width, height) = decoded.size;
         Self {
-            pixels: Pixels::from_rgba(width, height, decoded.rgba),
+            still: Pixels::from_rgba(width, height, decoded.rgba),
+            moving: None,
             natural,
             file,
             copyable: None,
         }
+    }
+
+    #[must_use]
+    pub fn pixels(&self) -> &Pixels {
+        moving::shown(self.moving.as_deref(), &self.still)
+    }
+
+    /// With its frames, no larger than `most` across and down.
+    fn with_frames(mut self, main: &mut Main, most: u32) -> Self {
+        self.moving = main.frames_of(&self.file, most).map(Box::new);
+        self
+    }
+
+    /// The same for one that fills the panel.
+    pub(super) fn with_large_frames(self, main: &mut Main) -> Self {
+        self.with_frames(main, LARGE)
     }
 }
 
@@ -87,6 +107,11 @@ pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
         size: (width, height),
         rgba,
     })
+}
+
+/// Makes what the clipboard takes: of a picture that moves its first frame.
+fn still_pictures() -> ImageCache {
+    ImageCache::new(Arc::new(|| {})).with_default_limits(moving::first_frame())
 }
 
 #[derive(Default)]
@@ -294,6 +319,11 @@ impl Main {
         }
     }
 
+    /// Their rows are drawn again.
+    pub(super) fn pictures_changed(&mut self) {
+        self.conversation.arrived += 1;
+    }
+
     pub(super) fn forget_picture(&mut self, id: &str) {
         self.conversation.pictures.remove(id);
     }
@@ -329,11 +359,13 @@ impl Main {
     /// What came for a picture that was asked for: its file with its pixels, or nothing.
     fn keep_picture(&mut self, id: &str, file: Option<File>) {
         // Another thread is open now.
-        let Some(slot) = self.conversation.pictures.get_mut(id) else {
+        if !self.conversation.pictures.contains_key(id) {
             return;
-        };
+        }
         let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
-        *slot = picture.map_or(Loaded::Gone, Loaded::Ready);
+        let picture = picture.map(|picture| picture.with_frames(self, SMALL.0));
+        let loaded = picture.map_or(Loaded::Gone, Loaded::Ready);
+        self.conversation.pictures.insert(id.to_owned(), loaded);
         self.conversation.arrived += 1;
     }
 
@@ -352,9 +384,7 @@ impl Main {
         if conversation.pictures.get(id).is_none_or(armed) {
             return;
         }
-        let images = conversation
-            .images
-            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let images = conversation.images.get_or_insert_with(still_pictures);
         for (other, loaded) in &mut conversation.pictures {
             if let Loaded::Ready(picture) = loaded {
                 picture.copyable = (other == id).then(|| images.load(Arc::clone(&picture.file)));
@@ -381,9 +411,7 @@ impl Main {
             return;
         }
         let conversation = &mut self.conversation;
-        let images = conversation
-            .images
-            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let images = conversation.images.get_or_insert_with(still_pictures);
         let image = images.load(Arc::clone(file));
         conversation.attached = Some((Arc::clone(file), image));
     }

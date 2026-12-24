@@ -27,9 +27,11 @@ const LINE_PICTURES: [&str; 9] = [
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".heif", ".svg",
 ];
 /// What is not got, and its link shown: pictures a browser may draw and talia cannot, and videos.
-const UNDRAWN: [&str; 11] = [
-    ".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff", ".mp4", ".webm", ".mov", ".m4v", ".ogv",
+const UNDRAWN: [&str; 9] = [
+    ".heic", ".heif", ".tif", ".tiff", ".mp4", ".webm", ".mov", ".m4v", ".ogv",
 ];
+/// Read by the system on a Mac; a Linux may have no library for it.
+const AVIF: &str = ".avif";
 /// Sets apart the places of one picture that lead to different places.
 const PLACE: &str = "#talia-place-";
 
@@ -38,7 +40,8 @@ const PLACE: &str = "#talia-place-";
 pub fn drawable(address: &str) -> bool {
     let path = address.split(['?', '#']).next().unwrap_or_default();
     let path = path.to_ascii_lowercase();
-    !UNDRAWN.iter().any(|ending| path.ends_with(ending))
+    let avif = cfg!(target_os = "macos") || !path.ends_with(AVIF);
+    avif && !UNDRAWN.iter().any(|ending| path.ends_with(ending))
 }
 
 /// The source of a picture as [`placed`] wrote it.
@@ -611,24 +614,27 @@ mod tests {
 
     #[test]
     fn pull_media_what_cannot_be_drawn_is_a_link() {
-        let text = "![a](https://x.invalid/a.avif) ![clip](https://x.invalid/clip.mp4) \
+        let text = "![a](https://x.invalid/a.heif) ![clip](https://x.invalid/clip.mp4) \
             <img src=\"https://x.invalid/clip.MOV?raw=1\"> \
             [![b](https://x.invalid/b.HEIC?x=1)](https://x.invalid/run)\n\n\
             <img src=\"https://x.invalid/c.tiff\">\n\n\
-            https://x.invalid/d.bmp";
+            https://x.invalid/d.tif";
         assert!(sources(text).is_empty(), "{:?}", sources(text));
         let shown = shown(text, |_| true);
         let (written, links) = placed(&shown);
         assert!(links.is_empty());
         assert!(pictures::sources(&written).is_empty(), "{written}");
         for link in [
-            "[a](<https://x.invalid/a.avif>)",
+            "[a](<https://x.invalid/a.heif>)",
             "[b](https://x.invalid/run)",
             "[https://x.invalid/c.tiff](<https://x.invalid/c.tiff>)",
-            "\nhttps://x.invalid/d.bmp",
+            "\nhttps://x.invalid/d.tif",
         ] {
             assert!(written.contains(link), "{link}: {written}");
         }
+        assert!(drawable("https://x.invalid/d.BMP?raw=1"));
+        let avif = drawable("https://x.invalid/a.avif");
+        assert_eq!(avif, cfg!(target_os = "macos"));
     }
 
     #[test]
