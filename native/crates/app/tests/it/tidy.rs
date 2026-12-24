@@ -604,6 +604,8 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     right_click(&mut runtime, "one");
     choose(&mut runtime, "Settle (2)");
+    // The menu is on the screen of the other server, and goes all the same.
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     until(
         &mut runtime,
         "both are settled and offered back",
@@ -626,7 +628,14 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     pick(&mut runtime, "two");
     right_click(&mut runtime, "one");
+    choose(&mut runtime, "Snooze (2)");
+    choose(&mut runtime, "Custom…");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    right_click(&mut runtime, "one");
     choose(&mut runtime, "Delete (2)");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     let asked = |runtime: &Runtime<App>| {
         runtime.elements().into_iter().any(|one| {
             let said = [one.text, one.label, one.accessible_name];
