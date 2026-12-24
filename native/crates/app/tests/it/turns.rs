@@ -6,13 +6,15 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
+use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::settings_chat::{attach_beside, hold_pictures, large_picture};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, many, scene, settle};
 
 #[test]
 fn a_long_plan_is_cut_until_it_is_expanded() {
@@ -442,8 +444,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     runtime.click(&format!("{second}/edit-queued"));
     runtime.frame(FRAME);
     assert_eq!(draft(&runtime), "second");
-    runtime.click("message");
-    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.click("cancel-edit");
     runtime.frame(FRAME);
     assert_eq!(draft(&runtime), "unsent");
     assert_eq!(texts(&runtime), ["second", "first"]);
@@ -512,6 +513,154 @@ fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
     };
     assert_eq!(call.payload["type"], "queued-run.edit");
     assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
+}
+
+/// The files of a queued message are left alone until one is taken off or another is added.
+#[test]
+fn the_files_of_a_queued_message_go_with_its_edit() {
+    let file = |id: &str| {
+        json!({"type": "file", "id": id, "name": format!("{id}.txt"),
+            "mimeType": "text/plain", "sizeBytes": 4})
+    };
+    let under_edit = || {
+        let mut runtime = scene("queue");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+        let mut queued = thread.queued.to_vec();
+        let run = queued[1].run.clone();
+        queued[1].attachments = vec![file("one"), file("two")];
+        thread.queued = queued.into();
+        main.edit_queued(&run);
+        settle(&mut runtime);
+        runtime
+    };
+    let save = |runtime: &mut Runtime<App>, more: &str| {
+        runtime.click("message");
+        runtime.key(KeyEvent::from(Key::End));
+        for letter in more.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    let edited = |runtime: &Runtime<App>| {
+        let Some(Action::Call { call, .. }) = actions(runtime).last() else {
+            panic!("{:?}", actions(runtime));
+        };
+        assert_eq!(call.payload["type"], "queued-run.edit");
+        call.payload.clone()
+    };
+
+    // Only the words: the command leaves the files out.
+    let mut runtime = under_edit();
+    save(&mut runtime, " now");
+    assert!(edited(&runtime).get("attachments").is_none());
+
+    // One taken off: what stays is named.
+    let mut runtime = under_edit();
+    runtime.click("kept-one");
+    settle(&mut runtime);
+    save(&mut runtime, "");
+    assert_eq!(edited(&runtime)["attachments"], json!([file("two")]));
+
+    // One added: stored first, then named behind those that are there.
+    let mut runtime = under_edit();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+    main.attach(Picture::new("rail.png", png).expect("a picture"));
+    settle(&mut runtime);
+    save(&mut runtime, "");
+    let (number, _) = many::calls(&runtime, "assets.persistChatAttachments")
+        .pop()
+        .expect("the picture is stored");
+    let stored = json!({"type": "image", "id": "stored", "name": "rail.png",
+        "mimeType": "image/png", "sizeBytes": 8});
+    many::answer(
+        &mut runtime,
+        number,
+        Ok(json!({"attachments": [stored.clone()]})),
+    );
+    assert_eq!(
+        edited(&runtime)["attachments"],
+        json!([file("one"), file("two"), stored])
+    );
+}
+
+/// A file added to the edit of a message that then starts is not lost with the edit.
+#[test]
+fn what_an_edit_added_stays_when_its_message_starts() {
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    let run = main.view.thread.as_ref().expect("a thread").queued[1]
+        .run
+        .clone();
+    main.edit_queued(&run);
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+    main.attach(Picture::new("rail.png", png).expect("a picture"));
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.pictures_for(&thread).is_empty());
+
+    // It starts: the words were not touched, and the picture alone is an edit.
+    let mut view = main.view.clone();
+    let shown = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+    let queued = shown.queued.iter().filter(|one| one.run != run);
+    shown.queued = queued.cloned().collect::<Vec<_>>().into();
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.editing_queued().is_none());
+    assert_eq!(main.pictures_for(&thread).len(), 1);
+}
+
+/// Return while a picture is still made ready for the edit keeps both.
+#[test]
+fn an_edit_with_a_picture_on_its_way_is_not_closed_by_return() {
+    let home = Home::new();
+    let file = large_picture(home.path());
+    let mut runtime = scene("queue");
+    let gate = hold_pictures(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let run = main.view.thread.as_ref().expect("a thread").queued[1]
+        .run
+        .clone();
+    main.edit_queued(&run);
+    let key = main.edit_files().expect("an edit");
+    // From the disk, as a window reads it: it is the edit's, not the thread's own message's.
+    attach_beside(&mut runtime, &file);
+    settle(&mut runtime);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.editing_queued(), Some(run.as_str()));
+    assert_eq!(main.pictures_coming(&key), 1);
+    drop(gate);
+}
+
+/// A waiting message of several lines is one line until it is opened.
+#[test]
+fn a_queued_message_of_several_lines_can_be_read_in_full() {
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    queued[1].text = "Run the tests.\n\nThen say what failed.".into();
+    thread.queued = queued.into();
+    settle(&mut runtime);
+    let says = |runtime: &Runtime<App>, words: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.text.as_deref() == Some(words))
+    };
+    // The breaks are spaces on the one line, so nothing of it looks to be all.
+    assert!(says(&runtime, "Run the tests. Then say what failed."));
+    runtime.click("r3/show-queued");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Run the tests.\n\nThen say what failed."));
+    runtime.click("r3/show-queued");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Run the tests. Then say what failed."));
 }
 
 /// The type and payload of every command a scene's window has asked for.

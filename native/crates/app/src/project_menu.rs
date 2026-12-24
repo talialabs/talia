@@ -5,6 +5,7 @@ use rune::{Color, El, Key, KeyEvent, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::project_setup_view::icon;
 
@@ -119,12 +120,12 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
     let confirm = Button::new(words)
         .variant(ButtonVariant::Danger)
         .disabled(busy)
-        .on_press(|app: &mut App| {
+        .on_press(keys::meant(|app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.remove_project(now);
             }
-        })
+        }))
         .build(&look.kit)
         .key("confirm-remove");
     // On the left: the button that asked was on the right, and a double click must not answer what

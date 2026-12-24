@@ -1226,10 +1226,8 @@ impl Main {
 
     /// The thread's terminal is shown: the one it has, else a new one. Pressed again it opens no
     /// second (the web app's `setTerminalOpen(true)`).
-    pub fn open_terminal(&mut self) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
+    pub fn open_terminal(&mut self) -> Option<String> {
+        let thread = self.thread_id().map(str::to_owned)?;
         // One may run without a tab, since the app was started again or in another client.
         let id = self.terminals_of(&thread).into_iter().next().or_else(|| {
             let mut listed = self.terminal.listed.iter();
@@ -1237,8 +1235,11 @@ impl Main {
             Some(one.terminal_id.clone())
         });
         match id {
-            Some(id) => self.open_surface(Surface::Terminal(id)),
-            None => self.new_terminal(),
+            Some(id) => {
+                self.open_surface(Surface::Terminal(id.clone()));
+                Some(id)
+            }
+            None => self.add_terminal(),
         }
     }
 

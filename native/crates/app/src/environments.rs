@@ -1,7 +1,7 @@
 //! The paired servers, at the foot of the sidebar: which one is shown, the list to switch with,
 //! "Add environment" and removing one.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
@@ -103,6 +103,17 @@ pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
         .child(el().h(1.0).fill(look.line))
         .child(head)
         .children(list)
+        // Not wherever the keyboard is: the list can stay open while a turn runs, and Escape in
+        // the message is for that turn.
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let closes =
+                app.machines.open && event.key == Key::Escape && event.mods == Mods::default();
+            if closes {
+                app.toggle_machines();
+                tx.focus("environments", tx.focus_visible());
+            }
+            closes
+        })
 }
 
 /// The saved servers, the pinned ones first and each part under its heading (`ConnectionsSettings`).

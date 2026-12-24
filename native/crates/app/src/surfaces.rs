@@ -391,13 +391,20 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some((main, letter)) = app.main_mut().zip(keys::letter(event)) else {
         return false;
     };
-    let offered = |main: &Main| offers(main).iter().any(|one| one.letter == letter);
-    let pane = main.launcher_pane();
-    let known = pane.and_then(|pane| main.with_pane(pane, offered));
-    if known == Some(true) {
+    let known = opens_with(main, event);
+    if known {
         choose(main, letter, tx);
     }
-    known == Some(true)
+    known
+}
+
+/// Whether the shown new tab opens something with this letter.
+pub(crate) fn opens_with(main: &Main, event: &KeyEvent) -> bool {
+    let Some((pane, letter)) = main.launcher_pane().zip(keys::letter(event)) else {
+        return false;
+    };
+    let offered = |main: &Main| offers(main).iter().any(|one| one.letter == letter);
+    main.with_pane(pane, offered) == Some(true)
 }
 
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing

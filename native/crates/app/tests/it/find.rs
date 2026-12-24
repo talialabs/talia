@@ -184,14 +184,14 @@ fn arrows_pick_a_result_and_return_opens_it_and_escape_clears() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(main_of(&runtime).search.text.is_empty());
-    assert!(runtime.find("search-results").is_none());
+    assert!(runtime.find("found").is_none());
 }
 
 #[test]
 fn a_result_opens_the_fold_that_holds_its_message_and_marks_it() {
     let mut runtime = searching("lamp");
     // The first thing the agent said is folded away with the turn's work.
-    runtime.click("fold:first-words");
+    runtime.click("fold");
     settle(&mut runtime);
     runtime.click("search");
     let main = runtime.state.main_mut().expect("the main screen");

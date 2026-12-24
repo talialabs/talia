@@ -11,7 +11,7 @@ the web app's own code at the commit the app follows, and out of refurnish, whic
 TALIA_UPSTREAM and REFURNISH say where the checkouts are. They are only read (`git show`).
 """
 
-import hashlib, os, re, subprocess, sys
+import hashlib, math, os, re, subprocess, sys
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parent.parent
@@ -28,6 +28,7 @@ TAILWIND = "4.3.3"
 CSS = "apps/web/src/index.css"
 UI = "apps/web/src/components/ui/"
 SIDE = "apps/web/src/components/"
+PILL = SIDE + "chat/ComposerActivityPill.css"
 
 ms = lambda one: float(one) / 1000
 rem = lambda one: float(one) * 16
@@ -65,6 +66,27 @@ VALUES = [
     ("ROW_HIGH", "A row of a list.", "calm", CSS, r"--row-height: ([\d.]+)rem", rem),
     ("THUMB", "A switch is this and 2 high; its knob is 2 smaller.", "calm", UI + "switch.tsx", r'sm:\[--thumb-size:--spacing\((\d+)\)\]",\n', step),
     ("THUMB_SMALL", "The same of a small switch.", "calm", UI + "switch.tsx", r'size === "sm"[^:]*\? "[^"]*sm:\[--thumb-size:--spacing\(([\d.]+)\)\]"', step),
+    ("THUMB_TINY", "The same of the small one in the head of the diff.", "calm", SIDE + "DiffPanel.tsx", r"\[--thumb-size:--spacing\(([\d.]+)\)\]", step),
+    ("SWITCH_EDGE", "The room around the knob of a switch.", "calm", UI + "switch.tsx", r" p-\[(\d+)px\]", same),
+    ("CHECKBOX", "The side of a checkbox.", "calm", UI + "checkbox.tsx", r"sm:size-([\d.]+)", step),
+    ("RING", "The ring around what the keyboard is at: how wide.", "calm", UI + "switch.tsx", r"focus-visible:ring-(\d+) ", same),
+    ("FOCUS_INK", "How much of the words' colour that ring has.", "calm", CSS, r"--focus-ring: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
+    ("CHECK_ICON", "The mark in a checkbox.", "calm", UI + "checkbox.tsx", r"text-current sm:size-([\d.]+)", step),
+    ("CHECK_DARK", "How much of the input colour an unticked box is filled with in a dark window.", "calm", UI + "checkbox.tsx", r"dark:not-data-checked:bg-input/(\d+)", part),
+    ("INPUT_DARK", "How much white the track of a switch that is off has in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--input: --alpha\(var\(--color-white\) / (\d+)%\)", part),
+    ("# How much of a thing is seen."),
+    ("DIMMED", "A control that is switched off.", "calm", UI + "switch.tsx", r"data-disabled:opacity-(\d+)", part),
+    ("MIXED", "The knob of a switch that is on for some.", "calm", UI + "switch.tsx", r"translate-x-\[calc\(\(var\(--thumb-size\)-4px\)/2\)\] opacity-(\d+)", part),
+    ("# A surface that changes its size: the pill above the composer."),
+    ("GROW_WIDE", "Its width glides; so does the way it comes from.", "calm", PILL, r"--pill-move: (\d+)ms", ms),
+    ("GROW_HIGH", "Its height glides.", "calm", PILL, r"height ([\d.]+)s cubic-bezier", same),
+    ("GROW_CORNER", "Its corner turns.", "calm", PILL, r"border-radius ([\d.]+)s ease", same),
+    ("SURFACE_SEEN", "It fades in.", "calm", PILL, r"opacity (\d+)ms ease,", ms),
+    ("SURFACE_GONE", "It goes.", "calm", PILL, r"transition-duration: (\d+)ms;", ms),
+    ("SURFACE_LOWER", "How far below its place it comes from and goes to.", "calm", PILL, r"translateY\((\d+)px\) scale", same),
+    ("SURFACE_SMALLER", "How small it is there.", "calm", PILL, r"translateY\(\d+px\) scale\(([\d.]+)\)", same),
+    ("NEW", "What is new in it fades in.", "calm", PILL, r"activity-reveal (\d+)ms ease-out", ms),
+    ("NEW_LOWER", "How far below its place what is new comes from.", "calm", PILL, r"@keyframes activity-reveal \{\s+from \{\s+opacity: 0;\s+transform: translateY\((\d+)px\)", same),
     ("# How small something is before it comes, and after it went."),
     ("SMALLER", "A popover and a tooltip.", "web", UI + "popover.tsx", r"data-starting-style:scale-(\d+)", part),
 ]
@@ -75,6 +97,7 @@ CURVES = [
     ("even", "The class `ease-in-out`, and a transition that names no curve.", "tailwind", "theme.css", r"--default-transition-timing-function: cubic-bezier\(([^)]+)\)"),
     ("drawer", "What is drawn in from an edge.", "web", CSS, r"--ease-drawer: cubic-bezier\(([^)]+)\)"),
     ("slide", "A message over the window.", "web", UI + "toast.tsx", r"transform_\.5s_cubic-bezier\(([^)]+)\)"),
+    ("glide", "A surface that changes its size.", "calm", PILL, r"--pill-move: \d+ms cubic-bezier\(([^)]+)\)"),
 ]
 # The curves CSS itself names (css-easing-1).
 NAMED = {"ease-out": "0, 0, 0.58, 1", "translate": "0.25, 0.1, 0.25, 1"}
@@ -159,6 +182,7 @@ def written():
         points = ", ".join(number(float(one))[1] for one in points.split(","))
         out += ["", f"/// {what}", "///", f"/// `{place}`", "#[must_use]", f"pub fn {name}(time: f32) -> Curve {{",
                 f"    Curve::tween(time, Easing::cubic({points}))", "}"]
+    out += marks()
     out += pieces()
     text = "\n".join(out) + "\n"
     return text + f"// {digest(text)}\n"
@@ -191,6 +215,46 @@ def piece(points, low, high):
     (left, down), (right, up) = curve[0], curve[-1]
     inside = [((x - left) / (right - left), (y - down) / (up - down)) for x, y in curve[1:3]]
     return left, right, [one for point in inside for one in point]
+
+
+def marks():
+    """The checkbox's two marks, and the input colour of a light window."""
+    box, said = source("calm", UI + "checkbox.tsx")
+    out = []
+    width = re.search(r'strokeWidth="(\d+)"', box)
+    paths = re.findall(r'<path d="([^"]+)" />', box)
+    if not width or len(paths) < 2:
+        sys.exit(f"{said} draws its marks another way")
+    drawn = {"DASH": next(one for one in paths if "h" in one), "TICK": next(one for one in paths if "h" not in one)}
+    for name, path in drawn.items():
+        line = box.count("\n", 0, box.index(path)) + 1
+        body = (f'<path d="{path}" fill="none" stroke="currentColor" stroke-width="{width[1]}" '
+                'stroke-linecap="round" stroke-linejoin="round"/>')
+        out += ["", f"/// The {name.lower()} of a checkbox, on a square of 24.", "///", f"/// `{said}:{line}`",
+                f'pub const {name}: &str = r#"{body}"#;']
+    css, _ = source("calm", CSS)
+    named = re.search(r"--input: var\(--color-([\w-]+)\);", css)
+    theme, at = source("tailwind", "theme.css")
+    found = named and re.search(rf"--color-{named[1]}: oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)", theme)
+    if not found:
+        sys.exit("the input colour of a light window is not a colour of Tailwind's any more")
+    line = theme.count("\n", 0, found.start()) + 1
+    out += ["", "/// The track of a switch that is off, and the edge of a box, in a light window.", "///",
+            f"/// `{at}:{line}` ({named[1]})",
+            f'pub const INPUT: &str = "{srgb(float(found[1]) / 100, float(found[2]), float(found[3]))}";']
+    return out
+
+
+def srgb(light, chroma, hue):
+    """An `oklch` colour as the eight-bit sRGB a browser draws."""
+    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+    cones = [(light + p * a + q * b) ** 3 for p, q in
+             ((0.3963377774, 0.2158037573), (-0.1055613458, -0.0638541728), (-0.0894841775, -1.2914855480))]
+    rows = ((4.0767416621, -3.3077115913, 0.2309699292), (-1.2684380046, 2.6097574011, -0.3413193965),
+            (-0.0041960863, -0.7034186147, 1.7076147010))
+    linear = [sum(k * c for k, c in zip(row, cones)) for row in rows]
+    curve = lambda one: 12.92 * one if one <= 0.0031308 else 1.055 * one ** (1 / 2.4) - 0.055
+    return "#" + "".join(f"{round(255 * min(1.0, max(0.0, curve(one)))):02x}" for one in linear)
 
 
 def pieces():

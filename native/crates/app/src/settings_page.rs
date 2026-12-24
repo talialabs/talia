@@ -19,6 +19,7 @@ use crate::device_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pane_view::own_machine;
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
@@ -193,7 +194,13 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let column = (window.0 - 2.0 * x - nav_width - 2.0 - 48.0).clamp(0.0, most);
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
-    let body = match page {
+    // A page draws the machine it is about, which `main` is unless it says otherwise: what it
+    // draws is owned by that machine below, and the sheet round it stays this one's.
+    let about = main.settings_about();
+    let subject = about
+        .and_then(|machine| app.server_screen(machine))
+        .unwrap_or(main);
+    let mut draw = |main: &Main| match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, column, narrow, &mut layer),
         Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
@@ -246,7 +253,33 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                     .map(|part| preferences_view::around(look, main, "pull-request-routing", part)),
             ),
     };
-    let problem = main.settings_problem().map(|words| {
+    let body = owned_by(about, app.of_machine(about, || draw(subject)));
+    let mut layer: Vec<El> = layer
+        .into_iter()
+        .map(|list| owned_by(about, list))
+        .collect();
+    let dialogs: Vec<El> = app.of_machine(about, || {
+        let main = subject;
+        (providers_view::dialogs(look, main, window).into_iter())
+            .chain(usage_sources_view::dialogs(look, main))
+            .chain(crate::codex_setup_view::dialog(look, main, window))
+            .chain(text_generators_view::dialogs(look, main, window))
+            .chain(sign_in_view::dialogs(look, main, window))
+            .chain(trackers_view::question(look, main, window))
+            .chain(access_view::dialogs(look, main, window))
+            .chain(tools_view::dialogs(look, main, window))
+            .chain(secrets_page_view::dialogs(look, main, window))
+            .chain(device_settings_view::dialogs(look, main, window))
+            .chain(crate::device_settings_clouds_view::dialogs(
+                look, main, window,
+            ))
+            .chain(scheduled_view::dialogs(look, app, main, window))
+            .chain(schedule_form_view::dialog(look, app, main, window))
+            .chain(crate::deliveries_view::dialog(look, main, window, app.now))
+            .chain(project_setup_view::dialogs(look, main, window))
+            .collect()
+    });
+    let problem = subject.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
             text(words.to_owned())
                 .role("alert")
@@ -325,31 +358,15 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .hit()
             .child(sheet)
             .children(layer)
-            .children(providers_view::dialogs(look, main, window))
-            .children(usage_sources_view::dialogs(look, main))
-            .children(crate::codex_setup_view::dialog(look, main, window))
-            .children(text_generators_view::dialogs(look, main, window))
-            .children(sign_in_view::dialogs(look, main, window))
-            .children(trackers_view::question(look, main, window))
-            .children(access_view::dialogs(look, main, window))
-            .children(tools_view::dialogs(look, main, window))
-            .children(secrets_page_view::dialogs(look, main, window))
-            .children(device_settings_view::dialogs(look, main, window))
-            .children(crate::device_settings_clouds_view::dialogs(
-                look, main, window,
-            ))
-            .children(scheduled_view::dialogs(look, app, main, window))
-            .children(schedule_form_view::dialog(look, app, main, window))
-            .children(crate::deliveries_view::dialog(look, main, window, app.now))
-            .children(project_setup_view::dialogs(look, main, window))
+            .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
             .children(crate::linking_view::dialog(app, main, dark)),
     )
 }
 
-/// A page that deletes, installs or signs out for one machine, and has no picker to say which.
-/// (Worktrees, Maintenance and Diagnostics have the picker, Scheduled tasks its heading.)
+/// A page that deletes for one machine, and has no picker to say which. (The pages of
+/// `ONE_MACHINE` have the picker, Scheduled tasks its heading.)
 fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> {
-    let named = matches!(page, Page::Archived | Page::Providers) && app.machines.known.len() > 1;
+    let named = page == Page::Archived && app.machines.known.len() > 1;
     named.then(|| {
         text(format!("on {}", main.environment))
             .key("settings-machine-named")
@@ -358,6 +375,33 @@ fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> 
             .min_w(0.0)
             .truncate()
     })
+}
+
+fn owned_by(machine: Option<&str>, drawn: El) -> El {
+    match machine {
+        Some(machine) => own_machine(machine, drawn),
+        None => drawn,
+    }
+}
+
+/// The project picker, which is of the machine the page is about.
+fn project_picker(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    page: Page,
+    layer: &mut Vec<El>,
+) -> Option<El> {
+    let about = main.settings_about();
+    let subject = about
+        .and_then(|machine| app.server_screen(machine))
+        .unwrap_or(main);
+    let mut lists = Vec::new();
+    let picker = app.of_machine(about, || {
+        preferences_view::scope_picker(look, subject, page, &mut lists)
+    });
+    layer.extend(lists.into_iter().map(|list| owned_by(about, list)));
+    picker.map(|picker| owned_by(about, picker))
 }
 
 fn header(
@@ -386,7 +430,7 @@ fn header(
         .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .children(machine_picker(look, app, main, page, layer))
-        .children(preferences_view::scope_picker(look, main, page, layer))
+        .children(project_picker(look, app, main, page, layer))
         // Appearance has it beside its first heading.
         .children((page == Page::General).then(|| restore_view::button(look, app, main, narrow)))
         .child(

@@ -31,6 +31,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::adding::Then;
 use super::attached_words;
 use super::conversation::decode;
 use super::moving;
@@ -77,6 +78,13 @@ pub struct State {
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
     pub(super) added: Option<String>,
+    /// The project is being added from the screen of another server: the window has to come here
+    /// before its thread opens.
+    pub(super) elsewhere: bool,
+    /// The machine was chosen, so "Back" leads to that choice.
+    pub(crate) chosen: bool,
+    /// "Add project" was opened by a part that knows of no other server.
+    pub(super) machine_unasked: bool,
 }
 
 /// What is said of a file whose upload is gone and cannot be made again.
@@ -688,6 +696,17 @@ impl Main {
         }
     }
 
+    /// Whether the text field with the caret writes something with Tab: a row of its open list, or
+    /// the suggested prompt.
+    pub(crate) fn field_takes_tab(&self, back: bool) -> bool {
+        let field = self.help_focused_field();
+        let help = field.and_then(|field| self.help_list(field));
+        let listed = self.suggestions().is_some_and(|list| !list.rows.is_empty())
+            || help.is_some_and(|list| !list.rows.is_empty());
+        let offered = self.draft.focused && self.prompt_suggestion().is_some();
+        !back && (listed || offered)
+    }
+
     pub fn dismiss_suggestions(&mut self) {
         let mentions = &mut self.places.mentions;
         mentions.dismissed = mentions.open.take().map(|one| (one.kind, one.start));
@@ -851,7 +870,7 @@ impl Main {
     pub(crate) fn room_for(&mut self, thread: &str) -> bool {
         let pictures = self.pictures_for(thread).len() + self.pictures_coming(thread);
         let files = self.files_for(thread).len() + self.files_coming(thread);
-        let room = pictures + files < MOST_PICTURES;
+        let room = pictures + files + self.kept_by_edit(thread) < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -866,7 +885,8 @@ impl Main {
     }
 
     pub fn attach_file_to(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
-        self.attach_typed(thread, name, bytes, None);
+        let into = self.attaching_to(thread);
+        self.attach_typed(&into, name, bytes, None);
     }
 
     /// `attach_file_to` of a file whose type may not be the one its name would give. Its number,
@@ -941,14 +961,29 @@ impl Main {
 
     /// What the server says of an upload it was asked about: when it took it stays as it was.
     pub(super) fn upload_is(&mut self, thread: &str, tag: u64, upload: Upload) {
-        if let Some(file) = self.places.attached.file(thread, tag) {
+        if let Some(file) = self.file_of_upload(thread, tag) {
             file.upload = upload;
         }
     }
 
+    /// The file an upload is about, also when it has gone from an edit to its thread's message.
+    fn file_of_upload(&mut self, thread: &str, tag: u64) -> Option<&mut File> {
+        let files = &mut self.places.attached.files;
+        let from = match files.get(thread) {
+            Some(files) if files.iter().any(|file| file.tag == tag) => thread.to_owned(),
+            _ => (files.iter())
+                .find(|(_, files)| files.iter().any(|file| file.tag == tag))
+                .map(|(of, _)| of.clone())?,
+        };
+        files
+            .get_mut(&from)?
+            .iter_mut()
+            .find(|file| file.tag == tag)
+    }
+
     fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
         let now = self.ways.now;
-        if let Some(file) = self.places.attached.file(thread, tag) {
+        if let Some(file) = self.file_of_upload(thread, tag) {
             file.stored = matches!(upload, Upload::Done(_)).then_some(now);
             file.upload = upload;
         }
@@ -1132,6 +1167,8 @@ impl Main {
 /// Where the dialog that adds a project is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
+    /// Which machine gets the project; asked on the shown server's screen.
+    Machine(Then),
     /// Where the project comes from.
     Source,
     /// A folder of the server's machine.
@@ -1148,6 +1185,9 @@ pub struct Adding {
     pub input: TextEdit,
     /// The row the keys are on.
     highlighted: Option<usize>,
+    /// The machine the keys are on, while one is chosen. By name and not by row: the list can
+    /// lose one at any time.
+    pub(crate) machine: Option<String>,
     /// The folder that was listed, and what is in it.
     listed: Option<(String, Vec<Folder>)>,
     listing: Option<String>,
@@ -1220,7 +1260,7 @@ impl Adding {
     #[must_use]
     pub fn action(&self) -> &'static str {
         match self.step {
-            Step::Source => "",
+            Step::Machine(_) | Step::Source => "",
             Step::Folder if self.creates() => "Create & Add",
             Step::Folder => "Add",
             Step::Address => "Continue",
@@ -1232,17 +1272,32 @@ impl Adding {
 
 /// Adding a project.
 impl Main {
-    pub fn open_add_project(&mut self) {
+    fn show_adding(&mut self, step: Step) {
         self.places.adding = Some(Adding {
-            step: Step::Source,
+            step,
             input: TextEdit::new(""),
             highlighted: Some(0),
+            machine: None,
             listed: None,
             listing: None,
             error: None,
             busy: false,
             base: None,
         });
+    }
+
+    /// Asks which machine gets the project.
+    pub(super) fn ask_machine(&mut self, then: Then, first: Option<String>) {
+        self.show_adding(Step::Machine(then));
+        if let Some(adding) = &mut self.places.adding {
+            adding.machine = first;
+        }
+    }
+
+    /// Adds a project on this server. What is pressed anywhere goes through
+    /// [`crate::app::App::add_project`], which asks for the machine first.
+    pub fn open_add_project(&mut self) {
+        self.show_adding(Step::Source);
         self.ask_hosts();
         // The settings say which folder to start in.
         let call = Call::read("server.getConfig", serde_json::json!({}));
@@ -1272,7 +1327,7 @@ impl Main {
             return;
         };
         match adding.step.clone() {
-            Step::Source => self.places.adding = None,
+            Step::Machine(_) | Step::Source => self.places.adding = None,
             Step::Folder | Step::Address => {
                 adding.to(Step::Source, "");
                 adding.highlighted = Some(0);
@@ -1420,7 +1475,7 @@ impl Main {
             return;
         }
         match adding.step.clone() {
-            Step::Source => {}
+            Step::Machine(_) | Step::Source => {}
             Step::Folder => self.add_folder(&typed),
             Step::Address => {
                 let base = adding.base.clone();
@@ -1461,9 +1516,8 @@ impl Main {
             return;
         }
         if let Some(existing) = self.project_at(path) {
-            self.places.adding = None;
             self.bring_project_back(&existing);
-            self.new_thread_in(&existing);
+            self.project_added(existing);
             return;
         }
         let project = self.new_id("project");
@@ -1517,6 +1571,9 @@ impl Main {
 
     /// Opens the new thread of the project that was just added, once the list has it.
     pub(crate) fn open_added_project(&mut self) {
+        if self.places.elsewhere {
+            return;
+        }
         let Some(added) = &self.places.added else {
             return;
         };

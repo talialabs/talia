@@ -19,9 +19,6 @@ use super::pages::Page;
 const ACT_WITHIN: Duration = Duration::from_secs(120);
 /// How long a button asks to be pressed again: there is a sentence beside it to read.
 const ASKS_FOR: Millis = 8_000;
-/// A second press sooner than this is the same hand still pressing.
-const TOO_SOON: Millis = 400;
-
 /// What would be done a second time by a second press, long after the first.
 fn once(action: &str) -> bool {
     action == "revert"
@@ -101,6 +98,14 @@ impl Main {
         self.pull_branch.armed.take().is_some()
     }
 
+    /// Since when the button of `action` asks.
+    pub(crate) fn pull_action_asked(&self, action: &str) -> Option<Millis> {
+        let armed = self.pull_branch.armed.as_ref();
+        armed
+            .filter(|armed| armed.action == action)
+            .map(|armed| armed.at)
+    }
+
     /// The one button's question alone: the other's button is a press elsewhere to it.
     pub(crate) fn disarm_pull_question(&mut self, key: &str, action: &str) {
         if { self.pull_branch.armed.as_ref() }
@@ -124,19 +129,18 @@ impl Main {
     /// Whether this press answers the question; the first one asks it.
     fn pull_branch_confirmed(&mut self, asked: Armed) -> bool {
         let now = asked.at;
-        let first = { self.pull_branch.armed.as_ref() }.filter(|one| {
+        let answers = { self.pull_branch.armed.as_ref() }.is_some_and(|one| {
             one.page == asked.page
                 && one.action == asked.action
                 && one.head == asked.head
                 && one.method == asked.method
                 && now < one.at + ASKS_FOR
         });
-        let Some(first) = first else {
+        if !answers {
             self.disarm_pulls();
             self.pull_branch.armed = Some(asked);
-            return false;
-        };
-        now >= first.at + TOO_SOON
+        }
+        answers
     }
 
     pub(super) fn pull_branch_tick(&mut self, now: Millis) -> bool {

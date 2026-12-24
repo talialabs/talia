@@ -289,6 +289,11 @@ pub(crate) mod restart {
         }
     }
 
+    /// The press on the About page.
+    pub(crate) fn ask(runtime: &mut Runtime<App>) {
+        runtime.update(|app, _| app.press_update());
+    }
+
     pub(crate) fn prepared(runtime: &mut Runtime<App>) {
         let start = Instant::now();
         while runtime.state.updater.preparing() {
@@ -301,7 +306,7 @@ pub(crate) mod restart {
     #[test]
     fn only_a_yes_and_the_quit_after_it_hand_over_to_the_watcher() {
         let (mut runtime, copy) = ready();
-        runtime.click("release");
+        ask(&mut runtime);
         settle(&mut runtime);
         assert!(says(&runtime, "Install update 0.2.0 and restart talia?"));
         // The threads of a server that the app did not start go on.
@@ -316,7 +321,7 @@ pub(crate) mod restart {
             }
             settle(&mut runtime);
             assert!(runtime.find("update-question").is_none(), "{leave}");
-            runtime.click("release");
+            ask(&mut runtime);
             settle(&mut runtime);
         }
         assert_eq!(runtime.take_shell_request(), None);
@@ -368,7 +373,7 @@ pub(crate) mod restart {
             claim_in(&store, Request::default(), Some(&installed), by_update)
         };
         assert!(matches!(starts("0.1.0", false), Claimed::Runs(_)));
-        runtime.click("release");
+        ask(&mut runtime);
         settle(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);
@@ -451,7 +456,7 @@ pub(crate) mod restart {
         let folder = Folder::take(&copy.app).expect("the update's folder");
         program(&folder.staged(LINUX), "0.2.0", "exit 0\n");
         drop(folder);
-        runtime.click("release");
+        ask(&mut runtime);
         settle(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);

@@ -10,6 +10,7 @@ use talia_native_client::{many, preferences};
 use crate::agent_sign::Account;
 use crate::app::{App, Main};
 use crate::field::Menu;
+use crate::left::Left as _;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_picker_view, pane_view, starts_view,
@@ -140,6 +141,10 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
                 let key = format!("access:{}", main.access_of(row));
                 pane_view::focus_now(main, tx, &key, ring);
             }
+        }
+        // The card has this list while it lies over the window.
+        Menu::Branch if branch_menu_view::on_card(main) => {
+            pane_view::focus_card(main, tx, branch_menu_view::SEARCH);
         }
         Menu::Branch => pane_view::focus(main, tx, branch_menu_view::SEARCH),
     }
@@ -445,6 +450,7 @@ pub fn menu(look: &Look, main: &Main, now: Millis) -> Option<El> {
             .key("menu")
             .role("menu")
             .label(name)
+            .closes_when_left(close)
             .focus_group()
             .max_h(232.0)
             .scroll(ScrollSpec {
@@ -455,6 +461,13 @@ pub fn menu(look: &Look, main: &Main, now: Millis) -> Option<El> {
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .children(rows),
     )
+}
+
+/// Closes the open list, and leaves the keyboard where it is.
+pub(crate) fn close(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.close_menu();
+    }
 }
 
 /// Escape closes the open list.

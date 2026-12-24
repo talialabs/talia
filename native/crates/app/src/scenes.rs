@@ -162,6 +162,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
     crate::broadcast_scenes::ALL,
+    crate::meter_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -2479,7 +2480,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         message: String::new(),
         text: "Then update the notes for the keeper.".into(),
-        attachments: 0,
+        attachments: Vec::new(),
         editable: true,
     }]
     .into();

@@ -14,6 +14,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until, until_within};
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
@@ -984,7 +985,12 @@ fn a_question_that_came_into_place_by_itself_is_not_answered_at_once() {
     // The second press of a double click.
     click(&mut runtime, "workflow-choice-Ship");
     assert_eq!(calls(&runtime, "workflows.answer").len(), 1);
-    LATER.store(500, SeqCst);
+    // Nor one after a double click would be over: the question has not stood long enough.
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "workflow-choice-Ship");
+    assert_eq!(calls(&runtime, "workflows.answer").len(), 1);
+    LATER.store(800, SeqCst);
+    wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "workflow-choice-Ship");
     let (_, payload) = calls(&runtime, "workflows.answer").pop().expect("sent");
     assert_eq!(payload["runId"], "r-ship");

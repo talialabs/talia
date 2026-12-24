@@ -919,11 +919,25 @@ fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
 
     // Two hours when it opens; a button each way, and Up and Down in a field.
     open(&mut runtime);
-    for step in ["days-more", "hours-less", "minutes-less"] {
+    // A step that cannot be made is off.
+    let off = |runtime: &Runtime<App>, step: &str| {
+        let key = format!("snooze-{step}");
+        let step = { runtime.elements().into_iter() }.find(|one| one.key == Some(key.clone()));
+        step.expect("a step's button").disabled
+    };
+    assert!(off(&runtime, "days-less") && off(&runtime, "minutes-less"));
+    assert!(!off(&runtime, "hours-less") && !off(&runtime, "minutes-more"));
+    for step in ["days-more", "hours-less"] {
         runtime.click(&format!("snooze-{step}"));
         settle(&mut runtime);
     }
+    // One that goes off under a press leaves the keyboard in its field.
     runtime.click("snooze-minutes");
+    runtime.key(KeyEvent::from(Key::Up));
+    settle(&mut runtime);
+    runtime.click("snooze-minutes-less");
+    settle(&mut runtime);
+    assert!(off(&runtime, "minutes-less"));
     for key in [Key::Up, Key::Up, Key::Down] {
         runtime.key(KeyEvent::from(key));
         settle(&mut runtime);
@@ -1137,6 +1151,23 @@ pub(crate) fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
     right_click(runtime, thread);
     choose(runtime, "Delete…");
     wait_out_a_double_click(runtime);
+}
+
+/// The first press comes before the question takes an answer, the second right after: by then the
+/// question would take it, but it is the same place and the same hand.
+#[test]
+fn a_quick_second_press_deletes_no_thread() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    for _ in 0..2 {
+        crate::double_press::wait(&mut runtime, 0.35);
+        runtime.click("delete-confirm");
+        settle(&mut runtime);
+    }
+    assert!(commands(&runtime).is_empty());
+    say_to(&mut runtime, "delete-confirm");
+    assert_eq!(commands(&runtime).len(), 1);
 }
 
 #[test]

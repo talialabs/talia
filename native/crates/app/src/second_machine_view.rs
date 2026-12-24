@@ -1,8 +1,9 @@
 //! The question "Add to another machine" (`AddProjectToMachineDialog`).
 
 use rune::{Color, El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, TextInput};
+use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::second_machine::{FILE_MAX_BYTES, FILES_MAX_COUNT, Ignored, Protocol};
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::second_machine::Form;
 use crate::app::{App, Main, Screen};
@@ -120,7 +121,7 @@ fn file(look: &Look, form: &Form, one: &Ignored) -> El {
                 act(app, |main| main.toggle_copied(&path));
             }
         })
-        .build(&look.kit)
+        .build(look.paint())
         .key(format!("add-file:{}", one.path));
     let ink = if large { look.faint } else { look.text };
     row()
