@@ -18,6 +18,7 @@ one() { # one <name> <what to do> [cover|hidden]
   HOME=$h TALIA_MEASURE=1 TALIA_DISABLE_AUTO_UPDATE=1 TALIA_TRIAL_DO="$2" TALIA_POLL_LOG="$out/$1.polls" RUNE_FRAME_LOG="$out/$1.frames" "$app" > "$out/$1.log" 2>&1 & pid=$!
   sleep 9
   case "${3:-}" in
+    window) "$dir/cover" "$pid" titled > "$out/$1.cover" 2>&1 & cover=$! ;;
     cover) "$dir/cover" "$pid" > "$out/$1.cover" 2>&1 & cover=$! ;;
     hidden) osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $pid) to false" 2>> "$out/$1.log" ;;
   esac
@@ -37,12 +38,10 @@ if [ -n "${MANY:-}" ]; then
   exit 0
 fi
 if [ -n "$mac" ]; then
-  start 0 0 0; one idle ""; one idle-covered "" cover; one idle-minimised minimize; one idle-hidden "" hidden
-  start 0 10 0; sleep 40; one chatty10 working; one chatty10-covered working cover; one chatty10-minimised "working minimize"; one chatty10-hidden working hidden
-  one chatty10-closed ""; one chatty10-open "working thread=thread-chatty-0"
-  start 10 0 0; one quiet10-young ""; sleep 30; one quiet10 working; one quiet10-covered working cover
-  start 0 10 1500; sleep 40; one many-chatty working; one many-chatty-covered working cover; one many-chatty-closed ""
-  start 1 0 1500; sleep 50; one many-pulse working; one many-idle ""
+  start 1 0 0; sleep 45; one pulse1 working; one pulse1-covered working cover; one pulse1-behind-window working window; one pulse1-closed ""
+  one pulse1-open "working thread=thread-quiet-0"
+  start 0 10 0; sleep 40; one chatty10 working; one chatty10-covered working cover; one chatty10-behind-window working window; one chatty10-open "working thread=thread-chatty-0"
+  start 0 10 1500; sleep 40; one many-chatty working; one many-chatty-behind-window working window
   exit 0
 fi
 start 0 0 0
