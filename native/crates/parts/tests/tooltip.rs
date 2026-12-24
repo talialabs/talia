@@ -26,6 +26,7 @@ fn view(page: &Page, cx: &mut Cx<Page>) -> El {
         muted: black,
         line: black,
         hover: black,
+        input: black,
     }));
     let button = |key: &'static str, words: &'static str| {
         el().key(key)
