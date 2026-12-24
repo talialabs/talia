@@ -443,7 +443,13 @@ pub fn in_field(look: &Look, main: &Main, field: El) -> Vec<El> {
     let slot = InlineBox::new(2.5, high)
         .baseline(high - style.size * 0.18)
         .keep_with_prev(true);
-    let bar = el().w(1.5).h(high).radius(1.0).fill(look.text).cycle(CARET);
+    let bar = el()
+        .w(1.5)
+        .h(high)
+        .radius(1.0)
+        .fill(look.text)
+        .a11y_hidden()
+        .cycle(CARET);
     let written = text(words.text().to_owned())
         .font(style)
         .color(look.text)

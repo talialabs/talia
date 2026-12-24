@@ -105,7 +105,12 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "app/search_history.rs",
-        1,
+        2,
+        "the search of the list of threads is there once",
+    ),
+    (
+        "short_list/top.rs",
+        3,
         "the search of the list of threads is there once",
     ),
     (

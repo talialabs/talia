@@ -771,6 +771,7 @@ impl Main {
         self.close_link_card();
         self.close_draft_row_menu();
         self.close_card_menu();
+        self.close_lineage_actions();
         self.close_linked_menu();
         self.close_table_menu();
         self.close_terminal_menu();

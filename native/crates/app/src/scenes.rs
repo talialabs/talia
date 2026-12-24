@@ -703,6 +703,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
+    ("lineage-menu", |app| forks_scenes::lineage_menu(app, false)),
+    ("lineage-menu-dark", |app| {
+        forks_scenes::lineage_menu(app, true)
+    }),
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
