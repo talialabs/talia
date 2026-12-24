@@ -2,7 +2,7 @@
 //! what its folder has, the server's look for what is typed over it, and a new ref of those words
 //! (`BranchToolbarBranchSelector`).
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts;
 
@@ -129,8 +129,19 @@ fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// One line of the list.
 fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
     let taken = key.clone();
+    let (pointed, focused) = (key.clone(), key.clone());
     let line = row()
         .key(key)
+        // The search keeps the keyboard: a pointer that moves takes the lit line along, and so
+        // does Tab, so that the line marked is the one Return takes.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
+            light(app, &pointed);
+        })
+        .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if on {
+                light(app, &focused);
+            }
+        })
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
@@ -149,6 +160,14 @@ fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
         )
         .on_press(move |app: &mut App, tx: &mut Tx| take(app, &taken, tx));
     if lit { line.fill(look.hover) } else { line }
+}
+
+fn light(app: &mut App, key: &str) {
+    if let Some(main) = app.main_mut()
+        && main.starts.lit.as_deref() != Some(key)
+    {
+        main.starts.lit = Some(key.to_owned());
+    }
 }
 
 fn status(look: &Look, words: &str) -> El {
@@ -227,7 +246,6 @@ pub(crate) fn view(look: &Look, main: &Main) -> El {
             .px(8.0)
             .radius(7.0)
             .items_center()
-            .hover_fill(look.hover)
             .child(text(shown).font(TINY).color(look.muted).grow(1.0))
             .child(text("Load more").font(TINY).color(look.muted))
             .on_press(|app: &mut App, tx: &mut Tx| {

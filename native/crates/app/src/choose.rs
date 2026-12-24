@@ -264,8 +264,8 @@ fn item(
     on: bool,
     choose: impl Fn(&mut Main) + 'static,
 ) -> El {
-    row()
-        .key(key)
+    let line = row().key(key.clone());
+    keyboard_follows(line, key)
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
@@ -296,23 +296,28 @@ fn item(
         })
 }
 
-/// A line of the access list, which says what it allows while the keyboard is on it or the
-/// pointer moves over it. A pointer that only rests says nothing: the list comes up under it,
-/// and the sentence is to be of the line Return takes.
+/// A line of one of the lists, which takes the keyboard from a pointer that moves over it, as the
+/// web app's menu: the line marked is the one Return takes. A pointer that only rests does nothing.
+pub(crate) fn keyboard_follows(line: El, key: String) -> El {
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            give_keyboard(main, tx, &key);
+        }
+    })
+}
+
+/// The keyboard to the line of an open list, but not out of a text that is being typed.
+pub(crate) fn give_keyboard(main: &Main, tx: &mut Tx, key: &str) {
+    if !tx.text_focused() {
+        pane_view::focus(main, tx, key);
+    }
+}
+
+/// A line of the access list, which says what it allows while the keyboard is on it.
 fn previews(line: El, mode: &'static str) -> El {
     line.on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.access_focus(mode, on);
-        }
-    })
-    .on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.access_point(mode, true);
-        }
-    })
-    .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
-        if let Some(main) = app.main_mut().filter(|_| !on) {
-            main.access_point(mode, false);
         }
     })
 }
@@ -383,7 +388,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                 });
                 rows.push(previews(line.description(access_says(mode)), mode));
             }
-            // Of the line the pointer moved over or the keyboard is on, else of the chosen one.
+            // Of the line the keyboard is on, else of the chosen one.
             if let Some(mode) = main.access_previewed().or(access) {
                 rows.push(says(look, access_says(mode)));
             }

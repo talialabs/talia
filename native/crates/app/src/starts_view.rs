@@ -66,7 +66,9 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut 
     approval::dialog(app, main, dark, high, layer);
 }
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};
 use talia_native_client::threads::{Mode, Ref};
@@ -77,7 +79,7 @@ use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::settings_page::switch;
-use crate::{composer, icons, pane_view};
+use crate::{choose, composer, icons, pane_view};
 
 /// The row of the list of projects that starts a thread without one.
 pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
@@ -307,8 +309,8 @@ pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
 
 /// A line of one of the lists; `on` is whether it has a check.
 pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
-    let line = row()
-        .key(key)
+    let line = row().key(key.clone());
+    let line = marked_by_pointer(line, key)
         .role(if on.is_some() {
             "menuitemradio"
         } else {
@@ -322,7 +324,6 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
         .gap(8.0)
         .radius(7.0)
         .items_center()
-        .hover_fill(look.hover)
         // The arrows go from line to line: which one Return takes has to be seen.
         .focus_fill(look.hover);
     match on {
@@ -330,6 +331,41 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
         None => line,
     }
 }
+
+/// A pointer that moves over a line takes the mark along (`choose::keyboard_follows`). The list of
+/// refs keeps the keyboard in its search, so there the lit line moves instead; "Load more" is not
+/// a line Return takes, and leaves it where it was.
+fn marked_by_pointer(line: El, key: String) -> El {
+    let focused = key.clone();
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if main.threads.menu == Some(Menu::Base) {
+            light(main, &key);
+        } else {
+            choose::give_keyboard(main, tx, &key);
+        }
+    })
+    // A line that Tab came to is the one Return takes too.
+    .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+        if let Some(main) = app.main_mut()
+            && on
+            && main.threads.menu == Some(Menu::Base)
+        {
+            light(main, &focused);
+        }
+    })
+}
+
+fn light(main: &mut Main, key: &str) {
+    if key != MORE_REFS && main.starts.lit.as_deref() != Some(key) {
+        main.starts.lit = Some(key.to_owned());
+    }
+}
+
+/// The line that asks for the next page of refs.
+const MORE_REFS: &str = "more-refs";
 
 pub(crate) fn words(look: &Look, words: &str) -> El {
     text(words.to_owned())
@@ -546,20 +582,15 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             lines.push(status("more", "Loading more refs..."));
         } else {
             lines.push(
-                line(
-                    look,
-                    "more-refs".into(),
-                    format!("{shown}. Load more"),
-                    None,
-                )
-                .child(dim(look, &shown))
-                .child(el().grow(1.0))
-                .child(dim(look, "Load more"))
-                .on_press(|app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.more_refs();
-                    }
-                }),
+                line(look, MORE_REFS.into(), format!("{shown}. Load more"), None)
+                    .child(dim(look, &shown))
+                    .child(el().grow(1.0))
+                    .child(dim(look, "Load more"))
+                    .on_press(|app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.more_refs();
+                        }
+                    }),
             );
         }
     }
@@ -576,7 +607,6 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             .gap(8.0)
             .radius(7.0)
             .items_center()
-            .hover_fill(look.hover)
             // The row is the switch that a reader is told of.
             .child(
                 switch(look, draft.from_origin())

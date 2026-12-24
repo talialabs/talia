@@ -57,8 +57,6 @@ pub struct Pane {
     pub(crate) menu_of: Option<String>,
     /// The access mode whose line in the open list the keyboard is on.
     pub(crate) access_focused: Option<&'static str>,
-    /// The one whose line the pointer moved on since.
-    pub(crate) access_pointed: Option<&'static str>,
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
@@ -145,7 +143,6 @@ impl Pane {
             menu: None,
             menu_of: None,
             access_focused: None,
-            access_pointed: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
             secrets: secrets::Secrets::default(),
