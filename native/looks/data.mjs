@@ -1,15 +1,16 @@
 // A talia server in a temporary home with the invented projects and threads of turns.mjs, made over
 // its socket as a client would make them, with a clock that says what turns.mjs says.
 import { execFileSync } from "node:child_process";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { freePort, startServer } from "../../parity/lib/run/server.mjs";
-import { NOW, PROJECTS, THREADS } from "./turns.mjs";
+import { MEDIA, NOW, PROJECTS, THREADS as ALWAYS } from "./turns.mjs";
 
+const THREADS = process.env.LOOKS_MEDIA ? [MEDIA, ...ALWAYS] : ALWAYS;
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
 /** The clock is moved by a shim that only Linux can load: elsewhere the server has the real time. */
@@ -164,6 +165,7 @@ function makeSandbox() {
     const path = join(dir, "projects", project.id);
     mkdirSync(path, { recursive: true });
     writeFileSync(join(path, "README.md"), `# ${project.title}\n`);
+    if (process.env.LOOKS_MEDIA && project.id === MEDIA.project) cpSync(join(HERE, "media"), join(path, "media"), { recursive: true });
     const git = (...args) => execFileSync("git", args, { cwd: path, env: { ...env, LD_PRELOAD: "" } });
     git("init", "--quiet");
     git("add", "-A");

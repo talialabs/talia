@@ -463,6 +463,11 @@ impl Main {
         }
     }
 
+    /// The second it is at, also where nobody sees it.
+    pub(super) fn player_at(&self, key: &str) -> f64 {
+        self.seen.players.held.get(key).map_or(0.0, Held::at)
+    }
+
     /// Play and pause.
     pub fn press_player(&mut self, key: &str) {
         self.with_player(key, |held| {
@@ -536,7 +541,10 @@ impl Main {
         if let Some(held) = self.seen.players.held.get_mut(key) {
             held.focused = on;
         }
-        self.stir_player(key, None, now);
+        // The button to start it is gone once it was pressed: that is no reason for the others to come.
+        if on {
+            self.stir_player(key, None, now);
+        }
     }
 
     /// The video that fills the window, and its name.

@@ -312,6 +312,9 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
             Color::BLACK.alpha(0.75),
         )
         .fill(Color::BLACK.alpha(0.55))
+        // It goes once it was pressed: the keyboard and screen readers have the one in the bar.
+        .focusable(false)
+        .a11y_hidden()
         .on_press(act(&of.key, Main::press_player));
         el().key("start-place")
             .absolute(0.0, 0.0)

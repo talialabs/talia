@@ -1791,6 +1791,7 @@ impl Main {
             changed |= turned;
             wakes.at(players::WAKE, due);
         });
+        self.trial_of_media();
         self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
