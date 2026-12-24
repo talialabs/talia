@@ -8,7 +8,7 @@ use talia_native_client::Action;
 use crate::held_keys::{has_the_keyboard, stroke, tab_to};
 use crate::threads::right_click;
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, settle, take_the_current};
 
 const PRESSES: [PhysicalKeyCode; 2] = [PhysicalKeyCode::Enter, PhysicalKeyCode::Space];
 
@@ -137,6 +137,9 @@ fn a_new_thread_is_begun_from_the_keyboard() {
     let mut runtime = scene("tools");
     tab_to(&mut runtime, "new-thread");
     stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    // There are several projects: which one is asked first, and Return takes the one in use.
+    assert!(runtime.find("palette").is_some());
+    take_the_current(&mut runtime);
     assert!(main_of(&runtime).new_draft().is_some());
 }
 

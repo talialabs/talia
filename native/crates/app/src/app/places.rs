@@ -813,9 +813,16 @@ impl Main {
             self.notice = Some(too_large(name, most));
             return;
         }
-        let bytes = size.and_then(|_| std::fs::read(path).ok());
-        let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
-            self.notice = Some(format!("'{name}' is empty or could not be read."));
+        if size.is_none_or(|size| size == 0) {
+            self.notice = Some(settings_chat::unread(name));
+            return;
+        }
+        // A window goes on while the disk is read.
+        if self.read_beside(thread, name, path, kind) {
+            return;
+        }
+        let Some(bytes) = std::fs::read(path).ok().filter(|bytes| !bytes.is_empty()) else {
+            self.notice = Some(settings_chat::unread(name));
             return;
         };
         if kind == FileKind::File {
