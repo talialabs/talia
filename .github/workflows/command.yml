@@ -24,7 +24,8 @@ env:
 
 jobs:
   command:
-    runs-on: ubuntu-latest
+    # A program that is to run on the shared machine must not need a newer glibc than that has (Ubuntu 24.04).
+    runs-on: ${{ startsWith(github.ref, 'refs/heads/ci-cmd/build-') && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
