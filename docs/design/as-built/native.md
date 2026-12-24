@@ -4375,9 +4375,13 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
   app has it by default.
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
 
-`rows_folded` cuts the items where the first turn begins that runs or is held. What is before goes
-through `turn_fold::rows`, what is after through today's segments, so a running turn has the same rows
-with the setting and without (a test compares them over the web app's recorded threads).
+`rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
+use too): one that runs, is held, or is the latest and was stopped, had something in it stopped, or
+failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+turn has the same rows with the setting and without (a test compares the running ones over the web
+app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
+cut off, until a newer turn begins. Refurnish keeps only a stopped turn open so; a failed one it folds
+at once, except its error and last answer.
 
 What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
 every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
