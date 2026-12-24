@@ -36,6 +36,15 @@ pub fn float(key: impl Into<String>, content: impl IntoIterator<Item = El>) -> E
         .fold(owner, |owner, one| owner.portal(LAYER, one))
 }
 
+/// What [`float`] put into the layer from `owner`. It is not among its children, so whatever walks
+/// a tree of elements has to come here too.
+pub fn floated(owner: &mut El) -> impl Iterator<Item = &mut El> {
+    let rare = owner.cold.rare_get_mut_if_some();
+    let portals = rare.and_then(|rare| rare.portal.as_deref_mut());
+    { portals.into_iter() }
+        .flat_map(|portals| portals.portals.iter_mut().map(|one| &mut one.content))
+}
+
 /// Where a popover stands.
 pub struct At {
     /// The key of what it stands beside.

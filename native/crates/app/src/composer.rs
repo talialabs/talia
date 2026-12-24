@@ -24,7 +24,7 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
-    pasted_view, queue_view, surfaces, task_line_view,
+    panel, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -144,7 +144,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The branches' list is beside the card's row while the card is there, beside the conversation
     // or over it.
-    let on_card = (details || main.card_floats()) && main.card_shows("branch");
+    let on_card = (details || main.card_floats()) && panel::has_branch_row(main);
     let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.

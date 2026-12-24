@@ -26,6 +26,7 @@ use rune::{
     SelectionChangeHandler, StateAccess, StepHandler, Tx, TxHandler, ValueHandler,
     VisibleRowsHandler, WakeKey, WheelHandler,
 };
+use talia_native_parts::popover;
 
 use crate::app::pages::Page;
 use crate::app::right::Surface;
@@ -548,5 +549,8 @@ fn own_in(pane: PaneId, el: &mut El) {
     }
     for child in &mut el.children {
         own_in(pane, child);
+    }
+    for floating in popover::floated(el) {
+        own_in(pane, floating);
     }
 }

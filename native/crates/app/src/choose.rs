@@ -413,8 +413,15 @@ pub fn menu(look: &Look, main: &Main, on_card: bool, before: String) -> Option<[
     };
     let mut over = Vec::new();
     // The pane cuts the scrim; a press on the rest of the window closes the list too. A side chat
-    // stands beside the pane.
-    if main.menu_of().is_none() {
+    // stands beside the pane. A floating card lies over the pane's scrim, so under its list one
+    // cover takes the whole window.
+    if on_card && main.card_floats() {
+        over.push(popover::scrim(
+            "menu-over-scrim",
+            card_anchor(main),
+            dismiss,
+        ));
+    } else if main.menu_of().is_none() {
         let room = pane_view::way_back(main, "room");
         over.extend(popover::beyond("menu", &room, dismiss));
     }

@@ -81,6 +81,17 @@ fn card(look: &Look, app: &App, main: &Main, now: Millis) -> El {
         })
 }
 
+/// As the web app: a folder that is no repository has no branch and no changes, and its Git row is
+/// there only to make it one.
+fn is_repository(main: &Main) -> bool {
+    !main.git_is_not_ours() && main.git().is_none_or(|status| status.is_repo)
+}
+
+/// Whether the card draws the branch's own row, which the branch's list stands beside.
+pub(crate) fn has_branch_row(main: &Main) -> bool {
+    main.card_shows("branch") && is_repository(main) && main.branch().is_some()
+}
+
 /// The blocks that are on the card, in the chosen order. Rows that stand together share one
 /// raised box, which `tray` draws.
 fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec<El> {
@@ -90,10 +101,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
     } else {
         "Local checkout"
     };
-    // As the web app: a folder that is no repository has no branch and no changes, and its Git
-    // row is there only to make it one.
-    let ours = !main.git_is_not_ours();
-    let repository = ours && main.git().is_none_or(|status| status.is_repo);
+    let repository = is_repository(main);
     let branch = main.branch().filter(|_| repository);
     let git = main.card_shows("gitActions") && (repository || main.offers_git_init());
     let changes = (main.view.changes.as_ref()).filter(|_| repository && main.card_shows("changes"));
