@@ -7,6 +7,7 @@ use std::future::Future;
 use std::num::NonZeroUsize;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
@@ -18,6 +19,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{Connection, OpenFlags};
 use tokio::sync::oneshot;
 
+use crate::backup;
 use crate::checkpoint::{CheckpointPolicy, Checkpointer, Clock};
 use crate::connection;
 use crate::error::{Error, Result};
@@ -559,6 +561,20 @@ impl Store {
             let _ = writer.jobs.send(Box::new(job));
         }
         Pending(result)
+    }
+
+    /// Copies the database as it is now to `<database>.before-import-<stamp>`
+    /// beside it, while the server goes on writing. `state` is the folder this
+    /// was opened on. The two newest of these copies stay, and `keep`.
+    pub async fn copy_before_import(
+        &self,
+        state: &StateDir,
+        stamp: &str,
+        keep: Option<PathBuf>,
+    ) -> Result<PathBuf> {
+        let (state, stamp) = (state.clone(), stamp.to_owned());
+        self.read(move |conn| backup::before_import(conn, &state, &stamp, keep.as_deref()))
+            .await
     }
 
     /// Returns free pages to the file system on a database with incremental

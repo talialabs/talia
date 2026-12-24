@@ -419,6 +419,51 @@ pub(crate) fn upsert(
     Ok(next)
 }
 
+/// The entries of the file with those of `theirs` that are no defaults, then
+/// the rules that came and those that did not: a command, or keys, that
+/// somebody gave a shortcut here keep it.
+pub(crate) fn take_in(file: Vec<Entry>, theirs: &[Rule]) -> (Vec<Value>, Vec<Rule>, Vec<Rule>) {
+    let is_default = |rule: &Rule| DEFAULTS.iter().any(|default| default.same(rule));
+    let own: Vec<Rule> = { file.iter() }
+        .filter_map(|entry| entry.rule.clone())
+        .filter(|rule| !is_default(rule))
+        .collect();
+    let mut entries = file;
+    let (mut came, mut stayed) = (Vec::new(), Vec::new());
+    for rule in theirs.iter().filter(|rule| !is_default(rule)) {
+        if own.iter().any(|own| own.same(rule)) {
+            continue;
+        }
+        if (own.iter()).any(|own| own.command == rule.command || own.clashes(rule)) {
+            stayed.push(rule.clone());
+            continue;
+        }
+        // The default they gave up for it.
+        let given_up = DEFAULTS.iter().find(|default| {
+            default.command == rule.command && !theirs.iter().any(|their| their.same(default))
+        });
+        let before = { entries.iter() }
+            .map(|entry| Entry {
+                value: entry.value.clone(),
+                rule: entry.rule.clone(),
+            })
+            .collect();
+        let Ok(next) = upsert(before, rule, given_up) else {
+            stayed.push(rule.clone());
+            continue;
+        };
+        entries = { next.into_iter() }
+            .map(|value| Entry {
+                rule: Rule::from_decoded(&value).filter(|rule| rule.compile().is_some()),
+                value,
+            })
+            .collect();
+        came.push(rule.clone());
+    }
+    let entries = entries.into_iter().map(|entry| entry.value).collect();
+    (entries, came, stayed)
+}
+
 /// The entries `removeKeybindingRule` writes.
 pub(crate) fn remove(file: Vec<Entry>, target: &Rule) -> Vec<Value> {
     file.into_iter()

@@ -344,6 +344,70 @@ pub(crate) fn before_migration(
     Ok(())
 }
 
+/// Between the database's name and the time of an import into it.
+const IMPORT_MARK: &str = ".before-import-";
+
+/// The copies made before imports into the database, the oldest first.
+fn before_imports(directory: &Path, database: &str) -> std::io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let stamp = { name.to_str() }
+            .and_then(|name| name.strip_prefix(database)?.strip_prefix(IMPORT_MARK));
+        // Not the logs beside one that somebody looked at.
+        if stamp.is_some_and(|stamp| stamp.bytes().all(|byte| byte.is_ascii_alphanumeric())) {
+            found.push(entry.path());
+        }
+    }
+    // The stamps are times.
+    found.sort();
+    Ok(found)
+}
+
+/// Copies what `conn` reads to `<database>.before-import-<stamp>` beside the
+/// database of `state`, and removes the older ones of these copies but the
+/// newest of them and `keep`.
+pub(crate) fn before_import(
+    conn: &Connection,
+    state: &StateDir,
+    stamp: &str,
+    keep: Option<&Path>,
+) -> Result<PathBuf> {
+    let database = &resolved(&state.database());
+    let directory = database.parent().unwrap_or(state.path());
+    let failed = Error::io(format!(
+        "Could not copy the database before the import, in {}",
+        directory.display()
+    ));
+    let target = beside(database, &format!("{IMPORT_MARK}{stamp}"));
+    let partial = beside(&target, PARTIAL);
+    let made = (|| -> std::io::Result<()> {
+        let name = database.file_name().unwrap_or_default().to_string_lossy();
+        remove_partial(directory, &name)?;
+        check_space(bytes_of(database), free_space(directory)?, directory)
+            .map_err(std::io::Error::other)?;
+        File::create(&partial)?.set_permissions(fs::Permissions::from_mode(0o600))?;
+        copy(conn, &partial).map_err(std::io::Error::other)?;
+        File::options().write(true).open(&partial)?.sync_all()?;
+        let older = before_imports(directory, &name)?;
+        fs::rename(&partial, &target)?;
+        File::open(directory)?.sync_all()?;
+        for path in older.iter().rev().skip(KEPT - 1) {
+            if Some(path.as_path()) != keep {
+                remove_log_of(path)?;
+                fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    })();
+    if made.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    made.map_err(failed)?;
+    Ok(target)
+}
+
 const NOW: rustix::fs::Timestamps = rustix::fs::Timestamps {
     last_access: rustix::fs::Timespec {
         tv_sec: 0,

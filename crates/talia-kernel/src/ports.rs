@@ -231,6 +231,30 @@ pub trait SettingsWriter: Send + Sync {
         let _ = (project, name, server);
         Err(crate::cause("these settings have no project servers"))
     }
+
+    /// Takes what the state folder of another server says in its settings and
+    /// keybindings and these do not: what somebody set here stays. `projects`
+    /// has the id here of each project there; the settings of others are left.
+    /// That folder is a copy, which this may bring up to date.
+    async fn take_in(
+        &self,
+        state: &std::path::Path,
+        projects: &std::collections::BTreeMap<String, String>,
+    ) -> Result<SettingsTaken, Cause> {
+        let _ = (state, projects);
+        Err(crate::cause("these settings take none of another server"))
+    }
+}
+
+/// What became of the settings of another server, each by its path in the
+/// settings, or by its command and keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsTaken {
+    pub taken: Vec<String>,
+    /// Different here, so it stays as it is.
+    pub kept: Vec<String>,
+    pub keybindings_taken: Vec<String>,
+    pub keybindings_kept: Vec<String>,
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
@@ -267,6 +291,12 @@ pub trait SignInStore: Send + Sync {
 pub trait ImportedWork: Send + Sync {
     /// The thread was imported; the other server has it too.
     fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// When this thread was imported, where that was later than the first
+    /// import; else as [`imported_at`](Self::imported_at).
+    fn thread_imported_at(&self, thread_id: &ThreadId) -> Option<talia_model::Timestamp> {
+        let _ = thread_id;
+        self.imported_at()
+    }
     /// When the import was made. What a thread did before then the other
     /// server did too; `None` when that is not known.
     fn imported_at(&self) -> Option<talia_model::Timestamp> {
@@ -3163,6 +3193,8 @@ pub trait ScheduledTaskTools: Send + Sync {
     async fn delete_task(&self, task_id: &str) -> Result<(), String>;
     /// Runs on when the caller leaves.
     async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+    /// An import wrote rows of tasks: tells the clients to read them again.
+    fn arrived(&self) {}
 }
 
 /// A request on a webhook URL, as it was received. SECURITY: the URL is open to
@@ -3619,6 +3651,11 @@ pub trait ProjectActions: Send + Sync {
     /// `createNamedProject`: the project, and why its first commit failed. The
     /// error is what the agent is told.
     async fn create_named(&self, title: &str) -> Result<(Project, Option<String>), String>;
+    /// An import wrote the rows of these projects: tells the clients of them.
+    async fn arrived(&self, project_ids: &[ProjectId]) -> Result<(), Cause> {
+        let _ = project_ids;
+        Ok(())
+    }
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

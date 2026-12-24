@@ -17,7 +17,8 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::atomic::write_atomically;
 use crate::schema;
-use rules::{Entry, Rule};
+use rules::Entry;
+pub(crate) use rules::Rule;
 use syntax::Resolved;
 
 /// `KEYBINDINGS_DEFAULTS_DIGEST`: a client that sends it has upstream's
@@ -336,6 +337,26 @@ impl Keybindings {
                 value,
             })
             .collect())
+    }
+
+    /// Takes the shortcuts of `theirs`, the text of another server's file, that
+    /// somebody set there: none for a command, or on keys, that have one here.
+    /// Gives those that came and those that did not.
+    ///
+    /// # Errors
+    ///
+    /// When this file or that text cannot be read, or this file not written.
+    pub(crate) fn take_in(&self, theirs: &str) -> Result<(Vec<Rule>, Vec<Rule>), ConfigError> {
+        let theirs = loaded(theirs);
+        let _writing = lock(&self.writes);
+        let file = self.writable()?;
+        let (entries, came, stayed) = rules::take_in(file, &theirs.rules);
+        if !came.is_empty() {
+            self.write_entries(entries)?;
+            let state = self.reload()?;
+            self.tell(&state);
+        }
+        Ok((came, stayed))
     }
 
     fn change(&self, edit: &Edit) -> Result<Arc<State>, ConfigError> {
