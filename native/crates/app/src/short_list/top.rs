@@ -92,6 +92,8 @@ fn field(app: &App, look: &Look, main: &Main) -> El {
         let clear = in_field(look, find_view::CLEAR, "Clear thread search", &icons::CLOSE);
         field = field.trailing(clear.on_press(|app: &mut App, tx: &mut Tx| {
             app.clear_search(tx);
+            // It may have stood here for its words alone, with the keyboard elsewhere.
+            app.open_search(tx);
         }));
     } else if !app.searches.words().is_empty() {
         let recent = in_field(

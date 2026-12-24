@@ -598,6 +598,12 @@ fn the_search_opens_in_the_first_row() {
     press(&mut runtime, "recent-menu-0");
     assert_eq!(main_of(&runtime).search.text, "tide");
     assert!(there(&runtime, "search-results"));
+    // A result was opened, and the keyboard is in the message.
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    press(&mut runtime, "clear-search");
+    crate::enter_text(&mut runtime, "n");
+    assert_eq!(main_of(&runtime).search.text, "n");
     press(&mut runtime, "clear-search");
     assert!(there(&runtime, "search"), "the cross leaves it open");
     press(&mut runtime, "recent-menu-trigger");
