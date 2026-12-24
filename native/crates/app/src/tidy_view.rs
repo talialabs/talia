@@ -9,6 +9,7 @@ use rune::{
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::outside;
+use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
 
 use crate::app::notices::Notice;
@@ -382,6 +383,27 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
             .is_some_and(|main| main.settings_page().is_none() && main.clear_picks())
 }
 
+/// The groups that the selected threads can join, and a new one (`buildGroupMenuItems`).
+fn join_list(groups: Vec<Group>) -> Vec<MenuEntry> {
+    let mut list: Vec<MenuEntry> = { groups.into_iter() }
+        .map(|group| {
+            let item = MenuItem::new(group.name.clone())
+                .key(format!("{}-several-group-{}", row_menu::KEY, group.id))
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    tidy_state::join(app, &group);
+                    composer::focus_shown(app, tx);
+                });
+            MenuEntry::item(item)
+        })
+        .collect();
+    list.push(MenuEntry::Separator);
+    let new = MenuItem::new("New group…")
+        .key(format!("{}-several-group-new", row_menu::KEY))
+        .on_select(|app: &mut App| tidy_state::several(app, Several::Group));
+    list.push(MenuEntry::item(new));
+    list
+}
+
 /// The menu of the selected threads, at the point that was right-clicked.
 pub fn menu(
     app: &App,
@@ -457,10 +479,23 @@ pub fn menu(
             );
             continue;
         }
+        let joins = { (action == Several::Group).then(|| tidy_state::groups(app)) }.flatten();
+        if let Some(groups) = joins.filter(|groups| !groups.is_empty()) {
+            let shown = open.open == Some(Submenu::Group);
+            let server = Arc::clone(server);
+            menu = menu.item(item.submenu(join_list(groups), shown).on_submenu(
+                move |app: &mut App, open| {
+                    if let Some(main) = app.server_mut(&server) {
+                        main.show_submenu(Submenu::Group, open);
+                    }
+                },
+            ));
+            continue;
+        }
         menu = menu.item(item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             tidy_state::several(app, action);
-            // The question takes the keyboard itself.
-            if action != Several::Delete
+            // The question and the window take the keyboard themselves.
+            if !matches!(action, Several::Delete | Several::Group)
                 && let Some(main) = app.main_mut()
             {
                 composer::focus(main, tx);
