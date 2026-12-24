@@ -10,7 +10,7 @@ use crate::app::{App, Main, pins};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::pin_view::pin;
-use crate::{icons, sidebar};
+use crate::{icons, keys, sidebar};
 
 /// On the rail: which server this is, and whether it is reached. A press shows the list.
 pub fn sign(main: &Main, look: &Look) -> El {
@@ -314,6 +314,12 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                 .wrap_anywhere(),
         )
         .children(lost)
+        .children(
+            app.machines
+                .removing_loses
+                .clone()
+                .map(|words| text(words).font(TINY).color(look.failed).wrap()),
+        )
         .child(
             row()
                 .gap(6.0)
@@ -340,7 +346,8 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                         .radius(7.0)
                         .border(1.0, look.failed)
                         .hover_fill(look.hover)
-                        .on_press(move |app: &mut App, tx: &mut Tx| app.remove_machine(&id, tx))
+                        // A question that closes above moves this one under the pointer.
+                        .on_press(keys::meant(move |app, tx| app.remove_machine(&id, tx)))
                         .child(text("Remove").font(SMALL_MEDIUM).color(look.failed)),
                 ),
         )
