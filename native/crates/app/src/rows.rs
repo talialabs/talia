@@ -378,7 +378,14 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(text) => {
-            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            let row = notice(
+                look,
+                &icons::STOPPED,
+                "Run interrupted",
+                text,
+                look.muted,
+                None,
+            );
             events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Error(failed) => {
@@ -1122,13 +1129,12 @@ fn warning(look: &Look, words: &str, info: bool, count: u32) -> El {
             .color(look.faint)
             .label(format!("Repeated {count} times"))
     });
-    notice(look, sign, "", words, ink)
+    notice(look, sign, "", words, ink, repeats)
         .role("article")
         .label(match info {
             true => "Notice",
             false => "Warning",
         })
-        .children(repeats)
 }
 
 /// What stands where the app has nothing to show, so that nobody waits for an agent that waits.
@@ -1140,10 +1146,18 @@ fn unshown(look: &Look, waits: bool) -> El {
         ),
         false => ("Something this app cannot show yet.", look.muted),
     };
-    notice(look, &icons::NOTICE, "", words, ink)
+    notice(look, &icons::NOTICE, "", words, ink, None)
 }
 
-fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {
+/// `after` stands beside the words, level with their first line.
+fn notice(
+    look: &Look,
+    sign: &'static Icon,
+    title: &str,
+    words: &str,
+    ink: Color,
+    after: Option<El>,
+) -> El {
     let title = (!title.is_empty()).then(|| text(title).font(WORK_MEDIUM).color(ink));
     let words = (!words.is_empty()).then(|| {
         text(words)
@@ -1161,6 +1175,7 @@ fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color
         .items_start()
         .child(row().w(24.0).h(19.5).center().child(sign))
         .children(title)
-        .children(words);
+        .children(words)
+        .children(after.map(|after| row().h(19.5).items_center().child(after)));
     col().pt(2.0).pb(10.0).child(line)
 }

@@ -4450,6 +4450,12 @@ compaction, a fork marker, a notice) is `rows::work_line` (24 high, a 16 pt sign
 both. The "Working" line keeps a rule only for a thread without a message field (one that runs under
 another), as refurnish does.
 
+Not there yet: an answered approval (`approval.rs`) and the linked view's agent, question, approval and
+fork lines (`plain` and `signed`) keep the old shape (a 14 pt sign, gap 10, 13 pt words, no column
+for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
+indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+counts can go (refurnish wraps it), and its duration is not in its label.
+
 A message not read yet, or still on its way, has three dots beside its bubble and no words
 (`events_view::pending` and `beside`); the words are in the help and the label. They are the one loop
 in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).

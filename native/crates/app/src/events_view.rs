@@ -167,9 +167,8 @@ pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: Pan
             main.prepare_again(&again);
         }),
     };
-    col()
-        .child(row)
-        .child(rune::row().pl(26.0).pb(4.0).child(button))
+    // Inside the row's own room below, so that it stands under the words.
+    row.child(rune::row().pl(30.0).pt(4.0).child(button))
 }
 
 fn held_key(item: &str) -> String {
