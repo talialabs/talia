@@ -6,7 +6,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::agent::{Agent, title};
 use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
-use talia_native_client::timeline::{Calls, rows_folded};
+use talia_native_client::timeline::{Calls, Folds, rows_folded};
 
 /// Where a thread is at work.
 pub(crate) fn place(row: &ThreadRow) -> Place<'_> {
@@ -34,10 +34,10 @@ impl Main {
                 .as_str()
                 .unwrap_or_default(),
         );
-        let by_turn = self.device().on("turnWorkFoldEnabled");
+        let folds = Folds::of(self.device());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             let asking = self.asking_subagents(thread);
-            rows_folded(thread, &self.open, asks, &asking, calls, by_turn)
+            rows_folded(thread, &self.open, asks, &asking, calls, folds)
         });
         self.add_child_cards(&mut rows);
         if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {

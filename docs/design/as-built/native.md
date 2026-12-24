@@ -4593,6 +4593,34 @@ is taken down by itself does not send a secret typed in it, which was not finish
 secret typed in "Add provider" is named by the question before a quit. A quit the system forces
 (`quit` in `app.rs` without the request) waits for nothing.
 
+## One line per finished turn
+
+`timeline::Folds` says how work is folded, from two switches of this device:
+
+- `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
+  has one line above its last answer, however often it was steered. The answers before each steer stay
+  in sight.
+- With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
+  app has it by default.
+- `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
+
+`rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
+use too): one that runs, is held, or is the latest and was stopped, had something in it stopped, or
+failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+turn has the same rows with the setting and without (a test compares the running ones over the web
+app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
+cut off, until a newer turn begins. A turn that was cancelled before it started counts as held only while
+no later one has started. Refurnish keeps only a stopped turn open so; a failed one it folds
+at once, except its error and last answer.
+
+What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
+every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
+that failed; the line of a turn that failed only says so, and starts closed; "Run interrupted" is under the
+opened line; a turn that a
+subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
+is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
+went on to its end; more than three subagents are cut to three with the rest behind a press.
+
 ## Fold each turn's work
 
 The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,

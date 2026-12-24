@@ -1,5 +1,5 @@
-//! "Fold each turn's work" (`turnWorkFoldEnabled`): one fold for a whole turn, however often it
-//! was steered or woken, as `deriveTurnFolds` of the web app's `MessagesTimeline.logic.ts` makes
+//! One fold for a whole turn, however often it was steered: "One line per finished turn"
+//! (`oneFoldPerTurn`) and "Fold each turn's work" (`turnWorkFoldEnabled`). The latter is as `deriveTurnFolds` of the web app's `MessagesTimeline.logic.ts` makes
 //! it, with `deriveTurns` of `MessagesTimeline.turns.ts` and the rules of `turnFoldReplies.ts`.
 
 use std::collections::{HashMap, HashSet};
@@ -10,7 +10,7 @@ use regex::Regex;
 mod attempts;
 
 use super::times::{Phase, Report, Stamps, stamp};
-use super::{Calls, Row, edited, shown_state};
+use super::{Calls, Folds, Row, agents_in_sight, edited, shown_state};
 use crate::changes;
 use crate::thread::agent::State;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
@@ -419,8 +419,13 @@ impl Launched<'_> {
 }
 
 /// `separate` are the runs whose wakes stand on their own: the running one, and the latest
-/// unless it completed (`separateSubagentWakeRunIds`).
-fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) -> Turns<'a> {
+/// unless it completed (`separateSubagentWakeRunIds`). None: every wake does, also one that a fork
+/// inherited, and every last word before one sent in is kept, whatever the provider calls it.
+fn turns<'a>(
+    shown: &'a [Arc<Item>],
+    stamps: &Stamps,
+    separate: Option<&HashSet<&str>>,
+) -> Turns<'a> {
     let key = |run: Option<&'a str>, boundary: usize| match run {
         Some(run) => (Some(run), 0),
         None => (None, boundary),
@@ -471,7 +476,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
         let mut joins = false;
         if let (Some(previous), Some(run), Some(report)) = (previous, run, report)
             && run != previous
-            && !separate.contains(run)
+            && separate.is_some_and(|separate| !separate.contains(run))
             && launched.by(report, previous)
         {
             joins = true;
@@ -514,7 +519,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
         // Narration, and what was superseded, is no answer to keep for a word sent in.
         if matches!(item.kind, Kind::Assistant { .. }) {
             let at = stamp(stamps, item);
-            if at.phase != Phase::Commentary && at.attempt.is_none() {
+            if separate.is_none() || at.phase != Phase::Commentary && at.attempt.is_none() {
                 last_reply = Some(index);
             }
         }
@@ -842,8 +847,8 @@ struct Fold {
     end: TurnEnd,
 }
 
-/// Why a turn's run ended, from its own items and, for the latest one, the run.
-fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, latest: bool) -> Ending {
+/// Why a turn's run ended, from its own items and, where `by_run`, the run's status.
+fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, by_run: bool) -> Ending {
     let of_run =
         || { shown.iter() }.filter(|item| turn.run.is_some() && item.run.as_deref() == turn.run);
     let errors = || {
@@ -855,7 +860,7 @@ fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, latest: b
     if run.is_some_and(|run| run.limited) {
         return Ending::Limited;
     }
-    let status = run.filter(|_| latest).map(|run| run.status);
+    let status = run.filter(|_| by_run).map(|run| run.status);
     if status == Some(RunStatus::Failed) || errors().next().is_some() {
         return if errors().any(|error| error.limit) {
             Ending::Limited
@@ -879,13 +884,19 @@ fn fold_of(
     turn: &Turn,
     (kept, live): (&HashSet<usize>, &HashSet<usize>),
     open: &HashSet<String>,
-    calls: Calls,
+    (calls, folds): (Calls, Folds),
 ) -> Option<Fold> {
+    // Only "Fold each turn's work" folds away what has always stayed in sight.
+    let all = folds == Folds::TurnsAndRunning;
     let run = turn.run;
     let times = run.and_then(|id| thread.runs.iter().rfind(|times| times.id == id));
     let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
     let is_latest = run.is_some() && run == latest.map(|times| times.id.as_str());
-    let ending = ending_of(shown, turn, times, is_latest);
+    let ending = match ending_of(shown, turn, times, is_latest || !all) {
+        // One in which something was stopped, though it went on to its end.
+        Ending::Worked if !all && times.is_some_and(|times| times.stop_asked) => Ending::Stopped,
+        ending => ending,
+    };
     let failed = matches!(ending, Ending::Failed | Ending::Limited);
     let compaction = |at: usize| matches!(shown[at].kind, Kind::Compaction { .. });
     let last_compaction = turn
@@ -908,7 +919,8 @@ fn fold_of(
         if Some(at) == turn.reply || turns.steer_replies.contains(&at) {
             continue;
         }
-        if failed {
+        // Else the rows that say how it ended stay, and the line only names it.
+        if failed && all {
             match &item.kind {
                 Kind::Error(error) if error.failed && !again => {
                     failure = Some(error.detail.clone()).filter(|words| !words.is_empty());
@@ -954,14 +966,21 @@ fn fold_of(
             continue;
         }
         let stays = Some(at) == last_compaction
+            || (!all
+                && match &item.kind {
+                    Kind::Error(_) | Kind::Compaction { .. } => true,
+                    Kind::Stopped(_) => again,
+                    Kind::Notice { sign_in, .. } => failed && *sign_in,
+                    _ => false,
+                })
             || matches!(
                 item.kind,
-                Kind::Fork { .. }
-                    | Kind::Created { .. }
-                    | Kind::Secret(_)
+                Kind::Fork { .. } | Kind::Secret(_)
                     | Kind::Handoff(_)
                     | Kind::Link(_)
             )
+            // Else its card under the answer stays.
+            || (super::is_created(item) && (all || turn.reply.is_none()))
             || live.contains(&at)
             || kept.contains(&at)
             || matches!(&item.kind, Kind::Error(error) if error.failed)
@@ -974,13 +993,13 @@ fn fold_of(
             continue;
         }
         hidden.insert(at);
-        if interrupt && !failed {
+        if interrupt && !failed && all {
             closing.insert(at);
         }
     }
     let hides_work = hidden.iter().any(|&at| !compaction(at));
-    // A reply still has its line when there was no work to open.
-    if !hides_work && (turn.reply.is_none() || calls == Calls::HideAll) {
+    // With "Fold each turn's work" a reply still has its line when there was no work to open.
+    if !hides_work && (!all || turn.reply.is_none() || calls == Calls::HideAll) {
         return None;
     }
     let &last = turn.entries.last()?;
@@ -1054,7 +1073,7 @@ fn fold_of(
             .is_some_and(|report| report.of == "delegated_task" && report.outcome == "updated")
     };
     let woken = turn.prompt.filter(|&at| {
-        !failed
+        all && !failed
             && !waits
             && at + 1 == turn.anchor
             && matches!(shown[at].kind, Kind::Wake(_))
@@ -1074,7 +1093,7 @@ fn fold_of(
     };
     // One whose work was opened while it ran folds into an open line.
     let watched = run.is_some_and(|run| open.contains(&history_key(run)));
-    let is_open = open.contains(&key) != (watched || ending.starts_open());
+    let is_open = open.contains(&key) != (all && (watched || ending.starts_open()));
     Some(Fold {
         hidden,
         closing,
@@ -1101,19 +1120,26 @@ pub(super) fn rows(
     open: &HashSet<String>,
     asking: &HashSet<String>,
     calls: Calls,
+    folds_as: Folds,
 ) {
+    let all = folds_as == Folds::TurnsAndRunning;
     let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
-    let separate: HashSet<&str> = latest
-        .filter(|times| times.status != RunStatus::Completed)
-        .map(|times| times.id.as_str())
-        .into_iter()
-        .collect();
-    let found = turns(shown, &thread.stamps, &separate);
+    // What wakes the agent stays in sight in the other way, so each wake begins a turn.
+    let separate: Option<HashSet<&str>> = all.then(|| {
+        { latest.into_iter() }
+            .filter(|times| times.status != RunStatus::Completed)
+            .map(|times| times.id.as_str())
+            .collect()
+    });
+    let found = turns(shown, &thread.stamps, separate.as_ref());
     let mut folds: Vec<Fold> = Vec::new();
+    // Under a turn stands a card for each thread it made, by the last item of the turn.
+    let mut cards: HashMap<usize, Vec<Row>> = HashMap::new();
+    let mut only_cards: HashSet<usize> = HashSet::new();
     // "Zen" has nothing to fold.
     if calls != Calls::Zen {
         // The turn under way, and what has woken it, is not folded.
-        let running = latest.filter(|times| times.status == RunStatus::Running);
+        let running = latest.filter(|times| all && times.status == RunStatus::Running);
         let mut unfolded: HashSet<&str> = HashSet::new();
         if let Some(running) = running {
             unfolded.insert(&running.id);
@@ -1130,8 +1156,8 @@ pub(super) fn rows(
             retained(&entries, &mut kept);
         }
         if shown.len() != thread.items.len() {
-            let all = turns(&thread.items, &thread.stamps, &separate);
-            for turn in &all.turns {
+            let whole = turns(&thread.items, &thread.stamps, separate.as_ref());
+            for turn in &whole.turns {
                 let entries = told(turn, |at| {
                     let item = &thread.items[at];
                     let known = index.get(item.id.as_str()).copied();
@@ -1141,11 +1167,26 @@ pub(super) fn rows(
             }
         }
         kept.extend(attempts::answers(thread, shown));
-        let live = live_agents(shown, asking);
+        let mut live = live_agents(shown, asking);
+        if !all {
+            let seen = agents_in_sight(shown, asking);
+            live.extend({ index.iter() }.filter_map(|(id, at)| seen.contains(id).then_some(*at)));
+        }
         for turn in &found.turns {
             let at_work = turn.run.is_some_and(|run| unfolded.contains(run));
             if at_work || turn.streaming {
                 continue;
+            }
+            if let Some((reply, &last)) = turn.reply.zip(turn.entries.last()).filter(|_| !all) {
+                let created = { turn.entries.iter() }
+                    .copied()
+                    .filter(|&at| super::is_created(&shown[at]));
+                // What was made after the answer has only its card.
+                only_cards.extend(created.clone().filter(|&at| at > reply));
+                let made: Vec<Row> = created.map(|at| super::card(&shown[at])).collect();
+                if !made.is_empty() {
+                    cards.insert(last, made);
+                }
             }
             folds.extend(fold_of(
                 thread,
@@ -1154,7 +1195,7 @@ pub(super) fn rows(
                 turn,
                 (&kept, &live),
                 open,
-                calls,
+                (calls, folds_as),
             ));
         }
     }
@@ -1191,34 +1232,40 @@ pub(super) fn rows(
         order.extend(moved.remove(&at).into_iter().flatten());
         order.push(at);
     }
-    let replaced = attempts::folds(thread, shown, open, asking);
+    let replaced = match all {
+        true => attempts::folds(thread, shown, open, asking),
+        false => attempts::Folds::default(),
+    };
     for at in order {
-        if let Some(fold) = lines.get(&at) {
-            rows.push(Row::Fold {
-                key: fold.key.clone(),
-                label: fold.label.clone(),
-                open: fold.open,
-                diff: fold.diff,
-                turn: Some(Box::new(fold.end.clone())),
-            });
+        'item: {
+            if let Some(fold) = lines.get(&at) {
+                rows.push(Row::Fold {
+                    key: fold.key.clone(),
+                    label: fold.label.clone(),
+                    open: fold.open,
+                    diff: fold.diff,
+                    turn: Some(Box::new(fold.end.clone())),
+                });
+            }
+            if collapsed.contains(&at) || only_cards.contains(&at) {
+                break 'item;
+            }
+            if let Some(line) = replaced.lines.get(&at) {
+                rows.push(line.clone());
+            }
+            if calls != Calls::Zen && found.completed.contains(&at) {
+                break 'item;
+            }
+            if replaced.shut.contains(&at) {
+                break 'item;
+            }
+            // What a retry sends again is above already, under the failed run.
+            if matches!(shown[at].kind, Kind::User { retried: true, .. }) {
+                break 'item;
+            }
+            rows.push(Row::Item(Arc::clone(&shown[at])));
         }
-        if collapsed.contains(&at) {
-            continue;
-        }
-        if let Some(line) = replaced.lines.get(&at) {
-            rows.push(line.clone());
-        }
-        if calls != Calls::Zen && found.completed.contains(&at) {
-            continue;
-        }
-        if replaced.shut.contains(&at) {
-            continue;
-        }
-        // What a retry sends again is above already, under the failed run.
-        if matches!(shown[at].kind, Kind::User { retried: true, .. }) {
-            continue;
-        }
-        rows.push(Row::Item(Arc::clone(&shown[at])));
+        rows.extend(cards.remove(&at).into_iter().flatten());
     }
 }
 
@@ -1286,12 +1333,97 @@ mod tests {
             .collect()
     }
 
+    fn cases() -> Vec<Value> {
+        let cases = include_str!("../../tests/upstream/expected/turn_fold.json");
+        serde_json::from_str(cases).unwrap()
+    }
+
+    /// What is running has the same rows with one line for each finished turn, opened or not.
+    #[test]
+    fn a_running_turn_keeps_its_rows_with_one_line_for_each_finished_one() {
+        let mut compared = 0;
+        for case in cases() {
+            let mut view = thread(&case);
+            let Some(last) = view.runs.last().map(|run| run.id.clone()) else {
+                continue;
+            };
+            let mut runs = view.runs.to_vec();
+            let run = runs.last_mut().unwrap();
+            (run.status, run.completed) = (RunStatus::Running, None);
+            view.runs = runs.into();
+            let before = view.runs.len() - 1;
+            let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
+            let groups: HashSet<String> = groups.collect();
+            for open in [HashSet::new(), groups] {
+                for calls in [
+                    Calls::All,
+                    Calls::HideSuccessful,
+                    Calls::HideAll,
+                    Calls::Zen,
+                ] {
+                    let of = |folds| {
+                        let rows = rows_folded(&view, &open, false, &HashSet::new(), calls, folds);
+                        let first = rows.iter().position(|row| match row {
+                            Row::Item(item) | Row::Answer(item) | Row::Live { item, .. } => {
+                                item.run.as_deref() == Some(last.as_str())
+                            }
+                            Row::Working { .. } => true,
+                            _ => false,
+                        });
+                        rows[if before == 0 { 0 } else { first.unwrap() }..].to_vec()
+                    };
+                    let today = of(Folds::Segments);
+                    assert!(today.iter().any(|row| matches!(row, Row::Working { .. })));
+                    assert_eq!(of(Folds::Turns), today, "{} {calls:?}", case["name"]);
+                    compared += 1;
+                }
+            }
+        }
+        assert!(compared > 200, "{compared}");
+    }
+
+    /// No row that upstream keeps beside its folds goes.
+    #[test]
+    fn one_line_for_a_finished_turn_hides_nothing_that_was_never_folded() {
+        for case in cases() {
+            if case["running"] == true {
+                continue;
+            }
+            let view = thread(&case);
+            let of = |folds| {
+                rows_folded(
+                    &view,
+                    &HashSet::new(),
+                    false,
+                    &HashSet::new(),
+                    Calls::All,
+                    folds,
+                )
+            };
+            let rows = of(Folds::Turns);
+            for row in of(Folds::Segments) {
+                let Row::Item(item) = &row else { continue };
+                let kept = matches!(
+                    &item.kind,
+                    Kind::Error(_) | Kind::Compaction { .. } | Kind::Wake(_) | Kind::User { .. }
+                );
+                if kept {
+                    assert!(rows.contains(&row), "{}: {}", case["name"], item.id);
+                }
+            }
+            // No turn has two lines.
+            let lines: Vec<&str> = { rows.iter() }
+                .filter(|row| matches!(row, Row::Fold { .. }))
+                .map(Row::key)
+                .collect();
+            let once: HashSet<&&str> = lines.iter().collect();
+            assert_eq!(once.len(), lines.len(), "{}: {lines:?}", case["name"]);
+        }
+    }
+
     #[test]
     fn a_turns_work_folds_as_the_web_app_folds_it() {
-        let cases: Vec<Value> =
-            serde_json::from_str(include_str!("../../tests/upstream/expected/turn_fold.json"))
-                .unwrap();
-        for case in &cases {
+        for case in &cases() {
             let view = thread(case);
             if case["running"] == true {
                 let rows = rows_folded(
@@ -1300,7 +1432,7 @@ mod tests {
                     false,
                     &HashSet::new(),
                     Calls::All,
-                    true,
+                    Folds::TurnsAndRunning,
                 );
                 let trouble = rows.iter().find_map(|row| match row {
                     Row::Working { history, .. } => history.as_ref()?.trouble,
@@ -1327,7 +1459,8 @@ mod tests {
                             .map(|one| format!("{}{}", attempts::KEY, one["id"].as_str().unwrap())),
                     );
                 }
-                let rows = rows_folded(&view, &open, false, &HashSet::new(), Calls::All, true);
+                let labs = Folds::TurnsAndRunning;
+                let rows = rows_folded(&view, &open, false, &HashSet::new(), Calls::All, labs);
                 assert_eq!(
                     json!(told(&rows)),
                     case[word],
