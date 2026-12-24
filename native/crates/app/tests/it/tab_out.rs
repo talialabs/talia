@@ -216,7 +216,9 @@ fn tab_never_goes_on_under_the_floating_card() {
             click(&mut runtime, "message");
             if open(&runtime, "details").is_none() {
                 // As its shortcut does; a press takes the caret out of the field.
-                runtime.update(|app, _| app.main_mut().expect("a screen").toggle_card());
+                runtime.update(|app, _| {
+                    app.main_mut().expect("a screen").toggle_card();
+                });
                 settle(&mut runtime);
             } else if open(&runtime, "details-floating").is_none() {
                 continue;
