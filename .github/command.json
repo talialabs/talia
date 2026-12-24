@@ -1,0 +1,15 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "test",
+  "--locked",
+  "-p",
+  "talia-native-parts",
+  "--test",
+  "tooltip"
+ ],
+ "env": {},
+ "build": false
+}

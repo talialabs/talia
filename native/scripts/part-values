@@ -24,6 +24,8 @@ UPSTREAM = Path(os.environ.get("TALIA_UPSTREAM", HOME / f"code/t3code-{PIN[:7]}"
 REFURNISH = Path(os.environ.get("REFURNISH", HOME / "code/refurnish"))
 # Of Tailwind, at the version the web app's workspace names.
 TAILWIND = "4.3.3"
+# Of Base UI, whose parts the web app's are: what the web app leaves to it is read there.
+BASE_UI = "1.9.0"
 
 CSS = "apps/web/src/index.css"
 UI = "apps/web/src/components/ui/"
@@ -35,6 +37,7 @@ rem = lambda one: float(one) * 16
 step = lambda one: float(one) * 4
 same = float
 part = lambda one: float(one) / 100
+less2 = lambda one: rem(one) - 2
 
 # The name, what it is, the layer and file it is in, what to look for there, and what it means.
 VALUES = [
@@ -76,6 +79,21 @@ VALUES = [
     ("SURFACE_SMALLER", "How small it is there.", "calm", PILL, r"translateY\(\d+px\) scale\(([\d.]+)\)", same),
     ("NEW", "What is new in it fades in.", "calm", PILL, r"activity-reveal (\d+)ms ease-out", ms),
     ("NEW_LOWER", "How far below its place what is new comes from.", "calm", PILL, r"@keyframes activity-reveal \{\s+from \{\s+opacity: 0;\s+transform: translateY\((\d+)px\)", same),
+    ("# A tooltip."),
+    ("TIP_WAIT", "How long the pointer rests before it opens.", "base", "tooltip/utils/constants.mjs", r"OPEN_DELAY = (\d+)", ms),
+    ("TIP_AGAIN", "For this long after one closed, the next opens at once.", "base", "tooltip/provider/TooltipProvider.mjs", r"timeout = (\d+)", ms),
+    ("TIP_GAP", "Between it and what it names.", "calm", UI + "tooltip.tsx", r"sideOffset = (\d+),", same),
+    ("TIP_MARGIN", "How far it keeps inside the window.", "calm", UI + "tooltip.tsx", r"COLLISION_PADDING = (\d+);", same),
+    ("TIP_WIDE", "The widest it grows before its words wrap.", "calm", UI + "tooltip.tsx", r"max-w-(\d+) wrap-anywhere", step),
+    ("TIP_PAD_WIDE", "Beside its words.", "calm", UI + "tooltip.tsx", r"min-w-0 px-(\d+) py-", step),
+    ("TIP_PAD_HIGH", "Over and under its words.", "calm", UI + "tooltip.tsx", r"min-w-0 px-\d+ py-(\d+)", step),
+    ("TIP_ROUND", "Its corner: `rounded-md`, which is `--radius` less 2.", "calm", CSS, r"--radius: ([\d.]+)rem;", less2),
+    ("TIP_TEXT", "The size of its words, `text-meta`.", "calm", CSS, r"--text-meta: ([\d.]+)rem;", rem),
+    ("TIP_LEADING", "Its lines are this much of the size apart, `leading-snug`.", "tailwind", "theme.css", r"--leading-snug: ([\d.]+);", same),
+    ("KEY_HIGH", "A keycap, and its least width.", "calm", UI + "kbd.tsx", r"inline-flex h-(\d+) min-w-", step),
+    ("KEY_PAD", "Beside what a keycap says.", "calm", UI + "kbd.tsx", r"rounded px-(\d+)", step),
+    ("KEY_GAP", "Between two keycaps.", "calm", UI + "kbd.tsx", r"justify-center gap-(\d+)", step),
+    ("KEY_GROUND", "How much of the words' colour a keycap's ground is.", "calm", UI + "kbd.tsx", r"bg-foreground/\[([\d.]+)\]", same),
     ("# How small something is before it comes, and after it went."),
     ("SMALLER", "A popover and a tooltip.", "web", UI + "popover.tsx", r"data-starting-style:scale-(\d+)", part),
 ]
@@ -111,6 +129,13 @@ def source(layer, file, web=WEB):
         return git(REFURNISH, CALM, file), f"refurnish, {file}"
     if layer == "web":
         return git(UPSTREAM, web, file), file
+    if layer == "base":
+        if f"'@base-ui/react@{BASE_UI}':" not in git(UPSTREAM, web, "pnpm-lock.yaml"):
+            sys.exit(f"the web app is not at Base UI {BASE_UI} any more: see BASE_UI here")
+        at = next(UPSTREAM.glob(f"node_modules/.pnpm/@base-ui+react@{BASE_UI}_*"), None)
+        if at is None:
+            sys.exit(f"{UPSTREAM} has no Base UI {BASE_UI} installed")
+        return (at / "node_modules/@base-ui/react" / file).read_text(), f"Base UI {BASE_UI}, {file}"
     if f"tailwindcss: {TAILWIND}\n" not in git(UPSTREAM, web, "pnpm-workspace.yaml"):
         sys.exit(f"the web app is not at Tailwind {TAILWIND} any more: see TAILWIND here")
     theme = UPSTREAM / f"node_modules/.pnpm/tailwindcss@{TAILWIND}/node_modules/tailwindcss/theme.css"
@@ -257,8 +282,8 @@ def table():
             except SystemExit:
                 got = None
             return number(means(got[0][0][1]))[1] if got else "not there"
-        if layer == "tailwind":
-            both = of("tailwind")
+        if layer in ("tailwind", "base"):
+            both = of(layer)
             print(f"| {name} | {both} | {both} | {both} | web |")
         else:
             print(f"| {name} | {of('web')} | {of('web', PIN)} | {of('calm')} | {'refurnish' if layer == 'calm' else 'web'} |")
