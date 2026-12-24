@@ -15,6 +15,10 @@
 //! and a start that is not the watcher's own waits for that ([`is_watched`], [`wait_for_watcher`])
 //! and goes on as the version that lies under the app's name then.
 //!
+//! Where the server is a file of its own beside the app ([`super::pair`]), it is swapped first and
+//! comes back last. So between the two steps it is always the version before that lies under the
+//! app's name, and its next start puts its own server back before it does anything else.
+//!
 //! At every point there is an app that starts under the app's name. If the watcher itself is gone
 //! (a power failure), the next start of the app finds that out ([`starting`]): it goes on from
 //! where things stand, and a new version that has already had two starts without a window goes back
@@ -34,7 +38,8 @@ use std::time::{Duration, Instant};
 use rustix::process::{Pid, Signal, kill_process};
 use serde::{Deserialize, Serialize};
 
-use super::place::{self, Folder, exchange, failed};
+use super::pair::{Pair, Sums, Which};
+use super::place::{self, Folder, failed};
 use super::unpack::{Seal, seal};
 use super::{Failure, Package, Ready, fetch};
 use crate::releases;
@@ -75,6 +80,9 @@ const LOOK: Duration = Duration::from_millis(50);
 struct Trying {
     from: String,
     to: String,
+    /// The servers of the two, where one is swapped along with the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    server: Option<Sums>,
 }
 
 /// A version that did not hold.
@@ -101,9 +109,12 @@ struct Order {
 pub enum Step {
     Checked,
     Noted,
+    /// Only where the server is a file of its own.
+    ServerSwapped,
     Swapped,
     Started,
     Runs,
+    /// The app; its server follows.
     SwappedBack,
     Settled,
 }
@@ -134,7 +145,18 @@ pub trait World {
     fn is_deserted(&self) -> bool {
         false
     }
-    /// How long another updater may keep the folder.
+    /// Whether a server that this app did not start runs from the file `server`.
+    fn is_served(&self, _server: &Path) -> bool {
+        false
+    }
+    /// Puts each of two files in the other's place, in one step.
+    ///
+    /// # Errors
+    /// When nothing was changed.
+    fn exchange(&self, one: &Path, other: &Path) -> io::Result<()> {
+        place::exchange(one, other)
+    }
+    /// How long another updater may keep the folder, and a server that ends its program.
     fn moment(&self) -> Duration {
         MOMENT
     }
@@ -146,6 +168,8 @@ pub struct Here {
     package: Package,
     /// How long nobody has touched it. None where that is not known.
     idle: fn() -> Option<Duration>,
+    /// The process of the server that ends with the app.
+    ours: Option<u32>,
 }
 
 impl Here {
@@ -154,7 +178,13 @@ impl Here {
         Self {
             package,
             idle: || None,
+            ours: None,
         }
+    }
+
+    #[must_use]
+    pub fn ours(self, ours: Option<u32>) -> Self {
+        Self { ours, ..self }
     }
 
     #[must_use]
@@ -212,6 +242,10 @@ impl World for Here {
     fn is_deserted(&self) -> bool {
         // The press that began the update was a touch, a moment before.
         (self.idle)().is_some_and(|idle| idle + MOMENT >= PATIENCE)
+    }
+
+    fn is_served(&self, server: &Path) -> bool {
+        super::pair::is_served(server, self.ours)
     }
 
     /// `open -W` succeeds however the app ended.
@@ -335,14 +369,15 @@ pub fn get(
     Ok(ready)
 }
 
-/// Whether what lies ready is what was checked, all of it still true.
+/// Whether what lies ready is what was checked, all of it still true. Answers with the server that is
+/// swapped along with the app, where there is one.
 fn check(
     package: Package,
     app: &Path,
     folder: &Folder,
     (this, ready): (&str, &Ready),
     world: &dyn World,
-) -> Result<(), Failure> {
+) -> Result<Option<Pair>, Failure> {
     if !releases::offered(this, &ready.version) {
         return Err(Failure::NotNewer(ready.version.clone()));
     }
@@ -357,10 +392,32 @@ fn check(
     world.verify(&staged, &ready.version)?;
     // It is asked only now that it is known to be talia's.
     match says(&package.program(&staged)) {
-        Some(said) if said == format!("talia {}", ready.version) => Ok(()),
-        Some(_) => Err(Failure::Version(ready.version.clone())),
-        None => Err(Failure::DoesNotStart(ready.version.clone())),
+        Some(said) if said == format!("talia {}", ready.version) => {}
+        Some(_) => return Err(Failure::Version(ready.version.clone())),
+        None => return Err(Failure::DoesNotStart(ready.version.clone())),
     }
+    if super::pair::server(package, app).is_none() {
+        return Ok(None);
+    }
+    let pair = Pair::of(package, app, &staged);
+    if let Some(pair) = &pair {
+        pair.check(&ready.version)?;
+    }
+    Ok(pair)
+}
+
+/// Whether the server beside the app is the one of `wanted`, put there if it was not.
+fn follows(
+    (package, app): (Package, &Path),
+    folder: &Folder,
+    (trying, wanted): (&Trying, Which),
+    world: &dyn World,
+) -> bool {
+    let Some(sums) = &trying.server else {
+        return true;
+    };
+    Pair::of(package, app, &folder.staged(package))
+        .is_none_or(|pair| pair.follow(sums, wanted, world))
 }
 
 /// What a program answers to [`RELEASE`]. None when it does not run here.
@@ -461,7 +518,10 @@ pub fn prepare(
     world: &dyn World,
 ) -> Result<Watcher, Failure> {
     let folder = Folder::take_idle(app)?;
-    check(package, app, &folder, (this, ready), world)?;
+    let pair = check(package, app, &folder, (this, ready), world)?;
+    if pair.is_some_and(|pair| world.is_served(&pair.installed)) {
+        return Err(Failure::Served);
+    }
     // It is handed over locked, as the watcher's output: so there is no moment without it, and the
     // system lets go of it however the watcher ends. What the watcher starts does not get it.
     let mark = watched(folder.path())?;
@@ -551,9 +611,10 @@ fn install(
     (this, ready): (&str, &Ready),
     world: &dyn World,
 ) -> Result<bool, Failure> {
-    let trying = Trying {
+    let mut trying = Trying {
         from: this.to_owned(),
         to: ready.version.clone(),
+        server: None,
     };
     let until = Instant::now() + world.moment();
     let folder = loop {
@@ -571,23 +632,42 @@ fn install(
     };
     let notes = Notes(folder.path());
     let staged = folder.staged(package);
-    let ready_to_swap = check(package, app, &folder, (this, ready), world).and_then(|()| {
+    let swapped = check(package, app, &folder, (this, ready), world).and_then(|pair| {
         world.passed(Step::Checked);
+        if let Some(pair) = &pair {
+            // The one of the app is gone with it. Another may have been started since the press.
+            while world.is_served(&pair.installed) {
+                if Instant::now() >= until {
+                    return Err(Failure::Served);
+                }
+                std::thread::sleep(LOOK);
+            }
+            trying.server = Some(pair.sums().map_err(|error| failed(&error))?);
+        }
         notes.begin(&trying).map_err(|error| failed(&error))?;
         world.passed(Step::Noted);
-        exchange(&staged, app).map_err(|error| failed(&error))
+        if let Some(pair) = &pair {
+            let swapped = world.exchange(&pair.staged, &pair.installed);
+            swapped.map_err(|error| failed(&error))?;
+            world.passed(Step::ServerSwapped);
+        }
+        let swapped = world.exchange(&staged, app);
+        swapped.map_err(|error| failed(&error))
     });
-    if let Err(why) = ready_to_swap {
+    if let Err(why) = swapped {
         notes.fail(&trying, &why);
-        let _ = folder.clear();
-        let _ = notes.settle();
+        // Else the server before still lies in the folder, and the app that comes back tries again.
+        if follows((package, app), &folder, (&trying, Which::Before), world) {
+            let _ = folder.clear();
+            let _ = notes.settle();
+        }
         return Err(why);
     }
     world.passed(Step::Swapped);
     let why = match starts(app, &notes, world) {
         Shown::Yes => {
             world.passed(Step::Runs);
-            keep(package, app, &folder, (this, &ready.version), world);
+            keep(package, app, &folder, &trying, world);
             return Ok(true);
         }
         Shown::NotYet => return Ok(false),
@@ -654,7 +734,7 @@ fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> Shown {
     if deserted { Shown::Unseen } else { Shown::No }
 }
 
-/// The version before stands again. The other one is deleted.
+/// The version before stands again, first the app and then its server. The other one is deleted.
 fn go_back(
     package: Package,
     app: &Path,
@@ -662,19 +742,27 @@ fn go_back(
     (trying, why): (&Trying, &Failure),
     world: &dyn World,
 ) -> Result<(), Failure> {
-    exchange(&folder.staged(package), app).map_err(|error| failed(&error))?;
+    let swapped = world.exchange(&folder.staged(package), app);
+    swapped.map_err(|error| failed(&error))?;
     world.passed(Step::SwappedBack);
     let notes = Notes(folder.path());
     notes.fail(trying, why);
-    let _ = folder.clear();
-    let _ = notes.settle();
+    // Else the app that is back finds the note and tries again.
+    if follows((package, app), folder, (trying, Which::Before), world) {
+        let _ = folder.clear();
+        let _ = notes.settle();
+    }
     world.passed(Step::Settled);
     Ok(())
 }
 
 /// The new version runs: the one before is deleted, and what else is in the download goes beside the
 /// app where the files of an earlier one are. Nothing here can undo the update.
-fn keep(package: Package, app: &Path, folder: &Folder, versions: (&str, &str), world: &dyn World) {
+fn keep(package: Package, app: &Path, folder: &Folder, trying: &Trying, world: &dyn World) {
+    if !follows((package, app), folder, (trying, Which::New), world) {
+        return;
+    }
+    let versions = (trying.from.as_str(), trying.to.as_str());
     let _ = beside(package, app, &folder.next().join(package.top), versions);
     let _ = folder.clear();
     // Where an earlier updater kept it.
@@ -704,7 +792,11 @@ fn beside(package: Package, app: &Path, top: &Path, (from, to): (&str, &str)) ->
     }
     for entry in std::fs::read_dir(top)? {
         let entry = entry?;
-        if entry.file_name() == package.app || !entry.file_type()?.is_file() {
+        // The server there is the one before, or one that this app never had.
+        let is_program = [package.app, package.beside]
+            .iter()
+            .any(|one| entry.file_name() == *one);
+        if is_program || !entry.file_type()?.is_file() {
             continue;
         }
         let to = folder.join(entry.file_name());
@@ -753,19 +845,29 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
     if !is_new {
         // Cut off before the swap, or after it was undone. What lies there is not this app's.
         notes.fail(&trying, &Failure::CutOff(trying.to.clone()));
-        let _ = folder.clear();
-        let _ = notes.settle();
+        let world = Here::new(package);
+        if follows((package, app), &folder, (&trying, Which::Before), &world) {
+            let _ = folder.clear();
+            let _ = notes.settle();
+        }
         return Start::GoOn;
     }
+    let world = Here::new(package);
+    if !follows((package, app), &folder, (&trying, Which::New), &world) {
+        // Its server cannot be had: then both go back.
+        let why = Failure::CutOff(trying.to.clone());
+        return match go_back(package, app, &folder, (&trying, &why), &world) {
+            Ok(()) => Start::Before,
+            Err(_) => Start::Tell,
+        };
+    }
     if notes.has_shown_itself() {
-        let versions = (trying.from.as_str(), trying.to.as_str());
-        keep(package, app, &folder, versions, &Here::new(package));
+        keep(package, app, &folder, &trying, &world);
         return Start::GoOn;
     }
     // The watcher is gone. This is the first start it did not see, or the second.
     let second = path.join(SECOND);
     if second.exists() {
-        let world = Here::new(package);
         let why = Failure::DoesNotStart(trying.to.clone());
         return match go_back(package, app, &folder, (&trying, &why), &world) {
             Ok(()) => Start::Before,
@@ -789,9 +891,29 @@ pub fn runs(package: Package, app: &Path) {
     if let Ok(folder) = Folder::take(app)
         && let Some(trying) = Notes(&path).trying()
     {
-        let versions = (trying.from.as_str(), trying.to.as_str());
-        keep(package, app, &folder, versions, &Here::new(package));
+        keep(package, app, &folder, &trying, &Here::new(package));
     }
+}
+
+/// Whether the server beside the app is not the one of the other version, which an update that could
+/// neither be finished nor undone would leave there. Asked after [`starting`]: such a server is not
+/// to be started, because it may change the data for a version that is not there.
+#[must_use]
+pub fn has_its_server(package: Package, app: &Path, this: &str) -> bool {
+    let trying = Folder::seen(app).and_then(|folder| Notes(&folder).trying());
+    let Some(trying) = trying else {
+        return true;
+    };
+    let wanted = if trying.to == this {
+        Which::New
+    } else {
+        Which::Before
+    };
+    let pair = Pair::of(package, app, app);
+    let (Some(sums), Some(pair)) = (&trying.server, pair) else {
+        return true;
+    };
+    pair.is_whole(sums, wanted)
 }
 
 /// This version ends well: the person quit it, or another app runs already and was handed what this
@@ -811,21 +933,23 @@ pub fn become_before(package: Package, app: &Path) -> io::Error {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    use std::cell::Cell;
     use std::os::unix::fs::PermissionsExt as _;
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     use super::super::LINUX;
     use super::*;
 
-    const OLD: &str = "0.1.0";
-    const NEW: &str = "0.2.0";
-    const GOOD: &str = "rm -f \"$folder/first-start\" \"$folder/second-start\"";
-    const BROKEN: &str = "exit 1";
+    pub(in crate::updater) const OLD: &str = "0.1.0";
+    pub(in crate::updater) const NEW: &str = "0.2.0";
+    pub(in crate::updater) const GOOD: &str =
+        "rm -f \"$folder/first-start\" \"$folder/second-start\"";
+    pub(in crate::updater) const BROKEN: &str = "exit 1";
     const HANGS: &str = "exec sleep 60";
 
     /// A program of `version` that says so, and writes down each of its starts.
-    fn program(version: &str, then: &str) -> String {
+    pub(in crate::updater) fn program(version: &str, then: &str) -> String {
         format!(
             "#!/bin/sh\n[ \"$1\" = {RELEASE} ] && echo 'talia {version}' && exit\n\
              home=$(dirname \"$0\"); folder=\"$home/.talia-desktop.update\"\n\
@@ -833,25 +957,25 @@ mod tests {
         )
     }
 
-    fn readme(version: &str) -> String {
+    pub(in crate::updater) fn readme(version: &str) -> String {
         format!("# talia {version} for the Linux desktop, x64\n\nWords.\n")
     }
 
-    fn put(path: &Path, text: &str) {
+    pub(in crate::updater) fn put(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
         let runs = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(path, runs).unwrap();
     }
 
-    struct Tried {
-        home: tempfile::TempDir,
-        app: PathBuf,
-        ready: Ready,
+    pub(in crate::updater) struct Tried {
+        pub(in crate::updater) home: tempfile::TempDir,
+        pub(in crate::updater) app: PathBuf,
+        pub(in crate::updater) ready: Ready,
     }
 
     impl Tried {
-        fn new(new: &str) -> Self {
+        pub(in crate::updater) fn new(new: &str) -> Self {
             let home = tempfile::tempdir().unwrap();
             let app = home.path().join(LINUX.app);
             put(&app, &program(OLD, ""));
@@ -877,12 +1001,12 @@ mod tests {
             line
         }
 
-        fn finish(&self, world: &dyn World) -> Outcome {
+        pub(in crate::updater) fn finish(&self, world: &dyn World) -> Outcome {
             finish(LINUX, &self.app, OLD, &self.order()[..], world)
         }
 
         /// The version under the app's name.
-        fn version(&self) -> String {
+        pub(in crate::updater) fn version(&self) -> String {
             says(&self.app)
                 .unwrap()
                 .strip_prefix("talia ")
@@ -890,7 +1014,7 @@ mod tests {
                 .to_owned()
         }
 
-        fn starts(&self) -> Vec<String> {
+        pub(in crate::updater) fn starts(&self) -> Vec<String> {
             let starts = std::fs::read_to_string(self.home.path().join("starts"));
             starts
                 .unwrap_or_default()
@@ -899,19 +1023,47 @@ mod tests {
                 .collect()
         }
 
-        fn folder(&self) -> Folder {
+        pub(in crate::updater) fn folder(&self) -> Folder {
             Folder::take_idle(&self.app).unwrap()
         }
     }
 
     /// Starts scripts, and is cut off where it is told to.
     #[derive(Default)]
-    struct Script {
+    pub(in crate::updater) struct Script {
         cut_at: Option<Step>,
         refuses: bool,
         deserted: bool,
         /// As on a Mac, where the process that is started does not end as the app does.
         opens: bool,
+        /// The server beside the app is somebody's.
+        served: bool,
+        /// Which swaps of two files do not work, counted from 1.
+        stuck: Option<fn(usize) -> bool>,
+        swaps: Cell<usize>,
+    }
+
+    impl Script {
+        pub(in crate::updater) fn cut_at(step: Step) -> Self {
+            Self {
+                cut_at: Some(step),
+                ..Self::default()
+            }
+        }
+
+        pub(in crate::updater) fn stuck(stuck: fn(usize) -> bool) -> Self {
+            Self {
+                stuck: Some(stuck),
+                ..Self::default()
+            }
+        }
+
+        pub(in crate::updater) fn served() -> Self {
+            Self {
+                served: true,
+                ..Self::default()
+            }
+        }
     }
 
     impl World for Script {
@@ -945,6 +1097,18 @@ mod tests {
 
         fn moment(&self) -> Duration {
             LOOK * 2
+        }
+
+        fn is_served(&self, _: &Path) -> bool {
+            self.served
+        }
+
+        fn exchange(&self, one: &Path, other: &Path) -> io::Result<()> {
+            self.swaps.set(self.swaps.get() + 1);
+            if self.stuck.is_some_and(|stuck| stuck(self.swaps.get())) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            place::exchange(one, other)
         }
 
         fn passed(&self, step: Step) {
@@ -1082,6 +1246,7 @@ mod tests {
         let trying = Trying {
             from: OLD.to_owned(),
             to: NEW.to_owned(),
+            server: None,
         };
         Notes(tried.folder().path()).begin(&trying).unwrap();
         leaves(&tried.app, OLD);

@@ -1594,13 +1594,18 @@ impl Start {
 
     /// The same; `first` may change the app before anything of it begins, and stays in touch.
     pub fn run_with(self, installed: Option<Installed>, first: impl FnOnce(AppHandle<App>)) {
+        let lies = installed.clone();
         // Pictures and scripts are no start of the app, and only one that runs alone looks after
         // its own files.
         #[cfg(unix)]
         let installed = installed.filter(|_| self.primary.is_some());
         let proving = installed.as_ref().is_some_and(updater::starts);
+        let apart = lies.as_ref().is_some_and(updater::is_apart);
         let host = crate::host();
         first(host.handle());
+        if apart {
+            host.handle().update(|app, _| app.starts_no_server());
+        }
         if updater::turned_off() {
             host.handle().update(|app, _| app.turn_updates_off());
         }

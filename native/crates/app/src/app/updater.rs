@@ -15,6 +15,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use rune::{AppHandle, QuitResponse, Tx};
+use talia_native_client::first_run::{self, Marker};
 use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
 use talia_native_client::updater::signature;
@@ -156,6 +157,14 @@ pub fn starts(installed: &Installed) -> bool {
             false
         }
     }
+}
+
+/// Whether the server beside the app is left over from an update that could be neither finished nor
+/// undone, and belongs to another version. To be asked after [`starts`].
+#[must_use]
+pub fn is_apart(installed: &Installed) -> bool {
+    let Installed { package, app, this } = installed;
+    !swap::has_its_server(*package, app, this)
 }
 
 /// Says that this version runs, once its window was shown and still answers a moment later.
@@ -367,6 +376,17 @@ impl App {
         });
     }
 
+    /// The server beside the app is another version's ([`is_apart`]): it is not started.
+    pub fn starts_no_server(&mut self) {
+        self.here.config = None;
+        self.here.status = Some(first_run::Status::Failed {
+            reason: "An update of talia was cut off, and the server beside the app is of another \
+                     version. Start the app again; if this stays, unpack the download again."
+                .to_owned(),
+            lines: Vec::new(),
+        });
+    }
+
     /// The new version runs: nothing goes back by itself any more, so its server may take up the
     /// data.
     pub fn proven(&mut self) {
@@ -532,15 +552,13 @@ impl App {
             state.preparing = false;
             return;
         };
+        // The server that ends with this app: started by it, or taken over from one that is gone.
+        let marker = Marker::read(&self.store);
+        let ours = { marker.pid }.filter(|_| marker.by == Some(std::process::id()));
         self.update_job("update-prepare", move |_| {
             let Installed { package, app, this } = &installed;
-            Heard::Prepared(swap::prepare(
-                *package,
-                app,
-                this,
-                &ready,
-                &Here::new(*package),
-            ))
+            let world = Here::new(*package).ours(ours);
+            Heard::Prepared(swap::prepare(*package, app, this, &ready, &world))
         });
     }
 
@@ -677,7 +695,7 @@ impl App {
                 let state = &mut self.updater;
                 let words = why.to_string();
                 if let Some(update) = &mut state.update {
-                    if matches!(why, Failure::Busy | Failure::Place(_)) {
+                    if matches!(why, Failure::Busy | Failure::Place(_) | Failure::Served) {
                         update.install_failed(&words);
                     } else {
                         // What lies there is of no use, and would not be the next time either.
