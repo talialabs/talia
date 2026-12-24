@@ -1,0 +1,18 @@
+{
+ "commit": "9ca757c326bfc0f980f6526d121533f3cc6c8a52",
+ "base": "be663346d6e22313e1ab159df9c4043488751aad",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "recall::",
+  "outside::",
+  "preferences::",
+  "upkeep::",
+  "project_setup::",
+  "providers::",
+  "browser_settings::",
+  "field::",
+  "panes::"
+ ]
+}
