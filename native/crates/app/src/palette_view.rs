@@ -18,7 +18,7 @@ use crate::app::pages::Page as Shown;
 use crate::app::palette::{self, Command, Entry, GroupWay, Page, Shape};
 use crate::app::right::Surface;
 use crate::app::settings::Page as Settings;
-use crate::app::thread_groups::Asks;
+use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -122,11 +122,11 @@ fn group(app: &mut App, tx: &mut Tx, thread: &str, way: GroupWay) {
         close(main, tx);
     }
     match way {
-        GroupWay::Ask => app.ask_group(Asks::Add {
+        GroupWay::Ask => app.ask_group(Asks::Add(vec![Grouping {
             server,
             thread: thread.to_owned(),
             was,
-        }),
+        }])),
         GroupWay::Join(group) => app.set_group(&server, thread, Some(&group)),
         GroupWay::Leave => app.set_group(&server, thread, None),
     }
