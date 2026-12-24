@@ -292,15 +292,20 @@ mod tests {
     #[test]
     fn a_decoder_that_falls_behind_drops_until_a_key_frame() {
         let (release, held) = mpsc::channel::<()>();
+        let (begins, begun) = mpsc::channel();
         let slow = move |_: &[u8]| {
+            let _ = begins.send(());
             let _ = held.recv();
             Ok(None)
         };
         let decoding = Decoding::with(slow, |_| {}).expect("a thread");
+        // Before a key frame the thread throws the others away without decoding them.
+        assert!(decoding.feed(&[0, 0, 0, 1, 0x65, 1]));
+        let begun = begun.recv_timeout(Duration::from_secs(5));
+        begun.expect("the key frame has left the queue");
         let delta = [0, 0, 0, 1, 0x41, 1];
-        // The first one taken may already have left the queue.
         let taken = (0..20).take_while(|_| decoding.feed(&delta)).count();
-        assert!((BEHIND..=BEHIND + 1).contains(&taken), "{taken}");
+        assert_eq!(taken, BEHIND);
         assert!(decoding.feed(&delta), "asked once");
         drop(release);
     }
