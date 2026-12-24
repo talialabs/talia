@@ -1,6 +1,6 @@
 //! The short list's sizes, gaps, shares and times, as the `refurnish` fork of the web app has
 //! them at `121103fdb0`. Written by `native/scripts/short-list-values.mjs` from its sources
-//! (sha256 of them: f8de6076fe01d7cc5498363cf0df385f); not by hand.
+//! (sha256 of them: 5c3163c2fec31b2622590b6982a4dab6); not by hand.
 
 // The list.
 
@@ -147,6 +147,10 @@ pub(super) const GROUP_ICON: f32 = 14.0;
 pub(super) const PINNED_GROUP_GAP: f32 = 8.0;
 /// `SidebarThreadGroup.tsx:468`.
 pub(super) const PINNED_GROUP_ICON: f32 = 16.0;
+/// A group's emoji, as a share of its square. `ProjectFavicon.tsx:248`.
+pub(super) const EMOJI: f32 = 0.8;
+/// A group's letters, as a share of its square of 16. `ProjectMonogram.tsx:39`.
+pub(super) const LETTERS: f32 = 0.516;
 /// `SidebarThreadGroup.tsx:448`.
 pub(super) const PINNED_GROUP_INK: f32 = 0.75;
 /// `SidebarThreadGroup.tsx:461`.

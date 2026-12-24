@@ -26,6 +26,8 @@ const FILES = {
   draft: `${WEB}/components/sidebar/SidebarDraftBlock.tsx`,
   header: `${WEB}/components/ui/collapsible-section-header.tsx`,
   sidebar: `${WEB}/components/Sidebar.tsx`,
+  favicon: `${WEB}/components/ProjectFavicon.tsx`,
+  monogram: `${WEB}/components/ProjectMonogram.tsx`,
   box: `${WEB}/components/ui/sidebar.tsx`,
   classic: `${WEB}/classicLayout.css`,
   css: `${WEB}/index.css`,
@@ -180,6 +182,8 @@ tw("GROUP_GAP", "Of a group that is a section.", "group", group, "gap-1.5");
 tw("GROUP_ICON", "", "group", "<ThreadGroupIcon", "size-3.5");
 tw("PINNED_GROUP_GAP", "Of one in Pinned.", "group", group, "gap-2");
 tw("PINNED_GROUP_ICON", "", "group", "<ThreadGroupIcon", "size-4");
+read("EMOJI", "A group's emoji, as a share of its square.", "favicon", "if (emoji) {", /text-\[length:(\d+)cqh\]/, 0.01);
+read("LETTERS", "A group's letters, as a share of its square of 16.", "monogram", 'textAnchor="middle"', /fontSize="([\d.]+)"/, 1 / 16);
 tw("PINNED_GROUP_INK", "", "group", group, "text-sidebar-foreground/75");
 tw("CHEVRON", "", "group", "<ChevronDownIcon", "size-3");
 tw("ASKS_INK", "The name of a closed group with something in it that waits.", "group", group, "text-sidebar-foreground/80");

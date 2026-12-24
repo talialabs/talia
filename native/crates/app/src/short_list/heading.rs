@@ -2,17 +2,18 @@
 
 use std::sync::Arc;
 
-use rune::{El, TextStyle, Tx, col, icon, row, text};
+use rune::{El, TextStyle, Tx, col, el, icon, row, text};
 use talia_native_client::glance::{self, Link, Mark as Word};
+use talia_native_client::group_icon;
 use talia_native_client::shell::inbox::{self, Kind, Mark};
 use talia_native_client::thread_groups::Part;
 use talia_native_client::threads::snooze::wake_label;
 
 use super::values::{
-    ASKS_INK, CHEVRON, CLOSED_INK, COUNT_GAP, COUNT_INK, GROUP, GROUP_GAP, GROUP_ICON, GROUP_IN,
-    GROUP_MENU, HEADING, HEADING_IN, HEADING_LINE, HEADING_OUT, HEADING_SIZE, MARK,
-    PINNED_GROUP_GAP, PINNED_GROUP_ICON, PINNED_GROUP_INK, SMALL_SIZE, TITLE_LINE, TITLE_SIZE,
-    WAKE_GAP, WAKE_ICON,
+    ASKS_INK, CHEVRON, CLOSED_INK, COUNT_GAP, COUNT_INK, EMOJI, GROUP, GROUP_GAP, GROUP_ICON,
+    GROUP_IN, GROUP_MENU, HEADING, HEADING_IN, HEADING_LINE, HEADING_OUT, HEADING_SIZE, LETTERS,
+    MARK, PINNED_GROUP_GAP, PINNED_GROUP_ICON, PINNED_GROUP_INK, SMALL_SIZE, TITLE_LINE,
+    TITLE_SIZE, WAKE_GAP, WAKE_ICON,
 };
 use super::{CORNER, icons, mark};
 use crate::app::App;
@@ -96,6 +97,33 @@ fn said(app: &App, head: &Head, threads: &[Listed]) -> Option<(Word, Mark)> {
     found
         .min_by_key(|(rank, ..)| *rank)
         .map(|(_, word, mark)| (word, mark))
+}
+
+/// A group's own sign; an emoji and letters in the size they have in this list.
+fn sign(look: &Look, value: &serde_json::Value, size: f32) -> Option<El> {
+    let font = |share: f32, weight: f32| TextStyle::new(size * share, weight).lh(size);
+    let square = el().size(size, size).center();
+    match group_icon::Icon::of(value)? {
+        group_icon::Icon::Emoji(emoji) => Some(
+            square.child(
+                text(emoji.to_owned())
+                    .font(font(EMOJI, 500.0))
+                    .color(look.text),
+            ),
+        ),
+        group_icon::Icon::Monogram {
+            text: letters,
+            color,
+        } => {
+            let ink = look.project(group_icon::color_index(color));
+            let letters = text(letters.to_owned())
+                .font(font(LETTERS, 700.0).mono())
+                .color(ink);
+            let square = square.radius(size / 4.0).fill(ink.alpha(0.14));
+            Some(square.child(letters))
+        }
+        group_icon::Icon::Lucide { .. } => group_icon_view::glyph(look, value, size),
+    }
 }
 
 /// `alone`: the group is a section of its own; else it stands in one, with a chevron.
@@ -186,7 +214,7 @@ pub(super) fn group(
         }))
         .children({
             let icon = head.group.icon.as_ref();
-            icon.and_then(|icon| group_icon_view::glyph(look, icon, size))
+            icon.and_then(|icon| sign(look, icon, size))
         })
         .child(if alone { title } else { title.grow(1.0) })
         .children(wakes.map(|until| {
