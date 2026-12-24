@@ -3,7 +3,7 @@
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
@@ -16,6 +16,7 @@ use crate::machines::{draft, open, write};
 use crate::palette::chord;
 use crate::server::{now, until};
 use crate::threads::{choose, git, right_click, wait_out_a_double_click};
+use crate::window::main_of;
 use crate::{FRAME, enter, settle};
 
 pub(crate) fn started(store: &Store) -> Runtime<App> {
@@ -302,6 +303,42 @@ fn a_found_thread_has_the_icon_of_its_own_servers_project() {
     });
 }
 
+#[test]
+fn the_search_finds_a_machines_threads_by_its_name() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    let machine = runtime
+        .state
+        .main()
+        .expect("the screen")
+        .environment
+        .clone();
+    assert!(!machine.is_empty());
+    runtime.click("search");
+    settle(&mut runtime);
+    for letter in machine.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    // Both test servers run on this machine, so its name finds the threads of both.
+    until(&mut runtime, "the machine's threads", |runtime| {
+        runtime.find("found:one").is_some() && runtime.find("found:two").is_some()
+    });
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
 /// The settings page's list has the projects of both, and a press goes to the project's server.
 #[test]
 fn a_project_of_another_server_is_set_up_from_the_list() {
@@ -511,7 +548,8 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         projects(runtime).len() == 1
     });
     let line = projects(&runtime).remove(0);
-    assert!(line.starts_with("Lighthouse on "), "{line}");
+    // Both have their data here, so no other machine is said.
+    assert_eq!(line, "Lighthouse");
     runtime.click(&format!("scope:{PROJECT}"));
     settle(&mut runtime);
     assert!(runtime.find("one/card").is_some() && runtime.find("two/card").is_some());
@@ -543,13 +581,14 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         settle(&mut runtime);
         let listed = options(&runtime);
         if words == "thread" {
-            let has = |title: &str| listed.iter().any(|one| one == title);
+            let has = |title: &str| listed.iter().any(|one| one.starts_with(title));
             assert!(has("First thread") && has("Second thread"), "{listed:?}");
             for _ in words.chars() {
                 runtime.key(KeyEvent::from(Key::Backspace));
             }
         } else {
-            let named = listed.iter().filter(|one| *one == "Lighthouse").count();
+            let here = |one: &&String| *one == "Lighthouse" || one.starts_with("Lighthouse, ");
+            let named = listed.iter().filter(here).count();
             assert_eq!(named, 1, "{listed:?}");
         }
     }
@@ -765,6 +804,7 @@ fn draft_menu(runtime: &mut Runtime<App>, words: &str) {
 /// A new thread of the shown server with these words in its field.
 fn draft_with(runtime: &mut Runtime<App>, words: &str) {
     press_once_live(runtime, "new-thread");
+    crate::take_the_current(runtime);
     until(runtime, "the new thread", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.new_draft().is_some()) && runtime.find("message").is_some()
@@ -862,4 +902,363 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
         a.kill().await;
         b.kill().await;
     });
+}
+
+/// The Shift key goes down, or comes up.
+fn shift(runtime: &mut Runtime<App>, down: bool) {
+    let mods = Mods {
+        shift: down,
+        ..Mods::NONE
+    };
+    runtime.physical_input(PhysicalInput::Key {
+        key: PhysicalKeyCode::ShiftLeft,
+        mods,
+        pressed: down,
+        repeat: false,
+        text: None,
+        consumed_mods: Mods::NONE,
+    });
+    settle(runtime);
+}
+
+/// The rows of the open palette that say all of `words`: their key and what else stands in them.
+fn rows_saying(runtime: &Runtime<App>, words: &[&str]) -> Vec<(String, String)> {
+    let elements = runtime.elements();
+    { elements.iter() }
+        .filter(|row| row.role == "option" && !row.exiting)
+        .filter_map(|row| {
+            let within = elements
+                .iter()
+                .filter(|one| one.path.starts_with(&row.path));
+            let says: String = within.map(|one| format!("{one:?}")).collect();
+            let all = words.iter().all(|word| says.contains(word));
+            all.then(|| (row.key.clone().unwrap_or_default(), says))
+        })
+        .collect()
+}
+
+/// "New thread" asks where: the projects of every server, each with where it is, the one in use
+/// first. A thread of another server's is begun and sent there, and this one gets nothing.
+#[test]
+fn new_thread_offers_the_projects_of_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let folder = |home: &Home| {
+        let name = home.path().file_name().expect("a name");
+        name.to_string_lossy().into_owned()
+    };
+    let (here, there) = (folder(&second), folder(&first));
+
+    // With Shift it is begun at once where the open one is.
+    shift(&mut runtime, true);
+    press_once_live(&mut runtime, "new-thread");
+    shift(&mut runtime, false);
+    settle(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    assert!(main_of(&runtime).new_draft().is_some());
+    press_once_live(&mut runtime, "new-thread");
+    settle(&mut runtime);
+    let current = rows_saying(&runtime, &["Current \u{b7} ", &here]);
+    assert_eq!(current.len(), 1, "{:?}", options(&runtime));
+    assert!(rows_saying(&runtime, &["Current \u{b7} ", &there]).is_empty());
+    let theirs = rows_saying(&runtime, &[&there]);
+    assert_eq!(theirs.len(), 1, "{:?}", options(&runtime));
+
+    runtime.click(&theirs[0].0);
+    until(&mut runtime, "a new thread there", |runtime| {
+        let main = runtime.state.main();
+        runtime.state.machines.current.as_ref() == Some(&id_a)
+            && main.is_some_and(|main| main.new_draft().is_some())
+            && runtime.find("message").is_some()
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    let id = main_of(&runtime).thread_id().expect("a new thread");
+    let id = id.to_owned();
+    enter(&mut runtime, "Trim the wick");
+    until(&mut runtime, "the thread on that server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.new_draft().is_none() && main.view.shell.thread(&id).is_some())
+    });
+    let other = runtime.state.machines.parked(&id_b).expect("beside");
+    assert!(other.view.shell.thread(&id).is_none());
+    assert!(other.listed_drafts().is_empty());
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// Mod+N asks as the button does: the list, with the project in use first and "No project" after
+/// it, and nothing is begun until one is chosen.
+#[test]
+fn mod_n_asks_where_and_begins_nothing() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let name = second.path().file_name().expect("a name");
+    let here = name.to_string_lossy().into_owned();
+
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('n'),
+        mods,
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).new_draft().is_none());
+    let rows = rows_saying(&runtime, &[]);
+    assert!(rows.len() >= 3, "{:?}", options(&runtime));
+    let current = rows_saying(&runtime, &["Current \u{b7} ", &here]);
+    assert_eq!(current.len(), 1, "{:?}", options(&runtime));
+    assert_eq!(rows[0].0, current[0].0, "{:?}", options(&runtime));
+    assert!(rows[1].1.contains("No project"), "{:?}", options(&runtime));
+
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    assert!(main_of(&runtime).new_draft().is_none());
+    assert_eq!(open(&runtime), Some("two"));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+#[test]
+fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card/row-settle").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    settle(&mut runtime);
+
+    // The lower of the two is opened, so that the next one is at the top and of the other server.
+    let top = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("its row").1;
+    let (upper, lower) = if top(&runtime, "one/card") < top(&runtime, "two/card") {
+        (("one", &id_a), ("two", &id_b))
+    } else {
+        (("two", &id_b), ("one", &id_a))
+    };
+    if open(&runtime) != Some(lower.0) {
+        runtime.click(&format!("{}/card", lower.0));
+        until(&mut runtime, "the lower one", |runtime| {
+            open(runtime) == Some(lower.0)
+        });
+    }
+    until_beside_is_live(&mut runtime, upper.1);
+    wait_out_a_double_click(&mut runtime);
+    press_once_live(&mut runtime, &format!("{}/card/row-settle", lower.0));
+    until(
+        &mut runtime,
+        "the next one, of the other server",
+        |runtime| open(runtime) == Some(upper.0),
+    );
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(upper.1));
+
+    // None is left: a new thread, where the settled one was.
+    until_beside_is_live(&mut runtime, lower.1);
+    wait_out_a_double_click(&mut runtime);
+    press_once_live(&mut runtime, &format!("{}/card/row-settle", upper.0));
+    until(&mut runtime, "a new thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.new_draft().is_some())
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(upper.1));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+/// The filter by project, over the projects of two servers of which the first is taken for one of
+/// another machine: its label and its sign, and the second one's label. With `remote`, both
+/// projects are copies of one repository.
+fn filter_of_two(remote: Option<&str>) {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    for home in [&first, &second] {
+        if let Some(url) = remote {
+            git(&home.path().join("project"), &["init", "-q"]);
+            git(
+                &home.path().join("project"),
+                &["remote", "add", "origin", url],
+            );
+        }
+    }
+    let (_a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (_b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    // The servers of a test have their data on this machine. Without its own id beside it, the
+    // first one's is not taken for this machine's.
+    std::fs::remove_file(first.path().join("base/userdata/environment-id")).expect("the id");
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    runtime.click("project-list");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let rows: Vec<_> = elements
+        .iter()
+        .filter(|one| one.role == "menuitemcheckbox" && one.key.as_deref() != Some("scope-all"))
+        .filter_map(|one| Some((one.key.as_deref()?, one.label.as_deref()?, &one.path)))
+        .collect();
+    let signs = |of: &str| {
+        let inside = elements.iter().filter(|one| one.path.starts_with(of));
+        let found = inside.filter_map(|one| one.key.as_deref());
+        found.filter(|key| key.starts_with("machine-")).count()
+    };
+    let there = &runtime
+        .state
+        .machines
+        .parked(&id_a)
+        .expect("beside")
+        .environment;
+    if remote.is_some() {
+        let [(_, label, path)] = rows[..] else {
+            panic!("one line for the two copies: {rows:?}");
+        };
+        assert!(label.ends_with(&format!(", Also on {there}")), "{label:?}");
+        assert_eq!(signs(path), 1);
+    } else {
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        for (key, label, path) in rows {
+            if key.contains(&id_a) {
+                assert_eq!(label, format!("Lighthouse, On {there}"));
+                assert_eq!(signs(path), 1);
+            } else {
+                // The one that is here has its name and nothing else.
+                assert_eq!(label, "Lighthouse");
+                assert_eq!(signs(path), 0);
+            }
+        }
+    }
+}
+
+/// A sign says that a project is on another machine, and the name keeps its room
+/// (`ProjectEnvironmentBadge`).
+#[test]
+fn a_project_of_another_machine_has_its_sign_in_the_filter() {
+    filter_of_two(None);
+}
+
+#[test]
+fn a_repository_on_this_machine_and_another_says_also_on() {
+    filter_of_two(Some("git@example.invalid:keeper/lighthouse.git"));
+}
+
+/// Which server is shown, and what on it: a page's name, or the open thread.
+fn standing(runtime: &Runtime<App>, first: &str) -> (&'static str, String) {
+    let server = if runtime.state.machines.current.as_deref() == Some(first) {
+        "first"
+    } else {
+        "second"
+    };
+    let main = runtime.state.main().expect("the main screen");
+    let shown = main.page().map(|page| format!("{page:?}"));
+    (
+        server,
+        shown
+            .or_else(|| open(runtime).map(str::to_owned))
+            .unwrap_or_default(),
+    )
+}
+
+#[test]
+fn back_and_forward_go_through_the_places_of_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let goes = |runtime: &mut Runtime<App>, key: &str, server: &str, shown: &str| {
+        runtime.click(key);
+        until(runtime, &format!("{key} to {server} {shown}"), |runtime| {
+            standing(runtime, &id_a) == (server, shown.to_owned())
+        });
+    };
+
+    // A thread of the other server, and back to the one that was left.
+    goes(&mut runtime, "one/card", "first", "one");
+    goes(&mut runtime, "back", "second", "two");
+    goes(&mut runtime, "forward", "first", "one");
+    goes(&mut runtime, "back", "second", "two");
+
+    // A page of the first server is a place too, and stays in the row when that server is left.
+    goes(&mut runtime, "one/card", "first", "one");
+    goes(&mut runtime, "open-pulls", "first", "Pulls");
+    goes(&mut runtime, "two/card", "second", "two");
+    goes(&mut runtime, "back", "first", "Pulls");
+    goes(&mut runtime, "back", "first", "one");
+    goes(&mut runtime, "back", "second", "two");
+    assert!(!runtime.state.main().expect("shown").can_go(true));
+    goes(&mut runtime, "forward", "first", "one");
+    goes(&mut runtime, "forward", "first", "Pulls");
+    goes(&mut runtime, "forward", "second", "two");
+    assert!(!runtime.state.main().expect("shown").can_go(false));
+
+    // A server that is removed takes its places with it.
+    goes(&mut runtime, "one/card", "first", "one");
+    assert!(runtime.state.main().expect("shown").can_go(true));
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id_b}"));
+    runtime.click("remove-confirm");
+    assert!(runtime.state.machines.parked(&id_b).is_none());
+    assert_eq!(open(&runtime), Some("one"));
+    // What stays is the first server's own places.
+    let escape = KeyEvent {
+        key: Key::Escape,
+        mods: Default::default(),
+    };
+    runtime.key(escape);
+    settle(&mut runtime);
+    goes(&mut runtime, "back", "first", "Pulls");
+    goes(&mut runtime, "back", "first", "one");
+    assert!(!runtime.state.main().expect("shown").can_go(true));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
 }

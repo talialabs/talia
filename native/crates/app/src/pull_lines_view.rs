@@ -241,7 +241,10 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .key("pull-line-add");
     let agent = main.pull_key().map(|page| {
         button("Add to agent", ButtonVariant::Neutral, empty)
-            .on_press(move |app: &mut App| act(app, |main| main.add_lines_to_agent(&page)))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act(app, |main| main.add_lines_to_agent(&page));
+                app.hand_over(tx);
+            })
             .build(&look.kit)
             .key("pull-line-agent")
     });

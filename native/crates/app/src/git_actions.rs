@@ -424,6 +424,7 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
     col()
         .key("git-menu")
         .role("menu")
+        .focus_group()
         .label("Git actions")
         .px(8.0)
         .py(6.0)

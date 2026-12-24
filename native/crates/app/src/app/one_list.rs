@@ -15,9 +15,10 @@ use talia_native_client::time::Millis;
 
 use super::folders;
 use super::settings::Page;
-use super::thread_groups::Entry;
+use super::short_list;
+use super::thread_groups::{Entry, Grouped};
 use super::threads::drafts::DraftRow;
-use super::tidy::working_shelf;
+use super::tidy::{shelves, working_shelf};
 use super::{App, Main, Screen};
 use crate::composer;
 
@@ -190,7 +191,7 @@ impl App {
             there.resume_tabs();
         }
         act(there);
-        self.switch_machine(server, tx);
+        self.go_to_machine(server, tx);
         // Unlike what a server merely had open, this was asked for: the filter ends if it hides it.
         self.machines.revealed = None;
     }
@@ -231,6 +232,19 @@ impl App {
         }
         if let Some(main) = self.server_mut(server) {
             open(main, now);
+        }
+    }
+
+    /// Closes the menu of a row on whichever server's screen it is: the menu of several selected
+    /// threads is on that of the row that was right-clicked.
+    pub(super) fn close_row_menus(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.close_row_menu();
+        }
+        for main in self.machines.every_parked() {
+            if main.row_menu().is_some() {
+                main.close_row_menu();
+            }
         }
     }
 
@@ -294,22 +308,36 @@ impl App {
         chosen.map(|group| group.label).collect()
     }
 
-    /// The list, with `main` the shown server's screen.
-    pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
+    /// Whether the list, narrowed as it is, has a row for a thread of a server.
+    pub(crate) fn in_scope_of<'a>(
+        &'a self,
+        main: &'a Main,
+    ) -> impl Fn(&str, &ThreadRow) -> bool + 'a {
         let current = self.shown_server();
         let narrowed = self.narrowed(main);
-        let shown = |server: &str, row: &ThreadRow| {
+        move |server, row| {
             let screen = if server == current {
                 Some(main)
             } else {
                 self.server_screen(server)
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
-        };
+        }
+    }
+
+    /// The list, with `main` the shown server's screen.
+    pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
+        let shown = self.in_scope_of(main);
         let shelved = working_shelf(main);
         let listed = self.grouped_list(main, shown, |listed| {
             self.dragging.arrange(listed, shelved);
         });
+        self.as_listed(main, listed)
+    }
+
+    /// The rows as the sidebar draws them, whatever their order.
+    pub(crate) fn as_listed(&self, main: &Main, listed: Vec<Grouped>) -> Vec<Listed> {
+        let current = self.shown_server();
         let names = self.project_names(main);
         let mut ids: HashMap<&str, usize> = HashMap::new();
         for (_, row, ..) in &listed {
@@ -360,14 +388,10 @@ impl App {
     /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
     /// shelf left out (`orderedThreadKeys`).
     fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
-        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
-        let unfolded = |section, asked: Option<bool>| {
-            asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
-        };
-        let working = unfolded(Section::Working, main.working_open);
-        let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
-        let settled = unfolded(Section::Settled, main.settled_open);
-        // Nor those a closed group hides.
+        if short_list::on(main) {
+            return self.short_list(main).stops();
+        }
+        // Not those a closed group hides.
         let mut hidden: HashSet<String> = HashSet::new();
         for section in [Section::Active, Section::Snoozed, Section::Settled] {
             let of: Vec<Listed> = { all.iter() }
@@ -401,13 +425,10 @@ impl App {
         } else {
             shell::without_shelf(mixed)
         };
-        let listed = { mixed.iter() }.chain(rest.iter().filter(|it| match it.row.section {
-            Section::Active => true,
-            Section::Working => working,
-            Section::Snoozed => snoozed,
-            Section::Settled => settled,
-            Section::Unlisted => false,
-        }));
+        rest.retain(|it| it.row.section == Section::Active);
+        let shelves = shelves(main, all).into_iter().flat_map(|(.., rows)| rows);
+        let shelves = shelves.filter(|it| !hidden.contains(&it.key));
+        let listed = mixed.into_iter().chain(rest).chain(shelves);
         // The drafts stand above them.
         { self.every_draft(main).into_iter() }
             .map(|(server, draft)| (draft.id.clone(), server, draft.id))
@@ -428,7 +449,10 @@ impl App {
             return RowHints::default();
         };
         // With several servers, groups or folders the jump goes by the list as it is drawn.
-        let by_list = self.several_servers() || self.lists_groups() || self.lists_folders();
+        let by_list = self.several_servers()
+            || self.lists_groups()
+            || self.lists_folders()
+            || short_list::on(main);
         let stops: Vec<(Arc<str>, String)> = if by_list {
             let stops = self.stops(main, &self.one_list(main)).into_iter();
             stops.map(|(_, server, id)| (server, id)).collect()
@@ -465,9 +489,24 @@ impl App {
         let Some((_, server, thread)) = found.cloned() else {
             return false;
         };
-        self.open_there(&server, tx, |main| main.open_thread(&thread));
+        self.open_there(&server, tx, |main| main.open_listed(&thread));
         composer::focus_shown(self, tx);
         true
+    }
+
+    /// The threads that come after `thread` of the shown server in the list of all servers, from
+    /// the top again after the last; `None` where the list does not have it.
+    pub(in crate::app) fn listed_after(
+        &self,
+        main: &Main,
+        thread: &str,
+    ) -> Option<Vec<(Arc<str>, String)>> {
+        let own = self.shown_server();
+        let stops = self.stops(main, &self.one_list(main));
+        let at = { stops.iter() }.position(|(_, server, id)| **server == *own && id == thread)?;
+        let after = stops[at + 1..].iter().chain(&stops[..at]);
+        let after = after.map(|(_, server, id)| (Arc::clone(server), id.clone()));
+        Some(after.collect())
     }
 
     /// Keeps the servers that are not shown in step with the window: its open shelves, so that
@@ -530,7 +569,8 @@ impl App {
     }
 
     /// The list scrolls to a thread that was opened, by whatever way (`sidebar/routeReveal.ts`):
-    /// once, when its row is there, and not while the pointer is on the row.
+    /// once, when its row is there, and not while the pointer is on the row. So it does when the
+    /// thread has moved to another section, unless the pointer is on the list then.
     pub(super) fn reveal_row(&mut self, tx: &mut Tx) {
         let Screen::Main(main) = &self.screen else {
             return;
@@ -540,8 +580,11 @@ impl App {
         };
         let server = self.shown_server();
         let seen = self.machines.opened_row.as_ref();
+        let section = main.thread_row().map(|row| main.drawn_section(row));
         let pending = match seen {
-            Some((of, thread, pending)) if of == server && thread == open => *pending,
+            Some((of, thread, was, pending)) if of == server && thread == open => {
+                *pending || section.is_some() && *was != section && !tx.is_hovered("thread-list")
+            }
             _ => true,
         };
         // A new thread that is being written has no row, and is not looked for once it has one.
@@ -556,6 +599,7 @@ impl App {
         let seen = (
             server.to_owned(),
             open.to_owned(),
+            section,
             pending && !draft && key.is_none(),
         );
         self.machines.opened_row = Some(seen);
@@ -565,6 +609,29 @@ impl App {
         {
             tx.scroll_into_view_in("sidebar", key);
         }
+    }
+
+    /// A shelf that was opened is in sight: as far as its last row, and its heading in any case
+    /// (`revealSidebarShelf`).
+    pub(crate) fn show_shelf(&self, section: Section, heading: &str, tx: &mut Tx) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let all = self.one_list(main);
+        let count = all.iter().filter(|it| it.row.section == section).count();
+        let rows = shelves(main, &all).into_iter();
+        let rows = { rows.filter(|(of, ..)| *of == section) }.flat_map(|(.., rows)| rows);
+        let rows: Vec<Listed> = rows.collect();
+        let last = if rows.len() < count {
+            // The row that shows more of them.
+            Some("settled-more".to_owned())
+        } else {
+            rows.last().map(|it| it.key.clone())
+        };
+        if let Some(last) = last {
+            tx.scroll_into_view_in("sidebar", last);
+        }
+        tx.scroll_into_view_in("sidebar", heading);
     }
 
     /// Narrows the list to `only`, or with none of them shows every project.

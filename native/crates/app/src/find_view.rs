@@ -1,6 +1,7 @@
 //! The sidebar while its field is searched: the rows found, with the words that were found in them.
 //! After `SidebarSearchResultRow` and `ThreadSearchMatchExcerpt`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
@@ -8,6 +9,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_client::find::{self, Match};
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::groups::Member;
 use talia_native_client::time::age;
 
@@ -16,7 +18,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
-use crate::{composer, sidebar, tidy_view};
+use crate::{composer, glance_view, sidebar, tidy_view};
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -69,6 +71,7 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
         .radius(7.0)
         .center()
         .role("button")
+        .help(name.clone())
         .label(name)
         .expanded(main.places.menu)
         .focusable(true)
@@ -141,8 +144,9 @@ struct Line {
     /// The one its key and its settings are.
     stands: ProjectOf,
     members: Vec<ProjectOf>,
-    /// Whose they are, once there is more than one server.
-    servers: Option<String>,
+    /// Of those on other machines, once the list has the projects of more than one server: the
+    /// first one's sign, and what is said of them all.
+    away: Option<(Machine, String)>,
 }
 
 fn project_lines(app: &App, main: &Main) -> Vec<Line> {
@@ -155,40 +159,61 @@ fn project_lines(app: &App, main: &Main) -> Vec<Line> {
                 name: project.title.clone(),
                 stands: (Arc::clone(&server), project.id.clone()),
                 members: vec![(Arc::clone(&server), project.id.clone())],
-                servers: None,
+                away: None,
             })
             .collect();
     }
     let of = |one: Member| (Arc::from(one.server), one.project.id.clone());
-    app.project_groups(main)
+    let groups = app.project_groups(main);
+    // Signs are for a list of more than one server's projects (`projectGroupsSpanEnvironments`).
+    let mut all = groups.iter().flat_map(|group| &group.members);
+    let spans = all
+        .next()
+        .is_some_and(|first| all.any(|one| one.server != first.server));
+    // This machine's own, where the web app has the server that sent its page: asked once each.
+    let mut here = HashMap::new();
+    groups
         .into_iter()
         .map(|group| {
-            let mut servers: Vec<&str> = Vec::new();
-            for member in &group.members {
-                let screen = app.server_screen(member.server);
-                let name = screen.map(|screen| screen.environment.as_str());
-                if let Some(name) = name
-                    && !servers.contains(&name)
-                {
-                    servers.push(name);
+            let mut others: Vec<(&str, Machine)> = Vec::new();
+            let mut away = 0;
+            for member in group.members.iter().filter(|_| spans) {
+                let Some(screen) = app.server_screen(member.server) else {
+                    continue;
+                };
+                let mine = here.entry(member.server);
+                if *mine.or_insert_with(|| screen.has_these_files()) {
+                    continue;
                 }
+                away += 1;
+                let kind = screen.server_config().machine();
+                others.push((&screen.environment, kind));
             }
+            others.sort_by_key(|&(name, _)| name);
+            others.dedup_by_key(|&mut (name, _)| name);
+            let names: Vec<&str> = others.iter().map(|&(name, _)| name).collect();
+            let on = if away < group.members.len() {
+                "Also on"
+            } else {
+                "On"
+            };
+            let sign = others.first().map(|&(_, kind)| kind);
             Line {
                 stands: of(group.representative),
                 members: group.members.iter().map(|&one| of(one)).collect(),
-                servers: Some(servers.join(", ")),
+                away: sign.map(|kind| (kind, format!("{on} {}", names.join(", ")))),
                 name: group.label,
             }
         })
         .collect()
 }
 
-/// Picks a line's projects, or with Shift adds them to the ones picked or takes them out.
-fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool) {
+/// Picks a line's projects, or with Shift (`more`) adds them to the ones picked or takes them out.
+fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool, more: bool) {
     // Another list is read from its start.
     tx.scroll_into_view(sidebar::LIST_TOP);
     let now = app.time();
-    let due = if tx.mods().shift {
+    let due = if more {
         let mut due = None;
         for (at, (server, _)) in members.iter().enumerate() {
             if members[..at].iter().any(|(known, _)| known == server) {
@@ -212,28 +237,37 @@ fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool) {
     }
 }
 
+/// The key of a line. Those of the shown server have the plain ones.
+fn line_key(app: &App, line: &Line) -> String {
+    let (server, id) = &line.stands;
+    if **server == *app.shown_server() {
+        id.clone()
+    } else {
+        format!("{server}:{id}")
+    }
+}
+
+fn is_on(app: &App, members: &[ProjectOf]) -> bool {
+    members.iter().any(|(server, id)| {
+        let screen = app.server_screen(server);
+        screen.is_some_and(|screen| screen.scoped_projects().iter().any(|one| one.id == *id))
+    })
+}
+
 fn project_line(app: &App, look: &Look, line: Line) -> El {
+    let key = line_key(app, &line);
     let Line {
         name,
         stands: (server, id),
         members,
-        servers,
+        away,
     } = line;
-    let on = members.iter().any(|(server, id)| {
-        let screen = app.server_screen(server);
-        screen.is_some_and(|screen| screen.scoped_projects().iter().any(|one| one.id == *id))
-    });
+    let on = is_on(app, &members);
     let sign = match app.server_screen(&server) {
         Some(screen) => icon::of(look, screen, &id, 16.0),
         None => el().size(16.0, 16.0),
     };
     let (name_of_pin, pins) = (name.clone(), members.clone());
-    // The keys of the shown server's lines are the plain ones.
-    let key = if *server == *app.shown_server() {
-        id.clone()
-    } else {
-        format!("{server}:{id}")
-    };
     let settings = el()
         .key(format!("manage:{key}"))
         .size(22.0, 22.0)
@@ -250,22 +284,153 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
             app.open_there(&server, tx, |main| main.set_up_project(&id));
         });
     let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
-    if let Some(servers) = servers {
-        choice = choice.label(format!("{name} on {servers}")).child(
-            text(servers)
-                .font(TINY)
-                .color(look.faint)
-                .max_w(96.0)
-                .truncate(),
-        );
+    // A sign and no words: the project's name needs the room.
+    if let Some((kind, words)) = away {
+        choice = choice
+            .label(format!("{name}, {words}"))
+            .child(glance_view::machine(look, kind).help(words));
     }
     let pin = tidy_view::project_pin(app, look, &name_of_pin, &pins);
-    choice
-        .hover_group()
-        .children(pin)
-        .child(settings)
-        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &members, on))
+    choice.hover_group().children(pin).child(settings).on_press(
+        move |app: &mut App, tx: &mut Tx| {
+            let more = tx.mods().shift;
+            pick(app, tx, &members, on, more);
+        },
+    )
 }
+
+/// A line of the list under the button.
+enum Offer {
+    Add,
+    All,
+    Of(Line),
+}
+
+impl Offer {
+    fn key(&self, app: &App) -> String {
+        match self {
+            Self::Add => "add-project".into(),
+            Self::All => "scope-all".into(),
+            Self::Of(line) => format!("scope:{}", line_key(app, line)),
+        }
+    }
+
+    /// Does what a press of it does; `more` is Shift.
+    fn take(&self, app: &mut App, tx: &mut Tx, more: bool) {
+        match self {
+            Self::Add => {
+                close(app);
+                if let Some(main) = app.main_mut() {
+                    main.open_add_project();
+                }
+            }
+            Self::All => {
+                close(app);
+                if let Some(due) = app.set_scope_everywhere(&[]) {
+                    tx.wake_at_unix_key(crate::app::find::WAKE, due);
+                }
+            }
+            Self::Of(line) => {
+                let on = is_on(app, &line.members);
+                pick(app, tx, &line.members, on, more);
+            }
+        }
+    }
+
+    fn drawn(self, app: &App, look: &Look, main: &Main) -> El {
+        let key = self.key(app);
+        let line = match self {
+            Self::Of(line) => return project_line(app, look, line),
+            Self::Add => {
+                let add = icon(&icons::FOLDER_PLUS, 16.0).color(look.muted);
+                choice(look, key, "Add project", add, None)
+            }
+            Self::All => {
+                let folder = icon(&icons::FOLDER, 16.0).color(look.muted);
+                let all = !app.narrowed(main);
+                choice(look, key, "All projects", folder, Some(all))
+            }
+        };
+        line.on_press(move |app: &mut App, tx: &mut Tx| {
+            let more = tx.mods().shift;
+            self.take(app, tx, more);
+        })
+    }
+}
+
+/// What the list offers for the words in its field.
+fn offered(app: &App, main: &Main) -> Vec<Offer> {
+    let query = find::fold(&main.find.menu_query.text);
+    let mut listed = project_lines(app, main);
+    // Those of a machine that is filtered out are not offered, nor are archived ones.
+    for line in &mut listed {
+        line.members.retain(|(server, id)| {
+            !main.hides(server)
+                && app.server_screen(server).is_some_and(|screen| {
+                    let mut projects = screen.view.shell.projects.iter();
+                    projects.any(|one| one.id == *id && !one.archived)
+                })
+        });
+    }
+    listed.retain(|line| !line.members.is_empty());
+    listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));
+    listed.retain(|line| find::fold(&line.name).contains(&query));
+    let first = [Offer::Add, Offer::All].into_iter();
+    first
+        .filter(|_| query.is_empty())
+        .chain(listed.into_iter().map(Offer::Of))
+        .collect()
+}
+
+/// The line Return takes: where the arrows stand, else the first of what was searched for, else the
+/// one project that is chosen (`autoHighlight` and `initialSelectedIndex` of the web app's).
+fn lit(app: &App, main: &Main, offers: &[Offer]) -> Option<usize> {
+    let held = main.find.menu_lit.as_deref();
+    if let Some(held) = held {
+        return offers.iter().position(|offer| offer.key(app) == held);
+    }
+    if !find::fold(&main.find.menu_query.text).is_empty() {
+        return (!offers.is_empty()).then_some(0);
+    }
+    let chosen = |offer: &Offer| matches!(offer, Offer::Of(line) if is_on(app, &line.members));
+    offers.iter().position(chosen)
+}
+
+/// The keys of the list's field. With Shift, Return adds a project to those chosen or takes it out,
+/// as a press does.
+fn menu_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.key == Key::Escape {
+        close(app);
+        return true;
+    }
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.alt || !matches!(event.key, Key::Up | Key::Down | Key::Enter) {
+        return false;
+    }
+    let Some(main) = app.main() else {
+        return false;
+    };
+    let offers = offered(app, main);
+    let at = lit(app, main, &offers);
+    if event.key == Key::Enter {
+        if let Some(offer) = at.and_then(|at| offers.get(at)) {
+            offer.take(app, tx, mods.shift);
+        }
+        return true;
+    }
+    if mods.shift || offers.is_empty() {
+        return false;
+    }
+    let to = crate::new_thread::next(at, event.key == Key::Down, offers.len());
+    let key = offers[to].key(app);
+    tx.scroll_into_view_in(MENU, key.clone());
+    if let Some(main) = app.main_mut() {
+        main.find.menu_lit = Some(key);
+    }
+    true
+}
+
+const MENU: &str = "project-list-menu";
 
 /// The list of the projects, under the button (`SidebarProjectScopeMenu`).
 pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
@@ -282,63 +447,31 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .on_edit(menu_query)
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.find.menu_lit = None;
+            }
+        })
         .build(&look.kit)
         .key("scope-search")
         .radius(7.0)
         .autofocus()
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let escape = event.key == Key::Escape;
-            if escape {
-                close(app);
-            }
-            escape
-        });
-    let query = find::fold(&main.find.menu_query.text);
-    let mut lines = Vec::new();
-    if query.is_empty() {
-        let add = icon(&icons::FOLDER_PLUS, 16.0).color(look.muted);
-        lines.push(
-            choice(look, "add-project".into(), "Add project", add, None).on_press(
-                |app: &mut App| {
-                    close(app);
-                    if let Some(main) = app.main_mut() {
-                        main.open_add_project();
-                    }
-                },
-            ),
-        );
-        let all = !app.narrowed(main);
-        let folder = icon(&icons::FOLDER, 16.0).color(look.muted);
-        lines.push(
-            choice(look, "scope-all".into(), "All projects", folder, Some(all)).on_press(
-                |app: &mut App, tx: &mut Tx| {
-                    close(app);
-                    if let Some(due) = app.set_scope_everywhere(&[]) {
-                        tx.wake_at_unix_key(crate::app::find::WAKE, due);
-                    }
-                },
-            ),
-        );
-    }
-    let mut listed = project_lines(app, main);
-    // Those of a machine that is filtered out are not offered, nor are archived ones.
-    for line in &mut listed {
-        line.members.retain(|(server, id)| {
-            !main.hides(server)
-                && app.server_screen(server).is_some_and(|screen| {
-                    let mut projects = screen.view.shell.projects.iter();
-                    projects.any(|one| one.id == *id && !one.archived)
-                })
-        });
-    }
-    listed.retain(|line| !line.members.is_empty());
-    listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));
-    let found: Vec<El> = listed
-        .into_iter()
-        .filter(|line| find::fold(&line.name).contains(&query))
-        .map(|line| project_line(app, look, line))
+        .on_key_preview(menu_key);
+    let offers = offered(app, main);
+    let lit = lit(app, main, &offers);
+    let mut lines: Vec<El> = (offers.into_iter().enumerate())
+        .map(|(at, offer)| {
+            let line = offer.drawn(app, look, main);
+            // What Return takes.
+            let line = if lit == Some(at) {
+                line.fill(look.hover)
+            } else {
+                line
+            };
+            line.a11y_selected(lit == Some(at))
+        })
         .collect();
-    if found.is_empty() && !query.is_empty() {
+    if lines.is_empty() {
         lines.push(
             col()
                 .key("scope-none")
@@ -347,7 +480,6 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .child(text("No matching projects.").font(TINY).color(look.muted)),
         );
     }
-    lines.extend(found);
     let list = col()
         .key("scope-rows")
         .max_h(320.0)
@@ -359,7 +491,7 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
         .children(lines);
     Some(
         col()
-            .key("project-list-menu")
+            .key(MENU)
             .role("menu")
             .label("Projects")
             .anchored_fit(SCOPE, rune::Side::Bottom, rune::Align::Start, 4.0)
@@ -539,6 +671,8 @@ fn result(
     }
 }
 
+const CLEAR_SEARCHES: &str = "clear-searches";
+
 pub(crate) fn recent_key(at: usize) -> String {
     format!("recent:{at}")
 }
@@ -547,6 +681,7 @@ pub(crate) fn recent_key(at: usize) -> String {
 pub fn recents(app: &App, words: &[String], dark: bool) -> El {
     let look = app.look(dark);
     let chosen = app.searches.chosen();
+    let count = words.len();
     let rows = words.iter().enumerate().map(|(at, words)| {
         let lit = chosen == Some(words.as_str());
         let (over, pressed) = (words.clone(), words.clone());
@@ -559,6 +694,13 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
             .press_on_return()
             // A press leaves the caret in the field.
             .preserve_focus_on_press(true)
+            .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                let on = at + 1 == count && event.key == Key::Down;
+                if on {
+                    tx.focus(CLEAR_SEARCHES, true);
+                }
+                on
+            })
             .min_h(32.0)
             .px(10.0)
             .py(4.0)
@@ -594,10 +736,19 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
         }
     });
     let clear = row()
-        .key("clear-searches")
+        .key(CLEAR_SEARCHES)
         .role("button")
         .label("Clear search history")
         .focusable(true)
+        // A stop of Tab of its own, and one more step of the arrows.
+        .focus_group_item(false)
+        .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let on = event.key == Key::Up && count > 0;
+            if on {
+                tx.focus(recent_key(count - 1), true);
+            }
+            on
+        })
         .press_on_return()
         .preserve_focus_on_press(true)
         .mt(8.0)
@@ -621,7 +772,7 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
         });
     col()
         .key("recent-searches")
-        // The arrows go from line to line, and on to the button.
+        // The arrows go from line to line.
         .focus_group()
         .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
             app.search_list_focus(within);

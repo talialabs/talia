@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::disk::perform;
 use super::*;
-use crate::thread::{Kind, ThreadView};
+use crate::thread::{Ending, Kind, ThreadView};
 use crate::wire::{ShellItem, ThreadItem};
 
 fn raw(value: Value) -> Box<RawValue> {
@@ -193,6 +193,46 @@ fn the_kept_thread_reads_as_the_live_one_and_asks_for_all_of_it() {
     let kept = record::read(&place, "t").unwrap();
     assert_eq!(shown(&kept.view())[1], ("answer".into(), "Done 👋".into()));
     assert!(record::read(&place, "another").is_none());
+}
+
+#[test]
+fn how_a_message_ended_is_read_again_at_the_next_start() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    let statuses = [
+        "cancelled",
+        "interrupted",
+        "failed",
+        "superseded",
+        "completed",
+    ];
+    let turns: Vec<Value> = (statuses.iter().enumerate())
+        .map(|(ordinal, status)| {
+            json!({"id": status, "type": "user_message", "runId": "run", "nodeId": "node",
+                "ordinal": ordinal, "status": status, "text": "Draw the buoys."})
+        })
+        .collect();
+    let rows: Vec<Value> = (turns.iter())
+        .map(|item| json!({"position": 0, "visibility": "local", "item": item}))
+        .collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "run", "status": "interrupted"}],
+        "turnItems": turns, "visibleTurnItems": rows}});
+    let (live, _) = keep_thread(&place, "t", &[snapshot]);
+    let kept = record::read(&place, "t").unwrap();
+    for view in [live.view(), kept.view()] {
+        let said: Vec<_> = (view.items.iter())
+            .map(|item| item.ending.map(Ending::label))
+            .collect();
+        let expected = [
+            Some("Cancelled"),
+            Some("Interrupted"),
+            Some("Failed"),
+            None,
+            None,
+        ];
+        assert_eq!(said, expected);
+    }
 }
 
 #[test]

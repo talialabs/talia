@@ -1655,3 +1655,25 @@ fn a_card_over_the_window_opens_the_branches_once() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("/details/"), "{found:?}");
 }
+
+/// A press on a place of the floating card that nothing takes is not one beside the card.
+#[test]
+fn a_press_on_an_empty_place_of_the_floating_card_keeps_it_open() {
+    let mut runtime = crate::scene_in("tools", (1100.0, 800.0), || NOW);
+    press(&mut runtime, "details-toggle");
+    let [x, y, w, h] = drawn_at(&runtime, "details");
+    let press_at = |runtime: &mut Runtime<App>, x: f32, y: f32| {
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    // Its padding under the last part, then the same by its sides.
+    for (at_x, at_y) in [(x + w / 2.0, y + h - 2.0), (x + 2.0, y + h / 2.0)] {
+        press_at(&mut runtime, at_x, at_y);
+        assert!(runtime.find("details").is_some(), "closed at {at_x} {at_y}");
+    }
+    // Beside it, it still closes.
+    press_at(&mut runtime, x - 20.0, y + h / 2.0);
+    assert!(runtime.find("details").is_none());
+}

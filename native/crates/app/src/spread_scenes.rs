@@ -18,6 +18,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("spread-dark", |app| spread(app, true)),
     ("spread-menu", |app| menu(app, false)),
     ("spread-menu-dark", |app| menu(app, true)),
+    ("spread-one", |app| one(app, false)),
+    ("spread-one-dark", |app| one(app, true)),
     ("spread-beside", |app| {
         spread(app, false);
         app.lay_out_scripted(&["env-desk", "env-tower"]);
@@ -102,6 +104,26 @@ pub(crate) fn spread(app: &mut App, dark: bool) {
         enabled: true,
         ..Balancing::default()
     });
+}
+
+/// A new thread of a project that only "Desk" has, among projects in long folders.
+fn one(app: &mut App, dark: bool) {
+    spread(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let chosen = main.new_draft().map(|draft| draft.row.project_id.clone());
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for project in &mut shell.projects {
+        let project = Arc::make_mut(project);
+        let name = project.title.to_lowercase().replace(' ', "-");
+        project.workspace_root = format!("/home/keeper/work/checkouts/september/second/{name}");
+        if chosen.as_ref() == Some(&project.id)
+            && let Some(identity) = &mut project.repository_identity
+        {
+            identity.canonical_key = "example.test/keeper/only-here".to_owned();
+        }
+    }
 }
 
 /// "Desk" is overloaded, and its heaviest agents are one of a thread and one that several share.
