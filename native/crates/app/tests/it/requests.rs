@@ -116,6 +116,12 @@ fn the_switch_makes_an_approval_count_for_the_session() {
     assert!(runtime.find("always-on").is_none());
     click(&mut runtime, "session");
     assert!(runtime.find("always-on").is_some());
+    // And heard.
+    let mut nodes = runtime.accessibility_tree().nodes.into_iter();
+    let node = nodes.find(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)");
+    assert!(
+        node.is_some_and(|(_, node)| node.label().is_some_and(|label| label.contains("lways")))
+    );
     click(&mut runtime, "approve");
     assert!(
         matches!(
