@@ -6,12 +6,14 @@
 
 use rune::{Color, El, el, icon, row, text};
 use talia_native_client::acp_registry::instance_icon;
-use talia_native_client::model_list::ModelList;
+use talia_native_client::model_list::{ModelList, initials};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::Main;
 use crate::look::{ACCOUNT, Look};
 use crate::{icons, printed};
+
+mod logos;
 
 /// How many of the accounts a thread was handed off from a row shows.
 const EARLIER: usize = 2;
@@ -42,17 +44,11 @@ pub(crate) fn driver<'a>(main: &'a Main, instance: &'a str) -> &'a str {
     entry.map_or(instance, |one| one.driver.as_str())
 }
 
-/// The sign of one instance on a row: its own, else its driver's.
+/// The sign of one instance on a row, its own or its driver's, a little faint.
 fn on_row(look: &Look, main: &Main, instance: &str) -> El {
-    of(look, main, instance, 12.0, look.muted).unwrap_or_else(|| {
-        let driver = driver(main, instance);
-        let sign = logo(look, driver, 12.0);
-        if driver == "claudeAgent" {
-            sign.color(look.claude.alpha(0.6))
-        } else {
-            sign
-        }
-    })
+    let own = of(look, main, instance, 12.0, look.muted);
+    let sign = own.unwrap_or_else(|| logo(look, driver(main, instance), 12.0));
+    sign.opacity(0.6)
 }
 
 /// The instances whose signs a row shows, the one the thread is on last.
@@ -136,17 +132,38 @@ impl Kept {
     }
 }
 
-/// The logo of the program `driver`: Claude's in its colour, the general sign for another.
+/// The logo of the program `driver`; the general sign for one talia has no drawing for.
 pub(crate) fn logo(look: &Look, driver: &str, size: f32) -> El {
-    if driver == "claudeAgent" {
-        icon(&icons::CLAUDE, size)
-            .color(look.claude)
-            .key("sign-claude")
-    } else {
+    logos::of(look, driver, size).unwrap_or_else(|| {
         icon(&icons::AGENT, size)
             .color(look.muted)
             .key("sign-agent")
+    })
+}
+
+/// The sign of a text generator of the brand `brand` (`textGeneratorBrand`): the service's logo,
+/// or, for a server of one's own, the letters of its name marked with the protocol it speaks.
+pub(crate) fn generator(look: &Look, brand: &str, name: &str, size: f32) -> El {
+    if brand != "openaiCompatible" {
+        return logo(look, brand, size);
     }
+    let letters = text(initials(name)).font(ACCOUNT).color(look.text);
+    let mark = el()
+        .size(12.0, 12.0)
+        .radius(6.0)
+        .center()
+        .border(1.0, look.line)
+        .fill(look.card)
+        .child(logo(look, "openai", 8.0).color(look.text))
+        .pin(None, None, Some(-5.0), Some(-5.0));
+    el().key("sign-custom")
+        .size(size, size)
+        .radius(6.0)
+        .center()
+        .border(1.0, look.line)
+        .fill(look.card)
+        .child(letters)
+        .child(mark)
 }
 
 /// The sign of a subagent: its own icon where it has one, else its program's logo.

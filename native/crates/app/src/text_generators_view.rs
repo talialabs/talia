@@ -9,11 +9,11 @@ use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TA
 use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Wizard};
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::button;
+use crate::{agent_sign, icons};
 
 fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -133,7 +133,12 @@ fn line(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Generator) -> El {
         .py(10.0)
         .gap(10.0)
         .items_center()
-        .child(icon(&icons::SERVER, 16.0).color(look.muted))
+        .child(agent_sign::generator(
+            look,
+            rules::brand(one.kind(), one.base_url()),
+            &name,
+            20.0,
+        ))
         .child(
             col()
                 .grow(1.0)
@@ -289,6 +294,13 @@ fn services(look: &Look, wizard: &Wizard) -> El {
         } else {
             one.label
         };
+        // A server of one's own has no service's logo.
+        let sign = if one.id == "custom" {
+            icon(&icons::SERVER, 20.0).color(look.muted)
+        } else {
+            let brand = rules::brand(one.kind, one.base_url);
+            agent_sign::generator(look, brand, words, 20.0)
+        };
         let choice = el()
             .key(format!("generator-service-{}", one.id))
             .role("button")
@@ -296,16 +308,18 @@ fn services(look: &Look, wizard: &Wizard) -> El {
             .label(words)
             .checked(chosen)
             .grow(1.0)
-            .h(36.0)
+            .h(56.0)
             .radius(8.0)
             .center()
             .border(1.0, if chosen { look.text } else { look.line })
             .hover_fill(look.hover)
             .child(
-                text(words)
-                    .font(SMALL)
-                    .color(if chosen { look.text } else { look.muted })
-                    .a11y_hidden(),
+                col().gap(4.0).items_center().child(sign).child(
+                    text(words)
+                        .font(SMALL)
+                        .color(if chosen { look.text } else { look.muted })
+                        .a11y_hidden(),
+                ),
             )
             .on_press(move |app: &mut App| press(app, |main| main.choose_service(one.id)));
         if wizard.checking {

@@ -13,6 +13,7 @@ mod letters;
 mod mentions;
 mod setup;
 mod update;
+pub use letters::initials;
 pub use mentions::{Mention, written};
 pub use update::Notice;
 use update::Updates;
