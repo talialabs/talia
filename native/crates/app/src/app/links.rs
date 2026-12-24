@@ -458,7 +458,8 @@ impl Main {
             let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
                 continue;
             };
-            let Kind::Assistant { text: words, .. } = &item.kind else {
+            let (Kind::Assistant { text: words, .. } | Kind::SentMessage(words)) = &item.kind
+            else {
                 continue;
             };
             let key = entry.row.key();
