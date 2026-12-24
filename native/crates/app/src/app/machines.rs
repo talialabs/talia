@@ -1245,15 +1245,20 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
-        let changed = news.is_some() || !events.is_empty();
-        if let Some(view) = news {
+        let heard = news.is_some() || !events.is_empty();
+        let mut changed = !events.is_empty();
+        if let Some(mut view) = news {
             events = self.hear_refused(&view, events);
+            let before = self.view.clone();
+            let waits = self.has_queued();
+            self.wake_in(&mut view);
             self.show_at_once(view);
+            changed |= waits || !self.draws_as(&before);
         }
         for event in events {
             self.heard(event);
         }
-        if changed {
+        if heard {
             self.keep_unsent();
             self.keep_pull_talk();
         }

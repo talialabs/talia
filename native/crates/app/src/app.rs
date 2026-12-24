@@ -1239,10 +1239,12 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
         let note = main.dictation_changes_at();
+        let beside = { main.counts_beside() }.then(|| self.now - self.now % 1_000 + 1_000);
         { git.into_iter().chain(tasks) }
             .chain(panes.into_iter().chain(pages).flatten())
             .chain(recordings)
             .chain(main.side_advance_at())
+            .chain(beside)
             .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
@@ -2039,10 +2041,11 @@ impl Main {
         if news.is_some() { crate::probe::news(); }
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
         let mut changed = false;
-        if let Some(view) = news {
+        if let Some(mut view) = news {
             events = self.hear_refused(&view, events);
             let before = self.view.clone();
             let waits = self.has_queued();
+            self.wake_in(&mut view);
             self.show(view, tx);
             changed = waits || !self.draws_as(&before);
         }
@@ -2076,9 +2079,18 @@ impl Main {
         changed || back
     }
 
+    /// The server goes on telling of a snooze that is over, and what is drawn has it ended already:
+    /// else the two would differ at every message.
+    pub(super) fn wake_in(&self, view: &mut View) {
+        let now = self.time_noted();
+        if view.shell.wakes_due(now) {
+            Arc::make_mut(&mut view.shell).wake(now);
+        }
+    }
+
     /// Whether the window looks as it did with the view `before`: the server said something that
     /// nothing drawn says.
-    fn draws_as(&self, before: &View) -> bool {
+    pub(super) fn draws_as(&self, before: &View) -> bool {
         // Named one by one, so that a new field has to be thought of here.
         let View {
             connection,
@@ -2428,7 +2440,7 @@ impl Main {
     }
 
     /// When the line under a settled thread reads differently. A snoozed one is woken for by its
-    /// row.
+    /// row, also in a closed shelf (`label_times`).
     fn put_away_ages_at(&self, now: Millis) -> Option<Millis> {
         let row = self.thread_row().filter(|row| row.settled)?;
         let at = millis(row.settled_at.as_deref()?)?;

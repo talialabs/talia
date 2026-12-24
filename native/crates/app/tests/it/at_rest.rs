@@ -2,9 +2,12 @@
 //! moves that sign alone. (The whole of it, with a server and on a real Mac: `scripts/frames`.)
 
 use rune::Runtime;
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::scenes;
 
+use crate::forks::side_faults::{hear, side_scene};
+use crate::window::main_of;
 use crate::{scene, settle};
 
 /// How the next step is drawn. True: a sign moves, and Rune can draw it alone. False: nothing
@@ -54,4 +57,13 @@ fn no_screen_needs_whole_frames_for_a_sign() {
         }
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// "Working for 12s" in a side chat goes on while the thread beside it rests.
+#[test]
+fn a_side_chat_at_work_counts_its_seconds() {
+    let mut runtime = side_scene("plain");
+    assert!(!main_of(&runtime).counts_beside());
+    hear(&mut runtime, &[], &json!([]));
+    assert!(main_of(&runtime).counts_beside());
 }
