@@ -63,6 +63,11 @@ impl Main {
         self.settings.arrives.still.set(still);
     }
 
+    /// The system asks for less motion.
+    pub(crate) fn moves_nothing(&self) -> bool {
+        self.settings.arrives.still.get()
+    }
+
     /// Another thread is shown: its tiles are where they are.
     pub(super) fn arrived(&mut self) {
         self.settings.arrives.taken = None;

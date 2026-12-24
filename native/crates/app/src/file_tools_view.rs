@@ -587,7 +587,7 @@ pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
         .role("img")
         .label(label)
         .size(width * scale, height * scale)
-        .pixels_fit(&shown.pixels, SurfaceFit::Fill);
+        .pixels_fit(shown.moving_or_still(), SurfaceFit::Fill);
     // In the viewer a press on the empty ground closes; one on the picture itself does not.
     let picture = if viewed {
         picture.on_press(|_: &mut App| {})

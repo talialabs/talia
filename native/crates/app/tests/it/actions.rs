@@ -720,6 +720,11 @@ fn an_action_is_taken_from_the_file_run_changed_and_deleted_on_the_real_server()
     });
     runtime.click("edit-action-0");
     runtime.frame(FRAME);
+    // The terminal it ran in stands below the conversation, and the form is taller than what is
+    // left beside it.
+    let (x, y) = runtime.find("action-name").expect("the form");
+    runtime.wheel(x, y, -2000.0);
+    runtime.frame(1.0);
     runtime.click("delete-action");
     runtime.frame(FRAME);
     runtime.frame(1.0);

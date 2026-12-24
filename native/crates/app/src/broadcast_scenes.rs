@@ -43,6 +43,7 @@ fn scene(app: &mut App, dark: bool, on: bool) {
     let Some(main) = app.main_mut() else { return };
     title(main);
     main.set_draft_words("Send it to name@example.com today");
+    main.hear_terminals(&json!({"type": "snapshot", "terminals": []}));
     main.open_surface(Surface::Terminal("term-1".to_owned()));
     terminal_scenes::shell(main, "term-1", "$ ping 192.0.2.7\r\n$ ");
     main.keep_preference(broadcast_view::ON, json!(on));

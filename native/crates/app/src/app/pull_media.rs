@@ -226,7 +226,8 @@ impl Main {
             .pull_media
             .cache
             .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
-        let image = cache.load_scaled_with_limits(Arc::clone(&bytes), LONGEST, 1.0, limits());
+        let limits = limits().with_first_frame_only(super::moving::stands_still(&bytes));
+        let image = cache.load_scaled_with_limits(Arc::clone(&bytes), LONGEST, 1.0, limits);
         self.pull_media.decoding.push((key, Shot { image, bytes }));
     }
 

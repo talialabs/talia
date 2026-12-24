@@ -238,6 +238,16 @@ pub struct Listed {
     /// How the last command ended, where the shell tells.
     #[serde(default)]
     pub last_command_exit_code: Option<i64>,
+    #[serde(default)]
+    status: String,
+}
+
+impl Listed {
+    /// It has no shell, which ended by itself or did not start; the server keeps what it printed.
+    #[must_use]
+    pub fn has_ended(&self) -> bool {
+        matches!(self.status.as_str(), "exited" | "error")
+    }
 }
 
 /// Brings the list up to date with one event of `subscribeTerminalMetadata`.

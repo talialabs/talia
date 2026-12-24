@@ -118,6 +118,29 @@ fn merged(upto: usize) -> Value {
 }
 
 #[test]
+fn a_quick_second_press_merges_no_stack() {
+    let mut runtime = scene();
+    reach(&mut runtime, "pull-stack-merge");
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-cancel");
+    wait_out_a_double_click(&mut runtime);
+    // Asked anew. The first press comes before the question takes an answer, the second right
+    // after: by then the question would take it, but it is the same place and the same hand.
+    runtime.click("pull-stack-merge");
+    runtime.frame(FRAME);
+    for pause in [0.1, 0.45] {
+        crate::double_press::wait(&mut runtime, pause);
+        runtime.click("stack-confirm");
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("stack-question").is_some());
+    assert!(sent(&runtime).is_empty());
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    assert!(runtime.find("stack-question").is_none());
+}
+
+#[test]
 fn a_stack_is_merged_after_a_question_that_names_every_layer() {
     let mut runtime = scene();
     assert!(says(&runtime, "#43 Read the lamp's state from disk, Open"));
@@ -412,7 +435,8 @@ fn close_with_comment_does_not_get_past_a_stack_merge() {
     let mut runtime = scene_timed("pull-stack-tab", || NOW + CLOCK.load(Ordering::SeqCst));
     let twice = |runtime: &mut Runtime<App>| {
         reach(runtime, "pull-comment-close");
-        CLOCK.fetch_add(500, Ordering::SeqCst);
+        CLOCK.fetch_add(800, Ordering::SeqCst);
+        wait_out_a_double_click(runtime);
         reach(runtime, "pull-comment-close");
     };
     // The comment is on its way when the merge begins: the close after it is not sent.

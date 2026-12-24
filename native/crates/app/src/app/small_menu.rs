@@ -125,7 +125,7 @@ impl Main {
         let mut entries = Vec::new();
         if let Some(shown) = shown {
             if *shown.phase == Phase::Recording {
-                entries.push(("Finish voice input".to_owned(), Act::FinishVoice));
+                entries.push(("Stop voice input".to_owned(), Act::FinishVoice));
             }
             let words = match shown.phase {
                 Phase::Failed { .. } | Phase::Silent { .. } => "Dismiss voice input error",

@@ -23,12 +23,48 @@ use crate::prose::Prose as _;
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
 
-/// The row of the environment, which opens the list of editors where the server has any.
+/// Shows or puts away the list of editors.
+fn toggle_editors(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.commits.editors_open = !main.commits.editors_open;
+    }
+}
+
+fn close_editors(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.commits.editors_open = false;
+    }
+}
+
+/// A button at the end of a row, narrower than it is high, as the pairs there are.
+fn end(look: &Look, key: &str, name: String, sign: &'static Icon) -> El {
+    el().key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .help(name.clone())
+        .label(name)
+        .size(26.0, 28.0)
+        .radius(7.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(sign, 16.0).color(look.muted))
+}
+
+/// What opens the list of editors at the end of a row.
+fn chooser(look: &Look, main: &Main, key: &str) -> El {
+    end(look, key, "Choose editor".to_owned(), &icons::CHEVRON_DOWN)
+        .opens_list(main.commits.editors_open, "editors", close_editors)
+        .on_press(toggle_editors)
+}
+
+/// The row of the environment. Where the server has editors, its name opens their list, and at its
+/// end stand the preferred one's button and what opens the list too.
 pub fn environment(look: &Look, main: &Main, line: El) -> El {
     if !opens(main) {
         return line;
     }
-    line.key("environment")
+    let name = line
+        .key("environment")
         .role("button")
         .focusable(true)
         .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
@@ -39,11 +75,26 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         .label(format!("Run on: {}", main.environment))
         .radius(8.0)
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.commits.editors_open = !main.commits.editors_open;
-            }
-        })
+        .grow(1.0)
+        .min_w(0.0)
+        .on_press(toggle_editors);
+    let open = main.folder_preferred().map(|(_, editor)| {
+        // No editor's own icon is drawn: each would need its notice.
+        let name = format!("Open in {editor}");
+        end(look, "environment-editor", name, &icons::EXTERNAL).on_press(open_preferred)
+    });
+    row()
+        .key("machine-row")
+        .items_center()
+        .child(name)
+        .children(open)
+        .child(chooser(look, main, "environment-editors"))
+}
+
+fn open_preferred(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.open_folder(None);
+    }
 }
 
 /// "Open in …" is there for the open thread's folder. For a folder of another computer also where
@@ -53,33 +104,41 @@ pub fn opens(main: &Main) -> bool {
     folder && (main.folder_reach() != Reach::Here || !main.editors().is_empty())
 }
 
-/// The row that lists the editors, where "Open in" does not stand beside the environment.
+/// The row of its own that "Open in" has where it does not stand beside the environment: a press
+/// opens the folder in the preferred editor, and what stands at its end lists them all.
 pub fn open_in(look: &Look, main: &Main) -> El {
-    let words = "Open in…";
-    row()
+    // The folder's own: on another machine they are this computer's editors.
+    let preferred = main.folder_preferred();
+    let words = preferred.map_or_else(
+        || "Open in…".to_owned(),
+        |(_, editor)| format!("Open in {editor}"),
+    );
+    let name = row()
         .key("open-in")
         .role("button")
         .focusable(true)
-        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.commits.editors_open = false;
-            }
-        })
-        .label(words)
+        .label(words.clone())
         .h(28.0)
-        .pl(10.0)
-        .pr(8.0)
+        .px(10.0)
         .gap(10.0)
+        .grow(1.0)
+        .min_w(0.0)
         .items_center()
         .radius(8.0)
         .hover_fill(look.hover)
-        .child(icon(&icons::CODE, 16.0).color(look.muted))
-        .child(text(words).font(SMALL_MEDIUM).color(look.title))
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.commits.editors_open = !main.commits.editors_open;
-            }
-        })
+        .child(icon(&icons::EXTERNAL, 16.0).color(look.muted))
+        .child(text(words).font(SMALL_MEDIUM).color(look.title).truncate());
+    let name = match preferred {
+        Some(_) => name.on_press(open_preferred),
+        None => name
+            .opens_list(main.commits.editors_open, "editors", close_editors)
+            .on_press(toggle_editors),
+    };
+    row()
+        .key("open-in-row")
+        .items_center()
+        .child(name)
+        .child(chooser(look, main, "open-in-editors"))
 }
 
 /// "Open in …" and all the editors, under the environment's row. Where they end their group, the

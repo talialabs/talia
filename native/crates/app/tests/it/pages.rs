@@ -225,8 +225,8 @@ fn beside_a_thread_a_page_stays_live_and_only_its_own_pane_has_its_keys() {
     }
     assert!(main_of(&runtime).shows_page(Page::Pulls));
     assert_eq!(main_of(&runtime).pane(), thread);
-    // In the page Escape does not close its tab either.
-    change(&mut runtime, |main| main.open_page(Page::Pulls));
+    // In the page Escape does not close its tab either. By its button, as a person goes there: that takes the caret along.
+    press(&mut runtime, "open-pulls");
     assert_eq!(main_of(&runtime).pane(), other);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);

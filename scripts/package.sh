@@ -9,7 +9,7 @@
 # redesigned one.
 #
 # Only a commit is packed: with uncommitted changes it refuses, and it warns
-# when the commit is not on origin/rewrite.
+# when the commit is not on origin/main.
 #
 #   <folder>/talia       start it with `<folder>/talia serve`
 #   <folder>/web/        the web app; talia finds it beside itself
@@ -60,8 +60,8 @@ fi
 head=$(git -C "$root" rev-parse HEAD)
 commit=$(git -C "$root" rev-parse --short HEAD)
 warn_unmerged() {
-  if ! git -C "$root" merge-base --is-ancestor "$head" origin/rewrite 2>/dev/null; then
-    echo "warning: $commit is not on origin/rewrite" >&2
+  if ! git -C "$root" merge-base --is-ancestor "$head" origin/main 2>/dev/null; then
+    echo "warning: $commit is not on origin/main" >&2
   fi
 }
 warn_unmerged

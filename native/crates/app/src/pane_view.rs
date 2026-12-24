@@ -26,6 +26,7 @@ use rune::{
     SelectionChangeHandler, StateAccess, StepHandler, Tx, TxHandler, ValueHandler,
     VisibleRowsHandler, WakeKey, WheelHandler,
 };
+use talia_native_parts::popover;
 
 use crate::app::pages::Page;
 use crate::app::right::Surface;
@@ -241,6 +242,16 @@ pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
     app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, pressed });
 }
 
+/// After a link to a thread in another pane, as after a press there: the field of that thread can
+/// be missing or take no words, and what waits for it leaves the caret where it was. For every
+/// `poll`.
+pub(crate) fn note_link(app: &mut App, tx: &Tx) {
+    let followed = app.main_mut().map(|main| &mut main.left_by_link);
+    if followed.is_some_and(std::mem::take) {
+        pressed_beside(app, tx);
+    }
+}
+
 /// Another pane got the keyboard without a press, such as from a notification, while the caret was
 /// over the panes. A dialog that goes away then gives the caret back to the pane that had the
 /// keyboard, which would take it along: that is looked at as after a menu. A caret that is in a pane
@@ -396,6 +407,12 @@ fn is_split(app: &App) -> bool {
 /// is not in it, and the usage page is drawn instead of the panes. Any other page is a tab in one.
 fn alone(main: &Main) -> bool {
     main.is_alone() || main.page() == Some(Page::Usage)
+}
+
+/// The room of a pane, which what floats in it stays inside: the pane cuts what goes past it.
+pub(crate) fn room(main: &Main) -> El {
+    let mark = rune::el().key(way_back(main, "room"));
+    mark.absolute(0.0, 0.0).w_full().h_full()
 }
 
 /// The key of the box round something of the pane that is worked for. The pane is in it, because a
@@ -624,5 +641,8 @@ fn own_in(of: &Of, el: &mut El) {
     }
     for child in &mut el.children {
         own_in(of, child);
+    }
+    for floating in popover::floated(el) {
+        own_in(of, floating);
     }
 }

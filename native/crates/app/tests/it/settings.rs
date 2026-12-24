@@ -26,19 +26,20 @@ fn said(runtime: &Runtime<App>, key: &str) -> String {
 
 #[test]
 fn the_card_shows_what_is_left_of_the_limits() {
-    let runtime = scene("limits");
-    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
-    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 59% left"));
-    // A week of another model than the thread's is folded away.
-    assert!(runtime.find("limit-seven_day_fable").is_none());
-    assert!(runtime.find("limits-more").is_some());
+    let mut runtime = scene("limits");
+    // Three windows: the week of them stands for the rest until they are opened.
+    assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
     // Nothing is low, so nothing is said above the message field.
     assert!(runtime.find("low-limit").is_none());
+    runtime.click("limits-fold-0");
+    settle(&mut runtime);
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 59% left"));
 }
 
 #[test]
 fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
-    let mut runtime = scene("limits");
+    let mut runtime = scene("limits-plain");
     runtime.click("limit-five_hour");
     settle(&mut runtime);
     assert_eq!(
@@ -49,17 +50,6 @@ fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
         main_of(&runtime).usage.metric,
         talia_native::app::usage::Metric::Limits
     );
-}
-
-#[test]
-fn the_folded_limits_open_and_close() {
-    let mut runtime = scene("limits");
-    runtime.click("limits-more");
-    settle(&mut runtime);
-    assert!(said(&runtime, "limit-seven_day_fable").starts_with("Weekly · Fable: 88% left"));
-    runtime.click("limits-more");
-    settle(&mut runtime);
-    assert!(runtime.find("limit-seven_day_fable").is_none());
 }
 
 #[test]

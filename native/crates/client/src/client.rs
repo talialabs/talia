@@ -534,8 +534,10 @@ enum Followup {
     Message(Box<Sending>),
     /// The thread and its new branch.
     Branch(String, String),
+    /// The terminal of the action with this [`Script::tag`], and the write of its command.
     Opened {
-        terminal: String,
+        tag: u64,
+        input: Value,
     },
     Diff {
         cwd: String,
@@ -555,13 +557,15 @@ enum Origin {
     },
     /// The thread is told of the branch its folder was switched to.
     Switched,
-    /// The terminal of a project action, which is typed into once it is open.
+    /// The terminal of a project action, which is typed into once it is open. The command is
+    /// kept here: another action may be run, in the same terminal, before the server answers.
     Terminal {
-        terminal: String,
+        tag: u64,
+        input: Value,
     },
     /// The command that was typed into it.
     Typed {
-        terminal: String,
+        tag: u64,
     },
     /// The diff of a folder's branch against its base.
     Diff {

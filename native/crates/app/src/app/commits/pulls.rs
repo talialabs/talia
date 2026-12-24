@@ -22,8 +22,6 @@ use super::super::right::Surface;
 const MERGE_WITHIN: Duration = Duration::from_secs(120);
 /// How long the merge button asks to be pressed again (`useInlineActionConfirm`).
 const ASKS_FOR: Millis = 3_000;
-/// A second press sooner than this is the same hand still pressing.
-const TOO_SOON: Millis = 400;
 /// What was confirmed is sent within this, or not at all: each question before it, and by the
 /// clock on the wall, which a sleeping machine does not stop.
 const CONFIRMED_WITHIN: Duration = Duration::from_secs(15);
@@ -890,6 +888,10 @@ impl Main {
         self.refresh_pull();
     }
 
+    pub(crate) fn merge_asked(&self) -> Option<Millis> {
+        { self.pull_page().and_then(|page| page.armed.as_ref()) }.map(|armed| armed.at)
+    }
+
     /// The first press asks, a second one while it asks merges.
     pub fn merge_pull(&mut self, now: Millis) {
         if !self.pull_may_write() {
@@ -914,9 +916,6 @@ impl Main {
             page.armed = Some(Armed { at: now, method });
             return;
         };
-        if now < armed.at + TOO_SOON {
-            return;
-        }
         let method = armed.method.clone();
         self.confirm_merge(shown, method, false, now);
     }

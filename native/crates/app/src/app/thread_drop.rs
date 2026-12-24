@@ -20,12 +20,13 @@ pub(crate) struct State {
     wanted: Vec<Wanted>,
     /// What this screen's server answered, for the screen the thread was dropped on.
     answered: Vec<Answered>,
-    /// How many are on the way, by the thread they go to.
-    coming: HashMap<String, usize>,
+    /// Where each that is on the way goes, by its notice.
+    coming: HashMap<u64, String>,
 }
 
 /// The message a file goes to, and what says that it is on the way.
 struct Target {
+    /// The thread it was dropped on.
     thread: String,
     notice: u64,
 }
@@ -56,8 +57,10 @@ impl Main {
         let Some(into) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        // Where it goes is settled now: an edit may open or close while this is found out.
+        let key = self.attaching_to(&into);
         if !self.links_offered() {
-            self.read_foreign(of, source);
+            self.read_foreign(of, source, key);
             return;
         }
         let (of, source, title) = (of.to_owned(), source.to_owned(), title.to_owned());
@@ -75,20 +78,25 @@ impl Main {
                 main.keep_records(vec![aside::thread(&of, &source, &title)]);
                 main.add_side_link(&aside::link(&title, &source));
             } else {
-                main.read_foreign(&of, &source);
+                main.read_foreign(&of, &source, key);
             }
         });
     }
 
-    fn read_foreign(&mut self, of: &str, source: &str) {
+    /// `key`: the message it goes to, the thread's own or that of an edit of a queued one.
+    fn read_foreign(&mut self, of: &str, source: &str, key: String) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if !self.room_for(&thread) {
+        // The edit it was dropped into has ended meanwhile.
+        if key != thread && self.attaching_to(&thread) != key {
             return;
         }
-        *self.thread_drop.coming.entry(thread.clone()).or_default() += 1;
+        if !self.room_for(&key) {
+            return;
+        }
         let notice = self.notify(Notice::loading("Loading thread context…"));
+        self.thread_drop.coming.insert(notice, key);
         self.thread_drop.wanted.push(Wanted {
             of: of.to_owned(),
             source: source.to_owned(),
@@ -98,21 +106,32 @@ impl Main {
 
     /// How many threads are still being read for the message of `thread`, which waits for them.
     pub(super) fn files_coming(&self, thread: &str) -> usize {
-        self.thread_drop.coming.get(thread).copied().unwrap_or(0)
+        let coming = self.thread_drop.coming.values();
+        coming.filter(|of| *of == thread).count()
+    }
+
+    /// What is still being read for `thread` is not wanted any more.
+    pub(super) fn forget_foreign(&mut self, thread: &str) {
+        self.thread_drop.coming.retain(|_, of| of != thread);
+    }
+
+    /// What is still being read for `from` goes to `to` instead.
+    pub(super) fn move_foreign(&mut self, from: &str, to: &str) {
+        let coming = self.thread_drop.coming.values_mut();
+        for of in coming.filter(|of| *of == from) {
+            to.clone_into(of);
+        }
     }
 
     fn thread_read(&mut self, of: &str, target: Target, answer: Result<Vec<u8>, Refusal>) {
         self.dismiss_notice(target.notice);
-        if let Some(coming) = self.thread_drop.coming.get_mut(&target.thread) {
-            *coming -= 1;
-            if *coming == 0 {
-                self.thread_drop.coming.remove(&target.thread);
-            }
-        }
+        let Some(key) = self.thread_drop.coming.remove(&target.notice) else {
+            return;
+        };
         // Nothing goes to a message that was left, and one that waited for it does not go.
         let shown = self.thread_id() == Some(&target.thread);
         if !shown && self.pane_of(&target.thread).is_none() {
-            self.cancel_held(&target.thread);
+            self.cancel_held(&key);
             return;
         }
         let file = answer.and_then(|answer| {
@@ -124,14 +143,14 @@ impl Main {
         match file {
             Ok(file) => {
                 let mime = Some(thread_file::MIME);
-                match self.attach_typed(&target.thread, &file.name, file.bytes, mime) {
+                match self.attach_typed(&key, &file.name, file.bytes, mime) {
                     // A message that waits for it goes with it, and does not go without it.
-                    Some(tag) => self.held_gets_file(&target.thread, tag),
-                    None => self.cancel_held(&target.thread),
+                    Some(tag) => self.held_gets_file(&key, tag),
+                    None => self.cancel_held(&key),
                 }
             }
             Err(refusal) => {
-                self.cancel_held(&target.thread);
+                self.cancel_held(&key);
                 let why = if refusal.text.contains(thread_file::TOO_LARGE) {
                     "This thread exceeds the attachment size limit. Try a shorter thread."
                 } else {

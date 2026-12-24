@@ -787,6 +787,8 @@ impl App {
         };
         if self.connected_to(&machine) {
             self.open_there(&machine, tx, |main| main.open_thread(&thread));
+            // Its field can take no words, as in `composer::follow`.
+            crate::pane_view::pressed_beside(self, tx);
         } else if let Some(main) = self.main_mut() {
             main.open_if_linked(machine, thread);
         }

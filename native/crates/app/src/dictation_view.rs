@@ -1,8 +1,11 @@
 //! Dictation as it is seen: the microphone beside the message field, the words as they come, and
 //! the settings page where the user says where their sound may go.
 
-use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog};
+use rune::{
+    Color, Cycle, El, InlineBox, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon,
+    row, text,
+};
+use rune_kit::{Button, ButtonVariant, Dialog, TextAreaMetrics};
 use talia_native_client::dictation::{Chosen, Way};
 
 use crate::app::dictation::{Dictating, LINE, Phase};
@@ -43,8 +46,8 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         _ if main.cleaning_elsewhere() => ("Skip cleanup", "Cleaning up another recording…", true),
         Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…", true),
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access", true),
-        Some(Phase::Recording) => ("Finish voice input", "Recording", true),
-        Some(Phase::Transcribing) => ("Transcribing", "Transcribing…", false),
+        Some(Phase::Recording) => ("Stop voice input", "Recording", true),
+        Some(Phase::Transcribing) => ("Transcribing…", "Transcribing…", false),
         Some(Phase::Failed { message, again }) => {
             let name = if *again && !audio {
                 "Retry transcription"
@@ -66,24 +69,22 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         .focusable(true)
         .label(name)
         .aria_disabled(!on)
+        // The same in every state: what is beside it, Send, must not come under the pointer.
         .size(32.0, 32.0)
         .radius(10.0)
         .center()
+        .hover_fill(look.hover)
         .child(sign);
     // The shortcut is named where a press of it would do what the button does.
     let keys = keys_of(main, "composer.dictation");
     let button = match (phase, keys) {
         (None, Some(keys)) if on && said.is_empty() => button.help(format!("{name} ({keys})")),
-        (Some(Phase::Recording), Some(keys)) => {
-            button.help(format!("{name} ({keys}). Cancel voice input (Esc)"))
+        (Some(Phase::Recording), keys) => {
+            let keys = keys.map(|keys| format!(" ({keys})")).unwrap_or_default();
+            button.help(format!("{name}{keys}\nEsc discards the recording"))
         }
         _ if said.is_empty() => button.help(name),
         _ => button.help(said.to_owned()),
-    };
-    let button = if matches!(phase, Some(Phase::Recording)) {
-        button.fill(look.hover).border(1.0, look.line)
-    } else {
-        button.hover_fill(look.hover)
     };
     let button = if on {
         button.on_press(move |app: &mut App, tx: &mut Tx| {
@@ -107,11 +108,11 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
 }
 
 pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
-    match shown.map(|shown| (shown.phase, shown.levels)) {
-        Some((Phase::Recording, levels)) => bars(look, levels),
-        Some((Phase::Preparing | Phase::Transcribing, _)) => look.spinner(16.0, look.muted),
-        Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
-        Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
+    match shown.map(|shown| shown.phase) {
+        Some(Phase::Recording) => icon(&icons::STOP, 16.0).color(look.failed),
+        Some(Phase::Preparing | Phase::Transcribing) => look.spinner(14.0, look.muted),
+        Some(Phase::Failed { .. }) => icon(&icons::ERROR, 16.0).color(look.failed),
+        Some(Phase::Silent { .. }) => icon(&icons::ERROR, 16.0).color(look.muted),
         None => icon(&icons::MIC, 16.0).color(look.muted),
     }
 }
@@ -147,9 +148,9 @@ pub fn away(look: &Look, main: &Main) -> Option<El> {
     let (title, shown) = main.dictating_away()?;
     let (name, on) = match shown.phase {
         Phase::Preparing => ("Cancel voice input", true),
-        Phase::Recording => ("Finish voice input", true),
+        Phase::Recording => ("Stop voice input", true),
         Phase::Transcribing if shown.cleaning => ("Skip cleanup", true),
-        Phase::Transcribing => ("Transcribing", false),
+        Phase::Transcribing => ("Transcribing…", false),
         Phase::Failed { again: true, .. } => ("Retry transcription", true),
         Phase::Failed { .. } => ("Dismiss voice input error", true),
         Phase::Silent { .. } => ("No speech heard", false),
@@ -246,9 +247,9 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
     let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
     let (name, said) = match phase {
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access"),
-        Some(Phase::Recording) => ("Finish voice input", "Recording"),
+        Some(Phase::Recording) => ("Stop voice input", "Recording"),
         Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…"),
-        Some(Phase::Transcribing) => ("Transcribing", "Transcribing…"),
+        Some(Phase::Transcribing) => ("Transcribing…", "Transcribing…"),
         Some(Phase::Failed { message, again }) => {
             let name = if *again {
                 "Retry transcription"
@@ -334,22 +335,6 @@ fn status(said: &str) -> El {
         .size(0.0, 0.0)
 }
 
-/// Three bars that follow the microphone, each a sample apart so that they never move as one.
-fn bars(look: &Look, levels: [f32; 3]) -> El {
-    let bar = |level: f32, gain: f32| {
-        let scale = 0.25 + 0.75 * level.clamp(0.0, 1.0).powf(1.5) * gain;
-        el().w(2.0).h(16.0 * scale).radius(1.0).fill(look.text)
-    };
-    row()
-        .size(16.0, 16.0)
-        .gap(2.0)
-        .items_center()
-        .justify_center()
-        .child(bar(levels[1], 0.7))
-        .child(bar(levels[2], 1.0))
-        .child(bar(levels[0], 0.85))
-}
-
 /// The line of levels that floats over the composer while the microphone is open and, dimmed,
 /// while the words are written down (`ComposerDictationLevelPill`).
 pub fn level(look: &Look, main: &Main) -> Option<El> {
@@ -409,8 +394,87 @@ pub fn level(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// The words so far, over the field.
+/// What the empty field says instead of its placeholder while the words so far stand there.
+pub fn hint(main: &Main) -> Option<&'static str> {
+    main.live_words().map(|_| "")
+}
+
+/// The field's own caret, which is not seen while one stands behind the live words.
+pub fn caret(look: &Look, main: &Main) -> Color {
+    match main.live_words() {
+        Some(_) => Color::TRANSPARENT,
+        None => look.text,
+    }
+}
+
+const CARET: Cycle = Cycle {
+    period: 1.05,
+    phase: 0.0,
+    // Ease-in-out between 0.92 and 0.22.
+    stops: &[
+        (0.0, 0.92),
+        (0.125, 0.83),
+        (0.25, 0.57),
+        (0.375, 0.31),
+        (0.5, 0.22),
+        (0.625, 0.31),
+        (0.75, 0.57),
+        (0.875, 0.83),
+        (1.0, 0.92),
+    ],
+    still: 1.0,
+    fps: 30.0,
+};
+
+/// The message field, and over it while it is empty the words so far. They are no part of it, take
+/// no press and are not read out; the field is as high as they are.
+pub fn in_field(look: &Look, main: &Main, field: El) -> Vec<El> {
+    let Some(words) = main.live_words() else {
+        return vec![field];
+    };
+    let TextAreaMetrics { style, padding } =
+        (look.field.metrics.text_area).unwrap_or_else(|| TextAreaMetrics::kit(&look.field));
+    let shades = main.live_words_now().into_iter();
+    let spans = shades.map(|(range, strength)| {
+        let color = look.text.alpha(look.text.a * strength);
+        Span::new(range.start, range.end).color(color)
+    });
+    let high = style.size * 1.12;
+    let slot = InlineBox::new(2.5, high)
+        .baseline(high - style.size * 0.18)
+        .keep_with_prev(true);
+    let bar = el().w(1.5).h(high).radius(1.0).fill(look.text).cycle(CARET);
+    let written = text(words.text().to_owned())
+        .font(style)
+        .color(look.text)
+        .spans(spans.collect::<Vec<_>>())
+        .w_full()
+        .wrap_anywhere()
+        .inline(words.text().len(), slot, row().justify_end().child(bar));
+    let shown = col()
+        .key("dictation-words")
+        .a11y_hidden()
+        .w_full()
+        .padding(padding)
+        .child(
+            col()
+                .key("dictation-words-seen")
+                .w_full()
+                .max_h(FIELD_ROWS * style.line_px())
+                .scroll(ScrollSpec { stick_bottom: true })
+                .child(written),
+        );
+    vec![field.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)), shown]
+}
+
+/// How many lines the message field grows to.
+const FIELD_ROWS: f32 = 10.0;
+
+/// The words so far, over a field that has text of its own.
 pub fn preview(look: &Look, main: &Main) -> Option<El> {
+    if main.live_words().is_some() {
+        return None;
+    }
     live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
 }
 

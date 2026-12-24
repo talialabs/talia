@@ -6,14 +6,23 @@ use rune::{El, ElementInfo, Key, KeyEvent, Tx};
 
 use crate::app::{App, Main};
 use crate::keys::LAYERS;
-use crate::pane_view;
 use crate::panel::FLOATING;
+use crate::{composer, pane_view};
 
 pub(crate) trait Left {
     /// `close` runs when Tab takes the keyboard from this to the page behind, and not when it goes
     /// to something that opened over this. A press elsewhere closes by itself. To be called after
     /// the key is set.
     fn closes_when_left(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
+
+    /// `closes_when_left` for a list that floats. Tab has it after all else in the window, so the
+    /// keyboard goes back to the button with the key `opener`, which opened it, or to the message
+    /// field where the list has no button.
+    fn returns_when_left(
+        self,
+        close: impl Fn(&mut App) + Clone + 'static,
+        opener: Option<String>,
+    ) -> Self;
 
     /// The same, and Escape closes too.
     fn closes(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
@@ -34,7 +43,30 @@ impl Left for El {
         let own = self.key_ref().map(str::to_owned);
         self.on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
             if !within {
-                left(app, tx, own.clone(), close.clone());
+                let close = close.clone();
+                left(app, tx, own.clone(), move |app, _| close(app));
+            }
+        })
+    }
+
+    fn returns_when_left(
+        self,
+        close: impl Fn(&mut App) + Clone + 'static,
+        opener: Option<String>,
+    ) -> Self {
+        let own = self.key_ref().map(str::to_owned);
+        self.on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
+            if !within {
+                let (close, opener) = (close.clone(), opener.clone());
+                left(app, tx, own.clone(), move |app, tx| {
+                    close(app);
+                    let Some(main) = app.main() else {
+                        return;
+                    };
+                    // The field of the list's own pane, which need not be the one in front.
+                    let key = opener.as_deref().unwrap_or(composer::FIELD);
+                    pane_view::focus_now(main, tx, key, true);
+                });
             }
         })
     }
@@ -65,7 +97,8 @@ impl Left for El {
         })
         .on_focus_change(move |app: &mut App, focused: bool, tx: &mut Tx| {
             if !focused {
-                left(app, tx, own.clone(), close.clone());
+                let close = close.clone();
+                left(app, tx, own.clone(), move |app, _| close(app));
             }
         })
     }
@@ -103,10 +136,11 @@ pub(crate) fn into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         let pane = main.card_pane();
         pane.and_then(|pane| main.with_pane(pane, Main::card_floats)) == Some(true)
     });
-    // Not from a list or a dialog over the card.
+    // Not from a list or a dialog over the card: a floated list has the path of what draws it.
     let under = tx.focused_path().is_none_or(|path| {
         let part = path.split('/').nth(1);
         matches!(part, Some("main-column" | "sidebar" | "details-toggle"))
+            && !path.split('/').any(|part| part == "menu-over")
     });
     if floats && under {
         tx.focus(FLOATING, true);
@@ -114,19 +148,24 @@ pub(crate) fn into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     floats && under
 }
 
-fn left(app: &mut App, tx: &mut Tx, own: Option<String>, close: impl Fn(&mut App) + 'static) {
+fn left(
+    app: &mut App,
+    tx: &mut Tx,
+    own: Option<String>,
+    close: impl Fn(&mut App, &mut Tx) + 'static,
+) {
     // A row that is chosen or a shortcut may have opened another list in this one's place.
     if !app.tabbed || !tx.focus_visible() {
         return;
     }
     let pane = app.main().map(Main::pane);
-    tx.read_elements(move |app: &mut App, shown, _: &mut Tx| {
+    tx.read_elements(move |app: &mut App, shown, tx: &mut Tx| {
         if own.is_some_and(|own| is_over(shown, &own)) {
             return;
         }
         match pane {
-            Some(pane) => pane_view::act_in(app, pane, close),
-            None => close(app),
+            Some(pane) => pane_view::act_in(app, pane, |app| close(app, tx)),
+            None => close(app, tx),
         }
     });
 }
