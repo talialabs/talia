@@ -593,6 +593,10 @@ impl App {
         }
     }
 
+    pub(crate) fn laid_out_width(&self) -> Option<f32> {
+        self.window.width
+    }
+
     /// The window was laid out this wide.
     pub(crate) fn window_laid_out(&mut self, width: f32) {
         self.window.width = Some(width);

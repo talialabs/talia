@@ -11,6 +11,7 @@ use talia_native_client::settings::{Appearance, defaults, providers};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
+use crate::navigate::command;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -83,6 +84,50 @@ fn the_notice_offers_another_provider() {
 
 fn page_of(runtime: &Runtime<App>) -> Option<Page> {
     main_of(runtime).settings_page()
+}
+
+fn focused(runtime: &mut Runtime<App>) -> String {
+    let mut key = String::new();
+    runtime.update(|_, tx| key = tx.focused().unwrap_or_default().to_owned());
+    key
+}
+
+fn searched(runtime: &Runtime<App>) -> &str {
+    &main_of(runtime).preferences.search.text
+}
+
+#[test]
+fn slash_and_find_go_to_the_search_of_the_settings() {
+    let mut runtime = scene("light");
+    let typed = |runtime: &mut Runtime<App>, event: KeyEvent| {
+        runtime.key(event);
+        settle(runtime);
+    };
+    let text = |words: &str| KeyEvent::from(Key::Text(words.to_owned()));
+    runtime.click("open-settings");
+    settle(&mut runtime);
+
+    // The "/" goes there without being written; in the field it is written.
+    typed(&mut runtime, text("/"));
+    assert_eq!(focused(&mut runtime), "settings-search");
+    assert_eq!(searched(&runtime), "");
+    typed(&mut runtime, text("a"));
+    typed(&mut runtime, text("/"));
+    assert_eq!(searched(&runtime), "a/");
+    // "mod+f" goes there from anywhere on the page, the field too, and takes what was typed.
+    typed(&mut runtime, command('f'));
+    typed(&mut runtime, text("b"));
+    assert_eq!(searched(&runtime), "b");
+    runtime.click("nav-threads");
+    settle(&mut runtime);
+    typed(&mut runtime, command('f'));
+    assert_eq!(focused(&mut runtime), "settings-search");
+
+    // Without the page neither is for it.
+    runtime.click("close-settings");
+    settle(&mut runtime);
+    typed(&mut runtime, text("/"));
+    assert!(runtime.find("settings").is_none());
 }
 
 /// The last change that was asked of the server, with its number.
