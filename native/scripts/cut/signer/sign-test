@@ -128,6 +128,7 @@ begin "a complete run after the last green one was cancelled"; change $R '.workf
 begin "red, tried again and green"; change $R '.workflow_runs[2].run_attempt = 3'; signs
 begin "red before the last green one"; change $R ".workflow_runs += [$(complete 7 $before 2 completed failure 30)]"; change activity ". += [{ref: \"refs/heads/rewrite\", after: \"$before\", timestamp: \"$(ago 30)\"}]"; signs
 begin "the list of pushes in another order"; change activity 'reverse'; signs
+begin "red, and the list of pushes in another order"; change activity 'reverse'; change $R '.workflow_runs[0] |= (.run_attempt = 2 | .conclusion = "failure")'; ends refused "is not green"
 begin "nothing was pushed after the green one for long"; change activity ".[2].timestamp = \"$(ago 300)\""; signs
 begin "GitHub is asked ten times"; signs; [ "$(grep -c '^ask' "$STATE/calls")" = 10 ] || wrong "asked $(grep -c '^ask' "$STATE/calls") times"
 
