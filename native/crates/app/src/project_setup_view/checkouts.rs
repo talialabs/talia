@@ -1,7 +1,7 @@
 //! How each checkout of the open project's group joins the sidebar's projects: the web app's
 //! "Checkouts" (`ProjectSettingsPanel.tsx`), where each has its grouping rule.
 
-use rune::{El, row};
+use rune::El;
 use rune_kit::{Select, SelectOption};
 use talia_native_client::shell::groups::{Mode, checkout_key};
 use talia_native_client::wire::Project;
