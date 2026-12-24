@@ -92,6 +92,7 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
         .role("listitem")
         .focusable(true)
         .press_on_return()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .label(starts::NO_PROJECT)
         .focus_selected(chosen)
         .h(34.0)

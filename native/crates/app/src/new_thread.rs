@@ -194,6 +194,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .focusable(true)
             .press_on_return()
             .label(project.title.clone())
+            .focus_ring(2.0, -2.0, look.kit.c.border_focus)
             .focus_selected(chosen)
             .h(34.0)
             .px(10.0)
