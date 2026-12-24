@@ -1319,7 +1319,7 @@ mod tests {
             message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         };
         thread.queued = vec![queued].into();

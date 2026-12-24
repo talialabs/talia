@@ -20,6 +20,7 @@ use talia_native_client::send::Picture;
 use super::Main;
 use super::notices::Notice;
 use super::quotes::{written, written_before};
+use super::turns::is_edit_key;
 use crate::look::Look;
 use crate::{file_icons, icons};
 
@@ -387,6 +388,10 @@ impl Main {
     }
 
     fn put_link(&mut self, thread: &str, link: &str, after: &str) {
+        // The edit of a queued message shows what it adds beside its words, which are no draft.
+        if is_edit_key(thread) {
+            return;
+        }
         let mut then = String::new();
         self.change_words_of(thread, |edit| then = put_chip(edit, link, after));
         self.field.coming.moved(thread, after, &then);
