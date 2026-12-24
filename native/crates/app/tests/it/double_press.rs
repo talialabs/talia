@@ -102,6 +102,31 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
     );
 }
 
+/// The list of commands is a dialog, behind which the window itself hears no press.
+#[test]
+fn a_double_press_on_a_row_of_the_palette_approves_nothing() {
+    for button in ["approve", "decline"] {
+        let mut runtime = scene("approval");
+        let at = middle(places(&runtime, button)[0]);
+        runtime.update(|app, _| {
+            app.main_mut()
+                .expect("a screen")
+                .open_palette(talia_native::scenes::NOW);
+        });
+        settle(&mut runtime);
+        // A press beside the list closes it.
+        press(&mut runtime, at);
+        assert!(
+            main_of(&runtime).palette().is_none(),
+            "{button}: it is closed"
+        );
+        wait(&mut runtime, 0.2);
+        press(&mut runtime, at);
+        settle(&mut runtime);
+        assert!(done(&runtime).is_empty(), "{button}: {:?}", done(&runtime));
+    }
+}
+
 #[test]
 fn a_double_press_on_one_approval_answers_no_other() {
     for button in ["approve", "decline"] {

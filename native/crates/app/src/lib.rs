@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
+use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, el, row};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
@@ -801,6 +801,19 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
 }
 
+/// Behind an open dialog the window's outermost element hears no press; this one does, so that a
+/// press that closes a dialog counts as the first of a double press too ([`steady`]).
+fn hears_every_press() -> El {
+    el().key("presses")
+        .absolute(0.0, 0.0)
+        .modal_exempt(true)
+        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+            let place = [at.window_x, at.window_y];
+            app.presses
+                .down(place, tx.clock(), tx.double_click_interval());
+        })
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
     broadcast_view::shown(app, drawn(app, cx))
@@ -954,10 +967,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
-        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
-            let place = [at.window_x, at.window_y];
-            app.presses
-                .down(place, tx.clock(), tx.double_click_interval());
+        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
             if let Some(main) = app.main() {
                 main.own_input();
             }
@@ -1003,6 +1013,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(project_menu::dialog(look, app, main))
