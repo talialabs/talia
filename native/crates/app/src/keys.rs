@@ -300,6 +300,19 @@ pub(crate) fn confirms(
     }
 }
 
+/// [`meant`], for a button that takes the place of another by itself, marked with [`comes`]: a press
+/// from the pointer does nothing either on one that has just come to where the pointer rests. It was
+/// for what stood there before.
+pub(crate) fn meant_here(
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    meant(move |app, tx| {
+        if tx.press_point().is_none() || !app.presses.early() {
+            act(app, tx);
+        }
+    })
+}
+
 /// [`meant`], for a press that needs the server's screen alone.
 pub(crate) fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     meant(move |app, _| {
