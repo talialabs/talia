@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Tries `signing` with a certificate that is made here, on a Mac of GitHub's: the keychain, both signatures, the image, that nothing
+# secret is said or left, and every no.
+#
+#   native/scripts/cut/signing-trial <talia-mac-app-arm64.zip>
+#
+# Not the real ones, because the certificate is not Apple's: the team that `codesign` names, the notary, the ticket and Gatekeeper.
+# `signing` has no switch for a trial: this tries a copy, whose PATH and team are other ones.
+set -euo pipefail
+[ "$(uname)" = Darwin ] && [ "${GITHUB_ACTIONS:-}" = true ] || { echo "only on GitHub's Mac: it trusts a certificate"; exit 2; }
+zip=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+top=$(cd "$(dirname "$0")/../../.." && pwd)
+work=$(mktemp -d "$RUNNER_TEMP/trial.XXXXXX"); cd "$work"
+name=talia-mac-app-arm64 count=0
+export STATE=$work/state; mkdir "$STATE" bin tree
+wrong() { echo "::error::signing-trial: $*"; cat "$STATE/log" 2>/dev/null || true; exit 1; }
+ok() { count=$((count + 1)); echo "ok      $*"; }
+
+(cd "$top" && tar -cf - native/scripts scripts/release native/crates/client/src/store.rs) | tar -xf - -C "$work/tree"
+sed -i '' 's/^pub(crate) const TEAM: &str = ".*";$/pub(crate) const TEAM: \&str = "TRIAL12345";/' tree/native/crates/client/src/store.rs
+sed -i '' "s#^PATH=/usr/bin#PATH=$work/bin:/usr/bin#" tree/native/scripts/cut/signing
+signing=$work/tree/native/scripts/cut/signing
+cmp -s "$signing" "$top/native/scripts/cut/signing" && wrong "the copy is no other one"
+
+stand_in() { cat >"bin/$1"; chmod +x "bin/$1"; }
+# Everything a program was started with, to look for secrets in it.
+stand_in codesign <<'S'
+#!/bin/bash
+printf 'codesign %s\n' "$*" >>"$STATE/called"; env >>"$STATE/called"
+[ "$1" = --display ] || exec /usr/bin/codesign "$@"
+/usr/bin/codesign "$@" 2>&1 | sed 's/^TeamIdentifier=.*/TeamIdentifier=TRIAL12345/'
+S
+stand_in security <<'S'
+#!/bin/bash
+printf 'security %s\n' "$*" >>"$STATE/called"; env >>"$STATE/called"
+exec /usr/bin/security "$@"
+S
+stand_in sleep <<<$'#!/bin/bash\nexit 0'
+stand_in spctl <<<$'#!/bin/bash\nprintf "%s\\n" "x: accepted" "source=$(cat "$STATE/source")" "origin=Somebody"'
+stand_in xcrun <<'S'
+#!/bin/bash
+printf 'xcrun %s\n' "$*" >>"$STATE/called"; env >>"$STATE/called"
+case "$1 $2" in
+  "notarytool submit")
+    file= ; while [ $# -gt 0 ]; do [ "$1" != --key ] || file=$2; shift; done
+    cmp -s "$file" "$STATE/login" && [ "$(stat -f %Lp "$file")" = 600 ] || { echo "Error: the login is not as it was given"; exit 1; }
+    printf 'Conducting pre-submission checks\n  id: 01234567-89ab-cdef-0123-456789abcdef\n'
+    [ ! -s "$STATE/broken" ] || { : >"$STATE/broken"; echo "Error: broken off"; exit 1; }
+    echo "Successfully uploaded file" ;;
+  "notarytool info") n=$(($(cat "$STATE/asked" 2>/dev/null || echo 0) + 1)); echo $n >"$STATE/asked"
+    [ $n -gt 1 ] && echo "  status: $(cat "$STATE/status")" || echo "  status: In Progress" ;;
+  "notarytool log") echo '{"statusSummary":"Archive contains critical validation errors","issues":[{"path":"talia.app","message":"no"}]}' ;;
+esac
+S
+
+# With a file of its own: else openssl adds what its own settings say, and macOS takes the certificate for no signer's.
+certificate() { # <name> <common name> <team>
+  printf '%s\n' '[req]' 'distinguished_name=who' 'x509_extensions=signer' 'prompt=no' '[who]' "CN=$2" "OU=$3" \
+    '[signer]' 'basicConstraints=critical,CA:false' 'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' >"$1.cnf"
+  /usr/bin/openssl genrsa 2048 2>/dev/null >"$1.pem"
+  /usr/bin/openssl req -x509 -new -key "$1.pem" -days 30 -config "$1.cnf" -outform der -out "$1.cer"
+}
+certificate good "Developer ID Application: Trial (TRIAL12345)" TRIAL12345
+certificate other "Developer ID Application: Trial (OTHER12345)" OTHER12345
+certificate kind "Apple Development: Trial (TRIAL12345)" TRIAL12345
+sudo /usr/bin/security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain good.cer
+/usr/bin/openssl ecparam -name prime256v1 -genkey -noout >"$STATE/login"
+
+key() { SIGNING_KEY=$(cat "$1.pem") SIGNING_CERTIFICATE=$(base64 <"$2.cer" | tr -d '\n') "$signing" key >"$STATE/log" 2>&1; }
+refused() { # <words> <command>...
+  local words=$1; shift
+  if "$@"; then wrong "it went on: $words"; fi
+  grep -qF "$words" "$STATE/log" || wrong "another reason than: $words"
+  ok "no: $words"
+}
+run() { "$signing" "$@" >"$STATE/log" 2>&1; }
+login() { NOTARY_KEY=$(cat "$STATE/login") NOTARY_KEY_ID=${id:-ABCDE12345} NOTARY_ISSUER=01234567-89ab-cdef-0123-456789abcdef run notarize "$1"; }
+clean() { [ ! -e "$RUNNER_TEMP/signing" ] && [ -z "$(ls "$RUNNER_TEMP"/notary.* 2>/dev/null)" ] || wrong "something of the key is left"; }
+
+refused "has no key or no certificate yet" run key
+refused "no Developer ID Application of the team" key other other
+refused "no Developer ID Application of the team" key kind kind
+refused "the key is not the one of the certificate" key other good
+run gone; clean
+refused "no package, or no key" run sign "$zip" "$work/none"
+
+before=$(/usr/bin/security list-keychains -d user)
+key good good || wrong "the key was not taken"
+[ ! -e "$RUNNER_TEMP/signing/key.pem" ] || wrong "the key lies in a file"
+ok "the key is in a keychain of its own"
+run sign "$zip" "$work/signed" || wrong "it was not signed"
+app=$work/signed/$name/talia.app
+/usr/bin/codesign --verify --deep --strict "$app"
+/usr/bin/codesign --display --verbose=4 "$app" 2>&1 | grep -q '^Authority=Developer ID Application: Trial' || wrong "the app is not signed with the key"
+/usr/bin/codesign --display --verbose=4 "$app/Contents/MacOS/talia" 2>&1 | grep -q '^Authority=Developer ID Application: Trial' || wrong "the server is not signed with the key"
+/usr/bin/codesign --display --entitlements - --xml "$app" 2>/dev/null | grep -q com.apple.security.device.audio-input || wrong "no microphone"
+grep -q "Developer ID Application" "$STATE/log" && wrong "the log names the signer"
+[ "$(stat -f %Lp "$app/Contents/MacOS/talia-native")" = 755 ] || wrong "nobody else could start the app"
+ok "the app, its server and the image are signed"
+run gone; clean
+if /usr/bin/codesign --force --sign "Developer ID Application: Trial (TRIAL12345)" "$work/bin/sleep" 2>/dev/null; then wrong "the key can still be used"; fi
+[ "$(/usr/bin/security list-keychains -d user)" = "$before" ] || wrong "the list of keychains is another one"
+ok "the key is gone"
+run gone && clean && ok "gone, asked twice"
+
+echo Accepted >"$STATE/status"
+refused "has no login for Apple's notary yet" run notarize "$work/signed"
+id=short refused "has no login for Apple's notary yet" login "$work/signed"
+echo yes >"$STATE/broken"; login "$work/signed" || wrong "Apple's yes was not heard"; clean
+grep -q "broken off" "$STATE/log" || wrong "the broken upload was not told"
+ok "Apple's yes, after an upload that broke off"
+echo Invalid >"$STATE/status"; rm "$STATE/asked"
+refused "Apple refused it" login "$work/signed"; clean
+grep -q "talia.app: no" "$STATE/log" || wrong "it does not say why"
+echo "In Progress" >"$STATE/status"
+refused "has not decided within an hour" login "$work/signed"; clean
+
+ditto "$work/signed" "$work/other"
+echo "Developer ID" >"$STATE/source"
+refused "does not see talia.app as notarized" run finish "$work/other"
+echo "Notarized Developer ID" >"$STATE/source"
+run finish "$work/signed" || wrong "it was not finished"
+grep -q Somebody "$STATE/log" && wrong "the log names the signer"
+[ "$(ls -A "$work/signed/out" | xargs)" = "SHA256SUMS $name.dmg $name.zip" ] || wrong "not the three files"
+(cd "$work/signed/out" && shasum -a 256 -c SHA256SUMS)
+mkdir "$work/back" && ditto -x -k "$work/signed/out/$name.zip" "$work/back" && /usr/bin/codesign --verify --deep --strict "$work/back/$name/talia.app"
+ok "packed, and whole after unpacking"
+
+# No program was given anything secret, by its words or by its environment.
+for secret in good.pem other.pem state/login; do
+  if grep -qF "$(sed -n 2p "$secret")" "$STATE/called"; then wrong "$secret was given to a program"; fi
+done
+if grep -qE 'SIGNING_KEY|NOTARY_KEY=|partition-list|unlock-keychain|create-keychain' "$STATE/called"; then wrong "a secret, or a password, was given to a program"; fi
+[ "$(grep -c '^codesign' "$STATE/called")" -gt 5 ] && [ "$(grep -c '^xcrun' "$STATE/called")" -gt 5 ] || wrong "the stand-ins were not asked"
+ok "nothing secret in a command or an environment"
+echo "signing-trial: $count passed"
