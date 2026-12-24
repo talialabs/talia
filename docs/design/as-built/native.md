@@ -2404,7 +2404,10 @@ dialog included; `notices_view.rs` draws it. An error that is about a thread
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
 web app's "Undo" at the foot of the sidebar (settle, snooze, unpin, archive,
-discarded drafts; five seconds), and `thread.undo` presses it. Missing: the web
+discarded drafts; five seconds), and `thread.undo` presses it. A drop in the list that pins, unpins,
+settles, un-settles or wakes goes the way of the row's menu (`Main::send_drop_step`), so it is
+undone the same. A pin without a place of its own gets the key above the pins of every server
+(`Main::key_above_pins`): one without a key lists below all that have one. Missing: the web
 app's newest offer takes that key in a text field too, until another is pressed.
 
 A finished "Commit & push" by key offers what the server's `toast.cta` says
@@ -2651,8 +2654,10 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
 - Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
   `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
   field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
-- Dragging: a row goes among the panes of its own server only (`carry_row`, `drop_among_panes`),
-  and into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
+- Dragging: a row of a server on the window goes among the panes of that server only (`carry_row`,
+  `drop_among_panes`). One of a server that is not on the window brings it there, left or right of
+  the panes it is let go over (`Load::Foreign`, `App::stand_beside`): the web app can put it into
+  any pane or strip. A row also goes into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
   carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
   columns of one server.
 - Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
