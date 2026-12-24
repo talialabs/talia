@@ -1091,7 +1091,7 @@ impl App {
             talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
         pairing.phase = match read {
             Ok(link) => {
-                let mut answer = Latest::default();
+                let answer = Latest::default();
                 if let Some(waker) = waker {
                     answer.set_waker(waker);
                 }
