@@ -6,7 +6,7 @@ use talia_native_client::second_machine::{FILE_MAX_BYTES, FILES_MAX_COUNT, Ignor
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::second_machine::Form;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::handoff_view::said;
 use crate::look::{Look, SMALL, TINY, TITLE};
 
@@ -89,12 +89,8 @@ fn folder(look: &Look, form: &Form) -> El {
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.handoff.add {
-                Some(form) => &mut form.path,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(|app: &mut App| {
+            app.field(|main| main.handoff.add.as_mut().map(|form| &mut form.path))
         })
         .on_change(|app: &mut App, _: &mut Tx| act(app, Main::folder_typed))
         .build(&look.kit)
