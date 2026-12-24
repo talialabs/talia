@@ -15,7 +15,7 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::sent;
-use talia_native_client::thread::{Item, Kind, Status, Steer};
+use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
@@ -292,6 +292,24 @@ pub(crate) fn steer_mark(look: &Look, item: &Item) -> Option<El> {
     )
 }
 
+/// The word under a message that did not come to its end (`UserMessageProjectedStatus`).
+pub(crate) fn ended(look: &Look, item: &Item) -> Option<El> {
+    let ending = item.ending?;
+    let color = match ending {
+        Ending::Failed => look.failed,
+        Ending::Interrupted | Ending::Cancelled => look.faint,
+    };
+    let word = text(ending.label()).font(TINY).color(color);
+    Some(word.key("ended").pr(4.0))
+}
+
+/// The word under a reply that a stop cut off and that has no row of its own to say it in
+/// (`AssistantTimelineRow`).
+pub(crate) fn cut_off(look: &Look, item: &Item) -> Option<El> {
+    let word = ended(look, item).filter(|_| item.ending == Some(Ending::Interrupted))?;
+    Some(word.mt(6.0))
+}
+
 /// What the time of a steer says where the mark is left out.
 pub(crate) fn steer_about(steer: Steer) -> &'static str {
     match steer {
@@ -425,6 +443,7 @@ fn own(
         .children(bubble)
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
+        .children(ended(look, item))
         .child(rows::sent_actions(item, &plain, shown, None))
 }
 
@@ -905,6 +924,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .items_end()
         .child(bubble)
         .children(steer_mark(look, item))
+        .children(ended(look, item))
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(actions)

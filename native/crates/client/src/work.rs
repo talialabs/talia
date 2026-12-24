@@ -430,6 +430,7 @@ mod tests {
             id: subject.into(),
             run: None,
             status: Status::Done,
+            ending: None,
             started: None,
             completed: None,
             kind: Kind::Tool(tool),

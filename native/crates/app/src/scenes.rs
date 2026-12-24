@@ -721,6 +721,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events-steer", |app| events_scenes::steer(app, false)),
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
+    ("events-endings", |app| events_scenes::endings(app, false)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
     ("pressure", |app| {
@@ -1472,6 +1473,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         id: id.into(),
         run: Some(run.into()),
         status,
+        ending: None,
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,
