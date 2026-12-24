@@ -468,40 +468,6 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Controls that do nothing in one screen alone, each with why. Which screen presses a control that
-/// several have differs from run to run, so without these the walk is red only now and then.
-const EXPECTED_IN: &[(&str, &str, &str)] = &[(
-    "pull-rewrite",
-    "button \"Description\"",
-    "finding 520: the heading does not fold the description while it is being rewritten",
-)];
-
-fn is_expected_in(screen: &str, control: &str) -> bool {
-    { EXPECTED_IN.iter() }.any(|(one, expected, _)| *one == screen && *expected == control)
-}
-
-/// The control of this name, in its screen as it opens.
-fn control_in(runtime: &Runtime<App>, screen: &str, control: &str) -> ElementInfo {
-    { controls(runtime).into_iter() }
-        .find(|one| name(one) == control)
-        .unwrap_or_else(|| panic!("{screen}: no {control}"))
-}
-
-/// Pressed first, each of [`EXPECTED_IN`] does nothing: one that does something needs no reason.
-#[test]
-fn what_is_expected_of_one_screen_is_so() {
-    for &(screen, control, _) in EXPECTED_IN {
-        let mut runtime = Screens { screen }.open();
-        let here = control_in(&runtime, screen, control);
-        assert!(!here.disabled, "{screen}: {control}");
-        assert_eq!(
-            press(&mut runtime, &here),
-            Some(false),
-            "{screen}: {control}"
-        );
-    }
-}
-
 /// The tools of a device lie over its button for a screenshot, which works once they are closed.
 #[test]
 fn a_screenshot_is_saved_when_the_tools_over_its_button_are_closed() {
@@ -592,9 +558,6 @@ fn every_control_of(part: usize) {
         pressed += presses;
         off.extend(disabled);
         for control in here {
-            if is_expected_in(screen, &control) {
-                continue;
-            }
             dead.entry(control).or_default().push(screen);
         }
     }
