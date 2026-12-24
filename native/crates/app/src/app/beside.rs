@@ -434,6 +434,10 @@ impl App {
             .is_some_and(|main| main.is_hovered(pane))
         {
             self.keyboard_in(pane, tx);
+            // Who presses in a thread has seen it: the next key is meant for it.
+            if let Some(main) = self.main_mut() {
+                main.found_keyboard();
+            }
             crate::pane_view::pressed_beside(self, tx);
         }
     }
