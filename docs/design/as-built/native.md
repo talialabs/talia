@@ -183,10 +183,11 @@ the message's `context` a record for every attachment, named in the words or not
   a row over the field only when it did not arrive, or is a voice message.
 - What is read or made smaller beside the window comes to the place it was given at: the words that
   stood before the caret then. Several of one paste come one behind the other.
-- The chip and the attachment are one thing: Backspace, a cut, the tile's cross and a failed file's row
+- The chip and the attachment are one thing: Backspace, Delete, a cut, the tile's cross and a failed file's row
   take both, an undo or a paste brings both back (`Main::follow_chips`, the last 20 are kept). The
   server's copy goes at once; what comes back is sent up again. In the web app the tile stays when the
-  chip is deleted.
+  chip is deleted. A link in a block of code is no chip and keeps its attachment. A chip of something
+  this app does not have (copied from a sent message, or out of a queued one) becomes its plain name.
 - Labels are not kept with the words. `chip_label` knows them from the attachments the app has read
   (`note_all`), so those are said before the words are shown.
 - A press opens the picture or the file, or sends one that did not arrive up again.
