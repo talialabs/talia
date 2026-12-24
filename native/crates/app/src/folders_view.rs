@@ -114,9 +114,9 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
     let picture = app
         .server_screen(&folder.server)
         .map(|main| project_icon::of(look, main, &folder.project, 16.0));
-    let toggled = key.clone();
+    let toggled = Arc::clone(folder);
     let menu = key.clone();
-    let turned = key.clone();
+    let turned = Arc::clone(folder);
     let line = row()
         .key("folder")
         .w_full()
@@ -130,7 +130,9 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .label(said)
         .expanded(folder.open)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_folder(&toggled))
+        .on_press(move |app: &mut App| {
+            app.turn_folder(&toggled, !toggled.open);
+        })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.open_folder_menu(&menu, at);
         })
@@ -139,8 +141,8 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             let mods = event.mods;
             let plain = !(mods.alt || mods.ctrl || mods.cmd || mods.logo || mods.shift);
             match event.key {
-                Key::Right if plain => app.set_folder(&turned, true),
-                Key::Left if plain => app.set_folder(&turned, false),
+                Key::Right if plain => app.turn_folder(&turned, true),
+                Key::Left if plain => app.turn_folder(&turned, false),
                 _ => false,
             }
         })
