@@ -962,3 +962,54 @@ fn new_thread_offers_the_projects_of_every_server() {
         b.kill().await;
     });
 }
+
+/// Mod+N asks as the button does: the list, with the project in use first and "No project" after
+/// it, and nothing is begun until one is chosen.
+#[test]
+fn mod_n_asks_where_and_begins_nothing() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let name = second.path().file_name().expect("a name");
+    let here = name.to_string_lossy().into_owned();
+
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('n'),
+        mods,
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).new_draft().is_none());
+    let rows = rows_saying(&runtime, &[]);
+    assert!(rows.len() >= 3, "{:?}", options(&runtime));
+    let current = rows_saying(&runtime, &["Current \u{b7} ", &here]);
+    assert_eq!(current.len(), 1, "{:?}", options(&runtime));
+    assert_eq!(rows[0].0, current[0].0, "{:?}", options(&runtime));
+    assert!(rows[1].1.contains("No project"), "{:?}", options(&runtime));
+
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    assert!(main_of(&runtime).new_draft().is_none());
+    assert_eq!(open(&runtime), Some("two"));
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
