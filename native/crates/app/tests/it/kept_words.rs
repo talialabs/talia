@@ -6,7 +6,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native_client::send::Outgoing;
-use talia_native_client::thread::{Item, Queued, ThreadView};
+use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
 use talia_native_client::{Action, Event};
 
 use crate::requests::{change, resolve};
@@ -94,6 +94,83 @@ fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_fiel
     press(&mut runtime, "choice:1");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Check the lamp");
+}
+
+const SET_ASIDE: &str = "Your typed text was set aside";
+const BACK_AFTER: &str = "It will be back in the composer once the question is answered.";
+
+/// Of the scene "question", where the message "Also" was being written.
+fn asked_over_a_message() -> Runtime<App> {
+    let mut runtime = scene("question");
+    change(&mut runtime, "limit", resolve);
+    typed(&mut runtime, "Also");
+    change(&mut runtime, "limit", |kind| {
+        if let Kind::Question(asked) = kind {
+            asked.waiting.pending = true;
+        }
+    });
+    assert_eq!(written(&runtime), "");
+    runtime
+}
+
+#[test]
+fn half_an_answer_goes_to_the_message_when_a_choice_is_clicked() {
+    let mut runtime = asked_over_a_message();
+    typed(&mut runtime, " 800 m ");
+    press(&mut runtime, "choice:0");
+    assert_eq!(written(&runtime), "");
+    let chosen = main_of(&runtime).answer().expect("an answer");
+    assert_eq!(chosen.selected, ["200 m"]);
+    assert_eq!(toasted(&runtime), toast(SET_ASIDE, BACK_AFTER));
+    press(&mut runtime, "answer");
+    // The second question takes several choices.
+    typed(&mut runtime, "wind");
+    press(&mut runtime, "choice:0");
+    press(&mut runtime, "choice:1");
+    let chosen = main_of(&runtime).answer().expect("an answer");
+    assert_eq!(chosen.selected.len(), 2);
+    // In another thread and back, all of it waits.
+    press(&mut runtime, "t4/card");
+    assert_eq!(written(&runtime), "");
+    press(&mut runtime, "t1/card");
+    change(&mut runtime, "limit", |_| {});
+    assert_eq!(written(&runtime), "");
+    press(&mut runtime, "answer");
+    assert!(matches!(
+        actions(&runtime).last(),
+        Some(Action::Answer { .. })
+    ));
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "Also\n\n800 m\n\nwind");
+}
+
+#[test]
+fn half_an_answer_goes_to_the_message_when_a_digit_chooses() {
+    let mut runtime = scene("question");
+    typed(&mut runtime, "800 m");
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Text("2".to_owned())));
+    settle(&mut runtime);
+    let chosen = main_of(&runtime).answer().expect("an answer");
+    assert_eq!(chosen.selected, ["500 m"]);
+    assert_eq!(written(&runtime), "");
+    assert_eq!(toasted(&runtime), toast(SET_ASIDE, BACK_AFTER));
+    // Answered somewhere else: it is there all the same.
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "800 m");
+}
+
+/// Nothing is said, and nothing changes, where nothing was typed.
+#[test]
+fn a_choice_with_an_empty_field_leaves_the_message_as_it_was() {
+    let mut runtime = asked_over_a_message();
+    let before = toasted(&runtime);
+    press(&mut runtime, "choice:0");
+    press(&mut runtime, "choice:1");
+    assert_eq!(toasted(&runtime), before);
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "Also");
 }
 
 #[test]

@@ -570,7 +570,6 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, page: &Page, detail: &De
 fn short(app: &App, look: &Look, detail: &Detail) -> El {
     row()
         .key("pull-short")
-        .role("group")
         .label(format!("{}, by {}", detail.title, author(detail)))
         .h(32.0)
         .px(20.0)
@@ -578,6 +577,10 @@ fn short(app: &App, look: &Look, detail: &Detail) -> El {
         .items_center()
         .fill(look.panel)
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        // It stands over the page: a press between its words ends here.
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
+        .role("group")
         .child(text(author(detail)).font(SMALL).color(look.muted))
         .child(
             text(detail.title.clone())

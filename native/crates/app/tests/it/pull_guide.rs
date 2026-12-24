@@ -518,6 +518,8 @@ fn the_tabs_beside_the_new_thread_turn_once_the_notice_is_gone() {
         "the tab at {x} {y}, the notice at {left} {top} {wide} {high}"
     );
     press(&mut runtime, "notice-1/close");
+    // Its place takes the second press of a double one.
+    pass(&mut runtime, 250);
     press(&mut runtime, "pull-tab-code");
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
 }
