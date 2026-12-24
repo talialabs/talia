@@ -87,8 +87,9 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
     (
         "Connections",
         &[
+            (Page::Environments, &icons::SERVER),
             (Page::Access, &icons::SHIELD),
-            (Page::Links, &icons::SERVER),
+            (Page::Links, &icons::LINK),
             (Page::Secrets, &icons::KEY),
         ],
     ),
@@ -186,6 +187,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main, &mut layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
+        Page::Environments => crate::environments_page::page(look, app, main),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Devices => device_settings_view::page(look, main),

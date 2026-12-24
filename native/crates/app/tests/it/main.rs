@@ -52,6 +52,7 @@ mod dictation_two_servers;
 mod diff_comments;
 mod double_press;
 mod drag;
+mod environments_page;
 mod escape;
 mod escape_open;
 mod escape_table;
