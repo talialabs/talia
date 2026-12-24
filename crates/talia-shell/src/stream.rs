@@ -339,10 +339,17 @@ impl Subscriber<'_> {
         for change in projects.into_values() {
             let sequence = change.sequence;
             let item = match change.project {
-                Some(project) => Item::ProjectUpdated {
-                    sequence,
-                    project: serde_json::to_value(project)?,
-                },
+                Some(mut project) => {
+                    // Its lookup may have ended since the change was read, and
+                    // its frame gone out before a client knew the project.
+                    if let Some(projects) = &self.service.reader.projects {
+                        projects.identify_known(&mut project);
+                    }
+                    Item::ProjectUpdated {
+                        sequence,
+                        project: serde_json::to_value(project)?,
+                    }
+                }
                 None => Item::ProjectRemoved {
                     sequence,
                     project_id: change.project_id,

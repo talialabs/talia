@@ -13,6 +13,10 @@ pub trait ProjectShells: Send + Sync {
     /// (`ProjectStore.listShells`), with its repository identity.
     async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause>;
 
+    /// Puts on `project` what is known of its repository by now, without
+    /// looking it up or reading anything.
+    fn identify_known(&self, _project: &mut OrchestrationProjectShell) {}
+
     /// Each project event after `after_sequence`, in order and without end.
     fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<ProjectChange, Cause>>;
 
