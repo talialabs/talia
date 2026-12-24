@@ -91,6 +91,7 @@ pub(crate) fn set_aside_unless(file: &Path, whole: impl FnOnce(&[u8]) -> bool) -
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use crate::window_frame::{Confirm, Frame, Zoom};
 
     /// A `<name>.new` that leads to `/dev/full` stands for a full disk.
     fn full(write: impl Fn(&Store, i64) -> io::Result<()>, name: &str, old: Option<&str>) {
@@ -196,5 +197,72 @@ mod tests {
     fn a_full_disk_keeps_the_devices_name() {
         let write = |store: &Store, _| store.activity_client(|| "client:1".into()).map(drop);
         full(write, "activity-client-id", Some(""));
+    }
+
+    /// The four files as rehearsal.10 (ec3d76c53) wrote them, their bytes taken from a run of its
+    /// writers: a plain write, with the mode that the umask leaves.
+    #[test]
+    fn the_files_of_the_version_before_are_read_and_are_private_after_the_next_write() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let old = [
+            (
+                "project-folders.json",
+                r#"{"expanded":{"github.com/keeper/lamp":false,"legacy-project-cwd:/home/keeper/lamp":false,"project:one":true},"order":["here:project:two","here:project:one"]}"#,
+            ),
+            (
+                "window.json",
+                r#"{"frame":{"x":-12,"y":40,"width":1280,"height":800,"scale":2,"maximized":false,"fullScreen":true},"zoom":-2,"confirmQuit":"double-click"}"#,
+            ),
+            (
+                "thread-groups.json",
+                r#"["lamp room","settled:oil \"store\""]"#,
+            ),
+            (
+                "list.json",
+                r#"{"width":312.5,"hidden":["env-tower","env-shed"]}"#,
+            ),
+        ];
+        for (name, bytes) in old {
+            let file = folder.path().join(name);
+            std::fs::write(&file, bytes).expect("written");
+            let open = std::fs::Permissions::from_mode(0o644);
+            std::fs::set_permissions(&file, open).expect("set");
+        }
+        let folders = store.project_folders();
+        assert_eq!(talia_json::stringify(&serde_json::json!(folders)), old[0].1);
+        let window = store.window();
+        let frame = Frame {
+            position: (-12, 40),
+            size: (1280, 800),
+            scale: 2.0,
+            maximized: false,
+            full_screen: true,
+        };
+        assert_eq!(window.frame, Some(frame));
+        assert_eq!(window.zoom, Zoom::new(-2));
+        assert_eq!(window.confirm, Confirm::Twice);
+        let groups = store.toggled_groups();
+        assert_eq!(groups, ["lamp room", "settled:oil \"store\""]);
+        assert_eq!(store.list_width(), Some(312.5));
+        assert_eq!(store.hidden_servers(), ["env-tower", "env-shed"]);
+
+        store.keep_project_folders(&folders).expect("folders");
+        store.keep_window(window).expect("window");
+        store.keep_toggled_groups(&groups).expect("groups");
+        store.keep_list_width(Some(312.5)).expect("width");
+        for (name, bytes) in old {
+            let file = folder.path().join(name);
+            let now = std::fs::read_to_string(&file).expect("the file");
+            assert_eq!(now, bytes, "{name}");
+            let mode = std::fs::metadata(&file)
+                .expect("the file")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{name}");
+            let bad = folder.path().join(format!("{name}.bad"));
+            assert!(!bad.exists(), "{name} was set aside");
+        }
     }
 }
