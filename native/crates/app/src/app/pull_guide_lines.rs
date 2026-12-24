@@ -194,6 +194,13 @@ impl Main {
         self.pull_guide.lines.drawn.get_mut(at)
     }
 
+    /// The boxes under lines of a guide that hold words and were not added.
+    pub(super) fn open_guide_comments(&self) -> impl Iterator<Item = String> {
+        (self.pull_guide.lines.drafts.values())
+            .filter(|one| !one.text.text.trim().is_empty())
+            .map(Draft::place)
+    }
+
     #[must_use]
     pub fn guide_draft(&self, at: &At) -> Option<&Draft> {
         self.pull_guide.lines.drafts.get(at)

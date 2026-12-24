@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use talia_native_client::context_handoff::{End, Line};
 use talia_native_client::forks::Origins;
 use talia_native_client::forks::lineage::{Delegator, Kin, Sessions, Transfer};
 use talia_native_client::shell::{ThreadRow, ThreadState};
@@ -33,6 +34,32 @@ pub(crate) fn forked(app: &mut App, dark: bool) {
         ..Origins::default()
     });
     show(app, dark, thread);
+}
+
+/// A turn that another agent took over from a summary, and a change back that failed.
+pub(crate) fn handed(app: &mut App, dark: bool) {
+    let end = |instance: &str, model: &str| End {
+        instance: instance.into(),
+        model: Some(model.into()),
+    };
+    let claude = end("claudeAgent", "claude-opus-5-5");
+    let codex = end("codex", "gpt-5.4");
+    let line = |from: &End, to: &End| {
+        Kind::ContextHandoff(Box::new(Line {
+            from: vec![from.clone()],
+            to: to.clone(),
+        }))
+    };
+    let items = vec![
+        user("ask", "r0", "Why does the fog signal start so late?"),
+        answer("old", "r0", "It waits for two readings below the limit."),
+        user("again", "r1", "Try it with one reading instead."),
+        item("over", "r1", Status::Done, line(&claude, &codex)),
+        item("back", "r1", Status::Failed, line(&codex, &claude)),
+        answer("new", "r1", "It now starts with the first reading."),
+    ];
+    let runs = [("r0", RunStatus::Completed), ("r1", RunStatus::Completed)];
+    show(app, dark, thread_of(items, &runs));
 }
 
 /// A fork with a parent to merge back into and a fork of its own, and an agent that is connected.

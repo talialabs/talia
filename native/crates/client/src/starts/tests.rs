@@ -130,6 +130,7 @@ fn a_launch_works_in_the_folder_the_web_apps_would() {
                 model: Default::default(),
                 access: "full-access".into(),
                 workspace,
+                pictures: Vec::new(),
                 files: Vec::new(),
                 context: None,
                 group: None,

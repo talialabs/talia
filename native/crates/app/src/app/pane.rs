@@ -55,6 +55,8 @@ pub struct Pane {
     pub(crate) menu: Option<crate::field::Menu>,
     /// The side chat from whose field the list was opened; none for the thread's own.
     pub(crate) menu_of: Option<String>,
+    /// The line of the open list the keyboard is on, by its key: it is the one marked.
+    pub(crate) line_focused: Option<String>,
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
@@ -67,6 +69,8 @@ pub struct Pane {
     pub(super) asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
     pub(super) advance_at: Option<Millis>,
+    /// The line that says the messages are still coming.
+    pub(super) sync_line: sync_line::SyncLine,
     /// The status of the thread's folder.
     pub(super) checkout: Option<commits::Checkout>,
     /// How far the thread's folder is, while a new worktree is made and set up.
@@ -140,6 +144,7 @@ impl Pane {
             notice: None,
             menu: None,
             menu_of: None,
+            line_focused: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
             secrets: secrets::Secrets::default(),
@@ -148,6 +153,7 @@ impl Pane {
             link_cards: link::Links::default(),
             asking: None,
             advance_at: None,
+            sync_line: sync_line::SyncLine::default(),
             checkout: None,
             setup: None,
             visits: Visits::default(),

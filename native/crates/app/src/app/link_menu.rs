@@ -14,7 +14,7 @@ use super::changes::Scope;
 use super::notices::Notice;
 use super::pane::PaneId;
 use super::right::Surface;
-use super::thread_pulls::Which;
+use super::thread_pulls::{Which, pull_of};
 
 const FILE_MANAGER: &str = "file-manager";
 
@@ -102,17 +102,8 @@ impl Main {
     }
 
     /// The thread's linked pull request that an address names.
-    fn linked_as(&self, address: &str) -> Option<Which> {
-        let found = url::parse(address)?;
-        let key = url::key(&found.host, &found.repository, found.number, Some(address));
-        let which = Which {
-            host: key.host,
-            repository: key.repository,
-            number: key.number,
-        };
-        let links = self.linked_pulls();
-        let mut links = links.iter().filter(|link| link.source != "stack-dismissed");
-        links.any(|link| which.means(link)).then_some(which)
+    pub(crate) fn linked_as(&self, address: &str) -> Option<Which> {
+        pull_of(&self.linked_pulls(), address)
     }
 
     /// Where the file is on the thread's host.

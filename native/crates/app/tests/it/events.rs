@@ -160,7 +160,9 @@ fn the_dots_of_an_unread_steer_brighten_one_after_the_other_and_stand_where_aske
 fn a_message_that_was_cut_off_says_how_it_ended() {
     let runtime = scene("events-endings");
     let elements = runtime.elements();
+    // Not the list, where another thread's card says "Failed".
     let said: Vec<&str> = (elements.iter())
+        .filter(|one| one.path.contains("/timeline/"))
         .filter_map(|one| one.text.as_deref())
         .filter(|text| ["Cancelled", "Interrupted", "Failed", "waiting to be read"].contains(text))
         .collect();

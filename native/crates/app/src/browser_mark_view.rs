@@ -10,6 +10,7 @@ use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::prose::Prose as _;
 use crate::{comment_help_view, icons, pane_view};
 
 pub(crate) const FIELD: &str = "browser-mark-comment";
@@ -293,6 +294,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
             app.field_of(pane, |main| main.mark_comment_mut(&of_thread, &of_tab))
         })
         .build(&look.kit)
+        .prose()
         .key(FIELD);
     let count = main.marked_elements();
     let elements = match count {

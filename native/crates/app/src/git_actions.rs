@@ -8,12 +8,14 @@ pub mod repositories;
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Spinner, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
+use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
 
 use crate::app::commits::Success;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::prose::Prose as _;
 
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
@@ -37,10 +39,11 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         })
 }
 
-/// The open thread's folder can be opened in an editor of the server's machine.
+/// "Open in …" is there for the open thread's folder. For a folder of another computer also where
+/// its server has no editor, and where it says why it cannot be opened.
 pub fn opens(main: &Main) -> bool {
     let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
-    folder && !main.editors().is_empty()
+    folder && (main.folder_reach() != Reach::Here || !main.editors().is_empty())
 }
 
 /// The row that lists the editors, where "Open in" does not stand beside the environment.
@@ -102,7 +105,7 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                 }
             })
     };
-    let preferred = main.preferred_editor();
+    let preferred = main.folder_preferred();
     let first = preferred.map(|(_, name)| {
         let words = if name == "Files" || name == "Finder" || name == "File Explorer" {
             "Open in editor".to_owned()
@@ -112,7 +115,7 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
         line("open-preferred".to_owned(), words, true, None)
     });
     let all = main
-        .editors()
+        .folder_editors()
         .into_iter()
         .map(|(id, name)| line(format!("open-in:{id}"), name.to_owned(), false, Some(id)));
     Some(
@@ -136,12 +139,34 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                     .child(text("Open in…").font(TINY).color(look.muted)),
             )
             .children(all)
+            .children(
+                main.folder_unreachable()
+                    .map(|why| note(look, "open-unreachable", why)),
+            )
+            .children(main.folder_hint().map(|hint| note(look, "open-hint", hint)))
             .on_escape(|app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.commits.editors_open = false;
                 }
             }),
     )
+}
+
+/// A line of the list that only says something.
+fn note(look: &Look, key: &str, words: String) -> El {
+    row()
+        .key(key.to_owned())
+        .px(8.0)
+        .py(4.0)
+        .label(words.clone())
+        .child(
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        )
 }
 
 /// Escape ends the question of a merge.
@@ -665,7 +690,6 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .child(file_list(look, main, status));
 
     let message = TextArea::new(&dialog.message)
-        .spellcheck(true)
         .label("Commit message (optional)")
         .placeholder("Leave empty to auto-generate")
         .width(None)
@@ -686,6 +710,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
+        .prose()
         .key(MESSAGE);
 
     let words = if dialog.new_branch {

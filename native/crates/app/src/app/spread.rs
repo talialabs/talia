@@ -831,7 +831,7 @@ impl Main {
     /// Why the new thread cannot leave now: something of it would not come along.
     fn stays_behind(&self, id: &str) -> Option<&'static str> {
         if self.pictures_coming(id) > 0 {
-            Some("Wait for the picture to be ready.")
+            Some("Wait for the picture or file to be ready.")
         } else if self.files_coming(id) > 0 {
             Some("Wait for the dropped thread to be read.")
         } else if self.awaits_spoken_words(id) {

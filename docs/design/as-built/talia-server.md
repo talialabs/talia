@@ -294,3 +294,9 @@ for an unknown method, a payload that does not fit and an interrupted stream,
 its folders and file modes, and its exit codes. `start_stop.rs` compares. A
 method nobody has built has no counterpart upstream; its frame is compared with
 that of another defect.
+
+`named_commands.rs` collects every `talia …` that the sources, the docs and the
+help name in backticks (also `Around::command` and the blocks to paste in the docs) and asks
+the program for each with `--help`. A first word that is no command would be taken
+for a folder to start in, so it is refused there. Names without backticks, and those in
+`scripts/`, are not seen.

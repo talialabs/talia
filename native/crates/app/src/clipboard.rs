@@ -7,6 +7,11 @@ use talia_native_client::send::Picture;
 /// goes with the text, or is a picture of it, is the field's paste to deal with.
 pub fn picture() -> Option<Picture> {
     let mut board = arboard::Clipboard::new().ok()?;
+    // Copied files go before a picture of them: a file manager adds its own. The field's paste
+    // attaches them.
+    if board.get().file_list().is_ok_and(|files| !files.is_empty()) {
+        return None;
+    }
     if let Ok(text) = board.get_text()
         && picture_role(&text, board.get().html().ok().as_deref()) != PictureRole::Instead
     {
@@ -26,6 +31,7 @@ pub fn picture() -> Option<Picture> {
     writer.finish().ok()?;
     // One larger than the server takes is brought down where it is attached.
     Some(Picture {
+        id: String::new(),
         name: "pasted.png".to_owned(),
         mime: "image/png",
         bytes: bytes.into(),

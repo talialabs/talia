@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use rune::TextEdit;
 use talia_native_client::commands;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::forks::lineage;
+use talia_native_client::shell::ThreadRow;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
@@ -19,6 +21,9 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 use super::Main;
 use super::notices::Notice;
 use super::threads::{Draft, Menu};
+
+/// Why a ref that would move a thread cannot be taken while its turn runs.
+pub(crate) const BLOCKED: &str = "Stop the current turn to switch worktrees.";
 
 #[derive(Default)]
 pub struct State {
@@ -193,7 +198,7 @@ impl Main {
     }
 
     /// Asks what the server knows of a folder, for the words of a menu.
-    fn ask_folder(&mut self, cwd: String) {
+    pub(crate) fn ask_folder(&mut self, cwd: String) {
         let call = Call::read("vcs.refreshStatus", serde_json::json!({"cwd": cwd}));
         self.call(call, move |main, answer| {
             if let Ok(status) = answer {
@@ -217,6 +222,7 @@ impl Main {
         let (root, project) = (draft.row.root.clone(), draft.row.project_id.clone());
         match self.threads.menu {
             Some(Menu::Base) => {
+                self.ask_ref_rights();
                 self.ask_open_pulls(project);
                 self.ask_folder(root);
                 self.search_refs();
@@ -300,7 +306,8 @@ impl Main {
 
     /// A ref was picked in the list (`selectBranch`).
     pub fn pick_ref(&mut self, picked: Ref) {
-        if self.starts.busy {
+        let off = { self.new_draft() }.is_some_and(|draft| !self.draft_takes_ref(draft, &picked));
+        if self.starts.busy || off {
             return;
         }
         self.threads.menu = None;
@@ -321,8 +328,20 @@ impl Main {
             self.go_to_ref(number, id, picked);
             return;
         };
-        // The list can be older than a checkout made in that worktree: ask it there. Asked once:
-        // the answer checks out, which must not happen after a reconnect.
+        self.confirm_held(held, picked, move |main, picked| {
+            main.go_to_ref(number, id, picked);
+        });
+    }
+
+    /// The list can be older than a checkout made in a worktree: asks it there, and goes on with
+    /// the ref as it is found. Asked once: what follows checks out, which must not happen after a
+    /// reconnect.
+    fn confirm_held(
+        &mut self,
+        held: String,
+        picked: Ref,
+        then: impl FnOnce(&mut Main, Ref) + 'static,
+    ) {
         let call = Call::change("vcs.listRefs", starts::held_refs(&held, &picked.name));
         self.call(call, move |main, answer| {
             if let Err(refusal) = &answer
@@ -343,7 +362,7 @@ impl Main {
                 worktree: picked.worktree.clone().filter(|_| holds),
                 ..picked
             };
-            main.go_to_ref(number, id, picked);
+            then(main, picked);
         });
     }
 
@@ -366,6 +385,7 @@ impl Main {
         if number != self.starts.picked || self.starts.busy {
             return;
         }
+        let writes = !self.session_denies_write();
         let folders = &self.starts.folders;
         let Some(draft) = self.new_draft().filter(|draft| draft.row.id == id) else {
             return;
@@ -375,37 +395,183 @@ impl Main {
             .and_then(|one| one.root.clone());
         let target =
             starts::selection_target(&draft.row.root, checkout.as_deref(), draft.held(), &picked);
-        if target.reuse && !target.stays {
+        // A session that may not write takes a worktree's ref as it is there.
+        if target.reuse && !(target.stays && writes) {
             if let Some(draft) = self.picking(number, &id) {
                 draft.take(target.worktree, Some(picked));
             }
             self.reload_refs();
             return;
         }
-        let local = if picked.remote {
+        // The worktree does not have it any more, and git would have to write.
+        if !writes {
+            return;
+        }
+        self.check_out(&target.cwd, &picked, move |main, name| {
+            let branch = Ref {
+                name,
+                ..Ref::default()
+            };
+            if let Some(draft) = main.picking(number, &id) {
+                draft.take(target.worktree, Some(branch));
+            }
+            main.reload_refs();
+        });
+    }
+
+    /// Checks a ref out in `cwd` and goes on with the name it is checked out under: a remote one
+    /// is checked out under the name git gave it.
+    fn check_out(
+        &mut self,
+        cwd: &str,
+        picked: &Ref,
+        then: impl FnOnce(&mut Main, String) + 'static,
+    ) {
+        let remote = picked.remote;
+        let local = if remote {
             starts::local_name(&picked.name, picked.remote_name.as_deref()).to_owned()
         } else {
             picked.name.clone()
         };
-        let payload = starts::switch_ref(&target.cwd, &picked.name);
+        let payload = starts::switch_ref(cwd, &picked.name);
         self.starts.busy = true;
         let call = Call::change("vcs.switchRef", payload);
         self.call(call, move |main, answer| {
             main.starts.busy = false;
             match answer {
                 Ok(answer) => {
-                    // A remote ref is checked out under the name git gave it.
-                    let given = answer["refName"].as_str().filter(|_| picked.remote);
-                    let branch = Ref {
-                        name: given.map_or(local, str::to_owned),
-                        ..Ref::default()
-                    };
-                    if let Some(draft) = main.picking(number, &id) {
-                        draft.take(target.worktree, Some(branch));
-                    }
-                    main.reload_refs();
+                    let given = answer["refName"].as_str().filter(|_| remote);
+                    then(main, given.map_or(local, str::to_owned));
                 }
                 Err(refusal) => main.refused("Failed to switch ref.", &refusal),
+            }
+        });
+    }
+
+    /// Where taking a ref leads a thread that has started (`resolveBranchSelectionTarget`).
+    fn ref_target(&self, row: &ThreadRow, picked: &Ref) -> starts::Target {
+        let folder = self.starts.folders.get(&row.root);
+        let checkout = folder.and_then(|one| one.root.as_deref());
+        let held = row.worktree.then_some(row.cwd.as_str());
+        starts::selection_target(&row.root, checkout, held, picked)
+    }
+
+    /// The thread's turn runs and taking this ref would move it to another folder
+    /// (`isWorktreeChangeBlocked`).
+    pub(crate) fn ref_blocked(&self, row: &ThreadRow, picked: &Ref) -> bool {
+        row.is_running() && !self.ref_target(row, picked).stays
+    }
+
+    /// Asks what the session may do, for the lines of a list of refs that is opened.
+    pub(crate) fn ask_ref_rights(&mut self) {
+        self.check_again();
+        self.ask_what_is_allowed();
+    }
+
+    /// The list of a thread that has started takes this one (its items' `disabled`, turned
+    /// round): the session may change threads, git may write or need not, and the turn that runs
+    /// stays in its folder. Nothing before the server has said what the session may do, as the
+    /// web app: a checkout that the thread could not record would leave the two apart.
+    pub(crate) fn takes_ref(&self, row: &ThreadRow, picked: &Ref) -> bool {
+        self.may_operate()
+            && (picked.worktree.is_some() || self.may_write_code())
+            && !self.ref_blocked(row, picked)
+    }
+
+    /// Whether that list makes new refs (`canCreateBranch`): git writes, and the thread records.
+    pub(crate) fn makes_refs(&self) -> bool {
+        self.may_operate() && self.may_write_code()
+    }
+
+    /// The new thread's list takes this one: a base, or a ref that a worktree has, needs no
+    /// checkout.
+    pub(crate) fn draft_takes_ref(&self, draft: &Draft, picked: &Ref) -> bool {
+        draft.chooses_base() || picked.worktree.is_some() || !self.session_denies_write()
+    }
+
+    /// A ref was picked for a thread that has started (`selectBranch`).
+    pub fn take_ref(&mut self, picked: Ref) {
+        let Some(row) = self.menu_row() else {
+            return;
+        };
+        // One checkout at a time (`isBranchActionPending`).
+        if self.starts.busy || !self.takes_ref(row, &picked) {
+            return;
+        }
+        let thread = row.id.clone();
+        self.close_menu();
+        self.drop_picks();
+        let number = self.starts.picked;
+        match picked.worktree.clone() {
+            None => self.move_to_ref(number, thread, picked),
+            Some(held) => self.confirm_held(held, picked, move |main, picked| {
+                main.move_to_ref(number, thread, picked);
+            }),
+        }
+    }
+
+    fn move_to_ref(&mut self, number: u64, thread: String, picked: Ref) {
+        // Something else was chosen while the worktree was asked: nothing is checked out.
+        if number != self.starts.picked || self.starts.busy {
+            return;
+        }
+        let Some(row) = self.view.shell.thread(&thread) else {
+            return;
+        };
+        if self.ref_blocked(row, &picked) {
+            self.notify(Notice::warning(BLOCKED));
+            return;
+        }
+        // The worktree may not have it any more, and then git would have to write.
+        if !self.takes_ref(row, &picked) {
+            return;
+        }
+        let target = self.ref_target(row, &picked);
+        if target.reuse && !(target.stays && self.may_write_code()) {
+            self.record_workspace(thread, &picked.name, target.worktree.as_deref());
+            return;
+        }
+        self.check_out(&target.cwd, &picked, move |main, name| {
+            main.record_workspace(thread, &name, target.worktree.as_deref());
+        });
+    }
+
+    /// Records where a thread is now (`setThreadBranch`), as the thread is by now: a turn that
+    /// began during the checkout keeps it where it is. One that moves to another folder lets its
+    /// agent's session go, which started in the folder it was in (`stopThreadSession`).
+    fn record_workspace(&mut self, thread: String, branch: &str, worktree: Option<&str>) {
+        let Some(row) = self.view.shell.thread(&thread) else {
+            return;
+        };
+        let moves = worktree != row.worktree.then_some(row.cwd.as_str());
+        if moves && row.is_running() {
+            self.notify(Notice::warning(BLOCKED));
+            return;
+        }
+        let view = if self.thread_id() == Some(thread.as_str()) {
+            self.thread()
+        } else {
+            self.side_chat(&thread).and_then(|chat| chat.view())
+        };
+        let sessions = view.filter(|_| moves);
+        let sessions: Vec<String> = sessions
+            .into_iter()
+            .flat_map(|view| view.origins.sessions.sessions.iter())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for session in sessions {
+            let command = self.new_id("command");
+            let payload = lineage::detach(&command, &thread, &session);
+            self.call(Call::command(payload), |_, _| {});
+        }
+        let id = self.new_id("command");
+        let command = commands::workspace(&id, &thread, branch, worktree);
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                main.refused(
+                    "Checkout switched, but the thread could not be updated",
+                    &refusal,
+                );
             }
         });
     }
@@ -413,7 +579,8 @@ impl Main {
     /// Makes a ref of what was typed and checks it out (`createRef`).
     pub fn create_ref(&mut self, typed: &str) {
         let name = starts::new_ref_name(typed);
-        let Some(draft) = self.new_draft().filter(|_| !self.starts.busy) else {
+        let free = !self.starts.busy && !self.session_denies_write();
+        let Some(draft) = self.new_draft().filter(|_| free) else {
             return;
         };
         if name.is_empty() {
@@ -466,10 +633,12 @@ impl Main {
     pub fn create_branch(&mut self, typed: &str) {
         let name = starts::new_ref_name(typed);
         let target = self.menu_row().map(|row| (row.id.clone(), row.cwd.clone()));
-        let Some((thread, cwd)) = target.filter(|_| !name.is_empty() && !self.starts.busy) else {
+        let free = !self.starts.busy && self.makes_refs();
+        let Some((thread, cwd)) = target.filter(|_| !name.is_empty() && free) else {
             return;
         };
         self.close_menu();
+        self.drop_picks();
         self.starts.busy = true;
         let call = Call::change("vcs.createRef", starts::create_ref(&cwd, &name));
         self.call(call, move |main, answer| {

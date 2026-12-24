@@ -1,6 +1,8 @@
 //! Side chats: the card's list of those the open thread has, and one of them in a tab
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
+use std::rc::Rc;
+
 use rune::{
     ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
     ScrollSpec, Tx, col, el, icon, memo, row, text,
@@ -8,6 +10,7 @@ use rune::{
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
+use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
@@ -18,6 +21,7 @@ use crate::details_card_view::{heading, section_body};
 use crate::dialogs;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
+use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
@@ -190,7 +194,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     };
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread)),
+        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread, app.now)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
         (Some(_), Above::Nothing) => None,
     };
@@ -206,8 +210,8 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 }
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
-fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let list = choose::menu(look, main).filter(|_| main.menu_of() == Some(thread));
+fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> El {
+    let list = choose::menu(look, main, now).filter(|_| main.menu_of() == Some(thread));
     col()
         .key("side-writing")
         .pb(6.0)
@@ -486,13 +490,15 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let typed = thread.to_owned();
+    let (typed, changed) = (thread.to_owned(), thread.to_owned());
     let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
     let secret = thread.to_owned();
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
     };
+    let signs = Rc::new(main.attached_signs(look, thread));
+    let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label(label)
         .placeholder("Ask anything...")
@@ -501,10 +507,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .auto_grow(1, 8)
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
+        .pill_image(move |link| pictures.picture(link))
+        .pill_style(move |link| signs.style(link))
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(crate::app::quotes::copy_of)
-        .on_pill_press(|app: &mut App, link, _: PointerPress, _: &mut Tx| {
-            app.main_mut().is_some_and(|main| main.open_mention(link))
+        .on_pill_press(move |app: &mut App, link, _: PointerPress, _: &mut Tx| {
+            app.main_mut()
+                .is_some_and(|main| main.open_mention(link) || main.open_attached(&opened, link))
         })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
@@ -515,6 +524,12 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.side_typed(&typed);
             }
         })
+        // Delete takes out the chip behind the caret, which stays where it is.
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.follow_chips(&changed);
+            }
+        })
         // A key is kept out of this field too.
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
@@ -522,7 +537,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
-                if crate::writing_view::picture_of(main, content, &secret) {
+                if crate::writing_view::files_of(main, content, &secret)
+                    || crate::writing_view::picture_of(main, content, &secret)
+                {
                     return true;
                 }
                 let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
@@ -544,6 +561,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             }
         })
         .build(&look.field)
+        .prose()
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     row()

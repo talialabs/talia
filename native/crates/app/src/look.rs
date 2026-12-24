@@ -9,6 +9,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
+use talia_native_parts::Paint;
 
 use crate::app::theme_previews;
 use crate::forge_signs;
@@ -43,6 +44,8 @@ pub struct Look {
     /// Ages and other words that only say when.
     pub faint: Color,
     pub line: Color,
+    /// The line of the sidebar's edge (`--sidebar-border`).
+    pub(crate) sidebar_line: Color,
     pub hover: Color,
     /// Headings of the sidebar's shelves.
     pub section: Color,
@@ -302,6 +305,20 @@ fn color(text: &str) -> Color {
 }
 
 impl Look {
+    /// What the shared parts draw with.
+    #[must_use]
+    pub fn paint(&self) -> Paint<'_> {
+        Paint {
+            kit: &self.kit,
+            ground: self.panel,
+            raised: self.raised,
+            words: self.text,
+            muted: self.muted,
+            line: self.line,
+            hover: self.hover,
+        }
+    }
+
     /// `version` of something drawn with this look, as another one after every change of the
     /// colours. A `memo` and a long list keep what they built while their version stays, so
     /// without this they would go on showing the old colours.
@@ -633,6 +650,7 @@ impl Look {
             muted,
             faint: contrast.words(faint),
             line,
+            sidebar_line: contrast.line(of("sidebarBorder", "#0000001a", "#ffffff14")),
             hover: text.alpha(0.06),
             section: contrast.words(of("sidebarMutedForeground", "#71717a", "#a3a3a3")),
             claude: color("#d97757"),

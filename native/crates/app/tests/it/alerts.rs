@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::alerts::{Order, Told, clicked};
+use talia_native::app::{App, Main};
 use talia_native::scenes::{ALL, NOW};
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
 use talia_native_client::alerts::{Facts, Kind, Mode, Preferences};
 use talia_native_client::wire::Thread;
+use talia_native_client::{Machine, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::appearance;
@@ -41,20 +41,22 @@ fn device(mode: Mode) -> (tempfile::TempDir, Runtime<App>) {
 }
 
 /// The server says this of a thread from now on.
-fn says(runtime: &mut Runtime<App>, id: &str, mut fields: Value) {
+fn says(runtime: &mut Runtime<App>, id: &str, fields: Value) {
+    runtime.update(|app, _| says_on(app.main_mut().expect("the main screen"), id, fields));
+    settle(runtime);
+}
+
+/// The server of this screen says it.
+fn says_on(main: &mut Main, id: &str, mut fields: Value) {
     fields["id"] = id.into();
     let thread: Thread = serde_json::from_value(fields).expect("a thread");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let mut view = main.view.clone();
-        let shell = Arc::make_mut(&mut view.shell);
-        let row = (shell.threads.iter_mut())
-            .find(|row| row.id == thread.id)
-            .expect("the thread");
-        Arc::make_mut(row).facts = Facts::of(&thread);
-        main.show_at_once(view);
-    });
-    settle(runtime);
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let row = (shell.threads.iter_mut())
+        .find(|row| row.id == thread.id)
+        .expect("the thread");
+    Arc::make_mut(row).facts = Facts::of(&thread);
+    main.show_at_once(view);
 }
 
 fn running() -> Value {
@@ -572,4 +574,59 @@ fn what_ended_while_the_app_was_closed_is_not_posted() {
     assert_eq!(orders(&mut runtime), []);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The message can be of a thread of another server than the one whose screen holds it, and be
+/// pressed while a third is shown.
+#[test]
+fn open_thread_on_a_message_out_of_sight_leads_to_the_thread_s_server() {
+    let (_folder, mut runtime) = device(Mode::Off);
+    let scene = |app: &mut App| {
+        let (_, fill) = (ALL.iter())
+            .find(|(scene, _)| *scene == "tools")
+            .expect("the scene");
+        fill(app);
+    };
+    runtime.update(|app, tx| {
+        let chosen = app.alerts();
+        app.choose_alerts(Preferences {
+            in_app: true,
+            ..chosen
+        });
+        // The thread's server is out of sight; another one is shown and says what it did.
+        app.put_aside_scripted("env-thread");
+        scene(app);
+        app.name_scripted("env-holder");
+        for said in [running(), completed()] {
+            let far = app.scripted_aside("env-thread").expect("its screen");
+            far.environment = "Thread's".into();
+            says_on(far, "t4", said);
+            talia_native::app::poll(app, 0.0, tx);
+        }
+    });
+    settle(&mut runtime);
+    assert_eq!(toasts(&runtime), ["Thread completed"]);
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-holder");
+        scene(app);
+        app.name_scripted("env");
+        app.machines.known = ["env-thread", "env-holder", "env"]
+            .map(|id| Machine {
+                environment_id: id.to_owned(),
+                label: id.to_owned(),
+                origin: String::new(),
+                current: id == "env",
+            })
+            .into();
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    for _ in 0..2 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert_eq!(main_of(&runtime).environment, "Thread's");
 }

@@ -12,6 +12,7 @@ use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
 
+use crate::attached_words::told;
 use crate::forks::side_faults::{self, ASIDE, item, side_scene};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{beside, enter, scene, settle};
@@ -398,9 +399,14 @@ fn a_picture_added_since_stays_when_the_message_leaves() {
     let message = send(&mut runtime, "Light the lamp");
     not_sent(&mut runtime, "t1", message.clone(), true);
     paste(&mut runtime);
-    assert_eq!(field(&runtime).1, 2);
+    let (words, pictures) = field(&runtime);
+    assert_eq!(
+        (&*told(&words), pictures),
+        ("Light the lamp <pasted.png> ", 2)
+    );
     listed(&mut runtime, "theirs", &message);
-    assert_eq!(field(&runtime), (String::new(), 1));
+    let (words, pictures) = field(&runtime);
+    assert_eq!((&*told(&words), pictures), ("<pasted.png> ", 1));
 }
 
 #[test]
@@ -582,7 +588,8 @@ fn a_send_that_waits_for_its_file_has_no_row_until_it_goes() {
     );
     let all = sent(&runtime);
     assert_eq!(all.len(), 1);
-    assert_eq!(words(&runtime), ["Light the lamp"]);
+    let shown: Vec<String> = words(&runtime).iter().map(|one| told(one)).collect();
+    assert_eq!(shown, ["<notes.txt> Light the lamp"]);
 }
 
 #[test]
