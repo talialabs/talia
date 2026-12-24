@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GitHub's Mac opens the system's file dialogs from the packaged app, chooses files in them and looks
-# whether they arrived: a message's files, the dialog left without a choice, a theme brought in and
-# written out. The server is the one inside the app, with the invented data of native/looks.
+# whether they arrived: a message's files, the dialog left without a choice, a picture saved, a theme
+# brought in and written out, a project's icon. The server is the one inside the app, with the invented data of native/looks.
 #   native/scripts/mac-dialogs <talia.app> <folder>
 # Into <folder> go a picture of the screen and what the app tells a screen reader at each step.
 #
@@ -37,7 +37,7 @@ trap stop EXIT
 swiftc -o "$dir/ax" "$here/scripts/mac-dialogs.swift" 2> "$out/swift.log" || { cat "$out/swift.log"; error "the reader of windows was not built"; exit 1; }
 "$dir/ax" trusted | tee -a "$out/summary.txt"
 
-mkdir -p "$dir/web" "$dir/chosen/several" "$dir/home/Library/Application Support/talia desktop"
+mkdir -p "$dir/web" "$dir/chosen/several" "$dir/saved" "$dir/home/Library/Application Support/talia desktop"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
 node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
@@ -46,6 +46,7 @@ exec 9> "$dir/hold"
 for _ in $(seq 180); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
 [ -s "$dir/world" ] || { cat "$out/server.log"; error "the server with the invented data did not start"; exit 1; }
 
+screencapture -x "$dir/chosen/trial-picture.png"
 echo "one note" > "$dir/chosen/trial-note.txt"
 echo "a" > "$dir/chosen/several/trial-first.txt"
 echo "b" > "$dir/chosen/several/trial-second.txt"
@@ -116,6 +117,18 @@ if opened cancelled; then
   if has "Unable to open the file dialog" 0; then error "cancelled: it is told as a failure"; fi
 fi
 
+attach || error "picture: the button was not found"
+if opened picture; then
+  go_to "$dir/chosen/trial-picture.png"; "$dir/ax" key 36; arrived picture "Preview trial-picture.png"
+  press "Preview trial-picture.png" && sleep 2 && press "Save image" || error "save: the button was not found"
+  if opened save; then
+    go_to "$dir/saved"; "$dir/ax" key 36; sleep 3; look save-saved
+    if cmp -s "$dir/chosen/trial-picture.png" "$dir/saved/trial-picture.png"; then note "ok      save: the same picture was written"
+    else error "save: no picture was written, or another one"; fi
+  fi
+  press "Close image preview"; sleep 1
+fi
+
 "$dir/ax" key 43 cmd; sleep 3
 press "Appearance" || error "theme: the page was not found"
 sleep 2; look appearance
@@ -135,6 +148,16 @@ if opened theme; then
   else error "export: the button was not found"; fi
 fi
 
+press "Projects" && sleep 2 && press "Open Lighthouse settings*" && sleep 2 && look project &&
+  press "Choose a project icon file" && sleep 2 && press "Open in Finder" || error "icon: a button was not found"
+if opened icon; then
+  go_to "$dir/chosen/trial-picture.png"; "$dir/ax" key 36
+  gone || error "icon: the dialog stayed open"
+  sleep 3; look icon-chosen
+  if has "Choose project icon" 0; then error "icon: the choice was not taken"; else note "ok      icon: the choice was taken"; fi
+fi
+
+press "Appearance"; sleep 2
 press "Add theme" && sleep 2 && press "Search community themes" || error "search: the button was not found"
 sleep 8; look search
 if has "Could not" 0; then error "search: it failed"; fi

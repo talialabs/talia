@@ -10,7 +10,6 @@ use talia_native_client::browser::origin;
 use talia_native_client::browser_extras::{Chooser, endings};
 
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
-use crate::app::notices::Notice;
 use crate::app::{App, Main, PaneId};
 use crate::dialogs;
 use crate::icons;

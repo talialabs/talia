@@ -1,5 +1,5 @@
 // What scripts/mac-dialogs reads and presses, through what macOS offers to screen readers:
-//   ax trusted | tree <pid> | press <pid> <label> [last] | wait <pid> <text> <seconds>
+//   ax trusted | tree <pid> | press <pid> <label, or its beginning and *> [last] | wait <pid> <text> <seconds>
 //   ax panel <pid> <seconds> | key <code> [cmd] [shift] | type <text>
 import ApplicationServices
 import Foundation
@@ -46,17 +46,45 @@ func until(_ seconds: Double, _ done: () -> Bool) -> Bool {
 
 func post(_ event: CGEvent?) { event?.post(tap: .cghidEventTap); usleep(30_000) }
 
-func click(_ element: AXUIElement) -> Bool {
-  guard let where_ = read(element, "AXPosition"), let size = read(element, "AXSize") else { return false }
+func middle(_ element: AXUIElement) -> CGPoint? {
+  guard let place = read(element, "AXPosition"), let size = read(element, "AXSize") else { return nil }
   var origin = CGPoint.zero, extent = CGSize.zero
-  AXValueGetValue(where_ as! AXValue, .cgPoint, &origin)
+  AXValueGetValue(place as! AXValue, .cgPoint, &origin)
   AXValueGetValue(size as! AXValue, .cgSize, &extent)
-  guard extent.width > 0 else { return false }
-  let middle = CGPoint(x: origin.x + extent.width / 2, y: origin.y + extent.height / 2)
-  for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-    post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left))
+  return extent.width > 0 ? CGPoint(x: origin.x + extent.width / 2, y: origin.y + extent.height / 2) : nil
+}
+
+// Whether a click at this point is one on the element, or on something within it.
+func lies(_ element: AXUIElement, at point: CGPoint, of pid: pid_t) -> Bool {
+  var hit: AXUIElement?
+  AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit)
+  for _ in 0..<12 {
+    guard let one = hit else { return false }
+    if CFEqual(one, element) { return true }
+    hit = read(one, "AXParent").map { $0 as! AXUIElement }
   }
-  return true
+  return false
+}
+
+// As a person presses it: with the mouse, after turning the wheel until it can be seen. What is
+// covered is not pressed.
+func click(_ pid: pid_t, _ find: () -> AXUIElement?) -> Bool {
+  var pages = 0
+  while pages < 24, let element = find(), let point = middle(element) {
+    if lies(element, at: point, of: pid) {
+      for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+        post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
+      }
+      return true
+    }
+    let window = (read(AXUIElementCreateApplication(pid), "AXFocusedWindow")).flatMap { middle($0 as! AXUIElement) }
+    let over = window ?? CGPoint(x: 600, y: 400)
+    post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: over, mouseButton: .left))
+    post(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: point.y > over.y ? -120 : 120, wheel2: 0, wheel3: 0))
+    usleep(500_000)
+    pages += 1
+  }
+  return false
 }
 
 guard let command = words.first else { fail("ax <command>") }
@@ -70,17 +98,15 @@ case "tree":
   }
 case "press":
   let label = words[2]
-  var done = false
-  _ = until(6) {
-    let matching = all(process()).filter { $0.names[0] == label || $0.names[1] == label }
-    let pressable = matching.filter { ["AXButton", "AXMenuItem", "AXLink", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTab"].contains($0.role) }
+  func find() -> AXUIElement? {
+    let same = { (name: String) in label.hasSuffix("*") ? name.hasPrefix(String(label.dropLast())) : name == label }
+    let matching = all(process()).filter { same($0.names[0]) || same($0.names[1]) }
+    let pressable = matching.filter { ["AXButton", "AXCheckBox", "AXMenuItem", "AXLink", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTab"].contains($0.role) }
     let list = pressable.isEmpty ? matching : pressable
-    guard let one = words.last == "last" ? list.last : list.first else { return false }
-    // As a person does it: with the mouse, so that what is covered is not pressed.
-    done = click(one.element) || AXUIElementPerformAction(one.element, "AXPress" as CFString) == .success
-    return true
+    return (words.last == "last" ? list.last : list.first)?.element
   }
-  if !done { fail("nothing to press is called \(label)") }
+  if !until(6, { find() != nil }) { fail("nothing to press is called \(label)") }
+  if !click(process(), find) { fail("it cannot be reached with the mouse: \(label)") }
 case "wait":
   if !until(Double(words[3]) ?? 0, { all(process()).contains { one in one.names.contains { $0.contains(words[2]) } } }) { fail("not there: \(words[2])") }
 case "panel":
