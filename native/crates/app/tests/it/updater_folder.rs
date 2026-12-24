@@ -374,6 +374,11 @@ fn set_to_work(app: &mut App, work: bool) {
 #[test]
 fn agents_are_waited_for_also_while_a_server_is_added() {
     let mut folder = with_agents();
+    folder.runtime.update(|app, _| {
+        app.name_scripted("env-desk");
+        app.show_as_own();
+    });
+    settle(&mut folder.runtime);
     folder.press_update();
     folder.click("update-when-done");
     folder.runtime.update(|app, _| app.add_machine());
@@ -398,6 +403,9 @@ fn an_agent_that_begins_after_the_press_is_asked_about() {
     settle(&mut folder.runtime);
     assert_eq!(folder.runtime.take_shell_request(), None);
     assert!(says(&folder.runtime, "will be interrupted"));
+    // The one that was ready has been let go of.
+    assert_eq!(folder.copy.told(), "gone");
+    std::fs::remove_file(folder.copy.home.path().join("told")).expect("its words");
     folder.click("update-restart");
     folder.is_restarting("the question");
 }
