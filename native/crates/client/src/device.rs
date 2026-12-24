@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use serde::de::IgnoredAny;
 
 use crate::store::Store;
+use crate::unsent::aside;
 
 impl Store {
     /// Held from the reading of a file to its writing, against another running app. Freed when
@@ -58,19 +59,24 @@ impl Store {
 /// To be called before a file is written anew from what was read of it: whoever read one that
 /// cannot be read, or is not whole, took it for none. One that is there and cannot be read, as
 /// another user's, is an error, so that it is left alone. A `.json` one that is not whole is
-/// copied to `<name>.bad` first.
+/// copied aside first.
 pub(crate) fn before_replacing(file: &Path) -> io::Result<()> {
+    let json = file.extension().is_some_and(|end| end == "json");
+    set_aside_unless(file, |old| {
+        !json || serde_json::from_slice::<IgnoredAny>(old).is_ok()
+    })
+}
+
+/// [`before_replacing`] of a file of which more may be asked than to be JSON: what is not `whole`
+/// is copied to [`aside`].
+pub(crate) fn set_aside_unless(file: &Path, whole: impl FnOnce(&[u8]) -> bool) -> io::Result<()> {
     let old = match std::fs::read(file) {
         Ok(old) => old,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    if file.extension().is_some_and(|end| end == "json")
-        && serde_json::from_slice::<IgnoredAny>(&old).is_err()
-    {
-        let mut bad = file.to_path_buf().into_os_string();
-        bad.push(".bad");
-        std::fs::copy(file, bad)?;
+    if !whole(&old) {
+        std::fs::copy(file, aside(file))?;
     }
     Ok(())
 }
