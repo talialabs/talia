@@ -76,7 +76,7 @@ impl Day {
         let link = self.tokio.block_on(server.new_pairing_url(&self.session));
         // With nothing in the field, the button says why nothing comes of it.
         self.press("button", "Connect");
-        self.sees("This is not a link.");
+        self.sees("Enter a backend host.");
         self.press("textbox", "Pairing link");
         self.type_in(&link);
         self.press("button", "Connect");

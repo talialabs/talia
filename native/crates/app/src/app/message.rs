@@ -16,9 +16,9 @@ const STOP_PENDING_MAX: Millis = 10_000;
 /// The web app's words when a Stop is refused without any.
 const INTERRUPT_FAILED: &str = "Failed to interrupt the current turn.";
 
-/// A Stop of a turn that was pressed.
 const NOT_KNOWN_SENT: &str = "It is not known whether the message was sent.";
 
+/// A Stop of a turn that was pressed.
 pub(super) struct TurnStop {
     /// The turn that ran then.
     run: Option<String>,

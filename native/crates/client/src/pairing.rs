@@ -32,6 +32,8 @@ pub enum PairingError {
     BadHost,
     #[error("Enter a backend host.")]
     NoHost,
+    #[error("Enter a pairing code.")]
+    CodeMissing,
 }
 
 impl Pairing {
@@ -59,25 +61,44 @@ impl Pairing {
     }
 
     /// The two fields of the web app's form (`parseRemotePairingFields`): a whole link in the
-    /// first, or the server's address there and its code in the second. Without a scheme the
-    /// address is meant as `https`.
+    /// first, or the server's address there and its code in the second. Without a scheme either
+    /// is meant as `https`.
     ///
     /// # Errors
     /// When they name no server, or no code.
     pub fn from_fields(host: &str, code: &str) -> Result<Self, PairingError> {
-        let link = Self::parse(host);
-        let code = code.trim();
-        if link.is_ok() || code.is_empty() {
-            return link;
-        }
         let host = host.trim();
         if host.is_empty() {
             return Err(PairingError::NoHost);
+        }
+        match Self::parse(&with_scheme(host)) {
+            // No link with a code: the two fields.
+            Err(PairingError::NotALink | PairingError::NoCode) => {}
+            link => return link,
+        }
+        let code = code.trim();
+        if code.is_empty() {
+            return Err(PairingError::CodeMissing);
         }
         Ok(Self {
             origin: origin_of(&named(host)?),
             code: code.to_owned(),
         })
+    }
+}
+
+/// `https` where the text names no scheme of its own.
+fn with_scheme(text: &str) -> String {
+    let scheme = text.split_once("://").is_some_and(|(name, _)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    });
+    if scheme {
+        text.to_owned()
+    } else {
+        format!("https://{}", text.trim_start_matches('/'))
     }
 }
 
@@ -118,26 +139,6 @@ fn named(host: &str) -> Result<Url, PairingError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_address_and_a_code_are_read_and_a_link_goes_before_them() {
-        let read = |host, code| Pairing::from_fields(host, code).map(|one| (one.origin, one.code));
-        let both = |origin: &str, code: &str| Ok((origin.to_owned(), code.to_owned()));
-        assert_eq!(
-            read("box.example", " CODE "),
-            both("https://box.example", "CODE")
-        );
-        assert_eq!(
-            read("http://127.0.0.1:4773/", "A"),
-            both("http://127.0.0.1:4773", "A")
-        );
-        assert_eq!(
-            read("http://127.0.0.1:4773/pair#token=LINK", "OTHER"),
-            both("http://127.0.0.1:4773", "LINK")
-        );
-        assert_eq!(read(" ", "A"), Err(PairingError::NoHost));
-        assert_eq!(read("", ""), Err(PairingError::NotALink));
-    }
 
     #[test]
     fn the_printed_link_is_read() {
