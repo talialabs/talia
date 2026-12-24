@@ -1336,7 +1336,14 @@ pub fn setup(app: &mut App, waker: Waker) {
 }
 
 /// Runs when something woke the window. True when there is something new to draw.
-pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
+pub fn poll(app: &mut App, clock: f64, tx: &mut Tx) -> bool {
+    crate::probe::start();
+    let changed = poll_all(app, clock, tx) | crate::probe::trial(app, tx);
+    crate::probe::end(changed);
+    changed
+}
+
+fn poll_all(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }
@@ -1355,57 +1362,85 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
         asked | update
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.take_pairing();
+    crate::probe::changed(line!(), changed);
     changed |= app.tend_linked(tx);
+    crate::probe::changed(line!(), changed);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
+    crate::probe::changed(line!(), changed);
     changed |= app.updater_tick(tx);
+    crate::probe::changed(line!(), changed);
     changed |= app.theme_search_tick();
+    crate::probe::changed(line!(), changed);
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    crate::probe::changed(line!(), changed);
     changed |= app.icons_tick(app.time());
+    crate::probe::changed(line!(), changed);
     app.sync_forwards();
     changed |= app.math.changed();
+    crate::probe::changed(line!(), changed);
     changed |= app.hear_here();
+    crate::probe::changed(line!(), changed);
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    crate::probe::changed(line!(), changed);
     // After what a restart waits for was heard.
     let (due, told) = app.versions_tick(app.time());
     changed |= told;
+    crate::probe::changed(line!(), changed);
     if let Some(due) = due {
         tx.wake_at_unix_key(updater::versions::WAKE, due);
     }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
+    crate::probe::changed(line!(), changed);
     changed |= app.relay_handoff_links();
+    crate::probe::changed(line!(), changed);
     changed |= app.relay_adoptions();
+    crate::probe::changed(line!(), changed);
     changed |= app.relay_sought(tx);
+    crate::probe::changed(line!(), changed);
     changed |= app.settle_profile_deletions();
+    crate::probe::changed(line!(), changed);
     changed |= app.relay_thread_files();
+    crate::probe::changed(line!(), changed);
     changed |= app.tend_welcome();
+    crate::probe::changed(line!(), changed);
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
+    crate::probe::changed(line!(), changed);
     changed |= app.hints_due(heard);
+    crate::probe::changed(line!(), changed);
     changed |= app.each_on_window(|app| {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.spread_tick(tx);
+    crate::probe::changed(line!(), changed);
     let now = app.time();
     changed |= app.usage_tick(now);
+    crate::probe::changed(line!(), changed);
     changed |= app.ssh_tick(tx);
+    crate::probe::changed(line!(), changed);
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {
         app.follow_pull_media();
         app.follow_pull_timeline(now)
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.machines.wake_parked(now);
+    crate::probe::changed(line!(), changed);
     app.follow_agent_rows();
     let (over, due) = app.pressure_tick(now);
     changed |= over;
+    crate::probe::changed(line!(), changed);
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
@@ -1415,8 +1450,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.follow_drops();
+    crate::probe::changed(line!(), changed);
     changed |= app.say_recordings();
+    crate::probe::changed(line!(), changed);
     app.reveal_across();
     app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {
@@ -1426,19 +1464,30 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.about_tick();
+    crate::probe::changed(line!(), changed);
     changed |= app.files_tick_all(now, tx);
+    crate::probe::changed(line!(), changed);
     changed |= alerts::tick(app, now, tx);
+    crate::probe::changed(line!(), changed);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.
     app.bring_notices();
     changed |= app.each_on_window(|app| notices::poll(app, now, &mut wakes, tx));
+    crate::probe::changed(line!(), changed);
     changed |= app.step_adding();
+    crate::probe::changed(line!(), changed);
     changed |= app.step_sharing();
+    crate::probe::changed(line!(), changed);
     wakes.at(second_machine::WAKE, app.adding_due());
     changed |= app.each_on_window(|app| updates::tick(app, now, tx));
+    crate::probe::changed(line!(), changed);
     changed |= outside::tick(app, now, tx);
+    crate::probe::changed(line!(), changed);
     changed |= window_frame::tick(app, now, tx);
+    crate::probe::changed(line!(), changed);
     changed |= snapshot_settings::tick(app, now, tx);
+    crate::probe::changed(line!(), changed);
     app.each_on_window(|app| {
         activity::tick(app, now, tx);
         false
@@ -1450,6 +1499,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             changed
         })
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.each_on_window(|app| {
         let way = app.main_mut().and_then(Main::take_voice_enable);
         if let Some(way) = way {
@@ -1457,17 +1507,24 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
         way.is_some()
     });
+    crate::probe::changed(line!(), changed);
     changed |= app.tell_keys();
+    crate::probe::changed(line!(), changed);
     changed |= app.window_asks(tx);
+    crate::probe::changed(line!(), changed);
     crate::pane_view::note_front(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::probe::changed(line!(), changed);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
+    crate::probe::changed(line!(), changed);
     changed |= app.next_change().is_some_and(|due| due <= now);
+    crate::probe::changed(line!(), changed);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
     });
+    crate::probe::changed(line!(), changed);
     for (key, due) in wakes.0 {
         tx.wake_at_unix_key(key, due);
     }
@@ -1479,6 +1536,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         app.now = now;
     }
     if let Some(due) = app.next_change() {
+        crate::probe::wake(due);
         tx.wake_at_unix_key(TIME, due);
     }
     changed
@@ -1489,8 +1547,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
 struct Wakes(HashMap<WakeKey, Millis>);
 
 impl Wakes {
+    #[track_caller]
     fn at(&mut self, key: WakeKey, due: Option<Millis>) {
         if let Some(due) = due {
+            crate::probe::wake(due);
             let soonest = self.0.entry(key).or_insert(due);
             *soonest = due.min(*soonest);
         }
@@ -1508,9 +1568,13 @@ impl Main {
         self.leave_gone_thread(tx);
         let mut changed = self.take_news(tx);
         changed |= self.stamp_sent(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.hear_pictures();
+        crate::probe::changed(line!(), changed);
         changed |= self.send_held(tx);
+        crate::probe::changed(line!(), changed);
         changed |= self.send_approved(tx);
+        crate::probe::changed(line!(), changed);
         self.each_pane(|main| changed |= main.follow_suggestion());
         self.each_pane(|main| changed |= main.answer_pull_reveal(tx));
         changed
@@ -1526,7 +1590,9 @@ impl Main {
         }
         self.offline_tick(now);
         changed |= self.side_advance_due(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.linked_retry_due(now);
+        crate::probe::changed(line!(), changed);
         self.each_pane(|main| {
             if main.advance_at.is_some_and(|due| due <= now) {
                 main.advance();
@@ -1563,28 +1629,38 @@ impl Main {
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
         changed |= turned | quotes;
+        crate::probe::changed(line!(), changed);
         wakes.at(glance::card::WAKE, due);
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
+        crate::probe::changed(line!(), changed);
         wakes.at(links::WAKE, due);
         self.every_pane(|main| {
             let (turned, due) = main.pull_size_tick(now);
             changed |= turned;
+            crate::probe::changed(line!(), changed);
             wakes.at(pull_stacks::WAKE, due);
         });
         let (turned, due) = self.checkout_tick(now);
         changed |= turned;
+        crate::probe::changed(line!(), changed);
         wakes.at(starts::pull::WAKE, due);
         wakes.at(LOAD, self.load_tick(now));
         wakes.at(upkeep::diagnostics::WAKE, self.diagnostics_tick(now));
         changed |= self.code_blocks.expire(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.expire_app_code_copied(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.browse.file.expire(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.file_pictures_arrived();
+        crate::probe::changed(line!(), changed);
         changed |= self.hear_pdf();
+        crate::probe::changed(line!(), changed);
         self.every_pane(|main| {
             let (searched, due) = main.pdf_tick(now);
             changed |= searched;
+            crate::probe::changed(line!(), changed);
             wakes.at(pdf::WAKE, due);
             // A search that found its first page goes there, whenever the page's text came.
             if let Some(top) = main.pdf_jump() {
@@ -1595,18 +1671,24 @@ impl Main {
         self.each_pane(|main| changed |= main.answer_pictures_arrived());
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.registry_tick(now);
+        crate::probe::changed(line!(), changed);
         changed |= self.pulls_tick(now);
+        crate::probe::changed(line!(), changed);
         wakes.at(pull_edit::WAKE, self.pull_edit_tick(now));
         wakes.at(comment_help::WAKE, self.help_tick(now));
         changed |= self.tick_git(now);
+        crate::probe::changed(line!(), changed);
         self.each_pane(|main| main.resume_tick(now));
         changed |= self.access_tick(now);
+        crate::probe::changed(line!(), changed);
         wakes.at(browse::WAKE, self.browse_tick(now));
         wakes.at(device_settings::WAKE, self.ask_rights_again(now));
         self.every_pane(|main| {
             let (drawn, due) = main.terminal_tick(now, still);
             changed |= drawn;
+            crate::probe::changed(line!(), changed);
             wakes.at(crate::terminal_view::WAKE, due);
         });
         self.close_loose_file_pages();
@@ -1816,6 +1898,7 @@ impl Main {
             return false;
         };
         let news = client.news();
+        if news.is_some() { crate::probe::news(); }
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
         let mut changed = news.is_some();
         if let Some(view) = news {

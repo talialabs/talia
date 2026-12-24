@@ -21,6 +21,7 @@ default = ["tooling"]
 # Scenes, pictures and scripts without a window (`--snap`, `--list-scenes`, `--script`). A release
 # build leaves them out with `--no-default-features`.
 tooling = ["rune/devtools", "rune/tooling"]
+frame-log = ["rune/frame-profile"]
 # Every request of a scripted server and every made-up answer against upstream's contracts. The
 # tests turn it on; no build for a person has it.
 contract-check = ["dep:talia-native-contract"]

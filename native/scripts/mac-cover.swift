@@ -38,5 +38,5 @@ cover.backgroundColor = .windowBackgroundColor
 cover.ignoresMouseEvents = true
 cover.orderFrontRegardless()
 // Somebody may be at that Mac: it goes by itself even if nothing ends it.
-DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(0) }
+DispatchQueue.main.asyncAfter(deadline: .now() + 90) { exit(0) }
 app.run()

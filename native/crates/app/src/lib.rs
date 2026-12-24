@@ -18,6 +18,7 @@ use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
 
+pub mod probe;
 mod about_view;
 mod access_extras_view;
 mod access_scenes;

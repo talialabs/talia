@@ -1,0 +1,35 @@
+// node world.mjs <quiet> <chatty> <done>  -> session.json, threads.json here; ends with its input
+import { writeFileSync, openSync, writeSync, closeSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { makeWorld } from "../data.mjs";
+const [server, web, folder, ...counts] = process.argv.slice(2);
+const [quiet, chatty, done] = counts.map(Number);
+const claude = new URL("claude.mjs", import.meta.url).pathname;
+const world = await makeWorld({ server, web });
+const { sandbox } = world;
+const f = openSync(sandbox.clock.path, "r+"); writeSync(f, Buffer.alloc(16), 0, 16, 0); closeSync(f);
+writeFileSync(sandbox.dir + "/bin/claude", "#!/bin/sh\nexec '" + process.execPath + "' '" + claude + "' \"$@\"\n");
+const session = await world.session();
+writeFileSync(folder + "/session.json", JSON.stringify(session), { mode: 0o600 });
+const socket = new WebSocket(world.origin.replace(/^http/, "ws") + "/ws?orchestrationProtocol=2", { headers: { authorization: "Bearer " + session.token } });
+const waiting = new Map(); let next = 0;
+socket.addEventListener("message", ({ data }) => { for (const m of [JSON.parse(data)].flat()) if (m._tag === "Exit") { const w = waiting.get(m.requestId); w?.[m.exit._tag === "Success" ? 0 : 1](m.exit.value ?? new Error(JSON.stringify(m.exit.cause))); } });
+await new Promise((r) => socket.addEventListener("open", r, { once: true }));
+const call = (tag, payload) => new Promise((a, b) => { const id = String(++next); waiting.set(id, [a, b]); socket.send(JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] })); });
+const dispatch = (body) => call("orchestration.dispatchCommand", body);
+const projects = [...sandbox.projects.values()]; const ids = [];
+const make = async (kind, i) => {
+  const id = "thread-" + kind + "-" + i, project = projects[i % projects.length];
+  await dispatch({ type: "thread.create", createdBy: "user", creationSource: "web", commandId: "c-" + id, threadId: id, projectId: project.id, title: kind + " work " + i, modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" }, runtimeMode: "full-access", interactionMode: "default", branch: project.branch, worktreePath: null });
+  if (kind !== "done") await dispatch({ type: "message.dispatch", commandId: "m-" + id, createdBy: "user", creationSource: "web", threadId: id, messageId: "m-" + id, text: "WORK " + kind + " " + i, attachments: [], deliveryIntent: "auto", dispatchMode: { type: "start_immediately" } });
+  ids.push(id);
+};
+for (let i = 0; i < done; i++) await make("done", i);
+for (let i = 0; i < quiet; i++) await make("quiet", i);
+for (let i = 0; i < chatty; i++) await make("chatty", i);
+await delay(4000);
+writeFileSync(folder + "/ready.json", JSON.stringify({ origin: world.origin, ids: ids.length, dir: sandbox.dir }));
+console.log("ready", world.origin, ids.length);
+process.stdin.resume();
+await new Promise((r) => { process.once("SIGTERM", r); process.once("SIGINT", r); process.stdin.once("end", r); });
+socket.close(); await world.stop(); process.exit(0);
