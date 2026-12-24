@@ -118,6 +118,8 @@ fn slash_and_find_go_to_the_search_of_the_settings() {
     typed(&mut runtime, command('f'));
     typed(&mut runtime, text("b"));
     assert_eq!(searched(&runtime), "b");
+    // While something is searched for, the pages give way to what is found.
+    typed(&mut runtime, KeyEvent::from(Key::Backspace));
     runtime.click("nav-threads");
     settle(&mut runtime);
     typed(&mut runtime, command('f'));
