@@ -29,7 +29,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
 ];
 
-fn known(id: &str, label: &str) -> Machine {
+pub(crate) fn known(id: &str, label: &str) -> Machine {
     Machine {
         environment_id: id.to_owned(),
         label: label.to_owned(),
@@ -59,7 +59,7 @@ fn tower(app: &mut App, dark: bool, away: bool) -> Box<Main> {
 }
 
 /// Takes the screen that a scene has filled as that of "Tower".
-fn taken(app: &mut App) -> Box<Main> {
+pub(crate) fn taken(app: &mut App) -> Box<Main> {
     let screen = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
     let Screen::Main(mut main) = screen else {
         unreachable!("a scene has a main screen");
