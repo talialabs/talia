@@ -19,10 +19,11 @@ pub struct Paint<'a> {
 }
 
 impl Paint<'_> {
-    /// The ring around what the keyboard is at (`--focus-ring`).
+    /// The ring around what the keyboard is at (`--focus-ring`), as it looks on the ground. It has no
+    /// see-through left: inside a box or a track filled with the words' colour it must still be seen.
     #[must_use]
     pub fn ring(&self) -> Color {
-        self.words.alpha(FOCUS_INK)
+        rune_kit::over(self.words.alpha(FOCUS_INK), self.ground)
     }
 
     /// Under everything that floats (`--float-shadow`).
