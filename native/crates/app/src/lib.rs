@@ -737,7 +737,11 @@ impl Columns {
                         .pb(if at < below { HALF_GAP } else { 0.0 })
                         .child(shown);
                     let pane = drag_view::pane(main, pane);
-                    let pane = if split { claims(pane, id) } else { pane };
+                    let pane = if split {
+                        claims(pane, id)
+                    } else {
+                        hears_presses(pane, id)
+                    };
                     let edge = (at < below)
                         .then(|| pane_view::own(id, drag_view::below(look, main, main.place())));
                     [Some(pane), edge]
@@ -772,19 +776,26 @@ const HALF_GAP: f32 = 4.0;
 /// A press in the pane gives it the keyboard, and its server, whatever the press does. So does the
 /// keyboard that comes to something in it another way.
 fn claims(pane: El, id: app::PaneId) -> El {
+    hears_presses(pane, id).on_focus_within_change(
+        move |app: &mut App, within: bool, tx: &mut Tx| {
+            // A menu gives the caret back to the pane that a press left: it goes from there. The
+            // palette gives it back to the thread beside which it just opened more of it.
+            if within && !pane_view::comes_back(app, id, tx) && !pane_view::is_looked_at(app, id) {
+                app.keyboard_in(id, tx);
+            }
+        },
+    )
+}
+
+/// Also the only pane hears a press in it: the keys are then for the thread that is there now,
+/// not for one that went elsewhere (`App::pressed_in`).
+fn hears_presses(pane: El, id: app::PaneId) -> El {
     pane.on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
         if let Some(main) = app.main_with_mut(id) {
             main.hover_pane(id, over);
         }
     })
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
-    .on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
-        // A menu gives the caret back to the pane that a press left: it goes from there. The
-        // palette gives it back to the thread beside which it just opened more of it.
-        if within && !pane_view::comes_back(app, id, tx) && !pane_view::is_looked_at(app, id) {
-            app.keyboard_in(id, tx);
-        }
-    })
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
