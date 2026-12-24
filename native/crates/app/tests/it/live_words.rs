@@ -19,6 +19,8 @@ use crate::ways::{follow_suggestions, suggest};
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
+type Change = fn(&mut Runtime<App>);
+
 fn partial(runtime: &mut Runtime<App>, committed: &str, tentative: &str) {
     let (committed, tentative) = (committed.to_owned(), tentative.to_owned());
     heard(
@@ -304,13 +306,12 @@ fn a_press_for_send_stops_no_turn_when_the_dictation_ends_without_words() {
 
 #[test]
 fn a_press_for_stop_sends_and_resumes_nothing_that_has_just_taken_its_place() {
-    let dictates = |runtime: &mut Runtime<App>| {
+    let dictates: Change = |runtime| {
         let main = runtime.state.main_mut().expect("the main screen");
         main.press_dictation();
     };
-    let ends = |runtime: &mut Runtime<App>| turns(runtime, RunStatus::Interrupted);
-    let ways: [(&str, &dyn Fn(&mut Runtime<App>)); 2] = [("send", &dictates), ("resume", &ends)];
-    for (key, change) in ways {
+    let ends: Change = |runtime| turns(runtime, RunStatus::Interrupted);
+    for (key, change) in [("send", dictates), ("resume", ends)] {
         let (mut runtime, _mic) = ready();
         stands(&mut runtime, RunStatus::Running);
         let at = rests_on(&mut runtime, "stop");
