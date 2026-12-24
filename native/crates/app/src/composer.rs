@@ -95,7 +95,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .or(main.prompt_suggestion())
                 .unwrap_or_else(|| placeholder(main)),
         )
-        .caret_color(dictation_view::caret(&look, main))
+        .caret_color(dictation_view::caret(look, main))
         .plain()
         .width(None)
         .auto_grow(1, 10)

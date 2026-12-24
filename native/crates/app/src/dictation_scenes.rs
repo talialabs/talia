@@ -209,6 +209,8 @@ pub fn recording(app: &mut App, dark: bool) {
 /// The words so far in an empty message field, `ago` milliseconds after they came.
 fn into_empty(app: &mut App, dark: bool, words: [&str; 2], ago: Millis) {
     ready(app, dark);
+    // Else the fade is over before the picture is taken.
+    app.hold_clock(|| scenes::NOW);
     let Some(main) = app.main_mut() else {
         return;
     };
@@ -237,7 +239,7 @@ const LONG: [&str; 2] = [
 ];
 
 /// The microphone and the words in an empty field, each state in the light and in the dark.
-pub(crate) const SCENES: &[(&str, fn(&mut App))] = &[
+pub(crate) const SCENES: &[(&str, scenes::Scene)] = &[
     ("dictation-ready", |app| ready(app, false)),
     ("dictation-ready-dark", |app| ready(app, true)),
     ("dictation-unavailable", |app| no_way(app, false)),
