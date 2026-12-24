@@ -1,0 +1,29 @@
+{
+ "commit": "af34ab6239a39d68945bd7f0e796286416f56393",
+ "base": "14551c9fd67fe4a41c32e77c8324c8247ca2c181",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "models::",
+  "shortcuts::",
+  "menu_keys::",
+  "composer_menus::",
+  "field::",
+  "settings::",
+  "many::",
+  "spread::",
+  "resume_thread::",
+  "conversation::",
+  "on_its_way::",
+  "events::",
+  "events_view::",
+  "signs::",
+  "small_menus::",
+  "forks::side",
+  "ways::",
+  "scheduled::",
+  "raw_audio::",
+  "rewind::"
+ ]
+}
