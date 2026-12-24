@@ -3,13 +3,22 @@
 
 use std::rc::Rc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
+use rune::{ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
     ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
 };
+
+/// What stands open in the window and closes on Escape, the first of them first: after a menu, a
+/// list or a dialog, and before the message field's own Escape and the window's, which stop the
+/// turn. As in the web app: the options of an approval are a menu there, the buttons over a
+/// selection listen to the document (`selectionActions.ts`) and find to the window
+/// (`handleEscape` in `useChatShortcuts.ts`).
+pub(crate) const MORE: EscapeBand = EscapeBand::new("approval options", -50);
+pub(crate) const SELECTION: EscapeBand = EscapeBand::new("selection", -60);
+pub(crate) const FIND: EscapeBand = EscapeBand::new("find in thread", -70);
 
 /// What this machine's keyboard calls the key of the shortcuts, as words and a sign on a key.
 pub(crate) const MOD: &str = if cfg!(target_os = "macos") {

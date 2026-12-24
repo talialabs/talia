@@ -159,6 +159,7 @@ fn clock() -> i64 {
 fn wait(runtime: &mut Runtime<App>) {
     settle(runtime);
     LATER.set(LATER.get() + 1_000);
+    runtime.frame(1.0);
 }
 
 #[test]

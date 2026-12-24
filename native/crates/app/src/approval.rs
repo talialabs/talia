@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, col, el, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
@@ -14,7 +14,7 @@ use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, ver
 use crate::app::App;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
-use crate::{icons, keys};
+use crate::{icons, keys, pane_view};
 
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
 const LOST_CHILD: &str =
@@ -538,19 +538,32 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .build(&kit)
             .key("review")
     });
+    // Names this card's "More" alone: another approval can wait above it.
+    let trigger = format!("more:{request}");
+    let main = shown.links;
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
             let button = button.key(format!("option:{}", one.decision.wire()));
             button.shrink().min_w(0.0)
         });
-        row()
+        let options = row()
             .role("group")
             .label("More approval options")
             .flex_wrap()
             .justify_end()
             .gap(8.0)
-            .children(options)
+            .children(options);
+        // The web app's is a menu, which Escape closes and nothing else. Once one is chosen, or
+        // nobody hears an answer any more, that menu is gone and Escape stops the turn.
+        if off {
+            return options;
+        }
+        let fold = changes(request, |card| card.more = false);
+        options
+            .on_escape(move |app: &mut App, _: &mut Tx| fold(app))
+            .escape_band(keys::MORE)
+            .focus_return(pane_view::way_back(main, &trigger))
     });
 
     let session = buttons.session.as_ref().map(|one| {
@@ -581,14 +594,15 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         }
     });
     let others = (!buttons.more.is_empty()).then(|| {
-        Button::new("More")
+        let button = Button::new("More")
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Large)
             .expanded(card.more)
             .disabled(off)
             .on_press(changes(request, |card| card.more = !card.more))
             .build(&kit)
-            .key("more")
+            .key("more");
+        row().key(pane_view::way_back(main, &trigger)).child(button)
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);

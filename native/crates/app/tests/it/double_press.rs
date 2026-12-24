@@ -121,7 +121,8 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The same list over what waits to be sent, and over a question that can be skipped.
+/// The same list over what waits to be sent, over a question that can be skipped and over a run
+/// that failed.
 #[test]
 fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_nothing() {
     let question = || {
@@ -148,9 +149,12 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         runtime
     };
     let queue = || scene("queue");
-    let ways: [(Scene, _); 2] = [
-        (queue, ["send-queued", "remove-queued"]),
-        (question, ["skip", "answer"]),
+    let failed = || scene("run-failed");
+    let ways: [(Scene, &[&str]); 3] = [
+        (queue, &["send-queued", "remove-queued"]),
+        (question, &["skip", "answer"]),
+        // A run that failed is sent again by one press.
+        (failed, &["retry"]),
     ];
     let said = |runtime: &Runtime<App>| {
         let main = main_of(runtime);
@@ -260,6 +264,49 @@ fn a_double_press_on_one_approval_answers_no_other() {
             }
         }
     }
+}
+
+/// The approvals that wait, but for `without`, and nothing else.
+fn only_approvals(runtime: &mut Runtime<App>, without: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_deref().cloned().expect("a thread");
+        let waits = |one: &&Arc<Item>| match &one.kind {
+            Kind::Approval(approval) => approval.waiting.pending && one.id != without,
+            _ => false,
+        };
+        let items: Vec<_> = thread.items.iter().filter(waits).cloned().collect();
+        let items = items.into();
+        view.thread = Some(Arc::new(ThreadView { items, ..thread }));
+        main.show_at_once(view);
+    });
+}
+
+/// In a thread that does not fill the window the card below comes up to where the answered one was,
+/// as soon as the server has the answer.
+#[test]
+fn a_double_press_on_one_approval_does_not_answer_the_one_that_comes_up() {
+    let mut under = 0;
+    for button in ["approve", "decline"] {
+        for pause in [0.1, 0.2, 0.3, 0.5] {
+            let mut runtime = beside(another);
+            only_approvals(&mut runtime, "");
+            settle(&mut runtime);
+            let at = middle(places(&runtime, button)[0]);
+            press(&mut runtime, at);
+            assert_eq!(done(&runtime), ["decided delete"]);
+            only_approvals(&mut runtime, "delete");
+            wait(&mut runtime, pause);
+            let now = places(&runtime, button);
+            under += usize::from(now.iter().any(|rect| has(*rect, at)));
+            press(&mut runtime, at);
+            settle(&mut runtime);
+            assert_eq!(done(&runtime), ["decided delete"], "{button}, {pause} s");
+        }
+    }
+    println!("the other card's button was under the pointer {under} times");
+    assert!(under > 0, "the other card comes up to it");
 }
 
 /// While the agent works, Send is where Stop is as soon as the field is empty.
