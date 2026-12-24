@@ -638,7 +638,9 @@ task).
   thread's at once (`thread.model-selection.set`, `field.rs`: `Save`), so every
   window sees it; the choice then gives way to the row once the list is as far as the
   answer's place, and a change made in another window shows. One that was not saved is
-  said and goes with the next message, as does a model of another account.
+  said and goes with the next message, as does a model of another account. Every
+  message names its model, as the web app's do: a queued one that names none would
+  run on what is chosen after it.
 - A thread's model that its account no longer lists is replaced by the account's default
   (`Catalog::taken`), without the old one's options: shown, and sent with the next message.
   Codex, OpenCode and the others that find their models while they run keep it, and so does an

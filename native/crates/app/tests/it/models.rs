@@ -257,6 +257,41 @@ fn a_model_that_was_not_saved_is_said_and_goes_with_the_next_message() {
     assert_eq!(sent_model(&mut runtime), Some("claude-haiku-5-5".into()));
 }
 
+/// It may wait for its turn, and what is chosen after it is for those after it.
+#[test]
+fn every_message_names_the_model_it_was_written_for() {
+    let mut runtime = scene("model-favourites");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    let own = model(&runtime).1;
+    assert_eq!(sent_model(&mut runtime), Some(own));
+    pick(&mut runtime, "claude-haiku-5-5");
+    let (number, _) = given(&runtime).pop().expect("a save");
+    answer(&mut runtime, number, Ok(json!({"sequence": 70})));
+    runs_on(&mut runtime, "claude-haiku-5-5", 70);
+    assert_eq!(sent_model(&mut runtime), Some("claude-haiku-5-5".into()));
+}
+
+#[test]
+fn a_pick_whose_answer_was_lost_with_the_connection_gives_way_to_the_thread() {
+    let mut runtime = scene("model-favourites");
+    let (sonnet, haiku) = ("claude-sonnet-5-5", "claude-haiku-5-5");
+    pick(&mut runtime, haiku);
+    runtime.update(|app, _| {
+        let main = app.main().expect("the main screen");
+        let (view, config) = (main.view.clone(), main.server_config().value().clone());
+        let thread = main.thread_id().expect("a thread").to_owned();
+        app.replace_scripted();
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.show_at_once(view);
+        main.act(Action::Open(Some(thread)));
+    });
+    settle(&mut runtime);
+    runs_on(&mut runtime, haiku, 70);
+    runs_on(&mut runtime, sonnet, 71);
+    assert_eq!(model(&runtime).1, sonnet, "another window's");
+}
+
 /// Sends a message, and says which model goes with it.
 fn sent_model(runtime: &mut Runtime<App>) -> Option<String> {
     press(runtime, "message");

@@ -105,6 +105,16 @@ impl Field {
         });
     }
 
+    /// The connection that would have answered is gone: what was being saved goes with the next
+    /// message, unless the thread turns out to have it.
+    pub(crate) fn unanswered(&mut self) {
+        for chosen in self.chosen.values_mut() {
+            if matches!(chosen.save, Save::UnderWay(_)) {
+                chosen.save = Save::Not;
+            }
+        }
+    }
+
     /// What is chosen for `from`'s next message goes for `to`'s too, a side chat of it.
     pub(crate) fn carry_choice(&mut self, from: &str, to: &str) {
         if let Some(chosen) = self.chosen.get(from) {
@@ -436,17 +446,24 @@ impl Main {
         }
     }
 
-    /// What goes along with a message: the model and the mode, where they differ from what the
-    /// thread has.
+    /// What goes along with a message: always the model it is written for, as the web app's do. One
+    /// that names none runs on what the thread has by the time its turn comes, which may have been
+    /// changed for the messages after it. The mode, where it differs from the thread's.
     pub(crate) fn take_changes(
         &mut self,
         row: Option<&ThreadRow>,
     ) -> (Option<serde_json::Value>, Option<&'static str>) {
         let access = row.map(|row| (self.access_of(row), mode(row.access)));
-        let model = row.and_then(|row| {
-            let model = self.sent_selection(row);
-            (!catalog::same(&model, &row.selection)).then(|| catalog::selection(&model))
-        });
+        let model = row.map(|row| self.sent_selection(row));
+        let model = model.filter(|model| !model.model.trim().is_empty());
+        // What was chosen is kept as it is sent: that is what the thread then has.
+        if let (Some(row), Some(sent)) = (row, &model)
+            && let Some(chosen) = self.field.chosen.get_mut(&row.id)
+            && let Some(model) = &mut chosen.model
+        {
+            model.clone_from(sent);
+        }
+        let model = model.as_ref().map(catalog::selection);
         let access = access.and_then(|(next, now)| (next != now).then_some(next));
         (model, access)
     }
