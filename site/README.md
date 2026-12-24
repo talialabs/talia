@@ -1,6 +1,6 @@
 # talialabs.dev
 
-One page. The page is the mark: its one cut runs across the whole screen, and scrolling opens it. Inside is the app. Below are the first steps, and each of the web app's calls as a small mark, awake if talia answers it.
+One page. The page is the mark: its one cut runs across the whole screen, and scrolling opens it. Inside is the app. Below are what it does, the first steps, and each of the web app's calls as a small mark, awake if talia answers it.
 
 - `public/` is what goes online, as it is. `_headers` is read by Cloudflare Pages.
 - `src/` and `numbers.json` are what it is made from. The marks come from `docs/design/logo/`.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>talia: a Mac app for coding agents, written in Rust</title>
-<meta name="description" content="A Mac app for coding agents such as Claude Code, Codex and Antigravity, written in Rust. Download it for Macs with Apple silicon. MIT licensed, no telemetry.">
+<meta name="description" content="A Mac app for coding agents such as Claude Code, Codex and Antigravity, written in Rust. Download the alpha for Macs with Apple silicon. MIT licensed, no telemetry.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d0d14" media="(prefers-color-scheme: dark)">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="talia">
 <meta property="og:url" content="https://talialabs.dev/">
 <meta property="og:title" content="talia: a Mac app for coding agents">
-<meta property="og:description" content="Written in Rust. Download it for Macs with Apple silicon.">
+<meta property="og:description" content="Written in Rust. Download the alpha for Macs with Apple silicon.">
 <meta property="og:image" content="https://talialabs.dev/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -28,7 +28,7 @@
 </head>
 <body>
 {{shapes}}
-<a class="skip" href="#start">Skip to the text</a>
+<a class="skip" href="#does">Skip to the text</a>
 <main>
 
 <section class="cut" id="cut">
@@ -45,7 +45,7 @@
     <div class="words">
       <h1>A Mac app for coding agents, written in Rust.</h1>
       <p class="what">For Claude Code, Codex, Antigravity and others. MIT licensed, no telemetry.</p>
-      <p class="state">For Macs with Apple silicon, macOS 13 or newer.</p>
+      <p class="state"><span class="alpha">Alpha</span> For Macs with Apple silicon, macOS 13 or newer.</p>
       <div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="https://github.com/talialabs/talia"><span class="long">Read the source</span><span class="short">Source</span></a></div>
       <p class="note">Not for Intel Macs, Windows or Linux yet.</p>
     </div>
@@ -64,6 +64,18 @@
 </div>
 </section>
 
+<section class="does" id="does">
+  <h2>All your agents in one window.</h2>
+  <ul>
+    <li><h3>Many at once</h3><p>Each task is a thread. The list shows which ones work, wait for you or are done.</p></li>
+    <li><h3>The agents you know</h3><p>Claude Code, Codex, Antigravity, OpenCode and Kiro, with your own accounts.</p></li>
+    <li><h3>Out of each other’s way</h3><p>A thread can have its own git worktree, so two agents don’t edit the same files.</p></li>
+    <li><h3>Read before you merge</h3><p>See what changed, comment on lines, commit, and open or review pull requests.</p></li>
+    <li><h3>Everything beside it</h3><p>Terminal, files and a browser stand next to the conversation, in tabs and panes.</p></li>
+    <li><h3>Other machines too</h3><p>Connect to talia on another computer and see its threads in the same app.</p></li>
+  </ul>
+</section>
+
 <section class="start" id="start">
   <h2>First steps.</h2>
   <ol>
@@ -72,7 +84,7 @@
     <li><h3>Sign in to an agent</h3><p>talia finds the ones you already use, such as Claude Code or Codex. It can install others.</p></li>
     <li><h3>Add a project</h3><p>Choose a folder, start a thread and say what you want done.</p></li>
   </ol>
-  <p class="note">You need your own account for each agent, and git, which comes with Apple’s command line tools. This is an early version, so expect rough edges. talia tells you when there is a newer one.</p>
+  <p class="note">You need your own account for each agent, and git, which comes with Apple’s command line tools. This is an alpha, so expect rough edges. talia tells you when there is a newer one.</p>
 </section>
 
 <section class="calls" id="calls">
