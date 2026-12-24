@@ -177,6 +177,18 @@ const CASES = {
   ],
   hub_nothing_readable: [[hubbed()], "claudeAgent", null, [hub([member("one", "claudeAgent", [])])]],
   hub_of_another: [[hubbed()], "claudeAgent", null, [hub(two, { origin: "http://elsewhere.example" })]],
+  hub_beside_another: [
+    [hubbed()],
+    "claudeAgent",
+    null,
+    [
+      hub(two),
+      hub([member("four", "claudeAgent", [session(90, 150), week(10, 2500)])], {
+        id: "far",
+        origin: "http://elsewhere.example",
+      }),
+    ],
+  ],
   own_wins_over_hub: [[claude([session(30)], routedTo())], "claudeAgent", null, [hub(two)]],
 };
 

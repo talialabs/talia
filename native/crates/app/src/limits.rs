@@ -5,6 +5,7 @@ use rune::{Color, El, Icon, col, el, icon, row, text};
 use talia_native_client::limits::{self, Group, Low, Row, Tone};
 use talia_native_client::time::Millis;
 
+use crate::app::settings::Page;
 use crate::app::usage::Metric;
 use crate::app::{App, Main};
 use crate::icons;
@@ -190,10 +191,29 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
         .child(icon(chevron, 16.0).color(look.muted))
 }
 
-/// The row that stands for limits the server may not read yet.
+/// The row that stands for limits the server may not read yet. It opens the usage page; who may
+/// allow the reading has a button for it too, which asks there, or, where the login was answered
+/// "Don't allow", goes to the switch on its card in the settings.
 fn access(look: &Look, main: &Main) -> El {
-    let can = main.may_set_up_usage();
-    let answer = if can {
+    let may = main.may_manage_providers();
+    let asks = main.may_set_up_usage();
+    let name = line(look, &icons::CLOCK)
+        .key("limits-access")
+        .role("link")
+        .focusable(true)
+        .label(if may { "Limits" } else { "Limits: Unavailable" })
+        .help("Allow usage access to show this agent's limits.\nOpen usage")
+        .grow(1.0)
+        .hover_fill(look.hover)
+        .on_press(open_limits)
+        .child(
+            text("Limits")
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .grow(1.0),
+        )
+        .children((!may).then(|| text("Unavailable").font(SMALL_MEDIUM).color(look.muted)));
+    let set_up = may.then(|| {
         row()
             .key("limits-set-up")
             .role("button")
@@ -201,25 +221,24 @@ fn access(look: &Look, main: &Main) -> El {
             .label("Set up usage access")
             .h(22.0)
             .px(8.0)
+            .mr(10.0)
             .center()
             .radius(6.0)
             .border(1.0, look.line)
             .hover_fill(look.hover)
-            .on_press(open_limits)
+            .on_press(move |app: &mut App| {
+                if asks {
+                    open_limits(app);
+                } else if let Some(main) = app.main_mut()
+                    && let Some(instance) = main.selection().map(|one| one.instance_id.clone())
+                {
+                    main.open_settings(Page::Providers);
+                    main.show_provider(&instance);
+                }
+            })
             .child(text("Set up").font(TINY_MEDIUM).color(look.title))
-    } else {
-        text("Unavailable").font(SMALL_MEDIUM).color(look.muted)
-    };
-    line(look, &icons::CLOCK)
-        .key("limits-access")
-        .help("Allow usage access to show this agent's limits.")
-        .child(
-            text("Limits")
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .grow(1.0),
-        )
-        .child(answer)
+    });
+    row().items_center().child(name).children(set_up)
 }
 
 /// The usage page with the limits shown, as a press on a row of the card opens it.

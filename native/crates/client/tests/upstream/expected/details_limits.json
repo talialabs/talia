@@ -4923,6 +4923,215 @@
    }
   },
   {
+   "name": "hub_beside_another",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [
+       {
+        "slug": "m",
+        "name": "M"
+       }
+      ],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeAgent@example.com",
+       "endpoint": "http://hub.example:8317",
+       "type": "apiKey"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "cliproxy",
+      "label": "Proxy",
+      "origin": "http://hub.example:8317",
+      "checkedAt": "2026-12-21T11:58:00.000Z",
+      "accounts": [
+       {
+        "id": "one",
+        "driver": "claudeAgent",
+        "email": "one@example.com",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:58:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 20,
+           "resetsAt": "2026-12-21T13:40:00.000Z",
+           "windowDurationMins": 300
+          },
+          {
+           "id": "seven_day",
+           "kind": "weekly",
+           "label": "Weekly",
+           "usedPercent": 30,
+           "resetsAt": "2026-12-23T14:00:00.000Z",
+           "windowDurationMins": 10080
+          }
+         ]
+        }
+       },
+       {
+        "id": "two",
+        "driver": "claudeAgent",
+        "email": "two@example.com",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:58:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 70,
+           "resetsAt": "2026-12-21T15:20:00.000Z",
+           "windowDurationMins": 300
+          },
+          {
+           "id": "seven_day",
+           "kind": "weekly",
+           "label": "Weekly",
+           "usedPercent": 90,
+           "resetsAt": "2026-12-22T21:20:00.000Z",
+           "windowDurationMins": 10080
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "far",
+      "kind": "cliproxy",
+      "label": "Proxy",
+      "origin": "http://elsewhere.example",
+      "checkedAt": "2026-12-21T11:58:00.000Z",
+      "accounts": [
+       {
+        "id": "four",
+        "driver": "claudeAgent",
+        "email": "four@example.com",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:58:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 90,
+           "resetsAt": "2026-12-21T14:30:00.000Z",
+           "windowDurationMins": 300
+          },
+          {
+           "id": "seven_day",
+           "kind": "weekly",
+           "label": "Weekly",
+           "usedPercent": 10,
+           "resetsAt": "2026-12-23T05:40:00.000Z",
+           "windowDurationMins": 10080
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "instance": "claudeAgent",
+   "model": null,
+   "showUsed": false,
+   "card": {
+    "access": false,
+    "unavailable": null,
+    "oneProvider": true,
+    "groups": [
+     {
+      "key": "[\"claudeAgent\",null]",
+      "label": "Claude",
+      "account": null,
+      "accounts": 2,
+      "plain": false,
+      "shut": {
+       "weekly": "Weekly",
+       "shares": [
+        [
+         "Weekly",
+         40,
+         null
+        ]
+       ],
+       "more": 0
+      },
+      "rows": [
+       {
+        "label": "Session",
+        "weekly": false,
+        "who": null,
+        "left": 55,
+        "tone": null,
+        "ahead": false,
+        "title": "Session: 55% left across 2 accounts",
+        "account": null,
+        "pace": "On pace · 50% of the window left",
+        "reset": [
+         "+10% in 1h 40m",
+         1797860400000
+        ],
+        "from": "From Proxy"
+       },
+       {
+        "label": "Weekly",
+        "weekly": true,
+        "who": "OE",
+        "left": 70,
+        "tone": null,
+        "ahead": false,
+        "title": "Weekly: 70% left",
+        "account": "Account OE",
+        "pace": "Under pace · 30% of the window left",
+        "reset": [
+         "Resets in 2d 2h",
+         1798034400000
+        ],
+        "from": "From Proxy"
+       },
+       {
+        "label": "Weekly",
+        "weekly": true,
+        "who": "TE",
+        "left": 10,
+        "tone": "error",
+        "ahead": true,
+        "title": "Weekly: 10% left",
+        "account": "Account TE",
+        "pace": "Ahead of pace · 20% of the window left",
+        "reset": [
+         "Resets in 1d 9h",
+         1797974400000
+        ],
+        "from": "From Proxy"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
    "name": "own_wins_over_hub",
    "config": {
     "providers": [
