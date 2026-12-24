@@ -15,7 +15,7 @@ sed -e "s#^PATH=.*#PATH=$top/bin:\$PATH#" -e "s#^base=.*#base=$top/base#" -e "s#
   -e "s#/Library/LaunchDaemons/#$top/base/#" "$here/sign" >"$top/base/sign"
 [ "$(diff "$here/sign" "$top/base/sign" | grep -c '^>')" = 4 ] || { echo "sign-test: the copy is not as meant"; exit 1; }
 printf '#!/bin/sh\necho "notarize" >>"$STATE/calls"; echo "the reason"; [ ! -f "$STATE/notary refuses" ]\n' >"$top/base/notarize"
-echo ABC >"$top/base/identity"; echo ABCDE12345 >"$top/base/team"; touch "$top/base/entitlements" "$top/base/dev.talialabs.talia.signer.plist"
+echo ABC >"$top/base/identity"; echo ABCDE12345 >"$top/base/team"; touch "$top/base/remove" "$top/base/entitlements" "$top/base/dev.talialabs.talia.signer.plist"
 chmod +x "$top/base/sign" "$top/base/notarize"
 stand_in() { cat >"$top/bin/$1"; chmod +x "$top/bin/$1"; }
 # $STATE/not roots: the name of a file, and what `stat` says of it.
@@ -29,7 +29,7 @@ S2
 stand_in curl <<'S2'
 #!/usr/bin/env bash
 while [ $# -gt 1 ]; do [ "$1" != -o ] || to=$2; shift; done
-path=${1#https://api.github.com/repos/talialabs/talia/}
+path=${1#https://api.github.com/repos/talialabs/talia/}; [ "$path" != "$1" ] || exit 3
 echo "ask $path" >>"$STATE/calls"
 file=$STATE/github/$(tr / _ <<<"${path%%\?*}")
 [ -f "$file" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
@@ -48,7 +48,7 @@ S2
 stand_in security <<<$'#!/bin/sh\necho "security $1" >>"$STATE/calls"; [ "$1" != -i ] || cat >/dev/null'
 stand_in PlistBuddy <<<$'#!/bin/sh\nsed -n "s/^${2#Print :} //p" "$3"'
 
-sha=1111111111111111111111111111111111111111 before=2222222222222222222222222222222222222222 other=3333333333333333333333333333333333333333
+sha=1111111111111111111111111111111111111111 before=2222222222222222222222222222222222222222 other=3333333333333333333333333333333333333333 main=4444444444444444444444444444444444444444
 count=0
 wrong() { echo "sign-test: $test: $*" >&2; cat "$HOMES/out/log" "$STATE/calls" >&2; exit 1; }
 package() { # <version> <commit> <bundle version>: as the run made it
@@ -74,7 +74,9 @@ begin() {
   answer actions_runs_7 "{\"id\":7,\"path\":\".github/workflows/cut.yml\",\"event\":\"push\",\"head_branch\":\"cut\",\"head_sha\":\"$sha\",\"conclusion\":null,
     \"repository\":{\"full_name\":\"talialabs/talia\"},\"head_repository\":{\"full_name\":\"talialabs/talia\"}}"
   answer actions_runs_7_jobs '{"jobs":[{"name":"app","status":"completed","conclusion":"success"},{"name":"long","status":"in_progress","conclusion":null}]}'
-  answer "compare_rewrite...$sha" '{"status":"behind"}'
+  answer git_ref_heads_main "{\"ref\":\"refs/heads/main\",\"object\":{\"sha\":\"$main\",\"type\":\"commit\"}}"
+  answer "compare_$main...$sha" '{"status":"behind"}'
+  answer activity "[{\"ref\":\"refs/heads/rewrite\",\"before\":\"$sha\",\"after\":\"$other\"},{\"ref\":\"refs/heads/rewrite\",\"before\":\"$before\",\"after\":\"$sha\"}]"
   answer "compare_$before...$sha" '{"status":"ahead"}'
   answer actions_workflows_task.yml_runs "{\"workflow_runs\":[{\"id\":8,\"path\":\".github/workflows/task.yml\",\"event\":\"push\",\"head_branch\":\"rewrite\",
     \"head_sha\":\"$sha\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_repository\":{\"full_name\":\"talialabs/talia\"}}]}"
@@ -104,7 +106,7 @@ to=$HOMES/out/0.1.0-rehearsal.10
 sleep 1; run; [[ $(cat "$HOMES/out/7.said") == "refused: 0.1.0-rehearsal.10 is not newer"* ]] || wrong "the same version is signed again"
 [ -f "$to/talia-mac-app-arm64.zip" ] || wrong "what was signed is gone"
 
-begin "identical to next"; answer "compare_rewrite...$sha" '{"status":"identical"}'; run; grep -q '^signed' "$HOMES/out/7.said" || wrong "refused"
+begin "the head of main"; answer "compare_$main...$sha" '{"status":"identical"}'; run; grep -q '^signed' "$HOMES/out/7.said" || wrong "refused"
 
 while IFS='~' read -r what file filter; do
   begin "$what"; change "$file" "$filter"; ends refused "$(cut -d: -f2 <<<"$what")"
@@ -118,8 +120,14 @@ the job app is red:the job app~actions_runs_7_jobs~.jobs[0].conclusion = "failur
 the job app still runs:the job app~actions_runs_7_jobs~.jobs[0] |= (.status = "in_progress" | .conclusion = null)
 no job app:the job app~actions_runs_7_jobs~.jobs[0].name = "long"
 two jobs app:the job app~actions_runs_7_jobs~.jobs += [.jobs[0]]
-a commit beside next, with a workflow changed there:is not in rewrite~compare_rewrite...$sha~.status = "diverged"
-a commit that is not merged:is not in rewrite~compare_rewrite...$sha~.status = "ahead"
+a commit beside main, with a workflow changed there:is not in main~compare_$main...$sha~.status = "diverged"
+a commit that is not in main yet:is not in main~compare_$main...$sha~.status = "ahead"
+a tag instead of main:where main is~git_ref_heads_main~.ref = "refs/tags/main"
+main is no commit:where main is~git_ref_heads_main~.object.type = "tag"
+a workflow changed and taken back before the merge:was not the head of rewrite~activity~del(.[1])
+it only stood before a push:was not the head of rewrite~activity~.[1].after = "$other"
+it was the head of another branch:was not the head of rewrite~activity~.[1].ref = "refs/heads/cut"
+a tag of that name:was not the head of rewrite~activity~.[1].ref = "refs/tags/rewrite"
 complete run missing:has no complete run~actions_workflows_task.yml_runs~.workflow_runs = []
 complete run of another commit:has no complete run~actions_workflows_task.yml_runs~.workflow_runs[0].head_sha = "$other"
 complete run of a branch:has no complete run~actions_workflows_task.yml_runs~.workflow_runs[0].head_branch = "ci-task/1"
@@ -150,6 +158,9 @@ for file in $(ls "$top/1/github"); do
   begin "GitHub answers without what is asked: $file"; echo "{}" >"$STATE/github/$file"; run
   [[ $(cat "$HOMES/out/7.said") =~ ^(refused|failed) ]] && [ -z "$(find "$HOMES/out" -name '*.zip')" ] || wrong "it signs"
 done
+begin "only the last three stay"
+mkdir "$HOMES/out/0.1.0-rehearsal."{2,7,8,9}; echo kept >"$HOMES/out/0.1.0-rehearsal.8/x"; run
+[ "$(ls "$HOMES/out" | grep rehearsal | xargs)" = "0.1.0-rehearsal.10 0.1.0-rehearsal.8 0.1.0-rehearsal.9" ] || wrong "there is: $(ls "$HOMES/out" | xargs)"
 begin "asked again after a failure"; mv "$STATE/github/actions_runs_7" "$STATE/kept"; ends failed "GitHub did not answer"
 mv "$STATE/kept" "$STATE/github/actions_runs_7"; sleep 1; run; grep -q '^signed' "$HOMES/out/7.said" || wrong "it does not try again"
 
@@ -159,7 +170,7 @@ begin "the key cannot be used"; touch "$STATE/codesign refuses"; ends failed "co
 begin "another team"; echo ZZZZZ12345 >"$STATE/team"; ends failed "signed for the team 'ZZZZZ12345'"
 late=
 
-for who in "501 -rwxr-xr-x" "0 -rwxrwxr-x" "0 -rwxr-xrwx"; do for file in base sign notarize entitlements identity team dev.talialabs.talia.signer.plist; do
+for who in "501 -rwxr-xr-x" "0 -rwxrwxr-x" "0 -rwxr-xrwx"; do for file in base sign notarize remove entitlements identity team dev.talialabs.talia.signer.plist; do
   begin "$file can be changed: $who"; printf '%s\n%s\n' "$file" "$who" >"$STATE/not roots"; run
   [ ! -e "$HOMES/out/7.said" ] && grep -q "does not run" "$HOMES/out/log" && [ ! -s "$STATE/calls" ] || wrong "it runs"
 done; done
@@ -168,4 +179,5 @@ begin "names that are no run, and a link"
 cp "$STATE/artifact" "$HOMES/in/7;id.zip"; cp "$STATE/artifact" "$HOMES/in/07.zip"; ln -s "$STATE/artifact" "$HOMES/in/9.zip"; rm "$STATE/artifact"; run
 [ -z "$(find "$HOMES/out" -name '*.said')" ] && [ ! -s "$STATE/calls" ] || wrong "it takes them"
 
+begin "the sums in install"; "$here/sums" --check || wrong "run native/scripts/cut/signer/sums"
 echo "sign-test: $count passed"

@@ -1,34 +1,66 @@
 #!/bin/bash
-# Installs the signer (`sign` beside this says what it does and what it refuses) on the Mac of whoever owns the key:
+# Installs the signer (`sign` beside this says what it does and what it refuses) on the Mac of whoever owns the key.
+# By hand, in Terminal, and never out of a folder that others can write: `command` prints the one line that fetches this
+# file as root, compares it with the sum its reader wrote down, and starts it. It takes the other files from the same
+# commit itself and compares them with the sums below.
 #
-#   sudo native/scripts/cut/signer/install <key.p12> <Apple ID> <version signed last> <its commit, 40 digits>
+#   install <commit of these files> <key.p12> <who asks Apple> <version signed last> <its commit>      (commits: 40 digits)
 #
-# By hand, in Terminal. It asks for the password of the .p12 (made in Keychain Access: the certificate "Developer ID
-# Application", Export) and for an app-specific password of the Apple ID (account.apple.com), for Apple's check.
+#   key.p12         the certificate "Developer ID Application", exported in Keychain Access; its password is asked for
+#   who asks Apple  a key of App Store Connect, AuthKey_<id>.p8, whose issuer is asked for (it can do little else, and
+#                   can be taken back alone); or an Apple ID, whose app-specific password is asked for
+#
 # It makes: the hidden user _taliasign, /Library/TaliaSigner (root's), /var/db/talia-signer (the keychain, what is
-# asked and what is signed) and /Library/LaunchDaemons/dev.talialabs.talia.signer.plist. `remove` takes all away.
-# Nothing in the login keychain is changed, and the .p12 stays where it is: delete it afterwards.
+# asked and what is signed; not in backups) and /Library/LaunchDaemons/dev.talialabs.talia.signer.plist.
+# `sudo /Library/TaliaSigner/remove` takes them away. Nothing in the login keychain is changed, and the exported files
+# stay where they are: delete them afterwards.
 set -eu -o pipefail
 umask 022
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/libexec
-[ $# = 4 ] && [[ $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] && [[ $4 =~ ^[0-9a-f]{40}$ ]] || { sed -n 2,11p "$0"; exit 2; }
+export HOME=/var/root
+from=https://raw.githubusercontent.com/talialabs/talia
+# sign-test says when one of these is not right any more.
+sums='
+c44581af566b30d6b1391429c22bdb4a385d7729675d206a6530ee9a37021db1  sign
+6f696ca7a98cfb5288cf86bf0f913c4bb36238a3733c4647500bcbb0537795c8  notarize
+435cf480fd10aeb8dd642aaa7b4c068e2303a9b94cc622f86c9152abfeacb960  remove
+b640d04aa49d8ff257de9249a9f2f3aeb3be20b098b2883597322949b83eebf6  signer.plist
+f227d798274c67b00c60f45a27c8d990c4095923d136b99aed0987724eab93c9  mac-app.entitlements
+'
+[ $# = 5 ] && [[ $1 =~ ^[0-9a-f]{40}$ ]] && [[ $4 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] && [[ $5 =~ ^[0-9a-f]{40}$ ]] || { sed -n 2,19p "$0"; exit 2; }
 [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || { echo "with sudo, as the user whose app takes the updates"; exit 2; }
+code=$1 p12=$2 apple=$3 version=$4 commit=$5
+here=$(cd "$(dirname "$0")" && pwd -P)
+case $here in /private/var/root/*) ;; *) echo "not out of $here, which others can write: use the line that \`command\` prints"; exit 1 ;; esac
+# Else whoever is this user is root too, and nothing below keeps anybody out.
+! sudo -u "$SUDO_USER" sudo -k -n true 2>/dev/null || { echo "sudo asks $SUDO_USER for no password on this Mac: then the signer protects nothing. Not installed."; exit 1; }
 [ -x /usr/bin/jq ] || { echo "this needs macOS 15 or later"; exit 1; }
-p12=$1 apple=$2 version=$3 commit=$4
-here=$(cd "$(dirname "$0")" && pwd)
 base=/Library/TaliaSigner home=/var/db/talia-signer user=_taliasign label=dev.talialabs.talia.signer
-own=$home/own chain=$home/own/signer.keychain-db
-[ ! -e "$base" ] && [ ! -e "$home" ] || { echo "it is there already: first $here/remove"; exit 1; }
+own=$home/own chain=$home/own/signer.keychain-db tools=/Library/Developer/CommandLineTools/usr/bin
+[ ! -e "$base" ] && [ ! -e "$home" ] || { echo "it is there already: first sudo $base/remove"; exit 1; }
 [ -f "$p12" ] || { echo "there is no $p12"; exit 1; }
-for tool in notarytool stapler; do
-  [ -x /Library/Developer/CommandLineTools/usr/bin/$tool ] || { echo "first, without sudo: xcode-select --install"; exit 1; }
-done
+[[ $apple != *.p8 ]] || [ -f "$apple" ] || { echo "there is no $apple"; exit 1; }
 p12=$(cd "$(dirname "$p12")" && pwd)/$(basename "$p12")
+[[ $apple != *.p8 ]] || apple=$(cd "$(dirname "$apple")" && pwd)/$(basename "$apple")
+for tool in notarytool stapler; do
+  [ -x $tools/$tool ] || { echo "first, without sudo: xcode-select --install"; exit 1; }
+  codesign --verify --strict -R='anchor apple' $tools/$tool || { echo "$tools/$tool is not Apple's"; exit 1; }
+done
 # The hidden user cannot read the folder this was called in.
 cd /
+for file in sign notarize remove signer.plist ../../mac-app.entitlements; do
+  curl -q -fsS --proto =https --max-time 60 -o "$here/$(basename "$file")" "$from/$code/native/scripts/cut/signer/$file"
+done
+(cd "$here" && grep . <<<"$sums" | shasum -a 256 -c --quiet) || { echo "these are not the files that were read"; exit 1; }
+
 printf 'Password of %s: ' "$p12"; IFS= read -rs secret; echo
 case $secret in *[\"\\]*) echo 'choose one without " and \'; exit 1 ;; esac
-trap '[ $? = 0 ] || echo "NOT installed. Take away what was made: sudo $here/remove"' EXIT
+end() {
+  local how=$?
+  rm -f "$own/key.p12" "$own/between.pem" "$own"/AuthKey_*.p8
+  if [ $how = 0 ]; then rm -rf "${here:?}"; else echo "NOT installed. Take away what was made: sudo /bin/bash $here/remove"; fi
+}
+trap end EXIT
 
 # A user nobody logs in as.
 if ! dscl . -read /Users/$user >/dev/null 2>&1; then
@@ -43,6 +75,8 @@ mkdir "$home" "$own" "$home/in" "$home/out" "$own/Library" "$own/Library/Prefere
 chmod 700 "$own"
 chown -R $user:$user "$own" "$home/out"
 chown "$SUDO_USER" "$home/in"
+# The keychain and its password lie side by side: a backup of them would be the key.
+tmutil addexclusion -p "$home" || echo "NOTE: $home could not be taken out of the backups: do it in System Settings > Time Machine"
 as() { sudo -u $user -H env HOME="$own" "$@"; }
 
 # The key, in a keychain that only this user and root can read. Passwords go in by a pipe: `ps` shows arguments.
@@ -70,8 +104,8 @@ team=$(sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p' <<<"$found")
 [ -n "$team" ] || { echo "no team in: $found"; exit 1; }
 
 mkdir "$base"
-install -o root -g wheel -m 755 "$here/sign" "$here/notarize" "$base/"
-install -o root -g wheel -m 644 "$here/../../mac-app.entitlements" "$base/entitlements"
+install -o root -g wheel -m 755 "$here/sign" "$here/notarize" "$here/remove" "$base/"
+install -o root -g wheel -m 644 "$here/mac-app.entitlements" "$base/entitlements"
 printf '%s\n' "${found%% *}" >"$base/identity"
 printf '%s\n' "$team" >"$base/team"
 chown root:wheel "$base" "$base"/*
@@ -82,12 +116,20 @@ cp /usr/bin/true "$own/tried"; chown $user "$own/tried"
 as codesign --force --options runtime --timestamp --keychain "$chain" --sign "${found%% *}" "$own/tried"
 as codesign --display --verbose=2 "$own/tried" 2>&1 | grep -qx "TeamIdentifier=$team" || { echo "the signature is not of $team"; exit 1; }
 rm -f "$own/tried"
-echo "Now the app-specific password of $apple, for Apple's check:"
-as /Library/Developer/CommandLineTools/usr/bin/notarytool store-credentials talia --apple-id "$apple" --team-id "$team" --keychain "$chain"
+# Who asks Apple. notarytool asks for what is secret itself, and tries it with Apple before it keeps it.
+if [[ $apple == *.p8 ]]; then
+  key=$own/$(basename "$apple"); id=${key##*AuthKey_}
+  cp "$apple" "$key"; chown $user "$key"; chmod 600 "$key"
+  printf 'Issuer ID of this key (App Store Connect > Users and Access > Integrations): '; IFS= read -r issuer
+  as $tools/notarytool store-credentials talia --key "$key" --key-id "${id%.p8}" --issuer "$issuer" --keychain "$chain"
+  rm -f "$key"
+else
+  echo "Now the app-specific password of $apple:"
+  as $tools/notarytool store-credentials talia --apple-id "$apple" --team-id "$team" --keychain "$chain"
+fi
 as security lock-keychain "$chain"
 
 install -o root -g wheel -m 644 "$here/signer.plist" /Library/LaunchDaemons/$label.plist
 launchctl bootstrap system /Library/LaunchDaemons/$label.plist
 echo "Installed, as ${found#* }. It signs what comes after $version."
-(cd "$base" && shasum -a 256 sign notarize entitlements)
-echo "Now delete $p12."
+echo "Now delete $p12$([[ $apple != *.p8 ]] || printf ' and %s' "$apple"), and empty the Trash."

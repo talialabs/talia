@@ -5,10 +5,13 @@
 # Asked for with one file, in/<run>.zip: the artifact of a run of cut.yml, as GitHub gives it out. The number in its
 # name is all that is taken from whoever asks. What may be signed is asked of GitHub here, each time:
 #   - the run is of cut.yml, started by a push to the branch `cut` of our repository, and its job `app` passed;
-#   - its commit is in `rewrite` (the public name of next) now, so the workflow and the scripts were next's own;
+#   - its commit is in `main` now;
+#   - it was the head of the branch `rewrite` (the public name of next) once, by GitHub's own list of pushes: so the
+#     workflows that ran were the ones everybody saw there, not of a commit that was taken back before it was merged;
 #   - the complete run of exactly this commit (task.yml, a push to `rewrite`, the job `result`) passed;
 #   - the file is the one that run made (GitHub's own sum of it);
 #   - it is newer, by its number and by its commit, than what was signed last.
+# Branches are asked for by their full name and compared by the number of their commit: a tag can have the same name.
 # The version and what is new are read from the checked file. No answer from GitHub: no signature.
 #
 # out/<version>/ then has talia-mac-app-arm64.zip, SHA256SUMS and new.txt, as the app's updater reads them, and
@@ -39,7 +42,7 @@ refuse() { end "refused: $*"; }
 fail() { end "failed: $*"; }
 
 # What runs here can only be changed by root: else whoever changed it signs what they like.
-for file in "$base" "$base/sign" "$base/notarize" "$base/entitlements" "$base/identity" "$base/team" /Library/LaunchDaemons/dev.talialabs.talia.signer.plist; do
+for file in "$base" "$base/sign" "$base/notarize" "$base/entitlements" "$base/identity" "$base/team" "$base/remove" /Library/LaunchDaemons/dev.talialabs.talia.signer.plist; do
   is=$(stat -f '%u %Sp' "$file" 2>/dev/null) || is=missing
   case $is in
     "0 "?????"-"??"-"*) [ ! -L "$file" ] || is=link ;;
@@ -52,7 +55,7 @@ done
 ask() { # <path below the repository>: into $work/answer
   curl -q -sS --fail --proto =https --max-time 60 --retry 2 -H 'Accept: application/vnd.github+json' -A talia-signer \
     -o "$work/answer" "$api/$repository/$1" 2>"$work/curl" || fail "GitHub did not answer ($1): $(tail -1 "$work/curl")"
-  jq -e 'type == "object"' "$work/answer" >/dev/null 2>&1 || fail "GitHub's answer cannot be read ($1)"
+  jq -e 'type == "object" or type == "array"' "$work/answer" >/dev/null 2>&1 || fail "GitHub's answer cannot be read ($1)"
 }
 said() { jq -r "$@" "$work/answer" 2>/dev/null || fail "GitHub's answer is not as it was ($*)"; }
 passed() { # <run> <job>: exactly one job of that name, and it passed
@@ -67,7 +70,7 @@ request() {
   rm -rf "$work"; mkdir -m 700 "$work" || exit 1
   # However this ends, the keychain is locked again.
   trap 'security lock-keychain "$own/signer.keychain-db" 2>/dev/null; rm -rf "$own/work"' EXIT
-  local about sha where all is app folder version last new size to
+  local about sha main where all is app folder version last new size to
   # A copy of our own: what is looked at below is what gets signed.
   size=$(stat -f %z "$home/in/$run.zip") || fail "the file cannot be read"
   [ "$size" -lt 1000000000 ] || refuse "the file is too large"
@@ -80,9 +83,16 @@ request() {
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || refuse "run $run names no commit"
   passed "$run" app || refuse "the job app of run $run did not pass"
 
-  ask "compare/$line...$sha?per_page=1"
+  ask "git/ref/heads/main"
+  main=$(said 'select(.ref == "refs/heads/main") | .object | select(.type == "commit") | .sha') || exit 9
+  [[ $main =~ ^[0-9a-f]{40}$ ]] || refuse "GitHub does not say where main is"
+  ask "compare/$main...$sha?per_page=1"
   where=$(said .status) || exit 9
-  [ "$where" = identical ] || [ "$where" = behind ] || refuse "$sha is not in $line now ($where)"
+  [ "$where" = identical ] || [ "$where" = behind ] || refuse "$sha is not in main now ($where)"
+
+  ask "activity?ref=refs/heads/$line&per_page=100"
+  all=$(said --arg sha "$sha" --arg ref "refs/heads/$line" 'any(.[]; .ref == $ref and .after == $sha)') || exit 9
+  [ "$all" = true ] || refuse "$sha was not the head of $line in its last 100 pushes"
 
   ask "actions/workflows/task.yml/runs?head_sha=$sha&event=push&branch=$line&per_page=100"
   all=$(said --arg sha "$sha" --arg line "$line" --arg r "$repository" '[.workflow_runs[] | select(.path == ".github/workflows/task.yml"
@@ -135,6 +145,9 @@ request() {
   # First what is remembered: nothing is ever signed twice for the outside.
   printf '%s %s\n' "$version" "$sha" >"$own/last.new" && mv -f "$own/last.new" "$own/last" || fail "it could not be written down"
   rm -rf "${home:?}/out/$version"; mv "$to" "$home/out/$version" || fail "it could not be put out"
+  # Only this user can clean up here; the last three stay.
+  ls "$home/out" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$' | sort -V | sed '$d' | sed '$d' | sed '$d' |
+    while IFS= read -r old; do rm -rf "${home:?}/out/${old:?}"; done
   end "signed $version"
 }
 

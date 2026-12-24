@@ -1,12 +1,20 @@
 #!/bin/bash
-# sudo native/scripts/cut/signer/remove: takes away all that `install` made, the keychain with its copy of the key too.
-# What was signed stays in ~/talia-signed.
+# sudo /Library/TaliaSigner/remove: takes away all that `install` made on this Mac, the keychain with its copy of the
+# key too. What was put into ~/talia-signed stays. What Apple gave for the signer stays valid until it is taken back
+# there: the app-specific password (account.apple.com) or the key of App Store Connect.
 set -u
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 [ "$(id -u)" = 0 ] || { echo "with sudo"; exit 2; }
-label=dev.talialabs.talia.signer
+label=dev.talialabs.talia.signer left=0
+still() { echo "still there: $*"; left=1; }
 launchctl bootout system/$label 2>/dev/null
+tmutil removeexclusion -p /var/db/talia-signer 2>/dev/null
 rm -rf /Library/LaunchDaemons/$label.plist /Library/TaliaSigner /var/db/talia-signer
-for kind in Users Groups; do dscl . -delete /$kind/_taliasign 2>/dev/null; done
-for left in /Library/LaunchDaemons/$label.plist /Library/TaliaSigner /var/db/talia-signer; do [ ! -e "$left" ] || { echo "still there: $left"; exit 1; }; done
-echo "The signer is gone."
+for path in /Library/LaunchDaemons/$label.plist /Library/TaliaSigner /var/db/talia-signer; do [ ! -e "$path" ] || still "$path"; done
+for kind in Users Groups; do
+  dscl . -delete /$kind/_taliasign 2>/dev/null
+  ! dscl . -read /$kind/_taliasign >/dev/null 2>&1 || still "/$kind/_taliasign"
+done
+! launchctl print system/$label >/dev/null 2>&1 || still "the program itself, until this Mac starts again"
+[ $left = 0 ] || exit 1
+echo "The signer is gone from this Mac. Take back at Apple what it asked with: the app-specific password or the key of App Store Connect."
