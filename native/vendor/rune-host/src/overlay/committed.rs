@@ -47,23 +47,12 @@ impl CommittedOutcome {
 use std::collections::VecDeque;
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-use rune_el::runtime_pods::frame::InlineU64s;
-
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 use super::*;
 
 /// Maximum pending `after_committed` batches tracked per overlay, matching
 /// [`crate::frame::after_presented::MAX_PENDING`].
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[doc(hidden)] pub const MAX_PENDING: usize = 64;
-
-/// Maximum `batches` ring capacity kept once empty; larger spikes release back to `0`.
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-const MAX_RETAINED_BATCHES_CAP: usize = 8;
-
-/// Maximum pooled `completed_scratch` capacity retained across multi-item deliveries.
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-const MAX_RETAINED_COMPLETED_CAP: usize = 64;
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[derive(Debug, PartialEq, Eq)]
@@ -77,81 +66,13 @@ const MAX_RETAINED_COMPLETED_CAP: usize = 64;
     CommittedNextTurn { ready: bool, ids: VecDeque<u64> },
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-#[derive(Debug, PartialEq, Eq)]
-enum StoredBatch {
-    AlreadyCurrentNextTurn { ready: bool, ids: InlineU64s },
-    WaitingCommit { ids: InlineU64s },
-    CommittedNextTurn { ready: bool, ids: InlineU64s },
-}
-
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-#[inline]
-fn inline_from_deque(mut ids: VecDeque<u64>) -> InlineU64s {
-    if ids.len() <= 2 {
-        let mut out = InlineU64s::new();
-        while let Some(id) = ids.pop_front() {
-            out.push_back(id);
-        }
-        out
-    } else {
-        InlineU64s::from_vec(Vec::from(ids))
-    }
-}
-
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-#[inline]
-fn extend_not_committed(ids: &InlineU64s, out: &mut Vec<(u64, CommittedOutcome)>) {
-    out.reserve(ids.len());
-    ids.for_each(|id| out.push((id, CommittedOutcome::NotCommitted)));
-}
-
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-impl StoredBatch {
-    #[inline]
-    fn from_batch(batch: Batch) -> Self {
-        match batch {
-            Batch::AlreadyCurrentNextTurn { ready, ids } => Self::AlreadyCurrentNextTurn {
-                ready,
-                ids: inline_from_deque(ids),
-            },
-            Batch::WaitingCommit { ids } => Self::WaitingCommit {
-                ids: inline_from_deque(ids),
-            },
-            Batch::CommittedNextTurn { ready, ids } => Self::CommittedNextTurn {
-                ready,
-                ids: inline_from_deque(ids),
-            },
-        }
-    }
-
-    #[inline]
-    fn is_empty(&self) -> bool {
-        match self {
-            Self::AlreadyCurrentNextTurn { ids, .. }
-            | Self::WaitingCommit { ids }
-            | Self::CommittedNextTurn { ids, .. } => ids.is_empty(),
-        }
-    }
-
-    #[inline]
-    fn into_ids(self) -> InlineU64s {
-        match self {
-            Self::AlreadyCurrentNextTurn { ids, .. }
-            | Self::WaitingCommit { ids }
-            | Self::CommittedNextTurn { ids, .. } => ids,
-        }
-    }
-}
-
 /// Host-owned state machine tracking pending [`OverlayHandle::after_committed`] callback batches.
 ///
 /// Empty by default with zero heap allocation when no callbacks are registered.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[derive(Default)]
 #[doc(hidden)] pub struct AfterCommittedState {
-    batches: VecDeque<StoredBatch>,
-    completed_scratch: Vec<(u64, CommittedOutcome)>,
+    batches: VecDeque<Batch>,
 }
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
@@ -167,38 +88,10 @@ impl AfterCommittedState {
     }
 
     #[inline]
-    fn maybe_shrink_batches(&mut self) {
-        if self.batches.is_empty() && self.batches.capacity() > MAX_RETAINED_BATCHES_CAP {
-            self.batches = VecDeque::new();
-        }
-    }
-
-    #[inline]
-    fn take_completed_scratch(&mut self) -> Vec<(u64, CommittedOutcome)> {
-        let mut buf = std::mem::take(&mut self.completed_scratch);
-        buf.clear();
-        buf
-    }
-
-    #[inline]
-    fn recycle_completed_scratch(&mut self, mut buf: Vec<(u64, CommittedOutcome)>) {
-        buf.clear();
-        if buf.capacity() > MAX_RETAINED_COMPLETED_CAP {
-            buf.shrink_to(MAX_RETAINED_COMPLETED_CAP);
-            if buf.capacity() > MAX_RETAINED_COMPLETED_CAP {
-                return;
-            }
-        }
-        if buf.capacity() > 0 && buf.capacity() >= self.completed_scratch.capacity() {
-            self.completed_scratch = buf;
-        }
-    }
-
-    #[inline]
     #[doc(hidden)] pub fn has_waiting_commit(&self) -> bool {
         self.batches
             .iter()
-            .any(|batch| matches!(batch, StoredBatch::WaitingCommit { .. }))
+            .any(|batch| matches!(batch, Batch::WaitingCommit { .. }))
     }
 
     #[inline]
@@ -206,44 +99,45 @@ impl AfterCommittedState {
         self.batches.iter().any(|batch| {
             matches!(
                 batch,
-                StoredBatch::AlreadyCurrentNextTurn { .. } | StoredBatch::CommittedNextTurn { .. }
+                Batch::AlreadyCurrentNextTurn { .. } | Batch::CommittedNextTurn { .. }
             )
         })
-    }
-
-    fn push_stored(&mut self, batch: StoredBatch) -> InlineU64s {
-        if batch.is_empty() {
-            return InlineU64s::new();
-        }
-        let evicted = if self.batches.len() >= MAX_PENDING {
-            self.batches
-                .pop_front()
-                .map_or_else(InlineU64s::new, StoredBatch::into_ids)
-        } else {
-            InlineU64s::new()
-        };
-        self.batches.push_back(batch);
-        evicted
     }
 
     /// Appends `batch`, evicting the oldest batch if [`MAX_PENDING`] is reached and returning any
     /// evicted callback IDs so the caller resolves them with [`CommittedOutcome::NotCommitted`].
     #[doc(hidden)] pub fn push(&mut self, batch: Batch) -> VecDeque<u64> {
-        let evicted = self.push_stored(StoredBatch::from_batch(batch));
-        if evicted.is_empty() {
-            VecDeque::new()
-        } else {
-            VecDeque::from(evicted.into_vec())
+        let empty = match &batch {
+            Batch::AlreadyCurrentNextTurn { ids, .. }
+            | Batch::WaitingCommit { ids }
+            | Batch::CommittedNextTurn { ids, .. } => ids.is_empty(),
+        };
+        if empty {
+            return VecDeque::new();
         }
+        let evicted = if self.batches.len() >= MAX_PENDING {
+            match self.batches.pop_front() {
+                Some(
+                    Batch::AlreadyCurrentNextTurn { ids, .. }
+                    | Batch::WaitingCommit { ids }
+                    | Batch::CommittedNextTurn { ids, .. },
+                ) => ids,
+                None => VecDeque::new(),
+            }
+        } else {
+            VecDeque::new()
+        };
+        self.batches.push_back(batch);
+        evicted
     }
 
     /// Marks every next-turn batch ready to deliver once a new event-loop turn starts.
     #[doc(hidden)] pub fn on_new_turn(&mut self) {
         for batch in &mut self.batches {
             match batch {
-                StoredBatch::AlreadyCurrentNextTurn { ready, .. }
-                | StoredBatch::CommittedNextTurn { ready, .. } => *ready = true,
-                StoredBatch::WaitingCommit { .. } => {}
+                Batch::AlreadyCurrentNextTurn { ready, .. }
+                | Batch::CommittedNextTurn { ready, .. } => *ready = true,
+                Batch::WaitingCommit { .. } => {}
             }
         }
     }
@@ -254,11 +148,11 @@ impl AfterCommittedState {
     #[doc(hidden)] pub fn promote_next_turn_to_waiting(&mut self) -> bool {
         let mut promoted = false;
         for batch in &mut self.batches {
-            if let StoredBatch::AlreadyCurrentNextTurn { ids, .. }
-            | StoredBatch::CommittedNextTurn { ids, .. } = batch
+            if let Batch::AlreadyCurrentNextTurn { ids, .. }
+            | Batch::CommittedNextTurn { ids, .. } = batch
             {
                 let ids = std::mem::take(ids);
-                *batch = StoredBatch::WaitingCommit { ids };
+                *batch = Batch::WaitingCommit { ids };
                 promoted = true;
             }
         }
@@ -270,9 +164,9 @@ impl AfterCommittedState {
     #[doc(hidden)] pub fn mark_waiting_committed(&mut self) -> bool {
         let mut any = false;
         for batch in &mut self.batches {
-            if let StoredBatch::WaitingCommit { ids } = batch {
+            if let Batch::WaitingCommit { ids } = batch {
                 let ids = std::mem::take(ids);
-                *batch = StoredBatch::CommittedNextTurn { ready: false, ids };
+                *batch = Batch::CommittedNextTurn { ready: false, ids };
                 any = true;
             }
         }
@@ -283,26 +177,25 @@ impl AfterCommittedState {
     /// removing that batch once its IDs are exhausted. Delivering one callback at a time lets the
     /// host re-check intervening mutations or teardown before firing subsequent callbacks.
     #[doc(hidden)] pub fn pop_next_ready(&mut self) -> Option<u64> {
-        let mut i = 0;
-        while i < self.batches.len() {
+        for i in 0..self.batches.len() {
+            let ready = matches!(
+                self.batches[i],
+                Batch::AlreadyCurrentNextTurn { ready: true, .. }
+                    | Batch::CommittedNextTurn { ready: true, .. }
+            );
+            if !ready {
+                continue;
+            }
             let (id, empty) = match &mut self.batches[i] {
-                StoredBatch::AlreadyCurrentNextTurn { ready: true, ids }
-                | StoredBatch::CommittedNextTurn { ready: true, ids } => {
+                Batch::AlreadyCurrentNextTurn { ids, .. }
+                | Batch::CommittedNextTurn { ids, .. } => {
                     let id = ids.pop_front();
                     (id, ids.is_empty())
                 }
-                StoredBatch::AlreadyCurrentNextTurn { ready: false, .. }
-                | StoredBatch::CommittedNextTurn { ready: false, .. }
-                | StoredBatch::WaitingCommit { .. } => {
-                    i += 1;
-                    continue;
-                }
+                Batch::WaitingCommit { .. } => unreachable!(),
             };
             if empty {
                 self.batches.remove(i);
-                self.maybe_shrink_batches();
-            } else {
-                i += 1;
             }
             if id.is_some() {
                 return id;
@@ -315,24 +208,32 @@ impl AfterCommittedState {
     #[doc(hidden)] pub fn fail_waiting(&mut self, out: &mut Vec<(u64, CommittedOutcome)>) {
         let mut i = 0;
         while i < self.batches.len() {
-            if matches!(self.batches[i], StoredBatch::WaitingCommit { .. }) {
-                if let Some(StoredBatch::WaitingCommit { ids }) = self.batches.remove(i) {
-                    extend_not_committed(&ids, out);
+            if matches!(self.batches[i], Batch::WaitingCommit { .. }) {
+                if let Some(Batch::WaitingCommit { ids }) = self.batches.remove(i) {
+                    out.extend(
+                        ids.into_iter()
+                            .map(|id| (id, CommittedOutcome::NotCommitted)),
+                    );
                 }
             } else {
                 i += 1;
             }
         }
-        self.maybe_shrink_batches();
     }
 
     /// Drains all batches as [`CommittedOutcome::NotCommitted`].
     #[doc(hidden)] pub fn fail_all(&mut self, out: &mut Vec<(u64, CommittedOutcome)>) {
         for batch in self.batches.drain(..) {
-            let ids = batch.into_ids();
-            extend_not_committed(&ids, out);
+            let ids = match batch {
+                Batch::AlreadyCurrentNextTurn { ids, .. }
+                | Batch::WaitingCommit { ids }
+                | Batch::CommittedNextTurn { ids, .. } => ids,
+            };
+            out.extend(
+                ids.into_iter()
+                    .map(|id| (id, CommittedOutcome::NotCommitted)),
+            );
         }
-        self.maybe_shrink_batches();
     }
 
     /// Drains all `WaitingCommit` callback IDs for headless frame delivery.
@@ -344,16 +245,14 @@ impl AfterCommittedState {
         let mut out = Vec::new();
         let mut i = 0;
         while i < self.batches.len() {
-            if matches!(self.batches[i], StoredBatch::WaitingCommit { .. }) {
-                if let Some(StoredBatch::WaitingCommit { ids }) = self.batches.remove(i) {
-                    out.reserve(ids.len());
-                    ids.for_each(|id| out.push(id));
+            if matches!(self.batches[i], Batch::WaitingCommit { .. }) {
+                if let Some(Batch::WaitingCommit { ids }) = self.batches.remove(i) {
+                    out.extend(ids);
                 }
             } else {
                 i += 1;
             }
         }
-        self.maybe_shrink_batches();
         out
     }
 
@@ -361,11 +260,6 @@ impl AfterCommittedState {
     /// `cancel_all_after_committed` answers every stored callback directly).
     #[doc(hidden)] pub fn clear(&mut self) {
         self.batches.clear();
-        self.maybe_shrink_batches();
-        self.completed_scratch.clear();
-        if self.completed_scratch.capacity() > MAX_RETAINED_COMPLETED_CAP {
-            self.completed_scratch = Vec::new();
-        }
     }
 }
 
@@ -480,38 +374,33 @@ impl OverlayCore {
             return;
         }
         if !self.presence.drawing() {
-            if let [id] = ids.as_slice() {
-                self.deliver_after_committed(app, &[(*id, CommittedOutcome::NotCommitted)]);
-                return;
-            }
-            let mut completed = self.after_committed.take_completed_scratch();
-            completed.reserve(ids.len());
-            for id in ids {
-                completed.push((id, CommittedOutcome::NotCommitted));
-            }
-            self.deliver_after_committed(app, &completed);
-            self.after_committed.recycle_completed_scratch(completed);
+            let outcomes = ids
+                .into_iter()
+                .map(|id| (id, CommittedOutcome::NotCommitted))
+                .collect();
+            self.deliver_after_committed(app, outcomes);
             return;
         }
-        let ids = InlineU64s::from_vec(ids);
+        let ids = VecDeque::from(ids);
         let (batch, wake_next) = if self.is_current_state_committed(app) {
             (
-                StoredBatch::AlreadyCurrentNextTurn { ready: false, ids },
+                Batch::AlreadyCurrentNextTurn { ready: false, ids },
                 true,
             )
         } else {
             self.release_frame_hold();
-            (StoredBatch::WaitingCommit { ids }, false)
+            (Batch::WaitingCommit { ids }, false)
         };
-        let evicted = self.after_committed.push_stored(batch);
+        let evicted = self.after_committed.push(batch);
         if wake_next {
             self.shared.wake();
         }
         if !evicted.is_empty() {
-            let mut completed = self.after_committed.take_completed_scratch();
-            extend_not_committed(&evicted, &mut completed);
-            self.deliver_after_committed(app, &completed);
-            self.after_committed.recycle_completed_scratch(completed);
+            let outcomes = evicted
+                .into_iter()
+                .map(|id| (id, CommittedOutcome::NotCommitted))
+                .collect();
+            self.deliver_after_committed(app, outcomes);
         }
     }
 
@@ -558,7 +447,7 @@ impl OverlayCore {
             let Some(id) = self.after_committed.pop_next_ready() else {
                 return;
             };
-            self.deliver_after_committed(app, &[(id, CommittedOutcome::Committed)]);
+            self.deliver_after_committed(app, vec![(id, CommittedOutcome::Committed)]);
         }
     }
 
@@ -567,12 +456,11 @@ impl OverlayCore {
         if self.after_committed.is_empty() {
             return;
         }
-        let mut completed = self.after_committed.take_completed_scratch();
+        let mut completed = Vec::new();
         self.after_committed.fail_waiting(&mut completed);
         if !completed.is_empty() {
-            self.deliver_after_committed(app, &completed);
+            self.deliver_after_committed(app, completed);
         }
-        self.after_committed.recycle_completed_scratch(completed);
     }
 
     /// Resolves every tracked `after_committed` batch with [`CommittedOutcome::NotCommitted`].
@@ -580,12 +468,11 @@ impl OverlayCore {
         if self.after_committed.is_empty() {
             return;
         }
-        let mut completed = self.after_committed.take_completed_scratch();
+        let mut completed = Vec::new();
         self.after_committed.fail_all(&mut completed);
         if !completed.is_empty() {
-            self.deliver_after_committed(app, &completed);
+            self.deliver_after_committed(app, completed);
         }
-        self.after_committed.recycle_completed_scratch(completed);
     }
 
     /// Closes `OverlayHandle::after_committed` and resolves every unanswered callback (tracked or
@@ -603,10 +490,10 @@ impl OverlayCore {
     #[doc(hidden)] pub fn deliver_after_committed(
         &mut self,
         app: &mut dyn OverlayApp,
-        completed: &[(u64, CommittedOutcome)],
+        completed: Vec<(u64, CommittedOutcome)>,
     ) {
         let mut any = false;
-        for &(id, outcome) in completed {
+        for (id, outcome) in completed {
             any |= app.deliver_after_committed(id, outcome);
         }
         if !any {
@@ -645,7 +532,3 @@ impl OverlayCore {
 #[cfg(all(test, not(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))))]
 #[path = "committed_deque_tests.rs"]
 mod deque_tests;
-
-#[cfg(all(test, not(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))))]
-#[path = "committed_fast_tests.rs"]
-mod fast_tests;
