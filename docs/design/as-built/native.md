@@ -2311,12 +2311,17 @@ off; here it is not. A few short names (a tab, a view, a group) are checked ther
 
 - The marks, the language and the suggestions are Rune's and the system's. On macOS it is the system's
   checker: it finds the language of each text itself, as in the browser, and "Learn Spelling" goes into the
-  user's own dictionary. On Linux it is the Hunspell dictionaries that are installed (`/usr/share/hunspell`
+  user's own dictionary (on Linux only until the app ends). On Linux it is the Hunspell dictionaries that are installed (`/usr/share/hunspell`
   and the like); without one there are no marks, and nothing has to be installed for the app to run.
 - Code in backticks, fences, paths, addresses, names out of code and options stay unmarked. The browser
   marks those outside of chips; that was not copied. Chips are left alone by Rune.
 - The word that is being typed gets its mark a second after the last key. While an input method composes,
   nothing is marked.
+- A text over 10,000 bytes has no marks (`LONGEST`), where a browser would still have them. Rune gives the Mac's
+  checker the whole text at each key; it answers beside the window's thread. Measured on GitHub's Mac, processor
+  time of the app and the checker together for one key, with the check and without: behind 2 kB 45 and 11 ms,
+  5 kB 65 and 11, 10 kB 122 and 13, 20 kB 185 and 13. From there an answer takes longer than the time
+  between two keys. (A pasted text of about 32 kB becomes a file.)
 - Without Rune's features `spellcheck` and `hunspell` all of this compiles and does nothing: that is how it
   was until December 24 (finding 467), with `spellcheck(true)` in five fields.
 

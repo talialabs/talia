@@ -44,6 +44,21 @@ fn prose_is_marked_and_code_and_paths_are_not() {
     assert!(main_of(&runtime).draft.text.contains("src/wrnog.rs"));
 }
 
+/// The system would be given all of it at each key.
+#[test]
+fn a_very_long_draft_is_not_checked() {
+    let _checker = rune::spell::with_test_misspelled(wrong);
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Text("wrnog ".repeat(1_600))));
+    settle(&mut runtime);
+    assert!(!marked(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Text("wrnog ".repeat(100))));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).draft.text.len() > 10_000);
+    assert!(marked(&runtime).is_empty());
+}
+
 /// An input method shows words that are none yet.
 #[test]
 fn nothing_is_marked_while_a_word_is_composed() {

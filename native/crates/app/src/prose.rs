@@ -6,6 +6,10 @@ use std::ops::Range;
 
 use rune::El;
 
+/// The longest text that is checked, in bytes. A Mac's checker is given the whole text at each key
+/// and takes longer than there is between two keys for more than this: the answers would pile up.
+const LONGEST: usize = 10_000;
+
 /// A field one writes prose in, put after its `build`.
 pub trait Prose {
     /// The system's marks under misspelled words, but not in code and in paths.
@@ -19,7 +23,12 @@ impl Prose for El {
             .cold
             .get_mut_if_some()
             .and_then(|cold| cold.input.as_deref());
-        if let Some(apart) = input.map(|input| apart(&input.edit.text)) {
+        if let Some(input) = input {
+            let text = &input.edit.text;
+            if text.len() > LONGEST {
+                return self;
+            }
+            let apart = apart(text);
             return self.spellcheck(true).spellcheck_skip(apart);
         }
         let inner = std::mem::take(&mut self.children);
