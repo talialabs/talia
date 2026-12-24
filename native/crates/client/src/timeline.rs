@@ -1407,8 +1407,12 @@ mod tests {
                 "answer"
             ]
         );
-        // One in which something was stopped says so, though it went on.
-        thread.runs = { thread.runs.iter().cloned() }.map(asked_to_stop).collect();
+        // One in which something was stopped says so, though it went on, once there is a newer one.
+        let mut runs: Vec<RunTimes> = thread.runs.iter().cloned().map(asked_to_stop).collect();
+        let mut newer = runs[0].clone();
+        (newer.id, newer.status) = ("b".into(), RunStatus::Running);
+        runs.push(newer);
+        thread.runs = runs.into();
         assert_eq!(by_turn(&thread, &[])[5], "Stopped at 1s");
     }
 
@@ -1561,20 +1565,17 @@ mod tests {
             answer("last", "b"),
         ];
         let mut fork = thread(items, &[]);
-        let report = |of: &str| {
-            let stamp = times::Stamp {
-                report: Some(Arc::new(times::Report {
-                    outcome: "completed".into(),
-                    of: of.into(),
-                    tasks: Vec::new(),
-                    run: Some("a".into()),
-                    child: None,
-                })),
-                ..Default::default()
-            };
-            Arc::new(times::Stamps::from([(Arc::from("wake"), stamp)]))
+        let stamp = times::Stamp {
+            report: Some(Arc::new(times::Report {
+                outcome: "completed".into(),
+                of: "subagent".into(),
+                tasks: Vec::new(),
+                run: Some("a".into()),
+                child: None,
+            })),
+            ..Default::default()
         };
-        fork.stamps = report("subagent");
+        fork.stamps = Arc::new(times::Stamps::from([(Arc::from("wake"), stamp)]));
         let rows = by_turn(&fork, &[]);
         assert!(rows.iter().any(|row| row == "wake"), "{rows:?}");
         let lines = rows.iter().filter(|row| row.starts_with("Worked"));

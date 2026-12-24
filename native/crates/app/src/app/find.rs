@@ -9,7 +9,7 @@ use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
 use talia_native_client::shell::{Section, ThreadRow};
-use talia_native_client::thread::{Kind, Older};
+use talia_native_client::thread::{Item, Kind, Older};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::turn_fold;
 use talia_native_client::wire::Project;
@@ -367,9 +367,7 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let is_it = |item: &Arc<talia_native_client::thread::Item>| {
-            item.message.as_deref() == Some(&target.message)
-        };
+        let is_it = |item: &Arc<Item>| item.message.as_deref() == Some(&target.message);
         let Some(at) = thread.items.iter().position(is_it) else {
             match thread.older {
                 Older::More => {
