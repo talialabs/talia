@@ -1,6 +1,6 @@
 {
-  "from": "README.md and progress/*.svg on main, 22 December 2026",
-  "counted": "22 December 2026",
+  "from": "README.md and progress/*.svg on the branch progress, 24 December 2026",
+  "counted": "24 December 2026",
   "areas": [
     ["Pull requests", 36, 36],
     ["Threads and agents’ turns", 30, 30],
@@ -11,8 +11,8 @@
     ["Tool servers (MCP)", 11, 11],
     ["Workflows", 10, 10],
     ["Scheduled tasks", 8, 8],
-    ["Server and settings", 47, 50],
-    ["Sign-ins, installing agents", 21, 23],
-    ["Other machines", 10, 11]
+    ["Server and settings", 49, 50],
+    ["Sign-ins, installing agents", 23, 23],
+    ["Other machines", 11, 11]
   ]
 }
