@@ -586,8 +586,13 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         let copy = part.table.map(|table| {
             let key = format!("table:{id}:{index}");
             let button = code_blocks_view::table_button(look, &key, table, code);
-            let cut = tables::left_out(table)
-                .map(|words| text(words).font(TINY).color(look.muted).flex_1().min_w(0.0));
+            let cut = tables::left_out(table).map(|words| {
+                rune::text(words)
+                    .font(TINY)
+                    .color(look.muted)
+                    .flex_1()
+                    .min_w(0.0)
+            });
             // The button stands a little past the table's edge.
             let under = row().mt(2.0).mr(-4.0).justify_end().items_center().gap(8.0);
             under.children(cut).child(button)
