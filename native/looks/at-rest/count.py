@@ -10,10 +10,12 @@ def read(p):
             except ValueError: pass
     except OSError: pass
     return out
-P = [p for p in read(polls) if a <= p["t"] <= b]
+A = [p for p in read(polls) if a <= p["t"] <= b]
+P = [p for p in A if "us" in p]; V = [p["view"] for p in A if "view" in p]
 # frame times are on a monotonic clock: only the lines written between the two marks are given
 F = read(frames)
 s = (b - a) / 1000
+if V: print(f"  the whole view built {len(V)/((b-a)/1000):.1f}/s, {sum(V)/len(V)/1000:.2f} ms each")
 def top(k, n=6): return "; ".join(f"{x} {v/s:.1f}/s" for x, v in c.Counter(k).most_common(n))
 kind = lambda f: "cheap step" if f.get("looped") is not None else "full frame"
 def area(f):

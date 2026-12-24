@@ -2,7 +2,7 @@
 // Both the maker of the data (data.mjs) and the agent itself (claude.mjs) read it.
 
 /** The moment at which every picture is taken. */
-export const NOW = Date.UTC(2031, 2, 14, 10, 0, 0);
+export const NOW = Date.now();
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 

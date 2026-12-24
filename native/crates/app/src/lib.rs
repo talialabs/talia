@@ -819,8 +819,11 @@ fn hears_every_press() -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let from = std::time::Instant::now();
     broadcast_view::frame(app);
-    broadcast_view::shown(app, drawn(app, cx))
+    let shown = broadcast_view::shown(app, drawn(app, cx));
+    probe::view(from.elapsed());
+    shown
 }
 
 fn drawn(app: &App, cx: &mut Cx<App>) -> El {

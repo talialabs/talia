@@ -18,6 +18,7 @@ await new Promise((r) => socket.addEventListener("open", r, { once: true }));
 const call = (tag, payload) => new Promise((a, b) => { const id = String(++next); waiting.set(id, [a, b]); socket.send(JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] })); });
 const dispatch = (body) => call("orchestration.dispatchCommand", body);
 const projects = [...sandbox.projects.values()]; const ids = [];
+await dispatch({ type: "thread.stop", commandId: "stop-buoys", threadId: "buoys" }).catch((e) => console.log("buoys: " + e.message));
 const make = async (kind, i) => {
   const id = "thread-" + kind + "-" + i, project = projects[i % projects.length];
   await dispatch({ type: "thread.create", createdBy: "user", creationSource: "web", commandId: "c-" + id, threadId: id, projectId: project.id, title: kind + " work " + i, modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" }, runtimeMode: "full-access", interactionMode: "default", branch: project.branch, worktreePath: null });

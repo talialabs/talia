@@ -20,6 +20,9 @@ pub fn end(changed: bool) {
     let us = p.at.map_or(0, |a| a.elapsed().as_micros());
     OUT.with_borrow_mut(|o| if let Some(o) = o { writeln!(o, "{{\"t\":{},\"us\":{us},\"changed\":{changed},\"line\":{},\"news\":{},\"wakes\":{:?}}}", unix(), p.first.unwrap_or(0), p.news, p.wakes.iter().map(|w| [i64::from(w.0), w.1]).collect::<Vec<_>>()).ok(); });
 }
+pub fn view(took: std::time::Duration) {
+    OUT.with_borrow_mut(|o| if let Some(o) = o { writeln!(o, "{{\"t\":{},\"view\":{}}}", unix(), took.as_micros()).ok(); });
+}
 /// What nobody is there to click: `TALIA_TRIAL_DO` = words of `working`, `minimize`, `thread=<id>`, done once, 4 s after the first poll.
 pub fn trial(app: &mut crate::app::App, tx: &mut rune::Tx) -> bool {
     thread_local! { static FROM: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) }; static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
