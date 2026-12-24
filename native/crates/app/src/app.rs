@@ -2049,6 +2049,7 @@ impl Main {
                     (
                         came_back::Part::of(&message, fresh),
                         self.field_words(&thread),
+                        self.may_have_arrived(&thread),
                     )
                 });
                 self.field.give_back(&thread, message.pictures);
@@ -2056,8 +2057,8 @@ impl Main {
                 self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
-                if let Some((part, before)) = part {
-                    self.came_back(&thread, part, before);
+                if let Some((part, before, doubted)) = part {
+                    self.came_back(&thread, part, before, doubted);
                     // The thread may show it already.
                     self.refold_sent(&thread);
                 }

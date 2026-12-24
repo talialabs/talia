@@ -174,7 +174,7 @@ mod tests {
             text: "Is it on?".to_owned(),
             ..Outgoing::default()
         };
-        main.came_back("side", Part::of(&message, false), String::new());
+        main.came_back("side", Part::of(&message, false), String::new(), false);
         let mut shown = crate::scenes::user("u1", "r1", "Is it on?");
         Arc::make_mut(&mut shown).message = Some("m1".to_owned());
         let mut view = crate::scenes::thread_of(vec![shown], &[]);

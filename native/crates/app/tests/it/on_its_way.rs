@@ -13,7 +13,7 @@ use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::forks::side_faults::{self, ASIDE, item, side_scene};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{beside, enter, scene, settle};
 
 fn command(key: Key) -> KeyEvent {
@@ -435,6 +435,51 @@ fn a_message_that_turns_out_to_be_in_the_queue_leaves_the_field() {
         .into();
     });
     assert_eq!(field(&runtime).0, "");
+}
+
+/// The reason typed for an approval comes back too, and nothing tells later whether it arrived.
+#[test]
+fn what_was_in_doubt_already_stays_so_when_a_message_leaves_the_field() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    paste(&mut runtime);
+    let message = send(&mut runtime, "Light the lamp");
+    hear(
+        &mut runtime,
+        Event::NotAnswered {
+            thread: "t1".to_owned(),
+            request: "r1".to_owned(),
+            feedback: Some("Not that one".to_owned()),
+            reason: "The connection broke.".to_owned(),
+            maybe_arrived: true,
+        },
+    );
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime), ("Not that one".to_owned(), 0));
+    let line = main_of(&runtime).notice.clone().expect("still in doubt");
+    assert!(line.starts_with("It is not known whether"), "{line}");
+}
+
+#[test]
+fn a_send_that_waited_with_what_leaves_the_field_is_said_to_be_off() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.attach_file("notes.txt", b"the lamp".to_vec());
+    });
+    settle(&mut runtime);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("held-send").is_some());
+    listed(&mut runtime, "theirs", &message);
+    assert!(runtime.find("held-send").is_none());
+    let why = "The thread shows the message that came back, so it left the field.";
+    assert_eq!(toasted(&runtime), toast("Message not sent", why));
+    assert_eq!(sent(&runtime).len(), 1);
 }
 
 #[test]

@@ -63,7 +63,10 @@ impl Main {
     /// The threads beside `parent` that something is said of.
     fn said_beside(&self, parent: &str) -> Vec<String> {
         let mut beside: Vec<String> = (self.doubts.keys())
-            .filter(|thread| self.field_beside(thread).is_some_and(|(of, _)| of == parent))
+            .filter(|thread| {
+                self.field_beside(thread)
+                    .is_some_and(|(of, _)| of == parent)
+            })
             .cloned()
             .collect();
         beside.sort_unstable();
