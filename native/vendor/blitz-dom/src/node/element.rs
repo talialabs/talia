@@ -387,6 +387,8 @@ pub enum SpecialElementData {
     TextInput(TextInputData),
     /// Checkbox checked state
     CheckboxInput(bool),
+    /// The value a slider was given by a person or a script. Until then its attribute says it.
+    RangeInput(f64),
     /// Selected files
     #[cfg(feature = "file-input")]
     FileInput(FileData),
@@ -407,6 +409,7 @@ impl Clone for SpecialElementData {
             Self::TableRoot(data) => Self::TableRoot(data.clone()),
             Self::TextInput(data) => Self::TextInput(data.clone()),
             Self::CheckboxInput(data) => Self::CheckboxInput(*data),
+            Self::RangeInput(data) => Self::RangeInput(*data),
             #[cfg(feature = "file-input")]
             Self::FileInput(data) => Self::FileInput(data.clone()),
             Self::None => Self::None,
@@ -764,7 +767,7 @@ impl ElementData {
             .find(|attr| attr.name.expanded() == nsname!("style"));
         self.style_attribute = style.map(|attr| {
             ServoArc::new(guard.wrap(parse_style_attribute(
-                &attr.value,
+                &crate::color::keep_accent_color(&attr.value),
                 url_extra_data,
                 None,
                 QuirksMode::NoQuirks,
@@ -782,6 +785,7 @@ impl ElementData {
     ) -> bool {
         let mut context =
             author_parser_context(&url_extra_data, CssRuleType::Style, QuirksMode::NoQuirks);
+        let name = crate::color::kept_property_name(name);
 
         let Ok(property_id) = PropertyId::parse(name, &context) else {
             #[cfg(feature = "tracing")]
@@ -1003,6 +1007,7 @@ impl std::fmt::Debug for SpecialElementData {
             SpecialElementData::TableRoot(_) => f.write_str("NodeSpecificData::TableRoot"),
             SpecialElementData::TextInput(_) => f.write_str("NodeSpecificData::TextInput"),
             SpecialElementData::CheckboxInput(_) => f.write_str("NodeSpecificData::CheckboxInput"),
+            SpecialElementData::RangeInput(_) => f.write_str("NodeSpecificData::RangeInput"),
             #[cfg(feature = "file-input")]
             SpecialElementData::FileInput(_) => f.write_str("NodeSpecificData::FileInput"),
             SpecialElementData::None => f.write_str("NodeSpecificData::None"),

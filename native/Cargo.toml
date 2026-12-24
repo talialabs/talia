@@ -31,6 +31,7 @@ hayro = "0.10"
 # or Apache-2.0; its CSS engine is Firefox's, MPL-2.0). All of its crates are pinned to one commit,
 # because the one that runs a page's scripts is not on crates.io.
 anyrender = "0.16"
+anyrender_svg = { version = "0.17", default-features = false, features = ["image_format_gif", "image_format_jpeg", "image_format_png", "image_format_webp"] }
 anyrender_vello_cpu = { version = "0.20", features = ["filters"] }
 blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false, features = ["floats", "svg", "system-fonts", "text-transform-icu"] }
 blitz-html = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false }
@@ -44,6 +45,7 @@ cursor-icon = "1.2"
 data-url = "0.3"
 keyboard-types = "0.8"
 kurbo = "0.13"
+parley = { version = "0.14", default-features = false, features = ["std"] }
 peniko = "0.6"
 # What a name's letters on an account's tab are read with.
 unicode-normalization = "0.1.26"
@@ -148,6 +150,7 @@ rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune
 serde = { version = "1.0.229", features = ["derive"] }
 sha1 = "0.10.7"
 sha2 = "0.11.3"
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "raw_value"] }
 talia-contracts-rpc = { path = "../crates/talia-contracts-rpc" }
 talia-json = { path = "../crates/talia-json" }
@@ -196,4 +199,5 @@ rune-host = { path = "vendor/rune-host" }
 [patch."https://github.com/DioxusLabs/blitz"]
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
+blitz-vibey-script = { path = "vendor/blitz-vibey-script" }
 parley_web = { path = "vendor/parley_web" }

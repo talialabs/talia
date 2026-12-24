@@ -263,8 +263,6 @@
   reflect("inert", null, is, turn);
   reflect("complete", ["img"], () => true, () => {});
   reflect("currentSrc:src", ["img"], text, () => {});
-  // Asked for, these must be right: without them the page is left to a browser.
-  reflect("naturalWidth naturalHeight", ["img"], () => { throw new Error("the size of a picture is not known"); }, () => {});
   reflect("valueAsNumber", ["input"], (el) => (el.value === "" ? NaN : Number(el.value)), (el, _, value) => { el.value = String(value); });
   reflect("form", ["input", "button", "select", "textarea", "label", "fieldset"], (el) => el.closest("form"), () => {});
   reflect("draggable spellcheck translate", null, (el, name) => el.getAttribute(name) === "true" || el.getAttribute(name) === "",
@@ -287,6 +285,15 @@
     hasAttributeNS(_, name) { return this.hasAttribute(local(name)); },
     setAttributeNS(_, name, value) { this.setAttribute(local(name), value); },
     removeAttributeNS(_, name) { this.removeAttribute(local(name)); },
+    stepUp(times = 1) {
+      const by = (Number(this.step) || 1) * times;
+      const [low, high] = ["min", "max"].map((name) => Number.parseFloat(this.getAttribute(name)));
+      let value = Number(((Number(this.value) || 0) + by).toFixed(10));
+      if (value < low) value = low;
+      if (value > high) value = high;
+      this.value = String(value);
+    },
+    stepDown(times = 1) { this.stepUp(-times); },
     get tabIndex() { return Number(this.getAttribute("tabindex") ?? -1); },
     set tabIndex(value) { this.setAttribute("tabindex", value); },
     get colSpan() { return Number(this.getAttribute("colspan") ?? 1); },

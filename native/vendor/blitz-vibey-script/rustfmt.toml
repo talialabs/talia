@@ -1,0 +1,2 @@
+# Blitz's code keeps Blitz's layout: `cargo fmt --all` reaches path dependencies.
+disable_all_formatting = true

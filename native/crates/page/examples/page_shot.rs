@@ -2,7 +2,7 @@
 //! browser's. One line per page on standard input:
 //! `<html file> <width> <dark|light> <scale> <png file>`; one JSON line back for each. After the
 //! file may stand what a person then does, and there is a picture after each (`<png file>.1.png`):
-//! `move:x,y`, `click:x,y`, `wheel:x,y,down`, `key:name`.
+//! `move:x,y`, `click:x,y`, `down:x,y`, `drag:x,y`, `up:x,y`, `wheel:x,y,down`, `key:name`.
 
 use std::io::{BufRead as _, Write as _};
 use std::sync::Arc;
@@ -160,16 +160,19 @@ fn act_out(page: &mut Page, act: &str, clock: &mut Duration) -> Option<()> {
             y: *numbers.get(1)?,
             ..Mouse::default()
         };
-        page.input(Input::Move(mouse), *clock);
+        let pressed = Mouse {
+            buttons: 1,
+            ..mouse
+        };
+        let is_held = matches!(kind, "drag" | "up");
+        page.input(Input::Move(if is_held { pressed } else { mouse }), *clock);
+        if matches!(kind, "click" | "down") {
+            page.input(Input::Down(pressed, 0), *clock);
+        }
+        if matches!(kind, "click" | "up") {
+            page.input(Input::Up(mouse, 0), *clock);
+        }
         match kind {
-            "click" => {
-                let down = Mouse {
-                    buttons: 1,
-                    ..mouse
-                };
-                page.input(Input::Down(down, 0), *clock);
-                page.input(Input::Up(mouse, 0), *clock);
-            }
             "wheel" => {
                 let down = f64::from(*numbers.get(2)?);
                 page.input(Input::Wheel(mouse, 0.0, down), *clock);

@@ -5,6 +5,7 @@
 //! A page this cannot show as a browser would is refused ([`Unsupported`]), and the app shows
 //! the server's picture of it. Nothing is ever fetched for a page.
 
+mod canvas;
 mod damage;
 mod engine;
 mod fonts;
@@ -105,6 +106,8 @@ impl Kind {
 pub struct Page {
     kind: Kind,
     host: Arc<Host>,
+    /// What its scripts draw.
+    canvases: canvas::Shared,
     size: Size,
     height: f32,
     /// Whether the page is told its own height as the window's. Not when it then grows again,
@@ -159,11 +162,15 @@ impl Page {
         });
         DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
         let runs = runs(&base)?;
+        // The pictures in the page are read before a script asks for their size.
+        base.handle_messages();
+        let canvases = canvas::Shared::new(fonts.context());
         let kind = if runs {
             let mut doc = engine
                 .take(base)
                 .with_virtual_time()
-                .with_fetcher(Scripts(host.clone()));
+                .with_fetcher(Scripts(host.clone()))
+                .with_host(canvases.clone());
             doc.runtime_limits_mut().set_loop_iteration_limit(LOOPS);
             Kind::Run(Box::new(doc))
         } else {
@@ -172,6 +179,7 @@ impl Page {
         let mut page = Self {
             kind,
             host,
+            canvases,
             size,
             height: FIRST_HEIGHT,
             follows: true,
@@ -200,7 +208,13 @@ impl Page {
                     None => break,
                 }
             }
-            if let Some(error) = doc.take_js_errors().into_iter().next() {
+            if let Some(needs) = self.canvases.needs() {
+                return Err(Unsupported::Outside(needs));
+            }
+            // A browser does not have what was in a missing script either.
+            let lacks_script = lacks_script(&doc.inner());
+            let counts = |error: &String| !(lacks_script && error.contains(" is not defined"));
+            if let Some(error) = doc.take_js_errors().into_iter().find(counts) {
                 return Err(Unsupported::Script(error));
             }
             // What its scripts have put into it.
@@ -321,7 +335,9 @@ impl Page {
         let asked = self.host.redraws();
         let changed = match &mut self.kind {
             Kind::Still(_) => asked > 0,
-            Kind::Run(doc) => asked > 1 || doc.next_frame_deadline().is_some(),
+            Kind::Run(doc) => {
+                asked > 1 || doc.next_frame_deadline().is_some() || self.canvases.is_changed()
+            }
         };
         if changed {
             self.settle(now);
@@ -491,7 +507,10 @@ impl Page {
         }
         let size = self.pixels();
         let mut scene = Scene::new();
-        blitz_paint::paint_scene(&mut scene, &mut self.document(), 1.0, size.0, size.1, 0, 0);
+        let mut doc = self.kind.document().inner_mut();
+        self.canvases.show(&mut doc);
+        blitz_paint::paint_scene(&mut scene, &mut doc, 1.0, size.0, size.1, 0, 0);
+        drop(doc);
         let changed = if size == self.recorded {
             damage::rows(&self.scene, &scene)
         } else {
@@ -580,9 +599,8 @@ fn own_hint(doc: &BaseDocument, node: &Node) -> Option<String> {
 }
 
 /// Elements Blitz has no picture for.
-const UNKNOWN: [&str; 16] = [
+const UNKNOWN: [&str; 15] = [
     "audio",
-    "canvas",
     "embed",
     "filter",
     "foreignObject",
@@ -600,9 +618,11 @@ const UNKNOWN: [&str; 16] = [
 ];
 
 /// What Blitz does not know in a style sheet, or draws otherwise than browsers.
-const UNKNOWN_STYLES: [&str; 25] = [
+const UNKNOWN_STYLES: [&str; 27] = [
     "-webkit-box",
     "-webkit-line-clamp",
+    "-webkit-slider-runnable-track",
+    "-webkit-slider-thumb",
     "@container",
     "brightness(",
     "column-count",
@@ -642,16 +662,25 @@ fn unknown_style(css: &str) -> Option<&'static str> {
 }
 
 /// Kinds of `<input>` it draws as a line to write on, which they are not.
-const UNKNOWN_INPUTS: [&str; 8] = [
+const UNKNOWN_INPUTS: [&str; 7] = [
     "color",
     "date",
     "datetime-local",
     "file",
     "month",
-    "range",
     "time",
     "week",
 ];
+
+/// Whether the page wants a script that would be beside it, had it been saved with all its files.
+fn lacks_script(doc: &BaseDocument) -> bool {
+    let mut nodes = doc.tree().iter().filter_map(|(_, node)| node.element_data());
+    nodes.any(|element| {
+        let src = element.attr(local_name!("src"));
+        element.name.local == local_name!("script")
+            && src.is_some_and(|src| blitz_traits::net::Url::parse(src).is_err())
+    })
+}
 
 /// Whether the page has scripts, or what in it cannot be shown.
 fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {

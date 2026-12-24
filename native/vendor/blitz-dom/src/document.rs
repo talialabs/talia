@@ -828,11 +828,9 @@ impl BaseDocument {
         }
     }
 
-    /// Whether `node_id` is an in-document element whose current image source
-    /// resolves to `request_url`.
+    /// Whether `node_id` is an element whose current image source resolves to `request_url`.
     fn node_matches_image_url(&self, node_id: NodeId, request_url: &str) -> bool {
         self.get_node(node_id)
-            .filter(|node| node.flags.is_in_document())
             .and_then(|node| node.element_data())
             .and_then(|el| el.image_source_attr())
             .filter(|src| !src.is_empty())
@@ -1423,6 +1421,7 @@ impl BaseDocument {
         let drag_references_node = match &self.drag_mode {
             DragMode::Panning(state) => state.target == node_id,
             DragMode::ScrollbarDrag(state) => state.scrollbar.node_id == node_id,
+            DragMode::Range { node, .. } => *node == node_id,
             DragMode::PendingSelection { .. }
             | DragMode::Selecting
             | DragMode::SelectionCancelled
@@ -1651,7 +1650,7 @@ impl BaseDocument {
 
     pub fn make_stylesheet(&self, css: impl AsRef<str>, origin: Origin) -> DocumentStyleSheet {
         let data = Stylesheet::from_str(
-            css.as_ref(),
+            &crate::color::keep_accent_color(css.as_ref()),
             self.url.url_extra_data(),
             origin,
             ServoArc::new(self.guard.wrap(MediaList::empty())),

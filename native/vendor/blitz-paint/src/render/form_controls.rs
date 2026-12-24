@@ -1,10 +1,11 @@
 use super::ElementCx;
-use crate::color::{Color, ToColorColor as _};
+use crate::color::{Color, ToColorColor as _, contrast_ratio};
 use crate::kurbo_css::NonUniformRoundedRectRadii;
 use anyrender::{AntiAliasing, PaintScene};
+use blitz_dom::node::RANGE_THUMB;
 use blitz_dom::{CopyStyleGetters as _, local_name};
 use blitz_traits::shell::ColorScheme;
-use kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Shape, Stroke};
+use kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, RoundedRectRadii, Shape, Stroke};
 use peniko::Fill;
 use style::values::computed::{BorderStyle, Color as StyloColor};
 
@@ -37,6 +38,7 @@ impl ElementCx<'_, '_> {
             "input" => match self.node.attr(local_name!("type")) {
                 Some("submit" | "reset" | "button") => true,
                 Some("checkbox" | "radio") => return false,
+                _ if self.element.is_range_input() => return false,
                 _ => false,
             },
             "textarea" => false,
@@ -99,13 +101,14 @@ impl ElementCx<'_, '_> {
         if self.element.name.local != local_name!("input") {
             return;
         }
+        if self.element.is_range_input() {
+            self.draw_range(scene);
+            return;
+        }
         let Some(checked) = self.element.checkbox_input_checked() else {
             return;
         };
-        let mut colors = match self.context.dom.viewport().color_scheme {
-            ColorScheme::Dark => DARK,
-            ColorScheme::Light => LIGHT,
-        };
+        let (_, mut colors) = self.control_colors();
         if self.node.attr(local_name!("disabled")).is_some() {
             colors.accent = colors.edge.multiply_alpha(0.5);
             colors.edge = colors.accent;
@@ -141,6 +144,75 @@ impl ElementCx<'_, '_> {
             }
             _ => {}
         }
+    }
+
+    /// The scheme the controls are in and its colours, with the accent the page asks for. Where
+    /// that would be hard to see, browsers take the other scheme's.
+    fn control_colors(&self) -> (ColorScheme, Colors) {
+        let own = self.context.dom.viewport().color_scheme;
+        let (colors, other, others) = match own {
+            ColorScheme::Dark => (DARK, ColorScheme::Light, LIGHT),
+            ColorScheme::Light => (LIGHT, ColorScheme::Dark, DARK),
+        };
+        let Some(accent) = self.context.dom.accent_color(&self.style) else {
+            return (own, colors);
+        };
+        let accent = Color::new([accent[0], accent[1], accent[2], 1.0]);
+        let contrast = contrast_ratio(accent, colors.inside);
+        if contrast < 3.0 && contrast_ratio(accent, others.inside) > contrast {
+            return (other, Colors { accent, ..others });
+        }
+        (own, Colors { accent, ..colors })
+    }
+
+    /// A slider: the track, the part of it up to the value, and the thumb on it.
+    fn draw_range(&self, scene: &mut impl PaintScene) {
+        let Some(range) = self.element.range_input() else {
+            return;
+        };
+        let grey = |level: u8, alpha: u8| Color::from_rgba8(level, level, level, alpha);
+        let (scheme, colors) = self.control_colors();
+        let is_dark = scheme == ColorScheme::Dark;
+        let is_plain = colors.accent == LIGHT.accent || colors.accent == DARK.accent;
+        let is_held = self.context.dom.is_range_held(self.node.id);
+        let is_disabled = self.node.attr(local_name!("disabled")).is_some();
+        let (accent, track, edge) = match (is_disabled, is_held, is_dark) {
+            (true, _, false) => (grey(203, 255), grey(239, 77), grey(118, 77)),
+            (true, _, true) => (grey(117, 255), grey(54, 255), grey(98, 255)),
+            (_, true, false) => {
+                let lighter = colors.accent.lerp_rect(Color::WHITE, 0.217);
+                (lighter, grey(245, 255), grey(141, 128))
+            }
+            (_, true, true) if is_plain => {
+                let deeper = Color::from_rgb8(0x61, 0xa9, 0xff);
+                (deeper, colors.inside, grey(110, 255))
+            }
+            (_, true, true) => (colors.accent, colors.inside, grey(110, 255)),
+            (_, _, false) => (colors.accent, grey(239, 255), grey(118, 128)),
+            (_, _, true) => (colors.accent, colors.inside, colors.edge),
+        };
+
+        let line = self.scale.max(1.0);
+        let thumb = RANGE_THUMB * self.scale;
+        let frame = self.frame.content_box();
+        let room = (frame.width() - thumb).max(0.0);
+        let at = (frame.x0 + thumb / 2.0 + room * range.ratio()).round();
+        let middle = frame.center().y;
+        let high = 4.0 * self.scale;
+        let bar = Rect::new(
+            frame.x0 + self.scale,
+            middle - high,
+            frame.x1 - self.scale,
+            middle + high,
+        );
+        self.fill_control(scene, &RoundedRect::from_rect(bar, high), track);
+        let edges = RoundedRect::from_rect(bar.inset(-line / 2.0), high - line / 2.0);
+        self.stroke_control(scene, &edges, line, edge);
+        let filled = Rect { x1: at, ..bar };
+        let ends = RoundedRectRadii::new(high, 0.0, 0.0, high);
+        self.fill_control(scene, &RoundedRect::from_rect(filled, ends), accent);
+        let circle = Circle::new((at, middle), thumb / 2.0 - self.scale / 2.0);
+        self.fill_control(scene, &circle, accent);
     }
 
     fn draw_control(

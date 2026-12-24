@@ -103,11 +103,20 @@ input[type="radio" i] {
     border: none;
     padding: 0;
     background-color: transparent;
+    cursor: default;
     margin: 3px 3px 3px 4px;
 }
 
 input[type="radio" i] {
     margin: 3px 3px 0 5px;
+}
+
+input[type="range" i] {
+    border: none;
+    padding: 0;
+    background-color: transparent;
+    margin: 2px;
+    cursor: default;
 }
 
 input,
@@ -150,6 +159,13 @@ select {
 input:focus,
 textarea:focus {
     outline: 2px solid #4D90FE;
+}
+
+/* Browsers draw it around these only when the keyboard got there. */
+input[type="checkbox" i]:focus,
+input[type="radio" i]:focus,
+input[type="range" i]:focus {
+    outline: none;
 }
 
 button,
