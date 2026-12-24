@@ -442,6 +442,16 @@ impl Main {
 
     /// A button that keeps its message was pressed.
     pub(crate) fn press_kept(&mut self, id: u64, at: usize) {
+        eprintln!(
+            "DBG press_kept {id} {at} on {} aside {} there {} goes {:?}",
+            self.environment,
+            self.aside,
+            self.notices.stack.get_mut(id).is_some(),
+            self.notices
+                .stack
+                .get_mut(id)
+                .map(|one| one.goes.kept.clone()),
+        );
         let notice = self.notices.stack.get_mut(id);
         let kept = notice.and_then(|notice| {
             let (_, run) = notice.kept.get(at)?;
@@ -587,6 +597,10 @@ impl Main {
 
     /// A button was pressed or a question raised that needs this server on the window.
     pub(super) fn goes_there(&mut self, goes: bool) {
+        eprintln!(
+            "DBG goes_there {goes} aside {} on {}",
+            self.aside, self.environment
+        );
         self.notices.asks_front |= goes && self.aside;
     }
 

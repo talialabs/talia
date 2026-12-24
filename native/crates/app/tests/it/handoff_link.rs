@@ -298,7 +298,17 @@ fn of_two_buttons_that_stay_only_the_one_that_goes_brings_its_server_over() {
     runtime.click("action:Try");
     settle(&mut runtime);
     assert_ne!(main_of(&runtime).environment, "Far");
+    let buttons = runtime.elements().into_iter().filter(|one| {
+        one.key
+            .as_deref()
+            .is_some_and(|key| key.starts_with("action"))
+    });
+    for one in buttons {
+        eprintln!("DBG before {} {:?}", one.path, one.rect);
+    }
     runtime.click("action:Look");
+    eprintln!("DBG clicked, shown {}", main_of(&runtime).environment);
     settle(&mut runtime);
+    eprintln!("DBG settled, shown {}", main_of(&runtime).environment);
     assert_eq!(main_of(&runtime).environment, "Far");
 }

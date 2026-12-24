@@ -346,6 +346,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         std::mem::take(&mut main.notices.asks_front).then(|| server.to_owned())
     });
     if let Some(server) = asks {
+        eprintln!("DBG open_there {server}");
         app.open_there(&server, tx, |_| {});
         went = true;
     }
