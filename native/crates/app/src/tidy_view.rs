@@ -212,23 +212,34 @@ fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {
 
 /// Under the words of a list that the filter by machine has emptied.
 pub(crate) fn show_all(look: &Look) -> El {
+    offer(
+        look,
+        "show-all-environments",
+        "Show all environments",
+        |app, tx| show(app, Vec::new(), tx),
+    )
+}
+
+/// The button under the words that say why no thread is listed.
+pub(crate) fn offer(
+    look: &Look,
+    key: &'static str,
+    words: &'static str,
+    then: fn(&mut App, &mut Tx),
+) -> El {
     row().child(
         row()
-            .key("show-all-environments")
+            .key(key)
             .h(24.0)
             .px(8.0)
             .items_center()
             .radius(6.0)
             .role("button")
             .focusable(true)
-            .label("Show all environments")
+            .label(words)
             .fill(look.hover)
-            .on_press(|app: &mut App, tx: &mut Tx| show(app, Vec::new(), tx))
-            .child(
-                text("Show all environments")
-                    .font(TINY_MEDIUM)
-                    .color(look.text),
-            ),
+            .on_press(then)
+            .child(text(words).font(TINY_MEDIUM).color(look.text)),
     )
 }
 
