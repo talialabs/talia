@@ -565,7 +565,7 @@ impl App {
             return;
         }
         let shown = self.machines.current.clone();
-        self.pair_by_hand(host);
+        self.pair_at(host);
         self.machines.return_to = shown;
     }
 

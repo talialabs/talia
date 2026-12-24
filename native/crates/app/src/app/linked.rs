@@ -626,12 +626,19 @@ impl App {
     /// "Enter code": the screen that pairs, with the address filled in where one is known. It is
     /// for the machine that has the thread and no other.
     pub(crate) fn pair_by_hand(&mut self, host: Option<&str>, machine: &str, name: &str) {
-        self.add_machine();
+        self.pair_at(host);
         if let Screen::Pairing(pairing) = &mut self.screen {
             pairing.expected = Some((machine.to_owned(), name.to_owned()));
-            if let Some(host) = host {
-                pairing.link = TextEdit::new(format!("{host}/pair#token="));
-            }
+        }
+    }
+
+    /// The screen that pairs with any machine, with the address filled in where one is known.
+    pub(super) fn pair_at(&mut self, host: Option<&str>) {
+        self.add_machine();
+        if let Screen::Pairing(pairing) = &mut self.screen
+            && let Some(host) = host
+        {
+            pairing.link = TextEdit::new(format!("{host}/pair#token="));
         }
     }
 
