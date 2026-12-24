@@ -181,6 +181,8 @@ pub struct Preview {
     pub files: Vec<Changed>,
     /// Some of it is left out.
     pub truncated: bool,
+    /// The server has nothing to read here: the folder is gone, or no repository any more.
+    pub absent: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -210,6 +212,12 @@ pub fn preview(cwd: &str, against: Against, ignore_whitespace: bool) -> Value {
 #[must_use]
 pub fn read_preview(answer: &Value, against: Against) -> Option<Preview> {
     let sources = answer.get("sources")?.as_array()?;
+    if sources.is_empty() {
+        return Some(Preview {
+            absent: true,
+            ..Preview::default()
+        });
+    }
     let source = { sources.iter() }.find(|source| source["kind"] == against.kind())?;
     let text = |key: &str| source[key].as_str().map(str::to_owned);
     let mut files: Vec<Changed> = serde_json::from_value(source.get("files")?.clone()).ok()?;
@@ -221,6 +229,7 @@ pub fn read_preview(answer: &Value, against: Against) -> Option<Preview> {
         merge_base: text("mergeBase"),
         files,
         truncated: source["truncated"] == true,
+        absent: false,
     })
 }
 

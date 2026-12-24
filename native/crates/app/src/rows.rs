@@ -548,6 +548,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         if part.callout.is_some() {
             written = written.style(callouts::style(look));
         }
+        // Every row of a long table is there, made as it comes into sight.
+        if part.table.is_some_and(tables::long) {
+            written = written.windowed(true);
+        }
         let written = match looked {
             Some(mark) => {
                 let mut before = seen.get();
@@ -602,8 +606,16 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         let copy = part.table.map(|table| {
             let key = format!("table:{id}:{index}");
             let button = code_blocks_view::table_button(look, &key, table, code);
+            let cut = tables::left_out(table).map(|words| {
+                rune::text(words)
+                    .font(TINY)
+                    .color(look.muted)
+                    .grow(1.0)
+                    .min_w(0.0)
+            });
             // The button stands a little past the table's edge.
-            row().mt(2.0).mr(-4.0).justify_end().child(button)
+            let under = row().mt(2.0).mr(-4.0).justify_end().items_center().gap(8.0);
+            under.children(cut).child(button)
         });
         let text = match part.callout {
             Some(callout) => callouts::boxed(callout, look, text),

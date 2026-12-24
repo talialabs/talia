@@ -1424,6 +1424,44 @@ fn a_real_servers_tracked_repository_is_committed_alone() {
 }
 
 #[test]
+fn a_row_of_the_list_is_in_reach_beside_the_floating_card() {
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    let open_card = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+        settle(runtime);
+        assert!(runtime.find("details").is_some());
+    };
+    let row = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.path.ends_with("/card"));
+        let [x, y, w, h] = found.expect("a row").rect;
+        (x + w / 2.0, y + h / 2.0)
+    };
+
+    open_card(&mut runtime);
+    let (x, y) = row(&runtime);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    let menu = { runtime.elements().into_iter() }.any(|one| one.role == "menuitem");
+    assert!(menu, "the row's menu opened");
+    assert!(runtime.find("details").is_none());
+
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    open_card(&mut runtime);
+    let (x, y) = row(&runtime);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none());
+}
+
+#[test]
 fn the_card_stays_above_a_terminal_and_opens_over_split_panes_and_a_narrow_window() {
     let there = |runtime: &Runtime<App>| runtime.find("details").is_some();
     let press_button = |runtime: &mut Runtime<App>| {
