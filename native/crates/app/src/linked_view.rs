@@ -317,8 +317,9 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
                     let aside = main.linked_aside(read, line);
                     let now = matches!(line, Row::Working { paused: None, .. })
                         .then_some(app.now / 1_000);
+                    let heads = crate::rows::heads(lines.iter().take(index + 1));
                     let deps = (
-                        main.linked_revision(),
+                        (main.linked_revision(), heads),
                         dark,
                         now,
                         main.code_blocks.version(),
@@ -333,7 +334,8 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
                         let open = main.open.contains(line.key());
                         let row =
                             rows::view(app, main, look, dark, read, line, &aside, open, tight);
-                        broadcast_view::shown(app, pane_view::own(main.pane(), row))
+                        let row = broadcast_view::shown(app, pane_view::own(main.pane(), row));
+                        if heads { row.no_scroll_anchor() } else { row }
                     })
                 };
                 app.drawn_pane(pane, row).unwrap_or_else(el)
@@ -360,6 +362,5 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
-        .scroll_anchor_off_top()
         .child(drawn)
 }

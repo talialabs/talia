@@ -164,7 +164,7 @@ impl Main {
     }
 
     /// The thread's branch and the checked out one, where they differ.
-    fn branches(&self) -> Option<(String, String)> {
+    pub(super) fn branches(&self) -> Option<(String, String)> {
         let row = self.thread_row()?;
         // Without the folder's own status there is nothing to say and nothing to record.
         let changes = self.own_changes();

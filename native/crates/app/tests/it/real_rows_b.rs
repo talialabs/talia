@@ -557,6 +557,13 @@ fn a_folder_is_published_to_a_real_server_s_scripted_github() {
         let main = app.main_mut().expect("the main screen");
         main.show_on_card("gitActions", true);
     });
+    // The branch is waited for. Until the checkout is read there is none, and the Git buttons
+    // stand in a row of their own; they move to the branch's row when it arrives, and a press in
+    // the frame of that move reaches no button (findings 301 and 325). The app still does that: a
+    // person has to press again.
+    until(&mut runtime, "the branch", |runtime| {
+        runtime.find("branch").is_some() && runtime.find("git-push-button").is_some()
+    });
     press(&mut runtime, "git-push-button");
     until(&mut runtime, "the account", |runtime| {
         says(runtime, "github.com/octo/")

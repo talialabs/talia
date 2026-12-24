@@ -67,8 +67,39 @@ async fn started(terminals: &Arc<Terminals>, command: &str) -> (Object, String) 
     }
 }
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
+/// The file that `sleeps` writes once it runs. Without it that is no test.
+const ASLEEP: &str = "TALIA_TEST_TERMINALS_ASLEEP";
+
+/// What detaches itself from a terminal: this binary, as it is not Apple's. A
+/// Mac with System Integrity Protection on hides the mark of its own programs,
+/// so one of those (`sleep`, `sh`) in a session of its own is not found there.
+#[test]
+#[ignore = "what another test starts"]
+fn sleeps() {
+    if let Some(file) = std::env::var_os(ASLEEP) {
+        std::fs::write(file, "").unwrap();
+        loop {
+            std::thread::park();
+        }
+    }
+}
+
 /// Whether the process is there and has not ended.
 fn alive(pid: &str) -> bool {
+    if cfg!(target_os = "macos") {
+        let ps = std::process::Command::new("/bin/ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output();
+        let state = String::from_utf8(ps.unwrap().stdout).unwrap();
+        return !state.trim().is_empty() && !state.trim().starts_with('Z');
+    }
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"));
     stat.is_ok_and(|stat| !stat.rsplit(") ").next().unwrap().starts_with('Z'))
 }
@@ -166,12 +197,18 @@ async fn a_request_that_makes_no_sense_runs_nothing() {
 /// Nothing of a command is left, not what it started in a group of its own and
 /// not what does not listen. One thing stays: what left the group of a command
 /// that has ended by itself, when its terminal is released.
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_whole_tree_ends_with_its_terminal() {
-    let tree = "sleep 300 & echo $!; setsid sleep 300 & echo $!; \
+    let folder = tempfile::tempdir().unwrap();
+    let asleep = folder.path().join("asleep");
+    let tree = format!(
+        "{SETSID}export {ASLEEP}='{asleep}'; sleep 300 & echo $!; \
+        setsid '{sleeper}' terminals::sleeps --exact --ignored >/dev/null 2>&1 & echo $!; \
         sh -c 'trap \"\" TERM; echo $$; while :; do sleep 0.05; done' & \
-        sleep 0.3; echo ready";
+        while ! [ -e '{asleep}' ]; do sleep 0.05; done; sleep 0.3; echo ready",
+        asleep = asleep.display(),
+        sleeper = std::env::current_exe().unwrap().display(),
+    );
     for (how, tail) in [
         ("kill", "; wait"),
         ("release", "; wait"),
@@ -186,6 +223,7 @@ async fn a_whole_tree_ends_with_its_terminal() {
     ] {
         let (terminals, clock) = usual();
         let (id, said) = started(&terminals, &format!("{tree}{tail}")).await;
+        std::fs::remove_file(&asleep).unwrap();
         let pids: Vec<&str> = said.lines().filter(|line| *line != "ready").collect();
         assert_eq!(pids.len(), 3, "{said}");
         for pid in &pids {
@@ -315,7 +353,7 @@ async fn a_server_that_detached_itself_outlives_the_release_of_its_terminal() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("pid");
     let command = format!(
-        "setsid sh -c 'echo $$ > {0}; exec sleep 60' >/dev/null 2>&1 </dev/null & \
+        "{SETSID}setsid sh -c 'echo $$ > {0}; exec sleep 60' >/dev/null 2>&1 </dev/null & \
             while ! [ -s {0} ]; do sleep 0.05; done; echo ready",
         file.display()
     );

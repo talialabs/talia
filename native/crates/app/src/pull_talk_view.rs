@@ -9,11 +9,11 @@ use talia_native_client::reactions::Reaction;
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::dictation::Press;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::opened::opened_in_pane;
+use crate::opened::opened_once_in_pane;
 use crate::pull_comment_view::remark;
 pub(crate) use crate::pull_comment_view::thread;
 use crate::{comment_help_view, icons};
@@ -28,26 +28,6 @@ pub const REWRITE: &str = "pull-comment-edit";
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
-    }
-}
-
-fn draft_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_draft_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn rewrite_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_rewriting_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
     }
 }
 
@@ -66,13 +46,14 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
             }
         }
     };
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Edit comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(rewrite_field)
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_rewriting_mut(pane)))
         .on_submit({
             let save = save_with();
             // Over somebody else's words only by the button that says so.
@@ -84,7 +65,7 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
             }
         });
     let input = comment_help_view::field(look, main, Field::Rewrite, REWRITE, input);
-    let input = opened_in_pane(input, REWRITE);
+    let input = opened_once_in_pane(input, Field::Rewrite, REWRITE);
     let words = if busy {
         "Saving..."
     } else if main.pull_rewrite_changed().is_some() {
@@ -128,26 +109,17 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
         .child(buttons)
 }
 
-fn gone_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_gone_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The words written over a comment that has since been deleted, to be copied or discarded.
 fn gone(look: &Look, main: &Main) -> Option<El> {
     let (id, field) = main.pull_rewrite_gone()?;
     let (page, id) = (main.pull_key()?, id.to_owned());
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Your words for the deleted comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
-        .on_edit(gone_field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_gone_mut(pane)));
     let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
         .variant(ButtonVariant::Ghost)
@@ -283,6 +255,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         }
         _ => ("Review summary", "Summarize your review"),
     };
+    let pane = main.pane();
     let field = TextArea::new(main.pull_draft())
         .label(label)
         .placeholder(placeholder)
@@ -290,7 +263,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .auto_grow(3, 10)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(draft_field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_draft_mut(pane)));
     let field =
         comment_help_view::sending_field(look, main, Field::Draft, DRAFT, field, send_with());
     let dictated = main.field_is_held(Field::Draft);
@@ -402,6 +375,11 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                         Field::Draft,
                         DRAFT,
                     )),
-            ),
+            )
+            // Last: what comes and goes here moves no control.
+            .children(main.pull_comment_doubted().then(|| {
+                let words = "The comment may already be posted: look at the conversations first.";
+                crate::pull_comment_view::unheard(look, "pull-comment-unheard", words)
+            })),
     )
 }

@@ -1,7 +1,7 @@
 //! Reactions on something written at a forge: the web app's `pullRequestReactions.ts`, the same
 //! for pull requests and issues.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Every content, in the order they are offered and shown.
 pub const ORDER: [&str; 8] = [
@@ -15,7 +15,7 @@ pub const ORDER: [&str; 8] = [
     "eyes",
 ];
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Reaction {
     pub content: String,

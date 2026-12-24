@@ -10,7 +10,7 @@ use talia_pull_requests::Repositories;
 
 use crate::branch::git;
 use crate::fake::Fake;
-use crate::forgejo::program;
+use crate::forgejo::{link_tools, program};
 use crate::publish::{NoSettings, detail, driver, lines, to_push};
 
 /// Notes its arguments, one a line, and standard input where an argument reads
@@ -52,9 +52,7 @@ impl Shop {
             std::fs::write(home.join(format!("code-{turn}")), code)?;
         }
         // Its own folder alone: a real `az` of this machine must not run.
-        for tool in ["cat", "dirname"] {
-            std::os::unix::fs::symlink(format!("/usr/bin/{tool}"), home.join(tool))?;
-        }
+        link_tools(&home)?;
         let env = HashMap::from([
             ("PATH".to_owned(), home.to_string_lossy().into_owned()),
             ("HOME".to_owned(), home.to_string_lossy().into_owned()),

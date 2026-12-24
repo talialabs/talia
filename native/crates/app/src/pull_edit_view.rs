@@ -1,18 +1,18 @@
 //! A pull request's title and description rewritten in place, and the pickers of its labels and
 //! reviewers.
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_edit::{self, Person};
 
 use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::opened::opened_in_pane;
+use crate::opened::{opened, opened_in_pane};
 use crate::pane_view;
 use crate::{comment_help_view, icons};
 
@@ -20,28 +20,6 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
     }
-}
-
-fn field(app: &mut App, pick: fn(&mut Main) -> Option<&mut TextEdit>) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match pick(main) {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn title_field(app: &mut App) -> &mut TextEdit {
-    field(app, |main| main.pull_field_mut(Part::Title))
-}
-
-fn body_field(app: &mut App) -> &mut TextEdit {
-    field(app, |main| main.pull_field_mut(Part::Body))
-}
-
-fn query_field(app: &mut App) -> &mut TextEdit {
-    field(app, Main::pull_picker_query_mut)
 }
 
 /// Save and Cancel under a field being rewritten.
@@ -128,11 +106,14 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
     let entered = save(&page, Part::Title);
     let left = cancel_press(&page, Part::Title);
     let changed = main.pull_field_changed(Part::Title).is_some();
+    let pane = main.pane();
     let input = TextInput::new(typed)
         .label("Pull request title")
         .width(None)
         .disabled(busy)
-        .on_edit(title_field)
+        .on_edit(move |app: &mut App| {
+            app.field_of(pane, |main| main.pull_field_mut(pane, Part::Title))
+        })
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key == Key::Enter {
                 // Over somebody else's title only by the button that says so.
@@ -185,6 +166,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
             let page = main.pull_key().unwrap_or_default();
             let submitted = save(&page, Part::Body);
             let changed = main.pull_field_changed(Part::Body).is_some();
+            let pane = main.pane();
             let area = TextArea::new(typed)
                 .label("Description")
                 .placeholder("Describe the change")
@@ -192,7 +174,9 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
                 .auto_grow(4, 14)
                 .return_inserts_newline(true)
                 .disabled(busy)
-                .on_edit(body_field)
+                .on_edit(move |app: &mut App| {
+                    app.field_of(pane, |main| main.pull_field_mut(pane, Part::Body))
+                })
                 .on_submit(move |app: &mut App, _: &mut Tx| {
                     if !changed {
                         submitted(app);
@@ -361,6 +345,7 @@ fn picker(
         Kind::Labels => ("Search labels", label_rows(look, open)),
         Kind::Reviewers => ("Search people with access", people_rows(look, detail, open)),
     };
+    let pane = main.pane();
     let input = TextInput::new(&open.query)
         .label(search)
         .placeholder(search)
@@ -369,10 +354,10 @@ fn picker(
         .text_style(SMALL)
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
-        .on_edit(query_field)
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_picker_query_mut(pane)))
         .build(&look.kit)
         .key("pick-search");
-    let input = opened_in_pane(input, "pick-search");
+    let input = opened(input, "pick-search");
     let scrim = el()
         .key("pick-scrim")
         .a11y_hidden()
@@ -412,6 +397,8 @@ fn picker(
             act(app, Main::close_pull_picker);
             true
         })
+        // Wherever else the keyboard is: the running turn is not stopped under the list.
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_picker))
         .child(input)
         .child(rows)
         .children(footer)

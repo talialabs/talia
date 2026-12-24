@@ -315,5 +315,7 @@ fn suggestions(look: &Look, field: Field, list: &List, over: &str) -> El {
         .hit()
         // A press keeps the keyboard in the field.
         .preserve_focus_on_press(true)
+        // It ends here: `hit` alone lets the pointer through to a button underneath.
+        .on_press(|_: &mut App| {})
         .child(body)
 }

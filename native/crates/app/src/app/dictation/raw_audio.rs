@@ -116,6 +116,18 @@ impl Main {
         }
     }
 
+    /// Words were spoken for this thread that are not written down yet, so that only this server
+    /// can still do it. A recording that goes as a file is not one of them.
+    pub(in crate::app) fn awaits_spoken_words(&self, thread: &str) -> bool {
+        let run = self.dictation.run.as_ref();
+        let asking = run.is_some_and(|run| {
+            let kept = matches!(run.phase, Phase::Failed { again: true, .. });
+            run.thread == thread && run.audio.is_none() && (run.is_busy() || kept)
+        });
+        let going = self.dictation.send_now.as_ref();
+        asking || going.is_some_and(|send| send.thread == thread && !send.recorded)
+    }
+
     /// Something is being said for this thread's message, and is not yet in it.
     pub(in crate::app) fn is_dictating_for(&self, thread: &str) -> bool {
         let run = self.dictation.run.as_ref();

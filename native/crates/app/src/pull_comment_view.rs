@@ -11,11 +11,11 @@ use talia_native_client::time::{Millis, age, millis};
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::git_actions::pull::quiet;
 use crate::issues_view::avatar;
-use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::opened::opened_in_pane;
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::opened::opened_once_in_pane;
 use crate::pull_talk_view::{REPLY, reactions, rewriting};
 use crate::{comment_help_view, pull_media_view};
 
@@ -28,14 +28,10 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-fn reply_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_reply_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+/// Said above words that went out and were not heard of.
+pub(crate) fn unheard(look: &Look, key: &'static str, words: &'static str) -> El {
+    let words = text(words).font(SMALL).color(look.waiting);
+    words.wrap().role("status").key(key)
 }
 
 /// Sends the reply, or has it sent once what is being said is written.
@@ -514,6 +510,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             ),
         );
     }
+    let pane = main.pane();
     let field = replying.then(|| {
         let field = TextArea::new(main.pull_reply())
             .label("Reply")
@@ -523,14 +520,14 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             // Return is a new line; with the command key it sends, as in the web app.
             .return_inserts_newline(true)
             .disabled(busy)
-            .on_edit(reply_field);
+            .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_reply_mut(pane)));
         let send = {
             let (page, thread) = (page.clone(), id.clone());
             move |app: &mut App| act(app, |main| send_reply(main, &page, &thread))
         };
         let field =
             comment_help_view::sending_field(look, main, Field::Reply, REPLY, field, send.clone());
-        let field = opened_in_pane(field, REPLY);
+        let field = opened_once_in_pane(field, Field::Reply, REPLY);
         let empty = main.pull_reply().text.trim().is_empty();
         let held = main.field_is_held(Field::Reply);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
@@ -539,17 +536,27 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             .on_press(send)
             .build(&look.kit)
             .key("pull-reply-send");
-        col().key("pull-reply-box").gap(6.0).child(field).child(
-            row()
-                .gap(6.0)
-                .child(send)
-                .children(comment_help_view::microphone(
-                    look,
-                    main,
-                    Field::Reply,
-                    REPLY,
-                )),
-        )
+        let doubt = main.pull_reply_doubted().then(|| {
+            let words = "The reply may already be posted: look at the conversation first.";
+            unheard(look, "pull-reply-unheard", words)
+        });
+        col()
+            .key("pull-reply-box")
+            .gap(6.0)
+            .child(field)
+            .child(
+                row()
+                    .gap(6.0)
+                    .child(send)
+                    .children(comment_help_view::microphone(
+                        look,
+                        main,
+                        Field::Reply,
+                        REPLY,
+                    )),
+            )
+            // Last: what comes and goes here moves no control.
+            .children(doubt)
     });
     block
         .children(quote.then(|| quoted(look, one)).flatten())

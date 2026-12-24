@@ -37,7 +37,7 @@ pub(super) fn listed(runs: &[Run]) -> Option<&Run> {
 }
 
 /// `latestExecutedRun`: held queues can run out of the order of their ordinals.
-fn latest_executed(runs: &[Run]) -> Option<&Run> {
+pub(super) fn latest_executed(runs: &[Run]) -> Option<&Run> {
     let end = |run: &Run| {
         let at = run.completed_at.as_deref().and_then(millis);
         (at.unwrap_or(i64::MAX), run.ordinal)

@@ -200,9 +200,7 @@ impl<'a> Target<'a> {
     /// How GitHub is asked: under the login that Settings choose for the
     /// repository, reads and writes alike (`withRepositoryAccount`).
     pub(crate) fn context<'c>(&'c self, operation: &'c str) -> Context<'c> {
-        Context::new(&self.repository.host, operation)
-            .repository(&self.repository.name)
-            .interactive(true)
+        self.repository.context(operation).interactive(true)
     }
 }
 
@@ -559,7 +557,7 @@ impl Listing {
         } else {
             if action == "delete-branch" {
                 // The deletion is one account's from here to the end.
-                let seen = self.viewer(&target.repository.host).await;
+                let seen = self.viewer(&target.repository).await;
                 seen.map_err(|failure| Refused(failure.wire()))?;
             }
             self.access(target).await?.actions.contains(&action)

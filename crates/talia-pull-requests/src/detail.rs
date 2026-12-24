@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::activity::next_cursor;
 use crate::answers::About;
 use crate::bitbucket::waited_for;
-use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, carrying, rows};
+use crate::github::{GitHubError, GraphQlRequest, Problem, RestRequest, carrying, rows};
 use crate::list::{Listing, Repository, lock, partition};
 use crate::summary::{ReadFailure, Reason};
 
@@ -525,11 +525,8 @@ impl Listing {
         }
         let mark = self.mark(&about);
         let observed_at = self.clock.now_millis();
-        let (core, viewer) = join(
-            self.core(repository, number, true),
-            self.viewer(&repository.host),
-        )
-        .await;
+        let (core, viewer) =
+            join(self.core(repository, number, true), self.viewer(repository)).await;
         let detail = match core {
             Ok(core) => {
                 self.shape(repository, number, &core, viewer.ok(), observed_at)
@@ -635,7 +632,7 @@ impl Listing {
         let observed_at = self.clock.now_millis();
         let (core, viewer) = join(
             self.core(&repository, number, false),
-            self.viewer(&repository.host),
+            self.viewer(&repository),
         )
         .await;
         let core = core?;
@@ -781,8 +778,8 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(&repository.host, "getPullRequestDetail")
-                .repository(&repository.name)
+            let context = repository
+                .context("getPullRequestDetail")
                 .interactive(interactive);
             self.github.graphql(&context, request).await
         };
@@ -996,8 +993,8 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&repository.host, "getPullRequestDetail")
-            .repository(&repository.name)
+        let context = repository
+            .context("getPullRequestDetail")
             .interactive(interactive);
         Ok(self.github.graphql(&context, request).await?.strict()?)
     }
@@ -1009,7 +1006,6 @@ impl Listing {
         let Some(head_owner) = pull.head_owner else {
             return Ok(None);
         };
-        let host = pull.repository.host.as_str();
         let name = &pull.repository.name;
         let mut waiting = Vec::new();
         for page in 1.. {
@@ -1018,7 +1014,9 @@ impl Listing {
                 encoded(pull.head_sha),
                 encoded(pull.head_branch),
             );
-            let context = Context::new(host, "listWorkflowRunsRequiringApproval")
+            let context = pull
+                .repository
+                .context("listWorkflowRunsRequiringApproval")
                 .interactive(pull.interactive);
             let response = self.github.rest(&context, RestRequest::get(path)).await?;
             let found = response.json().unwrap_or_default();
@@ -1072,7 +1070,9 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(host, "listWorkflowRunsRequiringApproval")
+            let context = pull
+                .repository
+                .context("listWorkflowRunsRequiringApproval")
                 .interactive(pull.interactive);
             let data = self.github.graphql(&context, request).await?.strict()?;
             let found = &data["repository"]["pullRequests"];
@@ -1104,7 +1104,9 @@ impl Listing {
             pull.repository.name,
             encoded(pull.head_sha)
         );
-        let context = Context::new(&pull.repository.host, "listUnfinishedWorkflowRuns")
+        let context = pull
+            .repository
+            .context("listUnfinishedWorkflowRuns")
             .interactive(pull.interactive);
         let unfinished = self.github.revalidated(&context, &path);
         let (waiting, unfinished) = join(self.waiting(pull), unfinished).await;

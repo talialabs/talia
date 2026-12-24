@@ -8,7 +8,7 @@ use std::fmt::Write;
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
-use crate::github::{Context, GraphQlRequest, Problem};
+use crate::github::{GraphQlRequest, Problem};
 use crate::gitlab::Glab;
 use crate::gitlab_page::STATS_QUERY;
 use crate::list::{Listing, Repository, lock};
@@ -100,18 +100,24 @@ impl Listing {
             return Ok(json!({ "stats": stats }));
         }
 
-        // By host, which has the login that asks.
-        let mut hosts: Vec<(String, Vec<Wanted>)> = Vec::new();
+        // By account: a host may be read with a login for each repository.
+        let mut accounts: Vec<((String, String), Vec<Wanted>)> = Vec::new();
         for &(reference, own) in missing.values() {
             let number = reference["number"].as_u64().unwrap_or_default();
-            let at = match hosts.iter().position(|(held, _)| *held == own.host) {
+            // A GitLab has one login a host.
+            let login = match gitlabs.contains(&own.host) {
+                true => String::new(),
+                false => own.login.clone(),
+            };
+            let account = (own.host.clone(), login);
+            let at = match accounts.iter().position(|(held, _)| *held == account) {
                 Some(at) => at,
                 None => {
-                    hosts.push((own.host.clone(), Vec::new()));
-                    hosts.len() - 1
+                    accounts.push((account, Vec::new()));
+                    accounts.len() - 1
                 }
             };
-            let wanted = &mut hosts[at].1;
+            let wanted = &mut accounts[at].1;
             match wanted
                 .iter_mut()
                 .find(|row| row.number == number && row.name.eq_ignore_ascii_case(&own.name))
@@ -127,11 +133,11 @@ impl Listing {
         }
 
         let mut found = Vec::new();
-        for (host, wanted) in &hosts {
-            // A host that cannot be read leaves its rows without counts.
+        for ((host, _), wanted) in &accounts {
+            // An account that cannot be read leaves its rows without counts.
             let counted = match &self.glab {
                 Some(glab) if gitlabs.contains(host) => self.gitlab_counted(glab, wanted).await,
-                _ => self.counted(host, wanted).await,
+                _ => self.counted(wanted).await,
             };
             found.extend(counted.unwrap_or_default());
         }
@@ -210,8 +216,9 @@ impl Listing {
         Some(stats)
     }
 
-    /// The counts of one host's rows, or nothing when it could not be asked.
-    async fn counted(&self, host: &str, wanted: &[Wanted]) -> Option<Vec<Value>> {
+    /// The counts of rows that are read as one login, or nothing when it could
+    /// not ask.
+    async fn counted(&self, wanted: &[Wanted]) -> Option<Vec<Value>> {
         let mut stats = Vec::new();
         for some in wanted.chunks(PER_REQUEST) {
             let (query, variables) = query(some)?;
@@ -222,7 +229,8 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(host, "listPullRequestStats").interactive(true);
+            let first = some.first()?.projects.first()?;
+            let context = first.context("listPullRequestStats").interactive(true);
             let answer = self.github.graphql(&context, request).await.ok()?;
             // A pull request that is gone leaves only its own row out.
             if !answer.problems.iter().all(gone) {

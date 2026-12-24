@@ -212,6 +212,7 @@ fn earlier(look: &Look, read: &Read, older: Older) -> El {
         .items_center()
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label("Load earlier turns")
         .aria_disabled(older == Older::Loading)
         .hover_fill(look.hover)

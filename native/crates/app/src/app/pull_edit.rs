@@ -12,9 +12,9 @@ use talia_native_client::pull_edit::{self, BATCH, Labels, People, Pick};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal, pull_review};
 
-use super::Main;
 use super::commits::pulls::Shown;
 use super::notices::Notice;
+use super::{Main, PaneId};
 
 pub const WAKE: WakeKey = WakeKey::new(100);
 /// "Save over it" takes no press this soon after it appears: a press meant for "Save", such as
@@ -180,8 +180,10 @@ impl Main {
             .map_or(&self.pull_edit.blank, |picker| &picker.query)
     }
 
-    pub(crate) fn pull_picker_query_mut(&mut self) -> Option<&mut TextEdit> {
-        self.picker_mut().map(|picker| &mut picker.query)
+    pub(crate) fn pull_picker_query_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let open = self.with_pane(pane, |main| main.pull_picker().is_some())?;
+        let picker = self.pull_edit.picker.as_mut().filter(|_| open)?;
+        Some(&mut picker.query)
     }
 
     pub fn toggle_pull_candidate(&mut self, name: &str) {
@@ -376,8 +378,8 @@ impl Main {
         field.changed.as_ref().map(|(now, _)| now.as_str())
     }
 
-    pub(crate) fn pull_field_mut(&mut self, part: Part) -> Option<&mut TextEdit> {
-        let key = self.edit_key()?;
+    pub(crate) fn pull_field_mut(&mut self, pane: PaneId, part: Part) -> Option<&mut TextEdit> {
+        let key = self.with_pane(pane, Self::edit_key)??;
         let field = self.pull_edit.fields.get_mut(&(key, part))?;
         Some(&mut field.typed)
     }

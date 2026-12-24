@@ -20,6 +20,7 @@ use rune_kit::diff::DiffState;
 use talia_native_client::client::Action;
 use talia_native_client::tabs::Direction;
 
+use super::notices::Notice;
 use super::pane::Lent;
 use super::{App, Main, PaneId, Screen};
 
@@ -45,6 +46,8 @@ pub struct Window {
     lender: Option<String>,
     /// The last that was put aside: another one that is shown takes its place.
     left: Option<String>,
+    /// How wide it was last laid out.
+    pub(super) width: Option<f32>,
 }
 
 impl Window {
@@ -562,6 +565,27 @@ impl App {
             main.beside.shares = shares;
         }
         self.keep_servers();
+        self.say_what_was_left();
+    }
+
+    /// What a server that was put aside had to say, on the one that is shown.
+    fn say_what_was_left(&mut self) {
+        if let Screen::Main(main) = &mut self.screen
+            && let Some(said) = self.machines.unsaid.take()
+        {
+            main.notify(Notice::error(said));
+        }
+    }
+
+    /// The window was laid out this wide.
+    pub(crate) fn window_laid_out(&mut self, width: f32) {
+        self.window.width = Some(width);
+        self.each_on_window(|app| {
+            if let Some(main) = app.main_mut() {
+                main.follow_width(width);
+            }
+            false
+        });
     }
 
     fn keep_servers(&mut self) {
@@ -593,27 +617,36 @@ impl App {
             && !main.aside
         {
             let ended = main.end_all_recordings();
-            main.put_aside();
+            let said = main.put_aside();
             self.recorded.extend(ended);
+            self.machines.keep_unsaid(said);
         }
     }
 
     /// Makes a server that was put aside ready to be on the window.
     pub(super) fn take_up(&mut self, id: &str) {
-        let (focused, now) = (!self.away, self.time());
+        let (focused, now, width) = (!self.away, self.time(), self.window.width);
         if let Some(main) = self.machines.parked_main(id)
             && main.aside
         {
+            if let Some(width) = width {
+                main.drawn_in(width);
+            }
             main.take_up(focused, now);
         }
     }
 }
 
 impl Main {
-    /// It is no longer on the window.
-    pub(super) fn put_aside(&mut self) {
+    /// It is no longer on the window. What there is to say of that is for where it is seen.
+    #[must_use]
+    pub(super) fn put_aside(&mut self) -> Option<String> {
         // A server put aside is not polled: its microphone would stay open, unseen.
         self.dictation_parks();
+        // A page nobody sees holds no agent up. After the microphone, so that the words asked for
+        // are not cancelled with their mark.
+        let mut said = None;
+        self.every_pane(|main| said = said.take().or(main.leave_watched_page()));
         self.close_live_pages();
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
@@ -645,6 +678,7 @@ impl Main {
         self.beside = Beside::default();
         self.drop_tracker_form();
         self.drop_cloud_editor();
+        said
     }
 
     /// It is on the window again.
@@ -659,10 +693,12 @@ impl Main {
         // One that waits to try again does so now.
         self.act(Action::RetryNow);
         self.dictation_returns();
+        self.follow_drawn_pages();
         // One never shown has yet to open what was open the last time.
         if self.view.shell.loaded {
             self.resume_tabs();
         }
+        self.gone_while_away();
         if self.thread_id().is_none()
             && let Some(first) = self.thread_to_open()
         {

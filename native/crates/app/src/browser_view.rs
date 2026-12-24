@@ -893,6 +893,11 @@ fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .key("browser-options")
             .role("listbox")
             .label("Page select options")
+            .on_escape(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.close_browser_choices();
+                }
+            })
             .absolute(x, y)
             .w(220.0)
             .max_h(240.0)

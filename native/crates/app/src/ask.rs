@@ -378,6 +378,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if mods.cmd || mods.ctrl || mods.shift || mods.alt || tx.text_focused() {
         return false;
     }
+    if app.main().is_some_and(Main::meant_for_gone) {
+        return false;
+    }
     let rune::Key::Text(typed) = &event.key else {
         return false;
     };

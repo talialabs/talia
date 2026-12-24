@@ -10,7 +10,7 @@ use crate::bitbucket::Bitbucket;
 use crate::bitbucket::waited_for;
 use crate::bitbucket_page::{read_pull, unavailable};
 use crate::detail::{Observed, ref_key, trimmed};
-use crate::github::{Context, GitHubError, GraphQlRequest};
+use crate::github::{GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
 use crate::summary::ReadFailure;
 
@@ -189,7 +189,7 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&repository.host, OPERATION);
+        let context = repository.context(OPERATION);
         let answer = self.github.graphql(&context, request).await.map_err(told)?;
         let data = answer.strict().map_err(told)?;
         let pr = &data["repository"]["pullRequest"];

@@ -35,6 +35,7 @@ pub struct State {
     may_write: Option<bool>,
     may_operate: Option<bool>,
     session_asked: bool,
+    session_failed: bool,
     /// A drag over "Close", and the batches it started.
     sweeps: sweep::Sweeps,
 }
@@ -286,6 +287,13 @@ impl Main {
         self.pull_review.may_operate != Some(false)
     }
 
+    /// Lets a check that failed be made again.
+    pub(super) fn forget_failed_pull_session(&mut self) {
+        if std::mem::take(&mut self.pull_review.session_failed) {
+            self.pull_review.session_asked = false;
+        }
+    }
+
     /// Asks once what this session may do.
     pub(crate) fn check_pull_session(&mut self) {
         if std::mem::replace(&mut self.pull_review.session_asked, true) {
@@ -293,8 +301,12 @@ impl Main {
         }
         self.with_session(|main, session| match session {
             Some(session) => main.note_pull_session(&session),
-            // Asked again with the next page.
-            None => main.pull_review.session_asked = false,
+            // Not with every change of the screen: when the pull requests are opened again, or
+            // over the next connection.
+            None => {
+                main.pull_review.session_failed = true;
+                main.after_reconnect(Self::forget_failed_pull_session);
+            }
         });
     }
 

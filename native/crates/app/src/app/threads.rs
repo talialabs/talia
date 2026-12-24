@@ -53,6 +53,8 @@ pub struct State {
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.
     deleting: HashSet<String>,
+    /// And those whose archiving is.
+    archiving: HashSet<String>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
 }
@@ -239,6 +241,7 @@ pub(super) struct Placed {
     pub(super) mode: Option<Mode>,
     pub(super) base: Option<Ref>,
     pub(super) from_origin: Option<bool>,
+    pub(super) several: Option<Vec<ModelSelection>>,
 }
 
 impl Main {
@@ -377,6 +380,7 @@ impl Main {
             mode: draft.mode,
             base: draft.base,
             from_origin: draft.from_origin,
+            several: draft.several,
         })
     }
 
