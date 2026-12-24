@@ -30,6 +30,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `html_render` | works; `heights` once talia-preview's browser is installed, as upstream |
 | `html_preview` | works, with talia-preview's browser; without one, upstream's "not available" |
 | `t3_theme_read`, `t3_theme_set` | work; `talia-themes` answers them (`EnvironmentThemes`) |
+| `talia_report` | not upstream's, and in no list until a person switches it on; `talia-reports.md` |
 | `t3_feedback` | works; `talia-feedback` keeps the report or shows its card, and nothing is sent |
 | `t3_thread_force_stop` | works, for clients from outside; `talia-cmd-control`'s force stop behind the port `ThreadForceStop` |
 | `t3_thread_send_attachments` | works, here and in linked environments; the uploads are `talia-handoff`'s (`t3_attachment_prepare_upload`/`_discard`) |

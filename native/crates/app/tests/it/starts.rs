@@ -9,7 +9,7 @@ use serde_json::json;
 use talia_native::app::changes::Scope;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with};
-use talia_native_client::attached::File;
+use talia_native_client::attached::{File, Source};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::threads::{Mode, Ref};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
@@ -72,6 +72,7 @@ fn says(runtime: &mut Runtime<App>, key: &str, words: &str) {
 
 fn new_thread(runtime: &mut Runtime<App>) -> String {
     press(runtime, "new-thread");
+    crate::take_the_current(runtime);
     until(runtime, "what to run it with", |runtime| {
         let main = main_of(runtime);
         main.new_draft().is_some() && main.selection().is_some_and(|one| !one.model.is_empty())
@@ -651,6 +652,33 @@ fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
     );
 }
 
+/// The server says to the newest question about the session that it has these permissions.
+pub(crate) fn permits(runtime: &mut Runtime<App>, permissions: &[&str]) {
+    let mut asked = actions(runtime).iter().rev();
+    let number = asked.find_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Own(path),
+            ..
+        } if path == talia_native_client::usage::SESSION => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("the session was asked for");
+    let session = json!({"authenticated": true, "permissions": permissions});
+    runtime.update(move |app, _| {
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(runtime);
+}
+
+/// What a session that works on threads and repositories has.
+pub(crate) const ALL_RIGHTS: [&str; 2] = ["orchestration:operate", "source-control:write"];
+
 /// The answer about what this session may do, to the newest request for it.
 pub(crate) fn session(runtime: &mut Runtime<App>, scope: &str) {
     let number = actions(runtime)
@@ -766,6 +794,7 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
 fn a_look_at_the_branches_that_git_refuses_says_why() {
     let mut runtime = scene("new-thread");
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     let no = Refusal {
         tag: "GitCommandError".to_owned(),
         text: json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.listRefs",
@@ -791,6 +820,7 @@ fn a_second_start_does_not_drop_the_first_one_that_waits() {
     let first = open(&runtime);
     // Another new thread is written and sent while the first one's commands are being read.
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     assert_ne!(open(&runtime), first);
     let refs = json!({"isRepo": true, "refs": [{"name": "main", "current": true}]});
     heard(&mut runtime, "vcs.listRefs", Ok(refs));
@@ -1178,6 +1208,31 @@ fn lit(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn a_session_without_the_right_to_write_gets_no_checkout_from_the_new_threads_list() {
+    let mut runtime = open_search();
+    assert!(element(&runtime, "pull:42").is_some());
+    permits(&mut runtime, &["orchestration:operate"]);
+    assert!(element(&runtime, "pull:42").is_none());
+    assert!(element(&runtime, "ref:main").expect("listed").disabled);
+    type_in(&mut runtime, "#42");
+    assert!(element(&runtime, "checkout-pull").is_none());
+    hit(&mut runtime, Key::Escape);
+
+    let mut runtime = open_search();
+    permits(&mut runtime, &["orchestration:operate"]);
+    type_in(&mut runtime, "mai");
+    hit(&mut runtime, Key::Enter);
+    let none: [&str; 0] = [];
+    assert_eq!(switched(&runtime), none);
+    type_in(&mut runtime, "n-lamp");
+    let none_found = json!({"isRepo": true, "refs": []});
+    heard(&mut runtime, "vcs.listRefs", Ok(none_found));
+    assert!(element(&runtime, "create-ref").is_none());
+    hit(&mut runtime, Key::Enter);
+    assert!(sent(&runtime, "vcs.createRef").is_empty());
+}
+
 /// The open list of refs with its requests, and the keys in its search.
 fn open_search() -> Runtime<App> {
     let mut runtime = scene("start-pulls");
@@ -1437,4 +1492,29 @@ fn a_new_threads_diff_lists_the_changes_on_the_real_server() {
     until(&mut runtime, "the later file", lists("oil.txt"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// "No project" stands on the New tab page where the server has the folder for it.
+#[test]
+fn the_new_tab_page_offers_a_thread_without_a_project() {
+    let mut runtime = scene("tools");
+    crate::beside::new_tab(&mut runtime);
+    assert!(runtime.find("start-none").is_none());
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch"}));
+        }
+    });
+    settle(&mut runtime);
+    runtime.click("start-none");
+    settle(&mut runtime);
+    let project = first_project(&runtime);
+    heard(
+        &mut runtime,
+        "projects.ensureScratch",
+        Ok(json!({"projectId": project})),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
 }

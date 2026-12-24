@@ -30,7 +30,7 @@ mod view;
 mod wire;
 
 pub use feature::ShellFeature;
-pub use projects::{ProjectChange, ProjectShells};
+pub use projects::{ProjectChange, ProjectShells, project_names};
 pub use shell::Shell;
 pub use trim::Trims;
 pub use wire::Form;

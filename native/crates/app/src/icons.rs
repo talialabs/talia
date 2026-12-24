@@ -38,6 +38,8 @@ icons! {
     MAXIMIZE r#"<path d="M9.5 2.75h3.75V6.5M13 3L9.25 6.75M6.5 13.25H2.75V9.5M3 13l3.75-3.75"/>"#
     ALARM_OFF r#"<circle cx="8" cy="9" r="4.75"/><path d="M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25M2.5 2.5l11 11"/>"#
     CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
+    HASH r#"<path d="M2.75 6h10.5M2.75 10h10.5M6.75 2.5l-1.5 11M10.75 2.5l-1.5 11"/>"#
+    USER_LOCK r#"<circle cx="6.65" cy="4.65" r="2.65"/><path d="M6.35 10h-1.7A2.65 2.65 0 0 0 2 12.65V14M12.65 10.65v-1.3a1.35 1.35 0 0 0-2.7 0v1.3"/><rect x="8.65" y="10.65" width="5.35" height="3.35" rx=".6"/>"#
     EYE_OFF r#"<path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8zM2.5 2.5l11 11"/>"#
     UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#
     REDO r#"<path d="M10.25 3.25l3 3-3 3M13.25 6.25h-6.5a4 4 0 0 0 0 8H9"/>"#
@@ -128,10 +130,10 @@ icons! {
     APPROVAL r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1l5.75 2.1v4.4c0 3.5-2.4 6.3-5.75 7.5-3.35-1.2-5.75-4-5.75-7.5V3.1zM7.1 4.25h1.8v4.5H7.1zM7.1 9.9h1.8v1.8H7.1z"/>"#
     DONE r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM11.2 5.3L7.1 9.6 4.8 7.4 3.65 8.6l3.5 3.35 5.25-5.5z"/>"#
     FAILED r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM7.1 4h1.8v5H7.1zM7.1 10.2h1.8V12H7.1z"/>"#
-    CLAUDE r#"<path d="M8 1.75v12.5M1.75 8h12.5M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8" stroke-width="1.5"/>"#
     FOLDER_TREE r#"<path d="M3 2.5v8.75a1 1 0 0 0 1 1h3M3 6h4M9.5 4h3.5v4H9.5zM9.5 10.25h3.5v3.5H9.5z"/>"#
     CHEVRONS_OUT r#"<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>"#
     CHEVRONS_IN r#"<path d="M5 3l3 3 3-3M5 13l3-3 3 3"/>"#
+    FOLDER_X r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25zM6.5 7.25l3 3M9.5 7.25l-3 3"/>"#
     FOLDER r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/>"#
     AUDIO_LINES r#"<path d="M1.75 6.75v2.5M4.25 4.25v7.5M6.75 2v12M9.25 5v6M11.75 3.5v9M14.25 6.75v2.5"/>"#
     LANGUAGES r#"<path d="M1.75 3.750h7M5.25 2.25v1.5M7.5 3.750C6.75 7 4.5 9.25 2 10.25M3.75 6.25c.75 1.75 2.25 3 4 3.750M8.25 14l3-7 3 7M9.25 12h4"/>"#
@@ -200,6 +202,7 @@ icons! {
     MESSAGE_PLUS r#"<path d="M2.5 3.25h11v8h-6l-3 2.5v-2.5h-2zM8 5.25v4M6 7.25h4"/>"#
     EXTERNAL r#"<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>"#
     ARROWS_RIGHT_LEFT r#"<path d="M10.5 2l2.750 2.750L10.500 7.500M13.250 4.750H2.750M5.500 8.500L2.750 11.250 5.500 14M2.750 11.250h10.500"/>"#
+    ARROW_LEFT r#"<path d="M13 8H3M7.25 3.75L3 8l4.25 4.25"/>"#
     ARROW_RIGHT r#"<path d="M3 8h10M8.75 3.75L13 8l-4.25 4.25"/>"#
     ARROW_UP_RIGHT r#"<path d="M5 11l6-6M5.5 5H11v5.5"/>"#
     ARROW_UP_LEFT r#"<path d="M11 11L5 5M10.5 5H5v5.5"/>"#

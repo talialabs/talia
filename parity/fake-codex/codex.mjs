@@ -309,6 +309,18 @@ class Turn {
     this.whole({ type: "userMessage", id: randomUUID(), clientId, content });
   }
 
+  /**
+   * Upstream leaves out the first of two states of an item when the second comes
+   * while its writer is still busy (`ProviderCommitBatch.ts`, `coalesce`), and then
+   * stores one event less. So the end waits until the start is stored.
+   */
+  async told(text) {
+    const item = { type: "userMessage", id: randomUUID(), clientId: null, content: [{ type: "text", text, text_elements: [] }] };
+    this.started(item);
+    await delay(60);
+    this.completed(item);
+  }
+
   say(text, phase) {
     const item = { type: "agentMessage", id: randomUUID(), text: "", phase, memoryCitation: null, delivery: null, questions: null };
     this.started(item);
@@ -527,8 +539,10 @@ class Turn {
       this.completed({ type: "plan", id, text: plan });
     } else if (does("LEAVE")) {
       this.say("I'll leave a build running.", "commentary");
+      await apart();
       const item = this.command("make all");
       left.set(this.threadId, this.processes);
+      await apart();
       this.say("The build goes on in the background.", "final_answer");
       (async () => {
         while (!existsSync(`${LOG}.go`)) await delay(20);
@@ -536,6 +550,7 @@ class Turn {
       })();
     } else if (does("HOLD")) {
       this.say("Holding until interrupted.", "commentary");
+      await apart();
       this.command("sleep 600");
       await this.stopped;
     } else if (does("STEER")) {
@@ -660,7 +675,7 @@ class Turn {
       await apart();
       this.whole({ type: "subAgentActivity", id: `call-${randomUUID()}`, kind: "interacted", agentThreadId, agentPath: "/root/late" });
       const turn = this.child(agentThreadId, async (child) => {
-        child.user([{ type: "text", text: "Once more." }]);
+        await child.told("Once more.");
         await apart();
         child.say("Done once more.", "final_answer");
       });

@@ -1,16 +1,22 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, memo, row, text};
+use rune::{
+    El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, icon, memo, row, text,
+};
+use talia_native_client::glance;
+use talia_native_client::issues::ago;
 use talia_native_client::thread::Kind;
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, quotes};
 use crate::broadcast_view;
-use crate::look::{COLUMN_PAD, Look, SMALL};
+use crate::look::{COLUMN_PAD, Look, SMALL, TINY};
 use crate::rows::{self, Shown};
 use crate::{
-    browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
-    tabs_view,
+    agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
+    setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -44,6 +50,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .filter(|thread| thread.loaded && thread.problem.is_some())
                         .map(|_| not_synced(app.look(dark))),
                 )
+                .children({ main.sync_words() }.map(|words| syncing(app.look(dark), words)))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
                 .children(
@@ -77,7 +84,9 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(app.look(dark), model, &row.provider, Some(parent))
+    let look = app.look(dark);
+    let sign = agent_sign::in_line(look, main, &row.provider, 16.0, look.window);
+    subagent::bar(look, model, sign, Some(parent))
 }
 
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
@@ -170,11 +179,100 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 && app
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
-            if !news {
+            let now = app.time();
+            let quote = { app.main_with_mut(pane) }
+                .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
+            if quote {
+                tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
+            }
+            if !news && !quote {
                 tx.live_only();
             }
         })
         .child(rows)
+        .children(put_away(app, main, dark))
+}
+
+/// Under the last message of a thread that is put away: that it is, and the way back. Under one
+/// whose snooze is over: that it woke, until the user has seen that (`ThreadStatusLine.tsx`).
+fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let thread = main.thread_row()?;
+    let asleep = (thread.snooze.as_ref()).filter(|snooze| snooze.until > app.now);
+    // `does`: what the button does to the thread; none dismisses the wake.
+    let (sign, words, action, does) = if let Some(snooze) = asleep {
+        // Where the notice of a usage limit holds the snooze, it says so and offers "Wake now".
+        let limit = main.limit_line(app.now).and_then(|line| line.snooze);
+        if limit.is_some_and(|choice| !choice.value) {
+            return None;
+        }
+        let words = match wake_label(snooze.until, app.now).as_str() {
+            "∞" => "Snoozed".to_owned(),
+            left => format!("Snoozed, {left} left"),
+        };
+        (&icons::ALARM, words, "Wake now", Some(RowAction::Wake))
+    } else if thread.settled {
+        let at = thread.settled_at.as_deref();
+        let words = match at.map(|at| ago(at, app.now)) {
+            Some(ago) if !ago.is_empty() => format!("Settled {ago}"),
+            _ => "Settled".to_owned(),
+        };
+        (
+            &icons::CIRCLE_CHECK,
+            words,
+            "Un-settle",
+            Some(RowAction::Unsettle),
+        )
+    } else if glance::woke(thread) && !main.is_dismissed(thread) {
+        let words = "Woke from snooze".to_owned();
+        (&icons::ALARM, words, "Dismiss", None)
+    } else {
+        return None;
+    };
+    let busy = does.filter(|does| main.is_press_under_way(&thread.id, *does));
+    let action = match busy {
+        Some(RowAction::Wake) => "Waking...",
+        Some(_) => "Un-settling...",
+        None => action,
+    };
+    let look = app.look(dark);
+    let (pane, id) = (main.pane(), thread.id.clone());
+    let button = row()
+        .key("put-away-back")
+        .role("button")
+        .focusable(true)
+        .label(action)
+        .px(4.0)
+        .radius(4.0)
+        .aria_disabled(busy.is_some())
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_with_mut(pane) {
+                match does {
+                    Some(does) => main.press_put_away(&id, does),
+                    None => main.dismiss_woke(&id),
+                }
+            }
+        });
+    let button = if busy.is_some() {
+        button.child(text(action).font(TINY).color(look.muted))
+    } else {
+        let words = text(action).font(TINY).color(look.link);
+        button.hover_fill(look.hover).child(words)
+    };
+    let line = row()
+        .key("put-away")
+        .role("status")
+        .label(words.clone())
+        .w_full()
+        .max_w(look.column + 2.0 * COLUMN_PAD)
+        .px(COLUMN_PAD + 4.0)
+        .pb(8.0)
+        .gap(6.0)
+        .items_center()
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(text(words).font(TINY).color(look.muted).truncate())
+        .child(text("·").font(TINY).color(look.muted))
+        .child(button);
+    Some(line)
 }
 
 /// One row, when it is scrolled to.
@@ -209,6 +307,15 @@ pub(crate) fn row_at(
         },
         _ => Default::default(),
     };
+    let of_a_run = match &entry.row {
+        Row::Item(item) => matches!(item.kind, Kind::Error(_)),
+        Row::Fold { turn, .. } => turn.is_some(),
+        _ => false,
+    };
+    let error = match of_a_run {
+        true => main.error_place(entry.row.key()),
+        false => Default::default(),
+    };
     let shown = Shown {
         look: app.look(dark),
         open: main.open.contains(entry.row.key()),
@@ -228,6 +335,7 @@ pub(crate) fn row_at(
         machines: &app.machines.known,
         links: main,
         beside: None,
+        error: error.clone(),
         html: &main.html,
         apps: &main.mcp_frame,
         dark,
@@ -285,6 +393,7 @@ pub(crate) fn row_at(
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
         broadcast_view::on(app),
+        error,
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
@@ -366,6 +475,21 @@ pub(crate) fn not_synced(look: &Look) -> El {
         .px(COLUMN_PAD)
         .py(4.0)
         .child(text(words).font(SMALL).color(look.failed))
+}
+
+/// Above the message field while the messages are still coming (`ThreadSyncStatus`).
+fn syncing(look: &Look, words: &'static str) -> El {
+    row()
+        .key("sync-waiting")
+        .role("status")
+        .label(words)
+        .justify_center()
+        .items_center()
+        .gap(6.0)
+        .px(COLUMN_PAD)
+        .py(4.0)
+        .child(icon(&icons::SYNC, 14.0).color(look.muted))
+        .child(text(words).font(SMALL).color(look.muted))
 }
 
 fn hint(look: &Look, words: &str) -> El {

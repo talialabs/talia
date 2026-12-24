@@ -20,6 +20,8 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 
+pub(crate) mod lined;
+
 /// The box several pictures share, and a file's card.
 const WIDTH: f32 = 256.0;
 const LONE_HEIGHT: f32 = 192.0;
@@ -238,29 +240,34 @@ pub fn inline(
             #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
             let (width, height) = (width.max(1) as f32, height.max(1) as f32);
             let most = width.min(INLINE).min(INLINE * width / height);
-            let origin = Origin::Named {
-                item: item.clone(),
-                source: frame.src.to_owned(),
-            };
-            let name = match frame.alt {
-                "" => "Preview image".to_owned(),
-                alt => format!("Preview {alt}"),
-            };
-            let beside = beside.clone();
-            let called = viewer::name_of(frame.src, "");
-            let menu = menu_of(beside.as_deref(), origin.clone(), called, false);
-            shown
-                .max_w(most)
-                .key("picture")
-                .role("button")
-                .focusable(true)
-                .label(name)
-                .on_secondary_press(menu)
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.open_picture_of(beside.as_deref(), &origin);
-                    }
-                })
+            let shown = shown.max_w(most);
+            opening(shown, frame.src, frame.alt, &item, beside.as_deref())
+        })
+}
+
+/// A picture of an answer, that opens when it is pressed.
+fn opening(shown: El, source: &str, alt: &str, item: &str, beside: Option<&str>) -> El {
+    let origin = Origin::Named {
+        item: item.to_owned(),
+        source: source.to_owned(),
+    };
+    let name = match alt {
+        "" => "Preview image".to_owned(),
+        alt => format!("Preview {alt}"),
+    };
+    let called = viewer::name_of(source, "");
+    let menu = menu_of(beside, origin.clone(), called, false);
+    let beside = beside.map(str::to_owned);
+    shown
+        .key("picture")
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .on_secondary_press(menu)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_picture_of(beside.as_deref(), &origin);
+            }
         })
 }
 

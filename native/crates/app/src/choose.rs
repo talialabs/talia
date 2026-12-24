@@ -2,11 +2,16 @@
 //! list that floats above its button. The branch is here too while the details card, which has it,
 //! is not shown.
 
-use rune::{Align, El, Icon, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{
+    Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el, icon, row, text,
+};
 use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::time::Millis;
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
 use talia_native_parts::popover;
 
+use crate::agent_sign::Account;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -18,6 +23,16 @@ use crate::{
 fn access_words(mode: &str) -> &'static str {
     let found = MODES.iter().find(|(one, _)| *one == mode);
     found.map_or("Supervised", |(_, words)| words)
+}
+
+/// What an access mode allows, in the web app's words.
+fn access_says(mode: &str) -> &'static str {
+    match mode {
+        "full-access" => "Allow commands and edits without prompts.",
+        "auto" => "Supported providers approve routine actions; others still ask.",
+        "auto-accept-edits" => "Auto-approve edits, ask before other actions.",
+        _ => "Ask before commands and file changes.",
+    }
 }
 
 /// The sign of an access mode, as the web app's.
@@ -32,9 +47,7 @@ pub(crate) fn access_sign(mode: &str) -> &'static Icon {
 
 /// The sign of a part of the line, in its colour.
 fn drawn(look: &Look, sign: &'static Icon) -> El {
-    let claude = std::ptr::eq(sign, &icons::CLAUDE);
-    let tint = if claude { look.claude } else { look.muted };
-    icon(sign, 13.0).color(tint)
+    icon(sign, 13.0).color(look.muted)
 }
 
 fn part(look: &Look, signs: Vec<El>, words: &str) -> El {
@@ -157,6 +170,29 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
 
 /// A part with its sign alone, which the names of the branch and the model are cut down to.
 const SIGN: f32 = 23.0;
+/// What an account's tab adds to it.
+const TAB: f32 = 16.0;
+
+/// What the model button says to the pointer and the screen reader, where that is more than its
+/// words: the account's whole name, or every one of several models with its account.
+fn said(
+    main: &Main,
+    several: Option<&[ModelSelection]>,
+    words: &str,
+    account: Option<Account>,
+) -> Option<String> {
+    let Some(several) = several else {
+        return account.map(|account| format!("{words}, {}", account.name));
+    };
+    let one = |one: &ModelSelection| {
+        let name = main.model_name(one);
+        match agent_sign::account(main, &one.instance_id) {
+            Some(account) => format!("{name} ({})", account.name),
+            None => name.to_owned(),
+        }
+    };
+    Some(several.iter().map(one).collect::<Vec<_>>().join(", "))
+}
 
 /// `narrow`: the names of the choices are left to the screen reader and the hint.
 /// `of`: the side chat under whose field the line stands, else the thread's own.
@@ -201,22 +237,32 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some((choice.label.as_str(), bars))
     });
     let agent = |instance: &str| {
-        let listed = main.catalog().list.provider(instance);
-        let sign = if listed.map_or(instance, |one| one.driver.as_str()) == "claudeAgent" {
-            &icons::CLAUDE
-        } else {
-            &icons::AGENT
-        };
-        agent_sign::of(look, main, instance, 13.0, look.muted).unwrap_or_else(|| drawn(look, sign))
+        let driver = agent_sign::driver(main, instance);
+        agent_sign::of_agent(look, main, Some(instance), driver, 13.0)
+    };
+    let account = several.map_or_else(
+        || agent_sign::account(main, &selection.instance_id),
+        |_| None,
+    );
+    let ground = if of.is_some() {
+        look.window
+    } else {
+        look.strip
     };
     // Several models: the signs of the first three, as the web app's.
     let agents: Vec<El> = match several {
         Some(several) => several
             .iter()
             .take(3)
-            .map(|one| agent(&one.instance_id))
+            // Each in a place of its own, so that two of one kind are not taken for one.
+            .map(|one| el().child(agent(&one.instance_id)))
             .collect(),
-        None => vec![agent(&selection.instance_id)],
+        // Which of two accounts it is, on the sign; several models show bare signs, as the web
+        // app's do.
+        None => {
+            let sign = agent(&selection.instance_id);
+            vec![agent_sign::beside(look, sign, account, ground)]
+        }
     };
     // The details card has the pane's branch, but a side chat's stands under its field.
     let here = (of.is_some() || !details) && !thread.cwd.is_empty();
@@ -232,10 +278,12 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     line.children(branch)
         .child({
             let part = opens(Menu::Model, "Model", agents, &model_words);
-            let part = part.shrink().min_w(SIGN);
-            match &names {
-                // All of them, where the words say "2 more".
-                Some(names) => part.label(format!("Model: {}", names.join(", "))),
+            // A sign with a tab is wider, and the tab is not to be cut.
+            let least = if account.is_some() { SIGN + TAB } else { SIGN };
+            let part = part.shrink().min_w(least);
+            match said(main, several, &model_words, account) {
+                // The account, or all of the models, where the words say less.
+                Some(said) => part.label(format!("Model: {said}")).help(said),
                 None => part,
             }
         })
@@ -270,13 +318,21 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
 /// One choice of a list.
 fn item(
     look: &Look,
+    main: &Main,
     key: String,
     words: &str,
     on: bool,
     choose: impl Fn(&mut Main) + 'static,
 ) -> El {
-    row()
-        .key(key)
+    // By which line has the keyboard, not by its ring: a list a press opened shows none.
+    let marked = main.line_focused() == Some(key.as_str());
+    let line = row().key(key.clone());
+    let line = keyboard_follows(line, key.clone())
+        .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.line_focus(&key, on);
+            }
+        })
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
@@ -302,7 +358,37 @@ fn item(
                     composer::focus(main, tx);
                 }
             }
-        })
+        });
+    if marked { line.fill(look.hover) } else { line }
+}
+
+/// A line of one of the lists, which takes the keyboard from a pointer that moves over it, as the
+/// web app's menu: the line marked is the one Return takes. A pointer that only rests does nothing.
+pub(crate) fn keyboard_follows(line: El, key: String) -> El {
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            give_keyboard(main, tx, &key);
+        }
+    })
+}
+
+/// The keyboard to the line of an open list, but not out of a text that is being typed.
+pub(crate) fn give_keyboard(main: &Main, tx: &mut Tx, key: &str) {
+    if !tx.text_focused() {
+        pane_view::focus(main, tx, key);
+    }
+}
+
+/// The sentence under the access list.
+fn says(look: &Look, words: &str) -> El {
+    // Room for two lines, so that the list does not move while the arrows go through it.
+    col().key("access-says").px(8.0).pt(4.0).min_h(36.0).child(
+        text(words.to_owned())
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+            .min_w(0.0),
+    )
 }
 
 fn heading(look: &Look, words: &str) -> El {
@@ -317,7 +403,13 @@ fn heading(look: &Look, words: &str) -> El {
 /// opened it: a button of the line, or the branch's row of the details card (`on_card`). A press on what
 /// is drawn after these two, such as the buttons of the line, is that thing's own; `before` is the
 /// key of something drawn before them.
-pub fn menu(look: &Look, main: &Main, on_card: bool, before: String) -> Option<[El; 2]> {
+pub fn menu(
+    look: &Look,
+    main: &Main,
+    now: Millis,
+    on_card: bool,
+    before: String,
+) -> Option<[El; 2]> {
     let menu = main.menu()?;
     let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
@@ -334,7 +426,7 @@ pub fn menu(look: &Look, main: &Main, on_card: bool, before: String) -> Option<[
                     let (id, value) = (one.id.clone(), choice.value.clone());
                     let on = set.is_some_and(|set| set.value == choice.value);
                     let key = format!("option:{id}:{}", choice.label);
-                    rows.push(item(look, key, &choice.label, on, move |main| {
+                    rows.push(item(look, main, key, &choice.label, on, move |main| {
                         main.choose_option(&id, value.clone());
                     }));
                 }
@@ -357,19 +449,28 @@ pub fn menu(look: &Look, main: &Main, on_card: bool, before: String) -> Option<[
                     continue;
                 }
                 let on = access == Some(mode);
-                rows.push(item(
+                let line = item(
                     look,
+                    main,
                     format!("access:{mode}"),
                     words,
                     on,
                     move |main| {
                         main.choose_access(mode);
                     },
-                ));
+                );
+                rows.push(line.description(access_says(mode)));
+            }
+            // Of the line the keyboard is on, else of the chosen one.
+            let under = main
+                .line_focused()
+                .and_then(|key| key.strip_prefix("access:"));
+            if let Some(mode) = under.or(access) {
+                rows.push(says(look, access_says(mode)));
             }
             ("Access", None)
         }
-        Menu::Branch => ("Branch", Some(branch_menu_view::view(look, main))),
+        Menu::Branch => ("Branch", Some(branch_menu_view::view(look, main, now))),
     };
     let width = match menu {
         Menu::Model | Menu::Branch => WIDE,

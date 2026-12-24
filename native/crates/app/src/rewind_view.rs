@@ -6,6 +6,7 @@ use rune_kit::{Button, ButtonVariant};
 use talia_native_client::rewind::{self, Restore};
 
 use crate::app::{App, Main};
+use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TITLE};
 
 fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, on: bool) -> El {
@@ -46,7 +47,8 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     .autofocus();
     let files = button(look, "rewind-files", label, ButtonVariant::Danger, restores);
     let files = if restores {
-        files.on_press(answers(|main| main.confirm_rewind(true)))
+        // Not by the second press of a double one on what opened the question.
+        files.on_press(meant_for(|main| main.confirm_rewind(true)))
     } else {
         files
     };
@@ -57,7 +59,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         ButtonVariant::Contrast,
         true,
     )
-    .on_press(answers(|main| main.confirm_rewind(false)));
+    .on_press(meant_for(|main| main.confirm_rewind(false)));
     let card = col()
         .key("rewind-confirm")
         .role("alertdialog")

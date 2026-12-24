@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
-use crate::device::before_replacing;
+use crate::device::set_aside_unless;
 use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
@@ -617,7 +617,10 @@ impl Store {
 
     fn write_pull_drafts(&self, all: &BTreeMap<String, Drafts>) -> std::io::Result<()> {
         let bytes = serde_json::to_vec(all).map_err(std::io::Error::other)?;
-        before_replacing(&self.folder().join(DRAFTS))?;
+        // JSON of another shape reads as no drafts at all: it is kept for the person.
+        set_aside_unless(&self.folder().join(DRAFTS), |old| {
+            serde_json::from_slice::<BTreeMap<String, Drafts>>(old).is_ok()
+        })?;
         write_private(self.folder(), DRAFTS, &bytes)
     }
 
@@ -843,6 +846,24 @@ mod tests {
         // Written and read again it is the same.
         store.keep_pull_drafts("here", &drafts).expect("kept");
         assert_eq!(store.pull_drafts("here"), drafts);
+    }
+
+    #[test]
+    fn drafts_of_another_shape_are_set_aside_before_they_are_written_over() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let other =
+            r#"{"here":{"project:one:github.com/keeper/lamp#7":{"text":"Trim it","mode":7}}}"#;
+        std::fs::write(folder.path().join(DRAFTS), other).expect("written");
+        assert_eq!(store.pull_drafts("here"), Drafts::new());
+        let draft = Draft {
+            text: "Another word".to_owned(),
+            ..Draft::default()
+        };
+        let drafts = [(page_key("project:one", None, "keeper/lamp", 8), draft)].into();
+        store.keep_pull_drafts("here", &drafts).expect("kept");
+        let bad = std::fs::read_to_string(folder.path().join(format!("{DRAFTS}.bad")));
+        assert_eq!(bad.expect("what stood there"), other);
     }
 
     #[test]

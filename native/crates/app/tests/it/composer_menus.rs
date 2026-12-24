@@ -98,3 +98,31 @@ fn another_button_opens_its_own_list_and_a_press_beside_closes_it() {
     press(&mut runtime, "access");
     assert_eq!(open(&runtime), None);
 }
+
+fn has_keyboard(runtime: &Runtime<App>) -> String {
+    let mut all = runtime.elements().into_iter();
+    let focused = all.find(|one| one.focused);
+    focused.map(|one| one.path).unwrap_or_default()
+}
+
+/// Beside another pane, the search and the lines of a floated list get the keyboard, by the
+/// pointer too: it is still looked up by its pane, though it is drawn outside its box.
+#[test]
+fn beside_another_pane_a_list_still_takes_the_keyboard() {
+    let mut runtime = scene("beside-two");
+    press(&mut runtime, "access");
+    assert_eq!(open(&runtime).as_deref(), Some("Access"));
+    let [x, y, wide, high] = rect(&runtime, "access:auto");
+    runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+    settle(&mut runtime);
+    let at = has_keyboard(&runtime);
+    assert!(at.ends_with("access:auto"), "the keyboard is at {at:?}");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(open(&runtime), None);
+
+    press(&mut runtime, "model");
+    assert_eq!(open(&runtime).as_deref(), Some("Model"));
+    let at = has_keyboard(&runtime);
+    assert!(at.ends_with("model-search"), "the keyboard is at {at:?}");
+}

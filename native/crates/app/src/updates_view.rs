@@ -582,6 +582,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     col()
         .key("about-page")
         .gap(10.0)
+        .child(crate::logo::whole(look).mb(14.0))
         .child(heading(look, "App"))
         .child(
             card(

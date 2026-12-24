@@ -11,6 +11,7 @@ use talia_native_client::settings::{Appearance, defaults, providers};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
+use crate::navigate::command;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -85,6 +86,52 @@ fn page_of(runtime: &Runtime<App>) -> Option<Page> {
     main_of(runtime).settings_page()
 }
 
+fn in_the_search(runtime: &mut Runtime<App>) -> bool {
+    let mut within = false;
+    runtime.update(|_, tx| within = tx.focus_within("settings-search"));
+    within
+}
+
+fn searched(runtime: &Runtime<App>) -> &str {
+    &main_of(runtime).preferences.search.text
+}
+
+#[test]
+fn slash_and_find_go_to_the_search_of_the_settings() {
+    let mut runtime = scene("light");
+    let typed = |runtime: &mut Runtime<App>, event: KeyEvent| {
+        runtime.key(event);
+        settle(runtime);
+    };
+    let text = |words: &str| KeyEvent::from(Key::Text(words.to_owned()));
+    runtime.click("open-settings");
+    settle(&mut runtime);
+
+    // The "/" goes there without being written; in the field it is written.
+    typed(&mut runtime, text("/"));
+    assert!(in_the_search(&mut runtime));
+    assert_eq!(searched(&runtime), "");
+    typed(&mut runtime, text("a"));
+    typed(&mut runtime, text("/"));
+    assert_eq!(searched(&runtime), "a/");
+    // "mod+f" goes there from anywhere on the page, the field too, and takes what was typed.
+    typed(&mut runtime, command('f'));
+    typed(&mut runtime, text("b"));
+    assert_eq!(searched(&runtime), "b");
+    // While something is searched for, the pages give way to what is found.
+    typed(&mut runtime, KeyEvent::from(Key::Backspace));
+    runtime.click("nav-threads");
+    settle(&mut runtime);
+    typed(&mut runtime, command('f'));
+    assert!(in_the_search(&mut runtime));
+
+    // Without the page neither is for it.
+    runtime.click("close-settings");
+    settle(&mut runtime);
+    typed(&mut runtime, text("/"));
+    assert!(runtime.find("settings").is_none());
+}
+
 /// The last change that was asked of the server, with its number.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     match actions(runtime).last() {
@@ -109,7 +156,7 @@ fn the_page_opens_from_the_sidebar_and_closes_again() {
     assert!(runtime.find("settings").is_none());
     runtime.click("open-settings");
     settle(&mut runtime);
-    assert_eq!(page_of(&runtime), Some(Page::Appearance));
+    assert_eq!(page_of(&runtime), Some(Page::General));
     runtime.click("nav-threads");
     settle(&mut runtime);
     assert_eq!(page_of(&runtime), Some(Page::Threads));
@@ -369,6 +416,7 @@ fn a_new_thread_takes_the_model_that_was_set_here() {
         runtime.find("new-thread").is_some()
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "its model", |runtime| {
         let selection = main_of(runtime).selection();
         selection.is_some_and(|selection| selection.model == other)
@@ -425,6 +473,7 @@ fn a_new_thread_gets_its_model_when_the_providers_are_known() {
         }
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     let model = |runtime: &Runtime<App>| {
         let selection = main_of(runtime).selection().cloned();

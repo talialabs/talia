@@ -9,6 +9,7 @@ use talia_native_client::Action;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 
+use crate::environments_page::lost_on_removal;
 use crate::window::actions;
 use crate::{beside, enter, scene, settle};
 
@@ -449,4 +450,33 @@ fn an_empty_comment_box_holds_no_quit_up() {
         runtime.request_quit(rune::QuitReason::User),
         rune::QuitResponse::Quit
     );
+}
+
+/// The layer behind the card closes it; a press on the card's own padding is not on that layer.
+#[test]
+fn a_press_on_an_empty_place_of_a_comments_card_keeps_it_open() {
+    let mut runtime = scene("diff");
+    comment(&mut runtime, "Why 900?");
+    click(&mut runtime, "comment-keep");
+    press_first_chip(&mut runtime);
+    let card = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("comment-peek"))
+        .expect("the card")
+        .rect;
+    let [x, y] = [card[0] + 3.0, card[1] + card[3] / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("comment-peek").is_some());
+}
+
+/// Removing the server takes a comment being typed on a line of a thread's changes with it.
+#[test]
+fn the_question_about_removal_names_a_comment_typed_on_a_line() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    enter_field(&mut runtime, "half");
+    let loses = lost_on_removal(&mut runtime);
+    assert!(loses.contains("1 unfinished line comment"), "{loses}");
 }
