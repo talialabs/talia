@@ -14,8 +14,8 @@ use crate::app::viewer::{AREA, Drawn, Open, Origin, Room, STILL, Zoom};
 use crate::app::{App, Main};
 use crate::attachments;
 use crate::dialogs;
-use crate::look::{Look, SMALL, TINY};
 use crate::diff_stat::grouped;
+use crate::look::{Look, SMALL, TINY};
 use crate::{code_blocks_view, draw_view, icons, pane_view};
 
 const TILE: (f32, f32) = (56.0, 36.0);
@@ -242,7 +242,10 @@ fn zoom_well(look: &Look, drawn: Drawn, room: Room) -> El {
             .child(sign);
         // It keeps the keyboard at its end: the arrows still go through the pictures.
         if !on {
-            return one.aria_disabled(true).opacity(0.4).on_press(|_: &mut App| {});
+            return one
+                .aria_disabled(true)
+                .opacity(0.4)
+                .on_press(|_: &mut App| {});
         }
         one.hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -306,14 +309,7 @@ fn zoom_well(look: &Look, drawn: Drawn, room: Room) -> El {
         }))
 }
 
-fn bar(
-    look: &Look,
-    main: &Main,
-    open: &Open,
-    drawn: Option<Drawn>,
-    room: Room,
-    roomy: bool,
-) -> El {
+fn bar(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room, roomy: bool) -> El {
     let tile = open.tile();
     let count = (open.entries.len() > 1).then(|| {
         text(format!("{}/{}", open.at + 1, open.entries.len()))
@@ -349,7 +345,9 @@ fn bar(
             })
         }
     });
-    let zoom = drawn.filter(|_| roomy).map(|drawn| zoom_well(look, drawn, room));
+    let zoom = drawn
+        .filter(|_| roomy)
+        .map(|drawn| zoom_well(look, drawn, room));
     // Only where there is a message field to add it to: the web app has it in a thread alone.
     let add = (!open.draft() && main.hands_off()).then(|| {
         let one = button(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS);
@@ -641,9 +639,7 @@ fn zoomable(open: &Open, drawn: Drawn, room: Room) -> El {
             });
             true
         })
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            zoom_keys(app, event, room, tx)
-        })
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| zoom_keys(app, event, room, tx))
         // The walk that gives handlers their pane does not reach this one.
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {

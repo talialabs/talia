@@ -150,23 +150,33 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
 pub(super) fn open_in(look: &Look, main: &Main, path: &str) -> Option<El> {
     let (editor, name) = main.preferred_editor()?;
     let file = path.to_owned();
-    let first = button(look, "file-open", "Open file in preferred editor", &icons::EXTERNAL)
-        .label(format!("Open in {name}"))
-        .help(format!("Open in {name}"))
-        .on_press(move |app: &mut App| {
-            let failed = format!("Could not open in {name}");
-            with(app, |main| main.open_outside(&file, editor, false, failed));
-        });
-    let open = { main.file_head() }
-        .is_some_and(|head| head.file == path && head.shows == Shows::Editors);
+    let first = button(
+        look,
+        "file-open",
+        "Open file in preferred editor",
+        &icons::EXTERNAL,
+    )
+    .label(format!("Open in {name}"))
+    .help(format!("Open in {name}"))
+    .on_press(move |app: &mut App| {
+        let failed = format!("Could not open in {name}");
+        with(app, |main| main.open_outside(&file, editor, false, failed));
+    });
+    let open =
+        { main.file_head() }.is_some_and(|head| head.file == path && head.shows == Shows::Editors);
     let file = path.to_owned();
-    let choose = button(look, "file-open-choose", "Choose editor", &icons::CHEVRON_DOWN)
-        .help("Choose editor")
-        .w(18.0)
-        .expanded(open)
-        .on_press(move |app: &mut App| {
-            with(app, |main| main.toggle_file_head(&file, Shows::Editors));
-        });
+    let choose = button(
+        look,
+        "file-open-choose",
+        "Choose editor",
+        &icons::CHEVRON_DOWN,
+    )
+    .help("Choose editor")
+    .w(18.0)
+    .expanded(open)
+    .on_press(move |app: &mut App| {
+        with(app, |main| main.toggle_file_head(&file, Shows::Editors));
+    });
     let key = format!("{EDITORS}:{}", main.pane_key());
     Some(
         row()
