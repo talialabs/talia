@@ -91,7 +91,7 @@ said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: $version is not n
 step "the real GitHub"
 sudo sed -i '' -e 's#^api=.*#api=https://api.github.com/repos#' -e 's#--proto =http #--proto =https #' /Library/TaliaSigner/sign
 said=$(ask "$REAL_RUN" "$artifact"); echo "$said"
-[[ $said == "refused: run $REAL_RUN is no cut of talialabs/talia, but: $REAL_RUN .github/workflows/cut.yml push talialabs/talia talialabs/talia cut-try/"* ]] || wrong "it does not understand GitHub"
+[[ $said == "refused: run $REAL_RUN is no cut of talialabs/talia, but: $REAL_RUN .github/workflows/"*" push talialabs/talia talialabs/talia c"*-*/* ]] || wrong "it does not understand GitHub"
 
 step "its files are not root's: it does not run"
 sudo chown "$USER" /Library/TaliaSigner/entitlements

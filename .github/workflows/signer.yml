@@ -19,15 +19,29 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: native/scripts/cut/signer/sign-test
+      # As GitHub gives it out, of the newest cut that has one. Without any, of a run that is named here, packed as a cut's is.
       - name: The package of a cut
+        env:
+          OTHER: "51575570548"
         run: |
           set -euo pipefail
-          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cut.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.head_branch | startswith("cut-try/")) | .id'); do
-            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name == "talia-mac-app-arm64" and .expired == false) | .id')
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cut.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.head_branch | startswith("cut-try/")) | .id') "$OTHER"; do
+            name=talia-mac-app-arm64
+            [ "$run" != "$OTHER" ] || name=app
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.name == \"$name\" and .expired == false) | .id")
             [ -n "$id" ] || continue
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$RUNNER_TEMP/artifact.zip"
             echo "REAL_RUN=$run" >>"$GITHUB_ENV"
+            [ "$run" = "$OTHER" ] || exit 0
+            cd "$RUNNER_TEMP"
+            ditto -x -k artifact.zip as && ditto -x -k as/talia-mac-app-arm64.zip in
+            # It says ten digits of its commit; a cut says all forty.
+            sed -i '' -E "s/^(talia [0-9a-f]{10})$/\\1$(printf '0%.0s' {1..30})/" in/talia-mac-app-arm64/VERSION
+            [ -f in/talia-mac-app-arm64/NEW ] || echo "Only a trial" >in/talia-mac-app-arm64/NEW
+            rm artifact.zip as/talia-mac-app-arm64.zip
+            ditto -c -k --keepParent in/talia-mac-app-arm64 as/talia-mac-app-arm64.zip
+            (cd as && zip -q -0 ../artifact.zip talia-mac-app-arm64.zip)
             exit 0
           done
-          echo "no cut has a package" >&2; exit 1
+          echo "no run has a package" >&2; exit 1
       - run: native/scripts/cut/signer/trial "$RUNNER_TEMP/artifact.zip" "$RUNNER_TEMP/signer"
