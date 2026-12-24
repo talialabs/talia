@@ -27,6 +27,7 @@ pub mod browser_settings;
 pub mod browser_settings_profiles;
 pub mod browser_style;
 mod calls;
+mod came_back;
 pub mod carry;
 pub mod changes;
 mod children;
@@ -314,6 +315,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
+    bindings_here: Option<Rc<serde_json::Value>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
     pub(crate) pointer: pointer::Pointer,
@@ -457,6 +460,8 @@ pub struct Main {
     /// What to say again at a thread whose words are in its field although the server may have
     /// them.
     doubts: HashMap<String, String>,
+    /// What came back into a field although the server may have it, by thread.
+    came_back: HashMap<String, came_back::CameBack>,
     /// The threads whose next message starts a fresh session.
     fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
@@ -752,6 +757,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            bindings_here: None,
             pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
@@ -1393,6 +1399,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
+    app.follow_bindings();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
@@ -1662,6 +1669,7 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
+            came_back: HashMap::new(),
             fresh: std::collections::HashSet::new(),
             save_again: false,
             update_asked: false,
@@ -2074,14 +2082,25 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.sent_gone(&thread, &message.id);
                 // The message that was to start over comes back: so does its arm.
-                if message.fresh {
-                    self.fresh.insert(thread.clone());
-                }
+                let fresh = message.fresh && self.fresh.insert(thread.clone());
+                // Where the server may have it, what comes back is kept in mind.
+                let part = maybe_arrived.then(|| {
+                    (
+                        came_back::Part::of(&message, fresh),
+                        self.field_words(&thread),
+                        self.may_have_arrived(&thread),
+                    )
+                });
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
+                if let Some((part, before, doubted)) = part {
+                    self.came_back(&thread, part, before, doubted);
+                    // The thread may show it already.
+                    self.refold_sent(&thread);
+                }
             }
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));

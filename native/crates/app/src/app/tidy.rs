@@ -589,6 +589,7 @@ impl Main {
     /// Takes up what the list was like last time, and the window's selection.
     pub fn load_tidy(&mut self, store: Store, window: Shared) {
         self.tidy.width = store.list_width();
+        [self.working_open, self.snoozed_open, self.settled_open] = store.shelves_open();
         locked(&window).hidden = store.hidden_servers();
         locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
@@ -673,6 +674,17 @@ impl Main {
         };
         if let Err(error) = store.keep_list_width(self.tidy.width) {
             let notice = Notice::error("The list's width was not saved");
+            self.notify(notice.text(error.to_string()));
+        }
+    }
+
+    /// A shelf was opened or closed by hand: it stays so over a restart.
+    pub(crate) fn keep_shelf(&mut self, shelf: usize, open: bool) {
+        let Some(store) = &self.tidy.store else {
+            return;
+        };
+        if let Err(error) = store.keep_shelf_open(shelf, open) {
+            let notice = Notice::error("The section was not saved");
             self.notify(notice.text(error.to_string()));
         }
     }
