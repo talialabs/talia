@@ -16,7 +16,7 @@ const SIGN: &str = "host-pressure";
 const LIST: &str = "pressure-list";
 
 /// What goes at the right end of the sidebar's foot: the warning, and after it what `release` has
-/// there, so that the arrow of the updates always stands in the corner.
+/// there, so that the arrow of an update always stands in the corner.
 pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El> {
     let shown = app.strained(main);
     let Some(words) = pressure::sign_words(&shown) else {

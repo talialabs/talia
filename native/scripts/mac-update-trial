@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# GitHub's Mac tries the update out of ~/talia-signed as it is on a person's Mac: talia.app lies in
+# /Applications, the session and the tabs in the real home, and the app replaces itself.
+# (.github/workflows/update-trial.yml)
+#
+#   native/scripts/mac-update-trial <app program made for the trial> <usual app program> <server program> <folder>
+#
+# The trial's program was compiled with TALIA_TRIAL_SIGNATURES, so it takes signatures that are made
+# here ("ad hoc"), and presses the arrow itself. The usual one has to refuse them. What this cannot
+# show: that a version with talia's own signature is taken. scripts/check-version asks that.
+#
+# It writes into /Applications and the home folder: only on a build machine.
+set -uo pipefail
+export TALIA_AGENT_SCOPES=
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+[ "${CI:-}" = true ] || { echo "only on a build machine: it replaces /Applications/talia.app"; exit 2; }
+absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+trial=$(absolute "$1") usual=$(absolute "$2") server=$(absolute "$3")
+mkdir -p "$4" && out=$(cd "$4" && pwd) || exit 2
+here=$(cd "$(dirname "$0")/.." && pwd)
+dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+name=talia-mac-app-arm64
+app=/Applications/talia.app
+program=$app/Contents/MacOS/talia-native
+versions=$HOME/talia-signed
+kept="$HOME/Library/Application Support/talia desktop"
+base=0.1.0-rehearsal.91
+world= failed=0
+umask 022
+
+error() { echo "::error::$*"; echo "FAILED  $*" >>"$out/summary.txt"; failed=1; }
+note() { echo "$*" | tee -a "$out/summary.txt"; }
+
+stop() {
+  launchctl unsetenv TALIA_APP_TRIAL
+  pkill -f "$program" 2>/dev/null
+  exec 9>&-
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 60); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
+  rm -rf "$dir"
+}
+trap stop EXIT
+
+{ sw_vers; sysctl -n hw.model hw.memsize; id; ls -ld /Applications; } >"$out/machine.txt" 2>&1
+# Two of the three are the same program with another number: it is compiled in, and as long.
+[ "$("$trial" --release-version 2>/dev/null)" = "talia $base" ] || { error "the trial's program is not $base"; exit 1; }
+
+# bundle <version> <program> <folder>: talia.app of this version, signed for this computer only.
+bundle() {
+  local info=$3/talia.app/Contents/Info.plist
+  mkdir -p "$3"
+  python3 - "$2" "$3/program" "$base" "$1" <<'PY'
+import sys
+program, to, old, new = sys.argv[1:]
+data = open(program, "rb").read()
+assert len(old) == len(new)
+open(to, "wb").write(data.replace(old.encode(), new.encode()))
+PY
+  chmod 755 "$3/program"
+  "$here/scripts/mac-app" "$3/program" "$3" "$dir/server" >>"$out/bundles.log" 2>&1 || return 1
+  rm -f "$3/program" "$3/talia.zip"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $1" -c "Set :CFBundleVersion $1" "$info" || return 1
+  codesign --force --sign - "$3/talia.app" 2>>"$out/bundles.log" || return 1
+  printf 'talia trial\nrelease %s\n' "$1" >"$3/VERSION"
+  echo "This is $1." >"$3/README.md"
+  [ "$("$3/talia.app/Contents/MacOS/talia-native" --release-version 2>/dev/null)" = "talia $1" ]
+}
+
+# put <version> <folder of bundle> <what is new>: as scripts/put-version does, which asks for talia's signature.
+put() {
+  local work=$versions/.putting
+  mkdir -p "$versions" "$work"
+  mkdir -p "$dir/pack" && rm -rf "${dir:?}/pack/$name" && ditto "$2" "$dir/pack/$name"
+  ditto -c -k --keepParent "$dir/pack/$name" "$work/$name.zip" || return 1
+  (cd "$work" && shasum -a 256 "$name.zip" >SHA256SUMS)
+  echo "$3" >"$work/new.txt"
+  [ -z "${spoil:-}" ] || (cd "$work" && eval "$spoil")
+  mv "$work" "$versions/$1"
+}
+
+version() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null; }
+
+cat >"$dir/windows.swift" <<'SWIFT'
+import CoreGraphics
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+for window in windows ?? [] {
+  let bounds = window["kCGWindowBounds"] as? [String: Any] ?? [:]
+  print(window["kCGWindowOwnerPID"] as? Int ?? 0, window["kCGWindowLayer"] as? Int ?? 0, window["kCGWindowNumber"] as? Int ?? 0,
+    window["kCGWindowOwnerName"] as? String ?? "?", bounds["X"] ?? "?", bounds["Y"] ?? "?", bounds["Width"] ?? "?", bounds["Height"] ?? "?")
+}
+SWIFT
+swiftc -o "$dir/windows" "$dir/windows.swift" 2>"$out/swift.log"
+window() { "$dir/windows" | awk -v pid="$1" '$1 == pid && $2 == 0 { print $3; exit }'; }
+# The app with a window: the one that watches over an update is the same program.
+runs() { for pid in $(pgrep -f "^$program"); do [ -z "$(window "$pid")" ] || { echo "$pid"; return; }; done; }
+
+picture() {
+  screencapture -x "$out/$1.png" 2>>"$out/capture.log"
+  { echo "== $1"; "$dir/windows"; } >>"$out/windows.log"
+}
+
+# is <version> <not this process> <seconds>: this version runs as another process and shows a window.
+is() {
+  local pid
+  for _ in $(seq $(($3 * 2))); do
+    pid=$(runs)
+    [ -n "$pid" ] && [ "$pid" != "$2" ] && [ "$(version)" = "$1" ] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# still <version> <process> <seconds>: nothing changes in that time.
+still() {
+  for _ in $(seq "$3"); do
+    [ "$(runs)" = "$2" ] && [ "$(version)" = "$1" ] || return 1
+    sleep 1
+  done
+}
+
+# server_goes_on: the processes of the server are those from the beginning.
+server_goes_on() { for pid in $world $served; do kill -0 "$pid" 2>/dev/null || return 1; done; }
+
+cp "$server" "$dir/server" && strip -S "$dir/server" 2>/dev/null
+for number in 91 92 94; do
+  bundle "0.1.0-rehearsal.$number" "$trial" "$dir/$number" || { cat "$out/bundles.log"; error "no bundle of .$number"; exit 1; }
+done
+# One that says its number, as an app does, and ends instead of showing a window.
+cat >"$dir/broken.c" <<'C'
+#include <stdio.h>
+#include <string.h>
+int main(int many, char **given) {
+  if (many > 1 && !strcmp(given[1], "--release-version")) {
+    puts("talia 0.1.0-rehearsal.93");
+    fputs("talia-needs protocol PROTOCOL\n", stderr);
+    return 0;
+  }
+  return 1;
+}
+C
+protocol=$("$trial" --release-version 2>&1 >/dev/null | sed -n 's/^talia-needs protocol //p')
+sed -i '' "s/PROTOCOL/$protocol/" "$dir/broken.c"
+clang -o "$dir/broken" "$dir/broken.c" && bundle 0.1.0-rehearsal.93 "$dir/broken" "$dir/93" || { error "no broken bundle"; exit 1; }
+
+# The usual app says no to what is signed for one computer, and to a trial build's own word.
+if "$usual" --check-version "$dir/92/talia.app" 0.1.0-rehearsal.92 >"$out/usual.txt"; then
+  error "the usual app would install a version that is not signed by talia"
+else
+  note "ok      the usual app refuses the signature made here: $(cat "$out/usual.txt")"
+fi
+"$trial" --check-version "$dir/92/talia.app" 0.1.0-rehearsal.92 >>"$out/usual.txt" && error "the trial's app answers for a person's"
+
+# The server with the invented data, outside the app.
+mkdir -p "$dir/web" && echo '<!doctype html><title>talia</title>' >"$dir/web/index.html"
+mkfifo "$dir/hold"
+node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" <"$dir/hold" >"$dir/world" 2>"$out/server.log" &
+world=$!
+exec 9>"$dir/hold"
+for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
+[ -s "$dir/world" ] || { cat "$out/server.log"; error "the server did not start"; exit 1; }
+served=$(pgrep -f "^$server" | xargs)
+[ -n "$served" ] || error "the server's process was not found"
+
+rm -rf "$app" "$versions" && ditto "$dir/91/talia.app" "$app" || { error "nothing can be put into /Applications"; exit 1; }
+mkdir -p "$kept" && cp "$dir/session.json" "$kept/session.json"
+launchctl setenv TALIA_APP_TRIAL update
+open "$app" --stdout "$out/first.out" --stderr "$out/first.err" || error "it could not be opened"
+is 0.1.0-rehearsal.91 none 60 || { cat "$out/first.err"; picture 1-start; error "the first version shows no window"; exit 1; }
+sleep 8
+# What nobody has sent yet. Only where this machine lets a script type.
+osascript -e 'with timeout of 20 seconds' -e 'tell application "System Events" to keystroke "half a sentence that is not sent"' \
+  -e 'end timeout' 2>>"$out/capture.log" || note "        nothing could be typed here"
+sleep 2
+picture 1-start
+one=$(runs)
+
+put 0.1.0-rehearsal.92 "$dir/92" "Lists scroll again" || error "0.92 was not put there"
+if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else error "92 does not run"; fi
+sleep 6; picture 2-forward
+two=$(runs)
+server_goes_on && note "ok      the server went on" || error "the server was touched"
+
+# These stay where they are. The arrow is pressed for each that becomes ready.
+spoil='printf x >>'$name'.zip' put 0.1.0-rehearsal.95 "$dir/94" "Not its sum"
+still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a zip that is not its sum is refused" || error "a zip with another sum was taken"
+picture 3-sum; rm -rf "$versions/0.1.0-rehearsal.95"
+spoil='dd if='$name'.zip of=half bs=1000000 count=5 2>/dev/null; mv half '$name'.zip; shasum -a 256 '$name'.zip >SHA256SUMS' \
+  put 0.1.0-rehearsal.96 "$dir/94" "Half of it"
+still 0.1.0-rehearsal.92 "$two" 40 && note "ok      half a zip is refused" || error "half a zip was taken"
+picture 4-half; rm -rf "$versions/0.1.0-rehearsal.96"
+bundle 0.1.0-rehearsal.97 "$trial" "$dir/97"
+echo changed >>"$dir/97/talia.app/Contents/Resources/LICENSE"
+put 0.1.0-rehearsal.97 "$dir/97" "Changed after it was signed"
+still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a bundle that was changed after its signature is refused" || error "a changed bundle was taken"
+picture 5-changed; rm -rf "$versions/0.1.0-rehearsal.97"
+bundle 0.1.0-rehearsal.98 "$trial" "$dir/98"
+codesign --remove-signature "$dir/98/talia.app" 2>>"$out/bundles.log"
+put 0.1.0-rehearsal.98 "$dir/98" "Without a signature"
+still 0.1.0-rehearsal.92 "$two" 40 && note "ok      one without a signature is refused" || error "one without a signature was taken"
+picture 6-unsigned; rm -rf "$versions/0.1.0-rehearsal.98"
+spoil='echo "It loses words." >withdrawn' put 0.1.0-rehearsal.99 "$dir/94" "Withdrawn"
+still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a withdrawn one is left alone" || error "a withdrawn one was taken"
+rm -rf "$versions/0.1.0-rehearsal.99"
+
+put 0.1.0-rehearsal.93 "$dir/93" "Does not start"
+if is 0.1.0-rehearsal.92 "$two" 150; then note "ok      93 does not start: 92 is back"; else error "92 did not come back after 93"; fi
+sleep 2; picture 7-back
+three=$(runs)
+put 0.1.0-rehearsal.94 "$dir/94" "Good again"
+if is 0.1.0-rehearsal.94 "$three" 120; then note "ok      92 replaced itself with 94 after that"; else error "94 does not run"; fi
+sleep 6; picture 8-after
+server_goes_on && note "ok      the server went on to the end" || error "the server was touched"
+codesign --verify --deep --strict "$app" && note "ok      what lies in /Applications is whole" || error "what lies in /Applications is broken"
+ls -lade@ "$app" "$app"/../.talia* "$versions"/* >>"$out/machine.txt" 2>&1
+# Whether macOS asked, or would have asked, a person about one app changing another.
+log show --last 30m --style compact --predicate 'subsystem == "com.apple.TCC"' 2>/dev/null |
+  grep -iE 'talia|AppBundles|SystemPolicyAppManagement' | head -200 >"$out/permissions.log"
+"$dir/windows" >"$out/last-windows.txt"
+note "        $(grep -c AppBundles "$out/permissions.log") lines about App Management, see permissions.log"
+exit "$failed"
