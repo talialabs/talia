@@ -47,6 +47,7 @@ mod device_settings;
 mod devices;
 mod devices_tools;
 mod dialog_errors;
+mod dialogs;
 mod dictation;
 mod dictation_two_servers;
 mod diff_comments;
