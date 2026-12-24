@@ -836,6 +836,7 @@ impl Main {
     pub(super) fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.settings.about_written
+                || self.scheduled.written_there
                 || self.task_editor().is_some()
                 || self.adding_provider().is_some()
                 || self

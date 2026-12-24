@@ -38,6 +38,17 @@ What `native/` does with a thread. The layout of the workspace is in
   (`rows::heads` with `El::no_scroll_anchor`, in the thread and in a linked one). Rune's
   `scroll_anchor_off_top` holds nothing at the very top, so the view stays there and asks for
   every page in turn; the lists do not use it.
+- That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
+  small pages are followed by up to three more (`client/src/earlier.rs`, the web's
+  `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a
+  failure only a press on it does.
+- A conversation within 40 points of its end counts as at its end when its size changes
+  (`Main::lost_end`): Rune holds the end only within half a point, and lets the rows glide to it.
+  A lower message field of a line or so keeps that glide.
+- "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
+  "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
+  web folds it under that line. While the user is waited for there is none; the web shows it
+  beside a question.
 - What the server sends may hold a row newer than the app, or a `null` where
   upstream writes `undefined`. The lists of the thread list and of a
   conversation are read row by row (`client/src/wire.rs`): a row that cannot
@@ -2536,6 +2547,14 @@ What the app costs while nobody touches it is decided in four places.
   built anew only if something drawn differs. Both comparisons name every field, so a new one does
   not compile until somebody has thought of it.
 
+- **The list of all threads** (`one_list::Kept`). Measured on a Mac with some 2,000 threads and several
+  servers: a picture of the window took 40 to 60 ms, two or three times a second, and most of it was
+  this list, put together twice a picture with every row copied for its project's shared name. While
+  a picture is made it is now put together once, and a row under a shared name is made once for as
+  long as the row itself is the same. A test build puts it together again and compares.
+- **When to look again** (`App::next_change_of`) is asked at every turn. The subagents of the open
+  thread are asked last, and only if one of them is at work: their rows shorten what each said.
+
 `tests/it/at_rest.rs` steps every scene and fails where a sign needs whole frames.
 
 Missing: a window behind an ordinary window of the same size still counts as visible for macOS
@@ -2621,6 +2640,12 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
   `App::front_main()` is the one with the keyboard also then. `composer::focus`,
   `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
   the keyboard by itself.
+- Settings and dialogs about another server do not bring it to the window: a project's page and "Link a
+  machine" open the settings about that server (`open_settings_of`); the editor and the deliveries of a
+  task (`task_dialog_there`, `settings_page::task_dialogs`), "Continue on another machine…" and "Add to
+  another machine" (`handoff_view::dialog`) stay on the screen of their server and are drawn from there with
+  `drawn_in` and `own_machine`. Only opening a thread goes to its server (`open_there`).
+- The width of the list is one for the window (`tidy::Window`).
 - Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
   A server that loses it closes what was only up (`leave_front`): a new menu or a new card under
   the pointer goes into `put_away_what_hangs`, or it is there again when the keyboard comes back. Its messages (toasts)
