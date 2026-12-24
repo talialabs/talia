@@ -121,7 +121,12 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         3,
         "the dialogs that find files lie over the window",
     ),
-    ("palette_view.rs", 2, "the palette lies over the window"),
+    ("palette_view.rs", 3, "the palette lies over the window"),
+    (
+        "app/threads/menu.rs",
+        1,
+        "the name of a row in the list of threads, which is there once",
+    ),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
     (
