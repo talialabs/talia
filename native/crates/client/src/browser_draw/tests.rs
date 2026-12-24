@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::attached::words;
 
 /// `tests/upstream/browser_draw.mjs`.
 #[test]
@@ -85,16 +86,21 @@ fn the_pictures_record_is_named_once_the_server_has_it() {
         selected: 0,
         changes: Vec::new(),
     });
-    let mut taken = json!({"version": 1, "records": [drawing]});
-    let picture = Picture::new(&picture_name("a1"), vec![0x89, b'P', b'N', b'G']).expect("a png");
-    let other = Picture::new("other.png", vec![0x89, b'P', b'N', b'G']).expect("a png");
+    let taken = json!({"version": 1, "records": [drawing]});
+    let png = |id: &str, name: &str| Picture {
+        id: id.into(),
+        ..Picture::new(name, vec![0x89, b'P', b'N', b'G']).expect("a png")
+    };
+    let pictures = [png("o1", "other.png"), png("a1", &picture_name("a1"))];
     let stored = json!([{"id": "stored-other"}, {"id": "stored-a1"}]);
-    bind_pictures(&mut taken, &[other, picture], &stored);
+    let taken = words::bound(Some(taken), &pictures, &stored, &[]).expect("a context");
     let records = &taken["records"];
     assert_eq!(records[0]["screenshotContextId"], "image_a1");
-    assert_eq!(records[1]["contextId"], "image_a1");
-    assert_eq!(records[1]["attachmentId"], "stored-a1");
-    assert_eq!(records[1]["sizeBytes"], 4);
+    // Every picture has its record, in the order they are attached.
+    assert_eq!(records[1]["contextId"], "image_o1");
+    assert_eq!(records[2]["contextId"], "image_a1");
+    assert_eq!(records[2]["attachmentId"], "stored-a1");
+    assert_eq!(records[2]["sizeBytes"], 4);
 }
 
 #[test]

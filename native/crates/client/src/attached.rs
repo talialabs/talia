@@ -1,5 +1,7 @@
 //! The pictures and files of a sent message, as the web app shows them.
 
+pub mod words;
+
 use std::fmt;
 use std::sync::Arc;
 
