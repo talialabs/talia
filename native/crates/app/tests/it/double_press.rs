@@ -177,12 +177,7 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         let main = main_of(runtime);
         let ask = main.ask().map(|ask| (ask.index, ask.responding));
         let chosen = main.answer().map(|answer| answer.selected);
-        // The arrows that move a queued message may be under a list and hear the second press.
-        // They take nothing from the queue.
-        let done = (actions(runtime).iter())
-            .filter(|one| !format!("{one:?}").contains("queued-run.reorder"))
-            .count();
-        format!("{ask:?} {chosen:?} {done}")
+        format!("{ask:?} {chosen:?} {}", actions(runtime).len())
     };
     for (make, buttons) in ways {
         let (mut tried, mut wrong) = (0, Vec::new());
