@@ -97,6 +97,7 @@ impl Feature for HandoffFeature {
             settings: app.wants(),
             linked: app.wants(),
             restores: app.wants(),
+            imported: app.wants(),
         });
         app.command(commands::UPDATE, Arc::new(commands::Update));
         app.command(commands::RECORD, Arc::new(commands::Record));

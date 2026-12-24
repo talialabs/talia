@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::shell::ThreadRow;
-use crate::threads::{Mode, Ref, Workspace};
+use crate::threads::{Mode, Ref, Workspace, delete};
 use crate::time::{Millis, millis};
 
 pub mod approval;
@@ -28,6 +28,14 @@ pub fn ensure_scratch() -> Value {
 #[must_use]
 pub fn scratch_root(config: &Value) -> Option<&str> {
     config["scratchWorkspaceRoot"].as_str()
+}
+
+/// Whether `root` is a folder of threads without a project: the server's own, or the one that came
+/// with an import. `talia import` leaves that one where it is, so the list then has two, and the
+/// server names only its own.
+#[must_use]
+pub fn without_project(config: &Value, root: &str) -> bool {
+    delete::scratch(config, root) || root.trim_end_matches('/').ends_with("/.t3/scratch")
 }
 
 /// The payload of `vcs.listRefs`: a page of the refs of `cwd` whose name matches `query`.

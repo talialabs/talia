@@ -671,10 +671,10 @@ impl Main {
 
 impl Draft {
     /// A new worktree can be chosen for it: its folder is a repository, or the project tracks
-    /// one in a folder.
+    /// one in a folder. Never without a project.
     #[must_use]
     pub fn offers_worktree(&self) -> bool {
-        self.is_repo() || self.tracks
+        !self.no_project && (self.is_repo() || self.tracks)
     }
 
     /// The worktree of an earlier thread that this one takes.
