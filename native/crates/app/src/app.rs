@@ -1903,6 +1903,7 @@ impl Main {
         let mut changed = news.is_some();
         if let Some(view) = news {
             events = self.hear_refused(&view, events);
+            crate::probe::differs(&self.view, &view);
             self.show(view, tx);
         }
         for event in events {

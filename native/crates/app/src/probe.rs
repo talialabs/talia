@@ -42,3 +42,41 @@ pub fn trial(app: &mut crate::app::App, tx: &mut rune::Tx) -> bool {
     eprintln!("trial: did {todo}");
     true
 }
+
+/// What of the view is another one now, in words, into the file of TALIA_DIFF_LOG.
+pub(crate) fn differs(before: &talia_native_client::View, after: &talia_native_client::View) {
+    use std::io::Write;
+    use std::sync::Arc;
+    let Some(path) = std::env::var_os("TALIA_DIFF_LOG") else { return };
+    let mut said = String::new();
+    let mut lines = |name: &str, a: String, b: String| {
+        for (a, b) in a.lines().zip(b.lines()) {
+            if a != b {
+                said.push_str(&format!("  {name}: {} -> {}\n", a.trim(), b.trim()));
+            }
+        }
+    };
+    if before.connection != after.connection { lines("connection", "a".into(), "b".into()); }
+    if before.changes != after.changes { lines("changes", "a".into(), "b".into()); }
+    let same = |a: &Option<Arc<talia_native_client::thread::ThreadView>>, b: &Option<Arc<talia_native_client::thread::ThreadView>>| match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b), (None, None) => true, _ => false };
+    if !same(&before.thread, &after.thread) { lines("open thread", "a".into(), "b".into()); }
+    if !Arc::ptr_eq(&before.beside, &after.beside) { lines("beside", "a".into(), "b".into()); }
+    if !Arc::ptr_eq(&before.details, &after.details) { lines("details", "a".into(), "b".into()); }
+    let (a, b) = (&before.shell, &after.shell);
+    if !Arc::ptr_eq(a, b) {
+        lines("sequence", format!("{:?}", a.sequence), format!("{:?}", b.sequence));
+        lines("lists", format!("{} {}", a.lists, a.removals), format!("{} {}", b.lists, b.removals));
+        lines("projects", format!("{:#?}", a.projects), format!("{:#?}", b.projects));
+        let order = |s: &talia_native_client::shell::ShellView| s.threads.iter().map(|t| t.id.clone()).collect::<Vec<_>>().join(" ");
+        lines("order", order(a), order(b));
+        for row in &b.threads {
+            if let Some(was) = a.thread(&row.id) && !Arc::ptr_eq(was, row) {
+                lines(&format!("row {}", row.id), format!("{was:#?}"), format!("{row:#?}"));
+            }
+        }
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = write!(file, "news\n{said}");
+    }
+}
