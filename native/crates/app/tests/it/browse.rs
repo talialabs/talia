@@ -10,6 +10,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, Store};
+use talia_native_parts::values::TIP_WAIT;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -324,7 +325,7 @@ fn the_switches_of_the_content_search_are_named_under_the_pointer() {
         runtime.pointer_move(x, y);
         runtime.frame(FRAME);
         runtime.frame(FRAME);
-        runtime.frame(runtime.help_delay + 0.05);
+        runtime.frame(f64::from(TIP_WAIT) + 0.05);
         let said = runtime.help_tooltip().map(|(text, _)| text);
         assert_eq!(said, Some(name), "{key}");
     }
