@@ -4422,6 +4422,17 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+## A thread whose folder is gone
+
+Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
+the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
+once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
+its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
+
+- Missing: the web app's other ways out of it (its dialog that restores the folder or picks another one), layers-33's second part.
+- Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
 ## The logo
 
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
