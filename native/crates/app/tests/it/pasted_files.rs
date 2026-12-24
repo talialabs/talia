@@ -293,3 +293,23 @@ fn a_file_that_goes_while_it_is_read_is_named_and_takes_the_message_back() {
     let shown = format!("{:?}", runtime.elements());
     assert!(shown.contains("'one.png' is empty or could not be read."));
 }
+
+/// The files are copied in another window, so the app's own is left and comes back in between. The
+/// message field keeps the keyboard over that: nobody presses it again.
+#[test]
+fn the_field_keeps_the_keyboard_while_files_are_copied_elsewhere() {
+    let home = Home::new();
+    let mut runtime = scene("tools");
+    let thread = open_thread(&runtime);
+    runtime.click("message");
+    for (names, all) in [(&["one.png"][..], 1), (&["two.png", "three.png"], 3)] {
+        runtime.window_focus(false);
+        settle(&mut runtime);
+        runtime.window_focus(true);
+        settle(&mut runtime);
+        paste(&mut runtime, copied(&files(&home, names), "\r"));
+        assert_eq!(attached(&runtime, &thread).0.len(), all);
+    }
+    enter_text(&mut runtime, "Look");
+    assert_eq!(&*main_of(&runtime).draft.text, "Look");
+}
