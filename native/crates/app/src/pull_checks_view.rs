@@ -128,12 +128,10 @@ fn fix(look: &Look, main: &Main, page: &str, index: usize, check: &Check) -> Opt
     }
     let here = main.hands_off();
     let words = if here { "Fix in this thread" } else { "Fix" };
-    // A new thread gets a checkout of its own, which takes both rights.
-    let may = main.pull_may_write() && main.pull_may_operate();
     let (page, run) = (page.to_owned(), Run::of(check));
     let button = Button::new(words)
         .variant(ButtonVariant::Ghost)
-        .disabled(!here && (main.pull_preparing() || !may))
+        .disabled(!here && main.pull_fix_off())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.fix_pull_check(&page, &run);

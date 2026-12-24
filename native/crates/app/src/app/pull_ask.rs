@@ -9,6 +9,7 @@ use talia_native_client::review::Record;
 use super::Main;
 use super::notices::Notice;
 use super::pull_code::Tab;
+use super::pull_machines::Refused;
 use super::right::Surface;
 
 const ADDED: &str = "Added to the composer";
@@ -93,10 +94,10 @@ impl Main {
         }
         let run = move |main: &mut Main, project: &str| {
             let Some(thread) = main.asked_thread(project) else {
-                return false;
+                return Err(Refused::Said);
             };
             main.write_for_thread(&thread, &prompt, vec![record], ADDED, &what);
-            true
+            Ok(())
         };
         self.on_pull_machine(page, &project, run, |_| {});
     }
@@ -148,7 +149,7 @@ impl Main {
         let shown_project = project.clone();
         let run = move |main: &mut Main, project: &str| {
             let Some(thread) = main.asked_thread(project) else {
-                return false;
+                return Err(Refused::Said);
             };
             main.write_for_thread(&thread, &prompt, records.into(), ADDED, &what);
             main.open_surface(Surface::PullRequest {
@@ -161,7 +162,7 @@ impl Main {
             if project == shown_project {
                 main.choose_pull_tab(Tab::Guide);
             }
-            true
+            Ok(())
         };
         self.on_pull_machine(page, &project, run, done);
     }
@@ -223,10 +224,10 @@ impl Main {
         }
         let run = move |main: &mut Main, project: &str| {
             let Some(thread) = main.asked_thread(project) else {
-                return false;
+                return Err(Refused::Said);
             };
             hand(main, &thread);
-            true
+            Ok(())
         };
         // Without a thread the words stay where they are.
         let written = page.to_owned();

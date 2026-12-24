@@ -1431,6 +1431,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
     });
     changed |= app.spread_tick(tx);
+    changed |= app.pull_machines_tick();
     let now = app.time();
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);

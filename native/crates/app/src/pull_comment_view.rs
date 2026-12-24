@@ -130,9 +130,7 @@ fn face(look: &Look, login: &str) -> El {
 fn fix_button(look: &Look, main: &Main, id: &str, thread: Option<&str>) -> El {
     let here = main.hands_off();
     let words = if here { "Fix" } else { "Fix in a thread" };
-    // A new thread gets a checkout of its own, which takes both rights.
-    let may = main.pull_may_write() && main.pull_may_operate();
-    let off = !here && (main.pull_preparing() || !may);
+    let off = !here && main.pull_fix_off();
     let page = main.pull_key().unwrap_or_default();
     let (id, thread) = (id.to_owned(), thread.map(str::to_owned));
     small_button(look, format!("pull-fix:{id}"), words, off).on_press(
