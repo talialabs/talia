@@ -19,6 +19,7 @@ use super::Main;
 use super::commits::pulls::Shown;
 use super::notices::Notice;
 use super::pages::Page;
+use super::pull_machines::Refused;
 
 /// The host's work on a write can take a while.
 const WITHIN: Duration = Duration::from_secs(120);
@@ -566,18 +567,27 @@ impl Main {
     }
 
     /// Opens a new thread of the project and checks the pull request out for it.
-    fn prepare_pull(&mut self, project: &str, url: &str, worktree: bool, then: Then) -> bool {
+    fn prepare_pull(
+        &mut self,
+        project: &str,
+        url: &str,
+        worktree: bool,
+        then: Then,
+    ) -> Result<(), Refused> {
         // Without the right to it, no thread is opened for what the server would refuse.
         let may = self.pull_may_write() && (!worktree || self.pull_may_operate());
-        if self.pull_preparing() || !may {
-            return false;
+        if self.pull_preparing() {
+            return Err(Refused::Preparing);
+        }
+        if !may {
+            return Err(Refused::NotAllowed);
         }
         let folder = { self.view.shell.projects.iter() }.find(|one| one.id == project);
         let Some(folder) = folder.map(|one| one.workspace_root.clone()) else {
-            return false;
+            return Err(Refused::Gone);
         };
         let Some(draft) = self.asked_thread(project) else {
-            return false;
+            return Err(Refused::Said);
         };
         let term = pull::presentation(url, None).1;
         let payload = pull::prepare(&folder, url, worktree, &draft);
@@ -615,7 +625,7 @@ impl Main {
             main.cancel_held(&draft);
             main.notify(Notice::error(refusal.0).text(refusal.1));
         });
-        true
+        Ok(())
     }
 
     fn pull_checked_out(&mut self, draft: String, then: Then) {

@@ -19,8 +19,30 @@ pub(crate) struct PullMachine {
     project: String,
 }
 
-type Run = Box<dyn FnOnce(&mut Main, &str) -> bool>;
+type Run = Box<dyn FnOnce(&mut Main, &str) -> Result<(), Refused>>;
 type Done = Box<dyn FnOnce(&mut Main)>;
+
+/// Why a hand-off was not carried out where it went.
+pub(super) enum Refused {
+    Preparing,
+    NotAllowed,
+    Gone,
+    /// What refused it has said so.
+    Said,
+}
+
+impl Refused {
+    /// Says on `main`, the screen the person is now on, why nothing came of the press.
+    fn say(self, main: &mut Main, label: &str) {
+        let title = match self {
+            Self::Preparing => format!("{label} is already preparing a checkout"),
+            Self::NotAllowed => format!("This session may not check out on {label}"),
+            Self::Gone => format!("{label} no longer has this repository"),
+            Self::Said => return,
+        };
+        main.notify(Notice::error(title).text("Nothing was started."));
+    }
+}
 
 /// The machine that was chosen, and for which page.
 #[derive(Clone)]
@@ -44,6 +66,9 @@ struct Away {
 pub(super) struct State {
     chosen: Option<Chosen>,
     away: Option<Away>,
+    /// Whether the chosen machine would refuse a new thread's checkout. The page's "Fix" buttons
+    /// go by it, as the menu does by that machine.
+    barred: Option<bool>,
 }
 
 /// The repository of a project, by which its other copies are known.
@@ -74,13 +99,27 @@ impl Main {
             .map(|chosen| chosen.environment.as_str())
     }
 
+    /// Whether this machine would refuse a new thread a checkout of its own, which takes both
+    /// rights.
+    fn pull_bars_checkout(&self) -> bool {
+        self.pull_preparing() || !(self.pull_may_write() && self.pull_may_operate())
+    }
+
+    /// Whether a "Fix" that opens a new thread is offered off: by the machine that would be made
+    /// on.
+    pub(crate) fn pull_fix_off(&self) -> bool {
+        let there = self.pull_head.machines.barred;
+        let there = there.filter(|_| self.page() == Some(Page::Pulls));
+        there.unwrap_or_else(|| self.pull_bars_checkout())
+    }
+
     /// Does a hand-off of the page's project: here, or on the chosen machine, where `run` gets
     /// that machine's project. `done` is for this screen, once `run` has handed it over.
     pub(super) fn on_pull_machine(
         &mut self,
         page: &str,
         project: &str,
-        run: impl FnOnce(&mut Main, &str) -> bool + 'static,
+        run: impl FnOnce(&mut Main, &str) -> Result<(), Refused> + 'static,
         done: impl FnOnce(&mut Main) + 'static,
     ) -> bool {
         // Beside a thread the thread is where it goes, and the menu offers no other machine.
@@ -89,7 +128,7 @@ impl Main {
             .filter(|one| one.page == page && self.page() == Some(Page::Pulls))
             .cloned();
         let Some(to) = elsewhere else {
-            let handed = run(self, project);
+            let handed = run(self, project).is_ok();
             if handed {
                 done(self);
             }
@@ -143,6 +182,36 @@ impl App {
         all
     }
 
+    /// The machine whose busyness and rights the page's hand-offs go by: the chosen one where it
+    /// is among `machines`, else the one shown.
+    pub(crate) fn pull_acting<'a>(
+        &'a self,
+        main: &'a Main,
+        page: &str,
+        machines: &[PullMachine],
+    ) -> &'a Main {
+        let chosen = main.pull_chosen(page);
+        chosen
+            .filter(|chosen| machines.iter().any(|one| one.environment == *chosen))
+            .and_then(|chosen| self.screen_of(chosen))
+            .unwrap_or(main)
+    }
+
+    /// Keeps what the page's own buttons go by in step with the chosen machine.
+    pub(crate) fn pull_machines_tick(&mut self) -> bool {
+        let there = self.front_main().and_then(|main| {
+            let page = main.pull_key()?;
+            main.pull_chosen(&page)?;
+            let machines = self.pull_machines(main);
+            let acting = self.pull_acting(main, &page, &machines);
+            Some(acting.pull_bars_checkout())
+        });
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        std::mem::replace(&mut main.pull_head.machines.barred, there) != there
+    }
+
     /// An item of the menu's list of machines: the page's hand-offs go there from now on.
     pub(crate) fn choose_pull_machine(&mut self, page: &str, environment: &str) {
         let here = self.fronted() == environment;
@@ -166,6 +235,7 @@ impl App {
         if let Some(main) = self.screen_of_mut(environment) {
             main.check_pull_session();
         }
+        self.pull_machines_tick();
     }
 
     /// Takes a hand-off that was left for another machine there: that machine comes to the screen,
@@ -184,8 +254,7 @@ impl App {
         if there.and_then(|main| repository(main, &to.project)) != Some(to.key) {
             if let Some(main) = self.main_mut() {
                 main.pull_head.machines.chosen = None;
-                let title = format!("{} no longer has this repository", to.label);
-                main.notify(Notice::error(title).text("Nothing was started."));
+                Refused::Gone.say(main, &to.label);
             }
             return true;
         }
@@ -193,7 +262,15 @@ impl App {
         if self.fronted() != to.environment {
             return true;
         }
-        let handed = self.main_mut().is_some_and(|main| run(main, &to.project));
+        let handed = self
+            .main_mut()
+            .is_some_and(|main| match run(main, &to.project) {
+                Ok(()) => true,
+                Err(why) => {
+                    why.say(main, &to.label);
+                    false
+                }
+            });
         if handed && let Some(source) = self.screen_of_mut(&from) {
             done(source);
         }
