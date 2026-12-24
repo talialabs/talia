@@ -266,6 +266,12 @@ impl Main {
         });
     }
 
+    /// Whether this thread is on its way out of the list from under the user, who is moved off it
+    /// once the server has answered.
+    pub(in crate::app) fn departs(&self, thread: &str) -> bool {
+        (self.threads.parting.as_ref()).is_some_and(|it| it.thread == thread)
+    }
+
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
         // Whether the open thread leaves the list. One of a server that is not shown is not open
         // in the window.

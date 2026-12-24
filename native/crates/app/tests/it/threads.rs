@@ -710,11 +710,18 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     assert_eq!(sent[0]["threadId"], "t1");
     let until = sent[0]["snoozedUntil"].as_str().expect("a time");
     assert_eq!(millis(until), Some(scenes::NOW + 3_600_000));
+    // Its row is told of before the answer: no shelf lists it while it leaves.
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3 * 3_600_000)
+    });
+    assert!(runtime.find("t1/card").is_none(), "listed while it leaves");
     let refusal = Refusal {
         tag: String::new(),
         text: "It is busy.".into(),
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    settle(&mut runtime);
+    assert!(runtime.find("t1/card").is_some(), "it stays after all");
     assert_eq!(
         toasted(&runtime),
         toast("Failed to snooze thread", "It is busy.")
