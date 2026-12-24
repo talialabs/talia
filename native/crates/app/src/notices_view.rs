@@ -9,7 +9,7 @@ use rune::{
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
 use crate::app::beside::Block;
-use crate::app::notices::{Kind, Notice};
+use crate::app::notices::{Kind, Notice, Place};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -23,8 +23,10 @@ const TOOLS: f32 = 50.0;
 const INSET: f32 = 16.0;
 const WIDTH: f32 = 360.0;
 /// How far one behind the front peeks out below it, and how much narrower it is on each side.
-const PEEK: f32 = 12.0;
+pub(crate) const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
+/// How far the cross stands out over the corner.
+const OVERHANG: f32 = 7.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
 
@@ -53,7 +55,7 @@ pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
 }
 
 /// The messages that are on the screen, the newest first.
-fn visible(main: &Main) -> Vec<(u64, &Notice)> {
+pub(crate) fn visible(main: &Main) -> Vec<(u64, &Notice)> {
     { main.notices.stack.entries().iter() }
         .filter(|entry| main.shows_notice(&entry.item))
         .take(VISIBLE)
@@ -62,15 +64,23 @@ fn visible(main: &Main) -> Vec<(u64, &Notice)> {
 }
 
 /// Where the stack starts. The web app's always starts below the title bar.
-fn top(main: &Main) -> f32 {
+pub(crate) fn top(main: &Main) -> f32 {
     let under = visible(main).iter().any(|(_, one)| one.below_tools);
     if under { TOP + TOOLS } else { TOP }
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     let shown = visible(main);
+    let left = main.notices.left().map(|place| left(place, top(main)));
     if shown.is_empty() {
-        return None;
+        let place = col()
+            .key("notices-left")
+            .a11y_hidden()
+            .pin(None, Some(top(main)), Some(INSET), None)
+            .w(WIDTH.min(window - 2.0 * INSET))
+            .raise()
+            .modal_exempt(true);
+        return left.map(|left| place.child(left));
     }
     let look = app.look(dark);
     let spread = main.notices.stack.is_spread();
@@ -116,8 +126,40 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
                     main.hold_notices(Hold::Keyboard, on, now);
                 }
             })
+            .on_layout_tx(|app: &mut App, [.., high]: [f32; 4], tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.notices.stands(high);
+                }
+                tx.live_only();
+            })
+            .children(left)
+            // The gaps between spread cards are the messages' too: the one under the pointer when
+            // they spread is where a peeking card was.
+            .child(ground("ground").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
             .children(cards),
     )
+}
+
+/// Takes the presses on its empty places: `hit` alone lets them through to what is underneath.
+fn ends_here(el: El) -> El {
+    el.hit()
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
+}
+
+/// What lies under the cards and only takes presses.
+fn ground(key: &'static str) -> El {
+    ends_here(el().key(key)).role("group").a11y_hidden()
+}
+
+/// Where a card that just left stood, with its cross over the corner: the second press of a
+/// double one ends here, as on the web app's card while it slides out. `from` is where the
+/// messages start now.
+fn left(place: Place, from: f32) -> El {
+    let down = place.top - from - OVERHANG;
+    ground("message-gone")
+        .pin(Some(0.0), Some(down), Some(-OVERHANG), None)
+        .h(place.high + OVERHANG)
 }
 
 /// "Settled, Undo" in the free space of the sidebar's foot (`SidebarThreadUndoNotice`).
@@ -209,16 +251,11 @@ fn sign(look: &Look, kind: Kind) -> (&'static Icon, rune::Color) {
 
 /// One message; `whole` is false for one that only peeks out from under another.
 fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El {
-    let card = col()
-        .key(format!("notice-{id}"))
+    let card = ends_here(col().key(format!("notice-{id}")))
         .radius(12.0)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .hit()
-        // It ends here: `hit` alone lets the pointer through to what is underneath.
-        .preserve_focus_on_press(true)
-        .on_press(|_: &mut App| {})
         .transition(Transition::move_edge(Edge::Trailing));
     // One that peeks has no width of its own: the pins that hold it make it narrower.
     if !whole {
@@ -410,7 +447,7 @@ fn close(look: &Look, id: u64) -> El {
         .radius(11.0)
         .fill(look.raised)
         .border(1.0, look.line)
-        .pin(None, Some(-7.0), Some(-7.0), None)
+        .pin(None, Some(-OVERHANG), Some(-OVERHANG), None)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_notice(id);
