@@ -366,12 +366,15 @@ fn entry(
         .children(last);
     let title = name(look, &line.command, line.source);
     let keys = part(KEYS_WIDTH).items_start().child(keys);
-    let values = [keys, condition, end];
+    // One tree at both widths: what records keys or is typed in keeps its place.
+    let values = row()
+        .gap(12.0)
+        .items_center()
+        .children([keys, condition, end]);
     if stacked {
-        let values = row().gap(12.0).items_center().children(values);
         frame.child(title.h(28.0)).child(values)
     } else {
-        frame.gap(12.0).items_center().child(title).children(values)
+        frame.gap(12.0).items_center().child(title).child(values)
     }
 }
 

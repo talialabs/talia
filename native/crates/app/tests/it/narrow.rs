@@ -486,3 +486,25 @@ fn the_note_on_grouping_rules_wraps_on_a_narrow_page() {
         assert!(x + w <= width - 16.0, "{width}: {:?}", note.rect);
     }
 }
+
+/// A row of a narrow page is the same row as of a wide one: what is being typed in or recorded
+/// stays, with its caret, when the window is dragged across the width where the row folds.
+#[test]
+fn a_row_keeps_its_controls_in_their_places_at_every_width() {
+    for (scene, key) in [("settings-threads", "snooze-"), ("keybindings", "when")] {
+        let places = |width: f32| {
+            let all = narrow(scene, width).elements();
+            let pressed = all.iter().filter(|one| !one.exiting && one.focusable);
+            let pressed = pressed.filter(|one| {
+                let own = one.key.as_deref();
+                own.is_some_and(|own| own.starts_with(key))
+            });
+            let mut paths: Vec<_> = pressed.map(|one| one.path.clone()).collect();
+            paths.sort();
+            paths
+        };
+        let wide = places(1360.0);
+        assert!(!wide.is_empty(), "{scene}: nothing to press");
+        assert_eq!(places(560.0), wide, "{scene}");
+    }
+}

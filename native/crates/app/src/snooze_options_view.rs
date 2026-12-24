@@ -320,29 +320,25 @@ fn line(
         .grow(1.0)
         .min_w(0.0)
         .child(said);
-    let option = if stacked {
-        let asked = row()
-            .key(format!("snooze-asked-{key}"))
-            .gap(8.0)
-            .items_center()
-            .child(kind)
-            .children(fields);
-        let told = row()
-            .key(format!("snooze-told-{key}"))
-            .gap(8.0)
-            .items_center()
-            .child(said)
-            .child(remove);
-        col().gap(4.0).child(asked).child(told)
+    // One tree at both widths: a field keeps its place, and its caret, when the window is dragged.
+    let asked = row()
+        .key(format!("snooze-asked-{key}"))
+        .gap(8.0)
+        .items_center()
+        .child(kind)
+        .children(fields);
+    let told = row()
+        .key(format!("snooze-told-{key}"))
+        .gap(8.0)
+        .items_center()
+        .child(said)
+        .child(remove);
+    let (option, told) = if stacked {
+        (col().gap(4.0), told)
     } else {
-        row()
-            .gap(8.0)
-            .items_center()
-            .child(kind)
-            .children(fields)
-            .child(said)
-            .child(remove)
+        (row().gap(8.0).items_center(), told.grow(1.0).min_w(0.0))
     };
+    let option = option.child(asked).child(told);
     option
         .key(format!("snooze-option-{key}"))
         .role("group")
