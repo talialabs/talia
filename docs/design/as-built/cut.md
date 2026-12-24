@@ -44,13 +44,16 @@ keychain as well, programs of the owner can use it there without the signer.
 ## Tried and not tried
 
 - `signer/sign-test`: every refusal, with stand-ins, on Linux and on a Mac. `signer/trial`, by `signer.yml` on
-  GitHub's Mac: installed, started by launchd, signing with a certificate made there.
+  GitHub's Mac: installed, started by launchd, refusing and signing with a certificate made there, removed.
 - Not tried: the owner's key, Apple's check from the hidden user, macOS 27.
 - Times on GitHub's 3-core Mac: the app alone 948 s from nothing; with a build
-  folder 95 s for a small fix, 210 s for a middle one, 390 s for one of 213 files.
+  folder 95 s for a small fix, 210 s for a middle one, 390 s for one of 213 files, and 780 to 844 s for a commit
+  that switched on a feature of Rune, all of which is then compiled again. Around the build: 2 to 3 minutes to
+  fetch and unpack the folder, 1 to pack it, 1 to make and try the package.
 
 ## What surprised
 
-- `gh run download` of 1.8 GB and unpacking it takes 46 s; the build it saves takes a quarter of an hour.
+- Fetching and unpacking the 1.8 GB of the build folder took 46, 111 and 179 s: GitHub's Macs differ that much.
+- macOS takes a self-made certificate for signing only without the extensions that OpenSSL adds by itself.
 - The commit a Release run says it is of (`head_sha`) is not always the one it built: it checks out what it was
   told to. That is why a cut is the bare commit.
