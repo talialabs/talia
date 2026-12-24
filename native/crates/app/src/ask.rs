@@ -13,7 +13,8 @@ use crate::pane_view;
 use crate::{icons, keys};
 
 /// Nothing while no question waits.
-pub fn panel(look: &Look, main: &Main) -> Option<El> {
+/// `in_field`: a message field has the keyboard.
+pub fn panel(look: &Look, main: &Main, in_field: bool) -> Option<El> {
     let (asked, ask, answer) = (main.question()?, main.ask()?, main.answer()?);
     let question = asked.questions.get(ask.index)?;
     let total = asked.questions.len();
@@ -105,7 +106,9 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                         look,
                         question,
                         &answer,
-                        main.side_has_keyboard().is_none(),
+                        main.side_has_keyboard()
+                            .is_none()
+                            .then_some(in_field && !off),
                         off,
                     )),
             )
@@ -184,11 +187,12 @@ pub(crate) fn left(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// `badges`: whether the digits are typed in a field, if the choices say theirs.
 fn choices(
     look: &Look,
     question: &Question,
     answer: &requests::Answer,
-    badges: bool,
+    badges: Option<bool>,
     off: bool,
 ) -> El {
     let many = question.multi_select == Some(true);
@@ -199,7 +203,7 @@ fn choices(
             .then(|| choice.description.clone());
         let row = option(
             look,
-            badges.then_some(index),
+            badges.and_then(|in_field| badge(index, in_field)),
             &choice.label,
             description,
             many,
@@ -224,7 +228,7 @@ fn choices(
         let typed = answer.custom.trim();
         let row = option(
             look,
-            badges.then_some(question.options.len()),
+            badges.and_then(|in_field| badge(question.options.len(), in_field)),
             "Let me write an answer",
             (!typed.is_empty()).then(|| typed.to_owned()),
             many,
@@ -256,23 +260,37 @@ pub(crate) fn reached(button: El) -> El {
         .preserve_focus_on_press(true)
 }
 
-/// `index`: its place, where pressing that digit would choose it; the badge says so.
+/// What to press for the choice at `index`: the digit, and in a field, where the digit alone is
+/// typed, Option or Alt with it (`shortcutBadgePrefix`).
+pub(crate) fn badge(index: usize, in_field: bool) -> Option<String> {
+    let held = match (in_field, cfg!(target_os = "macos")) {
+        (false, _) => "",
+        (true, true) => "⌥",
+        (true, false) => "Alt+",
+    };
+    (index < 9).then(|| format!("{held}{}", index + 1))
+}
+
+/// `badge`: what to press for it, where a key chooses it.
 pub(crate) fn option(
     look: &Look,
-    index: Option<usize>,
+    badge: Option<String>,
     label: &str,
     description: Option<String>,
     many: bool,
     selected: bool,
     off: bool,
 ) -> El {
-    let digit = index.filter(|index| *index < 9).map(|index| {
+    let badge = badge.map(|keys| {
         row()
-            .size(20.0, 20.0)
+            .key("badge")
+            .h(20.0)
+            .min_w(20.0)
+            .px(4.0)
             .center()
             .radius(5.0)
             .fill(look.code)
-            .child(text(format!("{}", index + 1)).font(TINY).color(look.muted))
+            .child(text(keys).font(TINY).color(look.muted))
     });
     let words = col()
         .grow(1.0)
@@ -303,7 +321,7 @@ pub(crate) fn option(
         .radius(8.0)
         .opacity(if off { 0.5 } else { 1.0 });
     let row = if selected { row.fill(look.hover) } else { row };
-    row.children(digit).child(words).child(mark)
+    row.children(badge).child(words).child(mark)
 }
 
 fn footer(

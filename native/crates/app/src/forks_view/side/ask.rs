@@ -6,11 +6,12 @@ use talia_native_client::requests::{self, Reply};
 
 use crate::app::Main;
 use crate::app::pasted::Place;
-use crate::ask::{left, option, reached, seen};
+use crate::ask::{badge, left, option, reached, seen};
 use crate::keys;
 use crate::look::{Look, TINY};
 
-pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
+/// `in_field`: a message field has the keyboard.
+pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El> {
     let (asked, ask, question, answer) = main.side_asked(thread)?;
     let total = asked.questions.len();
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
@@ -25,7 +26,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .then(|| choice.description.clone());
         let row = option(
             look,
-            badges.then_some(index),
+            badges.then(|| badge(index, in_field)).flatten(),
             &choice.label,
             description,
             many,
