@@ -36,9 +36,9 @@ use crate::media;
 use crate::read_aloud_view;
 use crate::turn_fold_view;
 use crate::{
-    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
-    handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
-    quotes_view, secret_card, subagent, tables, warnings_view,
+    answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
+    events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
+    navigate_view, plan, printed, quotes_view, secret_card, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -404,6 +404,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             compaction::line(look, words, failure.as_deref())
         }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
+        Kind::ContextHandoff(_) => {
+            let failed = item.status == Status::Failed;
+            context_handoff_view::view(look, &shown.aside.events.ends, failed)
+        }
     }
 }
 
@@ -550,16 +554,13 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         // Those that stand in a line of the words, as in a table's cell.
         let lined = media::lined::lined(look, words, main.seen(), beside);
         let marked = lined.as_ref().map_or(words, |lined| &lined.words);
-        let mut written = markdown(look, key.clone(), marked, streaming && last);
+        let labelled = part.table.is_some();
+        let mut written = markdown(look, key.clone(), marked, streaming && last, labelled);
         if let Some(small) = small {
             written = written.style(small.clone());
         }
         if part.callout.is_some() {
             written = written.style(callouts::style(look));
-        }
-        // Every row of a long table is there, made as it comes into sight.
-        if part.table.is_some_and(tables::long) {
-            written = written.windowed(true);
         }
         let written = match looked {
             Some(mark) => {
@@ -757,8 +758,8 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .child(icon(&icons::COPY, 12.0).color(ink))
 }
 
-fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    let markdown = Markdown::new(words)
+fn markdown(look: &Look, key: String, words: &str, streaming: bool, labelled: bool) -> Markdown {
+    let markdown = tables::markdown(words, labelled)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)

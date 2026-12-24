@@ -525,6 +525,29 @@ impl Turn {
         self.subagent_calls.contains(call)
     }
 
+    /// Reads the open calls that are shown as subagents once more, which
+    /// writes on their cards what the subagents have said so far. Nothing is
+    /// ended by it (`terminalizeOpenRunOwnedItems`, whose `emitTool` takes such
+    /// a call for what it says of its subagent).
+    pub fn restate_subagent_calls(
+        &mut self,
+        emit: &mut Emit<'_>,
+        read: impl Fn(&ToolCall) -> Option<SubagentReport>,
+    ) {
+        let open = |call: &&ToolCall| {
+            let status = status_name(call.status);
+            matches!(status, "pending" | "running" | "waiting")
+        };
+        let calls = self.tools.values().filter(open);
+        let calls = calls.filter(|call| self.subagent_calls.contains(&call.id));
+        // One of an earlier turn has its card there, not here.
+        let own = |report: &SubagentReport| self.subagents.values().any(|it| it.is_of(report));
+        let reports: Vec<SubagentReport> = calls.filter_map(read).filter(own).collect();
+        for report in reports {
+            self.subagent(emit, report);
+        }
+    }
+
     /// Ends the calls the agent left open.
     pub fn end_tools(&mut self, emit: &mut Emit<'_>, status: &'static str, unstarted_only: bool) {
         let open = |call: &&ToolCall| match status_name(call.status) {

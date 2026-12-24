@@ -381,8 +381,8 @@ impl Sort {
     #[must_use]
     pub fn words(self) -> &'static str {
         match self {
-            Self::Ready => "Ready to merge",
-            Self::Blocked => "Needs work",
+            Self::Ready => "Merge readiness",
+            Self::Blocked => "Blocked on me",
             Self::Updated => "Recently updated",
             Self::Number => "Number",
         }

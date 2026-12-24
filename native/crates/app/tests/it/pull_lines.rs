@@ -10,6 +10,7 @@ use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use crate::changes::a_stuck_header_covers_the_lines;
 use crate::diff_comments::plus;
+use crate::environments_page::lost_on_removal;
 use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
@@ -707,4 +708,13 @@ fn a_comment_added_to_the_review_is_not_back_in_its_box_after_the_tab() {
         runtime.find("pull-line-comment").is_none(),
         "the box is back"
     );
+}
+
+/// Removing the server takes a comment being typed on a line of the diff with it.
+#[test]
+fn the_question_about_removal_names_a_comment_typed_on_a_pull_request() {
+    // The scene has one that is being written.
+    let mut runtime = scene("pull-lines");
+    let loses = lost_on_removal(&mut runtime);
+    assert!(loses.contains("1 unfinished line comment"), "{loses}");
 }

@@ -403,7 +403,7 @@ impl Main {
     /// The open requests that the list of refs offers for what was typed.
     #[must_use]
     pub fn offered_pulls(&self) -> Vec<&Entry> {
-        let Some(draft) = self.new_draft() else {
+        let Some(draft) = self.new_draft().filter(|_| !self.session_denies_write()) else {
             return Vec::new();
         };
         let project = &draft.row.project_id;

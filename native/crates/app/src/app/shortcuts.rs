@@ -305,7 +305,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.commit_push_by_key()
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
-        let there = main.preferred_editor().is_some();
+        let there = main.folder_preferred().is_some();
         if there {
             main.open_folder(None);
         }
@@ -893,7 +893,7 @@ impl Main {
     }
 
     /// Whether the settings are waiting for the keys of a binding.
-    fn records(&self, tx: &Tx) -> bool {
+    pub(crate) fn records(&self, tx: &Tx) -> bool {
         self.settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)

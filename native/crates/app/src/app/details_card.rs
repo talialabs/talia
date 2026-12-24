@@ -15,6 +15,7 @@ use talia_native_client::details_card::{
     self, OPERATE, PREVIEW, TERMINAL, automations, forwarded_url, items,
 };
 use talia_native_client::places::actions::address;
+use talia_native_client::pull_review;
 use talia_native_client::scheduled::{self, Task};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, Refusal, usage};
@@ -357,6 +358,19 @@ impl Main {
     #[must_use]
     pub fn session_denies_operate(&self) -> bool {
         self.details_card.session.is_some() && !self.may_operate()
+    }
+
+    /// The same of changing what a repository has (`source-control:write`).
+    #[must_use]
+    pub fn session_denies_write(&self) -> bool {
+        self.details_card.session.is_some() && !self.may_write_code()
+    }
+
+    /// The session may change what a repository has.
+    #[must_use]
+    pub fn may_write_code(&self) -> bool {
+        let session = self.details_card.session.as_ref();
+        session.is_some_and(pull_review::may_write)
     }
 
     /// The session may run and pause them.
