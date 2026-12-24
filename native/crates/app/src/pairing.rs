@@ -116,13 +116,22 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
             .gap(12.0)
             .child(crate::ssh_view::form(app, look))
     });
+    // Where there is a way back, Escape takes it, from a field as well: the web's dialog closes.
+    let leaves = cancel && connect_shown;
+    let escapes = move |card: El| {
+        if leaves {
+            card.on_escape(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
+        } else {
+            card
+        }
+    };
     col()
         .w_full()
         .h_full()
         .center()
         .fill(look.window)
         .window_drag()
-        .child(
+        .child(escapes(
             col()
                 .key("pairing")
                 .w(420.0)
@@ -155,7 +164,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                         .build(&look.kit)
                         .key("cancel-pairing")
                 })),
-        )
+        ))
 }
 
 fn alert(look: &Look, words: &str) -> El {

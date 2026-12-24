@@ -176,6 +176,30 @@ fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
     assert!(runtime.find("remove-confirm").is_some());
 }
 
+#[test]
+fn the_question_about_forgetting_a_server_says_where_it_is() {
+    let mut runtime = scene("environments");
+    runtime.click("remove-environment:laptop");
+    settle(&mut runtime);
+    let says_where = runtime.elements().iter().any(|one| {
+        one.path.contains("remove-question") && { one.accessible_name.as_deref() }
+            .is_some_and(|name| name.contains("127.0.0.1:4773"))
+    });
+    assert!(says_where);
+}
+
+#[test]
+fn escape_leaves_add_environment_from_its_field() {
+    let mut runtime = scene("environments");
+    runtime.click("add-environment");
+    settle(&mut runtime);
+    assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
+    runtime.click("link");
+    settle(&mut runtime);
+    hit(&mut runtime, Key::Escape);
+    assert!(matches!(runtime.state.screen, Screen::Main(_)));
+}
+
 /// Tab, until the control with this key has the keyboard.
 fn tab_to(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..200 {
