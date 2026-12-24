@@ -31,11 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: ask
-        run: jq -r '"area=\(.area)", "nextest=\(.args[1] == "nextest")", "tests=\(.args[1] == "nextest" or .args[1] == "test")", "build=\(.build)"' .github/command.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"area=\(.area)", "nextest=\(.args[1] == "nextest")", "tests=\(.args[1] == "nextest" or .args[1] == "test")", "build=\(.build)", "warm=\(.area)\(if .args[1] == "check" or .args[1] == "clippy" then "-check" else "" end)"' .github/command.json >> "$GITHUB_OUTPUT"
       - run: rustup show
       # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
       - id: warm
-        run: if scripts/ci-warm get ${{ steps.ask.outputs.area }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        run: if scripts/ci-warm get ${{ steps.ask.outputs.warm }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       # One cache for each of the two workspaces, saved on `main` only (ci.yml and native.yml).
@@ -71,6 +71,18 @@ jobs:
           restore-keys: chromium-${{ runner.os }}-
       - if: steps.ask.outputs.tests == 'true'
         run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
+      # Many tests of the app start the server. The finished one, when these very sources were built before, saves building
+      # a hundred crates and running the tests a second time.
+      - if: steps.ask.outputs.area == 'native' && steps.ask.outputs.tests == 'true'
+        id: server
+        run: |
+          name=server-$(scripts/ci-kept name)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if scripts/ci-kept get "$name" "$RUNNER_TEMP/server"; then
+            mkdir -p target/debug && tar --zstd -xf "$RUNNER_TEMP/server/server.tar.zst" -C target/debug
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: The command
         id: command
         run: scripts/ci-command .github/command.json "$RUNNER_TEMP/out"
@@ -82,6 +94,14 @@ jobs:
           path: ${{ runner.temp }}/out/programs.tar.zst
           compression-level: 0
           retention-days: 2
+      # It was not there and the tests needed it: the next one finds it.
+      - if: always() && steps.command.outputs.server == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.server.outputs.name }}
+          path: ${{ runner.temp }}/out/server.tar.zst
+          compression-level: 0
+          retention-days: 5
       # What a command wrote into the sources (expected answers that are made anew).
       - if: always() && steps.command.outputs.wrote == 'true'
         uses: actions/upload-artifact@v4
