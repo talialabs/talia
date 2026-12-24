@@ -63,10 +63,9 @@ impl Left for El {
                     let Some(main) = app.main() else {
                         return;
                     };
-                    match &opener {
-                        Some(opener) => pane_view::focus_now(main, tx, opener, true),
-                        None => composer::focus(main, tx),
-                    }
+                    // The field of the list's own pane, which need not be the one in front.
+                    let key = opener.as_deref().unwrap_or(composer::FIELD);
+                    pane_view::focus_now(main, tx, key, true);
                 });
             }
         })
