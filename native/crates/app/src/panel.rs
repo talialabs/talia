@@ -224,11 +224,6 @@ fn of_branch(look: &Look, main: &Main, branch: Option<&str>, git_beside: bool) -
     } else if let Some(named) = named {
         all.push(row().child(col().grow(1.0).min_w(0.0).child(named)));
     }
-    if branch.is_some() {
-        // Its list opens under it.
-        let open = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
-        all.extend(choose::menu(look, main).filter(|_| open));
-    }
     all
 }
 
@@ -311,6 +306,12 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
     let line = line(look, &icons::BRANCH, branch);
     let line = line
         .key("branch")
+        .child(
+            el().key(choose::card_anchor(main))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full(),
+        )
         .on_secondary_press(crate::small_menu_view::branch(branch));
     if main.thread_row().is_none_or(|thread| thread.cwd.is_empty()) {
         return line;

@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{choose, composer, icons, project_setup_view, starts_view, tabs_view};
+use crate::{choose, composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -39,6 +39,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
                 .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
+                .child(pane_view::room(main))
                 .child(
                     col()
                         .key("above")

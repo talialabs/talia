@@ -228,13 +228,17 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
 fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let list = choose::menu(look, main).filter(|_| main.menu_of() == Some(thread));
+    let before = pane_view::way_back(main, &format!("side-lists:{thread}"));
+    let list =
+        choose::menu(look, main, false, before.clone()).filter(|_| main.menu_of() == Some(thread));
     col()
         .key("side-writing")
         .pb(6.0)
+        .child(el().key(before))
         .child(field(look, main, chat, thread))
+        // Before the line, whose other buttons stay over what closes a list.
+        .children(list.into_iter().flatten())
         .child(choose::line(look, main, Some(thread), true, false).mx(INSET))
-        .children(list)
         .on_key(choose::key)
 }
 

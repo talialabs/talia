@@ -685,12 +685,8 @@ fn notices(look: &Look, main: &Main) -> Vec<El> {
 pub fn view(look: &Look, main: &Main) -> El {
     let searching = !main.model_query().trim().is_empty();
     col()
-        .key("menu")
-        .role("menu")
-        .label("Model")
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(search(look, main))
         .child(
             row()

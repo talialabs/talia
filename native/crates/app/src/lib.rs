@@ -1007,6 +1007,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(palette_view::overlay(app, main, dark))
         .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
+        // What the parts float over the window, such as the lists of the message field.
+        .child(talia_native_parts::popover::layer())
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)

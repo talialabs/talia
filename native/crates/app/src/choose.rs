@@ -1,9 +1,11 @@
 //! What the next message runs with, under the field: model, its options and access, each with a
-//! list that opens above. The branch is here too while the details card, which has it, is not shown.
+//! list that floats above its button. The branch is here too while the details card, which has it,
+//! is not shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Align, El, Icon, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use talia_native_client::catalog::{MODES, bars, chosen};
 use talia_native_client::{many, preferences};
+use talia_native_parts::popover;
 
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -62,8 +64,10 @@ fn opens(
 ) -> El {
     let hint = shown.is_empty().then(|| words.to_owned());
     let prefix = if of.is_some() { "side-" } else { "" };
+    let place = anchor(main, of, menu);
     let side = of.map(str::to_owned);
     let part = part(look, signs, shown);
+    let part = part.child(el().key(place).absolute(0.0, 0.0).w_full().h_full());
     { hint.into_iter() }
         .fold(part, El::help)
         .key(format!("{prefix}{}", name.to_lowercase()))
@@ -77,6 +81,23 @@ fn opens(
                 focus_list(main, tx, false);
             }
         })
+}
+
+/// The key of the mark over the button that opens a list, which the list floats over.
+fn anchor(main: &Main, of: Option<&str>, menu: Menu) -> String {
+    let name = match menu {
+        Menu::Model => "model",
+        Menu::Options => "effort",
+        Menu::Access => "access",
+        Menu::Branch => "branch",
+    };
+    let side = of.map(|of| format!("side-{of}-")).unwrap_or_default();
+    pane_view::way_back(main, &format!("{side}{name}-list"))
+}
+
+/// The key of the mark over the branch's row of the details card.
+pub(crate) fn card_anchor(main: &Main) -> String {
+    pane_view::way_back(main, "card-branch-list")
 }
 
 /// Rising bars on whole pixels (`EffortGlyph`), those past the level faint.
@@ -292,14 +313,17 @@ fn heading(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-/// The open list, if there is one.
-pub fn menu(look: &Look, main: &Main) -> Option<El> {
+/// The open list, if there is one, and what closes it on a press beside it. It floats beside what
+/// opened it: a button of the line, or the branch's row of the details card (`on_card`). A press on what
+/// is drawn after these two, such as the buttons of the line, is that thing's own; `before` is the
+/// key of something drawn before them.
+pub fn menu(look: &Look, main: &Main, on_card: bool, before: String) -> Option<[El; 2]> {
     let menu = main.menu()?;
     let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
     let mut rows = Vec::new();
-    let name = match menu {
-        Menu::Model => return Some(model_picker_view::view(look, main)),
+    let (name, body) = match menu {
+        Menu::Model => ("Model", Some(model_picker_view::view(look, main))),
         Menu::Options => {
             let shown = main.catalog().shown(selection);
             let traits = shown.model.map_or(&[][..], |model| &model.traits);
@@ -315,7 +339,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     }));
                 }
             }
-            "Effort"
+            ("Effort", None)
         }
         Menu::Access => {
             let access = main.menu_row().map(|row| main.access_of(row));
@@ -343,25 +367,78 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     },
                 ));
             }
-            "Access"
+            ("Access", None)
         }
-        Menu::Branch => return Some(branch_menu_view::view(look, main)),
+        Menu::Branch => ("Branch", Some(branch_menu_view::view(look, main))),
     };
-    Some(
+    let width = match menu {
+        Menu::Model | Menu::Branch => WIDE,
+        Menu::Options | Menu::Access => NARROW,
+    };
+    let body = body.unwrap_or_else(|| {
         col()
-            .key("menu")
-            .role("menu")
-            .label(name)
-            .focus_group()
             .max_h(232.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
             .px(8.0)
             .py(6.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-            .children(rows),
-    )
+            .children(rows)
+    });
+    // As the web app places them: above the button, at its left edge. The branches stand at the
+    // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`), and from the details card
+    // beside its row, on the side that has room (`:1156`).
+    let (anchor, side) = match menu {
+        _ if on_card => (card_anchor(main), Side::Right),
+        Menu::Branch if main.menu_of().is_none() => {
+            (pane_view::way_back(main, "written"), Side::Top)
+        }
+        _ => (anchor(main, main.menu_of(), menu), Side::Top),
+    };
+    let at = popover::At {
+        anchor,
+        side,
+        align: Align::Start,
+    };
+    let panel = popover::popover::<App>(look.paint(), at, "menu")
+        .key("menu")
+        .label(name)
+        .w(width)
+        .child(body);
+    // The arrows move among a list's lines and Return takes one, which Rune does for a group that
+    // says it is a menu. The model picker's search keeps the keys to itself.
+    let panel = match menu {
+        Menu::Model => panel,
+        Menu::Options | Menu::Access | Menu::Branch => panel.focus_group(),
+    };
+    let mut over = Vec::new();
+    // The pane cuts the scrim; a press on the rest of the window closes the list too. A side chat
+    // stands beside the pane.
+    if main.menu_of().is_none() {
+        let room = pane_view::way_back(main, "room");
+        over.extend(popover::beyond("menu", &room, dismiss));
+    }
+    over.push(panel);
+    Some([
+        popover::scrim("menu-scrim", before, dismiss),
+        popover::float("menu-over", over),
+    ])
+}
+
+/// How wide the lists with a search stand (`w-90`, `BranchToolbarBranchSelector.tsx:1162` and
+/// `ModelPickerContent.tsx:979`), and the two short ones (`min-w`, `ui/menu.tsx`).
+const WIDE: f32 = 360.0;
+const NARROW: f32 = 208.0;
+
+/// Closes the open list; the keyboard goes back to the message field.
+fn dismiss(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        let own = main.menu_of().is_none();
+        main.close_menu();
+        if own {
+            composer::focus(main, tx);
+        }
+    }
 }
 
 /// Escape closes the open list.
@@ -370,12 +447,6 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !open || event.key != Key::Escape {
         return false;
     }
-    if let Some(main) = app.main_mut() {
-        let own = main.menu_of().is_none();
-        main.close_menu();
-        if own {
-            composer::focus(main, tx);
-        }
-    }
+    dismiss(app, tx);
     true
 }

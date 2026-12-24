@@ -238,25 +238,15 @@ pub(crate) fn view(look: &Look, main: &Main) -> El {
             });
         lines.push(more);
     }
-    col()
-        .key("menu")
-        .role("menu")
-        .label("Branch")
-        .focus_group()
-        .px(8.0)
-        .py(6.0)
-        .gap(4.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(field)
-        .child(
-            col()
-                .key("refs")
-                .role("list")
-                .label("Refs")
-                .max_h(196.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .children(lines),
-        )
+    col().px(8.0).py(6.0).gap(4.0).child(field).child(
+        col()
+            .key("refs")
+            .role("list")
+            .label("Refs")
+            .max_h(196.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .children(lines),
+    )
 }

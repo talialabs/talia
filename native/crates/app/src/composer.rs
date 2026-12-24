@@ -142,7 +142,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             .py(8.0)
             .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
     });
-    // The card has the branches' list while it is there, beside the conversation or over it.
+    // The branches' list is beside the card's row while the card is there, beside the conversation
+    // or over it.
     let on_card = (details || main.card_floats()) && main.card_shows("branch");
     let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
@@ -214,7 +215,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .child(action(look, main, app.now)),
                 ),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
+        // Floating over its button, or beside the branch's row of the details card.
+        .children(
+            choose::menu(look, main, elsewhere, over.clone())
+                .filter(|_| main.menu_of().is_none())
+                .into_iter()
+                .flatten(),
+        );
     let card = col()
         .key("composer")
         .w_full()

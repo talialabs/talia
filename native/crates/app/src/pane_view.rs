@@ -323,6 +323,12 @@ fn alone(main: &Main) -> bool {
     main.is_alone() || main.page() == Some(Page::Usage)
 }
 
+/// The room of a pane, which what floats in it stays inside: the pane cuts what goes past it.
+pub(crate) fn room(main: &Main) -> El {
+    let mark = rune::el().key(way_back(main, "room"));
+    mark.absolute(0.0, 0.0).w_full().h_full()
+}
+
 /// The key of the box round something of the pane that is worked for. The pane is in it, because a
 /// menu that gives the keyboard back (`focus_return`) can name nothing but a key.
 #[must_use]
