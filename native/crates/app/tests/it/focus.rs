@@ -96,6 +96,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
+    (
+        "environments.rs",
+        1,
+        "the foot of the list of threads is there once",
+    ),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),

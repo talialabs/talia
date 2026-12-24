@@ -666,12 +666,12 @@ impl Main {
             .then(|| layout.tab_at(shown))
     }
 
-    /// In a narrow window what stands beside the conversation lies over all of it, as the web
-    /// app's sheet does.
+    /// What stands beside the conversation has the keyboard in a window where the web app lays it
+    /// over the conversation as a sheet: Escape is for it.
     #[must_use]
     pub(crate) fn panel_covers(&self) -> bool {
         let thread = self.thread_id().map(|id| self.thread_ref(id));
-        self.is_narrow()
+        self.is_sheet_wide()
             && thread
                 .and_then(|thread| self.beside_talk(&thread).map(|tab| &tab.id))
                 .is_some_and(|side| self.focused_tab().is_some_and(|tab| tab.id == *side))
