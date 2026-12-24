@@ -1654,7 +1654,17 @@ fn a_card_over_the_window_opens_the_branches_once() {
     settle(&mut runtime);
     let found = lists(&runtime);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("/details/"), "{found:?}");
+    // It floats beside the card's row, not over the field.
+    let menu = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("menu"))
+        .expect("the list");
+    let [left, _, wide, _] = menu.rect;
+    assert!(
+        left + wide <= x || left >= x + w,
+        "{:?} {:?}",
+        menu.rect,
+        row.rect
+    );
 }
 
 /// A press on a place of the floating card that nothing takes is not one beside the card.

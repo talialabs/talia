@@ -124,5 +124,5 @@ fn beside_another_pane_a_list_still_takes_the_keyboard() {
     press(&mut runtime, "model");
     assert_eq!(open(&runtime).as_deref(), Some("Model"));
     let at = has_keyboard(&runtime);
-    assert!(at.ends_with("model-search"), "the keyboard is at {at:?}");
+    assert!(at.contains("/model-search/"), "the keyboard is at {at:?}");
 }
