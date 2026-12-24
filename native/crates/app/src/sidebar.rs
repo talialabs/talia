@@ -510,6 +510,8 @@ struct Stretch {
     ///
     /// [`Line::block`]: list::Line::block
     block: u8,
+    /// A shelf's heading, which is no row of a list.
+    heading: bool,
     draw: Draw,
 }
 
@@ -530,6 +532,8 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     let heights: Vec<f32> = { parts.iter() }
         .flat_map(|part| part.heights.iter().copied())
         .collect();
+    // Shelves that are all closed have headings alone: a reader is told of no empty list.
+    let list = parts.iter().any(|part| !part.heading);
     let (keyed, drawn) = (placed.clone(), placed.clone());
     let build = move |app: &App, index: usize| {
         let mut at = index;
@@ -541,10 +545,9 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         }
         el()
     };
-    col()
-        .key(key)
-        .role("list")
-        .growth(GrowthSpec::default())
+    let all = col().key(key);
+    let all = if list { all.role("list") } else { all };
+    all.growth(GrowthSpec::default())
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(
@@ -847,6 +850,7 @@ fn cards(
         names,
         heights,
         block,
+        heading: false,
         draw: Box::new(line_of),
     }
 }
@@ -1024,6 +1028,7 @@ fn shelf(
         names: vec![format!("{name}-line")],
         heights: vec![SHELF_HEAD],
         block,
+        heading: true,
         draw: Box::new(move |app, _| {
             let heading = shelf_heading(app.look(dark), section, name, count, open);
             match &settled {

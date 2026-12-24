@@ -919,11 +919,25 @@ fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
 
     // Two hours when it opens; a button each way, and Up and Down in a field.
     open(&mut runtime);
-    for step in ["days-more", "hours-less", "minutes-less"] {
+    // A step that cannot be made is off.
+    let off = |runtime: &Runtime<App>, step: &str| {
+        let key = format!("snooze-{step}");
+        let step = { runtime.elements().into_iter() }.find(|one| one.key == Some(key.clone()));
+        step.expect("a step's button").disabled
+    };
+    assert!(off(&runtime, "days-less") && off(&runtime, "minutes-less"));
+    assert!(!off(&runtime, "hours-less") && !off(&runtime, "minutes-more"));
+    for step in ["days-more", "hours-less"] {
         runtime.click(&format!("snooze-{step}"));
         settle(&mut runtime);
     }
+    // One that goes off under a press leaves the keyboard in its field.
     runtime.click("snooze-minutes");
+    runtime.key(KeyEvent::from(Key::Up));
+    settle(&mut runtime);
+    runtime.click("snooze-minutes-less");
+    settle(&mut runtime);
+    assert!(off(&runtime, "minutes-less"));
     for key in [Key::Up, Key::Up, Key::Down] {
         runtime.key(KeyEvent::from(key));
         settle(&mut runtime);

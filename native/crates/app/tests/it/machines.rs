@@ -464,10 +464,15 @@ pub(crate) fn show(runtime: &mut Runtime<App>, thread: &str) {
     });
 }
 
-/// "Files…" of the attach button, which offers a secret too on this server.
+/// "Files…" of the attach button, which offers a secret too on this server. Until the server has said
+/// so, which may be after the thread is there, the button opens the chooser itself.
 fn choose_files(runtime: &mut Runtime<App>) {
     let pane = runtime.state.main().expect("the main screen").pane();
-    runtime.click(&format!("attach-{pane:?}-trigger"));
+    let trigger = format!("attach-{pane:?}-trigger");
+    until(runtime, "what the server can do", |runtime| {
+        runtime.find(&trigger).is_some()
+    });
+    runtime.click(&trigger);
     runtime.frame(FRAME);
     runtime.click("attach-files");
 }
