@@ -1,12 +1,15 @@
 //! The short thread list: which lines it has, from the top, out of the rules in
 //! `talia_native_client::shell::inbox`. `crate::short_list` draws them.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::sync::Arc;
 
+use talia_native_client::glance::Link;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::inbox::{self, Gathered, How, Kind, List, Section};
+use talia_native_client::shell::remote::{self, Server};
 use talia_native_client::short_list::{CHOICE, Kept, SHORT};
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::tidy::Pick;
@@ -152,7 +155,32 @@ impl App {
             let found = lists.iter().find(|(id, _)| *id == server);
             found.is_some_and(|(_, one)| thread_groups::enabled(one.server_config().value()))
         };
-        let rows = { lists.iter() }.map(|(id, one)| (*id, &one.view.shell.threads[..]));
+        let servers: Vec<Server<'_>> = { lists.iter() }
+            .map(|(id, one)| Server {
+                id,
+                view: &one.view.shell,
+                connected: Link::of(&one.view.connection).is_none(),
+            })
+            .collect();
+        // What a thread gave another server to do, its row tells of too.
+        let changed = remote::rows(&servers);
+        let rows: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { lists.iter() }
+            .map(|(id, one)| {
+                let rows = &one.view.shell.threads[..];
+                let mine = changed.keys().any(|(server, _)| server == id);
+                let rows = if mine {
+                    let new = |row: &Arc<ThreadRow>| {
+                        let new = changed.get(&((*id).to_owned(), row.id.clone()));
+                        Arc::clone(new.unwrap_or(row))
+                    };
+                    Cow::Owned(rows.iter().map(new).collect())
+                } else {
+                    Cow::Borrowed(rows)
+                };
+                (*id, rows)
+            })
+            .collect();
+        let rows = rows.iter().map(|(id, rows)| (*id, &rows[..]));
         let visible = merged(rows, self.in_scope_of(main));
         fn group<'a>(it: &Placed<'a>, grouping: impl Fn(&str) -> bool) -> Option<&'a str> {
             let member = it.row.group.as_deref()?;

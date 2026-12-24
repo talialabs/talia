@@ -43,6 +43,9 @@ pub struct Glance {
     pub at_work: bool,
     /// The same, but a guest's message does not count as a stop (`isThreadRunWorking`).
     pub(crate) runs: bool,
+    /// A task it gave a thread of another server is at work, and it has no state of its own
+    /// (`remoteWorking`). Set by who knows both servers ([`crate::shell::remote`]).
+    elsewhere: bool,
     /// It has a plan that can be carried out.
     pub(crate) plan: bool,
     /// What the task is that waits for a step of the user's, and the one that it waits for itself.
@@ -136,6 +139,7 @@ impl Glance {
             }),
             at_work: runs && thread.pending_guest_message_count == 0,
             runs,
+            elsewhere: false,
             plan: thread.has_actionable_proposed_plan,
             step: described(|task| task.needs_user_action),
             awaited: described(|task| task.awaited),
@@ -147,6 +151,16 @@ impl Glance {
     /// A run of it ended well and the user has not looked since.
     pub(crate) fn is_unseen(&self) -> bool {
         self.unseen
+    }
+
+    /// A task of it is at work on another server, which its own run, a wait or a failure outranks.
+    /// Whether that says something new of it.
+    pub(crate) fn works_elsewhere(&mut self) -> bool {
+        // A guest's message is told first, and holds nothing up.
+        let rests = matches!(self.status, Some(Status::Ready | Status::Request));
+        self.elsewhere = rests;
+        self.runs |= rests;
+        rests
     }
 }
 
@@ -270,6 +284,7 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
     let status = match &row.asking {
         Some(asking) if asking.approval => Status::Approval,
         Some(_) if own != Status::Approval => Status::Input,
+        None if own == Status::Ready && glance.elsewhere => Status::Working,
         _ => own,
     };
     let follows = match glance.status {

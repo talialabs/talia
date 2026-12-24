@@ -525,6 +525,8 @@ pub enum Line {
     /// What `thread` asks for, in the request's own words, which only that thread has. Until they
     /// are known, and where it says none, `fixed`.
     Asks {
+        /// Its server, where that is not the row's own.
+        server: Option<String>,
         thread: String,
         /// Its title, where it is not the row's own thread that asks but one below it.
         child: Option<String>,
@@ -623,14 +625,15 @@ fn asks(row: &ThreadRow, approval: bool) -> Line {
     // Its own request comes before one below it.
     let below = row.asking.as_ref().filter(|_| !row.facts.asks_itself());
     let below = below.map(|asking| match &row.newest_ask {
-        Some(newest) => (&newest.thread, &newest.title),
-        None => (&asking.thread, &asking.title),
+        Some(newest) => (newest.server.clone(), &newest.thread, &newest.title),
+        None => (None, &asking.thread, &asking.title),
     });
-    let (thread, child) = match below {
-        Some((thread, title)) => (thread.clone(), Some(title.clone())),
-        None => (row.id.clone(), None),
+    let (server, thread, child) = match below {
+        Some((server, thread, title)) => (server, thread.clone(), Some(title.clone())),
+        None => (None, row.id.clone(), None),
     };
     Line::Asks {
+        server,
         thread,
         child,
         fixed,

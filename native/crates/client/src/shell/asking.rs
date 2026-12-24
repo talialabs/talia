@@ -21,7 +21,7 @@ pub struct Asking {
 /// From the weakest to the strongest. A question only the user can answer keeps its place when the
 /// coordinator above it is at work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Request {
+pub(super) enum Request {
     Input,
     OnlyUser,
     Approval,
@@ -46,7 +46,7 @@ fn only_user(thread: &Thread) -> bool {
 }
 
 /// Whether a run of it goes on. Older servers leave the activity run out.
-fn is_live(thread: &Thread) -> bool {
+pub(crate) fn is_live(thread: &Thread) -> bool {
     match &thread.activity_run_status {
         Some(activity) => activity.is_some(),
         None => matches!(
@@ -65,6 +65,11 @@ fn request_of_subagent(thread: &Thread) -> Option<Request> {
     if !is_subagent(thread) || thread.creation_source.as_deref() == Some("provider") {
         return None;
     }
+    request_of_child(thread)
+}
+
+/// The same of any thread that another gave its work.
+fn request_of_child(thread: &Thread) -> Option<Request> {
     let asked = (is_live(thread) || only_user(thread))
         .then(|| request_of(thread))
         .flatten();
@@ -89,6 +94,19 @@ fn wake_is_pending(parent: &Thread, asked: &str) -> bool {
 /// By the thread to be marked: the one below it that asks. The strongest request wins, of equals
 /// the one that has waited longest.
 pub(crate) fn rolled_up(threads: &HashMap<String, Thread>) -> HashMap<String, Asking> {
+    let found = strongest(threads).into_iter();
+    { found.map(|(id, (request, child))| (id, asking(request, child))) }.collect()
+}
+
+fn asking(request: Request, child: &Thread) -> Asking {
+    Asking {
+        thread: child.id.clone(),
+        title: agent::title(&child.title),
+        approval: request == Request::Approval,
+    }
+}
+
+fn strongest(threads: &HashMap<String, Thread>) -> HashMap<String, (Request, &Thread)> {
     let mut found: HashMap<String, (Request, &Thread)> = HashMap::new();
     let mut children: Vec<&Thread> = threads.values().collect();
     children.sort_by_key(|thread| {
@@ -138,13 +156,70 @@ pub(crate) fn rolled_up(threads: &HashMap<String, Thread>) -> HashMap<String, As
                 .and_then(|above| above.lineage.parent_thread_id.as_deref());
         }
     }
-    let asking = |(request, child): (Request, &Thread)| Asking {
-        thread: child.id.clone(),
-        title: agent::title(&child.title),
-        approval: request == Request::Approval,
-    };
-    let found = found.into_iter();
-    found.map(|(id, one)| (id, asking(one))).collect()
+    found
+}
+
+/// A thread whose work a thread of another server gave it, for the row of that one
+/// ([`super::remote`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Task {
+    /// The server and the thread that gave it the work.
+    pub(super) from: (String, String),
+    pub(super) id: String,
+    /// It is at work, and not only waiting for a thread (`delegatedChildIsWorking`).
+    pub(super) works: bool,
+    /// The strongest request of it and of what is below it, and who asks.
+    pub(super) asks: Option<(Request, Asking)>,
+    /// Of it and of what is below it, the one that asked last.
+    pub(super) newest: Option<Newest>,
+}
+
+/// The threads that were given their work by a thread of whichever server, by their id.
+pub(crate) fn tasks(
+    threads: &HashMap<String, Thread>,
+    works: impl Fn(&str) -> bool,
+    below: &HashMap<String, Newest>,
+) -> Vec<Task> {
+    let mut found: Vec<Task> = Vec::new();
+    let mut strongest_of = None;
+    for thread in threads.values() {
+        let from = &thread.delegated_from;
+        let Some(from) = from["environmentId"]
+            .as_str()
+            .zip(from["threadId"].as_str())
+        else {
+            continue;
+        };
+        let strongest_of = strongest_of.get_or_insert_with(|| strongest(threads));
+        let own = request_of_child(thread);
+        let under = strongest_of.get(&thread.id);
+        // Of equals, the one below it, as the web app has it.
+        let asks = match (own, under) {
+            (Some(own), Some((under, child))) if own <= *under => Some((*under, *child)),
+            (Some(own), _) => Some((own, thread)),
+            (None, under) => under.copied(),
+        };
+        let newest = own.map(|_| {
+            let asked = thread.pending_runtime_request.as_ref();
+            Newest {
+                thread: thread.id.clone(),
+                title: thread.title.clone(),
+                at: asked.and_then(|one| one.created_at.as_deref().and_then(millis)),
+                server: None,
+            }
+        });
+        let newest = newest.into_iter().chain(below.get(&thread.id).cloned());
+        found.push(Task {
+            from: (from.0.to_owned(), from.1.to_owned()),
+            id: thread.id.clone(),
+            works: works(&thread.id),
+            asks: asks.map(|(request, child)| (request, asking(request, child))),
+            // Of equals the first.
+            newest: newest.reduce(|a, b| if b.at > a.at { b } else { a }),
+        });
+    }
+    found.sort_by(|a, b| a.id.cmp(&b.id));
+    found
 }
 
 /// Of all below a thread that ask, the one that asked last.
@@ -153,6 +228,8 @@ pub(crate) struct Newest {
     pub thread: String,
     pub title: String,
     pub at: Option<Millis>,
+    /// The server it is on, where that is not the one of the thread above it.
+    pub server: Option<String>,
 }
 
 /// By each thread above them, the one below it that asked last (`childThreadInputsAtom`, as the
@@ -189,6 +266,7 @@ pub(crate) fn newest(threads: &HashMap<String, Thread>) -> HashMap<String, Newes
                     child.title.clone()
                 },
                 at,
+                server: None,
             });
             next = { threads.get(id) }
                 .filter(|above| shown_above(above))

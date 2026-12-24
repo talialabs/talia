@@ -1,7 +1,7 @@
 // Writes expected/inbox.json: the list of threads by what they need, as the `refurnish` fork of the
 // web app makes it of made-up threads of two servers: the sections and their order, why a thread is
 // lifted and since when, the mark of its row and its second line. Run from the fork's own code at
-// the commit below, with the packages of a built copy of it. Needs `. scripts/upstream-env.sh`, then
+// the commit of `refurnish.mjs`, with the packages of a built copy of it. Needs `. scripts/upstream-env.sh`, then
 // `REFURNISH=<its git repository> REFURNISH_BUILT=<the built copy> node inbox.mjs`.
 //
 // What cannot be imported (hooks and pieces of components) is cut out of its source by name, and a
@@ -9,17 +9,10 @@
 // order in which `Sidebar.tsx` draws the sections (`sidebarListItemsFresh`), the walk of
 // `childThreadInputsAtom` to the threads below one, and that a mark's dot goes before its ring
 // (`InboxRowMark`).
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { read, withPackages } from "./refurnish.mjs";
 
-const COMMIT = "121103fdb09f1065995f0f7fc9e53e7369c20656";
-const REPOSITORY = process.env.REFURNISH ?? join(homedir(), "code/refurnish");
-const BUILT = process.env.REFURNISH_BUILT ?? join(homedir(), "code/t3code-wt/refurnish-build");
-
-const git = (...args) => execFileSync("git", ["-C", REPOSITORY, ...args], { maxBuffer: 1 << 29 });
-const read = (path) => git("show", `${COMMIT}:${path}`).toString("utf8");
 const pick = (source, names) =>
   names
     .map((name) => {
@@ -530,20 +523,7 @@ const stories = () => [
   }),
 ];
 
-const dir = mkdtempSync(join(tmpdir(), "refurnish-"));
-try {
-  execFileSync("tar", ["-x", "-C", dir], { input: git("archive", COMMIT, "packages") });
-  mkdirSync(join(dir, "node_modules/@t3tools"), { recursive: true });
-  for (const name of readdirSync(join(dir, "packages"))) {
-    symlinkSync(join(dir, "packages", name), join(dir, "node_modules/@t3tools", name));
-    const installed = join(BUILT, "packages", name, "node_modules");
-    if (!existsSync(installed)) continue;
-    mkdirSync(join(dir, "packages", name, "node_modules"));
-    for (const dependency of readdirSync(installed)) {
-      if (dependency === "@t3tools") continue;
-      symlinkSync(join(installed, dependency), join(dir, "packages", name, "node_modules", dependency));
-    }
-  }
+await withPackages(async (dir) => {
   const state = join(dir, "packages/client-runtime/src/state/threadShell.ts");
   writeFileSync(state, `${read("packages/client-runtime/src/state/threadShell.ts")}\nexport { asksParent };\n`);
   const file = join(dir, "packages/client-runtime/program.ts");
@@ -607,6 +587,4 @@ try {
       console.log(name, sections.map(({ kind, groups, rows }) => `${kind} ${groups.reduce((sum, one) => sum + one.rows.length, rows.length)}`).join(", "));
     }
   }
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+});

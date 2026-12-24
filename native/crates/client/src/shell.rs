@@ -5,9 +5,11 @@ mod asking;
 pub mod groups;
 pub mod inbox;
 pub mod order;
+pub mod remote;
 mod returns;
 
-pub use self::asking::Asking;
+pub(crate) use self::asking::is_live;
+pub use self::asking::{Asking, Task};
 use self::returns::Returns;
 
 use std::cmp::Ordering;
@@ -46,6 +48,8 @@ pub struct ShellView {
     pub removals: u64,
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
+    /// The threads that a thread of another server gave their work.
+    pub tasks: Arc<Vec<Task>>,
     /// Counts up with each whole list, which leaves out idle subagents again.
     pub lists: u64,
     /// Of which threads it is known since the last whole list that they are not there if they are
@@ -1334,6 +1338,11 @@ impl ShellFold {
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
             approving: Arc::new(asking::approving(&self.threads)),
+            tasks: Arc::new(asking::tasks(
+                &self.threads,
+                |id| self.rows.get(id).is_some_and(|row| row.facts.at_work()),
+                &newest,
+            )),
             lists: self.lists,
             settled: Arc::clone(&self.settled),
         }

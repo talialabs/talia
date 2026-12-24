@@ -252,6 +252,15 @@ impl Facts {
         }
     }
 
+    /// Its run goes on, and does not only wait for a thread (`delegatedChildIsWorking`).
+    pub(crate) fn at_work(&self) -> bool {
+        let runs = matches!(
+            self.runtime(),
+            Some("preparing" | "queued" | "starting" | "running" | "waiting")
+        );
+        runs && !self.blocked_on_wait
+    }
+
     /// `shellRuntime`'s status: work in the background parks the run at idle.
     pub(crate) fn runtime(&self) -> Option<&str> {
         let parked = self.held && self.status != "failed";
