@@ -303,6 +303,42 @@ fn a_found_thread_has_the_icon_of_its_own_servers_project() {
     });
 }
 
+#[test]
+fn the_search_finds_a_machines_threads_by_its_name() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    let machine = runtime
+        .state
+        .main()
+        .expect("the screen")
+        .environment
+        .clone();
+    assert!(!machine.is_empty());
+    runtime.click("search");
+    settle(&mut runtime);
+    for letter in machine.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    // Both test servers run on this machine, so its name finds the threads of both.
+    until(&mut runtime, "the machine's threads", |runtime| {
+        runtime.find("found:one").is_some() && runtime.find("found:two").is_some()
+    });
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
 /// The settings page's list has the projects of both, and a press goes to the project's server.
 #[test]
 fn a_project_of_another_server_is_set_up_from_the_list() {

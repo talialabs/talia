@@ -311,7 +311,7 @@ impl Main {
             .cloned()
             .collect();
         let (hit_query, hits) = self.find.list.hits(&query);
-        let mut rows: Vec<Found> = find::titles(&threads, &query)
+        let mut rows: Vec<Found> = find::titles(&threads, &query, self.ways.now)
             .into_iter()
             .map(|thread| Found { thread, hit: None })
             .collect();
@@ -484,13 +484,28 @@ impl App {
                 hit_query: hit_query.to_owned(),
             }
         };
-        let mut rows: Vec<FoundAt> = find::titles(&all, &query)
+        // What a thread is found by: its project as the list calls it, and with several servers
+        // its machine.
+        let several = self.several_servers();
+        let searched: Vec<(usize, &Arc<ThreadRow>, Arc<ThreadRow>)> =
+            { screens.iter().enumerate() }
+                .flat_map(|(at, (server, screen, threads))| {
+                    let names = &names;
+                    threads.iter().map(move |thread| {
+                        let mut named = ThreadRow::clone(&names.named(server, thread));
+                        named.server_name = several.then(|| screen.environment.clone());
+                        (at, thread, Arc::new(named))
+                    })
+                })
+                .collect();
+        let by: Vec<Arc<ThreadRow>> = { searched.iter() }
+            .map(|(.., named)| Arc::clone(named))
+            .collect();
+        let mut rows: Vec<FoundAt> = find::titles(&by, &query, self.now)
             .iter()
-            .filter_map(|thread| {
-                let at = screens
-                    .iter()
-                    .position(|(.., threads)| threads.iter().any(|one| Arc::ptr_eq(one, thread)))?;
-                Some(found(at, thread, None, ""))
+            .filter_map(|named| {
+                let one = searched.iter().find(|one| Arc::ptr_eq(&one.2, named))?;
+                Some(found(one.0, one.1, None, ""))
             })
             .collect();
         // The first of each server, then the second of each: each keeps its own order.
