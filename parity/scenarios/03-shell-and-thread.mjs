@@ -1,11 +1,13 @@
 // The two subscriptions every page holds: the sidebar's shell and the open
 // thread, live and reloaded, and the HTTP snapshots a client resumes from.
 import { createProject, createThread, SHELL, synchronized, threadPayload, watchThread } from "./shared/flows.mjs";
+import { slowLookup } from "./shared/slow-lookup.mjs";
 
 export default {
   title: "shell and thread subscriptions",
   priority: 1,
   async run(t) {
+    slowLookup(t);
     await t.connect();
     const shell = await t.subscribe("shell, empty", "orchestration.subscribeShell", SHELL);
     await shell.waitFor(synchronized, "synchronized");
