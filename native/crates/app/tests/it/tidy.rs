@@ -928,8 +928,8 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
 }
 
 /// What a test can say of the ends of a drag: Rune hears of the drop and of the leaving, and a drag
-/// given up with Escape or taken to another app is a leaving too. That the system says so in each
-/// case is its own word; where it says nothing, the pointer's next move or press ends it.
+/// given up with Escape is a leaving too. That the system says so in each case is its own word;
+/// where it says nothing, the pointer's next move or press ends it.
 #[test]
 fn the_cover_for_folders_goes_with_every_end_of_a_drag() {
     let mut runtime = scene("several");
@@ -960,13 +960,12 @@ fn the_cover_for_folders_goes_with_every_end_of_a_drag() {
     files_settle(&mut runtime);
     assert!(!covered(&runtime), "leaving, and given up with Escape");
 
-    // Another app comes to the front: the files are still over the list until they leave it.
+    // Another app comes to the front: for Rune the drag is over with that.
     hold(&mut runtime, over);
+    assert!(covered(&runtime));
     runtime.window_focus(false);
     files_settle(&mut runtime);
-    assert!(covered(&runtime));
-    runtime.drag_files_leave();
-    files_settle(&mut runtime);
+    assert!(!runtime.dragging_files());
     assert!(!covered(&runtime), "another app");
     runtime.window_focus(true);
     files_settle(&mut runtime);

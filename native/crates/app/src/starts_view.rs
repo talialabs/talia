@@ -66,7 +66,9 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut 
     approval::dialog(app, main, dark, high, layer);
 }
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};
 use talia_native_client::threads::{Mode, Ref};
@@ -79,7 +81,7 @@ use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{keycap, keys_of};
 use crate::settings_page::switch;
-use crate::{composer, icons, pane_view};
+use crate::{choose, composer, icons, pane_view};
 
 /// The keys of the last two rows of the list of projects.
 pub(crate) const NO_PROJECT: &str = "no-project";
@@ -339,7 +341,12 @@ pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
 }
 
 /// A line of one of the lists; `on` is whether it has a check.
-pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
+pub(crate) fn line(look: &Look, main: &Main, key: String, label: String, on: Option<bool>) -> El {
+    taken_along(plain_line(key.clone(), label, on), look, main, key)
+}
+
+/// A line without a mark: how one is marked is its list's to say.
+fn plain_line(key: String, label: String, on: Option<bool>) -> El {
     let line = row()
         .key(key)
         .role(if on.is_some() {
@@ -354,13 +361,67 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
         .px(8.0)
         .gap(8.0)
         .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover);
+        .items_center();
     match on {
         Some(on) => line.checked(on),
         None => line,
     }
 }
+
+/// The mark of the lists of a new thread: the lit line, which the pointer takes along.
+fn taken_along(line: El, look: &Look, main: &Main, key: String) -> El {
+    // By which line has the keyboard, not by its ring: a list a press opened shows none.
+    let lit = main.starts.lit.as_deref() == Some(key.as_str());
+    let line = mark(marked_by_pointer(line, key), look, lit);
+    // While the keyboard is in a field (the filter of many repositories, "Base branch") no line
+    // has it, and the pointer does not take it from there: what it is over lights up by itself.
+    // The list of refs has its own lit line, which the pointer moves.
+    let bare = main.threads.menu != Some(Menu::Base) && main.starts.lit.is_none();
+    if bare {
+        line.hover_fill(look.hover)
+    } else {
+        line
+    }
+}
+
+/// A pointer that moves over a line takes the mark along (`choose::keyboard_follows`). The list of
+/// refs keeps the keyboard in its search, so there the lit line moves instead; "Load more" is not
+/// a line Return takes, and leaves it where it was.
+fn marked_by_pointer(line: El, key: String) -> El {
+    let focused = key.clone();
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if main.threads.menu == Some(Menu::Base) {
+            light(main, &key);
+        } else {
+            choose::give_keyboard(main, tx, &key);
+        }
+    })
+    // The line the keyboard is on is the lit one, however it came there.
+    .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if on {
+            light(main, &focused);
+        } else if main.threads.menu != Some(Menu::Base)
+            && main.starts.lit.as_deref() == Some(focused.as_str())
+        {
+            main.starts.lit = None;
+        }
+    })
+}
+
+fn light(main: &mut Main, key: &str) {
+    if key != MORE_REFS && main.starts.lit.as_deref() != Some(key) {
+        main.starts.lit = Some(key.to_owned());
+    }
+}
+
+/// The line that asks for the next page of refs.
+const MORE_REFS: &str = "more-refs";
 
 pub(crate) fn words(look: &Look, words: &str) -> El {
     text(words.to_owned())
@@ -416,6 +477,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         let on = draft.mode() == mode;
         line(
             look,
+            main,
             format!("mode:{}", mode.words()),
             name.into(),
             Some(on),
@@ -442,7 +504,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .key("previous")
             .child(heading(look, "heading".into(), "Previous worktree"))
             .child(
-                line(look, "previous-worktree".into(), label, None)
+                line(look, main, "previous-worktree".into(), label, None)
                     .child(icon(&icons::BRANCH, 12.0).color(look.muted))
                     .child(words(look, &name))
                     .child(dim(look, &meta))
@@ -488,7 +550,7 @@ pub(crate) fn ref_row(
     } else {
         &icons::BRANCH
     };
-    line(look, key, label, Some(chosen))
+    plain_line(key, label, Some(chosen))
         .on_secondary_press(crate::small_menu_view::branch(&name))
         .child(icon(sign, 12.0).color(look.muted))
         .child(words(look, &name))
@@ -510,9 +572,16 @@ fn ref_line(
     let picked = one.clone();
     let key = format!("ref:{}", one.name);
     let lit = lit == Some(key.as_str());
-    let line = ref_row(look, key, one, &draft.row.root, chosen, now);
+    let still = main.starts.busy || !main.draft_takes_ref(draft, one);
+    let line = ref_row(look, key.clone(), one, &draft.row.root, chosen, now);
+    // A line that cannot be taken does not draw the mark to itself.
+    let line = if still {
+        line
+    } else {
+        taken_along(line, look, main, key)
+    };
     mark(line, look, lit)
-        .disabled(main.starts.busy || !main.draft_takes_ref(draft, one))
+        .disabled(still)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_ref(picked.clone());
@@ -559,7 +628,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
     if let Some(name) = offered_ref(main, draft) {
         let words_of = format!("Create new ref \"{name}\"");
         let typed = typed.clone();
-        let made = line(look, "create-ref".into(), words_of.clone(), None);
+        let made = line(look, main, "create-ref".into(), words_of.clone(), None);
         lines.push(
             mark(made, look, lit == Some("create-ref"))
                 .child(words(look, &words_of))
@@ -596,10 +665,15 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             lines.push(
                 line(
                     look,
-                    "more-refs".into(),
+                    main,
+                    MORE_REFS.into(),
                     format!("{shown}. Load more"),
                     None,
                 )
+                // No line Return takes, so the lit mark never comes here: its own, under the
+                // pointer and when Tab does.
+                .hover_fill(look.hover)
+                .focus_fill(look.hover)
                 .child(dim(look, &shown))
                 .child(el().grow(1.0))
                 .child(dim(look, "Load more"))
