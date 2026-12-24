@@ -1,5 +1,6 @@
 // What the pages agents show use of a browser and Blitz's scripts do not have yet. Only what is
-// missing is added, so a newer Blitz takes over by itself. Runs before the page's own scripts.
+// missing is added, so a newer Blitz takes over by itself. Runs before there is a page: what needs
+// its elements or the time is in `__page.start`, which runs before the page's own scripts.
 (() => {
   "use strict";
   const element = Object.getPrototypeOf(document.documentElement);
@@ -467,7 +468,7 @@
 
   // Window
 
-  const began = Date.now();
+  let began = 0;
   const soon = (call) => setTimeout(call, 0);
   const sizes = new Set();
   const measure = (observer) => {
@@ -565,6 +566,11 @@
   }
   const page = {
     scheme: "light",
+    start(scheme) {
+      began = Date.now();
+      this.scheme = scheme;
+      wireAll(document.documentElement);
+    },
     resized() {
       for (const observer of sizes) measure(observer);
       for (const query of queries) {
@@ -581,7 +587,7 @@
 
   add(globalThis, {
     performance: {
-      timeOrigin: began,
+      get timeOrigin() { return began; },
       now: () => Date.now() - began,
       mark() {}, measure() {}, clearMarks() {}, clearMeasures() {},
       getEntries: () => [], getEntriesByType: () => [], getEntriesByName: () => [],
@@ -791,6 +797,4 @@
   Date.prototype.toLocaleDateString = function (_, options) { return date(this, options, "date"); };
   Date.prototype.toLocaleTimeString = function (_, options) { return date(this, options, "time"); };
   Date.prototype.toLocaleString = function (_, options) { return date(this, options, "both"); };
-
-  wireAll(document.documentElement);
 })();

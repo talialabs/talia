@@ -34,9 +34,6 @@ pub use source::Look;
 
 use host::{Host, Scripts};
 
-/// Browser functions Blitz's scripts lack.
-const PRELUDE: &str = include_str!("prelude.js");
-
 /// The height a page is told of until its own is known, as on the server (`crates/talia-preview`).
 const FIRST_HEIGHT: f32 = 600.0;
 
@@ -163,7 +160,6 @@ impl Page {
         let kind = if runs {
             let mut doc = engine
                 .take(base)
-                .without_timer_thread()
                 .with_virtual_time()
                 .with_fetcher(Scripts(host.clone()));
             doc.runtime_limits_mut().set_loop_iteration_limit(LOOPS);
@@ -189,9 +185,8 @@ impl Page {
 
     fn start(&mut self, look: &Look, now: Duration) -> Result<(), Unsupported> {
         if let Kind::Run(doc) = &mut self.kind {
-            doc.eval(PRELUDE);
             let scheme = if look.dark { "dark" } else { "light" };
-            doc.eval(&format!("__page.scheme=\"{scheme}\""));
+            doc.eval(&format!("__page.start(\"{scheme}\")"));
             doc.execute_scripts();
             let until = Timestamp::from_duration(now + FIRST_DRAWING);
             // Each round is a timer or a frame; a page that never rests is drawn as it then is.

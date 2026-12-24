@@ -54,14 +54,7 @@ impl Tools {
         self.engine.prepare();
         let now = self.now();
         let start = Instant::now();
-        let mut page = match Page::open(
-            &html,
-            &look,
-            &self.fonts,
-            &mut self.engine,
-            size,
-            now,
-        ) {
+        let mut page = match Page::open(&html, &look, &self.fonts, &mut self.engine, size, now) {
             Ok(page) => page,
             Err(why) => return Some(json!({ "file": file, "refused": why.to_string() })),
         };

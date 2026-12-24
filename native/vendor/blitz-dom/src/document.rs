@@ -3198,7 +3198,9 @@ impl BaseDocument {
         // The rows of a table and their groups have no layout of their own: they are where their
         // cells are.
         if node.is_table_part() {
-            let children = node.children.iter();
+            let is_element =
+                |id: &&NodeId| self.get_node(**id).is_some_and(|node| node.is_element());
+            let children = node.children.iter().filter(is_element);
             let rects = children.filter_map(|child| self.get_client_bounding_rect(*child));
             return rects
                 .filter(|rect| rect.width > 0.0 || rect.height > 0.0)
