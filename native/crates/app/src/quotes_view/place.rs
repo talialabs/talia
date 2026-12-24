@@ -49,7 +49,11 @@ pub(super) fn place(space: &Space) -> Option<[f32; 2]> {
         return Some([x, on]);
     }
     let below = y + GAP;
-    let beside = if below <= max_y { below } else { y - GAP - height };
+    let beside = if below <= max_y {
+        below
+    } else {
+        y - GAP - height
+    };
     Some([x, beside.min(max_y).max(min_y)])
 }
 

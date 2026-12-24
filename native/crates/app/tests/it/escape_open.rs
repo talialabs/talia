@@ -2,11 +2,13 @@
 //! the turn goes on (the web app's `handleEscape` and `selectionActions.ts`).
 
 use rune::{Key, KeyEvent, Runtime};
-use talia_native::app::App;
+use serde_json::json;
+use talia_native::app::{App, Main};
 
 use crate::escape::run_a_turn;
 use crate::forks::side_faults::{ASIDE, open_aside};
 use crate::navigate::command;
+use crate::panes::{both, press};
 use crate::window::{main_of, stops_of};
 use crate::{FRAME, scene, settle};
 
@@ -115,48 +117,34 @@ fn escape_in_a_side_chat_leaves_the_find_of_the_conversation() {
 /// Of two panes only the one with the keyboard closes its find.
 #[test]
 fn escape_closes_the_find_of_the_pane_with_the_keyboard() {
-    let mut runtime = scene("turns");
-    let mods = command('f').mods;
-    runtime.key(KeyEvent {
-        key: Key::Command('\\'),
-        mods,
+    let mut runtime = scene("beside-approval");
+    let (left, right) = both(&runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
     });
     settle(&mut runtime);
-    let [left, right] = main_of(&runtime).panes()[..] else {
-        panic!("two panes");
-    };
-    let press = |runtime: &mut Runtime<App>, pane, key: &str| {
-        let place = main_of(runtime).pane_ref(pane).expect("a pane").place();
-        let inside = format!("pane:{place}/");
-        let all = runtime.elements();
-        let one = { all.iter() }
-            .find(|one| one.key.as_deref() == Some(key) && one.path.contains(&inside));
-        let path = one.map(|one| one.path.clone());
-        if let Some(path) = &path {
-            runtime.click(path);
-            settle(runtime);
-        }
-        path.is_some()
-    };
     let open = |runtime: &Runtime<App>, pane| {
-        let find = |pane: &talia_native::app::Main| pane.navigate.find.is_some();
+        let find = |main: &Main| main.navigate.find.is_some();
         main_of(runtime).with_pane(pane, find) == Some(true)
     };
     // Both have find open, and the keyboard is on the left.
     for pane in [right, left] {
-        assert!(press(&mut runtime, pane, "message"));
+        press(&mut runtime, pane, "message");
         runtime.key(command('f'));
         settle(&mut runtime);
     }
-    assert!(press(&mut runtime, left, "message"));
+    press(&mut runtime, left, "message");
     assert!(open(&runtime, left) && open(&runtime, right));
     escape(&mut runtime);
     assert!(!open(&runtime, left) && open(&runtime, right));
     escape(&mut runtime);
     assert!(open(&runtime, right), "it is not the left pane's");
-    assert!(press(&mut runtime, right, "message"));
+    press(&mut runtime, right, "message");
+    let before = stops_of(&runtime, "t3").len();
     escape(&mut runtime);
     assert!(!open(&runtime, right));
+    assert_eq!(stops_of(&runtime, "t3").len(), before);
 }
 
 #[test]
@@ -173,7 +161,9 @@ fn escape_closes_the_buttons_over_a_selection_and_nothing_else() {
         }
         settle(&mut runtime);
         if at == "cite" {
-            focus(&mut runtime, at);
+            // As a press does it: Tab away from the words takes the selection with it.
+            runtime.update(|_, tx| tx.focus("cite", false));
+            settle(&mut runtime);
         }
         assert!(there(&runtime, "cite-toolbar"), "{at}");
         let selected = runtime.selected_text();
@@ -195,6 +185,8 @@ fn escape_closes_the_buttons_over_a_selection_and_nothing_else() {
 #[test]
 fn escape_closes_the_buttons_over_a_selection_before_find() {
     let mut runtime = finding();
+    // In its field Escape is the field's.
+    focus(&mut runtime, "");
     runtime.update(|_, tx| tx.select_all_text("text:answer-39"));
     for _ in 0..3 {
         runtime.frame(FRAME);

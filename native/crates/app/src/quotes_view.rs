@@ -4,8 +4,8 @@
 mod place;
 
 use rune::{
-    Align, Color, Cx, El, Key, KeyEvent, PointerEvent, SelectionChange, Side, Span, TextSelection, Tx, col, el,
-    icon, row, text,
+    Align, Color, Cx, El, Key, KeyEvent, PointerEvent, SelectionChange, Side, Span, TextSelection,
+    Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::quotes::{self, Part, Quote};
@@ -64,7 +64,12 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
 fn around(rects: &[[f32; 4]]) -> Option<[f32; 4]> {
     let boxes = { rects.iter() }.map(|[x, y, w, h]| [*x, *y, x + w, y + h]);
     boxes.reduce(|a, b| {
-        [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
     })
 }
 

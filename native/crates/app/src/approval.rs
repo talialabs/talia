@@ -567,12 +567,18 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
 
     let session = buttons.session.as_ref().map(|one| {
         let label = approval_text::line(&one.label, LINE);
+        // Approve allows more while it is on, so that is plain to see: the kit draws a neutral
+        // button that is on like one that is off.
+        let sign = match card.always {
+            true => icon(&icons::CHECK, 13.0).color(look.text).key("always-on"),
+            false => icon(&icons::GUARDED, 13.0).color(look.muted),
+        };
         let button = Button::new(label.as_str())
             .label_with(cut(label.clone()))
             .control_size(ControlSize::Large)
             .pressed(card.always)
             .disabled(off)
-            .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
+            .leading(sign)
             .on_press(keys::answers(changes(request, |card| {
                 card.always = !card.always;
             })));
@@ -580,7 +586,11 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             true => button.help(label.clone()),
             false => button,
         };
-        button.build(&kit).key("session").shrink().min_w(0.0)
+        let button = button.build(&kit).key("session").shrink().min_w(0.0);
+        match card.always {
+            true => button.border(1.0, look.text),
+            false => button,
+        }
     });
     let others = (!buttons.more.is_empty()).then(|| {
         let button = Button::new("More")
