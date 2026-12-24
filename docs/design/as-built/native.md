@@ -110,13 +110,15 @@ What `native/` does with a thread. The layout of the workspace is in
   is on the next part's choice, as in the web app.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
-  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
   guard: one press does nothing on a button that answers an approval or a question when that button
   has just come to where the pointer rests, by a new card, a list that closes, a new message or a
   card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
   (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
   so is one that was on the button before. The press is not given to what was there before.
   `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  Send, Stop and "Resume thread" take each other's place by themselves (a dictation that ends without
+  words, a turn that ends) and are marked too; their presses go through `keys::meant_here`.
   `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
 - Escape never takes the keyboard from a message field, the thread's or a side chat's
   (`composer::escape`). It stops the turn from the thread's field alone, and only while that is

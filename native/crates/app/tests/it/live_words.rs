@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::PALE;
-use talia_native::dictation_scenes::config;
+use talia_native::dictation_scenes::{config, told};
 use talia_native::scenes::NOW;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::thread::{Continuation, RunStatus};
@@ -14,9 +14,12 @@ use crate::dictation::{
     button, click, draft, drawn, finished, heard, label, offers, ready, right_click_microphone,
     sent, written,
 };
+use crate::double_press::{done, has, middle, places, press, wait};
 use crate::ways::{follow_suggestions, suggest};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
+
+type Change = fn(&mut Runtime<App>);
 
 fn partial(runtime: &mut Runtime<App>, committed: &str, tentative: &str) {
     let (committed, tentative) = (committed.to_owned(), tentative.to_owned());
@@ -234,6 +237,11 @@ fn a_suggested_prompt_is_not_to_be_had_while_a_dictation_runs() {
 
 /// The open thread's turn runs, or was stopped and can go on.
 fn stands(runtime: &mut Runtime<App>, status: RunStatus) {
+    turns(runtime, status);
+    settle(runtime);
+}
+
+fn turns(runtime: &mut Runtime<App>, status: RunStatus) {
     let main = runtime.state.main_mut().expect("the main screen");
     let mut view = main.view.clone();
     let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
@@ -247,7 +255,79 @@ fn stands(runtime: &mut Runtime<App>, status: RunStatus) {
         held: false,
     });
     main.show_at_once(view);
-    settle(runtime);
+}
+
+/// Lets the app do what it was woken for, and no more time pass than a hand needs.
+fn at_once(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    wait(runtime, 0.1);
+}
+
+/// The pointer has rested on the button `key` for a while; its place.
+fn rests_on(runtime: &mut Runtime<App>, key: &str) -> [f32; 2] {
+    let at = middle(places(runtime, key)[0]);
+    runtime.pointer_move(at[0], at[1]);
+    wait(runtime, 1.0);
+    at
+}
+
+fn lies(runtime: &Runtime<App>, key: &str, at: [f32; 2]) -> bool {
+    places(runtime, key).iter().any(|rect| has(*rect, at))
+}
+
+#[test]
+fn a_press_for_send_stops_no_turn_when_the_dictation_ends_without_words() {
+    for moves in [false, true] {
+        let (mut runtime, _mic) = ready();
+        stands(&mut runtime, RunStatus::Running);
+        click(&mut runtime, "dictate");
+        let at = rests_on(&mut runtime, "send");
+        if moves {
+            runtime.pointer_move(at[0], at[1] - 60.0);
+        }
+        let main = runtime.state.main_mut().expect("the main screen");
+        told(main, Heard::Transcript("  ".to_owned()));
+        at_once(&mut runtime);
+        assert!(lies(&runtime, "stop", at), "Stop stands where Send was");
+        press(&mut runtime, at);
+        // Who moves onto Stop means it.
+        let meant: &[&str] = if moves { &["stopped"] } else { &[] };
+        assert_eq!(done(&runtime), meant, "moves: {moves}");
+        if !moves {
+            // Once it has stood there, the first press counts.
+            wait(&mut runtime, 0.6);
+            press(&mut runtime, at);
+            assert_eq!(done(&runtime), ["stopped"]);
+        }
+    }
+}
+
+#[test]
+fn a_press_for_stop_sends_and_resumes_nothing_that_has_just_taken_its_place() {
+    let dictates: Change = |runtime| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.press_dictation();
+    };
+    let ends: Change = |runtime| turns(runtime, RunStatus::Interrupted);
+    for (key, change) in [("send", dictates), ("resume", ends)] {
+        let (mut runtime, _mic) = ready();
+        stands(&mut runtime, RunStatus::Running);
+        let at = rests_on(&mut runtime, "stop");
+        change(&mut runtime);
+        at_once(&mut runtime);
+        assert!(lies(&runtime, key, at), "{key} stands where Stop was");
+        let all = |runtime: &Runtime<App>| (finished(runtime), actions(runtime).len());
+        let before = all(&runtime);
+        press(&mut runtime, at);
+        at_once(&mut runtime);
+        assert_eq!(all(&runtime), before, "{key}");
+        wait(&mut runtime, 0.6);
+        press(&mut runtime, at);
+        at_once(&mut runtime);
+        assert_ne!(all(&runtime), before, "{key}, later");
+    }
 }
 
 #[test]

@@ -165,7 +165,10 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         runtime
     };
     let ways: [(Scene, &[&str]); 3] = [
-        (queue, &["send-queued", "remove-queued"]),
+        (
+            queue,
+            &["send-queued", "remove-queued", "move-up", "move-down"],
+        ),
         (question, &["skip", "answer"]),
         // A run that failed is sent again by one press.
         (failed, &["retry"]),
@@ -174,12 +177,7 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         let main = main_of(runtime);
         let ask = main.ask().map(|ask| (ask.index, ask.responding));
         let chosen = main.answer().map(|answer| answer.selected);
-        // The arrows that move a queued message may be under a list and hear the second press.
-        // They take nothing from the queue.
-        let done = (actions(runtime).iter())
-            .filter(|one| !format!("{one:?}").contains("queued-run.reorder"))
-            .count();
-        format!("{ask:?} {chosen:?} {done}")
+        format!("{ask:?} {chosen:?} {}", actions(runtime).len())
     };
     for (make, buttons) in ways {
         let (mut tried, mut wrong) = (0, Vec::new());
@@ -215,7 +213,8 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
                     tried += 1;
                     let after = said(&runtime);
                     if before != after {
-                        wrong.push(format!("{list}, {at:?}: {before} -> {after}"));
+                        let last = actions(&runtime).last();
+                        wrong.push(format!("{list}, {at:?}: {before} -> {after}, {last:?}"));
                     }
                 }
             }
@@ -226,10 +225,11 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
     }
 }
 
-/// The next message of the queue comes up to where the one was that is sent or taken away.
+/// The next message of the queue comes up to where the one was that is sent, taken away or moved
+/// down: moved down as well, it would undo the first press.
 #[test]
 fn a_double_press_in_the_queue_is_for_one_message() {
-    for button in ["send-queued", "remove-queued"] {
+    for button in ["send-queued", "remove-queued", "move-down"] {
         let mut runtime = scene("queue");
         let had = actions(&runtime).len();
         let at = middle(places(&runtime, button)[0]);

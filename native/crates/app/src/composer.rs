@@ -639,16 +639,17 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         if main.turn_stopping(now) {
             return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
         }
-        let stop = keys::meant(|app: &mut App, _: &mut Tx| {
+        let stop = keys::meant_here(|app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.stop(now);
             }
         });
-        return round(look, "stop", "Stop", &icons::STOP, true).on_press(stop);
+        let button = round(look, "stop", "Stop", &icons::STOP, true).on_press(stop);
+        return takes_the_place(button, main, "stop");
     }
     if let Some(offer) = main.resume_offer() {
-        return resume(look, &offer);
+        return resume(look, main, &offer);
     }
     // A message waits until the project has its repository, and none goes into a thread that is
     // being rewound. While files are on their way it can be pressed all the same, and goes when
@@ -687,7 +688,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     } else {
         ("Send", &icons::SEND)
     };
-    let send = round(look, "send", name, sign, can);
+    let send = takes_the_place(round(look, "send", name, sign, can), main, "send");
     let send = match blocked.or(held) {
         Some(why) => send.help(why),
         None if main.asks_commands() => send.help("Waiting for this project's worktree commands."),
@@ -704,7 +705,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         None => send,
     };
     if can {
-        send.on_press(keys::meant(|app, tx| {
+        send.on_press(keys::meant_here(|app, tx| {
             // With ⌘ (Ctrl) the other of queue and steer (`handleSubmitMessage`).
             let other = tx.mods().cmd;
             sends(app, tx, move |main, tx| {
@@ -737,7 +738,7 @@ fn other_way(main: &Main, by_default: bool) -> String {
 }
 
 /// "Resume thread", in the place of the button that sends.
-fn resume(look: &Look, offer: &Resume) -> El {
+fn resume(look: &Look, main: &Main, offer: &Resume) -> El {
     let on = offer.status.is_none();
     let name = if offer.busy {
         "Submitting message"
@@ -756,11 +757,12 @@ fn resume(look: &Look, offer: &Resume) -> El {
             .fill(look.code)
             .child(spinner.build(&look.kit))
     } else {
-        round(look, "resume", name, &icons::RESUME, on)
+        let button = round(look, "resume", name, &icons::RESUME, on);
+        takes_the_place(button, main, "resume")
     };
     let button = button.help(offer.status.unwrap_or(name));
     if on {
-        button.on_press(keys::meant(|app, tx| {
+        button.on_press(keys::meant_here(|app, tx| {
             sends(app, tx, Main::resume_thread);
         }))
     } else {
@@ -813,6 +815,13 @@ fn compaction(look: &Look, main: &Main) -> Option<El> {
             .child(icon(&icons::MINIMIZE, 14.0).color(look.muted))
             .child(said),
     )
+}
+
+/// Send, Stop and "Resume thread" stand in one place, and one gives way to another without a press:
+/// a turn ends, or a dictation without words. A press that was for the one does not do the other.
+fn takes_the_place(button: El, main: &Main, key: &str) -> El {
+    let thread = main.thread_id().unwrap_or_default();
+    keys::comes(button, format!("{}:{thread}:{key}", main.pane_key()))
 }
 
 fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool) -> El {
