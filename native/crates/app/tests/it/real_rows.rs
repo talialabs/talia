@@ -317,13 +317,22 @@ impl Real {
                 .filter(|one| one.key.as_deref() == Some("close") && !one.exiting)
                 .filter(|one| one.path.starts_with("#0/notices/"))
                 .max_by_key(|one| one.path.starts_with(&over.path));
-            let cross = cross.expect("a cross on the message in front").path.clone();
+            let cross = cross.expect("a cross on the message in front");
+            let ([left, top, wide, high], cross) = (cross.rect, cross.path.clone());
+            // Its time may just run out. With the pointer on it the time stands still, so what is
+            // there after this stays until it is closed.
+            self.runtime
+                .pointer_move(left + wide / 2.0, top + high / 2.0);
+            settle(&mut self.runtime);
+            let stands = |runtime: &Runtime<App>| {
+                { runtime.elements().into_iter() }.any(|one| one.path == cross && !one.exiting)
+            };
+            if !stands(&self.runtime) {
+                continue;
+            }
             self.runtime.click(&cross);
             settle(&mut self.runtime);
-            assert!(
-                { self.runtime.elements().into_iter() }.all(|one| one.path != cross || one.exiting),
-                "{cross} closes it"
-            );
+            assert!(!stands(&self.runtime), "{cross} closes it");
         }
     }
 
