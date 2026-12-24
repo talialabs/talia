@@ -4,8 +4,8 @@
 .github/task.json, which bin/ci-task puts into the commit it pushes, says what is asked for:
   {"commit": the agent's own commit, "base": what it is compared with, "all": false,
    "walk": [words of a step], "parity": [scenario], "tests": [words in the names of the native app's tests]}
-Without that file (a push to `rewrite` or main, a pull request) it is everything.
-On `rewrite` and main nobody may ask for less: the green of such a run decides what is signed. A task's commit that got there
+Without that file (a push to `main`, a pull request) it is everything.
+On `main`, and on `rewrite`, the line before it, nobody may ask for less: the green of such a run decides what is signed. A task's commit that got there
 by mistake brings the file with it, and then this fails."""
 import json, os, re, subprocess, sys
 

@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""ci-again <again.json> <server|native|web>   runs the tests of that area, each alone, and says of each what it did (.github/workflows/again.yml).
+
+{"tests": [{"area", "kind": "server"|"native"|"parity"|"walk"|"lint", "crate", "target": "it"|"lib", "name", "walk": "part-1"|"small"|"imported"}]}
+A line for each: `=== again {"at": its place in the list, "said": ...}`
+  green    it ran and passed
+  red      it ran and failed
+  absent   this commit has no such test
+  broken   it could not be asked: this commit does not compile, or what the test needs could not be built
+Exit code 0 when each was asked, also when some are red."""
+import json, os, re, subprocess, sys
+
+top = os.getcwd()
+listed = json.load(open(sys.argv[1]))["tests"]
+area = sys.argv[2]
+mine = [(at, t) for at, t in enumerate(listed) if t["area"] == area]
+env = {**os.environ, "RUST_BACKTRACE": "1", "TALIA_NEEDS_BROWSER": "1"}
+temp = os.environ.get("RUNNER_TEMP", "/tmp")
+answers = {}
+
+
+def run(command, cwd=top, **more):
+    print("$", *command, flush=True)
+    out = subprocess.Popen(command, cwd=cwd, env={**env, **more}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    said = []
+    for line in out.stdout:
+        print(line, end="", flush=True)
+        said.append(line)
+    return out.wait(), "".join(said)
+
+
+def say(at, word):
+    answers[at] = word
+    print("=== again", json.dumps({"at": at, "said": word}), flush=True)
+
+
+def server_is_there():
+    if os.environ.get("SERVER") == "there" or run(["cargo", "build", "--locked", "-p", "talia-server", "--bins"])[0] == 0:
+        return True
+    return False
+
+
+def libtest(code, said):
+    """What a run of one name means. Cargo is content with a name that no test has."""
+    ran = re.findall(r"(?m)^running (\d+) tests?", said)
+    if not ran:
+        return "broken"
+    if not any(map(int, ran)):
+        return "absent"
+    return "green" if code == 0 else "red"
+
+
+if area == "server":
+    crates = sorted({t["crate"] for _, t in mine if t["kind"] == "server" and os.path.isdir(f"crates/{t['crate']}")})
+    built = not crates or run(["cargo", "nextest", "run", "--locked", "--no-run", *[a for c in crates for a in ("-p", c)]])[0] == 0
+    for at, t in mine:
+        if t["kind"] == "lint":
+            code = run(["cargo", "fmt", "--all", "--check"])[0] or run(["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"])[0]
+            say(at, "red" if code else "green")
+        elif t["crate"] not in crates:
+            say(at, "absent")
+        elif not built:
+            say(at, "broken")
+        else:
+            which = t["crate"] if t["target"] == "lib" else f"{t['crate']}::{t['target']}"
+            # The very same choice of crates each time, or cargo builds them anew with other features.
+            code = run(["cargo", "nextest", "run", "--locked", "--profile", "ci", *[a for c in crates for a in ("-p", c)], "-E", f"binary_id(={which}) & test(={t['name']})"])[0]
+            say(at, {0: "green", 4: "absent", 100: "red"}.get(code, "broken"))
+elif area == "native":
+    native = f"{top}/native"
+    tests = [t for _, t in mine if t["kind"] == "native"]
+    programs = ["cargo", "test", "--locked", "-p", "talia-native", "-p", "talia-native-client", "--lib", "--test", "it"]
+    built = not tests or server_is_there() and run(["cargo", "build", "--locked", "-p", "talia-native", "--bin", "talia-native"], native)[0] == 0 and run([*programs, "--no-run"], native)[0] == 0
+    for at, t in mine:
+        if t["kind"] == "lint":
+            code = run(["cargo", "fmt", "--all", "--check"], native)[0] or run(["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], native)[0]
+            for one in (["scripts/sign-mac-test"], ["scripts/put-version-test"], ["cargo", "test", "--locked", "--workspace", "--exclude", "talia-native", "--exclude", "talia-native-client"]):
+                code = code or run(one, native)[0]
+            say(at, "red" if code else "green")
+        elif not built:
+            say(at, "broken")
+        else:
+            choice = ["--lib"] if t["target"] == "lib" else ["--test", "it"]
+            say(at, libtest(*run(["cargo", "test", "--locked", "-p", t["crate"], *choice, "--", "--exact", t["name"]], native, RUST_MIN_STACK="8388608")))
+else:
+    built = server_is_there()
+    talia = f"{top}/target/debug/talia"
+    home = None
+    for at, t in mine:
+        if not built:
+            say(at, "broken")
+        elif t["kind"] == "parity":
+            if not os.path.exists(f"parity/scenarios/{t['name']}.mjs"):
+                say(at, "absent")
+                continue
+            code, said = run(["parity/run", "--known", "--talia", talia, "--no-write", "--verbose", t["name"]])
+            say(at, "green" if code == 0 else "red" if re.search(rf"(?m)^{re.escape(t['name'])} +FAIL", said) else "broken")
+        else:
+            more = ["--size", "390x844"] if t.get("walk") == "small" else []
+            if t.get("walk") == "imported":
+                if home is None:
+                    home = f"{temp}/imported/home"
+                    os.makedirs(os.path.dirname(home), exist_ok=True)
+                    if run(["crates/talia-import/tests/home/make", home, "--turns", "60", "--threads", "40"])[0]:
+                        home = ""
+                if not home:
+                    say(at, "broken")
+                    continue
+                more = ["--imported", home]
+            code, said = run(["crates/talia-server/tests/web/walk", "--binary", talia, "--out", f"{temp}/walk-{at}", *more, "--only", t["name"]])
+            failed = re.findall(r"(?m)^FAIL  (.*)  \(.*\)$", said)
+            passed = re.findall(r"(?m)^pass  (.*) \(.*\)$", said)
+            if code == 0:
+                say(at, "green" if any(t["name"] in p for p in passed) else "absent")
+            else:
+                # Another step that it needs may be the one that fails: then this one was not asked.
+                say(at, "red" if t["name"] in failed else "broken")
+missing = [at for at, _ in mine if at not in answers]
+sys.exit(f"error: not asked: {missing}" if missing else 0)

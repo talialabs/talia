@@ -56,6 +56,12 @@ else:
     if code and "is missing: run native/scripts/server-programs" in said:
         print("the tests need the server: it is built, then they run again", flush=True)
         built, _ = run(["cargo", "build", "-p", "talia-server", "--bins", "--locked"], top)
+        if built == 0:
+            pack = ('cd target/debug && mkdir -p stripped && cp talia fake-claude stripped/ && strip --strip-debug stripped/talia stripped/fake-claude && '
+                    f'tar --zstd -cf "{out}/server.tar.zst" -C stripped talia fake-claude')
+            if subprocess.run(pack, shell=True, cwd=top).returncode == 0:
+                with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:
+                    f.write("server=true\n")
         code, said = run(args, cwd) if built == 0 else (built, "")
     # Cargo is content with a name that no test has.
     if code == 0 and args[1:2] == ["test"] and "--list" not in args and "--no-run" not in args and re.search(r"(?m)^running \d", said) and not re.search(r"(?m)^running [1-9]", said):
