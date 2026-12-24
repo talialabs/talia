@@ -448,3 +448,53 @@ fn a_provider_that_is_not_installed_still_names_the_model_and_offers_its_effort(
     press(&mut runtime, "option:effort:High");
     assert_eq!(says(&runtime, "effort").as_deref(), Some("Effort: High"));
 }
+
+#[test]
+fn the_keys_go_to_the_rail_and_back_and_it_ends_in_add_provider() {
+    let mut runtime = listed("model-favourites");
+    let at = |runtime: &Runtime<App>, key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.focused && one.key.as_deref() == Some(key))
+    };
+    let tab = "models-tab:favorites";
+    let shift_tab = KeyEvent {
+        key: Key::Tab,
+        mods: Mods::SHIFT,
+    };
+    for back in [KeyEvent::from(Key::Left), shift_tab] {
+        stroke(&mut runtime, back);
+        assert!(at(&runtime, tab), "to the tab that is shown");
+        // Up and Down go round the rail, whose last is "Add provider".
+        stroke(&mut runtime, KeyEvent::from(Key::Up));
+        assert!(at(&runtime, "models-add-provider"));
+        stroke(&mut runtime, KeyEvent::from(Key::Down));
+        assert!(at(&runtime, tab));
+        stroke(&mut runtime, KeyEvent::from(Key::Right));
+        assert!(at(&runtime, "model-search"));
+        assert!(open(&runtime));
+    }
+    // With words in the field, Left moves the caret.
+    type_in(&mut runtime, "k");
+    stroke(&mut runtime, KeyEvent::from(Key::Left));
+    assert!(at(&runtime, "model-search"));
+    stroke(&mut runtime, KeyEvent::from(Key::Escape));
+
+    let mut runtime = listed("model-favourites");
+    press(&mut runtime, "models-add-provider");
+    assert!(!open(&runtime));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert!(main_of(&runtime).adding_provider().is_some());
+}
+
+#[test]
+fn a_session_that_may_not_manage_the_providers_is_offered_none_to_add() {
+    let mut runtime = listed("model-favourites");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(false))
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("model-tabs").is_some());
+    assert!(runtime.find("models-add-provider").is_none());
+}
