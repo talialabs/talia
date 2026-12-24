@@ -14,7 +14,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
-use crate::details_card_view::{heading, section_body};
+use crate::details_card_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
@@ -33,22 +33,19 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
         return None;
     }
     let running = lines.iter().filter(|line| line.running).count();
-    let heading = heading(look, "Side chats")
-        .key("side-chats-heading")
-        .children((running > 0).then(|| {
-            text(format!("{running} running"))
-                .font(TINY)
-                .color(look.muted)
-        }));
-    let listed = section_body().children(lines.into_iter().map(|line| entry(look, line)));
-    Some(
-        col()
-            .key("side-chats")
-            .role("group")
-            .label("Side chats")
-            .child(heading)
-            .child(listed),
-    )
+    let summary = match running {
+        0 => String::new(),
+        running => format!("{running} running"),
+    };
+    let rows = lines.into_iter().map(|line| entry(look, line)).collect();
+    Some(details_card_view::section(
+        look,
+        main,
+        "Side chats",
+        summary,
+        None,
+        rows,
+    ))
 }
 
 fn entry(look: &Look, line: SideLine) -> El {
