@@ -11,7 +11,7 @@ use talia_milestones::Hub;
 use talia_provider::McpSessions;
 
 use crate::caller::Caller;
-use crate::catalogue::{DEFINITIONS, Definition};
+use crate::catalogue::{DEFINITIONS, Definition, OWN};
 use crate::events;
 use crate::exposure::{Loaded, Mode, TOOL_CALL, TOOL_SEARCH};
 use crate::kept;
@@ -214,7 +214,7 @@ fn answer_of(result: &Result<ToolOutput, ToolError>) -> Option<(&ToolOutput, boo
 impl Methods<'_> {
     /// The tools this caller can call.
     fn callable(&self) -> impl Iterator<Item = &'static Definition> {
-        DEFINITIONS.iter().filter(|definition| {
+        DEFINITIONS.iter().chain(OWN.iter()).filter(|definition| {
             self.tools.offers(&definition.name) && self.caller.sees(definition.listed_to)
         })
     }

@@ -3095,6 +3095,7 @@ dependencies = [
  "talia-kernel",
  "talia-peers",
  "talia-prims",
+ "talia-reports",
  "talia-settings",
  "talia-store",
  "talia-tailscale",
@@ -3478,10 +3479,10 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
- "talia-mac",
  "talia-model",
  "talia-prims",
  "talia-reads",
+ "talia-reports",
  "talia-rules",
  "talia-store",
  "tempfile",
@@ -4081,6 +4082,7 @@ dependencies = [
  "talia-provider",
  "talia-pull-requests",
  "talia-reads",
+ "talia-reports",
  "talia-rules",
  "talia-run-output",
  "talia-schema",
@@ -4585,6 +4587,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-report-names"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-reports",
+ "talia-shell",
+ "talia-store",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "talia-reports"
+version = "0.0.0"
+dependencies = [
+ "regress",
+ "serde_json",
+ "talia-json",
+ "talia-mac",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "talia-rpc"
 version = "0.1.0"
 dependencies = [
@@ -4836,6 +4869,7 @@ dependencies = [
  "talia-pull-requests",
  "talia-reads",
  "talia-recovery",
+ "talia-report-names",
  "talia-rpc",
  "talia-run",
  "talia-schedules",
