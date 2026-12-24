@@ -216,7 +216,7 @@ use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
-use talia_native_client::http::pair_blocking;
+use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
@@ -387,6 +387,8 @@ pub struct Pairing {
     pub phase: Phase,
     /// The link that was opened from outside into the field, and when.
     pub filled: Option<(String, Millis)>,
+    /// The only machine this page pairs with, and its name: a code asked for one thread's machine.
+    pub expected: Option<(String, String)>,
     /// The request this page waits for, by its number in `machines.asking`.
     asked: Option<u64>,
 }
@@ -1093,8 +1095,13 @@ impl App {
                 if let Some(waker) = waker {
                     answer.set_waker(waker);
                 }
-                answer.request(link, |link| {
-                    pair_blocking(&link).map_err(|error| error.to_string())
+                let expected = { pairing.expected.as_ref() }.map(|(machine, _)| machine.clone());
+                answer.request(link, move |link| {
+                    let paired = match &expected {
+                        Some(machine) => pair_blocking_expecting(&link, machine),
+                        None => pair_blocking(&link),
+                    };
+                    paired.map_err(|error| error.to_string())
                 });
                 pairing.asked = Some(self.machines.ask(answer));
                 Phase::Asking

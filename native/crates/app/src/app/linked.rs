@@ -623,11 +623,15 @@ impl App {
         });
     }
 
-    /// "Enter code": the screen that pairs, with the address filled in where one is known.
-    pub(crate) fn pair_by_hand(&mut self, host: Option<&str>) {
+    /// "Enter code": the screen that pairs, with the address filled in where one is known. It is
+    /// for the machine that has the thread and no other.
+    pub(crate) fn pair_by_hand(&mut self, host: Option<&str>, machine: &str, name: &str) {
         self.add_machine();
-        if let (Some(host), Screen::Pairing(pairing)) = (host, &mut self.screen) {
-            pairing.link = TextEdit::new(format!("{host}/pair#token="));
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            pairing.expected = Some((machine.to_owned(), name.to_owned()));
+            if let Some(host) = host {
+                pairing.link = TextEdit::new(format!("{host}/pair#token="));
+            }
         }
     }
 
@@ -657,7 +661,7 @@ impl App {
             Dialled::Paired(session) => *session,
             Dialled::Code(host) => {
                 if stayed && !ended.unasked {
-                    self.pair_by_hand(host.as_deref());
+                    self.pair_by_hand(host.as_deref(), &ended.machine, &ended.label);
                 }
                 return true;
             }

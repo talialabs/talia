@@ -1,11 +1,13 @@
 //! A thread of a linked machine read through the shown server, with made-up answers for each
 //! state.
 
-use rune::{Env, Runtime};
+use std::time::{Duration, Instant};
+
+use rune::{Env, Runtime, TextEdit};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
+use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::http::{environment, pair_blocking_expecting};
 use talia_native_client::pairing::Pairing;
@@ -466,6 +468,59 @@ fn connect_to_interact_says_how_far_it_is() {
     until(&mut runtime, "the form", |runtime| {
         runtime.find("link").is_some()
     });
+}
+
+/// "Enter code" is for the machine that has the thread: the page says which, and another server
+/// gets no place and no code.
+#[test]
+fn a_code_entered_by_hand_is_for_the_machine_of_the_thread() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (_other, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+
+    let (mut runtime, number) = opened();
+    streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+    let button = named(&runtime, "Connect to interact");
+    press(&mut runtime, &button);
+    let asked = calls(&runtime, "peerLinks.pairClient");
+    let (number, _) = asked.last().expect("asked for a pairing").clone();
+    let refused = Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "access:write is required".to_owned(),
+    };
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Err(refused),
+        },
+    );
+    until(&mut runtime, "the form", |runtime| {
+        runtime.find("link").is_some()
+    });
+    runtime.update(move |app, _| {
+        let Screen::Pairing(form) = &mut app.screen else {
+            panic!("not the pairing screen");
+        };
+        form.link = TextEdit::new(link);
+    });
+    runtime.click("connect");
+    // A scene is not woken: the answer is looked for.
+    let asked = Instant::now();
+    while !says(&runtime, "Another server answers at") {
+        assert!(asked.elapsed() < Duration::from_secs(60), "not refused");
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(says(&runtime, "the code of Tide"));
 }
 
 /// Two real servers, "Desk" linked to "Tower", and the app paired with "Desk" only. Tower's
