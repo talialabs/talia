@@ -50,7 +50,7 @@ fn retell(
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
-        let mut thread = main.thread().expect("a thread").clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
         let shell = Arc::make_mut(&mut view.shell);
         let row = shell.threads.iter_mut().find(|row| row.id == "t1");
         let row = Arc::make_mut(row.expect("its line"));
@@ -63,12 +63,20 @@ fn retell(
 
 #[test]
 fn a_failed_run_is_said_once_by_its_row_which_has_the_time_and_retry() {
-    let runtime = scene("run-failed");
+    let mut runtime = scene("run-failed");
+    // A time of its own, which no message has.
+    let at = NOW - 3_600_000;
+    retell(&mut runtime, move |_, thread| {
+        let mut items = thread.items.to_vec();
+        let error = items.iter_mut().find(|item| item.id == "error");
+        Arc::make_mut(error.expect("the error")).started = Some(at);
+        thread.items = items.into();
+    });
     assert!(runtime.find("failed-run").is_none(), "no strip beside it");
     assert_eq!(saying(&runtime, ERROR), 1);
     assert_eq!(saying(&runtime, "Run failed"), 0);
     assert_eq!(saying(&runtime, "Provider error"), 1);
-    assert_eq!(saying(&runtime, &clock(NOW - 80_000, NOW)), 1, "when");
+    assert_eq!(saying(&runtime, &clock(at, NOW)), 1, "when");
     assert!(runtime.find("retry").is_some());
 }
 
