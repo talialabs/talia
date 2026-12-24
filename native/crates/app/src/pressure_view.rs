@@ -5,7 +5,6 @@ use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use talia_native_client::pressure::{self, Agent, Hide, KINDS, Kind, Strained};
 
 use crate::app::{App, Main};
-use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pages_view;
@@ -62,7 +61,9 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut list = col()
         .key(LIST)
         .focusable(true)
-        .surface("dialog")
+        // Not a `surface`: it has the keyboard itself, and Space would press it and not page.
+        .hit()
+        .role("dialog")
         .label(pressure::sign_words(&shown).unwrap_or_default())
         .anchored(SIGN.to_owned(), Side::Top, Align::End, 4.0)
         .w(296.0)

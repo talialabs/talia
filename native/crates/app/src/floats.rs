@@ -10,6 +10,10 @@ use crate::app::App;
 const FAR: f32 = 16_384.0;
 
 /// What closes an open list on a press beside it. The list stands under or over `anchor`.
+///
+/// It is cut where what it is put into is cut: inside a pane that clips, a press in the sidebar
+/// still acts and leaves the list open. Never put it straight into something that scrolls, which
+/// would count its size as its own length.
 pub(crate) fn scrim<M>(
     key: &'static str,
     anchor: impl Into<String>,

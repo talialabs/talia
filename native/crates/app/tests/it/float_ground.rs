@@ -131,3 +131,33 @@ fn no_surface_lets_a_press_through_to_what_is_under_it() {
         .collect();
     assert!(lines.is_empty(), "{}:\n{}", lines.len(), lines.join("\n"));
 }
+
+/// The layer that closes a list reaches as far as the pane, and not as far as the pane is wide.
+#[test]
+fn a_press_beside_an_open_list_closes_it() {
+    let size = (1280.0, 800.0);
+    for (screen, list, scrim) in [
+        ("diff-base", "diff-menu", "diff-scrim"),
+        ("issues-views", "views-menu", "views-scrim"),
+        ("pulls-filter-labels", "pull-menu", "pull-scrim"),
+    ] {
+        still::forget();
+        let mut runtime = scene_in(screen, size, || scenes::NOW);
+        settle(&mut runtime);
+        let there = |runtime: &Runtime<App>| {
+            { runtime.elements().into_iter() }
+                .any(|one| one.key.as_deref() == Some(list) && !one.exiting)
+        };
+        assert!(there(&runtime), "{screen}: the list is open");
+        // At the window's right edge, below the lists.
+        let (x, y) = (size.0 - 12.0, size.1 - 12.0);
+        let hit = runtime.element_at_with(x, y, Pick::new().interactive(true));
+        let hit = hit.map(|hit| hit.path().to_owned()).unwrap_or_default();
+        assert!(hit.ends_with(scrim), "{screen}: a press reaches {hit}");
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert!(!there(&runtime), "{screen}: the list is closed");
+    }
+}
