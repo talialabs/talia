@@ -102,7 +102,7 @@ fn ready_in(store: Store) -> (Runtime<App>, Mic) {
 }
 
 /// What the app does when something woke it.
-fn woken(runtime: &mut Runtime<App>) {
+pub(crate) fn woken(runtime: &mut Runtime<App>) {
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
@@ -129,7 +129,7 @@ pub(crate) fn written(runtime: &mut Runtime<App>, words: &str) {
     heard(runtime, Heard::Transcript(words.to_owned()));
 }
 
-fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
+pub(crate) fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     let elements = runtime.elements();
     let element = elements
         .iter()
@@ -137,15 +137,15 @@ fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     Some(element.label.clone().unwrap_or_default())
 }
 
-fn button(runtime: &Runtime<App>) -> Option<String> {
+pub(crate) fn button(runtime: &Runtime<App>) -> Option<String> {
     label(runtime, "dictate")
 }
 
-fn draft(runtime: &Runtime<App>) -> String {
+pub(crate) fn draft(runtime: &Runtime<App>) -> String {
     main_of(runtime).draft.text.to_string()
 }
 
-fn sent(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<String> {
     actions(runtime)
         .iter()
         .filter_map(|action| match action {
@@ -155,7 +155,7 @@ fn sent(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
-fn finished(runtime: &Runtime<App>) -> usize {
+pub(crate) fn finished(runtime: &Runtime<App>) -> usize {
     let asks = asked(main_of(runtime));
     asks.iter()
         .filter(|ask| matches!(ask, Ask::Finish { .. }))
@@ -212,7 +212,7 @@ fn a_press_records_and_another_writes_the_words_into_the_field() {
 
     click(&mut runtime, "dictate");
     assert_eq!((mic.open.get(), mic.opened.get()), (1, 1));
-    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(button(&runtime).as_deref(), Some("Stop voice input"));
     let asks = asked(main_of(&runtime));
     let start = asks.iter().find_map(|ask| match ask {
         Ask::Start {
@@ -238,7 +238,7 @@ fn a_press_records_and_another_writes_the_words_into_the_field() {
     click(&mut runtime, "dictate");
     assert_eq!(mic.open.get(), 0);
     assert_eq!(finished(&runtime), 1);
-    assert_eq!(button(&runtime).as_deref(), Some("Transcribing"));
+    assert_eq!(button(&runtime).as_deref(), Some("Transcribing…"));
 
     written(&mut runtime, "check the upload");
     assert_eq!(draft(&runtime), "Before the release, check the upload");
@@ -328,7 +328,7 @@ fn a_recording_goes_on_when_its_thread_is_left_and_its_words_stay_with_it() {
     assert_eq!(named.as_deref(), Some(title.as_str()));
     assert_eq!(
         label(&runtime, "dictation-away").as_deref(),
-        Some("Finish voice input")
+        Some("Stop voice input")
     );
     // At the top of the window, in its middle.
     let pill = drawn(&runtime, "pill").expect("the pill");
@@ -360,7 +360,7 @@ fn the_pill_leads_back_to_its_thread_and_its_cross_drops_the_recording() {
     click(&mut runtime, "dictation-away-open");
     assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
     assert!(runtime.find("dictation-away").is_none());
-    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(button(&runtime).as_deref(), Some("Stop voice input"));
     assert_eq!(mic.open.get(), 1);
 
     open(&mut runtime, &second);
@@ -553,12 +553,12 @@ fn the_pill_stands_over_the_welcome_opened_from_the_settings() {
     assert_eq!(mic.open.get(), 1);
     assert_eq!(
         label(&runtime, "dictation-away").as_deref(),
-        Some("Finish voice input")
+        Some("Stop voice input")
     );
     // Its name leaves the welcome for the thread.
     click(&mut runtime, "dictation-away-open");
     assert!(!main_of(&runtime).welcome_shown());
-    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(button(&runtime).as_deref(), Some("Stop voice input"));
 }
 
 #[test]
@@ -570,7 +570,7 @@ fn no_pill_stands_over_a_new_threads_own_field() {
     assert!(main_of(&runtime).new_draft().is_some());
     click(&mut runtime, "dictate");
     assert_eq!(mic.open.get(), 1);
-    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(button(&runtime).as_deref(), Some("Stop voice input"));
     assert!(runtime.find("dictation-away").is_none());
 }
 
@@ -745,7 +745,7 @@ fn a_failure_says_why_and_offers_the_same_recording_again() {
     click(&mut runtime, "dictate");
     let again = asked(main_of(&runtime));
     assert!(matches!(again.last(), Some(Ask::Again { .. })), "{again:?}");
-    assert_eq!(button(&runtime).as_deref(), Some("Transcribing"));
+    assert_eq!(button(&runtime).as_deref(), Some("Transcribing…"));
     // Nothing was recorded again.
     assert_eq!((mic.open.get(), mic.opened.get()), (0, 1));
     written(&mut runtime, "at last");
@@ -801,7 +801,7 @@ fn words_are_shown_while_they_come() {
     let runtime = scene("dictation");
     let preview = label(&runtime, "dictation-preview");
     assert_eq!(preview.as_deref(), Some("Live transcription"));
-    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(button(&runtime).as_deref(), Some("Stop voice input"));
 }
 
 #[test]
@@ -911,12 +911,21 @@ fn words_for_a_message_never_answer_a_question_that_came_meanwhile() {
         let (mut runtime, _) = ready();
         runtime.click("message");
         click(&mut runtime, "dictate");
+        let partial = Heard::Partial {
+            committed: "Use the".to_owned(),
+            tentative: String::new(),
+        };
+        heard(&mut runtime, partial);
+        assert!(main_of(&runtime).live_words().is_some());
         if send {
             runtime.key(KeyEvent::from(Key::Enter));
         } else {
             click(&mut runtime, "dictate");
         }
         arrives(&mut runtime, "question", "limit");
+        // Nor are they drawn as if they were its answer.
+        assert!(main_of(&runtime).live_words().is_none());
+        assert!(drawn(&runtime, "dictation-preview").is_some());
         written(&mut runtime, "Use the old one.");
         woken(&mut runtime);
         assert_eq!(draft(&runtime), "", "the answer field");
@@ -1061,7 +1070,7 @@ fn recording_is_said_only_once_the_person_has_allowed_it() {
     mic.allowed.set(Some(true));
     woken(&mut runtime);
     assert_eq!((mic.open.get(), mic.opened.get()), (1, 1));
-    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(button(&runtime).as_deref(), Some("Stop voice input"));
     assert!(began(&runtime));
 }
 
@@ -1096,7 +1105,7 @@ fn a_refusal_or_a_change_of_mind_opens_nothing() {
         // Given up: nothing is opened. Left: it goes on, with the pill to see and stop it.
         assert_eq!(mic.opened.get(), u32::from(leaving), "leaving: {leaving}");
         let pill = label(&runtime, "dictation-away");
-        assert_eq!(pill.as_deref(), leaving.then_some("Finish voice input"));
+        assert_eq!(pill.as_deref(), leaving.then_some("Stop voice input"));
     }
 }
 
@@ -1236,7 +1245,7 @@ fn a_comment_is_dictated_into_its_field() {
     assert_eq!(mic.open.get(), 1);
     assert_eq!(
         label(&runtime, "comment-dictate").as_deref(),
-        Some("Finish voice input")
+        Some("Stop voice input")
     );
     // The message field's button is not the one that records.
     assert_eq!(button(&runtime).as_deref(), Some("Start voice input"));
@@ -2386,7 +2395,7 @@ pub(crate) fn drawn(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
     found.map(|one| one.rect)
 }
 
-fn right_click_microphone(runtime: &mut Runtime<App>) {
+pub(crate) fn right_click_microphone(runtime: &mut Runtime<App>) {
     let [x, y, w, h] = drawn(runtime, "dictate").expect("the microphone");
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
@@ -2394,7 +2403,7 @@ fn right_click_microphone(runtime: &mut Runtime<App>) {
 }
 
 /// What the open menu offers.
-fn offers(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn offers(runtime: &Runtime<App>) -> Vec<String> {
     let elements = runtime.elements().into_iter();
     let entries = elements.filter(|one| one.role == "menuitem");
     entries
@@ -2412,11 +2421,8 @@ fn a_right_click_on_the_microphone_finishes_or_drops_the_recording() {
     click(&mut runtime, "dictate");
     woken(&mut runtime);
     right_click_microphone(&mut runtime);
-    assert_eq!(
-        offers(&runtime),
-        ["Finish voice input", "Cancel voice input"]
-    );
-    choose(&mut runtime, "Finish voice input");
+    assert_eq!(offers(&runtime), ["Stop voice input", "Cancel voice input"]);
+    choose(&mut runtime, "Stop voice input");
     assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
 
     // While the words are written down only Cancel is left, on a button that takes no press.

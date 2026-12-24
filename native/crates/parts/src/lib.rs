@@ -13,6 +13,7 @@ pub mod list;
 pub mod news;
 pub mod notice;
 mod paint;
+pub mod popover;
 pub mod surface;
 pub mod switch;
 pub mod tooltip;

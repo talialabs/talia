@@ -301,7 +301,7 @@ fn of_branch(
     if branch.is_some() {
         // Its list opens under it.
         let open = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
-        all.extend(choose::menu(look, main, now).filter(|_| open));
+        all.extend(open.then(|| choose::card_branches(look, main, now)));
     }
     all
 }

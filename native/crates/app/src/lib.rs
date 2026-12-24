@@ -515,7 +515,9 @@ fn host_in(
         });
     })
     // What may have cost a connection, or brought a server back.
-    .on_visibility(|app: &mut App, visible, _| {
+    .on_visibility(|app: &mut App, visible, tx| {
+        app.unseen = !visible;
+        app.hold_pictures(tx);
         if visible {
             app.woke(Wake::Seen);
         }
@@ -1001,6 +1003,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    short_list::top::menu(app, main, dark, &mut menus);
     small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
@@ -1069,6 +1072,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(beside.filter(|_| alone).and_then(card))
         .children(floating.into_iter().flatten())
         .children(talk.map(|_| panel::toggle(look, width, expanded)))
+        // What the parts float over the window, such as the lists of the message field: over the
+        // panes and the card, under every dialog.
+        .child(talia_native_parts::popover::layer())
         .children(plan::overlays(app, main, dark))
         .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))

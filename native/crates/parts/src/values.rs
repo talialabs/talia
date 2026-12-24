@@ -135,6 +135,11 @@ pub const THUMB: f32 = 16.0;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:16`
 pub const THUMB_SMALL: f32 = 14.0;
 
+/// How far a popover stands from what opened it.
+///
+/// `apps/web/src/components/ui/popover.tsx:49`
+pub const GAP: f32 = 4.0;
+
 /// The same of the small one in the head of the diff.
 ///
 /// `refurnish, apps/web/src/components/DiffPanel.tsx:1707`
@@ -416,4 +421,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 9b6e174716cf0b30c93d817955d952c80f349632b597bebe850c26e5130f67be
+// 185999e485ff517a450ac3018c91ba283379e22c538d70664a7cc1a9ff813df0

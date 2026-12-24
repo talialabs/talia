@@ -785,7 +785,7 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
         if let Some(card) = &held.annotation {
             let attachment = card.attachment.as_ref();
             let picture = match attachment.and_then(|id| shown.pictures.get(id)) {
-                Some(Loaded::Ready(picture)) => Some(&picture.pixels),
+                Some(Loaded::Ready(picture)) => Some(picture.pixels()),
                 _ => None,
             };
             let open = shown.aside.events.told;
