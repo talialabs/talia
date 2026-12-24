@@ -102,7 +102,7 @@ fn is_heard(main: &Main) -> bool {
 
 impl App {
     /// The screens of all servers, also while the page that adds one is shown and has none.
-    pub(super) fn all_screens(&self) -> Vec<(&str, &Main)> {
+    pub(super) fn screens_to_ask(&self) -> Vec<(&str, &Main)> {
         match self.main() {
             Some(main) => self.every_screen(main).collect(),
             None => self.machines.every_parked_by_id().collect(),
@@ -127,8 +127,10 @@ impl App {
     /// Whether it is known that a restart stops no agent.
     fn is_quiet(&self) -> bool {
         let ends = |server: &str| self.here.ends_with_the_app(server);
-        let heard =
-            { self.all_screens().iter() }.all(|(server, screen)| !ends(server) || is_heard(screen));
+        let heard = self
+            .screens_to_ask()
+            .into_iter()
+            .all(|(server, screen)| !ends(server) || is_heard(screen));
         heard && self.threads_running().0 == 0
     }
 
@@ -192,7 +194,7 @@ impl App {
     /// Why the version that lies ready is not installed.
     fn update_refusal(&self) -> Option<String> {
         let needs = self.updater.versions.needs?;
-        let others: Vec<String> = { self.all_screens().into_iter() }
+        let others: Vec<String> = { self.screens_to_ask().into_iter() }
             .filter(|(server, screen)| !self.here.ends_with_the_app(server) && is_heard(screen))
             .map(|(server, _)| {
                 let known = &self.machines.known;
@@ -202,7 +204,7 @@ impl App {
             .collect();
         // One that somebody else runs is used as it is.
         let another = matches!(self.here.status, Some(Local::Ready { .. }))
-            && !{ self.all_screens().iter() }
+            && !{ self.screens_to_ask().into_iter() }
                 .any(|(server, _)| self.here.ends_with_the_app(server));
         needs.refusal(&others, self.here.looked_after() && !another)
     }
@@ -232,7 +234,7 @@ impl App {
 
     fn look_in_folder(&mut self, now: Millis) -> bool {
         let state = &mut self.updater;
-        let (Some(update), Some(installed), Some(folder)) =
+        let (Some(_), Some(installed), Some(folder)) =
             (&state.update, &state.installed, &state.versions.folder)
         else {
             return false;

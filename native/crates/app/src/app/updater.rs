@@ -661,7 +661,7 @@ impl App {
     #[must_use]
     pub fn threads_running(&self) -> (usize, usize) {
         let (mut here, mut elsewhere) = (0, 0);
-        for (server, screen) in self.all_screens() {
+        for (server, screen) in self.screens_to_ask() {
             let running = screen.running_threads();
             if self.here.ends_with_the_app(server) {
                 here += running;
