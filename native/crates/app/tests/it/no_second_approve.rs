@@ -15,7 +15,7 @@ use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 /// What was answered, by request.
-fn sent(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<String> {
     let sent = actions(runtime).iter().filter_map(|one| match one {
         Action::Decide { request, .. } => Some(format!("decided {request}")),
         Action::Dismiss { .. } => Some("skipped".to_owned()),
@@ -94,14 +94,14 @@ fn question(_: &Item) -> Item {
     (**asks.expect("a question")).clone()
 }
 
-fn aside(items: &[Value], requests: &Value) -> Runtime<App> {
+pub(crate) fn aside(items: &[Value], requests: &Value) -> Runtime<App> {
     let mut runtime = scene("tools");
     open_aside(&mut runtime);
     hear(&mut runtime, items, requests);
     runtime
 }
 
-fn may(id: &str) -> Value {
+pub(crate) fn may(id: &str) -> Value {
     item(
         id,
         "approval_request",

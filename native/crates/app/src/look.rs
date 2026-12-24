@@ -9,7 +9,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
-use talia_native_parts::Paint;
+use talia_native_parts::{Paint, values};
 
 use crate::app::theme_previews;
 use crate::forge_signs;
@@ -37,6 +37,8 @@ pub struct Look {
     /// The bar over a code block, and its edge and that of a table.
     pub code_head: Color,
     pub edge: Color,
+    /// The track of a switch that is off, and the edge of a checkbox.
+    pub input: Color,
     pub text: Color,
     /// Titles and names, a step brighter than running text.
     pub title: Color,
@@ -316,6 +318,7 @@ impl Look {
             muted: self.muted,
             line: self.line,
             hover: self.hover,
+            input: self.input,
         }
     }
 
@@ -557,6 +560,7 @@ impl Look {
         if let Some(colors) = theme {
             dress(&mut kit, colors, &contrast);
         }
+        talia_native_parts::checkbox::dress(&mut kit, text, panel, edge);
         let code_head = of("codeBackground", "#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(22.75))
@@ -645,6 +649,11 @@ impl Look {
             code,
             code_head,
             edge,
+            input: contrast.line(match theme {
+                Some(colors) => painted(colors, "input"),
+                None if dark => Color::WHITE.alpha(values::INPUT_DARK),
+                None => color(values::INPUT),
+            }),
             text,
             title: contrast.words(title),
             muted,

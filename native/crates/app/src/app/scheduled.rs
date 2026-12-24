@@ -59,7 +59,7 @@ impl Main {
     /// Follows the list while its page is shown, while the card has the thread's automations, and
     /// while a thread on screen shows the message of a task, which is told by the task's name.
     pub(super) fn sync_scheduled(&mut self) {
-        let page = self.settings_page() == Some(Page::Scheduled);
+        let page = self.own_settings_page() == Some(Page::Scheduled);
         // Listed there, or on the page of another machine's screen.
         let listed = page || self.scheduled.watched;
         // Its buttons ask what this session may do.
@@ -275,7 +275,7 @@ impl Main {
                 format!("{failed}: {}", refusal.text)
             };
             // A closed page says nothing, and the change would be taken as made.
-            if main.settings_page() != Some(Page::Scheduled) && !main.scheduled.watched {
+            if main.own_settings_page() != Some(Page::Scheduled) && !main.scheduled.watched {
                 main.notify(if refusal.tag == NOT_REACHED {
                     Notice::error(format!("\"{title}\": {said}"))
                 } else {
@@ -292,7 +292,7 @@ impl Main {
     #[must_use]
     pub(super) fn scheduled_changes_at(&self, now: Millis) -> Option<Millis> {
         let card = self.wants_automations() && !self.automations().is_empty();
-        let listed = self.settings_page() == Some(Page::Scheduled) || self.scheduled.watched;
+        let listed = self.own_settings_page() == Some(Page::Scheduled) || self.scheduled.watched;
         if !listed && !card {
             return None;
         }

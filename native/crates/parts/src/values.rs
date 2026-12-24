@@ -135,6 +135,58 @@ pub const THUMB: f32 = 16.0;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:16`
 pub const THUMB_SMALL: f32 = 14.0;
 
+/// The same of the small one in the head of the diff.
+///
+/// `refurnish, apps/web/src/components/DiffPanel.tsx:1707`
+pub const THUMB_TINY: f32 = 12.0;
+
+/// The room around the knob of a switch.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const SWITCH_EDGE: f32 = 2.0;
+
+/// The side of a checkbox.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:6`
+pub const CHECKBOX: f32 = 16.0;
+
+/// The ring around what the keyboard is at: how wide.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const RING: f32 = 2.0;
+
+/// How much of the words' colour that ring has.
+///
+/// `refurnish, apps/web/src/index.css:3093`
+pub const FOCUS_INK: f32 = 0.45;
+
+/// The mark in a checkbox.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:37`
+pub const CHECK_ICON: f32 = 12.0;
+
+/// How much of the input colour an unticked box is filled with in a dark window.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:6`
+pub const CHECK_DARK: f32 = 0.32;
+
+/// How much white the track of a switch that is off has in a dark window.
+///
+/// `refurnish, apps/web/src/index.css:1440`
+pub const INPUT_DARK: f32 = 0.11;
+
+// How much of a thing is seen.
+
+/// A control that is switched off.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const DIMMED: f32 = 0.64;
+
+/// The knob of a switch that is on for some.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:31`
+pub const MIXED: f32 = 0.7;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -202,6 +254,21 @@ pub fn slide(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.22, 1.0, 0.36, 1.0))
 }
 
+/// The dash of a checkbox, on a square of 24.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:48`
+pub const DASH: &str = r#"<path d="M5.252 12h13.496" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>"#;
+
+/// The tick of a checkbox, on a square of 24.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:63`
+pub const TICK: &str = r#"<path d="M5.252 12.7 10.2 18.63 18.748 5.37" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>"#;
+
+/// The track of a switch that is off, and the edge of a box, in a light window.
+///
+/// `Tailwind 4.3.3, theme.css:241` (zinc-300)
+pub const INPUT: &str = "#d4d4d8";
+
 /// What is seen of a row that leaves: the first part of the list's movement.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:3`
@@ -222,4 +289,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 6c2634681b0776ac18cb47bcf776dff7c5f971bbab697929ac0763dd03140ee4
+// 0d6d020262953b4b4b01e8f53911a57cafb37c9eb97c8bb1be2294a7176c141e

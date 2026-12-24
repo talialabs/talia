@@ -1,12 +1,12 @@
 //! What lies over the thread stays in the person's hands when the server says something.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::Runtime;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Screen, Server};
 use talia_native::sign_in_scenes;
 
 use crate::window::main_of;
-use crate::{enter, scene, settle};
+use crate::{enter_text, scene, settle};
 
 /// Draws the news, and holds that the button is where the runtime had it. A control that moves to
 /// another place in its tree is a new one to it, and a press on the way to it is lost.
@@ -62,8 +62,8 @@ fn the_first_thread_does_not_take_the_keyboard_from_what_lies_over_it() {
     runtime.update(|app, tx| app.main_mut().expect("the main screen").show(view, tx));
     settle(&mut runtime);
     assert!(main_of(&runtime).thread_id().is_some(), "a thread opened");
-    enter(&mut runtime, "typed at the settings");
-    runtime.key(KeyEvent::from(Key::Text("x".into())));
-    settle(&mut runtime);
+    // Without a space or Return: "Back to app" has the keyboard, and they press it.
+    enter_text(&mut runtime, "typed");
+    assert!(main_of(&runtime).settings_page().is_some(), "still open");
     assert_eq!(&*main_of(&runtime).draft.text, "");
 }

@@ -10,7 +10,7 @@ use talia_native_client::settings::Provider;
 
 use crate::agent_sign;
 use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
@@ -18,13 +18,7 @@ use crate::settings_page::{card, heading};
 use crate::sign_in_view::button;
 
 pub(crate) fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.provider_text_mut(scope, which) {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.provider_text_mut(scope, which))
 }
 
 /// What a field does when its words are to be saved.
