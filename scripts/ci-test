@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci-test   may the green of a run be trusted? The rules of scripts/ci-plan and scripts/ci-result for `rewrite`, and what ci-native-tests and
+# ci-test   may the green of a run be trusted? The rules of scripts/ci-plan and scripts/ci-result for the line, `main` (and for `rewrite`, the one before it), and what ci-native-tests and
 # ci-command do when nothing or not all was tested, tried in a few seconds in a checkout of its own. First step of .github/workflows/task.yml.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -82,6 +82,25 @@ for job in plan result; do
   is "a task, $job" "$(runs $job 1 $task)" runs
   is "a task started again, $job" "$(runs $job 2 $task)" runs
 done
+# What a push starts. bin/cut and native/scripts/cut/plan read the line of task.yml, letter by letter.
+is "main starts task.yml" "$(grep -c '^    branches: \[main, "ci-task/\*\*"\]$' "$top/.github/workflows/task.yml")" 1
+started() { python3 - "$top/.github/workflows" "$1" <<'X'
+import fnmatch, os, re, sys
+folder, branch = sys.argv[1:]; found = []
+for name in sorted(os.listdir(folder)):
+    on = re.search(r"(?ms)^on:\n(.*?)^\S", open(f"{folder}/{name}").read())[1]
+    push = re.search(r"(?ms)^  push:\n(.*?)(?=^  \S|\Z)", on)
+    lists = re.findall(r"(?m)^    branches: \[(.*)\]$", push[1]) if push else []
+    # Without a list, or in a form not known here, it may be any branch.
+    if push and (len(lists) != 1 or any(fnmatch.fnmatch(branch, one.strip(' "')) for one in lists[0].split(","))): found.append(name)
+print(" ".join(found) or "nothing")
+X
+}
+# A task's commit, which bin/ci-task makes, has no other workflow than task.yml.
+if [ -e "$top/.github/workflows/warm.yml" ] || [ ! -e "$top/.github/task.json" ]; then
+  is "a merge starts" "$(started main)" "task.yml warm.yml"
+  is "a push to the line before it starts" "$(started rewrite)" nothing
+fi
 # All others wait for `plan`, and none says that it runs when what it waits for did not.
 is "jobs that need plan" "$(python3 - "$top/.github/workflows/task.yml" <<'X'
 import re, sys

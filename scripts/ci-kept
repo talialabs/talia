@@ -4,7 +4,7 @@
 #   scripts/ci-kept name             the name for what the server's sources are in this commit
 #   scripts/ci-kept get <name> <to>  fetches and unpacks the newest such artifact. Exit code 1: there is none.
 # Only of runs of this repository's own branches: anybody may open a pull request and name an artifact.
-# The run of a commit of `rewrite` decides what is signed (one day that of main). So on these two it takes only what a run of the same branch left, started by a push, of a
+# The run of a commit of `main` decides what is signed (until Dec 24, 2026 that of `rewrite`). So on these two it takes only what a run of the same branch left, started by a push, of a
 # commit that really was its head: a branch's name proves nothing (a tag can have it too), GitHub's list of pushes does.
 set -euo pipefail
 case $1 in

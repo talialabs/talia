@@ -6,10 +6,10 @@
 A good cut is a run of cut.yml on the branch `cut` whose job `app` passed.
 SECURITY: what it left is built into this version, which is signed because ITS commit is on main after a green complete
 run. So the cut before has to be of a commit that could have been signed too: it is in the history of this one, was the
-head of the branch `rewrite` (GitHub's own list of pushes says so: neither a tag of that name nor a commit that was merged
-later with others is in it), and the first complete run of it or of what was pushed after it is not red. Else what a red
-commit left would stay in the versions after the repair. A trial (`cut-try/**`) goes on from trials of its own branch,
-and nothing goes on from a trial.
+head of the line (`rewrite`, then `main`; GitHub's own lists of pushes say so: neither a tag of that name nor a commit
+that was merged later with others is in them), and the first complete run of it or of what was pushed after it is not
+red. Else what a red commit left would stay in the versions after the repair. A trial (`cut-try/**`) goes on from trials
+of its own branch, and nothing goes on from a trial.
 It gives what is new (the commits since) and the run whose server and build folder are taken. Writes `about.json`'s fields
 as lines name=value. Needs gh and some history.
 The number is one more than the highest there was: of the versions that lie in the user's folder, by whatever way they were
@@ -25,8 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ["GITHUB_REPOSITORY"]
 BRANCH = os.environ["GITHUB_REF_NAME"]
 LONGEST = 300
-# The branch whose pushes and complete runs count; the signer has it as `line`.
-LINE = "rewrite"
+# The branches whose pushes and complete runs count, as one list by the time of the push: the line is `rewrite` and becomes
+# `main`. good-cut has them as `lines`. When `main` has been the line for a while, `rewrite` can go from here.
+LINES = ("rewrite", "main")
 
 
 def out(*cmd):
@@ -44,15 +45,22 @@ def passed(run, job):
 
 def was_next(sha):
     """Whether it was pushed to the line, and the first answer of a complete run from it on is not red."""
-    pushes = sorted((p for p in api(f"activity?ref=refs/heads/{LINE}&per_page=100") if p["ref"] == f"refs/heads/{LINE}"),
-                    key=lambda p: p["timestamp"])
-    after = [p["after"] for p in pushes]
+    pushes, runs = [], []
+    for line in LINES:
+        there = [p for p in api(f"activity?ref=refs/heads/{line}&per_page=100") if p["ref"] == f"refs/heads/{line}"]
+        if not there:
+            return False
+        # A list with all of its hundred may not be whole: what is older than its last is not known.
+        since = min(p["timestamp"] for p in there) if len(there) >= 100 else ""
+        pushes.append((since, there))
+        runs += [r for r in api(f"actions/workflows/task.yml/runs?event=push&branch={line}&per_page=100")["workflow_runs"]
+                 if r["event"] == "push" and r["head_branch"] == line and r["head_repository"]["full_name"] == REPO
+                 # As in signer/sign: these say nothing yet.
+                 and not (r["run_attempt"] <= 2 and (r["status"] != "completed" or r["conclusion"] in ("cancelled", "skipped")))]
+    since = max(s for s, _ in pushes)
+    after = [p["after"] for p in sorted((p for _, there in pushes for p in there if p["timestamp"] >= since), key=lambda p: p["timestamp"])]
     if sha not in after:
         return False
-    runs = [r for r in api(f"actions/workflows/task.yml/runs?event=push&branch={LINE}&per_page=100")["workflow_runs"]
-            if r["event"] == "push" and r["head_branch"] == LINE and r["head_repository"]["full_name"] == REPO
-            # As in signer/sign: these say nothing yet.
-            and not (r["run_attempt"] <= 2 and (r["status"] != "completed" or r["conclusion"] in ("cancelled", "skipped")))]
     for commit in after[after.index(sha):]:
         newest = max((r for r in runs if r["head_sha"] == commit), key=lambda r: r["run_started_at"], default=None)
         if newest:

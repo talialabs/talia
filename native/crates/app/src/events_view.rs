@@ -698,7 +698,9 @@ pub(crate) fn opened(app: &mut App, target: &str, tx: &mut Tx) {
                 main.notify(Notice::error("Unable to open link").text(path.to_owned()));
             }
         }
-        Some(("thread", id)) if main.view.shell.thread(id).is_some() => main.open_thread(id),
+        Some(("thread", id)) if main.view.shell.thread(id).is_some() => {
+            crate::composer::follow(main, tx, |main| main.open_thread(id));
+        }
         Some(("thread", _)) => {
             main.notify(Notice::error("Thread not found"));
         }
