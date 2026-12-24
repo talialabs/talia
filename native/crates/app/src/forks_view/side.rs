@@ -281,7 +281,13 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
         .px(INSET)
         .pt(8.0)
         .gap(6.0)
-        .items_center();
+        .items_center()
+        // Escape says no, wherever the keyboard is, and the turn goes on.
+        .on_escape(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.keep_side();
+            }
+        });
     // It has the keyboard, so that a second press of the key that asked says no.
     let keep = opened_in_pane(keep.press_on_return(), "keep-side");
     Some(line.child(asked).child(keep).child(delete))

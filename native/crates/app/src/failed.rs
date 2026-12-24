@@ -30,11 +30,7 @@ pub fn strip(look: &Look, main: &Main) -> Option<El> {
             button
                 .focusable(true)
                 .hover_fill(look.hover)
-                .on_press(|app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.retry_failed();
-                    }
-                })
+                .on_press(crate::keys::meant_for(Main::retry_failed))
         }
     });
     let dismiss = el()

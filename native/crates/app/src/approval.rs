@@ -14,7 +14,7 @@ use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, ver
 use crate::app::App;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
-use crate::{icons, keys};
+use crate::{icons, keys, pane_view};
 
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
 const LOST_CHILD: &str =
@@ -540,6 +540,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     });
     // Names this card's "More" alone: another approval can wait above it.
     let trigger = format!("more:{request}");
+    let main = shown.links;
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
@@ -562,7 +563,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         options
             .on_escape(move |app: &mut App, _: &mut Tx| fold(app))
             .escape_band(keys::MORE)
-            .focus_return(trigger.clone())
+            .focus_return(pane_view::way_back(main, &trigger))
     });
 
     let session = buttons.session.as_ref().map(|one| {
@@ -601,7 +602,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .on_press(changes(request, |card| card.more = !card.more))
             .build(&kit)
             .key("more");
-        row().key(trigger).child(button)
+        row().key(pane_view::way_back(main, &trigger)).child(button)
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);

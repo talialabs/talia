@@ -100,6 +100,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod pins;
 pub mod places;
+pub(crate) mod pointer;
 pub mod preferences;
 mod pressure;
 mod proactive;
@@ -312,6 +313,7 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
+    pub(crate) pointer: pointer::Pointer,
     /// The threads that were on screen, and their switcher.
     pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
@@ -739,6 +741,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
             microphone: None,
@@ -1530,6 +1533,12 @@ impl Main {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
         });
+        let mut quotes = false;
+        self.each_pane(|main| {
+            let (rests, due) = main.quote_tick(now);
+            quotes |= rests;
+            wakes.at(quotes::WAKE, due);
+        });
         wakes.at(palette::WAKE, self.palette_tick(now));
         wakes.at(pullwork::WAKE, self.preview_tick(now));
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
@@ -1537,7 +1546,7 @@ impl Main {
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
-        changed |= turned;
+        changed |= turned | quotes;
         wakes.at(glance::card::WAKE, due);
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
