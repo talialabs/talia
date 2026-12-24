@@ -7,6 +7,7 @@ use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
 
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::{self, Shown};
@@ -200,18 +201,11 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
 
 fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
     let anchor = menu_key(id);
-    let scrim = el()
-        .key("plan-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(anchor.clone())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.turns.plan_menu = None;
-            }
-        });
+    let scrim = crate::floats::scrim("plan-scrim", anchor.clone(), |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.turns.plan_menu = None;
+        }
+    });
     let entry = |key: &str, words: &str| {
         row()
             .key(key.to_owned())
@@ -249,7 +243,7 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
     });
     let list = col()
         .key("plan-actions")
-        .role("menu")
+        .surface("menu")
         .label("Plan actions")
         .anchored(anchor, Side::Bottom, Align::End, 4.0)
         .w(210.0)

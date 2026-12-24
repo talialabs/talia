@@ -13,6 +13,7 @@ use talia_native_client::pull_query::Filters;
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::{button, chevron, entry, page_notice, scrolls, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -233,7 +234,7 @@ pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El
 fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
-        .role("menu")
+        .surface("menu")
         .label(label.to_owned())
         .w(250.0)
         .max_h(420.0)
@@ -261,14 +262,11 @@ pub(crate) fn floating(
     rows: Vec<El>,
     (wide, align): (f32, rune::Align),
 ) -> [El; 2] {
-    let scrim = el()
-        .key("pull-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, key))
-        .on_press(|app: &mut App| act(app, Main::close_pull_menu));
+    let scrim = crate::floats::scrim(
+        "pull-scrim",
+        pane_view::way_back(main, key),
+        |app: &mut App| act(app, Main::close_pull_menu),
+    );
     let list = list(look, "pull-menu", label, rows).w(wide).anchored(
         pane_view::way_back(main, key),
         Side::Bottom,

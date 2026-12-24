@@ -1377,9 +1377,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.
     app.bring_notices();
-    let mut due = None;
-    changed |= app.each_on_window(|app| notices::poll(app, now, &mut due, tx));
-    wakes.at(notices::WAKE, due);
+    changed |= app.each_on_window(|app| notices::poll(app, now, &mut wakes, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();
     wakes.at(second_machine::WAKE, app.adding_due());

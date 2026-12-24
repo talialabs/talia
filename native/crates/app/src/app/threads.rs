@@ -599,7 +599,11 @@ impl Main {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
                 Err(refusal) => main.say(None, refusal_words(&refusal)),
             }
+            // It may be in no repository.
+            main.every_pane(Self::follow_diff);
         });
+        // Every change of a new thread's project or worktree comes through here.
+        self.every_pane(Self::follow_diff);
     }
 
     fn folder_read(&self, draft: &Draft) -> Read {
