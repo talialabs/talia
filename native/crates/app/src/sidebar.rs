@@ -989,6 +989,10 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
             shown.mark.map_or("idle", Mark::spoken)
         ))
         .focus_selected(chosen)
+        // As in a web page (`tabIndex={0}`): Tab reaches the row, Return and Space open it, and
+        // the Menu key and Shift+F10 give its menu. A press of the pointer does not focus it.
+        .focusable(true)
+        .keyboard_focus_only()
         .hover_group()
         .radius(8.0)
         .fill(fill)
@@ -1042,6 +1046,20 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = one();
     let dark = look.kit.dark;
     let row = draggable(row, carried).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
+    let (of, id) = one();
+    // F2 renames the row that has the keyboard, as `SidebarThreadRow.tsx` does.
+    let row = row.on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        if event.key != Key::Function(2) || tx.focused() != Some("card") {
+            return false;
+        }
+        app.close_thread_card();
+        let Some(main) = app.server_mut(&of) else {
+            return false;
+        };
+        main.row_action(&id, RowAction::Rename);
+        tx.focus_when_shown(RENAME, false);
+        true
+    });
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();

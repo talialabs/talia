@@ -6,7 +6,7 @@ use talia_native_client::requests::{self, Reply};
 
 use crate::app::Main;
 use crate::app::pasted::Place;
-use crate::ask::{option, reached};
+use crate::ask::{left, option, reached, seen};
 use crate::keys;
 use crate::look::{Look, TINY};
 
@@ -14,6 +14,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let (asked, ask, question, answer) = main.side_asked(thread)?;
     let total = asked.questions.len();
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
+    let side = Some(thread.to_owned());
     let many = question.multi_select == Some(true);
     // Digits choose here only while this pane has the keyboard.
     let badges = !off && main.side_has_keyboard() == Some(thread);
@@ -36,10 +37,13 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             return row;
         }
         let thread = thread.to_owned();
-        reached(row).on_press(keys::answers(move |app| {
+        reached(row).on_press(keys::answers_question(side.clone(), move |app, by_key| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.side_pick(&thread, &value, now);
+                if by_key {
+                    main.follow_pick();
+                }
             }
         }))
     });
@@ -53,7 +57,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .variant(variant)
             .control_size(ControlSize::Small)
             .disabled(off || held)
-            .on_press(keys::answers(move |app| {
+            .on_press(keys::answers_question(side.clone(), move |app, _| {
                 if let Some(main) = app.main_mut() {
                     what(main, &thread);
                 }
@@ -71,7 +75,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
         "Answer"
     };
     let footer = row()
-        .key("side-question-footer")
+        // Another one for each question, as in the thread.
+        .key(format!(
+            "side-question-footer:{}:{}",
+            asked.request, ask.index
+        ))
         .gap(8.0)
         .items_center()
         .child(
@@ -112,9 +120,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .role("alert")
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
+    let box_ =
+        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
     Some(
-        col()
-            .key("side-question")
+        box_.key("side-question")
+            .child(seen(Some(thread), asked, ask.index, question, &answer))
             .role("group")
             .label("Question")
             .mx(12.0)

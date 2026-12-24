@@ -44,6 +44,98 @@ impl Main {
         self.refold();
     }
 
+    /// Since when the card has been on the screen, none once it has left it.
+    pub(crate) fn approval_seen(&mut self, request: &str, since: Option<f64>) {
+        match since {
+            Some(_) => self.cards.entry(request.to_owned()).or_default().shown = since,
+            // A card that went with its thread has nothing left to forget.
+            None => {
+                if let Some(card) = self.cards.get_mut(request) {
+                    card.shown = None;
+                }
+            }
+        }
+    }
+
+    /// Whether a key may answer this card: it has stood for longer than the presses of a double
+    /// click are apart, and as long since a key answered the one before. A press that was under
+    /// way is not one on it.
+    fn approval_settled(&self, request: &str, clock: f64, wait: f64) -> bool {
+        let shown = self.cards.get(request).and_then(|card| card.shown);
+        // None: it is scrolled out of sight, and nobody sees what a key would answer.
+        shown.is_some_and(|shown| {
+            let since = self.answered_by_key.map_or(shown, |last| last.max(shown));
+            crate::keys::settled(since, clock, wait)
+        })
+    }
+
+    /// A button of the card, or a key that stands for one. Once the last approval is answered the
+    /// message field has the keyboard (the web app's `onApprovalAnswered`).
+    pub(crate) fn answer_from_card(
+        &mut self,
+        request: &str,
+        decision: Decision,
+        key: Option<(f64, f64)>,
+    ) {
+        if let Some((clock, wait)) = key {
+            if !self.approval_settled(request, clock, wait) {
+                return;
+            }
+            self.answered_by_key = Some(clock);
+        }
+        // Not that of a side chat, which has a field of its own.
+        let last = self.approvals().count() + self.child_approvals().len() <= 1
+            && self.side_asking(request).is_none();
+        self.compose_after = last.then(|| request.to_owned());
+        self.decide(request, decision);
+    }
+
+    /// What Return (`approve`) or Escape would answer: the first approval of the open thread that
+    /// can still be answered, and how (the web app's `TimelinePendingApprovalRow.tsx`).
+    pub(crate) fn approval_for_key(&self, approve: bool) -> Option<(String, Decision)> {
+        let mut live = self.approvals();
+        let approval = live.find(|one| one.waiting.reply != Reply::Lost)?;
+        let card = self.cards.get(&approval.request)?;
+        if card.shown.is_none() || card.responding {
+            return None;
+        }
+        let buttons = approval.buttons();
+        let one = match approve {
+            // "Always allow this session" makes the approval count for the session.
+            true if card.always => buttons.session.or(buttons.primary),
+            true => buttons.primary,
+            false => buttons.decline,
+        };
+        Some((approval.request.clone(), one?.decision))
+    }
+
+    /// `held` is a key that repeats, which answers nothing.
+    pub(crate) fn answer_by_key(&mut self, approve: bool, held: bool, clock: f64, wait: f64) {
+        if let Some((request, decision)) = self.approval_for_key(approve)
+            && !held
+        {
+            self.answer_from_card(&request, decision, Some((clock, wait)));
+        }
+    }
+
+    /// The answered approval has gone: the message field has the keyboard, unless it is elsewhere.
+    pub(super) fn compose_after_approval(&mut self, tx: &mut Tx) {
+        let Some(request) = &self.compose_after else {
+            return;
+        };
+        if self.approvals().any(|one| one.request == *request)
+            || self.child_requests().any(|one| one == *request)
+        {
+            return;
+        }
+        self.compose_after = None;
+        // Not into the thread that came in the place of one that went.
+        if !self.covered() && !self.meant_for_gone() && tx.focused().is_none() {
+            self.field_back = Some(tx.clock());
+            crate::composer::focus(self, tx);
+        }
+    }
+
     /// Changes the card of an approval.
     pub fn card(&mut self, request: &str, change: impl FnOnce(&mut Card)) {
         change(self.cards.entry(request.to_owned()).or_default());
@@ -78,6 +170,58 @@ impl Main {
             }
         }
         self.refold();
+    }
+
+    /// The question that is asked now, here or in a side chat, has come on the screen. True when
+    /// a key picked the answer before it, so that the keyboard goes along.
+    pub(crate) fn question_seen(&mut self, side: Option<&str>, clock: f64) -> bool {
+        let shown = match side {
+            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
+            None => self.ask_mut().map(|ask| &mut ask.shown),
+        };
+        if let Some(shown) = shown {
+            *shown = Some(clock);
+        }
+        std::mem::take(&mut self.picked_by_key)
+    }
+
+    /// Whether a key may answer the question that is asked now: it was there before the press.
+    pub(crate) fn question_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+        let shown = match side {
+            Some(thread) => self.side_asked(thread).and_then(|(_, ask, ..)| ask.shown),
+            None => self.ask().and_then(|ask| ask.shown),
+        };
+        shown.is_some_and(|shown| crate::keys::settled(shown, clock, wait))
+    }
+
+    /// The question has left the field, which is the message's again.
+    pub(crate) fn question_left(&mut self, clock: f64) {
+        self.field_back = Some(clock);
+        self.picked_by_key = false;
+    }
+
+    /// Whether Return may send what is in the field, here or in a side chat. The second of two
+    /// presses, which was meant for the question or the approval before, sends no draft; nor does
+    /// it take an answer of before for a question that has just come, unless words are written.
+    pub(crate) fn return_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+        let words = match side {
+            Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
+            None => self.answer().map(|answer| answer.custom),
+        };
+        let back = self.field_back;
+        let new = words.is_some_and(|words| words.trim().is_empty())
+            && !self.question_settled(side, clock, wait);
+        !new && back.is_none_or(|back| crate::keys::settled(back, clock, wait))
+    }
+
+    /// A key picked the choice that was just picked.
+    pub(crate) fn follow_pick(&mut self) {
+        self.picked_by_key = true;
+    }
+
+    /// The answer is to be written: a choice that was just picked does not go on by itself.
+    pub(crate) fn write_own(&mut self) {
+        self.advance_at = None;
     }
 
     /// The question that waits, the first if there are several.
@@ -201,6 +345,7 @@ impl Main {
         if !last {
             if let Some(ask) = self.ask_mut() {
                 ask.index += 1;
+                ask.shown = None;
             }
             self.load_field();
             return;
@@ -234,6 +379,7 @@ impl Main {
         self.store_field();
         if let Some(ask) = self.ask_mut() {
             ask.index = ask.index.saturating_sub(1);
+            ask.shown = None;
         }
         self.load_field();
     }

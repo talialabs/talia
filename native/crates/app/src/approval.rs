@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, col, el, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
@@ -83,9 +83,23 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
+    let request = approval.request.clone();
+    let gone = approval.request.clone();
+    let card = col();
+    let card = keys::hands_on_nothing(card, format!("approval:{}", approval.request));
     col().py(6.0).child(
-        col()
-            .key("approval")
+        card.key("approval")
+            // A card built beside what is seen, or scrolled out of sight, takes no bare key.
+            .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.approval_seen(&request, on.then(|| tx.clock()));
+                }
+            })
+            .on_unmount(move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.approval_seen(&gone, None);
+                }
+            })
             .role("group")
             .label(label)
             .selection_copy(move |selection| Some(copied(&copies, selection)))
@@ -495,7 +509,14 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
-            .on_press(keys::answers(move |app| decide(app, &request, decision)));
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                // Asked now: what answers may run after this press is over.
+                let by_key = tx
+                    .by_keys()
+                    .then(|| (tx.clock(), tx.double_click_interval()));
+                let request = request.clone();
+                keys::answers(move |app| decide(app, &request, decision, by_key))(app, tx);
+            });
         match &one.warning {
             Some(warning) => {
                 let warning = approval_text::named(warning);
@@ -638,9 +659,10 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     )
 }
 
-fn decide(app: &mut App, request: &str, decision: Decision) {
+/// `by_key` is when a key pressed the button and how far apart the presses of a double click are.
+fn decide(app: &mut App, request: &str, decision: Decision, by_key: Option<(f64, f64)>) {
     if let Some(main) = app.main_mut() {
-        main.decide(request, decision);
+        main.answer_from_card(request, decision, by_key);
     }
 }
 

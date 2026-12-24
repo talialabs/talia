@@ -84,7 +84,7 @@ fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
 }
 
 /// The server answers the newest request of `method`.
-fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
     let number = asked(runtime, method).last().expect("a request").0;
     runtime.update(move |app, _| {
         app.main_mut()

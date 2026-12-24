@@ -91,7 +91,7 @@ fn answers(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// The approval or the question of another scene waits in the open thread too.
-fn wait_here(runtime: &mut Runtime<App>, from: &str) {
+pub(crate) fn wait_here(runtime: &mut Runtime<App>, from: &str) {
     let other = scene(from);
     let thread = main_of(&other).thread().expect("a thread");
     let waits = |item: &&Arc<Item>| match &item.kind {
@@ -124,18 +124,21 @@ enum Over {
     Side,
 }
 
+/// A page of a pull request beside what waits, whose labels are chosen from a list.
+pub(crate) fn by_labels(asks: &str) -> Runtime<App> {
+    let mut runtime = scene_in("links", SIZE, || scenes::NOW);
+    wait_here(&mut runtime, asks);
+    click(&mut runtime, LINK);
+    let main = runtime.state.main_mut().expect("a screen");
+    issues_scenes::answer(main, "pullRequests.detail", Ok(edit_detail()));
+    issues_scenes::answer(main, "pullRequests.activity", Ok(talk_activity()));
+    settle(&mut runtime);
+    runtime
+}
+
 fn begin(asks: &str, over: Over) -> Runtime<App> {
     match over {
-        Over::Labels => {
-            let mut runtime = scene_in("links", SIZE, || scenes::NOW);
-            wait_here(&mut runtime, asks);
-            click(&mut runtime, LINK);
-            let main = runtime.state.main_mut().expect("a screen");
-            issues_scenes::answer(main, "pullRequests.detail", Ok(edit_detail()));
-            issues_scenes::answer(main, "pullRequests.activity", Ok(talk_activity()));
-            settle(&mut runtime);
-            runtime
-        }
+        Over::Labels => by_labels(asks),
         Over::Card => scene_in(asks, NARROW, || scenes::NOW),
         _ => scene(asks),
     }
@@ -168,7 +171,7 @@ fn lay(runtime: &mut Runtime<App>, what: Over) {
 }
 
 /// Space and Return on `button` behind what lies over it: the case, if that answered. With nothing
-/// over it each has to answer.
+/// over it each has to answer, on a card that has stood long enough for a key.
 fn try_it(
     what: &str,
     button: &'static str,
@@ -177,6 +180,7 @@ fn try_it(
 ) -> Option<String> {
     let case = format!("{what}: {button} under {lie:?}");
     let mut runtime = begin();
+    runtime.frame(1.0);
     lay(&mut runtime, lie);
     assert!(over(&runtime), "{case}: nothing lies over it");
     let before = answers(&runtime);
@@ -193,6 +197,7 @@ fn try_it(
 
     for press in [Key::Text(" ".to_owned()), Key::Enter] {
         let mut runtime = begin();
+        runtime.frame(1.0);
         go(&mut runtime, button);
         assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
         let said = format!("{case}: {press:?} with nothing open");
@@ -253,7 +258,7 @@ fn no_key_sends_the_answer_of_a_question_behind_a_menu() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-fn aside(asks: bool) -> Runtime<App> {
+pub(crate) fn aside(asks: bool) -> Runtime<App> {
     let mut runtime = scene("tools");
     open_aside(&mut runtime);
     if asks {
@@ -329,6 +334,8 @@ fn the_keyboard_approves_beside_search_results_and_a_pages_sign_in() {
             runtime.update(|_, tx| tx.focus("approve", true));
             settle(&mut runtime);
             assert!(is_at(&runtime, "approve"), "{screen}: at Approve");
+            // A card that has only just come takes no key.
+            runtime.frame(1.0);
             let before = answers(&runtime);
             key(&mut runtime, press.clone(), false);
             assert_ne!(answers(&runtime), before, "{screen}: {press:?}");

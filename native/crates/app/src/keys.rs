@@ -1,9 +1,9 @@
-//! Keys that no control takes: the shortcuts and the digits of a question. No key answers an
-//! approval (the web app has none).
+//! Keys that no control takes: the shortcuts, the digits of a question, and, where that is switched
+//! on, Return and Escape for an approval that waits.
 
 use std::rc::Rc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
+use rune::{El, ElementInfo, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
@@ -126,11 +126,51 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
         tx.read_elements(move |app: &mut App, shown, _| {
             let card =
                 |one: &ElementInfo| !one.exiting && one.key.as_deref() == Some("details-behind");
-            if !layered(shown, &[&BESIDE]) && !shown.iter().any(card) {
+            // A button that has the keyboard is seen under a card that came up under the pointer.
+            if !layered(shown, &[&BESIDE, &HOVERS]) && !shown.iter().any(card) {
                 pane_view::act_in(app, pane, |app| act(app));
             }
         });
     }
+}
+
+/// A press that answers the question of `side`, or of the thread. A key does so only once the
+/// question has stood for a moment: the second of two presses was meant for the one before. `act`
+/// is told whether it was a key.
+pub(crate) fn answers_question(
+    side: Option<String>,
+    act: impl Fn(&mut App, bool) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let act = Rc::new(act);
+    move |app, tx| {
+        // Asked now: what answers may run after this press is over.
+        let by_key = tx
+            .by_keys()
+            .then(|| (tx.clock(), tx.double_click_interval()));
+        let (act, side) = (Rc::clone(&act), side.clone());
+        answers(move |app| {
+            let settled = |(clock, wait): (f64, f64)| {
+                let main = app.main();
+                main.is_some_and(|main| main.question_settled(side.as_deref(), clock, wait))
+            };
+            if by_key.is_none_or(settled) {
+                act(app, by_key.is_some());
+            }
+        })(app, tx);
+    }
+}
+
+/// A card that is answered hands the keyboard to nothing when its button is switched off or gone:
+/// Rune would give it to the button beside it, or to the message field, and the next Return would
+/// press that. `name` tells the cards apart.
+pub(crate) fn hands_on_nothing(card: El, name: String) -> El {
+    card.on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+        if within {
+            app.answering = Some(name.clone());
+        } else if app.answering.as_ref() == Some(&name) {
+            app.answering = None;
+        }
+    })
 }
 
 /// `chat.new`: a thread is begun and its message field has the keyboard.
@@ -139,6 +179,53 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
         main.new_thread();
         composer::focus(main, tx);
     }
+}
+
+/// Whether what came up at `since` has stood for longer than the presses of a double click are
+/// apart, and at most a second, however slow a double click may be. A press that was under way is
+/// not one on it.
+pub(crate) fn settled(since: f64, clock: f64, wait: f64) -> bool {
+    clock - since >= wait.clamp(0.5, 1.0)
+}
+
+/// Return approves and Escape declines when the keyboard is in no field, button or dialog
+/// (`keepsApprovalKeys` in the web app's `TimelinePendingApprovalRow.tsx`). Of what else takes the
+/// keyboard here, the card's scroll boxes keep no keys there. Like a question's digits, the keys do
+/// nothing under a menu, nor when they may be meant for a thread that has gone.
+fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let approve = match event.key {
+        Key::Enter => true,
+        Key::Escape => false,
+        _ => return false,
+    };
+    let free = tx.focused().is_none_or(|key| {
+        (key.ends_with("-box") || key == "files" || key == "diff") && tx.focus_within("approval")
+    });
+    let answers = |main: &Main| {
+        main.takes_thread_keys()
+            // The details card over a narrow window hides what a key would answer.
+            && !main.card_floats()
+            // Escape first drops a recording that is not on the screen (the web app's
+            // `useDictationShortcut.ts` takes it before anything else).
+            && (approve || !main.escape_drops_dictation())
+            && !main.meant_for_gone()
+            && main.approval_for_key(approve).is_some()
+    };
+    let on = app.bare_keys_approve;
+    if !on || !free || event.mods != Mods::default() || !app.main().is_some_and(answers) {
+        return false;
+    }
+    let (held, clock, wait) = (tx.key_repeat(), tx.clock(), tx.double_click_interval());
+    // The second of two quick presses was meant for what the first one closed.
+    if app.pressed_at[1].is_some_and(|last| !settled(last, clock, wait)) {
+        return true;
+    }
+    uncovered(tx, move |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.answer_by_key(approve, held, clock, wait);
+        }
+    });
+    true
 }
 
 /// What nothing that has the keyboard has taken.
@@ -161,6 +248,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     crate::left::into_card(app, event, tx)
+        || crate::pairing::escape(app, event, tx)
         || workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || surfaces::key(app, event, tx)
@@ -171,6 +259,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
         || event.key == Key::Escape && event.mods == Mods::default() && close(app, event, tx)
+        || approval(app, event, tx)
         || composer::typed_beside(app, event, tx)
         || shortcuts::press(app, event, tx, false)
         || dictation_view::escape_away(app, event)
@@ -195,4 +284,18 @@ fn close(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tabs_view::focus(main, tx);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settled;
+
+    #[test]
+    fn a_key_answers_after_a_double_click_and_after_a_second_at_most() {
+        assert!(!settled(1.0, 1.4, 0.2));
+        assert!(settled(1.0, 1.5, 0.2));
+        assert!(!settled(1.0, 1.8, 0.9));
+        // The slowest double click a system can be set to.
+        assert!(settled(1.0, 2.0, 5.0));
+    }
 }

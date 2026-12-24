@@ -27,6 +27,8 @@ pub struct Ask {
     pub(super) kept: String,
     /// When a picked choice goes on by itself.
     advance_at: Option<Millis>,
+    /// Since when the question at [`Self::index`] has been on the screen.
+    pub(in crate::app) shown: Option<f64>,
 }
 
 impl Ask {
@@ -99,11 +101,12 @@ impl Main {
                 error: None,
                 kept,
                 advance_at: None,
+                shown: None,
             }
         });
     }
 
-    fn side_ask_mut(&mut self, thread: &str) -> Option<&mut Ask> {
+    pub(in crate::app) fn side_ask_mut(&mut self, thread: &str) -> Option<&mut Ask> {
         self.forks.side.chats.get_mut(thread)?.ask.as_mut()
     }
 
@@ -190,6 +193,13 @@ impl Main {
         }
     }
 
+    /// The answer is to be written: a choice that was just picked does not go on by itself.
+    pub(crate) fn side_write_own(&mut self, thread: &str) {
+        if let Some(ask) = self.side_ask_mut(thread) {
+            ask.advance_at = None;
+        }
+    }
+
     /// To the next question, or sends the answers after the last one.
     pub fn side_advance(&mut self, thread: &str) {
         if let Some(ask) = self.side_ask_mut(thread) {
@@ -225,6 +235,7 @@ impl Main {
         match answers {
             None => {
                 ask.index = next;
+                ask.shown = None;
                 put(&mut chat.field, &typed.unwrap_or_default());
                 self.refold_side();
             }
@@ -264,6 +275,7 @@ impl Main {
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
             ask.index = before;
+            ask.shown = None;
             ask.advance_at = None;
         }
         put(&mut chat.field, &typed.unwrap_or_default());
