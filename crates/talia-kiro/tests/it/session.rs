@@ -211,19 +211,6 @@ impl Shown {
     }
 }
 
-/// Upstream writes the words so far as the result of a subagent that works on
-/// when a message takes its turn's place; talia writes none until it ends.
-fn without_results_of_the_running(mut seen: Value) -> Value {
-    for turn in seen.as_array_mut().into_iter().flatten() {
-        for subagent in turn["subagents"].as_array_mut().into_iter().flatten() {
-            if subagent[0] == "running" {
-                subagent[1] = Value::Null;
-            }
-        }
-    }
-    seen
-}
-
 /// What upstream's adapter shows of a subagent that still works when its turn
 /// completes, when a message takes the turn's place, and after Stop
 /// (`tests/oracle/subagents.mjs`).
@@ -266,7 +253,6 @@ async fn a_subagent_that_works_on_is_shown_as_upstream_shows_it() {
             shown.take(&session.rest().await);
             seen.push(shown.after(if cut { "interrupted" } else { "completed" }));
         }
-        let upstream = without_results_of_the_running(case["seen"].clone());
-        assert_eq!(json!(seen), upstream, "{}", case["name"]);
+        assert_eq!(json!(seen), case["seen"], "{}", case["name"]);
     }
 }

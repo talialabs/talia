@@ -41,11 +41,11 @@ fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
     settle(runtime);
 }
 
-fn pick(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn pick(runtime: &mut Runtime<App>, thread: &str) {
     click_holding(runtime, &format!("{thread}/card"), CTRL);
 }
 
-fn picked(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn picked(runtime: &Runtime<App>) -> Vec<String> {
     let all = main_of(runtime).picked().into_iter();
     let mut all: Vec<String> = all.map(|one| one.thread).collect();
     all.sort();
@@ -79,7 +79,7 @@ fn command(kind: &str, thread: &str) -> Value {
 }
 
 /// Answers the command for `thread`: well, or with these words.
-fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
+pub(crate) fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     let all = sent(runtime);
     let found = all
         .iter()

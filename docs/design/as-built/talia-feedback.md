@@ -3,7 +3,7 @@
 The cards that ask a user to approve a report about T3 Code which an agent wrote for them (upstream's `FeedbackStore.ts` and `dispatchFeedbackRequestRecord`).
 
 - `card.rs`: the internal command `feedback_request.record`, which shows a card and closes it.
-- `submit.rs` (port `AgentFeedback`, for `t3_feedback`): upstream's `FeedbackService.submit`, with `scrub.rs`, `trace.rs` and `subject.rs`. A report nobody asked for is kept at once, not sent; one the user asked for is shown in a card first. Its answers are compared in talia-mcp (`wire/feedback-*.json`).
+- `submit.rs` (port `AgentFeedback`, for `t3_feedback`): upstream's `FeedbackService.submit`, with the filter of `talia-reports` (`scrub.rs`), `trace.rs` and `subject.rs`. A report nobody asked for is kept at once, not sent; one the user asked for is shown in a card first. Its answers are compared in talia-mcp (`wire/feedback-*.json`).
 - `answer.rs`: `agentFeedback.answerRequest`. Decline closes the card. Send keeps the report in the table `agent_feedback`; the text of the conversation goes with it only if the user ticked that.
 - `list.rs`: the newest 50 kept reports, read without writing, for `talia feedback list`.
 

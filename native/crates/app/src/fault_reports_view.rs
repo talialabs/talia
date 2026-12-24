@@ -1,0 +1,234 @@
+//! Settings, Reports: the faults in talia that agents and the person noted, each with the exact
+//! text it would have in public, and the button that sends that one. There is no way to send
+//! several, or to send later ones by themselves.
+
+use rune::{El, col, row, text};
+use rune_kit::{Button, ButtonVariant};
+use talia_native_client::fault_reports::{Public, Report, Reports, State};
+use talia_native_client::issues::ago;
+
+use crate::about_view::link_button;
+use crate::app::Main;
+use crate::keys::meant_for;
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::settings_page::{card, heading};
+use crate::sign_in_view::{alert, button, words};
+use crate::tools_view::saying;
+
+pub(crate) fn page(look: &Look, main: &Main, now: i64) -> El {
+    let section = col()
+        .key("settings-reports")
+        .gap(10.0)
+        .child(heading(look, "Reports of faults in talia"));
+    if let Some(problem) = main.fault_reports_problem() {
+        let again = button(
+            look,
+            "reports-again",
+            "Try again",
+            ButtonVariant::Neutral,
+            false,
+            Main::read_reports,
+        );
+        return section
+            .child(alert(look, problem))
+            .child(row().key("reports-foot").child(again));
+    }
+    let Some(list) = main.fault_reports() else {
+        return section.child(words(look, "Reading the reports…").role("status"));
+    };
+    let section = section.child(words(
+        look,
+        format!(
+            "They are kept on this server and go nowhere by themselves. If you send one, it becomes \
+             a public issue of {} under the GitHub account this server is signed in to. Anyone can \
+             read it there.",
+            list.repository
+        ),
+    ));
+    if list.reports.is_empty() {
+        let none = saying(look, "No reports", None, None).key("no-reports");
+        return section.child(card(look, vec![none]));
+    }
+    let rows = list.reports.iter();
+    let rows = rows.map(|one| listed(look, main, list, one, now)).collect();
+    section
+        .child(card(look, rows))
+        .children((list.left == 0).then(|| {
+            words(
+                look,
+                format!(
+                    "{} reports were sent in the last day. The next can be sent tomorrow.",
+                    list.per_day
+                ),
+            )
+        }))
+        .children(
+            (list.more > 0)
+                .then(|| words(look, format!("{} older ones are not shown.", list.more))),
+        )
+}
+
+/// The words of a report in the list: its title, or the beginning of what happened.
+fn name(one: &Report) -> String {
+    match &one.state {
+        State::Ready(public) => public.title.clone(),
+        _ => one.actual.clone(),
+    }
+}
+
+fn listed(look: &Look, main: &Main, list: &Reports, one: &Report, now: i64) -> El {
+    let open = main.open_report() == Some(one.id.as_str());
+    let times = match one.seen {
+        0 | 1 => String::new(),
+        many => format!(", met {many} times"),
+    };
+    let state = match &one.state {
+        State::Ready(_) => "Not sent",
+        State::Held(_) => "Stays here",
+        State::Sent(Some(_)) => "On GitHub",
+        State::Sent(None) => "Sent, not confirmed",
+    };
+    let id = one.id.clone();
+    let look_at = button(
+        look,
+        &format!("report-look-{}", one.id),
+        if open { "Close" } else { "Look at it" },
+        ButtonVariant::Neutral,
+        false,
+        move |main| main.show_report(&id),
+    );
+    let title = text(name(one)).font(TITLE).color(look.text);
+    let head = row()
+        .gap(12.0)
+        .items_center()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                // Open, it stands below in full.
+                .child(if open { title.wrap() } else { title.truncate() })
+                .child(
+                    text(format!("{state}, {}{times}", ago(&one.created_at, now)))
+                        .font(TINY)
+                        .color(look.muted),
+                ),
+        )
+        .child(look_at);
+    col()
+        .key(format!("report-{}", one.id))
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .child(head)
+        .children(open.then(|| whole(look, main, list, one)))
+}
+
+/// All of a report: what would be public, or why nothing is.
+fn whole(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
+    let part = col().key("report-whole").gap(10.0);
+    match &one.state {
+        State::Ready(public) => part
+            .child(words(
+                look,
+                "This exact text will be public. talia holds back the names it knows. Look for \
+                 others before you send it, such as the name of a project you deleted.",
+            ))
+            .child(exact(look, public))
+            .children(failure(look, main, &one.id))
+            .child(
+                row()
+                    .key("report-foot")
+                    .justify_end()
+                    .child(press(look, main, list, one)),
+            ),
+        State::Held(why) => part
+            .child(said(look, &one.actual))
+            .child(words(look, format!("It cannot be sent. {why}"))),
+        State::Sent(Some(issue)) => {
+            part.child(said(look, &one.actual))
+                .child(row().justify_end().child(link_button(
+                    look,
+                    "report-issue",
+                    "Open on GitHub",
+                    issue.clone(),
+                )))
+        }
+        State::Sent(None) => part
+            .child(said(look, &one.actual))
+            .child(words(
+                look,
+                "It was sent and GitHub did not say whether it took it, so it is not sent again.",
+            ))
+            .child(row().justify_end().child(link_button(
+                look,
+                "report-issues",
+                "Look on GitHub",
+                format!("https://github.com/{}/issues", list.repository),
+            ))),
+    }
+}
+
+fn said(look: &Look, words: &str) -> El {
+    text(words.to_owned())
+        .font(SMALL)
+        .color(look.text)
+        .selectable(true)
+        .wrap()
+}
+
+/// Nothing of it is cut or drawn as something else: every sign that is sent is in view.
+fn exact(look: &Look, public: &Public) -> El {
+    let part = |key: &str, words: &str| {
+        text(words.to_owned())
+            .font(TINY.mono())
+            .color(look.text)
+            .selectable(true)
+            .wrap()
+            .key(key.to_owned())
+    };
+    col()
+        .gap(12.0)
+        .padding(12.0)
+        .radius(8.0)
+        .border(1.0, look.line)
+        .child(part("report-title", &public.title))
+        .child(part("report-body", &public.body))
+}
+
+fn press(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
+    let sending = main.sending_report().is_some();
+    let id = one.id.clone();
+    let label = if sending {
+        "Sending…"
+    } else {
+        "Send to GitHub"
+    };
+    Button::new(label)
+        .variant(ButtonVariant::Submit)
+        .disabled(sending || list.left == 0)
+        // A double press on "Look at it" of the report below closes this text and brings the
+        // button of that one to where the pointer is. Its second press sends nothing.
+        .on_press(meant_for(move |main| main.send_report(&id)))
+        .build(&look.kit)
+        .key("report-send")
+}
+
+fn failure(look: &Look, main: &Main, id: &str) -> Option<El> {
+    let failure = main.report_failure(id)?;
+    let page = failure.page.clone();
+    Some(
+        col()
+            .key("report-failure")
+            .gap(8.0)
+            .child(alert(look, &failure.why))
+            .children(page.map(|page| {
+                row().child(link_button(
+                    look,
+                    "report-page",
+                    "Send it on GitHub's page",
+                    page,
+                ))
+            })),
+    )
+}

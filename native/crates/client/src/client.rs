@@ -42,7 +42,7 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 use crate::access;
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
-use crate::catalog::{self, Branch, Catalog};
+use crate::catalog::{self, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::details_card::forward::{self, Forward};
@@ -60,6 +60,7 @@ use crate::shell::{ShellFold, ShellView};
 use crate::snapshot;
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::threads::Ref;
 use crate::time::Millis;
 use crate::transport::Trust;
 use crate::vcs::{self, Changes};
@@ -366,7 +367,7 @@ pub struct View {
     /// What a message can be run with. The app fills it from the configuration it follows.
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
-    pub branches: Arc<(String, Vec<Branch>)>,
+    pub branches: Arc<(String, Vec<Ref>)>,
 }
 
 pub struct Client {

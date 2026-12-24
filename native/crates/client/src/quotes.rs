@@ -504,8 +504,41 @@ fn fence(line: &str) -> bool {
     line.len() >= 3 && (line.chars().all(|c| c == '`') || line.chars().all(|c| c == '~'))
 }
 
-/// What goes between the words before `at` and a chip put there (`leadingBoundary`). The web app's
-/// one case this leaves out: right after an opening `**` or the like it adds no blank.
+/// Whether the words right before `at` open bold, slanted, struck or code words that begin there: a
+/// blank would end them. A chip begins with punctuation, beside which they open only after a blank,
+/// punctuation or a letter that is written without blanks.
+fn opens_styled(prompt: &str, at: usize) -> bool {
+    let line = prompt[..at].rfind('\n').map_or(0, |end| end + 1);
+    let end = prompt[at..].find('\n').map_or(prompt.len(), |end| at + end);
+    let (text, here) = (&prompt[line..end], at - line);
+    let before = text[..here].trim_end_matches(['*', '~', '`']);
+    if before.len() == here || stream::in_code(prompt, line) {
+        return false;
+    }
+    let beside = before.chars().next_back().is_none_or(|one| {
+        let cjk = matches!(one, '\u{2E80}'..='\u{312F}' | '\u{31A0}'..='\u{31BF}'
+            | '\u{31F0}'..='\u{31FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'
+            | '\u{AC00}'..='\u{D7A3}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}');
+        space(one) || cjk || !one.is_alphanumeric()
+    });
+    if !beside {
+        return false;
+    }
+    let mut opened = false;
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Emphasis | Tag::Strong) => opened = true,
+            Event::Start(Tag::Strikethrough) => opened = text[range.start..].starts_with("~~"),
+            Event::Code(_) if text[range.start..].starts_with("``") => opened = false,
+            Event::Code(_) if range.start + 1 == here => return true,
+            _ if range.start == here => return opened,
+            _ => opened = false,
+        }
+    }
+    false
+}
+
+/// What goes between the words before `at` and a chip put there (`leadingBoundary`).
 fn boundary(prompt: &str, at: usize) -> &'static str {
     let line = prompt[..at].rfind('\n').map_or(0, |end| end + 1);
     if fence(&prompt[line..at]) {
@@ -516,7 +549,11 @@ fn boundary(prompt: &str, at: usize) -> &'static str {
         }
     }
     let before = prompt[..at].chars().next_back();
-    if before.is_none_or(space) { "" } else { " " }
+    if before.is_none_or(space) || opens_styled(prompt, at) {
+        ""
+    } else {
+        " "
+    }
 }
 
 /// The same for any link to something beside the words (`insertInlineContextReference`).

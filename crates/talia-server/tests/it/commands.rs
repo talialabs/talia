@@ -732,6 +732,32 @@ async fn feedback_commands_print_what_upstreams_print() {
     }
 }
 
+/// talia's own command: no server runs, and nothing leaves the folder.
+#[tokio::test]
+async fn reports_are_kept_listed_and_switched_on_for_agents() {
+    let home = Home::new();
+    folders(&home);
+    let filed = ["report", "--kind", "bug", "--place", "server"];
+    let filed = [&filed[..], &["--expected", "It starts."]].concat();
+    let said = "It ended after /home/quentin/plans/engine.txt was read.";
+    let filed = talia(&home, &[&filed[..], &["--actual", said]].concat()).await;
+    assert_eq!(filed.code, 0, "{}", filed.stderr);
+    assert!(filed.stdout.contains("Nothing was sent."));
+    let listed = talia(&home, &["report", "list"]).await;
+    assert!(
+        listed
+            .stdout
+            .contains("\n  actual: It ended after [redacted]")
+    );
+    assert!(!listed.stdout.contains("quentin"), "{}", listed.stdout);
+    for (set, says) in [("on", "On:"), ("off", "Off:")] {
+        let switched = talia(&home, &["report", "agents", "--set", set]).await;
+        assert!(switched.stdout.starts_with(says), "{}", switched.stdout);
+        let asked = talia(&home, &["report", "agents"]).await;
+        assert!(asked.stdout.starts_with(says), "{}", asked.stdout);
+    }
+}
+
 #[tokio::test]
 async fn theme_commands_print_and_write_what_upstreams_do() {
     let home = Home::new();
