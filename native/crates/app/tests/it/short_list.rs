@@ -589,7 +589,7 @@ fn the_search_opens_in_the_first_row() {
     // One Escape empties the field, keeps the words and closes it.
     press(&mut runtime, "open-search");
     crate::enter_text(&mut runtime, "tide");
-    assert!(there(&runtime, "search-results"));
+    assert!(there(&runtime, "found"));
     escape(&mut runtime);
     assert!(there(&runtime, "short-list") && !there(&runtime, "search"));
 
@@ -597,7 +597,7 @@ fn the_search_opens_in_the_first_row() {
     press(&mut runtime, "recent-menu-trigger");
     press(&mut runtime, "recent-menu-0");
     assert_eq!(main_of(&runtime).search.text, "tide");
-    assert!(there(&runtime, "search-results"));
+    assert!(there(&runtime, "found"));
     // A result was opened, and the keyboard is in the message.
     runtime.key(rune::KeyEvent::from(rune::Key::Enter));
     settle(&mut runtime);
