@@ -78,6 +78,7 @@ pub mod comment_help_scenes;
 mod comment_help_view;
 pub mod compaction;
 pub mod composer;
+mod context_handoff_view;
 mod delete_dialog;
 mod deliveries_view;
 mod details_card_scenes;
