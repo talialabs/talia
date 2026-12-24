@@ -47,6 +47,9 @@ use crate::notices_view::NOTICES;
 
 /// The wake-up that takes a message away.
 const WAKE: WakeKey = WakeKey::new(40);
+/// How long the place of a message that left still takes a press. The web app's card slides out in
+/// 500 ms, and is past the place of its cross after some 220.
+const LEAVING: Millis = 250;
 /// How long the copy button says that it copied.
 const COPIED: Millis = 2_000;
 
@@ -219,6 +222,7 @@ pub struct State {
     undos: undo::Undos,
     /// Which one was copied, and until when its button says so.
     copied: Option<(u64, Option<Millis>)>,
+    stood: Stood,
     /// The problem with the keybindings file that was warned of last.
     keybindings: Option<String>,
     /// What a screen reader was last told of each message, by its number.
@@ -227,7 +231,53 @@ pub struct State {
     from: Option<String>,
 }
 
+/// How the messages stood before one of them left.
+#[derive(Default)]
+struct Stood {
+    ids: Vec<u64>,
+    high: f32,
+    /// The height they have now.
+    laid: f32,
+    /// How many left, and until when their place still takes a press.
+    until: Option<(usize, Millis)>,
+}
+
 impl State {
+    fn gone(&self) -> usize {
+        let still = |id: &u64| self.stack.entries().iter().any(|entry| entry.id == *id);
+        self.stood.ids.iter().filter(|id| !still(id)).count()
+    }
+
+    /// The height of the messages before one of them left, for a moment after it did.
+    pub(crate) fn left(&self) -> Option<f32> {
+        (self.gone() > 0).then_some(self.stood.high)
+    }
+
+    /// The messages are laid out this high.
+    pub(crate) fn stands(&mut self, high: f32) {
+        self.stood.laid = high;
+        if self.gone() == 0 {
+            self.stood.high = high;
+        }
+    }
+
+    /// True when the place of one that left is free again.
+    fn tick_left(&mut self, now: Millis) -> bool {
+        let gone = self.gone();
+        let over =
+            gone > 0 && matches!(self.stood.until, Some((of, at)) if of == gone && at <= now);
+        if gone > 0 && !over {
+            if !matches!(self.stood.until, Some((of, _)) if of == gone) {
+                self.stood.until = Some((gone, now + LEAVING));
+            }
+            return false;
+        }
+        self.stood.until = None;
+        self.stood.high = self.stood.laid;
+        self.stood.ids = self.stack.entries().iter().map(|entry| entry.id).collect();
+        over
+    }
+
     pub(crate) fn is_copied(&self, id: u64) -> bool {
         self.copied.is_some_and(|(of, _)| of == id)
     }
@@ -511,13 +561,15 @@ impl Main {
             }
             _ => false,
         };
-        gone || said || back || cloning
+        let left = self.notices.tick_left(now);
+        gone || said || back || cloning || left
     }
 
     fn notices_due(&self) -> Option<Millis> {
         let copied = self.notices.copied.and_then(|(_, until)| until);
         let undo = self.notices.undos.due();
-        [self.notices.stack.next_due(), copied, undo]
+        let left = self.notices.stood.until.map(|(_, at)| at);
+        [self.notices.stack.next_due(), copied, undo, left]
             .into_iter()
             .flatten()
             .min()

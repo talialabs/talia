@@ -333,6 +333,10 @@ impl Real {
             self.runtime.click(&cross);
             settle(&mut self.runtime);
             assert!(!stands(&self.runtime), "{cross} closes it");
+            // Its place takes a press for a moment longer.
+            until(&mut self.runtime, "its place free", |runtime| {
+                runtime.find("message-gone").is_none()
+            });
         }
     }
 

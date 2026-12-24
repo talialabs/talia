@@ -25,6 +25,8 @@ const WIDTH: f32 = 360.0;
 /// How far one behind the front peeks out below it, and how much narrower it is on each side.
 const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
+/// How far the cross stands out over the corner.
+const OVERHANG: f32 = 7.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
 
@@ -69,8 +71,15 @@ fn top(main: &Main) -> f32 {
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     let shown = visible(main);
+    let left = main.notices.left().map(left);
     if shown.is_empty() {
-        return None;
+        let place = col()
+            .key("notices-left")
+            .pin(None, Some(top(main)), Some(INSET), None)
+            .w(WIDTH.min(window - 2.0 * INSET))
+            .raise()
+            .modal_exempt(true);
+        return left.map(|left| place.child(left));
     }
     let look = app.look(dark);
     let spread = main.notices.stack.is_spread();
@@ -92,8 +101,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
             .paint_order(VISIBLE_ORDER - i16::try_from(place).unwrap_or(VISIBLE_ORDER))
     });
     Some(
-        col()
-            .key(NOTICES)
+        // The gaps between spread cards are the messages' too: the one under the pointer when they
+        // spread is where a peeking card was.
+        ends_here(col().key(NOTICES))
             .role("region")
             .label("Notifications")
             .pin(None, Some(top(main)), Some(INSET), None)
@@ -116,8 +126,32 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
                     main.hold_notices(Hold::Keyboard, on, now);
                 }
             })
+            .on_layout_tx(|app: &mut App, [.., high]: [f32; 4], tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.notices.stands(high);
+                }
+                tx.live_only();
+            })
+            .children(left)
             .children(cards),
     )
+}
+
+/// Takes the presses on its empty places: `hit` alone lets them through to what is underneath.
+fn ends_here(el: El) -> El {
+    el.hit()
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
+}
+
+/// Where a card that just left stood, with its cross over the corner: the second press of a
+/// double one ends here, as on the web app's card while it slides out.
+fn left(high: f32) -> El {
+    ends_here(el().key("message-gone"))
+        .role("group")
+        .a11y_hidden()
+        .pin(Some(0.0), Some(-OVERHANG), Some(-OVERHANG), None)
+        .h(high + OVERHANG)
 }
 
 /// "Settled, Undo" in the free space of the sidebar's foot (`SidebarThreadUndoNotice`).
@@ -209,16 +243,11 @@ fn sign(look: &Look, kind: Kind) -> (&'static Icon, rune::Color) {
 
 /// One message; `whole` is false for one that only peeks out from under another.
 fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El {
-    let card = col()
-        .key(format!("notice-{id}"))
+    let card = ends_here(col().key(format!("notice-{id}")))
         .radius(12.0)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .hit()
-        // It ends here: `hit` alone lets the pointer through to what is underneath.
-        .preserve_focus_on_press(true)
-        .on_press(|_: &mut App| {})
         .transition(Transition::move_edge(Edge::Trailing));
     // One that peeks has no width of its own: the pins that hold it make it narrower.
     if !whole {
@@ -410,7 +439,7 @@ fn close(look: &Look, id: u64) -> El {
         .radius(11.0)
         .fill(look.raised)
         .border(1.0, look.line)
-        .pin(None, Some(-7.0), Some(-7.0), None)
+        .pin(None, Some(-OVERHANG), Some(-OVERHANG), None)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_notice(id);

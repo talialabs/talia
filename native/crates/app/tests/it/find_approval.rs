@@ -222,6 +222,8 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
             main.notify(Notice::error("Failed to move thread"));
         }
     });
+    // The pointer is where the find bar's close was: on a stack it would spread it out.
+    runtime.pointer_move(size.0 / 2.0, size.1 / 2.0);
     for _ in 0..60 {
         runtime.frame(FRAME);
     }
@@ -316,6 +318,10 @@ fn pressed_through(over: Over) -> (String, bool, usize) {
         for _ in 0..300 {
             if let Some((x, y)) = blank_over_allow(&runtime, over) {
                 tried += 1;
+                if over == Over::Peeking {
+                    let wide = |key| found(&runtime, key).expect("a card").rect[2];
+                    assert!(wide("notice-1") < wide("notice-2"), "it only peeks");
+                }
                 // At once: a pointer that rests on the stack spreads it out.
                 runtime.pointer_move(x, y);
                 let before = asked(&runtime).len();
@@ -421,6 +427,7 @@ fn a_message_s_close_copy_more_and_words_take_a_pointer() {
     let (x, y) = middle(part(&runtime, "notice-1", "close"));
     press(&mut runtime, x, y);
     assert!(found(&runtime, "notice-1").is_none(), "closed");
+    waits(&mut runtime, 300);
     let sent = press(&mut runtime, at.0, at.1).join("; ");
     assert!(sent.contains("request-"), "{sent}");
 }
@@ -449,4 +456,225 @@ fn the_ssh_question_s_field_cancel_and_submit_take_a_pointer() {
         assert_eq!(typed(&runtime), None, "{button}");
         assert!(found(&runtime, "ssh-question").is_none(), "{button}");
     }
+}
+
+fn waits(runtime: &mut Runtime<App>, millis: i64) {
+    for _ in 0..millis / 20 {
+        LATER.with(|later| later.set(later.get() + 20));
+        runtime.update(|_, _| ());
+        runtime.frame(FRAME);
+    }
+}
+
+/// The thread of commands that wait, and this many messages, the last with a button.
+fn stacked(count: u64, size: (f32, f32)) -> Runtime<App> {
+    let mut runtime = with(Over::Message, size);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.dismiss_notice(1);
+        for _ in 0..count {
+            let notice = Notice::error("Failed to move thread").text("The disk is full.");
+            main.notify(notice.action("Look at it", |_| ()));
+        }
+    });
+    waits(&mut runtime, 400);
+    settle(&mut runtime);
+    runtime
+}
+
+/// Where an "Allow" lies under this height of the messages.
+fn allow_at(runtime: &Runtime<App>, y: f32) -> Option<f32> {
+    let all = runtime.elements();
+    let [left, _, wide, _] = found(runtime, "notices")?.rect;
+    (all.iter())
+        .filter(|one| one.key.as_deref() == Some("approve"))
+        .map(|one| one.rect)
+        .filter(|[_, top, _, high]| (*top..top + high).contains(&y))
+        .map(|[x, _, w, _]| (x.max(left + 40.0) + (x + w).min(left + wide)) / 2.0)
+        .find(|x| (left + 40.0..left + wide).contains(x))
+}
+
+/// The pointer pressed where it is, and what that asked of the server.
+fn press_here(runtime: &mut Runtime<App>, x: f32, y: f32) -> String {
+    let before = asked(runtime).len();
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y);
+    waits(runtime, 100);
+    settle(runtime);
+    asked(runtime).split_off(before).join("; ")
+}
+
+fn off(runtime: &mut Runtime<App>, size: (f32, f32)) {
+    runtime.pointer_move(size.0 / 2.0, size.1 / 2.0);
+    waits(runtime, 100);
+    settle(runtime);
+}
+
+fn rolls(runtime: &mut Runtime<App>, size: (f32, f32)) {
+    runtime.wheel(size.0 / 2.0, size.1 / 2.0, 6.0);
+    settle(runtime);
+}
+
+/// The pointer comes onto the strip of a message that peeks: the stack spreads, and the place
+/// under the pointer becomes the gap between two cards.
+#[test]
+fn a_press_while_messages_spread_allows_nothing_under_them() {
+    let (mut lines, mut sent) = (String::new(), false);
+    for size in SIZES {
+        for count in [2, 3] {
+            for wait in [0, 100, 500] {
+                let mut runtime = stacked(count, size);
+                let strip = |runtime: &Runtime<App>, of: u64| {
+                    let [_, y, _, high] = found(runtime, &format!("notice-{of}")).expect("it").rect;
+                    y + high - 4.0
+                };
+                for of in 2..=count {
+                    let y = strip(&runtime, of);
+                    let mut tried = 0;
+                    for _ in 0..300 {
+                        if let Some(x) = allow_at(&runtime, y) {
+                            tried += 1;
+                            runtime.pointer_move(x, y);
+                            waits(&mut runtime, wait);
+                            let got = press_here(&mut runtime, x, y);
+                            if !got.is_empty() {
+                                sent = true;
+                                lines += &format!(
+                                    "\n{size:?} {count} cards, {wait} ms, {x},{y}: SENT {got}"
+                                );
+                                break;
+                            }
+                            off(&mut runtime, size);
+                        }
+                        if tried == 3 {
+                            break;
+                        }
+                        rolls(&mut runtime, size);
+                    }
+                    lines += &format!("\n{size:?} {count} cards, {wait} ms, strip {of}: {tried}");
+                    assert!(tried > 0, "{lines}");
+                }
+            }
+        }
+    }
+    println!("{lines}");
+    assert!(!sent, "{lines}");
+}
+
+/// Every 2 px down the spread messages, their buttons left out, over an "Allow".
+#[test]
+fn no_height_of_spread_messages_allows_what_is_under_it() {
+    let (mut lines, mut sent) = (String::new(), false);
+    for size in SIZES {
+        for count in [2, 3] {
+            let mut runtime = stacked(count, size);
+            let onto = |runtime: &mut Runtime<App>| {
+                let [x, y, wide, high] = found(runtime, "notices").expect("messages").rect;
+                runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+                settle(runtime);
+            };
+            onto(&mut runtime);
+            let [_, top, _, high] = found(&runtime, "notices").expect("messages").rect;
+            let own: Vec<[f32; 4]> = (runtime.elements().into_iter())
+                .filter(|one| one.path.contains("/notices/") && one.role == "button")
+                .map(|one| one.rect)
+                .collect();
+            off(&mut runtime, size);
+            let mut left: Vec<f32> = Vec::new();
+            let mut y = top + 1.0;
+            while y < top + high {
+                left.push(y);
+                y += 2.0;
+            }
+            let (all, mut skipped) = (left.len(), 0);
+            for _ in 0..300 {
+                let now: Vec<(f32, f32)> = (left.iter())
+                    .filter_map(|y| Some((allow_at(&runtime, *y)?, *y)))
+                    .collect();
+                for (x, y) in now {
+                    left.retain(|other| (other - y).abs() > 0.5);
+                    if own.iter().any(|rect| holds(*rect, x, y)) {
+                        skipped += 1;
+                        continue;
+                    }
+                    onto(&mut runtime);
+                    runtime.pointer_move(x, y);
+                    settle(&mut runtime);
+                    let got = press_here(&mut runtime, x, y);
+                    if !got.is_empty() {
+                        sent = true;
+                        lines += &format!("\n{size:?} {count} cards at {x},{y}: SENT {got}");
+                    }
+                    off(&mut runtime, size);
+                }
+                if left.is_empty() || sent {
+                    break;
+                }
+                rolls(&mut runtime, size);
+            }
+            lines += &format!(
+                "\n{size:?} {count} cards: {all} heights, {skipped} on a button, {} never over an Allow",
+                left.len()
+            );
+            assert!(sent || left.len() * 4 < all, "{lines}");
+        }
+    }
+    println!("{lines}");
+    assert!(!sent, "{lines}");
+}
+
+/// A message closed by its button or its cross: the second press of a double one ends on it.
+#[test]
+fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
+    let (mut lines, mut sent, mut made) = (String::new(), false, 0);
+    for size in SIZES {
+        for button in ["action", "close"] {
+            for wait in [0, 100, 200, 400] {
+                let mut runtime = stacked(1, size);
+                let (x, y) = middle(part(&runtime, "notice-2", button));
+                let under = |runtime: &Runtime<App>| {
+                    { runtime.elements().into_iter() }
+                        .any(|one| one.key.as_deref() == Some("approve") && holds(one.rect, x, y))
+                };
+                for _ in 0..300 {
+                    if under(&runtime) {
+                        break;
+                    }
+                    rolls(&mut runtime, size);
+                }
+                if !under(&runtime) {
+                    lines += &format!("\n{size:?} {button}: never over an Allow");
+                    break;
+                }
+                made += 1;
+                runtime.pointer_move(x, y);
+                settle(&mut runtime);
+                let before = asked(&runtime).len();
+                runtime.pointer_down(x, y);
+                runtime.frame(FRAME);
+                runtime.pointer_up(x, y);
+                waits(&mut runtime, 20);
+                assert!(
+                    found(&runtime, "notice-2").is_none_or(|one| one.exiting),
+                    "closed"
+                );
+                waits(&mut runtime, wait);
+                assert_eq!(
+                    asked(&runtime).len(),
+                    before,
+                    "the first press is the message's"
+                );
+                let got = press_here(&mut runtime, x, y);
+                lines += &format!("\n{size:?} {button}, {wait} ms: {got}");
+                if wait == 400 {
+                    assert!(got.contains("request-"), "free again: {lines}");
+                } else {
+                    sent |= !got.is_empty();
+                }
+            }
+        }
+    }
+    println!("{lines}");
+    assert!(!sent && made > 0, "{lines}");
 }

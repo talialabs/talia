@@ -136,7 +136,8 @@ fn a_message_goes_after_five_seconds_but_not_under_the_pointer() {
 /// there is the message's, and once it is closed the tab takes it.
 #[test]
 fn a_message_over_a_tab_of_a_pull_request_takes_the_press_until_it_is_closed() {
-    let mut runtime = crate::scene("pull-description");
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_timed("pull-description", clock);
     let tab = keyed_by(&runtime, "pull-tab-timeline").rect;
     let (x, y) = (tab[0] + tab[2] / 2.0, tab[1] + tab[3] / 2.0);
     let main = runtime.state.main_mut().expect("a window");
@@ -160,6 +161,10 @@ fn a_message_over_a_tab_of_a_pull_request_takes_the_press_until_it_is_closed() {
     assert!(runtime.find("pull-timeline").is_none(), "pressed through");
     runtime.click("notice-1/close");
     settle(&mut runtime);
+    // Its place is still its own for the second press of a double one.
+    press(&mut runtime);
+    assert!(runtime.find("pull-timeline").is_none(), "pressed through");
+    pass(&mut runtime, 250);
     press(&mut runtime);
     assert!(runtime.find("pull-timeline").is_some(), "the tab is shown");
 }
