@@ -1425,15 +1425,6 @@ fn a_new_threads_diff_lists_the_changes_on_the_real_server() {
     until(&mut runtime, "the changed file", lists("lamp.txt"));
     // Sent, its changes are followed as any thread's are.
     let thread = main_of(&runtime).thread_id().expect("it").to_owned();
-    for one in runtime.elements() {
-        let key = one.key.as_deref().unwrap_or("");
-        if key.contains("message") || one.role == "textbox" || one.role == "tab" {
-            eprintln!(
-                "DBG {key} {} {:?} {:?}",
-                one.role, one.accessible_name, one.rect
-            );
-        }
-    }
     // The launcher put the tab over the conversation.
     crate::beside::open_conversation(&mut runtime);
     send(&mut runtime, &thread);

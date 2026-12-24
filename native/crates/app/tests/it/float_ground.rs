@@ -31,7 +31,7 @@ fn name(path: &str) -> String {
     name.replace(|one: char| one.is_ascii_digit(), "")
 }
 
-/// What may let a press through, by a part of its path, and why.
+/// What may let a press through, by a part of its path without digits, and why.
 const MAY: [(&str, &str); 6] = [
     (
         "drag-overlay",
@@ -73,7 +73,8 @@ fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
                 if within(over.path(), hit.path()) || within(hit.path(), over.path()) {
                     break;
                 }
-                if MAY.iter().any(|(part, _)| over.path().contains(part)) {
+                let plain = over.path().replace(|one: char| one.is_ascii_digit(), "");
+                if MAY.iter().any(|(part, _)| plain.contains(part)) {
                     continue;
                 }
                 if filled.get(over.path()).copied().unwrap_or_default() {
