@@ -5,6 +5,7 @@
 //! A page this cannot show as a browser would is refused ([`Unsupported`]), and the app shows
 //! the server's picture of it. Nothing is ever fetched for a page.
 
+mod damage;
 mod fonts;
 mod host;
 mod input;
@@ -108,7 +109,13 @@ pub struct Page {
     /// Whether the page is told its own height as the window's. Not when it then grows again,
     /// as with an element of `height: 50vh` beside others.
     follows: bool,
-    scene: Option<Scene>,
+    /// The picture as it was last recorded, and how large the page was then.
+    scene: Scene,
+    recorded: (u32, u32),
+    /// Something may look different since then.
+    is_stale: bool,
+    /// The rows that are different since [`Page::changes`] was last asked.
+    changed: Option<(f64, f64)>,
     hint: Option<String>,
 }
 
@@ -164,7 +171,10 @@ impl Page {
             size,
             height: FIRST_HEIGHT,
             follows: true,
-            scene: None,
+            scene: Scene::new(),
+            recorded: (0, 0),
+            is_stale: true,
+            changed: None,
             hint: None,
         };
         page.start(look, now)?;
@@ -227,7 +237,7 @@ impl Page {
             doc.set_viewport_scroll(blitz_dom::Point { x: 0.0, y: 0.0 });
         }
         drop(doc);
-        self.scene = None;
+        self.is_stale = true;
     }
 
     fn told_height(&mut self) -> u32 {
@@ -454,25 +464,51 @@ impl Page {
         found
     }
 
+    /// Records the page's picture anew if it may be another one.
+    fn record(&mut self) {
+        if !std::mem::take(&mut self.is_stale) {
+            return;
+        }
+        let size = self.pixels();
+        let mut scene = Scene::new();
+        blitz_paint::paint_scene(&mut scene, &mut self.document(), 1.0, size.0, size.1, 0, 0);
+        let changed = if size == self.recorded {
+            damage::rows(&self.scene, &scene)
+        } else {
+            Some((0.0, f64::from(size.1)))
+        };
+        if let Some((top, bottom)) = changed {
+            let before = self.changed.unwrap_or((top, bottom));
+            self.changed = Some((before.0.min(top), before.1.max(bottom)));
+        }
+        self.scene = scene;
+        self.recorded = size;
+    }
+
+    /// The rows, in the screen's pixels, that look different since this was last asked; all of
+    /// them the first time and when the page has got another size.
+    pub fn changes(&mut self) -> Option<Range<u32>> {
+        self.record();
+        let (top, bottom) = self.changed.take()?;
+        let most = f64::from(self.recorded.1);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped first"
+        )]
+        let rows = top.clamp(0.0, most) as u32..bottom.clamp(0.0, most) as u32;
+        (!rows.is_empty()).then_some(rows)
+    }
+
     /// Paints some of the page's rows, counted in the screen's pixels from its top, as RGBA with
     /// four bytes each.
     pub fn paint(&mut self, painter: &mut Painter, rows: Range<u32>, into: &mut Vec<u8>) {
-        let (width, height) = self.pixels();
-        let scene = self.scene.take().unwrap_or_else(|| {
-            let mut scene = Scene::new();
-            blitz_paint::paint_scene(&mut scene, &mut self.document(), 1.0, width, height, 0, 0);
-            scene
-        });
+        self.record();
         let top = f64::from(rows.start);
-        painter.paint(
-            width,
-            rows.end.saturating_sub(rows.start).max(1),
-            into,
-            |to| {
-                scene.replay(to, kurbo::Affine::translate((0.0, -top)));
-            },
-        );
-        self.scene = Some(scene);
+        let height = rows.end.saturating_sub(rows.start).max(1);
+        painter.paint(self.recorded.0, height, into, |to| {
+            self.scene.replay(to, kurbo::Affine::translate((0.0, -top)));
+        });
     }
 }
 

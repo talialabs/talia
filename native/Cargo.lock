@@ -5068,6 +5068,7 @@ dependencies = [
  "fontique",
  "keyboard-types",
  "kurbo",
+ "peniko",
  "png",
  "serde",
  "serde_json",

@@ -80,6 +80,7 @@ impl Tools {
             return Some(json!({ "file": file, "acts": acts, "told": hints }));
         }
 
+        page.changes();
         let mut moves = Vec::new();
         let mut redraws = Vec::new();
         for row in 0..12_u8 {
@@ -92,8 +93,11 @@ impl Tools {
                 let at = Instant::now();
                 let changed = page.input(Input::Move(mouse), self.now());
                 moves.push(since(at));
-                if changed {
-                    page.paint(&mut self.painter, 0..sight, &mut pixels);
+                if changed && let Some(rows) = page.changes() {
+                    let rows = rows.start.min(sight)..rows.end.min(sight);
+                    if !rows.is_empty() {
+                        page.paint(&mut self.painter, rows, &mut pixels);
+                    }
                     redraws.push(since(at));
                 }
             }
