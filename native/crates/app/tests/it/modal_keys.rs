@@ -28,7 +28,6 @@ fn with(key: Key, shift: bool, alt: bool, primary: bool) -> KeyEvent {
         logo: primary && mac,
         shift,
         alt,
-        ..Mods::default()
     };
     KeyEvent { key, mods }
 }
