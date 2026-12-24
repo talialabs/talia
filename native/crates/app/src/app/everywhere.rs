@@ -47,6 +47,9 @@ pub struct State {
     /// The names of the servers that also get what is changed on the page.
     others: Vec<String>,
     varied: BTreeMap<&'static str, Vec<String>>,
+    /// The project that was compared, none for all. While a change is not answered nothing is
+    /// compared, and the page may be about another by then.
+    compared: Option<String>,
 }
 
 impl App {
@@ -132,6 +135,7 @@ impl App {
         let Some(subject) = self.server_screen(&about) else {
             return false;
         };
+        let compared = subject.shared_project().map(str::to_owned);
         let (others, varied) = if subject.shares_settings() {
             let project = subject.shared_project();
             let others = self.others_with(&about, project);
@@ -164,11 +168,12 @@ impl App {
             return false;
         };
         let state = &mut subject.everywhere;
-        if state.others == others && state.varied == varied {
+        if state.others == others && state.varied == varied && state.compared == compared {
             return false;
         }
         state.others = others;
         state.varied = varied;
+        state.compared = compared;
         true
     }
 }
@@ -276,12 +281,16 @@ impl Main {
     /// The servers where the setting of a row is not what it is here.
     #[must_use]
     pub(crate) fn differs_on(&self, key: &str) -> &[String] {
-        let names = self.everywhere.varied.get(key);
+        let of_page = self.everywhere.compared.as_deref() == self.shared_project();
+        let names = self.everywhere.varied.get(key).filter(|_| of_page);
         names.map(Vec::as_slice).unwrap_or_default()
     }
 
     /// Gives the other servers what this one has under the key of a row.
     pub(crate) fn use_everywhere(&mut self, key: &str) {
+        if self.differs_on(key).is_empty() {
+            return;
+        }
         let project = self.shared_project().filter(|_| preferences::scoped(key));
         let project = project.map(str::to_owned);
         let change = everywhere::align(&self.machine_settings(), project.as_deref(), key);
