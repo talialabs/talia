@@ -406,7 +406,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let held = tx.key_repeat();
-    keys::uncovered(tx, move |app, tx| {
+    keys::uncovered_digit(tx, move |app, tx| {
         choose(app, digit, held, tx);
     });
     true

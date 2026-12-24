@@ -45,7 +45,7 @@ const BESIDE: [&str; 4] = [
 ];
 
 /// The cards that come up under the pointer. A digit is still for the question, as in the web app;
-/// but one may hide the button that has the keyboard.
+/// any other key keeps to what one can see, and a card may hide it.
 const HOVERS: [&str; 5] = [
     "thread-card-card",
     "agent-card-card",
@@ -71,18 +71,32 @@ fn layered(shown: &[ElementInfo], beside: &[&[&str]]) -> bool {
 /// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
 /// window, or in another pane.
 pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
+    unless_covered(tx, &[&BESIDE], act);
+}
+
+/// The same for the digits of a question, which answer under a card that came up under the pointer
+/// too.
+pub(crate) fn uncovered_digit(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
+    unless_covered(tx, &[&BESIDE, &HOVERS], act);
+}
+
+fn unless_covered(
+    tx: &mut Tx,
+    beside: &'static [&'static [&'static str]],
+    act: impl FnOnce(&mut App, &mut Tx) + 'static,
+) {
     tx.read_elements(move |app: &mut App, shown, tx| {
         let Some(pane) = app.main().map(Main::keyboard_key) else {
             return;
         };
-        if !is_covered(shown, &pane) {
+        if !is_covered(shown, &pane, beside) {
             act(app, tx);
         }
     });
 }
 
-fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
-    if layered(shown, &[&BESIDE, &HOVERS]) {
+fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
+    if layered(shown, beside) {
         return true;
     }
     let Some(held) = shown.iter().find(|one| !one.exiting && one.focused) else {
