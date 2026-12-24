@@ -123,7 +123,8 @@ impl Main {
             return;
         }
         self.compose_after = None;
-        if !self.covered() && tx.focused().is_none() {
+        // Not into the thread that came in the place of one that went.
+        if !self.covered() && !self.meant_for_gone() && tx.focused().is_none() {
             crate::composer::focus(self, tx);
         }
     }

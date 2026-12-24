@@ -53,7 +53,7 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     free && event.mods == Mods::default()
         && app
             .main_mut()
-            .filter(|main| !main.covered())
+            .filter(|main| !main.covered() && !main.meant_for_gone())
             .is_some_and(|main| main.answer_by_key(approve, held, clock, wait))
 }
 
