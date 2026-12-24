@@ -450,6 +450,7 @@ impl Client {
             shell: ShellFold::default(),
             dictation: dictation::Desk::default(),
             reading: read_aloud::Desk::default(),
+            relay: Arc::default(),
             front: None,
             watched: Vec::new(),
             threads: Vec::new(),
@@ -597,6 +598,8 @@ struct Worker {
     shell: ShellFold,
     dictation: dictation::Desk,
     reading: read_aloud::Desk,
+    /// What the system's player has files of the server's from.
+    relay: Arc<crate::media_relay::Relay>,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
@@ -1130,9 +1133,10 @@ impl Worker {
     /// Gets a file beside the socket, which it does not need.
     fn get(&self, number: u64, source: Source, decode: Decoder) {
         let keys = self.gate.keys();
+        let relay = Arc::clone(&self.relay);
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
-            let file = fetch(&keys, source, decode).await;
+            let file = fetch(&keys, &relay, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -1441,7 +1445,12 @@ fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
     })
 }
 
-async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
+async fn fetch(
+    keys: &Keys,
+    relay: &crate::media_relay::Relay,
+    source: Source,
+    decode: Decoder,
+) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
         Source::Reach => {
@@ -1475,6 +1484,16 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
         }
         Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
+        Source::Played(path) => match relay.open(keys, &path).await {
+            Ok(played) => serde_json::to_vec(&played).unwrap_or_default().into(),
+            Err(HttpError::Status(status)) if status.is_client_error() => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: status.to_string(),
+                });
+            }
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
         // The path was signed for this session.

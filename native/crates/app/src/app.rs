@@ -113,6 +113,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod pins;
 pub mod places;
+pub mod players;
 pub(crate) mod pointer;
 pub mod preferences;
 pub mod presence;
@@ -357,6 +358,8 @@ pub struct App {
     pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
+    /// What plays videos and sounds; without it they are opened in the system's program.
+    pub clips: Option<Rc<dyn crate::clips::Clips>>,
     /// What opens a folder of another computer here; a picture or a test has nothing.
     editors_here: Option<Rc<open_in::EditorsHere>>,
     /// When a task listed from another machine's screen reads differently next.
@@ -585,6 +588,7 @@ pub struct Main {
     pub usage: usage::State,
     pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
+    players: players::Machine,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
@@ -841,6 +845,7 @@ impl App {
             microphones: None,
             shift_guard: false,
             speaker: None,
+            clips: None,
             editors_here: None,
             tasks_due: None,
             sight: Default::default(),
@@ -1152,6 +1157,7 @@ impl App {
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
+        main.set_clips(self.clips.clone(), self.waker.clone());
         main.open_in.here = self.editors_here.clone();
         if talia_native_client::ssh::over_ssh(&saved.origin) {
             main.open_in.ssh = self.ssh.target(&environment_id);
@@ -1776,6 +1782,12 @@ impl Main {
         });
         // A file's page and a pull request's have pictures too.
         self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        changed |= self.tick_full_player();
+        self.every_pane(|main| {
+            let (turned, due) = main.tick_players(now);
+            changed |= turned;
+            wakes.at(players::WAKE, due);
+        });
         self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
@@ -1879,6 +1891,7 @@ impl Main {
             usage: usage::State::default(),
             credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
+            players: players::Machine::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),

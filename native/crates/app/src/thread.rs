@@ -13,6 +13,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main, quotes};
 use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY};
+use crate::media;
 use crate::rows::{self, Shown};
 use crate::{
     agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
@@ -354,6 +355,7 @@ pub(crate) fn row_at(
         main.pane(),
         main.sent_players_drawn(),
     );
+    let plays = media::may_play(&entry.row).then(|| main.players_version());
     let lane = preview_lane(main, &entry.row, shown.look.column);
     let written = talia_native_client::time::hour12();
     let deps = (
@@ -365,6 +367,7 @@ pub(crate) fn row_at(
             drawn,
             around.clone(),
             lane.map(|(x, w)| (x.to_bits(), w.to_bits())),
+            plays,
         ),
     );
     let card = (first_sent == Some(index))

@@ -17,6 +17,7 @@ use super::conversation::decode;
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
+use super::players::{self, Shelf};
 use super::{Main, PaneId};
 
 /// The pixels of a tile of the strip.
@@ -128,6 +129,8 @@ pub struct Seen {
     answers: HashMap<String, Answer>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
+    /// What plays those here, where this app does.
+    pub(super) players: Shelf,
     /// Pictures that are being decoded.
     decoding: Vec<Image>,
     /// Frames of attached pictures and of files that are being read.
@@ -258,6 +261,12 @@ impl Seen {
     #[must_use]
     pub fn played(&self, source: &str) -> Option<&str> {
         self.played.get(source)?.as_deref()
+    }
+
+    /// The player of a video or a sound, by the same key.
+    #[must_use]
+    pub fn player(&self, source: &str) -> Option<players::Shown> {
+        self.players.get(source)
     }
 }
 
@@ -936,24 +945,26 @@ impl Main {
         let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned) else {
             return;
         };
+        let media = pictures::media(source).unwrap_or(Media::Video);
         match pictures::named(source, cwd) {
             Named::Web(address) => {
+                self.player_at_address(&key, media, &address);
                 self.seen.played.insert(key, Some(address));
                 self.seen.version += 1;
             }
             Named::File { path, relative } => {
                 let call = pictures::file_address(&thread, &path, relative);
-                self.play_from(key, call);
+                self.play_from(key, media, call);
             }
             Named::Data(_) | Named::Blocked => {}
         }
     }
 
     /// The same for a video or a sound that was sent with a message.
-    pub fn want_attached_media(&mut self, id: &str) {
+    pub fn want_attached_media(&mut self, id: &str, media: Media) {
         let key = attached_key(id);
         if !self.seen.played.contains_key(&key) {
-            self.play_from(key, attached::ask(id));
+            self.play_from(key, media, attached::ask(id));
         }
     }
 
@@ -980,7 +991,8 @@ impl Main {
     }
 
     /// Asks where `key` is played from.
-    fn play_from(&mut self, key: String, call: Call) {
+    pub(super) fn play_from(&mut self, key: String, media: Media, call: Call) {
+        self.player_asked(&key, media, &call);
         self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
         self.call(call, move |main, answer| {
@@ -988,11 +1000,13 @@ impl Main {
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {
                     let address = format!("{}{path}", origin.trim_end_matches('/'));
+                    main.player_at_path(&key, path);
                     main.seen.played.insert(key, Some(address));
                 }
                 // Asked again when its row is drawn anew.
                 None => {
                     main.seen.played.remove(&key);
+                    main.lose_player(&key, players::Lost::Gone);
                 }
             }
             main.seen.version += 1;
@@ -1041,6 +1055,7 @@ impl Main {
         }
         self.seen.answers.clear();
         self.seen.played.clear();
+        self.seen.players.clear();
         self.seen.decoding.clear();
         self.seen.moving.clear();
         self.seen.files.clear();

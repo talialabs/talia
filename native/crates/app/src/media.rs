@@ -2,16 +2,18 @@
 //! app (`TimelineUserMessageRow`), and what an answer names, shown in it (`ChatMarkdownMedia`).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    Color, El, Image, ImageCache, ImageMenu, PointerPress, SurfaceFit, Tx, col, el, icon, row, text,
+    El, Image, ImageCache, ImageMenu, PointerPress, SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
 use talia_native_client::pictures::{self, Media};
 use talia_native_client::raw_audio::voice_duration;
-use talia_native_client::timeline::Looked;
+use talia_native_client::thread::Kind;
+use talia_native_client::timeline::{Looked, Row};
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
@@ -19,6 +21,7 @@ use crate::app::viewer::{self, Origin};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
+use crate::player_view::{self, Inks};
 
 pub(crate) mod lined;
 
@@ -208,7 +211,8 @@ pub fn inline(
         let key = viewer::kept(beside, &source);
         if let Some(said) = played_as(&source) {
             let address = seen.played(&key).map(str::to_owned);
-            players.insert(source.clone(), (index, said, address));
+            let shown = seen.player(&key);
+            players.insert(source.clone(), (index, said, address, key, shown));
             ready.insert(source, stand());
         } else if let Some(image) = seen.picture(&key) {
             ready.insert(source, image.clone());
@@ -220,21 +224,37 @@ pub fn inline(
     markdown
         .images(move |source| ready.get(source).cloned())
         .image_frame(move |shown, frame| {
-            if let Some((index, said, address)) = players.get(frame.src) {
+            if let Some((index, said, address, key, player_shown)) = players.get(frame.src) {
                 let name = viewer::name_of(frame.src, "");
-                let mut card = player(inks, &name, format!("Open {said} {name}"))
-                    .key(format!("media-{index}"));
-                if *said == "video" {
+                let menu = (*said == "video").then(|| {
                     let origin = Origin::Named {
                         item: item.clone(),
                         source: frame.src.to_owned(),
                     };
-                    card = card.on_secondary_press(menu_of(beside.as_deref(), origin, name, true));
-                }
+                    menu_of(beside.as_deref(), origin, name.clone(), true)
+                });
                 let (item, beside) = (item.clone(), beside.clone());
-                return opens(card, address.clone(), move |main| {
+                let open = opens(address.clone(), move |main| {
                     main.want_players_of(beside.as_deref(), &item);
                 });
+                let index = format!("media-{index}");
+                if let Some(shown) = player_shown {
+                    let of = player_view::Of {
+                        key: key.clone(),
+                        name,
+                        video: *said == "video",
+                        open: Rc::new(open),
+                        save: None,
+                        menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
+                    };
+                    return player_view::inline(inks, &of, shown).key(index);
+                }
+                let card = player(inks, &name, format!("Open {said} {name}")).key(index);
+                let card = card.on_press(open);
+                return match menu {
+                    Some(menu) => card.on_secondary_press(menu),
+                    None => card,
+                };
             }
             let [width, height] = frame.image.size().unwrap_or([1, 1]);
             #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
@@ -416,6 +436,22 @@ pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Opti
     col().pb(8.0).child(pictures)
 }
 
+/// Whether a row can have a player in it: only such a row is drawn again when one moves.
+pub(crate) fn may_play(row: &Row) -> bool {
+    let (Row::Item(item) | Row::Answer(item) | Row::Member(item)) = row else {
+        return false;
+    };
+    match &item.kind {
+        Kind::User {
+            text, attachments, ..
+        } => !attachments.is_empty() || text.contains("!["),
+        Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text) => {
+            text.contains("![")
+        }
+        _ => false,
+    }
+}
+
 /// What a source is played as, if it is a video or a sound.
 fn played_as(source: &str) -> Option<&'static str> {
     match pictures::media(source)? {
@@ -458,26 +494,6 @@ pub fn unavailable(look: &Look, words: &str, seen: &viewer::Seen, beside: Option
         .collect()
 }
 
-/// A player's colours.
-#[derive(Clone, Copy)]
-struct Inks {
-    fill: Color,
-    hover: Color,
-    muted: Color,
-    text: Color,
-}
-
-impl Inks {
-    fn of(look: &Look) -> Self {
-        Self {
-            fill: look.bubble,
-            hover: look.hover,
-            muted: look.muted,
-            text: look.text,
-        }
-    }
-}
-
 /// A video's or a sound's card.
 fn player(inks: Inks, name: &str, label: String) -> El {
     row()
@@ -517,8 +533,11 @@ pub(crate) fn open_checked(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 /// Opens `address` in the program the system has for it; without one yet, it is asked for again.
-fn opens(card: El, address: Option<String>, again: impl Fn(&mut Main) + 'static) -> El {
-    card.on_press(move |app: &mut App| {
+fn opens(
+    address: Option<String>,
+    again: impl Fn(&mut Main) + 'static,
+) -> impl Fn(&mut App) + 'static {
+    move |app: &mut App| {
         let Some(main) = app.main_mut() else {
             return;
         };
@@ -529,7 +548,7 @@ fn opens(card: El, address: Option<String>, again: impl Fn(&mut Main) + 'static)
                 main.notify(Notice::info("Not ready yet. Press again in a moment."));
             }
         }
-    })
+    }
 }
 
 /// Opens the picture over the window.
@@ -549,14 +568,14 @@ fn pressed(one: &Attached, box_: El) -> El {
 }
 
 /// A sent file's card: a press previews it, the button beside saves it. A video or a sound is
-/// opened in the system's player instead.
+/// its player.
 fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
     if file.sending {
         return card(look, file, face(look, file).disabled(true));
     }
-    let said = match pictures::media(&file.name) {
-        Some(Media::Video) => "video",
-        Some(Media::Audio) => "audio",
+    let (said, media) = match pictures::media(&file.name) {
+        Some(media @ Media::Video) => ("video", media),
+        Some(media @ Media::Audio) => ("audio", media),
         _ => {
             let (id, name) = (file.id.clone(), file.name.clone());
             let face = face(look, file)
@@ -569,28 +588,62 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
             return card(look, file, face);
         }
     };
-    let address = seen.played(&viewer::attached_key(&file.id));
+    let key = viewer::attached_key(&file.id);
+    let address = seen.played(&key);
     let id = file.id.clone();
     let laid = file.id.clone();
-    let face = face(look, file).label(format!("Open {said} {}", file.name));
-    let face = opens(face, address.map(str::to_owned), move |main| {
-        main.want_attached_media(&id);
+    let open = opens(address.map(str::to_owned), move |main| {
+        main.want_attached_media(&id, media);
     });
-    let mut shown = card(look, file, face).on_layout(move |app: &mut App, _| {
-        if let Some(main) = app.main_mut() {
-            main.want_attached_media(&laid);
-        }
-    });
-    if said == "video" {
+    let menu = (said == "video").then(|| {
         let (id, name) = (file.id.clone(), file.name.clone());
-        shown = shown.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+        move |app: &mut App, at: PointerPress, _: &mut Tx| {
             let saves = app.downloads.is_some();
             if let Some(main) = app.main_mut() {
                 main.open_sent_video_menu(&id, &name, saves, at);
             }
-        });
+        }
+    });
+    let shown = if let Some(shown) = seen.player(&key) {
+        let of = player_view::Of {
+            key,
+            name: file.name.clone(),
+            video: media == Media::Video,
+            open: Rc::new(open),
+            save: Some(Rc::new(saves(file))),
+            menu: menu.map(|menu| Rc::new(menu) as player_view::Menu),
+        };
+        let player = player_view::inline(Inks::of(look), &of, &shown);
+        player.key(format!("file-card:{}", file.id))
+    } else {
+        let face = face(look, file).label(format!("Open {said} {}", file.name));
+        let card = card(look, file, face.on_press(open));
+        match menu {
+            Some(menu) => card.on_secondary_press(menu),
+            None => card,
+        }
+    };
+    shown.on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_attached_media(&laid, media);
+        }
+    })
+}
+
+/// Puts a sent file into the folder for downloads.
+fn saves(file: &Attached) -> impl Fn(&mut App) + 'static {
+    let (id, name) = (file.id.clone(), file.name.clone());
+    let shown = file.label().to_owned();
+    move |app: &mut App| {
+        let folder = app.downloads.clone();
+        let Some(main) = app.main_mut() else { return };
+        if let Some(folder) = folder {
+            main.download_attachment(folder, &id, &name);
+        } else {
+            let why = Notice::error(format!("Could not download {shown}"));
+            main.notify(why.text("There is no folder for downloads."));
+        }
     }
-    shown
 }
 
 /// A right press on a picture or a video of a message.
@@ -639,7 +692,6 @@ fn face(look: &Look, file: &Attached) -> El {
 
 fn card(look: &Look, file: &Attached, face: El) -> El {
     let label = file.label();
-    let (id, name, shown) = (file.id.clone(), file.name.clone(), label.to_owned());
     // Nothing of a message on its way is got from the server yet.
     if file.sending {
         let wait = el()
@@ -661,16 +713,7 @@ fn card(look: &Look, file: &Attached, face: El) -> El {
         .radius(6.0)
         .center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            let folder = app.downloads.clone();
-            let Some(main) = app.main_mut() else { return };
-            if let Some(folder) = folder {
-                main.download_attachment(folder, &id, &name);
-            } else {
-                let why = Notice::error(format!("Could not download {shown}"));
-                main.notify(why.text("There is no folder for downloads."));
-            }
-        })
+        .on_press(saves(file))
         .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));
     framed(look, file, face, save)
 }

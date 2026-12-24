@@ -68,6 +68,7 @@ mod browser_view;
 mod callouts;
 pub mod choose;
 pub mod clipboard;
+pub mod clips;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
@@ -212,6 +213,7 @@ pub mod pdf_scenes;
 mod pdf_view;
 mod pin_view;
 pub mod plan;
+mod player_view;
 mod preferences_scenes;
 mod preferences_view;
 mod pressure_view;
@@ -485,6 +487,7 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        app.clips = notify.then(clips::machine);
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;
@@ -1091,6 +1094,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
+        .children(player_view::full(main))
         .children(diff_comments::peek(look, main))
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))

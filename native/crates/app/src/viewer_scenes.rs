@@ -161,7 +161,10 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let bytes: Arc<[u8]> = match source {
                         Source::File(bytes) => bytes,
                         Source::Path(path) => named(&path).into(),
-                        Source::Own(_) | Source::Reach | Source::AgentIcon(_) => continue,
+                        Source::Own(_)
+                        | Source::Played(_)
+                        | Source::Reach
+                        | Source::AgentIcon(_) => continue,
                         Source::Web(_) => named("/harbour.png").into(),
                         Source::Media { kind: true, .. } => b"image/png".as_slice().into(),
                         Source::Media {

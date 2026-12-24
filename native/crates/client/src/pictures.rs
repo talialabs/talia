@@ -40,6 +40,29 @@ const AUDIOS: [&str; 11] = [
     "weba",
 ];
 
+/// The type of a video or a sound by its ending in small letters, for a player that asks by address.
+#[must_use]
+pub fn played_type(ending: &str) -> Option<&'static str> {
+    Some(match ending {
+        "avi" => "video/x-msvideo",
+        "m2t" | "m2ts" => "video/mp2t",
+        "m4v" | "mp4" => "video/mp4",
+        "mkv" => "video/x-matroska",
+        "mov" => "video/quicktime",
+        "ogv" => "video/ogg",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
+        "aac" => "audio/aac",
+        "m4a" => "audio/mp4",
+        "aiff" => "audio/aiff",
+        "webm-audio" | "weba" => "audio/webm",
+        _ => return None,
+    })
+}
+
 /// What a path or an address names, by its ending.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Media {

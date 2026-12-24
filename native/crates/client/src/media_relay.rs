@@ -1,0 +1,280 @@
+//! A video or a sound of the server's, for the system's own player. That player asks for the parts
+//! it wants by itself, and knows neither the session nor which server is the right one. So it is
+//! given an address on this machine; what it asks there is asked of the checked server
+//! ([`Keys::request`]) and passed on as it comes, a range as a range. Nothing is kept, and what the
+//! player gives up is given up at the server too.
+//!
+//! An address holds 128 random bits and names one file. It works until the client is gone, and no
+//! longer than the server's own signature on the file does.
+
+use std::collections::VecDeque;
+use std::convert::Infallible;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use http_body_util::combinators::BoxBody;
+use http_body_util::{BodyExt as _, Empty};
+use hyper::body::Bytes;
+use hyper::header::{self, HeaderName, HeaderValue};
+use hyper::service::service_fn;
+use hyper::{HeaderMap, Method, Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use serde::{Deserialize, Serialize};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinHandle;
+
+use crate::http::HttpError;
+use crate::keys::Keys;
+use crate::pictures;
+
+/// The files that can be asked for. Past it the oldest is forgotten, and asked for anew when it is
+/// played.
+const MOST: usize = 256;
+/// How long the server may take to say what the file is.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+const ASKED: [HeaderName; 2] = [header::RANGE, header::IF_RANGE];
+const TOLD: [HeaderName; 5] = [
+    header::CONTENT_LENGTH,
+    header::CONTENT_RANGE,
+    header::ACCEPT_RANGES,
+    header::ETAG,
+    header::LAST_MODIFIED,
+];
+
+type Body = BoxBody<Bytes, hyper::Error>;
+
+/// Where a file is played from, and how many bytes it has where the server says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Played {
+    pub address: String,
+    pub size: Option<u64>,
+}
+
+impl Played {
+    /// Out of the bytes that answer [`Source::Played`](crate::attached::Source::Played).
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice(bytes).ok()
+    }
+}
+
+/// One file: what its address holds, and the server's path for it.
+struct Shared {
+    secret: String,
+    path: String,
+    kind: &'static str,
+}
+
+#[derive(Default)]
+struct Open {
+    /// This machine's port and what listens there, from the first file on.
+    at: Option<(u16, JoinHandle<()>)>,
+    files: Arc<Mutex<VecDeque<Shared>>>,
+}
+
+/// Of one client. The door is shut when it is dropped.
+#[derive(Default)]
+pub(crate) struct Relay(Mutex<Open>);
+
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        if let Some((_, listens)) = &lock(&self.0).at {
+            listens.abort();
+        }
+    }
+}
+
+impl Relay {
+    /// An address for the file at the server's `path`, once the server has said that it is there.
+    pub(crate) async fn open(&self, keys: &Keys, path: &str) -> Result<Played, HttpError> {
+        let size = tokio::time::timeout(PATIENCE, size_of(keys, path))
+            .await
+            .map_err(|_| HttpError::Silent)??;
+        let unready = |error: &dyn std::fmt::Display| HttpError::NotSent(error.to_string());
+        let mut random = [0_u8; 16];
+        getrandom::fill(&mut random).map_err(|error| unready(&error))?;
+        let secret: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        let (ending, kind) = kind_of(path);
+        let port = self.port(keys).await.map_err(|error| unready(&error))?;
+        let files = Arc::clone(&lock(&self.0).files);
+        let mut files = lock(&files);
+        files.retain(|one| one.path != path);
+        if files.len() >= MOST {
+            files.pop_front();
+        }
+        // With its ending: a player also goes by that.
+        let address = format!("http://127.0.0.1:{port}/{secret}/file{ending}");
+        files.push_back(Shared {
+            secret,
+            path: path.to_owned(),
+            kind,
+        });
+        Ok(Played { address, size })
+    }
+
+    async fn port(&self, keys: &Keys) -> std::io::Result<u16> {
+        if let Some((port, listens)) = &lock(&self.0).at
+            && !listens.is_finished()
+        {
+            return Ok(*port);
+        }
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let port = listener.local_addr()?.port();
+        let mut open = lock(&self.0);
+        // Two files at once: the first door stays.
+        if let Some((port, listens)) = &open.at
+            && !listens.is_finished()
+        {
+            return Ok(*port);
+        }
+        let (keys, files) = (keys.clone(), Arc::clone(&open.files));
+        let listens = tokio::spawn(async move {
+            // Ends with this task, and every connection with it.
+            let mut open = tokio::task::JoinSet::new();
+            loop {
+                tokio::select! {
+                    came = listener.accept() => {
+                        if let Ok((socket, _)) = came {
+                            open.spawn(serve(socket, keys.clone(), Arc::clone(&files)));
+                        } else {
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                        }
+                    }
+                    Some(_) = open.join_next() => {}
+                }
+            }
+        });
+        open.at = Some((port, listens));
+        Ok(port)
+    }
+}
+
+/// The ending with its dot, and the type, by what the path is called.
+fn kind_of(path: &str) -> (String, &'static str) {
+    let name = path.split(['?', '#']).next().unwrap_or_default();
+    let name = name.rsplit('/').next().unwrap_or_default();
+    let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+    let ending = ending.unwrap_or_default().to_ascii_lowercase();
+    let kind = pictures::played_type(&ending);
+    match kind {
+        Some(kind) => (format!(".{ending}"), kind),
+        None => (String::new(), "application/octet-stream"),
+    }
+}
+
+/// How large the file is: one byte of it is asked, which also says that it is there.
+async fn size_of(keys: &Keys, path: &str) -> Result<Option<u64>, HttpError> {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::RANGE, "bytes=0-0");
+    let answer = keys.request(request, Bytes::new(), false).await;
+    let answer = answer.map_err(|_| HttpError::Silent)?;
+    match answer.status() {
+        StatusCode::PARTIAL_CONTENT => {
+            let range = answer.headers().get(header::CONTENT_RANGE);
+            let range = range.and_then(|range| range.to_str().ok());
+            Ok(range.and_then(|range| range.rsplit_once('/')?.1.parse().ok()))
+        }
+        // An empty file has no first byte.
+        StatusCode::RANGE_NOT_SATISFIABLE => Ok(Some(0)),
+        status if status.is_success() => {
+            let length = answer.headers().get(header::CONTENT_LENGTH);
+            let length = length.and_then(|length| length.to_str().ok());
+            Ok(length.and_then(|length| length.parse().ok()))
+        }
+        status => Err(HttpError::Status(status)),
+    }
+}
+
+async fn serve(socket: TcpStream, keys: Keys, files: Arc<Mutex<VecDeque<Shared>>>) {
+    let answers = service_fn(move |request| {
+        let (keys, files) = (keys.clone(), Arc::clone(&files));
+        async move { Ok::<_, Infallible>(answer(&keys, &files, &request).await) }
+    });
+    // A player that hangs up in the middle is no fault.
+    let _ = hyper::server::conn::http1::Builder::new()
+        .serve_connection(TokioIo::new(socket), answers)
+        .await;
+}
+
+fn bare(status: StatusCode) -> Response<Body> {
+    let nothing = Empty::new().map_err(|never| match never {}).boxed();
+    let mut answer = Response::new(nothing);
+    *answer.status_mut() = status;
+    answer
+}
+
+/// Those of `names` that `from` has.
+fn passed<'a>(
+    from: &'a HeaderMap,
+    names: &'a [HeaderName],
+) -> impl Iterator<Item = (&'a HeaderName, &'a HeaderValue)> {
+    names
+        .iter()
+        .filter_map(|name| Some((name, from.get(name)?)))
+}
+
+async fn answer(
+    keys: &Keys,
+    files: &Mutex<VecDeque<Shared>>,
+    request: &Request<hyper::body::Incoming>,
+) -> Response<Body> {
+    if ![Method::GET, Method::HEAD].contains(request.method()) {
+        return bare(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let secret = request.uri().path().split('/').nth(1).unwrap_or_default();
+    let found = {
+        let files = lock(files);
+        let file = files.iter().find(|file| file.secret == secret);
+        file.map(|file| (file.path.clone(), file.kind))
+    };
+    let Some((path, kind)) = found else {
+        return bare(StatusCode::NOT_FOUND);
+    };
+    let mut asked = Request::builder().method(request.method()).uri(path);
+    for (name, value) in passed(request.headers(), &ASKED) {
+        asked = asked.header(name, value);
+    }
+    let Ok(got) = keys.request(asked, Bytes::new(), false).await else {
+        return bare(StatusCode::BAD_GATEWAY);
+    };
+    let (parts, body) = got.into_parts();
+    // No one is sent elsewhere, and no words of a refusal are passed on.
+    if !parts.status.is_success() && parts.status != StatusCode::RANGE_NOT_SATISFIABLE {
+        return bare(if parts.status.is_client_error() {
+            parts.status
+        } else {
+            StatusCode::BAD_GATEWAY
+        });
+    }
+    let mut answer = Response::new(body.boxed());
+    *answer.status_mut() = parts.status;
+    let told = answer.headers_mut();
+    for (name, value) in passed(&parts.headers, &TOLD) {
+        told.insert(name, value.clone());
+    }
+    told.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_told_by_its_ending() {
+        let of = |path| kind_of(path);
+        assert_eq!(
+            of("/api/assets/t.s/Clip%201.MP4?x=.mp3"),
+            (".mp4".to_owned(), "video/mp4")
+        );
+        assert_eq!(of("/a/b.m4a").1, "audio/mp4");
+        assert_eq!(of("/a/b.exe"), (String::new(), "application/octet-stream"));
+        assert_eq!(of("/a.mp4/b").0, "");
+    }
+}
