@@ -459,16 +459,14 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 /// The provider's mark, as on the sidebar's rows.
 pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     let drawn = el().size(16.0, 16.0).center();
-    if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
-        return drawn.child(own);
-    }
-    let entry = main.catalog().list.provider(provider);
-    let (sign, ink) = if entry.map_or(provider, |one| one.driver.as_str()) == "claudeAgent" {
-        (&icons::CLAUDE, look.claude)
-    } else {
-        (&icons::AGENT, look.muted)
-    };
-    drawn.child(icon(sign, 14.0).color(ink))
+    let driver = agent_sign::driver(main, provider);
+    drawn.child(agent_sign::of_agent(
+        look,
+        main,
+        Some(provider),
+        driver,
+        14.0,
+    ))
 }
 
 fn title(look: &Look, entry: &Entry) -> El {

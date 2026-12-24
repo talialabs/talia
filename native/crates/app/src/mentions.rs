@@ -17,8 +17,8 @@ fn sign(sign: Sign) -> &'static Icon {
         Sign::Folder => &icons::FOLDER,
         Sign::Thread => &icons::THREADS,
         Sign::Machine => &icons::SERVER,
-        Sign::Model => &icons::AGENT,
-        Sign::Claude => &icons::CLAUDE,
+        // A model has its provider's logo, which is drawn apart.
+        Sign::Model | Sign::Claude => &icons::AGENT,
         Sign::Secret => &icons::KEY,
         Sign::Command => &icons::TERMINAL,
         Sign::Skill => &icons::TOOL,
@@ -139,6 +139,10 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
         let own = one.id.strip_prefix("model:").and_then(|rest| {
             let (instance, _) = rest.split_once(':')?;
             agent_sign::of(look, main, instance, 15.0, ink)
+        });
+        let own = own.or_else(|| {
+            let claude = one.sign == Sign::Claude;
+            claude.then(|| agent_sign::logo(look, "claudeAgent", 15.0).color(ink))
         });
         let line = row()
             .key(format!("suggestion:{}", one.id))

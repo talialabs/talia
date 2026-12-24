@@ -45,10 +45,12 @@ pub(crate) fn driver<'a>(main: &'a Main, instance: &'a str) -> &'a str {
 /// The sign of one instance on a row: its own, else its driver's.
 fn on_row(look: &Look, main: &Main, instance: &str) -> El {
     of(look, main, instance, 12.0, look.muted).unwrap_or_else(|| {
-        if driver(main, instance) == "claudeAgent" {
-            icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
+        let driver = driver(main, instance);
+        let sign = logo(look, driver, 12.0);
+        if driver == "claudeAgent" {
+            sign.color(look.claude.alpha(0.6))
         } else {
-            icon(&icons::AGENT, 12.0).color(look.muted)
+            sign
         }
     })
 }
