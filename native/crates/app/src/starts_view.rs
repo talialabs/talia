@@ -327,6 +327,15 @@ pub(crate) fn line(look: &Look, main: &Main, key: String, label: String, on: Opt
         .radius(7.0)
         .items_center();
     let line = mark(line, look, lit);
+    // While the keyboard is in a field (the filter of many repositories, "Base branch") no line
+    // has it, and the pointer does not take it from there: what it is over lights up by itself.
+    // The list of refs has its own lit line, which the pointer moves.
+    let bare = main.threads.menu != Some(Menu::Base) && main.starts.lit.is_none();
+    let line = if bare {
+        line.hover_fill(look.hover)
+    } else {
+        line
+    };
     match on {
         Some(on) => line.checked(on),
         None => line,
@@ -595,7 +604,9 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
                     format!("{shown}. Load more"),
                     None,
                 )
-                // No line Return takes, so the lit mark never comes here: its own, when Tab does.
+                // No line Return takes, so the lit mark never comes here: its own, under the
+                // pointer and when Tab does.
+                .hover_fill(look.hover)
                 .focus_fill(look.hover)
                 .child(dim(look, &shown))
                 .child(el().grow(1.0))
@@ -621,6 +632,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             .gap(8.0)
             .radius(7.0)
             .items_center()
+            .hover_fill(look.hover)
             // The row is the switch that a reader is told of.
             .child(
                 switch(look, draft.from_origin())

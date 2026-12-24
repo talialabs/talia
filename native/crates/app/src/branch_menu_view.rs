@@ -245,6 +245,7 @@ pub(crate) fn view(look: &Look, main: &Main) -> El {
             .px(8.0)
             .radius(7.0)
             .items_center()
+            .hover_fill(look.hover)
             .child(text(shown).font(TINY).color(look.muted).grow(1.0))
             .child(text("Load more").font(TINY).color(look.muted))
             .on_press(|app: &mut App, tx: &mut Tx| {
