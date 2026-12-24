@@ -23,6 +23,7 @@ use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::{Millis, age, millis};
+use talia_native_client::updater::states::Action as Update;
 
 use super::find::{Empty, Searcher};
 use super::forwards::PortAct;
@@ -32,6 +33,7 @@ use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
+use crate::composer;
 use crate::labs_view;
 use crate::surfaces::beside;
 
@@ -53,6 +55,15 @@ struct Over<'a> {
     servers: Vec<(&'a str, &'a Main)>,
     groups: Vec<Repository<'a>>,
     names: Names,
+}
+
+impl Over<'_> {
+    /// What the server's machine is called.
+    fn machine(&self, server: &str) -> Option<String> {
+        let found = self.servers.iter().find(|(id, _)| *id == server);
+        let name = found.map(|(_, screen)| screen.environment.clone());
+        name.filter(|name| !name.is_empty())
+    }
 }
 
 /// A thread the palette may list.
@@ -111,6 +122,8 @@ pub enum Command {
     AddProject,
     /// A picture of a window for the message ([`super::snapshot`]).
     TakeSnapShot,
+    /// The next step of the update of the app.
+    UpdateTalia,
     ChooseAppearance,
     Appearance(Appearance),
     BlackChrome,
@@ -160,6 +173,11 @@ pub enum Command {
     NewProject,
     /// "Use talia in another app".
     UseElsewhere,
+    /// The pairing screen, and the settings' page of the saved servers afterwards.
+    AddEnvironment,
+    RenameEnvironment(String),
+    /// Asks on the settings' page first.
+    RemoveEnvironment(String),
     /// A row that is greyed: what it would do.
     Off(Box<Command>),
     PinProject(String, bool),
@@ -201,8 +219,12 @@ pub enum GroupWay {
 struct Around<'a> {
     /// A picture of another window can be taken.
     snaps: bool,
+    /// A newer version of the app can be fetched or installed.
+    updates: bool,
     /// The groups the thread in front can join.
     groups: &'a [ThreadGroup],
+    /// Every saved server: its environment and its name.
+    machines: &'a [(String, String)],
 }
 
 /// What a row is, and what stands in it beside its title.
@@ -248,6 +270,8 @@ pub struct Entry {
     /// The end of the title, drawn heavier: the project of a new thread.
     pub strong: String,
     pub shape: Shape,
+    /// Where the row begins or opens something, on a project's row with several servers.
+    pub machine: Option<String>,
 }
 
 impl Entry {
@@ -255,6 +279,15 @@ impl Entry {
     #[must_use]
     pub fn name(&self) -> String {
         format!("{}{}", self.title, self.strong)
+    }
+
+    /// What a screen reader is told: the title, and the machine where one is named.
+    #[must_use]
+    pub fn spoken(&self) -> String {
+        match &self.machine {
+            Some(machine) => format!("{}, {machine}", self.name()),
+            None => self.name(),
+        }
     }
 }
 
@@ -315,6 +348,7 @@ fn action(command: Command, title: &str, terms: &[&str]) -> Offer {
                 keys: None,
                 more: false,
             },
+            machine: None,
         },
         terms: terms.iter().map(|&term| term.to_owned()).collect(),
         secondary: false,
@@ -847,6 +881,7 @@ impl Main {
                 &["new thread", "chat", "create", "draft"],
             );
             title.clone_into(&mut new.entry.strong);
+            new.entry.machine = over.and_then(|over| over.machine(over.servers[0].0));
             offers.push(new.keys("chat.newLocal"));
             offers.push(
                 action(
@@ -938,6 +973,16 @@ impl Main {
                 "window",
             ];
             offers.push(action(Command::TakeSnapShot, "Take snapshot", &terms));
+        }
+        if around.updates {
+            let terms = [
+                "update talia",
+                "update",
+                "restart",
+                "new version",
+                "install",
+            ];
+            offers.push(action(Command::UpdateTalia, "Update talia", &terms));
         }
         offers.push(
             action(
@@ -1215,17 +1260,20 @@ impl Main {
         } else {
             Command::NewThread
         };
-        // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`).
+        // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`). "No
+        // project" has a row of its own where a thread is started.
         let here = self.thread_row().map(|row| row.project_id.as_str());
         let mut projects = self.pickable_projects();
+        projects.retain(|one| opens || !self.is_scratch(one));
         projects.sort_by_key(|one| (Some(one.id.as_str()) != here, !one.pinned));
         projects
             .into_iter()
             .map(|project| {
+                let current = !opens && Some(project.id.as_str()) == here;
                 project_offer(
                     command(project.id.clone()),
                     &project.title,
-                    &project.workspace_root,
+                    &under(current, None, &project.workspace_root),
                     vec![rank::path_term(&project.workspace_root)],
                 )
             })
@@ -1238,13 +1286,18 @@ impl Main {
         let shown = over.servers[0].0;
         let here = self.project_here();
         let threads = opens.then(|| self.candidates(Some(over)));
+        let used = |group: &Repository| {
+            let id = self.thread_row().map(|row| &row.project_id);
+            let mut members = group.members.iter();
+            members.any(|member| member.server == shown && id == Some(&member.project.id))
+        };
         let offer = |group: &Repository| {
             let here = group.members.iter().find(|member| {
                 let id = here.as_ref().map(|(id, _)| id);
                 member.server == shown && id == Some(&member.project.id)
             });
             // A new thread goes to a checkout that is not archived.
-            let open = |member: &&Member| !member.project.archived;
+            let open = |member: &&Member| offered(over, member, opens);
             let target = here
                 .filter(open)
                 .or_else(|| Some(&group.representative).filter(open))
@@ -1258,12 +1311,27 @@ impl Main {
                     member.server == server && member.project.id == one.row.project_id
                 })
             });
-            let command = match newest.max_by_key(|one| one.row.at) {
-                Some(one) => on(one.there.as_deref(), Command::Thread(one.id.clone(), None)),
-                None => on(
-                    Some(target.server).filter(|server| *server != shown),
-                    Command::NewThread(target.project.id.clone()),
-                ),
+            // Where the row goes: the newest thread's server and folder, else the target's.
+            let (command, server, project) = match newest.max_by_key(|one| one.row.at) {
+                Some(one) => {
+                    let there = one.there.as_deref();
+                    let command = on(there, Command::Thread(one.id.clone(), None));
+                    let server = there.unwrap_or(shown);
+                    let mut members = group.members.iter();
+                    let member = members.find(|member| {
+                        member.server == server && member.project.id == one.row.project_id
+                    });
+                    (
+                        command,
+                        server,
+                        member.map_or(target.project, |one| one.project),
+                    )
+                }
+                None => {
+                    let there = Some(target.server).filter(|server| *server != shown);
+                    let command = on(there, Command::NewThread(target.project.id.clone()));
+                    (command, target.server, target.project)
+                }
             };
             let mut terms = Vec::new();
             for member in &group.members {
@@ -1272,19 +1340,24 @@ impl Main {
                 let server = over.servers.iter().find(|(id, _)| *id == member.server);
                 terms.extend(server.map(|(_, screen)| screen.environment.clone()));
             }
-            project_offer(command, &group.label, &target.project.workspace_root, terms)
+            // Where it is, after its machine; in a list that only chooses, "Current" before both.
+            let machine = over.machine(server);
+            let current = !opens && used(group);
+            let place = under(current, machine.as_deref(), &project.workspace_root);
+            let mut offer = project_offer(command, &group.label, &place, terms);
+            offer.entry.machine = machine;
+            offer
         };
         // As in the list of one server: the one in use leads, then the pinned ones.
         let mut groups: Vec<&Repository> = { over.groups.iter() }
-            .filter(|group| group.members.iter().any(|member| !member.project.archived))
+            .filter(|group| {
+                let mut members = group.members.iter();
+                members.any(|member| offered(over, member, opens))
+            })
             .collect();
         groups.sort_by_key(|group| {
-            let used = group.members.iter().any(|member| {
-                let id = self.thread_row().map(|row| &row.project_id);
-                member.server == shown && id == Some(&member.project.id)
-            });
             let pinned = group.members.iter().any(|member| member.project.pinned);
-            (!used, !pinned)
+            (!used(group), !pinned)
         });
         groups.into_iter().map(offer).collect()
     }
@@ -1336,6 +1409,7 @@ impl Main {
                 time: ago(last_used(&one.row), now),
                 why: None,
             },
+            machine: None,
         }
     }
 
@@ -1406,6 +1480,7 @@ impl Main {
             )
         })
         .collect();
+        settings.extend(environment_offers(around.machines));
         settings.extend(setting_offers(&settings));
         let threads = self.candidates(over);
         let open = self.thread_in_front();
@@ -1549,6 +1624,14 @@ impl Main {
                 Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
+            if palette.page == Page::NewThreadIn && self.can_start_without_project() {
+                let at = self.no_project_at(over, offers.len());
+                let terms = ["no project", "without project", "none"];
+                let mut none = action(Command::WithoutProject, "No project", &terms);
+                // It is begun on the shown server.
+                none.entry.machine = over.and_then(|over| over.machine(over.servers[0].0));
+                offers.insert(at, none.keys("chat.newWithoutProject"));
+            }
             if offers.is_empty() && palette.page == Page::NewThreadIn {
                 offers.push(add_project());
             }
@@ -1576,6 +1659,33 @@ impl Main {
             return listed;
         }
         self.palette_search(over, palette, &typed, appearance, now, around)
+    }
+
+    /// Where "No project" stands among `listed` projects (`newThreadNoProjectIndex`): first where
+    /// it is in use, else after the one in use and the pinned ones.
+    fn no_project_at(&self, over: Option<&Over>, listed: usize) -> usize {
+        let used = self.thread_row().map(|row| row.project_id.as_str());
+        let mut projects = self.view.shell.projects.iter();
+        let used = projects.find(|project| Some(project.id.as_str()) == used);
+        if used.is_some_and(|project| self.is_scratch(project)) {
+            return 0;
+        }
+        let pinned = match over {
+            Some(over) => { over.groups.iter() }
+                .filter(|group| {
+                    let mut members = group.members.iter();
+                    members.any(|one| offered(over, one, false) && one.project.pinned)
+                })
+                .count(),
+            None => {
+                let projects = self.pickable_projects();
+                let mine = projects
+                    .iter()
+                    .filter(|one| one.pinned && !self.is_scratch(one));
+                mine.count()
+            }
+        };
+        listed.min(pinned + 1)
     }
 
     /// Opens the newest thread of a project, or starts one.
@@ -1659,6 +1769,32 @@ fn setting_offers(pages: &[Offer]) -> Vec<Offer> {
         .collect()
 }
 
+/// The page of the saved servers, and what is done there, each server by its name.
+fn environment_offers(machines: &[(String, String)]) -> Vec<Offer> {
+    let page = Settings::Environments;
+    let mut offers = vec![
+        action(
+            Command::Settings(page),
+            page.name(),
+            &[page.name(), "connections", "settings"],
+        ),
+        action(
+            Command::AddEnvironment,
+            "Add environment",
+            &["add environment", "pair", "connect", "server", "machine"],
+        ),
+    ];
+    for (id, name) in machines {
+        let terms = ["rename", "environment", "machine", name];
+        let command = Command::RenameEnvironment(id.clone());
+        offers.push(action(command, &format!("Rename {name}\u{2026}"), &terms));
+        let terms = ["remove", "forget", "environment", "machine", name];
+        let command = Command::RemoveEnvironment(id.clone());
+        offers.push(action(command, &format!("Remove {name}\u{2026}"), &terms));
+    }
+    offers
+}
+
 /// What the pull request page is found by: the words of every host, then its own.
 fn pulls_terms() -> [&'static str; 20] {
     [
@@ -1686,6 +1822,47 @@ fn pulls_terms() -> [&'static str; 20] {
 }
 
 impl App {
+    /// "New thread", by the sidebar's button or `chat.new` (`handleNewThreadClick`): at once where
+    /// there is one project it can be, else the projects of every server are offered.
+    pub(crate) fn new_thread_asked(&mut self, tx: &mut Tx) {
+        let asks = self.main().is_some_and(|main| self.asks_project(main));
+        let now = self.now;
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if asks {
+            main.open_palette(now);
+            main.palette_enter(Page::NewThreadIn);
+        } else {
+            main.new_thread();
+            composer::focus(main, tx);
+        }
+    }
+
+    fn asks_project(&self, main: &Main) -> bool {
+        // With a machine filtered out, the open thread may be one of its own.
+        if !main.hidden_servers().is_empty() {
+            return true;
+        }
+        // A filter on one project says which (`resolveScopedNewThreadProjectRef`).
+        if !folders::on(main) && main.scoped_projects().len() == 1 {
+            return false;
+        }
+        let screens: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        let without = |member: &Member| {
+            let mut screens = screens.iter();
+            screens.any(|(id, screen)| *id == member.server && screen.is_scratch(member.project))
+        };
+        let groups = self.project_groups(main);
+        let open = |group: &&Repository, scratch: bool| {
+            let mut members = group.members.iter();
+            members.any(|one| !one.project.archived && without(one) == scratch)
+        };
+        let projects = groups.iter().filter(|group| open(group, false)).count();
+        let none = groups.iter().any(|group| open(&group, true));
+        projects + usize::from(none) > 1
+    }
+
     /// The rows of the palette of `main`, the shown server's screen, as they are now: with more
     /// than one server, the threads and projects of all of them.
     pub(crate) fn palette_rows(&self, main: &Main, now: Millis) -> Listed {
@@ -1700,13 +1877,46 @@ impl App {
             let has = row.group.as_deref().map(|member| member.group.id.as_str());
             self.groups_to_join(main, has)
         });
+        let known = main.palette().map(|_| self.machines.known.as_slice());
+        let machines: Vec<(String, String)> = (known.unwrap_or_default().iter())
+            .map(|one| {
+                let screen = self.screen_of(&one.environment_id);
+                let name = screen.map_or(&one.label, |screen| &screen.environment);
+                (one.environment_id.clone(), name.clone())
+            })
+            .collect();
         let around = Around {
+            machines: &machines,
             snaps: self.snapshots.is_some()
                 && self.snapshot_device().on(super::snapshot_settings::ENABLED),
+            updates: { self.updater.update() }
+                .is_some_and(|update| update.action() != Update::None),
             groups: &groups,
         };
         main.listed_over(over.as_ref(), self.appearance(), now, around)
     }
+}
+
+/// Whether a thread is offered for this checkout: not archived, and where one is started not the
+/// folder of threads without a project, which has a row of its own.
+fn offered(over: &Over, member: &Member, opens: bool) -> bool {
+    let scratch = || {
+        let mut servers = over.servers.iter();
+        servers.any(|(id, screen)| *id == member.server && screen.is_scratch(member.project))
+    };
+    !member.project.archived && (opens || !scratch())
+}
+
+/// What stands under a project's name: where it is, after its machine where there are several
+/// (`ProjectLocationDescription`).
+fn under(current: bool, machine: Option<&str>, root: &str) -> String {
+    let current = current.then_some("Current");
+    let parts = [current, machine, Some(root)];
+    parts
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
 }
 
 /// A project's row: found by its name, then by `others`.
@@ -1722,6 +1932,7 @@ fn project_offer(command: Command, name: &str, root: &str, others: Vec<String>) 
             shape: Shape::Project {
                 root: root.to_owned(),
             },
+            machine: None,
         },
         terms,
         secondary: false,

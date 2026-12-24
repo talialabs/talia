@@ -337,3 +337,44 @@ fn a_pointer_at_rest_under_the_list_chooses_nothing() {
     settle(&mut runtime);
     assert_eq!(lit(&runtime), 0);
 }
+
+/// Two projects of one name and path on two servers are told apart by the machine, in what is
+/// drawn and in what is spoken.
+#[test]
+fn equal_projects_on_two_machines_are_told_apart() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "tools")
+            .expect("the scene");
+        fill(app);
+        app.main_mut().expect("the shown server").environment = "Workshop".into();
+        app.scripted_aside("env-far").expect("Far").environment = "Attic".into();
+    });
+    settle(&mut runtime);
+    chord(&mut runtime);
+    let options = |runtime: &Runtime<App>| -> Vec<String> {
+        { runtime.elements().into_iter() }
+            .filter(|one| one.role == "option")
+            .filter_map(|one| one.label)
+            .collect()
+    };
+    let mut waiting = 0;
+    for (words, name) in [
+        ("harbour", "Harbour map"),
+        ("new thread in harb", "New thread in Harbour map"),
+    ] {
+        for _ in 0..waiting {
+            runtime.key(KeyEvent::from(Key::Backspace));
+        }
+        typed(&mut runtime, words);
+        waiting = words.len();
+        let listed = options(&runtime);
+        for machine in ["Workshop", "Attic"] {
+            let row = format!("{name}, {machine}");
+            let found = listed.iter().filter(|one| **one == row).count();
+            assert_eq!(found, 1, "{row}: {listed:?}");
+        }
+    }
+}

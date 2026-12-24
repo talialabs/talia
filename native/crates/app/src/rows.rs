@@ -23,13 +23,14 @@ use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
-use crate::app::conversation::Loaded;
+use crate::app::conversation::{ErrorPlace, Loaded};
 use crate::app::handoff_request;
 use crate::app::link;
 use crate::app::notices::Notice;
 use crate::app::secrets;
 use crate::app::viewer;
 use crate::app::{App, Aside, Main, PaneId};
+use crate::failed;
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::read_aloud_view;
@@ -79,6 +80,8 @@ pub struct Shown<'a> {
     pub links: &'a Main,
     /// The side chat or subagent whose rows these are; `None` for the thread's.
     pub beside: Option<&'a str>,
+    /// What this row has to do with the thread's failed run.
+    pub error: ErrorPlace,
 }
 
 /// Whether `row` is a message the user sent themself (`timelineRowIsOwnUserMessage`).
@@ -364,11 +367,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(text) => {
             let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
-            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Error(failed) => {
             let row = failure(item, failed, shown);
-            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+            let row = match shown.error.said {
+                true => failed::heard(row, shown.pane),
+                false => row,
+            };
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Notice {
             words, info, count, ..
@@ -541,7 +548,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 small: Option<&MarkdownStyle>| {
         let (words, signs) = events_view::chipped(shown, words);
         let words = &*words;
-        let mut written = markdown(look, key.clone(), words, streaming && last);
+        // Those that stand in a line of the words, as in a table's cell.
+        let lined = media::lined::lined(look, words, main.seen(), beside);
+        let marked = lined.as_ref().map_or(words, |lined| &lined.words);
+        let mut written = markdown(look, key.clone(), marked, streaming && last);
         if let Some(small) = small {
             written = written.style(small.clone());
         }
@@ -578,6 +588,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             links_view::wire_with(look, main, words, written, chips, signs, open)
         };
         let text = media::inline(look, text, id, words, main.seen(), beside);
+        let text = match lined {
+            Some(lined) => lined.written(text, id, beside),
+            None => text,
+        };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
             .build(&look.kit)
             // It makes itself a group, and a selection would end with the message.
@@ -949,12 +963,28 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         ),
         false => (failed.label.clone(), look.failed),
     };
+    let at = item.started.or(item.completed);
+    let time = at.map(|at| {
+        let time = text(clock(at, shown.now))
+            .font(TINY)
+            .color(look.muted)
+            .font_features([(*b"tnum", 1)]);
+        row().grow(1.0).justify_end().child(time)
+    });
     let head = row()
         .min_h(22.0)
         .gap(10.0)
         .items_center()
         .child(icon(&icons::ERROR, 16.0).color(ink))
-        .child(text(words).font(TITLE).color(ink).min_w(0.0).wrap());
+        .child(
+            text(words)
+                .font(TITLE)
+                .color(ink)
+                .min_w(0.0)
+                .shrink()
+                .wrap(),
+        )
+        .children(time);
     let detail = (!failed.limit).then(|| {
         col().pl(26.0).child(
             text(failed.detail.as_str())
@@ -979,6 +1009,11 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
             .key("verify");
         row().pl(26.0).child(button)
     });
+    let again = (shown.error.retry.as_ref()).map(|(run, asked)| {
+        row()
+            .pl(26.0)
+            .child(failed::button(look, run, *asked, shown.pane))
+    });
     col()
         .py(4.0)
         .gap(4.0)
@@ -987,6 +1022,7 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         .child(head)
         .children(detail)
         .children(verify)
+        .children(again)
 }
 
 /// A widget an agent saved for a phone (`HomeWidgetTimelineRow`): nothing here can place it.

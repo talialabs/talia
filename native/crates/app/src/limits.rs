@@ -7,8 +7,8 @@ use talia_native_client::time::Millis;
 
 use crate::app::usage::Metric;
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::{agent_sign, icons};
 
 /// The rows of the card, or none before the server has said what its providers are.
 pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
@@ -70,11 +70,7 @@ fn status(look: &Look, value: &str, notice: &str) -> El {
 }
 
 fn group(look: &Look, group: &Group, first: bool) -> El {
-    let sign = if group.driver == "claudeAgent" {
-        icon(&icons::CLAUDE, 14.0).color(look.muted)
-    } else {
-        icon(&icons::AGENT, 14.0).color(look.muted)
-    };
+    let sign = agent_sign::logo(look, &group.driver, 14.0).color(look.muted);
     let heading = row()
         .h(24.0)
         .pl(10.0)

@@ -50,6 +50,8 @@ pub struct State {
     edits: HashMap<String, Edits>,
     /// The new thread for which a checkout is being prepared from the menu.
     preparing: Option<String>,
+    /// The machine its hand-offs go to.
+    pub(super) machines: super::pull_machines::State,
     tries: u64,
 }
 
@@ -521,7 +523,8 @@ impl Main {
         prompt: String,
         records: Vec<Record>,
     ) {
-        self.prepare_pull(shown, url, true, Then::Task { prompt, records });
+        let then = Then::Task { prompt, records };
+        self.check_out_pull(shown, url, true, then);
     }
 
     /// "Check out in a worktree" and "Check out in this repository": a new thread on the pull
@@ -548,25 +551,33 @@ impl Main {
                 ),
             }
         };
-        self.prepare_pull(&shown, &url, worktree, then);
+        self.check_out_pull(&shown, &url, worktree, then);
     }
 
-    /// Opens a new thread of the project and checks the pull request out for it.
-    fn prepare_pull(&mut self, shown: &Shown, url: &str, worktree: bool, then: Then) {
-        // Without the right to it, no thread is opened for what the server would refuse.
-        let may = self.pull_may_write() && (!worktree || self.pull_may_operate());
-        if self.pull_preparing() || !may {
-            return;
-        }
+    /// The checkout, on this machine or the chosen one.
+    fn check_out_pull(&mut self, shown: &Shown, url: &str, worktree: bool, then: Then) {
         let Some(project) = shown.payload["projectId"].as_str() else {
             return;
         };
+        let url = url.to_owned();
+        let run =
+            move |main: &mut Main, project: &str| main.prepare_pull(project, &url, worktree, then);
+        self.on_pull_machine(&shown.key, project, run, |_| {});
+    }
+
+    /// Opens a new thread of the project and checks the pull request out for it.
+    fn prepare_pull(&mut self, project: &str, url: &str, worktree: bool, then: Then) -> bool {
+        // Without the right to it, no thread is opened for what the server would refuse.
+        let may = self.pull_may_write() && (!worktree || self.pull_may_operate());
+        if self.pull_preparing() || !may {
+            return false;
+        }
         let folder = { self.view.shell.projects.iter() }.find(|one| one.id == project);
         let Some(folder) = folder.map(|one| one.workspace_root.clone()) else {
-            return;
+            return false;
         };
         let Some(draft) = self.asked_thread(project) else {
-            return;
+            return false;
         };
         let term = pull::presentation(url, None).1;
         let payload = pull::prepare(&folder, url, worktree, &draft);
@@ -604,6 +615,7 @@ impl Main {
             main.cancel_held(&draft);
             main.notify(Notice::error(refusal.0).text(refusal.1));
         });
+        true
     }
 
     fn pull_checked_out(&mut self, draft: String, then: Then) {

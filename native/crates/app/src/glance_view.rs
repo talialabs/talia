@@ -198,7 +198,12 @@ pub(crate) fn marks(
 
 /// The sign of the server's machine, before its name on a card (`EnvironmentMachineIcon`).
 pub(crate) fn machine(look: &Look, kind: Machine) -> El {
-    let sign = match kind {
+    el().key(format!("machine-{}", kind.wire()))
+        .child(icon(machine_sign(kind), 14.0).color(look.muted))
+}
+
+pub(crate) fn machine_sign(kind: Machine) -> &'static Icon {
+    match kind {
         Machine::Server => &icons::SERVER,
         Machine::Cloud => &icons::CLOUD,
         Machine::Linux => &icons::LINUX,
@@ -206,9 +211,7 @@ pub(crate) fn machine(look: &Look, kind: Machine) -> El {
         Machine::Laptop => &icons::LAPTOP,
         Machine::MacMini => &icons::MAC_MINI,
         Machine::MacStudio => &icons::MAC_STUDIO,
-    };
-    el().key(format!("machine-{}", kind.wire()))
-        .child(icon(sign, 14.0).color(look.muted))
+    }
 }
 
 /// The web app's colour of what was merged or done.
@@ -230,6 +233,7 @@ fn pressed(
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(label)
         .h(16.0)
         .px(2.0)

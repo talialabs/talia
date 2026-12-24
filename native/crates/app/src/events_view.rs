@@ -20,7 +20,8 @@ use talia_native_client::thread::{Item, Kind, Status, Steer};
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::failed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
@@ -148,23 +149,24 @@ impl Main {
 }
 
 /// The row, with the button that prepares its run's workspace again.
-pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>) -> El {
+pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: PaneId) -> El {
     let Some((run, asked)) = retry else {
         return row;
     };
-    let run = run.clone();
     let button = Button::new("Retry")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .disabled(*asked)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.prepare_again(&run);
-            }
-        })
         .build(&look.kit)
         .key("prepare-again")
         .label("Retry");
+    let again = run.clone();
+    let button = match asked {
+        true => button,
+        false => failed::presses(button.press_on_return(), run, pane, move |main| {
+            main.prepare_again(&again);
+        }),
+    };
     col()
         .child(row)
         .child(rune::row().pl(26.0).pb(4.0).child(button))
@@ -505,7 +507,9 @@ fn written(
         })
         .collect();
     let key = format!("sent:{}:{index}", item.id);
-    let written = Markdown::new(&*sent.markdown)
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
+    let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
+    let written = Markdown::new(marked)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
@@ -533,6 +537,10 @@ fn written(
     let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
     let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
+    let written = match lined {
+        Some(lined) => lined.written(written, &item.id, beside),
+        None => written,
+    };
     let written = code_blocks_view::frames(
         written,
         look,
