@@ -1371,6 +1371,22 @@ async fn an_update_leaves_the_sessions_of_other_drivers_alone() {
     world.manager.release_idle(&instances).await;
     assert!(world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 0);
+
+    // Its next turn goes on with it while the program is replaced; a session
+    // that has no process yet waits.
+    let held = world.manager.hold_instances(&instances);
+    assert!(world.manager.open(opening("thread:1", S)).await.is_ok());
+    assert!(!world.manager.at_work(&instances).await);
+    assert_eq!(world.agents(), 1);
+    let other = "session:2";
+    let mut waits = std::pin::pin!(world.manager.open(opening("thread:2", other)));
+    assert!(waits.as_mut().now_or_never().is_none());
+    world.settle().await;
+    assert!(waits.as_mut().now_or_never().is_none());
+    assert_eq!(world.agents(), 1);
+    drop(held);
+    assert!(waits.await.is_ok());
+    assert_eq!(world.agents(), 2);
 }
 
 /// One that was opening when the hold came would outlive the update unseen.

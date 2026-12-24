@@ -44,6 +44,23 @@ use crate::tail;
 )]
 struct BackgroundWorkBlocksReplacement;
 
+/// A native thread whose CLI was closed for a new one that has not come: with
+/// it goes what the old one still ran, also when the turn is stopped meanwhile.
+struct Lost<'a> {
+    session: &'a Arc<Shared>,
+    native: Option<&'a str>,
+}
+
+impl Drop for Lost<'_> {
+    fn drop(&mut self) {
+        if let Some(native) = self.native {
+            let abandon =
+                |state: &mut super::State, now| state.events.abandon_background(native, now);
+            self.session.update(abandon);
+        }
+    }
+}
+
 /// How long a turn waits to hear whether Claude in Chrome is there.
 const CHROME_WAIT: Duration = Duration::from_millis(250);
 /// The CLI waits up to 30 s for each server.
@@ -609,8 +626,12 @@ impl Shared {
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
+        let mut lost = Lost {
+            session: self,
+            native: replaced.then_some(native),
+        };
         // As upstream: an update of the program waits for the start of a CLI, not
-        // for its turn, and no CLI starts while it is replaced.
+        // for its turn, and the start waits while it is replaced.
         let entered = self.enter().await?;
         let program = self.program().await;
         let servers = mcp.as_ref().map_or(&[][..], |mcp| &mcp.servers);
@@ -619,15 +640,14 @@ impl Shared {
             .launch(thread, options, servers, Some(phase), &mut None)
             .await;
         drop(entered);
-        if launched.is_err() && replaced {
-            self.update(|state, now| state.events.abandon_background(native, now));
-        }
         let Launched {
             query,
             messages,
             ended,
             left_out,
         } = launched?;
+        lost.native = None;
+        drop(lost);
         for server in &left_out {
             let Adapter { id, host, .. } = &*self.adapter;
             (host.mcp).failed_to_start(&input.thread_id, id, server, None);

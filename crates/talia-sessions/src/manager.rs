@@ -494,13 +494,22 @@ impl Inner {
     ) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         let id = input.provider_session_id.clone();
         let fail = |why: String| failed("open", &id, cause(why));
-        // Not while the instance's program is replaced.
-        let _entered = tokio::select! {
-            biased;
-            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
-            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
-            entered = self.holds.enter(&input.model_selection.instance_id) => entered,
+        // Not while the instance's program is replaced. A process that is there
+        // is used meanwhile, unless the update is about to end it.
+        let enter = async || {
+            tokio::select! {
+                biased;
+                () = given_up.cancelled() => Err(fail(INTERRUPTED.into())),
+                () = self.stopping.cancelled() => Err(fail(STOPPING.into())),
+                entered = self.holds.enter(&input.model_selection.instance_id) => Ok(entered),
+            }
         };
+        let stays = {
+            let state = self.state();
+            let entry = state.sessions.get(&id);
+            entry.is_some_and(|entry| !reads_its_program(entry.live.runtime.driver()))
+        };
+        let entered = if stays { None } else { Some(enter().await?) };
         let _opening = tokio::select! {
             biased;
             () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
@@ -552,6 +561,11 @@ impl Inner {
             }
             // Released before the attach could hold it: open a new one.
         }
+        // The one that was there is gone, so a new process starts after all.
+        let _entered = match entered {
+            Some(entered) => entered,
+            None => enter().await?,
+        };
 
         let instance = input.model_selection.instance_id.clone();
         // Read before the adapter: a change in between only ends the new

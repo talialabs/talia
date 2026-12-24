@@ -133,7 +133,7 @@ async fn a_cli_starts_after_an_update_and_its_turn_keeps_none_waiting() {
     assert_eq!(*log.lock().unwrap(), whole);
     assert_eq!(session.terminal().await["status"], "completed");
 
-    // The next turn goes to the CLI that is there, whatever is updated meanwhile.
+    // The next turn goes to the CLI that is there and asks for nothing.
     session.start(&json!({"text": "Go on"})).await;
     assert_eq!(session.terminal().await["status"], "completed");
     assert_eq!(*log.lock().unwrap(), whole);
