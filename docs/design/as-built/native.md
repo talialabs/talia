@@ -4330,3 +4330,15 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## "Finish review" in a pull request's head
+
+The head's button opens the review at the button, over the page, with the keyboard on its field.
+Escape, a press beside it and its "×" close it; a review that was sent closes it too. While it is
+open the field of the Summary tab is not drawn, so there is one field and one draft. What is sent is
+unchanged. T3 Code's redesigned web app opens its composer's popover from a floating comment button
+in the detail's bottom corner (`WorkItemComposerPopover.tsx`), which "Finish review" opens too; the
+app has no such button, so the popover opens at the button that was pressed.
+
+Missing: the guide's "Finish review" (the last card of the review guide) still only goes to the
+Summary tab; T3 Code opens the same popover there.
