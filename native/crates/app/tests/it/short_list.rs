@@ -565,3 +565,42 @@ fn a_double_press_renames_the_thread_and_does_no_more() {
     assert!(main.renaming().is_some_and(|it| it.thread == "t6"));
     assert!(commands(&runtime).is_empty());
 }
+
+/// The search is a button in the first row, and a field there while it is used.
+#[test]
+fn the_search_opens_in_the_first_row() {
+    let (mut runtime, _folder) = listed("short-list");
+    let there = |runtime: &Runtime<App>, key: &str| runtime.find(key).is_some();
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        settle(runtime);
+    };
+    let escape = |runtime: &mut Runtime<App>| {
+        runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+        settle(runtime);
+    };
+    assert!(there(&runtime, "new-thread") && !there(&runtime, "search"));
+    press(&mut runtime, "open-search");
+    assert!(there(&runtime, "search") && !there(&runtime, "new-thread"));
+    assert!(there(&runtime, "short-list"), "the threads stay");
+    escape(&mut runtime);
+    assert!(there(&runtime, "new-thread") && !there(&runtime, "search"));
+
+    // One Escape empties the field, keeps the words and closes it.
+    press(&mut runtime, "open-search");
+    crate::enter_text(&mut runtime, "tide");
+    assert!(there(&runtime, "search-results"));
+    escape(&mut runtime);
+    assert!(there(&runtime, "short-list") && !there(&runtime, "search"));
+
+    press(&mut runtime, "open-search");
+    press(&mut runtime, "recent-menu-trigger");
+    press(&mut runtime, "recent-menu-0");
+    assert_eq!(main_of(&runtime).search.text, "tide");
+    assert!(there(&runtime, "search-results"));
+    press(&mut runtime, "clear-search");
+    assert!(there(&runtime, "search"), "the cross leaves it open");
+    press(&mut runtime, "recent-menu-trigger");
+    press(&mut runtime, "recent-menu-clear");
+    assert!(there(&runtime, "search") && !there(&runtime, "recent-menu-trigger"));
+}

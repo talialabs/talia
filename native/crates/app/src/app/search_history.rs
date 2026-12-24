@@ -20,6 +20,10 @@ pub(crate) struct Searches {
     field: bool,
     /// A line of the list, or the button under it, has it.
     list: bool,
+    /// The field in the short list's first row is open, where a button stands otherwise.
+    open: bool,
+    /// Its menu of the last searches is.
+    menu: bool,
     /// The one that is lit: Return puts it into the field.
     chosen: Option<String>,
 }
@@ -27,6 +31,14 @@ pub(crate) struct Searches {
 impl Searches {
     pub(crate) fn chosen(&self) -> Option<&str> {
         self.chosen.as_deref()
+    }
+
+    pub(crate) fn words(&self) -> &[String] {
+        &self.words
+    }
+
+    pub(crate) fn menu_is_open(&self) -> bool {
+        self.menu
     }
 }
 
@@ -44,6 +56,7 @@ impl App {
 
     /// The keyboard came to the field and the buttons beside it, or left them.
     pub(crate) fn search_field_focus(&mut self, within: bool) {
+        self.searches.open = false;
         let had = self.searches.field || self.searches.list;
         self.searches.field = within;
         self.searches_focus(had);
@@ -54,6 +67,43 @@ impl App {
         let had = self.searches.field || self.searches.list;
         self.searches.list = within;
         self.searches_focus(had);
+    }
+
+    /// The field stands in the short list's first row, and not only its button.
+    pub(crate) fn search_in_line(&self) -> bool {
+        self.searches.open
+    }
+
+    /// The button in the short list's first row: the field opens there and has the keyboard.
+    pub(crate) fn open_search(&mut self, tx: &mut Tx) {
+        self.search_line_focus(true);
+        tx.focus_when_shown(find_view::FIELD, false);
+    }
+
+    /// The keyboard came to the field in that row, or left it. An empty one closes then.
+    pub(crate) fn search_line_focus(&mut self, within: bool) {
+        self.searches.field = false;
+        self.searches.list = false;
+        if within && !self.searches.open && !self.searches.unwritten {
+            // Another window of this app may have searched since.
+            self.searches.words = self.store.search_history();
+        }
+        self.searches.open = within || self.searches.menu;
+    }
+
+    /// Escape there: the words are kept, and the field closes.
+    pub(crate) fn leave_search(&mut self, tx: &mut Tx) {
+        self.remember_search();
+        if let Some(main) = self.main_mut() {
+            main.end_search();
+        }
+        self.searches.open = false;
+        crate::composer::focus_shown(self, tx);
+    }
+
+    /// The menu of the last searches opens, or closes and leaves the keyboard to the field.
+    pub(crate) fn show_search_menu(&mut self, open: bool) {
+        self.searches.menu = open;
     }
 
     fn searches_focus(&mut self, had: bool) {
