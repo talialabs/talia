@@ -148,7 +148,7 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
     let queue = || scene("queue");
     let ways: [(fn() -> Runtime<App>, _); 2] = [
         (queue, ["send-queued", "remove-queued"]),
-        (question, ["skip", "next"]),
+        (question, ["skip", "answer"]),
     ];
     let said = |runtime: &Runtime<App>| {
         let main = main_of(runtime);
