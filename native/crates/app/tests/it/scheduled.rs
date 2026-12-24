@@ -218,9 +218,9 @@ fn a_new_task_is_made_on_the_chosen_machine_and_the_one_shown_before_hears_nothi
     tower.view.shell = std::sync::Arc::new(shell);
     click(&mut runtime, "new-task");
     write(&mut runtime, "task-form-title", "Nightly");
-    write(&mut runtime, "task-form-prompt", "Run the tests.");
     click(&mut runtime, "task-form-machine-trigger");
     click(&mut runtime, "task-form-machine-option-env-tower");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
     // Only the dialog goes there: the window stays.
     assert_eq!(main_of(&runtime).environment, "Desk");
     // What was typed stays; the project is the chosen machine's.

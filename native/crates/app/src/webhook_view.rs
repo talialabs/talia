@@ -148,8 +148,9 @@ fn address(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
                 .variant(ButtonVariant::Neutral)
                 .disabled(!copyable)
                 .on_press(|app: &mut App, tx: &mut Tx| {
+                    let server = app.shown_server().to_owned();
                     if let Some(main) = app.main_mut() {
-                        main.copy_webhook_address(tx);
+                        main.copy_webhook_address(server, tx);
                     }
                 })
                 .build(&look.kit)

@@ -9,7 +9,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::glance_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
@@ -168,13 +168,7 @@ pub(crate) fn input(
                 main.save_task();
             }
         })
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.task_editor_mut() {
-                Some(editor) => editor.field_mut(field).unwrap_or(&mut app.nowhere),
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.field(|main| main.task_editor_mut()?.field_mut(field)))
         .build(&look.kit)
         .key(field_key(field));
     // The title is the first field of the form that a press opened.
@@ -217,13 +211,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         .placeholder("What should the agent do each time this runs?")
         .width(None)
         .auto_grow(4, 8)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.task_editor_mut() {
-                Some(editor) => editor.field_mut(Field::Prompt).unwrap_or(&mut app.nowhere),
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| main.task_editor_mut()?.field_mut(Field::Prompt)))
         .build(&look.kit)
         .prose()
         .key("task-form-prompt")

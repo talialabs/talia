@@ -43,6 +43,8 @@ pub struct State {
     deleting_there: Option<(String, String)>,
     /// The page of another machine's screen is shown, and lists this server's tasks.
     watched: bool,
+    /// A task of another machine is being written over this one's page.
+    pub(super) written_there: bool,
     /// Why the last change was not made.
     problem: Option<String>,
     /// The dialog of a new or edited task, while it is open.
@@ -429,6 +431,11 @@ impl App {
             if watch {
                 due = due.into_iter().chain(main.scheduled_changes_at(now)).min();
             }
+        }
+        let written = { self.machines.parked_screens() }
+            .any(|main| main.scheduled.watched && main.task_editor().is_some());
+        if let Some(main) = self.main_mut() {
+            main.scheduled.written_there = written;
         }
         changed |= self.tasks_due.is_some_and(|then| now >= then);
         self.tasks_due = due;

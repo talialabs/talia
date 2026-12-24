@@ -168,6 +168,10 @@ impl App {
             main.leave_project_page();
         }
         self.stop_lending();
+        // The shown server may still have the one that was open there the last time.
+        if let Some(main) = self.main_mut() {
+            main.leave_project_page();
+        }
         if self
             .main()
             .is_some_and(|main| main.settings_about().is_some())

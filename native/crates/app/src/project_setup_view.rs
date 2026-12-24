@@ -20,7 +20,7 @@ use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
 
 use crate::app::settings::Choice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
@@ -242,13 +242,7 @@ fn also_changed(look: &Look, main: &Main) -> Option<El> {
 }
 
 fn title_lens(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.project_title_mut() {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(Main::project_title_mut)
 }
 
 fn name_row(

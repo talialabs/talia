@@ -278,6 +278,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .chain(project_setup_view::dialogs(look, main, window))
             .collect()
     });
+    let linking = app.of_machine(about, || crate::linking_view::dialog(app, subject, dark));
     // The page lists the tasks of every machine, and stays as it is while one of theirs is open.
     let there = app
         .task_dialog_there()
@@ -312,9 +313,14 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         .modal(false, |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 // Escape leaves an action's form before it leaves the page.
-                if main.page_form().is_some() {
-                    main.action_form = None;
-                } else {
+                let about = main.settings_about().map(str::to_owned);
+                let page = match about {
+                    Some(about) => app.screen_of_mut(&about),
+                    None => Some(main),
+                };
+                if let Some(page) = page.filter(|page| page.page_form().is_some()) {
+                    page.action_form = None;
+                } else if let Some(main) = app.main_mut() {
                     main.close_settings();
                 }
             }
@@ -368,7 +374,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
-            .children(crate::linking_view::dialog(app, main, dark)),
+            .children(linking.map(|dialog| owned_by(about, dialog))),
     )
 }
 

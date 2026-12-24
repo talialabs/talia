@@ -6,7 +6,7 @@ use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 
 use crate::app::notices::Notice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::broadcast_view;
 use crate::dialogs;
 use crate::file_icons;
@@ -28,13 +28,7 @@ const FILE_MANAGER: &str = if cfg!(target_os = "macos") {
 };
 
 fn query_lens(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.icon_files_mut() {
-            Some(files) => &mut files.query,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.icon_files_mut().map(|files| &mut files.query))
 }
 
 pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
