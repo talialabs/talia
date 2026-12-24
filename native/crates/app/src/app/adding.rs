@@ -297,7 +297,7 @@ impl App {
                 }
                 return true;
             }
-            _ if offers.is_empty() => return true,
+            Key::Down | Key::Up if offers.is_empty() => return true,
             Key::Down => at.map_or(0, |at| (at + 1) % offers.len()),
             Key::Up => at.map_or(offers.len().saturating_sub(1), |at| {
                 (at + offers.len() - 1) % offers.len()
