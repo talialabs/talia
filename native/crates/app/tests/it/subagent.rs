@@ -31,8 +31,8 @@ fn two_accounts_of_claude() -> Value {
     json!({"providers": [one("claudeAgent"), work]})
 }
 
-/// The scene with a second account of Claude, `claude_work`, on which the thread `thread`
-/// and every subagent that the panel knows of ran.
+/// The scene with a second account of Claude, `claude_work`, on which every thread and every
+/// subagent that the panel knows of ran. `thread` is one that takes no messages.
 fn on_a_second_account(scene_name: &str, thread: &str) -> Runtime<App> {
     let mut runtime = scene(scene_name);
     runtime.update(|app, _| {
@@ -40,11 +40,14 @@ fn on_a_second_account(scene_name: &str, thread: &str) -> Runtime<App> {
         main.set_config(&two_accounts_of_claude());
         let mut view = main.view.clone();
         let mut shell = (*view.shell).clone();
-        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+        for row in &mut shell.threads {
             let row = Arc::make_mut(row);
             row.provider = "claude_work".into();
-            // It takes no messages: its bar stands in place of the field.
-            row.runs_under = Some("t2".into());
+            row.selection.instance_id = "claude_work".into();
+            if row.id == thread {
+                // It takes no messages: its bar stands in place of the field.
+                row.runs_under = Some("t2".into());
+            }
         }
         view.shell = Arc::new(shell);
         let open = view.thread.as_deref().cloned().expect("a thread");
