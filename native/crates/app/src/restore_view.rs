@@ -6,6 +6,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, TITLE};
 
 /// Cannot be pressed where everything is as it starts. In a narrow window it is its sign alone, as
@@ -133,13 +134,13 @@ fn answer(
 ) -> El {
     Button::new(label)
         .variant(variant)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+        .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let answers = |main: &Main| main.restore_takes_an_answer(clock, double);
             if app.main().is_some_and(answers) {
                 press(app);
             }
-        })
+        }))
         .build(&look.kit)
         .key(key)
         .press_on_return()
