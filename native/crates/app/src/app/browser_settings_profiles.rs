@@ -463,7 +463,7 @@ impl App {
         }
         let title = words.join(" ");
         // Said in the question where it is still to be seen, else as a notice.
-        let shown = main.settings_page() == Some(Page::Browser);
+        let shown = main.own_settings_page() == Some(Page::Browser);
         let open = main.browser_settings.profiles.asking.as_mut();
         match open.filter(|open| one.remove && open.id == one.id && shown) {
             Some(open) => open.error = Some(title),

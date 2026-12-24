@@ -9,7 +9,7 @@ use talia_native_client::usage_sources::{Kind, Source};
 
 use crate::app::providers::SourceAt;
 use crate::app::usage_sources::{Field, Form};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, setting};
@@ -122,13 +122,7 @@ fn input(look: &Look, form: &Form, which: Field, key: &str, label: &str, hint: &
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.usage_source_mut(which) {
-                Some(edit) => edit,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.field(|main| main.usage_source_mut(which)))
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.add_usage_source();

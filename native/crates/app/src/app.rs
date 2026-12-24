@@ -12,6 +12,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+mod asks;
 pub mod attached_file;
 pub(crate) mod attached_words;
 pub mod background;
@@ -52,6 +53,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+pub mod everything;
 mod families;
 pub mod fault_reports;
 pub mod favicons;
@@ -91,10 +93,12 @@ pub mod missing_folder;
 pub mod model_editor;
 pub mod model_picker;
 pub mod navigate;
+pub(crate) mod news;
 pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
 pub(crate) mod one_list;
+pub mod open_in;
 pub mod outbox;
 pub mod outside;
 pub mod pages;
@@ -107,6 +111,7 @@ pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
 pub mod preferences;
+pub mod presence;
 mod pressure;
 mod proactive;
 pub mod project;
@@ -161,10 +166,14 @@ pub mod secrets_page;
 pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
+pub mod settings_machine;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub(crate) mod list_motion;
 pub(crate) mod shift_guard;
+pub(crate) mod short_drag;
+pub(crate) mod short_list;
 pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
@@ -284,15 +293,24 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// And what a calendar or a time field writes once it has gone.
+    pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
     /// is pressed renames it, though the keyboard has gone on to the message field.
     pub(crate) rename_next: Option<(Arc<str>, String)>,
+    /// The control that the last press of the pointer was on ([`crate::keys::notes_control`]).
+    pub(crate) pressed_control: Option<String>,
+    /// A message field has the keyboard, a pane's or a side chat's: digits are typed there.
+    pub(crate) in_field: bool,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
+    /// The machine that was opened for a settings page about it, and the page
+    /// (`app/settings_machine.rs`).
+    pub(super) page_machine: Option<(String, settings::Page)>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -334,6 +352,8 @@ pub struct App {
     pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
+    /// What opens a folder of another computer here; a picture or a test has nothing.
+    editors_here: Option<Rc<open_in::EditorsHere>>,
     /// When a task listed from another machine's screen reads differently next.
     tasks_due: Option<Millis>,
     store: Store,
@@ -363,16 +383,34 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window about a group of threads.
     pub(crate) groups: thread_groups::Groups,
+    /// What the short thread list keeps.
+    pub(crate) short: short_list::State,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// Whether the last key pressed was Tab.
+    pub(crate) tabbed: bool,
+    /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
+    /// the web app. Off until the user has said that they want it.
+    pub bare_keys_approve: bool,
+    /// When the last key was pressed and the one before it, by the window's clock.
+    pub(crate) pressed_at: [Option<f64>; 2],
+    /// The question or the approval the keyboard is in (`keys::hands_on_nothing`).
+    pub(crate) answering: Option<String>,
+    /// What the next drawing moves although nobody pressed anything.
+    pub(crate) news: news::News,
+    pub(crate) rows: talia_native_parts::list::Rows,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
     /// The update of this app itself.
     pub updater: updater::State,
+    /// Whether somebody is at this computer.
+    pub presence: presence::Presence,
+    /// The window that updates every machine at once.
+    pub everything: everything::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -515,6 +553,7 @@ pub struct Main {
     /// The threads of linked machines that are read through this server.
     pub linked_threads: linked::State,
     children: children::State,
+    request_words: asks::State,
     pub find: find::State,
     pub background: background::State,
     missing: missing_folder::State,
@@ -567,6 +606,7 @@ pub struct Main {
     pub changes: changes::State,
     pub(crate) review: review::State,
     pub commits: commits::State,
+    pub(crate) open_in: open_in::State,
     pub places: places::State,
     pub right: right::State,
     scheduled: scheduled::State,
@@ -635,6 +675,8 @@ pub struct Card {
     /// The diffs are shown.
     pub diff: bool,
     pub error: Option<String>,
+    /// When the card came up, by the window's clock.
+    pub(crate) shown: Option<f64>,
 }
 
 /// How far the questions of one request are.
@@ -650,6 +692,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Since when the question at [`Self::index`] has been on the screen.
+    pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
 }
@@ -759,6 +803,7 @@ impl App {
         let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
+            short: short_list::State::default(),
             spread: spread::State::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
@@ -778,6 +823,7 @@ impl App {
             microphones: None,
             shift_guard: false,
             speaker: None,
+            editors_here: None,
             tasks_due: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
@@ -787,11 +833,15 @@ impl App {
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            spare: Default::default(),
             caret_left: None,
             presses: crate::steady::Presses::default(),
             rename_next: None,
+            pressed_control: None,
+            in_field: false,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
+            page_machine: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -802,6 +852,8 @@ impl App {
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
+            presence: presence::Presence::default(),
+            everything: everything::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
@@ -822,6 +874,12 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            tabbed: false,
+            bare_keys_approve: false,
+            pressed_at: [None, None],
+            answering: None,
+            news: news::News::default(),
+            rows: talia_native_parts::list::Rows::default(),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1062,6 +1120,10 @@ impl App {
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
+        main.open_in.here = self.editors_here.clone();
+        if talia_native_client::ssh::over_ssh(&saved.origin) {
+            main.open_in.ssh = self.ssh.target(&environment_id);
+        }
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.load_outbox(&self.store, &environment_id, self.clock);
@@ -1342,6 +1404,7 @@ impl App {
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
+    app.commit_page_machine();
     app.each_on_window(|app| {
         app.end_recordings();
         if let Some(main) = app.main_mut() {
@@ -1423,6 +1486,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     app.look_past_parting();
     changed |= app.hear_parked();
+    changed |= app.follow_page_machine(tx);
+    changed |= app.tend_page_machine();
     changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();
@@ -1435,6 +1500,18 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= told;
     if let Some(due) = due {
         tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
+    let (due, told) = app.everything_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(everything::WAKE, due);
+    }
+    if app.updater.versions.takes_a_look() {
+        tx.read_elements(|app: &mut App, shown, _| {
+            if !crate::keys::in_use(shown) {
+                app.restart_that_waited();
+            }
+        });
     }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
@@ -1479,8 +1556,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
     });
     changed |= app.follow_drops();
+    changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
+    changed |= list_motion::tick(app, tx);
     app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
@@ -1528,6 +1607,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
     changed |= app.next_change().is_some_and(|due| due <= now);
+    news::tick(app, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
@@ -1586,6 +1666,9 @@ impl Main {
         // Nothing of the server says that a snooze is over.
         if self.view.shell.wakes_due(now) {
             Arc::make_mut(&mut self.view.shell).wake(now);
+            if self.lists_short() {
+                self.list_news(true);
+            }
             changed = true;
         }
         self.offline_tick(now);
@@ -1746,6 +1829,7 @@ impl Main {
             forks: forks::State::default(),
             linked_threads: linked::State::default(),
             children: children::State::default(),
+            request_words: asks::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             missing: missing_folder::State::default(),
@@ -1796,6 +1880,7 @@ impl Main {
             changes: changes::State::default(),
             review: review::State::default(),
             commits: commits::State::default(),
+            open_in: open_in::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             scheduled: scheduled::State::default(),
@@ -1956,7 +2041,7 @@ impl Main {
 
     /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
     /// dialog that has the keyboard need not be named here.
-    fn covered(&self) -> bool {
+    pub(crate) fn covered(&self) -> bool {
         self.settings_page().is_some()
             || self.page().is_some()
             || self.palette().is_some()
@@ -1975,6 +2060,7 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        self.compose_after_approval(tx);
         // A message that was asked for in a thread that was not there yet.
         let found = self.take_found();
         if !was_there && self.thread().is_some() {
@@ -2021,8 +2107,11 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
-        if !Arc::ptr_eq(&before, &self.view.shell) {
-            self.list_news();
+        let shell = &self.view.shell;
+        if !Arc::ptr_eq(&before, shell) {
+            // A list that is there and that a server goes on telling of.
+            let told = before.loaded && shell.loaded && !before.copied && !shell.copied;
+            self.list_news(told && before.lists == shell.lists);
         }
         self.outbox_heard();
         self.settle_unanswered();

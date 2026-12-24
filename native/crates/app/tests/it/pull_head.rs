@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{Runtime, clipboard};
+use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::comment_help::Field;
 use talia_native::app::pages::Page;
@@ -15,7 +15,7 @@ use talia_native::{comment_help_scenes, issues_scenes, pull_checks_scenes};
 use talia_native_client::thread_pulls::Link;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
-use crate::pull_review::reach;
+use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, press, row, says};
 use crate::window::{actions, main_of};
 use crate::{beside, scene, scene_timed, settle};
@@ -638,21 +638,36 @@ fn a_pull_request_is_linked_to_a_picked_thread_from_its_menu() {
     assert_eq!(sent[0]["source"], "manual");
 }
 
+/// The server says that these are the thread's pull requests.
+fn give(runtime: &mut Runtime<App>, thread: &str, links: Vec<Link>) {
+    let thread = thread.to_owned();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a window");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            Arc::make_mut(row).pulls = Arc::new(links.clone());
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    settle(runtime);
+}
+
 #[test]
 fn beside_a_thread_the_menu_links_it_to_that_thread_and_takes_it_off_again() {
     let mut runtime = scene("pull-fix");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_pull();
-    main.refresh_pull();
-    issues_scenes::answer(main, "pullRequests.detail", Ok(talk_detail()));
     settle(&mut runtime);
     let open = open_thread(&runtime);
+    // What opens is one of the thread's links: taken from it, the menu has it to link.
+    give(&mut runtime, &open, Vec::new());
     press(&mut runtime, "pull-more-actions");
     assert!(says(&runtime, "Link to this thread"));
     press(&mut runtime, "pull-link-thread");
     let sent = dispatched(&runtime, "thread.pull-request.link");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["threadId"], open.as_str());
+    assert_eq!(sent[0]["number"], 52);
 
     // The thread has it now.
     let link: Link = serde_json::from_value(json!({
@@ -660,17 +675,87 @@ fn beside_a_thread_the_menu_links_it_to_that_thread_and_takes_it_off_again() {
         "number": sent[0]["number"], "url": sent[0]["url"], "source": "manual",
     }))
     .expect("a link");
-    runtime.update(move |app, _| {
-        let main = app.main_mut().expect("a window");
-        let mut shell = (*main.view.shell).clone();
-        for row in shell.threads.iter_mut().filter(|row| row.id == open) {
-            Arc::make_mut(row).pulls = Arc::new(vec![link.clone()]);
-        }
-        main.view.shell = Arc::new(shell);
-    });
-    settle(&mut runtime);
+    give(&mut runtime, &open, vec![link]);
     press(&mut runtime, "pull-more-actions");
     assert!(says(&runtime, "Unlink from this thread"));
     press(&mut runtime, "pull-unlink-thread");
     assert_eq!(dispatched(&runtime, "thread.pull-request.unlink").len(), 1);
+}
+
+/// A review begun: "Finish review" stands in the head, over a composer that is below the fold.
+fn begun() -> Runtime<App> {
+    let mut runtime = scene("pull-head");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_pull_mode("approve");
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-draft", "Fine");
+    runtime.wheel(1100.0, 150.0, 10_000.0);
+    settle(&mut runtime);
+    runtime
+}
+
+fn keyboard(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements().into_iter();
+    let mut on = elements.filter(|one| one.focused);
+    on.find_map(|one| one.key).unwrap_or_default()
+}
+
+fn summary(runtime: &Runtime<App>) -> String {
+    main_of(runtime).pull_draft().text.to_string()
+}
+
+#[test]
+fn finish_review_opens_the_review_at_the_button_with_its_field_ready() {
+    let mut runtime = begun();
+    let button = runtime.find("pull-finish-review").expect("the button");
+    press(&mut runtime, "pull-finish-review");
+    // Seen without scrolling, under the button, and the only one there is.
+    let height = talia_native::SIZE.1;
+    let fields = runtime.elements().into_iter();
+    let fields: Vec<[f32; 4]> = fields
+        .filter(|one| one.key.as_deref() == Some("pull-draft"))
+        .map(|one| one.rect)
+        .collect();
+    assert_eq!(fields.len(), 1, "{fields:?}");
+    let [_, top, _, high] = fields[0];
+    assert!(
+        top > button.1 && top + high < height,
+        "the field is at {top} and {high} high, the button at {button:?}"
+    );
+    assert_eq!(runtime.find("pull-finish-review"), Some(button));
+    // The keyboard is on what the field is made of, inside it.
+    let inside = |one: rune::ElementInfo| one.focused && one.path.contains("pull-draft");
+    assert!(runtime.elements().into_iter().any(inside));
+    runtime.key(KeyEvent::from(Key::Text("!".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(summary(&runtime), "Fine!");
+    // Escape closes it and gives the keyboard back; the words stay, on the page as before.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("pull-review-popover").is_none());
+    assert_eq!(keyboard(&runtime), "pull-finish-review");
+    assert!(runtime.find("pull-draft").is_some());
+    assert_eq!(summary(&runtime), "Fine!");
+    // So does a press beside it, and its own close button.
+    press(&mut runtime, "pull-finish-review");
+    runtime.pointer_down(20.0, height - 20.0);
+    runtime.pointer_up(20.0, height - 20.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-review-popover").is_none());
+    press(&mut runtime, "pull-finish-review");
+    press(&mut runtime, "pull-review-close");
+    assert!(runtime.find("pull-review-popover").is_none());
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+}
+
+#[test]
+fn the_review_at_the_button_goes_when_it_was_sent() {
+    let mut runtime = begun();
+    press(&mut runtime, "pull-finish-review");
+    press(&mut runtime, "pull-send");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
+    // Still there while it is on its way.
+    assert!(runtime.find("pull-review-popover").is_some());
+    reply(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    assert!(runtime.find("pull-review-popover").is_none());
 }

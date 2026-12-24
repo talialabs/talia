@@ -10,7 +10,9 @@ person is in `macos.md`.
   server itself.
 - `folders`: libproc through `sysinfo`. Only a path from the root is a folder.
 - `carrying`: what has `NAME=value` in its environment (`KERN_PROCARGS2`).
-- `end_marked`: ends those, but what `selectMarkedMacOsDescendants` spares
+- `arguments`: what a process was started with, also of Apple's own programs.
+- `marked`: those of `carrying` that may be ended, and `end_marked`, which ends
+  them: not what `selectMarkedMacOsDescendants` spares
   (`to_end`, with upstream's rows as its test). Differences: the list is of all
   processes, so the walk up to launchd stops at this server, which may itself
   be an app's; it takes the whole list, where upstream takes what started since

@@ -13,6 +13,7 @@ use crate::app::{App, Main, Screen};
 use crate::glance_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
+use crate::prose::Prose as _;
 use crate::settings_page::{model_id, model_sign, models, of_account, picked, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
@@ -178,7 +179,7 @@ pub(crate) fn input(
         .key(field_key(field));
     // The title is the first field of the form that a press opened.
     if field == Field::Title {
-        opened(made, field_key(field))
+        opened(made.prose(), field_key(field))
     } else {
         made
     }
@@ -212,7 +213,6 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         return el();
     };
     TextArea::new(typed)
-        .spellcheck(true)
         .label("Prompt")
         .placeholder("What should the agent do each time this runs?")
         .width(None)
@@ -225,6 +225,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
+        .prose()
         .key("task-form-prompt")
 }
 

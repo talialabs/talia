@@ -636,19 +636,9 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
         } else {
             agent_sign::logo(look, &ask.driver, 18.0)
         };
-        let switch = row()
+        let switch = settings_page::switch(look, on)
             .key(format!("usage-allow-{}", ask.instance))
-            .role("switch")
-            .focusable(true)
-            .label(name.as_str())
-            .checked(on)
-            .w(34.0)
-            .h(20.0)
-            .padding(2.0)
-            .radius(10.0)
-            .fill(if on { look.title } else { look.line })
-            .children(on.then(|| el().grow(1.0)))
-            .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised));
+            .label(name.as_str());
         let switch = if saving {
             switch.aria_disabled(true).opacity(0.5)
         } else {

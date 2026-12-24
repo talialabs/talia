@@ -2,7 +2,7 @@
 //! what its folder has, the server's look for what is typed over it, and a new ref of those words
 //! (`BranchToolbarBranchSelector`).
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
+use rune::{El, Key, KeyEvent, PointerEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts;
 use talia_native_client::threads::Ref;
@@ -15,6 +15,11 @@ use crate::{composer, icons, keys, pane_view, starts_view};
 
 /// The keyboard starts in the search.
 pub(crate) const SEARCH: &str = "ref-search";
+
+/// The open list is that of the thread details card, over the window.
+pub(crate) fn on_card(main: &Main) -> bool {
+    main.card_floats() && main.card_shows("branch") && main.menu_of().is_none()
+}
 
 /// The refs of the list in their groups: what the folder has, or what the server found for the
 /// typed words. None while the folder's are not there.
@@ -136,8 +141,7 @@ fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// One line of the list.
 fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
     let taken = key.clone();
-    let line = row()
-        .key(key)
+    let line = takes_the_mark(row().key(key.clone()), key)
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
@@ -155,6 +159,28 @@ fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
         )
         .on_press(keys::meant(move |app, tx| take(app, &taken, tx)));
     if lit { line.fill(look.hover) } else { line }
+}
+
+/// The search keeps the keyboard: a pointer that moves takes the lit line along, and so does Tab,
+/// so that the line marked is the one Return takes.
+fn takes_the_mark(line: El, key: String) -> El {
+    let focused = key.clone();
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
+        light(app, &key);
+    })
+    .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+        if on {
+            light(app, &focused);
+        }
+    })
+}
+
+fn light(app: &mut App, key: &str) {
+    if let Some(main) = app.main_mut()
+        && main.starts.lit.as_deref() != Some(key)
+    {
+        main.starts.lit = Some(key.to_owned());
+    }
 }
 
 fn status(look: &Look, words: &str) -> El {
@@ -176,8 +202,15 @@ fn ref_line(look: &Look, main: &Main, one: &Ref, lit: Option<&str>, now: Millis)
     let root = row.map_or("", |row| row.root.as_str());
     let off = row.is_some_and(|row| !main.takes_ref(row, one));
     let taken = key.clone();
-    let line = starts_view::ref_row(look, key, one, root, one.current, now)
-        .disabled(main.starts.busy || off)
+    let still = main.starts.busy || off;
+    let line = starts_view::ref_row(look, key.clone(), one, root, one.current, now);
+    let line = if still {
+        line
+    } else {
+        takes_the_mark(line, key)
+    };
+    let line = line
+        .disabled(still)
         .on_press(keys::meant(move |app, tx| take(app, &taken, tx)));
     if lit { line.fill(look.hover) } else { line }
 }
@@ -255,7 +288,11 @@ pub(crate) fn view(look: &Look, main: &Main, now: Millis) -> El {
                 if let Some(main) = app.main_mut() {
                     main.more_refs();
                     // The row goes while the page is asked for.
-                    pane_view::focus_now(main, tx, SEARCH, false);
+                    if on_card(main) {
+                        pane_view::focus_card_now(main, tx, SEARCH, false);
+                    } else {
+                        pane_view::focus_now(main, tx, SEARCH, false);
+                    }
                 }
             });
         lines.push(more);

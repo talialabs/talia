@@ -237,7 +237,7 @@ impl Main {
             return false;
         };
         // The microphone is open only while its row is looked at.
-        if self.settings_page() != Some(Page::Voice) || test.of != self.tested() {
+        if self.own_settings_page() != Some(Page::Voice) || test.of != self.tested() {
             self.dictation.test = None;
             return true;
         }

@@ -56,7 +56,7 @@ impl Main {
     }
 
     /// What those threads ask: the thread and the approval's item.
-    fn child_approvals(&self) -> Vec<(&str, &Arc<Item>)> {
+    pub(super) fn child_approvals(&self) -> Vec<(&str, &Arc<Item>)> {
         let below = self.asking_below().iter();
         let asked = below.filter_map(|thread| {
             let child = self.children.followed.get(thread)?;
@@ -234,7 +234,7 @@ impl Main {
 }
 
 /// False when the stream has a gap that a new one mends.
-fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
+pub(super) fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
     for value in values {
         let Ok(item) = serde_json::from_value::<ThreadItem>(value) else {
             return fold.sequence().is_none();

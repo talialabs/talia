@@ -15,6 +15,7 @@ use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
 
 /// The menu under the title.
@@ -97,6 +98,7 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
             }
         })
         .build(&look.kit)
+        .prose()
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)

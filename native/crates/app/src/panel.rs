@@ -11,6 +11,7 @@ use crate::app::small_menu::Act;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::floats::Floats as _;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::{actions, choose, git_actions, icons, limits};
 
@@ -394,7 +395,11 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
     line.role("button")
         .focusable(true)
         .label(format!("Branch: {branch}"))
-        .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
+        .opens_list(
+            main.menu() == Some(Menu::Branch) && main.menu_of().is_none(),
+            "menu",
+            crate::choose::close,
+        )
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
@@ -528,6 +533,9 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
         })
 }
 
+/// What is in the card while that lies over the window.
+pub(crate) const FLOATING: &str = "details-floating";
+
 /// The card over the window, under the button, where it has no place beside the conversation. A
 /// press beside it closes it, and so does Escape.
 pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
@@ -578,7 +586,18 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
                 }
             }
         })
-        .child(card(look, app, main, app.now, 16.0));
+        .child(
+            // The pane has the card's own word of the keyboard.
+            col()
+                .key(FLOATING)
+                .w_full()
+                .closes_when_left(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.close_floating_card();
+                    }
+                })
+                .child(card(look, app, main, app.now, 16.0)),
+        );
     [behind, shown]
 }
 
@@ -586,6 +605,8 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
 pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
     el().key("details-toggle")
         .role("button")
+        .focusable(true)
+        .preserve_focus_on_press(true)
         .label("Toggle thread details panel")
         .absolute(width - 44.0, 12.0)
         .size(28.0, 28.0)
@@ -599,5 +620,7 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
                 main.move_panels(tx);
             }
         })
+        .press_on_return()
+        .on_key(crate::left::into_card)
         .child(icon(&icons::FILTER, 14.0).color(look.muted))
 }

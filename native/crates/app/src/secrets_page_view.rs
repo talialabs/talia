@@ -5,7 +5,7 @@ use rune::{El, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::secrets_page::Provider;
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
@@ -192,13 +192,15 @@ fn title(look: &Look, words_: String) -> El {
 
 /// An edit of one field of the dialog, or nowhere when it is gone.
 fn edited(account: bool) -> impl Fn(&mut App) -> &mut TextEdit + 'static {
-    move |app: &mut App| match &mut app.screen {
-        Screen::Main(main) => match main.secret_editor_mut() {
-            Some(editor) if account => &mut editor.account,
-            Some(editor) => &mut editor.name,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
+    move |app: &mut App| {
+        app.field(|main| {
+            let editor = main.secret_editor_mut()?;
+            Some(if account {
+                &mut editor.account
+            } else {
+                &mut editor.name
+            })
+        })
     }
 }
 

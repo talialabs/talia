@@ -298,7 +298,7 @@ impl App {
         }
     }
 
-    fn has_screen(&self, environment_id: &str) -> bool {
+    pub(crate) fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
     }
@@ -922,6 +922,15 @@ impl App {
         let issues = main.map_or(0, Main::issues_written_on);
         if issues > 0 {
             lost.push(format!("what is written on {}", counted(issues, "issue")));
+        }
+        let lines = main.map_or(0, |main| main.open_comments().len());
+        if lines > 0 {
+            lost.push(counted(lines, "unfinished line comment"));
+        }
+        let rewritten = main.map_or(0, Main::pulls_rewritten);
+        if rewritten > 0 {
+            let many = counted(rewritten, "pull request");
+            lost.push(format!("a new title or description for {many}"));
         }
         // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
         if let Some(card) = main.and_then(Main::being_written_anywhere) {

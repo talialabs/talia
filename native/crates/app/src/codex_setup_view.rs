@@ -4,7 +4,7 @@
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::providers_view::{line, several_accounts};
 use crate::sign_in_view::{self, alert, button, over_window, strong, words};
@@ -102,13 +102,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                         main.create_codex_account();
                     }
                 })
-                .on_edit(|app: &mut App| match &mut app.screen {
-                    Screen::Main(main) => match main.codex_account_name_mut() {
-                        Some(edit) => edit,
-                        None => &mut app.nowhere,
-                    },
-                    Screen::Pairing(_) => &mut app.nowhere,
-                })
+                .on_edit(|app: &mut App| app.field(Main::codex_account_name_mut))
                 .build(&look.kit)
                 .key("codex-account-name");
             let name = col()

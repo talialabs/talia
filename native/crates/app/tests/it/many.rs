@@ -7,7 +7,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native_client::send::Picture;
-use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
@@ -324,6 +324,66 @@ fn a_newer_message_stays_and_the_failed_one_is_restored_when_the_field_is_empty(
     assert_eq!(main_of(&runtime).draft.text, "Trim the wick");
     assert_eq!(models(&runtime), ["claude-opus-5-5", "gpt-6"]);
     assert!(!titles(&runtime).contains(&held.to_owned()));
+}
+
+/// The words of the field after a prompt was held, `meanwhile` happened, the app quit and it
+/// was started again.
+fn words_after_a_quit_with_a_held_prompt(meanwhile: fn(&mut Runtime<App>)) -> String {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let kept_in = |runtime: &mut Runtime<App>| {
+        main_mut(runtime).keep_unsent_of(&store, "server", true);
+        settle(runtime);
+    };
+    let mut runtime = writing();
+    let thread = main_of(&runtime).thread_id().expect("a new thread");
+    let thread = thread.to_owned();
+    kept_in(&mut runtime);
+    type_in(&mut runtime, "Trim the wick");
+    press(&mut runtime, "send");
+    type_in(&mut runtime, "Next");
+    let lost = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    });
+    for (number, _) in calls(&runtime, LAUNCH) {
+        answer(&mut runtime, number, lost.clone());
+    }
+    meanwhile(&mut runtime);
+    // What a quit does.
+    main_mut(&mut runtime).flush_unsent();
+    drop(runtime);
+
+    let mut runtime = scene("tools");
+    kept_in(&mut runtime);
+    // The new thread comes back once the list of the server has its project.
+    let main = main_mut(&mut runtime);
+    main.show_at_once(main.view.clone());
+    main.open_thread(&thread);
+    settle(&mut runtime);
+    main_of(&runtime).draft_words()
+}
+
+#[test]
+fn a_held_prompt_s_words_are_there_again_after_a_quit() {
+    let words = words_after_a_quit_with_a_held_prompt(|_| {});
+    assert_eq!(words, "Trim the wick\n\nNext");
+}
+
+#[test]
+fn a_held_prompt_whose_message_was_closed_stays_gone_after_a_quit() {
+    let words = words_after_a_quit_with_a_held_prompt(|runtime| {
+        let elements = runtime.elements();
+        let mut paths = elements.iter().map(|one| one.path.as_str());
+        let button = paths.find(|path| path.ends_with("action:Restore prompt"));
+        let message = button.and_then(|path| {
+            let mut parts = path.split('/');
+            parts.find(|part| part.starts_with("notice-"))
+        });
+        let close = format!("{}/close", message.expect("the message"));
+        press(runtime, &close);
+    });
+    assert_eq!(words, "Next");
 }
 
 #[test]

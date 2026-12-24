@@ -680,6 +680,17 @@ impl Main {
         }
     }
 
+    /// Whether the text field with the caret writes something with Tab: a row of its open list, or
+    /// the suggested prompt.
+    pub(crate) fn field_takes_tab(&self, back: bool) -> bool {
+        let field = self.help_focused_field();
+        let help = field.and_then(|field| self.help_list(field));
+        let listed = self.suggestions().is_some_and(|list| !list.rows.is_empty())
+            || help.is_some_and(|list| !list.rows.is_empty());
+        let offered = self.draft.focused && self.prompt_suggestion().is_some();
+        !back && (listed || offered)
+    }
+
     pub fn dismiss_suggestions(&mut self) {
         let mentions = &mut self.places.mentions;
         mentions.dismissed = mentions.open.take().map(|one| (one.kind, one.start));

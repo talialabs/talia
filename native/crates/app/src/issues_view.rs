@@ -3,7 +3,9 @@
 
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
+use crate::left::Left as _;
 use crate::opened::opened_in_pane;
+use crate::prose::Prose as _;
 use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
@@ -187,7 +189,9 @@ pub(crate) fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> 
 fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
     let open = main.issues.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "issue-menu", |app: &mut App| {
+            act(app, Main::close_issue_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
 }
 
@@ -223,7 +227,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .box_shadow(look.raised_shadow)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_issue_menu))
+        .closes(|app: &mut App| act(app, Main::close_issue_menu))
         .children(rows)
 }
 
@@ -1759,6 +1763,7 @@ fn heading(look: &Look, id: &str, opened: &Opened, detail: &Detail, title: &str)
             true
         })
         .build(&look.kit)
+        .prose()
         .key(TITLE_FIELD);
     let empty = editor.field.text.trim().is_empty();
     col()
@@ -1840,6 +1845,7 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
                 true
             })
             .build(&look.kit)
+            .prose()
             .key(BODY_FIELD)
     };
     col()
@@ -1977,7 +1983,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
         .size(24.0, 22.0)
-        .expanded(open)
+        .opens_list(open, "issue-menu", move |app: &mut App| act(app, close))
         .on_press(move |app: &mut App| act(app, |main| toggle(main, &toggled)));
     let menu = open.then(|| {
         let scrim = crate::floats::scrim(
@@ -2013,7 +2019,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .fill(look.raised)
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
-            .on_escape(move |app: &mut App, _: &mut Tx| act(app, close))
+            .closes(move |app: &mut App| act(app, close))
             .children(choices)
             .anchored(
                 pane_view::way_back(how.main, &key),
@@ -2227,7 +2233,6 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let locked = blocked.is_some() || opened.posting;
     let empty = main.issues.comment.text.trim().is_empty();
     let field = TextArea::new(&main.issues.comment)
-        .spellcheck(true)
         .label("Add a comment")
         .placeholder(blocked.unwrap_or("Leave a comment"))
         .width(None)
@@ -2238,6 +2243,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .on_edit(comment_field)
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::post_comment))
         .build(&look.kit)
+        .prose()
         .key(COMMENT);
     let audience = detail.comment_audiences.then(|| {
         let public = main.issues.goes_public(id);

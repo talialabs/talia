@@ -135,13 +135,14 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
 }
 
 /// The choice has a badge with this digit.
-fn badged(runtime: &Runtime<App>, choice: &str, digit: &str) -> bool {
-    let inside = format!("/{choice}/");
+/// What a choice says is to be pressed for it.
+pub(crate) fn badge(runtime: &Runtime<App>, choice: &str) -> Option<String> {
+    let inside = format!("/{choice}/badge/");
     let mut elements = runtime.elements().into_iter();
-    elements.any(|one| one.path.contains(&inside) && one.text.as_deref() == Some(digit))
+    elements.find_map(|one| one.text.filter(|_| one.path.contains(&inside)))
 }
 
-fn alt(runtime: &mut Runtime<App>, digit: &str) {
+pub(crate) fn alt(runtime: &mut Runtime<App>, digit: &str) {
     runtime.key(KeyEvent {
         key: Key::Text(digit.to_owned()),
         mods: Mods {
@@ -197,6 +198,27 @@ fn a_second_click_answers_nothing_nobody_read() {
     assert_eq!(answers(&runtime), [r#"{"station":"Fog","time":"Night"}"#]);
 }
 
+/// As in the web app, "Next" and "Submit answers" are off until something is chosen.
+#[test]
+fn the_button_of_a_question_waits_for_an_answer() {
+    let mut runtime = side_scene("tools");
+    let two = asked(&[("station", ["Fog", "Tides"]), ("time", ["Day", "Night"])]);
+    hear(&mut runtime, &[two], &waits());
+    let off = |runtime: &Runtime<App>| {
+        let mut shown = runtime.elements().into_iter();
+        let button = shown.find(|one| one.key.as_deref() == Some("side-answer"));
+        button.expect("the button").disabled
+    };
+    for (at, choice) in ["side-choice:0", "side-choice:1"].into_iter().enumerate() {
+        assert_eq!(part(&runtime), at);
+        assert!(off(&runtime), "question {at}");
+        press(&mut runtime, choice);
+        assert!(!off(&runtime), "question {at}, chosen");
+        press(&mut runtime, "side-answer");
+    }
+    assert_eq!(answers(&runtime).len(), 1);
+}
+
 #[test]
 fn a_digit_belongs_to_the_question_with_the_keyboard() {
     // The thread asks, and so does its side chat.
@@ -207,8 +229,15 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
         &waits(),
     );
     press(&mut runtime, &format!("side-field-{ASIDE}"));
-    assert!(badged(&runtime, "side-choice:0", "1"));
-    assert!(!badged(&runtime, "choice:0", "1"));
+    // The keyboard is in its field, where the digit alone is typed.
+    let first = if cfg!(target_os = "macos") {
+        "⌥1"
+    } else {
+        "Alt+1"
+    };
+    assert_eq!(badge(&runtime, "side-choice:0").as_deref(), Some(first));
+    assert_eq!(badge(&runtime, "choice:0"), None);
+    runtime.frame(1.0);
     alt(&mut runtime, "2");
     assert_eq!(side_choice(&runtime), ["Blue"]);
     let main = |runtime: &Runtime<App>| {
@@ -217,8 +246,8 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     assert!(main(&runtime).is_empty());
 
     press(&mut runtime, "message");
-    assert!(badged(&runtime, "choice:0", "1"));
-    assert!(!badged(&runtime, "side-choice:0", "1"));
+    assert_eq!(badge(&runtime, "choice:0").as_deref(), Some(first));
+    assert_eq!(badge(&runtime, "side-choice:0"), None);
     alt(&mut runtime, "1");
     assert_eq!(main(&runtime).len(), 1);
     assert_eq!(side_choice(&runtime), ["Blue"]);

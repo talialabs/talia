@@ -35,6 +35,8 @@ pub enum Asks {
     Add(Vec<Grouping>),
     Rename(Group),
     Dissolve(Group),
+    /// "Unpin group" of the short list, which pins a group as a whole.
+    Unpin(Group),
 }
 
 #[derive(Default)]
@@ -68,7 +70,7 @@ impl Dialog {
 }
 
 /// A thread of the list: its server, its row, its group and whether it is among the pinned.
-type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
+pub(crate) type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
 
 #[derive(Default)]
 pub struct Groups {
@@ -143,7 +145,7 @@ impl App {
 
     pub fn ask_group(&mut self, asks: Asks) {
         let name = match &asks {
-            Asks::Add(_) | Asks::Dissolve(_) => "",
+            Asks::Add(_) | Asks::Dissolve(_) | Asks::Unpin(_) => "",
             Asks::Rename(group) => &group.name,
         };
         let icon = match &asks {
@@ -152,7 +154,7 @@ impl App {
                 group_icon::color_index(project_icon::color(&group.name)),
                 project_icon::monogram(&group.name),
             )),
-            Asks::Add(_) | Asks::Dissolve(_) => None,
+            Asks::Add(_) | Asks::Dissolve(_) | Asks::Unpin(_) => None,
         };
         self.groups.asked += 1;
         self.groups.dialog = Some(Dialog {
@@ -217,6 +219,12 @@ impl App {
 
     /// The window's button: into the named group, or with a new name, and out of it for all.
     pub fn submit_group(&mut self) {
+        if let Some(Asks::Unpin(group)) = self.group_dialog().map(|dialog| &dialog.asks) {
+            let id = group.id.clone();
+            self.groups.dialog = None;
+            self.unpin_group_in_short(&id);
+            return;
+        }
         let Some(main) = self.main() else {
             return;
         };
@@ -228,7 +236,7 @@ impl App {
         // The server an id is to be made for, where the group is a new one.
         let mut new_on = None;
         let group = match (&dialog.asks, typed) {
-            (Asks::Dissolve(_), _) => None,
+            (Asks::Dissolve(_) | Asks::Unpin(_), _) => None,
             (_, None) => return,
             (Asks::Rename(group), Some(name)) => {
                 let edit = dialog.icon.as_ref();
@@ -293,6 +301,8 @@ impl App {
                     .collect(),
                 None => return,
             },
+            // It is kept on this device: no thread changes.
+            Asks::Unpin(_) => return,
         };
         *sent.borrow_mut() = Sent {
             over: changes.is_empty(),

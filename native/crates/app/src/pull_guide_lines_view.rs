@@ -15,6 +15,7 @@ use crate::app::{App, Main, PaneId};
 use crate::diff_comments::send_keys;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::prose::Prose as _;
 use crate::{broadcast_view, comment_help_view, icons, pane_view};
 
 /// Room for the bar, both line numbers and the space beside the code.
@@ -462,7 +463,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         let help = Field::Guide(draft.id);
         comment_help_view::field(look, main, help, &field_key(at), area)
     } else {
-        area.build(&look.kit).key(field_key(at))
+        area.build(&look.kit).prose().key(field_key(at))
     };
     let ask = if comments {
         ButtonVariant::Neutral

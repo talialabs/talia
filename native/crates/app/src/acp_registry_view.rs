@@ -7,19 +7,13 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::acp_registry::{Agent, icon_url};
 
 use crate::app::notices::Notice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::button;
 use crate::{agent_sign, icons};
 
 fn search_field(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.registry_search_mut() {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(Main::registry_search_mut)
 }
 
 /// The agent's own icon, else the general sign.
