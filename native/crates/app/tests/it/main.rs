@@ -86,6 +86,7 @@ mod layout_page;
 mod link;
 mod linked;
 mod links;
+mod list_motion;
 mod live_html;
 mod local_env;
 mod machines;

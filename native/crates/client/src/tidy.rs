@@ -122,7 +122,7 @@ pub fn machines_label(all: usize, shown: &[&str]) -> String {
 }
 
 /// A thread of one of the paired servers: two of them can have a thread of one id.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pick {
     /// The environment of its server.
     pub server: Arc<str>,

@@ -21,12 +21,14 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
+use talia_native_parts::{list, news};
 
 use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
+use crate::app::list_motion::Scrolled;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
@@ -104,7 +106,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let folders = app_folders::on(main);
     let hints = app.row_hints();
     if !searching {
-        main.list_seen(app_tidy::drawn(app), app.time());
+        main.list_seen(
+            app_tidy::drawn(app),
+            app_tidy::open_shelves(app),
+            app.time(),
+        );
     }
     // What is written and not sent stands above the threads.
     let drafts = app.every_draft(main);
@@ -150,7 +156,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
     let shelves = listing.then(|| {
-        col().key("shelves").px(8.0).children(
+        news::moves(col().key("shelves")).px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
                 (Shelf::Snoozed, Section::Snoozed),
@@ -187,8 +193,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 })),
         )
         .child(
-            col()
-                .key("thread-list")
+            (app.list_scrolled)
+                .heard(LIST_TOP, news::moves(col().key("thread-list")))
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -445,7 +451,7 @@ fn cards(
         .virtual_rows(
             count + usize::from(hidden > 0),
             pitch,
-            move |_: &App, index| {
+            move |app: &App, index| {
                 if index >= count {
                     return "settled-more".into();
                 }
@@ -463,7 +469,8 @@ fn cards(
                     Some(None) => usize::MAX,
                     None => index,
                 };
-                let key = keys.get(at).map(|it| it.key.clone());
+                let known = keys.get(at).zip(app.main());
+                let key = known.map(|(it, main)| main.row_key(&it.server, &it.row.id, &it.key));
                 key.unwrap_or_default().into()
             },
             broadcast_view::rows(move |app: &App, index| {
@@ -473,13 +480,13 @@ fn cards(
                 let folded = matches!(entry, Some(Some(Entry::Folded(_))));
                 let index = match entry {
                     Some(Some(Entry::Head(head))) => {
-                        return thread_groups_view::heading(app, head, &threads, dark);
+                        return list::row(thread_groups_view::heading(app, head, &threads, dark));
                     }
                     Some(Some(Entry::Folder(folder))) => {
-                        return folders_view::heading(app, folder, dark);
+                        return list::row(folders_view::heading(app, folder, dark));
                     }
                     Some(Some(Entry::More(folder))) => {
-                        return folders_view::more(app.look(dark), folder);
+                        return list::row(folders_view::more(app.look(dark), folder));
                     }
                     Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
                     // The last row, which shows more.
@@ -580,7 +587,7 @@ fn cards(
                     Some(rename) => title_field(look, server, &rename.text),
                     None => el(),
                 };
-                let draw = |title: Option<El>| {
+                let place = |title: Option<El>| {
                     let sign = icon::of(look, main, &thread.project_id, 16.0);
                     let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
                     if folded {
@@ -710,6 +717,7 @@ fn cards(
                         }
                     }
                 };
+                let draw = |title| list::row(place(title));
                 match renaming {
                     Some(_) => draw(Some(title)),
                     None => memo(
@@ -946,12 +954,13 @@ fn shelf(
         };
         let more = if hidden > 0 { SLIM_PITCH } else { 0.0 };
         let height = (all + more).min(SHELF);
-        col()
-            .key(format!("{name}-threads"))
+        (app.list_scrolled)
+            .heard(name, col().key(format!("{name}-threads")))
             .h(height)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
+            .child(Scrolled::start(name))
             .child(cards(
                 name,
                 threads,
