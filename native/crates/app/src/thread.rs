@@ -186,7 +186,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             }
         })
         .child(rows)
-        .children(put_away(app, main, dark))
+        .children(put_away(app, main, dark).filter(|_| false))
 }
 
 /// Under the last message of a thread that is put away: that it is, and the way back
