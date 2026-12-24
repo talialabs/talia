@@ -291,9 +291,7 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
     let checked = elsewhere
         .or_else(|| machines.first())
         .map(|one| one.environment.clone());
-    let acting = elsewhere
-        .and_then(|one| app.screen_of(&one.environment))
-        .unwrap_or(main);
+    let acting = app.pull_acting(main, &page, &machines);
     let busy = acting.pull_preparing();
     let adds = if here {
         format!("Adds the {term} to this thread's composer.")

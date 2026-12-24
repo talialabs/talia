@@ -101,7 +101,8 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
         Kind::User { .. } => user(shown, item),
         Kind::Assistant { text, streaming } => col()
             .pb(10.0)
-            .child(said(shown, &item.id, text, *streaming)),
+            .child(said(shown, &item.id, text, *streaming))
+            .children(events_view::cut_off(look, item)),
         Kind::Plan { text, streaming } => plan(shown, item, text, *streaming),
         Kind::Agent(agent) => {
             let elsewhere = agent.remote.as_ref();
@@ -291,6 +292,7 @@ fn answer(shown: &Shown, item: &Item) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(events_view::ended(look, item))
         .child(rows::copy_button(
             look.muted,
             look.hover,
@@ -427,6 +429,7 @@ fn user(shown: &Shown, item: &Item) -> El {
             let dots = events_view::pending(look, item, shown.links);
             events_view::beside(bubble, dots, 44.0)
         }))
+        .children(events_view::ended(look, item))
         .child(meta)
 }
 

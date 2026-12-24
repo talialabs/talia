@@ -786,6 +786,14 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
+
+The card's shell (`panel.rs`, refurnish's `ThreadDetailsBlocks.tsx` and `threadWorkspace.css`): one surface 280 wide,
+no trays. A block says its kind (`panel.rs` `Kind`); neighbours of one kind share a group, a section is a group of its
+own, and a line stands before every group but the first; a block that draws nothing belongs to none. Blocks are flat
+children of the card, keyed `slot-<block>`, so that a press or the focus is kept when a group around one changes. The
+grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
+takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
+first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
@@ -835,6 +843,14 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projects.ensureScratch`; the draft moves once the list has that project, and
   not if another thread or project was chosen since. The row is not there when the
   server has no `scratchWorkspaceRoot`.
+- The machine stands in the strip as soon as a second one is known: a button where
+  the project is on several, else only its name, also without a project
+  (`spread_view::chip`). The web app leaves the name out for the machine it is
+  served from; here nothing else on the page says where the first message starts an
+  agent.
+- A project's folder, on this page and on a new tab, is cut in the middle by the web
+  app's rule (`client/src/middle.rs`, checked against `ui/middle-truncate.tsx` by
+  `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
 - From a pull request, in the list of refs: a typed number, address or checkout
@@ -859,6 +875,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   looked-up repository is not read, the Git URL step does not take a pasted page
   address or `owner/repo`, and after a publish nothing suggests giving the host's
   app access.
+- Once a second machine is known, every step of "Add project" and its two forms say
+  which machine they work on ("On Desk"), and say so when it is not connected
+  (`app/src/app/adding.rs`, `add_project::machine`).
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list
@@ -3757,6 +3776,38 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## The short list ("Thread list: Short")
+
+A second list of threads, by what they need, as the `refurnish` fork has it: `client/src/short_list.rs`
+(the choice, and what this device keeps), `client/src/shell/inbox.rs` (sections), `shell/remote.rs`,
+`shell/short_drag.rs`, `app/src/app/short_list.rs`, `short_drag.rs`, `app/src/short_list*`. "Cards" is
+the default and is not changed by it. The choice is in Settings, General, and in the palette; it is kept
+on this device (`sidebarThreadList`) and holds at once.
+
+- The sections are Pinned, groups, Needs you, Idle, Drafts, Working, Snoozed, Settled. `sections` takes
+  what `across::merged` gives, `lift`, `mark` and `line` one row.
+- Snoozed and Settled are closed at every start and are not the shelves of the cards
+  (`Window::low_open_in_short`). A closed section or group shows the open thread's row and stays closed.
+- A selection ends when the other list is chosen. Deleting several goes by where the rows were drawn
+  since the question was answered (`Window::drawn_in_short`): one that has gone into a closed section
+  since is kept and named.
+- A wake by the clock and results that no longer count as unread move rows without any news from a
+  server; here the shift guard takes both for news.
+- Whole groups are pinned on this device, not on the servers.
+- The search, its results, the top line and the project folders are those of the cards.
+- Not there: rows that slide to a new place, the fork's own top line, and the alarm clock of a snoozed
+  row.
+- The time is given, and the views have to be of the same time: `ShellFold::observe`, then
+  `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
+- `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
+  request is to be read; its words are not in the list.
+- The thread below that asked last (`ThreadRow::newest_ask`) need not be the one that marks the row
+  (`ThreadRow::asking`): the line and the time go by the former, as in the fork.
+- A guest's message does not take a working thread out of Working here (`Glance::runs`); in the list
+  of today it does (`Glance::at_work`).
+- `tests/upstream/inbox.mjs` writes the expectations and needs a clone of the fork and a built copy
+  of it, not only the upstream checkout. `cargo test` needs neither.
+
 ## The list by project folders
 
 `client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
@@ -4404,3 +4455,18 @@ A message not read yet, or still on its way, has three dots beside its bubble an
 in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
 
 `turn_fold_view.rs` (the Labs switch) still has its own larger head with a rule under it.
+
+## The logo
+
+`app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
+
+- **Where:** the top of the list (mark and drawn name, one picture called "talia"), the first pairing screen and the
+  welcome (the mark), About (both). In a list narrower than 255 the mark stands alone; the web app keeps its name in
+  sight too, by not letting the list get narrower than it.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list. It is one drawing
+  in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced motion to stop. The opening and
+  the blink of `mark-opens.gif` are not built.
+- **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
+- **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
+  and `assets/icon.svg` beside it. Tried without a window only.
+- Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.

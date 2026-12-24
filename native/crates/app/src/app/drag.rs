@@ -24,7 +24,7 @@ use talia_native_client::thread_groups::{self, Part, drag as groups};
 use super::notices::Notice;
 use super::one_list::Listed;
 use super::tidy::working_shelf;
-use super::{App, Main, PaneId, Screen};
+use super::{App, Main, PaneId, Screen, short_list};
 use crate::sidebar::{PITCH, ThreadDrag};
 
 /// The row of the list the pointer is over, and how far below its top.
@@ -175,7 +175,7 @@ impl App {
     }
 
     /// Every row of every server, each in the section it is listed in.
-    fn every_row<'a>(&'a self, main: &'a Main) -> Vec<Rows<'a>> {
+    pub(super) fn every_row<'a>(&'a self, main: &'a Main) -> Vec<Rows<'a>> {
         let shelved = working_shelf(main);
         self.every_screen(main)
             .map(|(server, screen)| {
@@ -250,7 +250,7 @@ impl App {
     }
 
     /// Whether the row of this thread can be taken to another place now.
-    fn may_move(&self, server: &str, thread: &str) -> bool {
+    pub(super) fn may_move(&self, server: &str, thread: &str) -> bool {
         self.can_drag()
             && self.server_screen(server).is_some_and(|main| {
                 main.can_arrange() && main.renaming().is_none_or(|it| it.thread != thread)
@@ -263,6 +263,10 @@ impl App {
         // In the list by folders a row goes to a message field or onto another folder, and
         // nothing is put in order by hand (`isContextDrag`).
         if self.lists_folders() {
+            return;
+        }
+        if self.main().is_some_and(short_list::on) {
+            self.lift_in_short(row);
             return;
         }
         let may = match &row.heading {
@@ -300,15 +304,34 @@ impl App {
             return;
         }
         if let Some(aim) = self.aim(&moving, over) {
-            self.dragging.drops += 1;
-            self.dragging.held = Some((self.dragging.drops, aim.held));
-            self.tell(self.dragging.drops, aim.steps.into());
+            self.hold(aim.held, aim.steps);
+        }
+    }
+
+    /// Shows the list by a drop, and tells the servers.
+    fn hold(&mut self, held: Ahead, steps: Vec<Step>) {
+        self.dragging.drops += 1;
+        self.dragging.held = Some((self.dragging.drops, held));
+        self.tell(self.dragging.drops, steps.into());
+    }
+
+    /// The same for a drop in the short list.
+    pub(super) fn hold_drop(&mut self, pending: groups::Pending, steps: Vec<Step>) {
+        self.hold(Ahead::Headings(pending), steps);
+    }
+
+    /// The drop the servers have not caught up with, by what it tells of each thread.
+    pub(super) fn pending_drop(&self) -> Option<&groups::Pending> {
+        match &self.dragging.held {
+            Some((_, Ahead::Headings(pending))) => Some(pending),
+            _ => None,
         }
     }
 
     /// The drag ended, wherever it was let go.
     pub(crate) fn end_drag(&mut self) {
         self.dragging.moving = None;
+        self.end_short_drag();
         self.each_on_window(|app| {
             if let Some(main) = app.main_mut() {
                 main.give_up_drag();

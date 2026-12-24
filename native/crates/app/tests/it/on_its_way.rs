@@ -141,6 +141,7 @@ fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
         id: id.to_owned(),
         run: None,
         status: Status::Done,
+        ending: None,
         started: None,
         completed: None,
         kind,

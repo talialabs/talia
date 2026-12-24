@@ -27,6 +27,11 @@ const PULSE: Cycle = Cycle {
     fps: 10.0,
 };
 
+/// The colour of a word.
+pub(crate) fn ink_of(look: &Look, mark: Mark) -> Color {
+    sign(look, mark).1
+}
+
 /// The web app's sign and colour of each word.
 fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
     let dark = look.kit.dark;
