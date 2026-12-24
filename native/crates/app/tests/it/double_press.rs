@@ -11,7 +11,6 @@ use talia_native_client::background;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::no_second_approve::{another, beside};
-use crate::requests::{change, resolve};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter_text, scene, scene_in, settle};
 
@@ -263,6 +262,23 @@ fn a_double_press_on_one_approval_answers_no_other() {
     }
 }
 
+/// The approvals that wait, but for `without`, and nothing else.
+fn only_approvals(runtime: &mut Runtime<App>, without: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_deref().cloned().expect("a thread");
+        let waits = |one: &&Arc<Item>| match &one.kind {
+            Kind::Approval(approval) => approval.waiting.pending && one.id != without,
+            _ => false,
+        };
+        let items: Vec<_> = thread.items.iter().filter(waits).cloned().collect();
+        let items = items.into();
+        view.thread = Some(Arc::new(ThreadView { items, ..thread }));
+        main.show_at_once(view);
+    });
+}
+
 /// In a thread that does not fill the window the card below comes up to where the answered one was,
 /// as soon as the server has the answer.
 #[test]
@@ -271,21 +287,12 @@ fn a_double_press_on_one_approval_does_not_answer_the_one_that_comes_up() {
     for button in ["approve", "decline"] {
         for pause in [0.1, 0.2, 0.3, 0.5] {
             let mut runtime = beside(another);
-            runtime.update(|app, _| {
-                let main = app.main_mut().expect("a screen");
-                let mut view = main.view.clone();
-                let thread = view.thread.as_deref().cloned().expect("a thread");
-                let waits = |one: &&Arc<Item>| matches!(&one.kind, Kind::Approval(approval) if approval.waiting.pending);
-                let items: Vec<_> = thread.items.iter().filter(waits).cloned().collect();
-                let items = items.into();
-                view.thread = Some(Arc::new(ThreadView { items, ..thread }));
-                main.show_at_once(view);
-            });
+            only_approvals(&mut runtime, "");
             settle(&mut runtime);
             let at = middle(places(&runtime, button)[0]);
             press(&mut runtime, at);
             assert_eq!(done(&runtime), ["decided delete"]);
-            change(&mut runtime, "delete", resolve);
+            only_approvals(&mut runtime, "delete");
             wait(&mut runtime, pause);
             let now = places(&runtime, button);
             under += usize::from(now.iter().any(|rect| has(*rect, at)));

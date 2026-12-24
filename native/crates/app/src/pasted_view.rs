@@ -107,7 +107,10 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .gap(8.0)
         .radius(10.0)
         .border(1.0, look.line)
-        .fill(look.raised);
+        .fill(look.raised)
+        // As the popover of the web app: Escape closes it and does nothing else.
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::hide_keys))
+        .focus_return(format!("key-{id}"));
     if key.confirming {
         let cancel = small("Cancel", ButtonVariant::Ghost)
             .on_press(move |app: &mut App| act(app, |main| main.confirm_plain_key(id, false)))

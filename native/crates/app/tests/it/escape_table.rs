@@ -109,7 +109,10 @@ fn escape_closes_whatever_small_thing_is_open_and_the_turn_goes_on() {
             opener(&mut runtime);
             let open = |runtime: &Runtime<App>| match shown {
                 "option:cancel" => !options(runtime).is_empty(),
-                key => runtime.find(key).is_some(),
+                key => {
+                    let mut all = runtime.elements().into_iter();
+                    all.any(|one| !one.exiting && one.key.as_deref() == Some(key))
+                }
             };
             assert!(open(&runtime), "{name}: {shown} is not open");
             match keyboard {
@@ -120,6 +123,11 @@ fn escape_closes_whatever_small_thing_is_open_and_the_turn_goes_on() {
                 Keyboard::Nowhere => runtime.update(|_, tx| tx.blur()),
             }
             settle(&mut runtime);
+            if shown == "cite-toolbar" && !open(&runtime) {
+                // The field takes the selection with the keyboard, and the buttons go with it.
+                assert!(matches!(keyboard, Keyboard::MessageField));
+                continue;
+            }
             assert!(
                 open(&runtime),
                 "{name}: {shown} closes by itself, {keyboard:?}"
