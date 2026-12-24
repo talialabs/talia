@@ -332,7 +332,14 @@ fn programs(look: &Look, main: &Main) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted))
-                .child(text(words).font(TINY).color(look.text).wrap().min_w(0.0))
+                .child(
+                    text(words)
+                        .font(TINY)
+                        .color(look.text)
+                        .wrap()
+                        .min_w(0.0)
+                        .grow(1.0),
+                )
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.show_outdated(&first);
