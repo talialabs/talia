@@ -128,7 +128,11 @@ fn whole(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
     let part = col().key("report-whole").gap(10.0);
     match &one.state {
         State::Ready(public) => part
-            .child(words(look, "This exact text will be public:"))
+            .child(words(
+                look,
+                "This exact text will be public. talia holds back the names it knows. Look for \
+                 others before you send it, such as the name of a project you deleted.",
+            ))
             .child(exact(look, public))
             .children(failure(look, main, &one.id))
             .child(

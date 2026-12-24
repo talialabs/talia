@@ -29,7 +29,7 @@ The title is `<place>: <first sentence of what happened>`, whole: a sentence tha
 
 Quotations, code, paths, addresses, signs and letters beyond ASCII are no words, so they hold a report back, and the answer says which words did. The other fields are compared with fixed lists again, as any program of the user can write a file into the folder. Every example of the second reader (T150) is a test.
 
-What it cannot know: a private thing said in plain words alone, where nobody told it that this is a name. So a person sees the text before it is public.
+Every address of a repository is held back, known or not, as `owner/name` is no word. What it cannot know: a private thing said in plain words alone, where nobody told it that this is a name, such as a repository of a project that was deleted, called by its bare name. So a person sees the text before it is public.
 
 ## A yes that an agent cannot give
 
