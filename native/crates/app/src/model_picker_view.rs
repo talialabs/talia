@@ -1,7 +1,7 @@
 //! The open list of models: a search, the favourites and the providers in a rail beside it, and
 //! the lines of the tab that is shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, Mods, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::model_list::{Entry, Line, Listed};
 
@@ -152,12 +152,21 @@ fn rail_stops(main: &Main) -> Vec<String> {
         .collect()
 }
 
+/// The button that opens this list.
+const OPENER: &str = "model";
+
 /// The keys of the rail's button `from`: Right goes back to the search, Up and Down go round it.
+/// Shift+Tab leaves the list, which closes it: the rail is one stop ahead of the search in the web
+/// app, while here the search is drawn first and would send the keyboard back to the rail.
 fn rail_key(from: String) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
     move |app, event, tx| {
         let Some(main) = app.main_mut() else {
             return false;
         };
+        if event.key == Key::Tab && event.mods == Mods::SHIFT {
+            pane_view::focus_now(main, tx, OPENER, true);
+            return true;
+        }
         if !event.mods.is_empty() {
             return false;
         }
