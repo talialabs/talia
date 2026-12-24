@@ -486,7 +486,8 @@ impl Main {
             return;
         };
         let (run, removed) = (edit.run.clone(), edit.removed.clone());
-        let changed = !removed.is_empty() || !pictures.is_empty() || !files.is_empty();
+        // Also what is still on its way: it is not thrown away as if nothing had been done.
+        let changed = !removed.is_empty() || self.has_attached(&key);
         if !changed && text == edit.original.trim() {
             self.cancel_queued_edit();
             return;

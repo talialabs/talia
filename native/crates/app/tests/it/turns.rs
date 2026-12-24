@@ -615,6 +615,28 @@ fn what_an_edit_added_stays_when_its_message_starts() {
     assert_eq!(main.pictures_for(&thread).len(), 1);
 }
 
+/// Return while a picture is still made ready for the edit keeps both.
+#[test]
+fn an_edit_with_a_picture_on_its_way_is_not_closed_by_return() {
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_picture_waker(Some(Arc::new(|| {})));
+    let run = main.view.thread.as_ref().expect("a thread").queued[1]
+        .run
+        .clone();
+    main.edit_queued(&run);
+    let key = main.edit_files().expect("an edit");
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+    main.attach(Picture::new("rail.png", png).expect("a picture"));
+    settle(&mut runtime);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.editing_queued(), Some(run.as_str()));
+    assert_eq!(main.pictures_coming(&key), 1);
+}
+
 /// A waiting message of several lines is one line until it is opened.
 #[test]
 fn a_queued_message_of_several_lines_can_be_read_in_full() {
