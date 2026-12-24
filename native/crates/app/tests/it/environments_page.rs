@@ -1,6 +1,6 @@
 //! Settings, "Environments": every saved server and what is done to it there.
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
@@ -271,4 +271,40 @@ fn every_button_of_a_row_is_reached_and_pressed_by_keyboard() {
             "{with:?}"
         );
     }
+}
+
+fn palette(runtime: &mut Runtime<App>, words: &str) {
+    let mods = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    let key = Key::Text("k".to_owned());
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+    hit(runtime, Key::Enter);
+}
+
+#[test]
+fn the_palette_finds_the_page_and_what_is_done_there() {
+    let mut runtime = scene("environments");
+    runtime.update(|app, _| app.machines.open = false);
+    palette(&mut runtime, "connections");
+    assert!(on_page(&runtime));
+
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    palette(&mut runtime, "rename laptop");
+    assert!(runtime.find("rename-name").is_some());
+    press(&mut runtime, "rename-cancel");
+
+    palette(&mut runtime, "remove laptop");
+    assert!(on_page(&runtime));
+    assert!(asks(&runtime, "Laptop"));
+    press(&mut runtime, "remove-cancel");
+
+    palette(&mut runtime, "add environment");
+    assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
 }

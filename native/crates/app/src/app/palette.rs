@@ -160,6 +160,11 @@ pub enum Command {
     NewProject,
     /// "Use talia in another app".
     UseElsewhere,
+    /// The pairing screen, and the settings' page of the saved servers afterwards.
+    AddEnvironment,
+    RenameEnvironment(String),
+    /// Asks on the settings' page first.
+    RemoveEnvironment(String),
     /// A row that is greyed: what it would do.
     Off(Box<Command>),
     PinProject(String, bool),
@@ -203,6 +208,8 @@ struct Around<'a> {
     snaps: bool,
     /// The groups the thread in front can join.
     groups: &'a [ThreadGroup],
+    /// Every saved server: its environment and its name.
+    machines: &'a [(String, String)],
 }
 
 /// What a row is, and what stands in it beside its title.
@@ -1406,6 +1413,7 @@ impl Main {
             )
         })
         .collect();
+        settings.extend(environment_offers(around.machines));
         settings.extend(setting_offers(&settings));
         let threads = self.candidates(over);
         let open = self.thread_in_front();
@@ -1659,6 +1667,32 @@ fn setting_offers(pages: &[Offer]) -> Vec<Offer> {
         .collect()
 }
 
+/// The page of the saved servers, and what is done there, each server by its name.
+fn environment_offers(machines: &[(String, String)]) -> Vec<Offer> {
+    let page = Settings::Environments;
+    let mut offers = vec![
+        action(
+            Command::Settings(page),
+            page.name(),
+            &[page.name(), "connections", "settings"],
+        ),
+        action(
+            Command::AddEnvironment,
+            "Add environment",
+            &["add environment", "pair", "connect", "server", "machine"],
+        ),
+    ];
+    for (id, name) in machines {
+        let terms = ["rename", "environment", "machine", name];
+        let command = Command::RenameEnvironment(id.clone());
+        offers.push(action(command, &format!("Rename {name}\u{2026}"), &terms));
+        let terms = ["remove", "forget", "environment", "machine", name];
+        let command = Command::RemoveEnvironment(id.clone());
+        offers.push(action(command, &format!("Remove {name}\u{2026}"), &terms));
+    }
+    offers
+}
+
 /// What the pull request page is found by: the words of every host, then its own.
 fn pulls_terms() -> [&'static str; 20] {
     [
@@ -1700,7 +1734,16 @@ impl App {
             let has = row.group.as_deref().map(|member| member.group.id.as_str());
             self.groups_to_join(main, has)
         });
+        let known = main.palette().map(|_| self.machines.known.as_slice());
+        let machines: Vec<(String, String)> = (known.unwrap_or_default().iter())
+            .map(|one| {
+                let screen = self.screen_of(&one.environment_id);
+                let name = screen.map_or(&one.label, |screen| &screen.environment);
+                (one.environment_id.clone(), name.clone())
+            })
+            .collect();
         let around = Around {
+            machines: &machines,
             snaps: self.snapshots.is_some()
                 && self.snapshot_device().on(super::snapshot_settings::ENABLED),
             groups: &groups,
