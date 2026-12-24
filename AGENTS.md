@@ -40,6 +40,8 @@ The user works on this machine all day, so it does only quick checks; everything
 - Exit code 75: it could not be done there, and nothing ran. 64: not a command for `heavy`; it says which one to use. 4: no test has that name.
 - `TALIA_HERE=1` keeps a command on this machine. Only for what GitHub cannot do (a login, an app that is not public), and say so in your report. Never for a build.
 - One command per call, no `sh -c "cargo ... && cargo ..."`. While you work, only your own crate and preferably single tests.
+- **Check rarely.** Make all the edits of a round, then check once. While you work, lint only the program: `scripts/heavy cargo clippy -p <crate> --lib --bins` (without `--bins` or `--lib` where the crate has none). Lint once with `--all-targets`, before the review or, where there is none, before the landing. Never lint right before a test run only to see whether it compiles: the test run says so.
+- High: one run of the related tests for each round of review, at the same time as the review. After a review, repair everything it found first, then check once.
 - **The risk decides what a change needs before it is merged.** In doubt one level up.
   - Low (how the app looks or reads, a mistake of one screen, tests, notes): it compiles and clippy is clean. No tests, no review.
   - Medium (several screens or a shared part, new behaviour, a server change that is not high): the same, and one quick review by an agent that did not write it. No tests.

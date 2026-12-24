@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Draws the pictures of the Mac app's icon, native/icon/talia.iconset, from assets/icon.svg:
-#   native/scripts/mac-icon [an icon of docs/design/logo: icon | icon-open | icon-ta]
+#   native/scripts/mac-icon [an icon of docs/design/logo: icon-name | icon | icon-open | icon-ta]
 #
 # assets/icon.svg is the app's icon everywhere: the Linux package has the file itself. With a name, that
 # icon of docs/design/logo is copied there first, so this one call changes the icon.
