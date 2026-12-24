@@ -27,4 +27,8 @@ loose '{"text":"[one.png]"}'
 loose '{"text":"![one.png](https://example.com/x)"}'
 # A conversation says what it likes.
 none '{"text":""}'; printf '{"text":"one two"}' >"$top/a b/threads/1.json"; [ -z "$(ask)" ] || wrong "a conversation counts"
-echo "loose-names-test: $((count + 1)) passed"
+# A long draft of many lines, with the name at its beginning.
+{ echo '{"text":"one",'; for _ in $(seq 20000); do echo '"more": "and more of it, so that nobody reads it to its end",'; done; echo '"x":1}'; } >"$draft"; [ "$(ask)" = "$draft" ] || wrong "a long draft is passed over"
+# One that cannot be read is no yes. (A folder of that name, because root reads everything.)
+rm "$draft"; mkdir "$draft"; ! ask >/dev/null 2>&1 || wrong "a draft that cannot be read is passed over"
+echo "loose-names-test: $((count + 3)) passed"
