@@ -185,7 +185,7 @@ pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
         Trouble::Question(_) => {
             let chip = chip.on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.open_question();
+                    main.show_question();
                     composer::focus(main, tx);
                 }
             });

@@ -272,7 +272,7 @@ impl Main {
     }
 
     /// Shows the question and its choices.
-    pub(crate) fn open_question(&mut self) {
+    pub(crate) fn show_question(&mut self) {
         if let Some(ask) = self.ask_mut() {
             ask.collapsed = false;
         }
