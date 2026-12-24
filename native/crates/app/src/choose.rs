@@ -7,6 +7,7 @@ use talia_native_client::{many, preferences};
 
 use crate::app::{App, Main};
 use crate::field::Menu;
+use crate::left::Left as _;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{agent_sign, composer, icons, model_picker_view, pane_view, starts_view};
 
@@ -383,6 +384,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             .key("menu")
             .role("menu")
             .label(name)
+            .closes_when_left(close)
             .focus_group()
             .max_h(232.0)
             .scroll(ScrollSpec {
@@ -393,6 +395,13 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .children(rows),
     )
+}
+
+/// Closes the open list, and leaves the keyboard where it is.
+pub(crate) fn close(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.close_menu();
+    }
 }
 
 /// Escape closes the open list.

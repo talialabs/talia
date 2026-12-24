@@ -8,6 +8,7 @@ use talia_native_client::vcs::Changes;
 
 use crate::app::{App, Main};
 use crate::field::Menu;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::{actions, choose, git_actions, icons, limits};
 
@@ -442,6 +443,11 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .fill(look.panel)
         .box_shadow(look.raised_shadow)
         .scroll(crate::issues_view::scrolls())
+        .closes_when_left(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_floating_card();
+            }
+        })
         .on_escape(|app: &mut App, tx: &mut Tx| {
             let escape = KeyEvent::from(Key::Escape);
             // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`).

@@ -102,7 +102,7 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
         list = list.child(automatic(look, &facts));
     }
     list.focus_group()
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        .chain_on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = shown && event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.threads.menu = None;

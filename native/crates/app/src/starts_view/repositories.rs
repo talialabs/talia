@@ -59,7 +59,7 @@ fn into_list(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
     let shown = main.repository_choices();
-    let mut menu = frame(look, "Repositories in the new worktree").on_key_preview(
+    let mut menu = frame(look, "Repositories in the new worktree").chain_on_key_preview(
         |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {

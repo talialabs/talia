@@ -17,6 +17,7 @@ use crate::diff_comments;
 use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
@@ -1050,7 +1051,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.diff_mut().menu = None;
             }

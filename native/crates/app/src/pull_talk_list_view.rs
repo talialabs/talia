@@ -12,6 +12,7 @@ use crate::app::commits::pulls::Page;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::issues_view::entry;
+use crate::left::Left as _;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::opened::opened_in_pane;
 use crate::{icons, pane_view, pull_talk_view};
@@ -214,7 +215,7 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_talk_menu))
+        .closes(|app: &mut App| act(app, Main::close_pull_talk_menu))
         .child(text("Show").font(TINY).color(look.faint).px(8.0).py(4.0))
         .child(opened_in_pane(bots, BOTS))
         .child(resolved);

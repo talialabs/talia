@@ -14,6 +14,7 @@ use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
 use crate::small_menu_view::pull_number;
@@ -604,7 +605,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, close_menus))
+        .closes(|app: &mut App| act(app, close_menus))
         .children(rows);
     vec![scrim, list]
 }

@@ -12,6 +12,7 @@ use crate::app::{App, Main};
 use crate::details_card_view::more;
 use crate::icons;
 use crate::issues_view::scrolls;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
@@ -139,7 +140,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_git_menus();
             }

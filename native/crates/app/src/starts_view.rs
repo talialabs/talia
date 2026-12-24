@@ -75,6 +75,7 @@ use talia_native_client::wire::Project;
 
 use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::settings_page::switch;
 use crate::{composer, icons, pane_view};
@@ -286,6 +287,11 @@ pub(crate) fn frame(look: &Look, name: &str) -> El {
         .key("draft-menu")
         .role("menu")
         .label(name.to_owned())
+        .closes_when_left(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.threads.menu = None;
+            }
+        })
         .px(6.0)
         .py(6.0)
         .mb(4.0)
@@ -423,7 +429,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     });
     frame(look, "Work in")
         .focus_group()
-        .on_key_preview(close_on_escape)
+        .chain_on_key_preview(close_on_escape)
         .child(choice(Mode::Checkout, here))
         .child(choice(Mode::Worktree, Mode::Worktree.words()))
         .children(previous)

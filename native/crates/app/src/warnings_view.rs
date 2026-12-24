@@ -6,6 +6,7 @@ use talia_native_client::timeline::Warning;
 
 use crate::app::{App, Main};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{pane_view, rows};
 
@@ -146,6 +147,11 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .on_escape(move |app: &mut App, tx: &mut rune::Tx| close(app, tx))
+        .closes_when_left(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle(ROW);
+            }
+        })
         .children(entries.collect::<Vec<_>>());
     vec![scrim, list]
 }

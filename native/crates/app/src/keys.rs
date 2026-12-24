@@ -31,7 +31,7 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
 
 /// What a bare key does nothing under, as in the web app (`ComposerPendingUserInputPanel.tsx`,
 /// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR`).
-const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
+pub(crate) const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
 
 /// Does what a bare key answers, sends or writes, unless the key is for something else: a menu, a
 /// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the

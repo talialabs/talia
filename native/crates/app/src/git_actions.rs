@@ -13,6 +13,7 @@ use talia_native_client::time::Millis;
 use crate::app::commits::Success;
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The key of the commit's message.
@@ -134,7 +135,7 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
                     .child(text("Open in…").font(TINY).color(look.muted)),
             )
             .children(all)
-            .on_escape(|app: &mut App, _: &mut Tx| {
+            .closes(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.commits.editors_open = false;
                 }
@@ -469,7 +470,7 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             main.git_error_in(cwd)
                 .map(|words| warning(words.to_owned(), look.failed)),
         )
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_git_menus();
             }

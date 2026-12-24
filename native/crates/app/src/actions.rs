@@ -16,6 +16,7 @@ use talia_native_client::{
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
 use crate::{icons, printed};
@@ -663,7 +664,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
                 .role("menu")
                 .label("Choose project action")
                 .children(list)
-                .on_escape(|app: &mut App, _: &mut Tx| {
+                .closes(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.actions_open = false;
                     }

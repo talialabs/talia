@@ -2,6 +2,7 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 
 use crate::app::notices::Notice;
+use crate::left::Left as _;
 use crate::opened::opened_in_pane;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
@@ -224,7 +225,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .box_shadow(look.raised_shadow)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_issue_menu))
+        .closes(|app: &mut App| act(app, Main::close_issue_menu))
         .children(rows)
 }
 
@@ -1988,7 +1989,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .fill(look.raised)
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
-            .on_escape(move |app: &mut App, _: &mut Tx| act(app, close))
+            .closes(move |app: &mut App| act(app, close))
             .children(choices)
             .anchored(
                 pane_view::way_back(how.main, &key),

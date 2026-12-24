@@ -9,6 +9,7 @@ use talia_native_client::dictation::{
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::voice_mic_view;
@@ -159,7 +160,7 @@ pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .scroll(ScrollSpec::default())
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.pick_voice(None);
             }
