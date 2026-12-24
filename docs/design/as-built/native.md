@@ -4330,3 +4330,11 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## The keys that send a comment
+
+As in the web app at `6deba9acf3`: the chord stands inside the button of an issue's "Comment" and
+of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
+to send" under a new line comment of a pull request, in the changes and in the guide
+(`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
+comment and of a Diff tab comment; a reply to a conversation has no hint in either app.

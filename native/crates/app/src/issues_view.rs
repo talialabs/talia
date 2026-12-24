@@ -19,6 +19,7 @@ use talia_native_client::workflows::Pull;
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Rewriting, Sub, Wording};
 use crate::app::pages::Page;
 use crate::app::{App, Main, Screen};
+use crate::diff_comments::SUBMIT_KEYS;
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -2236,6 +2237,8 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let send = Button::new("Comment")
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
+        .shortcut(SUBMIT_KEYS)
+        .show_shortcut()
         .disabled(locked || empty)
         .on_press(|app: &mut App| act(app, Main::post_comment))
         .build(&look.kit)
