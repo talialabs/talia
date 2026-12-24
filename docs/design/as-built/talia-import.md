@@ -8,6 +8,7 @@ goes on that the other server still does. For users: `docs/running.md`.
 | `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park |
 | `place.rs` | the last step: old and new change places |
 | `source.rs` | reads the source; copies its database |
+| `newer.rs` | brings the copy of a newer T3 Code's database back to what talia knows |
 | `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
 | `antigravity.rs` | the conversations of `agy`, without its login |
 | `park.rs` | stops all work in the copy |
@@ -23,7 +24,7 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **Source**: only read. SQLite's backup, in one step, from a read-only connection: `readonly_shm` while there is a
   write-ahead log, `immutable` when there is none (then the file must not have changed meanwhile, or it tries
   again). Opening a database the usual way would leave `-wal` and `-shm` beside it. A database of any migration up
-  to head is accepted and upgraded in the copy, a newer one refused. A home that only has the first
+  to head is accepted and upgraded in the copy. A home that only has the first
   generation's `state.sqlite` is copied to `statev2.sqlite` and upgraded there, as upstream does at its first
   start; its threads are converted by the server (below). Such a copy (any with `auto_vacuum` off) is then
   written anew beside itself and swapped in (`Store::rewrite_into`, `VACUUM INTO` as upstream): one more copy
@@ -32,6 +33,14 @@ goes on that the other server still does. For users: `docs/running.md`.
   read in the file. While it copies it says every five seconds how far it is, from the
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
+- **A newer T3 Code** (`newer.rs`): the pin is a nightly, and the stable versions go past it. Migrations after
+  talia's head mostly add an index, a column or a table. So the copy is compared with an empty database at head
+  (`talia_store::empty_at_head`) and brought back to it: tables, columns, indexes and triggers that talia does not know go,
+  tables whose statement differs are made anew, and the ledger ends at head. What held something is
+  named in the report (`table.column`). A table or column of talia's that is gone or of another kind
+  refuses the import and is named; nothing is guessed. The threads of such a copy are all read once, also those at rest, because a
+  record may say something talia cannot read. It is the shape that decides, not a list of versions, so a new T3 Code
+  needs no new talia as long as it only adds.
 - **Space** (`space.rs`): the peak per disk, counted before anything is copied: attachments and conversations,
   plus the larger of what follows one another: the database one and a half times with the upgrade's sort files
   (upgrade and log), or, where it is written anew, the database and its live pages with a tenth more. The sort
@@ -181,6 +190,15 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 
 ## Proof
 
+- **Released versions**: `tests/versions/homes` has a home for each of eleven released T3 Codes (0.0.45, 0.1.0,
+  0.1.10 to 0.1.17 and the nightly of December 24, 2026), made by that version's own server with a scripted agent and
+  made-up words, and what that server said of its projects and threads. `tests/it/versions.rs` imports each and
+  finds the same again: titles, order, messages, pictures, groups, pins, snoozed, settled, archived; and that no key came
+  along and no schedule is on. A new release: `scripts/heavy crates/talia-import/tests/versions/make 0.1.18`, or
+  `--recent` for all that are not there yet; then `git add` the two files. It downloads the release, compares its checksum,
+  and takes about a minute. What a release refuses (no groups before 0.1.16, no schedules in 0.0.45) is
+  noted in its `.json`.
+- `tests/it/newer.rs`: a database with more than talia knows, and one that lost something.
 - Old threads: `upstream/legacy.mjs` records what upstream's importer makes of the rows of `legacy-seed.mjs`,
   `tests/it/legacy.rs` compares talia's row for row. `talia-server`, `tests/it/legacy.rs`: import, open, write.
 - Rows and schema after an upgrade from older migrations are upstream's: `talia-store`, `tests/it/parity.rs`.

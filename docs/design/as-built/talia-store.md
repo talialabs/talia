@@ -74,6 +74,9 @@ copy is renamed over the first.
 
 ## Migrations
 
+`empty_at_head()` gives an empty database with all of them, in memory: `talia-import` compares the database of a
+newer T3 Code with it.
+
 All 173, with upstream's ledger rows. `upstream/gen-migrations.mjs` records the
 statements from upstream's migrator; run it and the fixture scripts when the pin
 moves. Upstream writes some in JavaScript:

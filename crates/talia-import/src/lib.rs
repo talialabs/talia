@@ -9,6 +9,7 @@ mod antigravity;
 mod error;
 mod files;
 mod legacy;
+mod newer;
 mod no_project;
 mod park;
 mod place;
@@ -33,6 +34,7 @@ use talia_store::{HEAD, OwnerLock, StateDir, Store};
 pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
+pub use newer::Newer;
 pub use park::{MovedThread, Stopped, SwitchedOff};
 pub use place::left_aside;
 pub use report::Report;
@@ -443,7 +445,7 @@ impl Plan {
         let written = space::Written {
             database: source.database_bytes(),
             live: before.live_bytes,
-            is_upgraded: before.migration < HEAD,
+            is_upgraded: before.migration != HEAD,
             is_written_anew: before.keeps_free_pages,
             files,
         };
@@ -492,6 +494,14 @@ impl Plan {
             from.map(|from| (attachments, from))
         })?;
 
+        let newer = if from > HEAD {
+            progress("Leaving out of the copy what only the newer app knows");
+            Some(tokio::task::block_in_place(|| {
+                self.fit(&state.database(), from)
+            })?)
+        } else {
+            None
+        };
         let mut options = talia_store::Options::new(state.clone());
         options.progress = Box::new(|step| {
             tracing::info!(
@@ -506,7 +516,7 @@ impl Plan {
         }
         let store = Store::open(options).await?;
         progress("Ending in the copy what was still running");
-        let parked = self.park(&store, env, now).await;
+        let parked = self.park(&store, env, now, newer.is_some()).await;
         let sign_ins = sign_ins::read(&store, self.source.state()).await;
         let older = self.only_older(&store).await;
         let anew = self.staging.join("rewritten.sqlite");
@@ -547,6 +557,7 @@ impl Plan {
             target: self.target.clone(),
             backup: self.backup.clone(),
             migrations: (from, HEAD),
+            newer,
             projects: projects.len(),
             threads: threads + old.listed,
             old_threads: old.listed,
@@ -577,9 +588,10 @@ impl Plan {
         store: &Store,
         env: &Env,
         now: String,
+        is_newer: bool,
     ) -> Result<(Shared, Parked, (i64, legacy::Counted))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
-        let parked = park::stop_all(store, env).await?;
+        let parked = park::stop_all(store, env, is_newer).await?;
         no_project::take_over(store, self.source.home(), &self.named).await?;
         // Threads of the first generation are converted when the server first
         // starts on the copy, which leaves out what does not read.
@@ -592,6 +604,13 @@ impl Plan {
             Ok((threads, legacy::unconverted(conn, at)?))
         });
         Ok((shared, parked, threads.await?))
+    }
+
+    /// Brings the copy of a newer database back to what talia knows.
+    fn fit(&self, database: &Path, from: u32) -> Result<Newer> {
+        let opened = talia_store::rusqlite::Connection::open(database);
+        let mut conn = opened.map_err(talia_store::Error::from)?;
+        newer::fit(&mut conn).map_err(|unfit| self.source.too_new(from, unfit))
     }
 
     /// The threads that only the older database of the source has.

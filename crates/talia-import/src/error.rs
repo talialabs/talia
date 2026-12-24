@@ -14,12 +14,15 @@ pub enum Error {
 
     #[error(
         "The data at {home} is from a newer version than this talia knows (database migration \
-         {found}; talia knows up to {newest}). Update talia, then import again."
+         {found}; talia knows up to {newest}), and has changed too much for it: {changed}. Update \
+         talia, then import again."
     )]
     TooNew {
         home: PathBuf,
         found: u32,
         newest: u32,
+        /// What talia needs and is not there as it knows it.
+        changed: String,
     },
 
     #[error("{0} is not the database of a server: {1}")]

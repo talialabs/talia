@@ -28,8 +28,9 @@ minutes or more.
 
        ~/.local/share/talia-app/talia import
 
-   With a large database this can take a minute or two while agents are busy: let it run. Do
-   not update T3 Code before it, because the database of a newer one may be refused.
+   With a large database this can take a minute or two while agents are busy: let it run. A T3
+   Code that is newer than talia can be imported too, as long as it only added to its database. If it changed
+   something that talia reads, the import refuses it, says what, and copies nothing.
 
    Read what it prints: which threads could not be copied as they are, what was stopped or
    switched off in the copy, which secrets have to be entered again, what was left out. What it

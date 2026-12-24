@@ -3751,10 +3751,12 @@ dependencies = [
  "talia-schema",
  "talia-shell",
  "talia-store",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zstd",
 ]
 
 [[package]]

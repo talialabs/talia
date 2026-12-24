@@ -2,6 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::antigravity::Antigravity;
+use crate::newer::Newer;
 use crate::park::{MovedThread, Stopped, SwitchedOff};
 use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
@@ -15,6 +16,8 @@ pub struct Report {
     pub backup: Option<PathBuf>,
     /// The database migrations of the source and of the copy.
     pub migrations: (u32, u32),
+    /// The source is of an app that is newer than this talia.
+    pub newer: Option<Newer>,
     pub projects: usize,
     /// All of them, `old_threads` too.
     pub threads: i64,
@@ -178,8 +181,8 @@ impl Report {
         };
         tell(
             false,
-            "These threads were at work, and not all of them can be read. They are copied as they \
-             are, with their work stopped, but may not open here or take a message:",
+            "Not all of these threads can be read. They are copied as they are, with their work \
+             stopped, but may not open here or take a message:",
         )?;
         tell(
             true,
@@ -231,7 +234,17 @@ impl fmt::Display for Report {
                  it has are not imported."
             )?;
         }
-        if from != to {
+        if let Some(newer) = &self.newer {
+            writeln!(
+                f,
+                "The other app is newer than this talia (database migration {from}; talia knows up \
+                 to {to}). The copy is as talia knows it."
+            )?;
+            if !newer.left_out.is_empty() {
+                let names = newer.left_out.join(", ");
+                writeln!(f, "Left out, because only the newer app has it: {names}.")?;
+            }
+        } else if from != to {
             writeln!(f, "The copy went from database migration {from} to {to}.")?;
         }
         if let Some(backup) = &self.backup {

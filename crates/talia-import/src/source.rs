@@ -15,6 +15,7 @@ use talia_store::rusqlite::{Connection, Error as Sqlite, ErrorCode, OpenFlags, f
 use talia_store::{HEAD, StateDir};
 
 use crate::error::{Error, Result, file};
+use crate::newer::{self, Unfit};
 use crate::{Progress, megabytes};
 
 const BUSY: Duration = Duration::from_secs(10);
@@ -116,7 +117,21 @@ impl Source {
         size(beside(&self.database, "-wal")) + size(self.database.clone())
     }
 
-    /// Whether this talia can continue the database; its migration.
+    /// `changed` as the error of this source.
+    pub fn too_new(&self, found: u32, unfit: Unfit) -> Error {
+        match unfit {
+            Unfit::Store(error) => error.into(),
+            Unfit::Changed(changed) => Error::TooNew {
+                home: self.home.clone(),
+                found,
+                newest: HEAD,
+                changed,
+            },
+        }
+    }
+
+    /// Whether this talia can continue the database; its migration. One that is
+    /// newer has to be brought back to what talia knows ([`newer::fit`]).
     fn check(&self, conn: &Connection) -> Result<u32> {
         let latest: Option<u32> = conn
             .query_row(
@@ -127,11 +142,8 @@ impl Source {
             .map_err(|error| Error::NotADatabase(self.database.clone(), error.to_string()))?;
         let found = latest.unwrap_or(0);
         if found > HEAD {
-            return Err(Error::TooNew {
-                home: self.home.clone(),
-                found,
-                newest: HEAD,
-            });
+            newer::check(conn).map_err(|unfit| self.too_new(found, unfit))?;
+            return Ok(found);
         }
         talia_store::check(conn)?;
         Ok(found)
