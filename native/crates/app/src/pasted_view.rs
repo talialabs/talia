@@ -8,7 +8,7 @@ use talia_native_client::pasted::{AS_IS, NameProblem, PRIVACY};
 use crate::app::pasted::{self, Place};
 use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::{composer, icons};
+use crate::{composer, icons, pane_view};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -53,11 +53,14 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
                     .max_w(220.0),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-        if busy {
+        let chip = if busy {
             chip.disabled(true)
         } else {
             chip.on_press(move |app: &mut App| act(app, |main| main.toggle_key(id)))
-        }
+        };
+        // What gives the keyboard back to it has to name it in its pane.
+        let back = pane_view::way_back(main, &format!("key-{id}"));
+        row().key(back).child(chip)
     });
     let chips: Vec<El> = chips.collect();
     let card = keys
@@ -110,7 +113,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .fill(look.raised)
         // As the popover of the web app: Escape closes it and does nothing else.
         .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::hide_keys))
-        .focus_return(format!("key-{id}"));
+        .focus_return(pane_view::way_back(main, &format!("key-{id}")));
     if key.confirming {
         let cancel = small("Cancel", ButtonVariant::Ghost)
             .on_press(move |app: &mut App| act(app, |main| main.confirm_plain_key(id, false)))
