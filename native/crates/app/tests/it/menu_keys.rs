@@ -288,9 +288,25 @@ fn rows(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
+/// Eight more projects than the scene has.
+fn more_projects(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("main");
+    let mut shell = (*main.view.shell).clone();
+    for number in 0..8 {
+        let mut project = (*shell.projects[0]).clone();
+        project.id = format!("more-{number}");
+        project.title = format!("Island {number}");
+        project.workspace_root = format!("/work/island-{number}");
+        shell.projects.push(std::sync::Arc::new(project));
+    }
+    main.view.shell = std::sync::Arc::new(shell);
+    settle(runtime);
+}
+
 #[test]
 fn a_new_threads_project_is_chosen_with_the_arrows() {
     let mut runtime = scene("new-thread");
+    more_projects(&mut runtime);
     click(&mut runtime, "message");
     let rows = rows(&runtime);
     assert!(rows.len() > 3, "{rows:?}");
@@ -356,6 +372,7 @@ fn a_new_threads_field_that_holds_words_keeps_its_arrows() {
 #[test]
 fn the_row_the_arrows_stand_on_is_in_sight() {
     let mut runtime = crate::scene_in("new-thread", (900.0, 360.0), || talia_native::scenes::NOW);
+    more_projects(&mut runtime);
     click(&mut runtime, "message");
     let elements = runtime.elements();
     let list = elements
@@ -443,6 +460,9 @@ fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
         "{stands:?}"
     );
     let mut stops = Vec::new();
+    // As a tab that was just opened has it.
+    runtime.update(|_, tx| tx.focus("new-tab-list", true));
+    settle(&mut runtime);
     stroke(&mut runtime, Key::Home);
     let first = focused(&runtime);
     loop {

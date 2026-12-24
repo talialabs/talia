@@ -604,6 +604,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .children(projects)
         .children(launcher.map(|open| {
             col()
+                .key("surfaces")
                 .gap(2.0)
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
                 .child(open)
