@@ -281,10 +281,68 @@ fn a_pairing_whose_page_was_left_is_still_kept() {
     until(&mut runtime, "the second server being kept", |runtime| {
         runtime.state.machines.known.len() == 2
     });
+    // It is connected like every saved one, and it is said that it was added.
+    until(&mut runtime, "its threads in the list", |runtime| {
+        runtime.find("two/card").is_some()
+    });
+    let said = runtime.elements().iter().any(|one| {
+        let text = one.text.as_deref();
+        text.is_some_and(|text| text.starts_with("Paired with “"))
+    });
+    assert!(said);
     // What is shown stays, and it is still the one the next start opens.
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
     assert_eq!(store.load().expect("a session").environment_id, id_a);
+}
+
+/// A server removed while the answer to pairing it again was on its way stays removed.
+#[test]
+fn a_late_answer_does_not_bring_a_removed_server_back() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (_a, link_a) = crate::one_list::serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = tokio.block_on(async {
+        let server = Server::start(&second, 0).await;
+        let session = server.pair().await;
+        server.create_project(&second, &session).await;
+        server.create_thread(&session, "two", "Second thread").await;
+        let paired = server.new_pairing_url(&session).await;
+        let again = server.new_pairing_url(&session).await;
+        (server, [paired, again])
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = crate::one_list::pair_both(&store, &link_a, &link_b[0]);
+
+    let mut runtime = crate::one_list::started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        runtime.find("one/card").is_some() && runtime.find("two/card").is_some()
+    });
+    runtime.click("one/card");
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+    b.freeze();
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b[1]);
+    settle(&mut runtime);
+    runtime.click("cancel-pairing");
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id_b}"));
+    runtime.click("remove-confirm");
+    assert_eq!(store.machines().len(), 1);
+    assert_eq!(runtime.state.machines.asking(), 1);
+    b.go_on();
+    until(&mut runtime, "the late answer", |runtime| {
+        runtime.state.machines.asking() == 0
+    });
+    settle(&mut runtime);
+    assert_eq!(store.machines().len(), 1);
+    assert_eq!(runtime.state.machines.known.len(), 1);
+    assert!(runtime.state.machines.parked(&id_b).is_none());
 }
 
 /// What stands under a filled field is where Connect goes, also after the link was edited.

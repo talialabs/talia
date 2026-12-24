@@ -58,6 +58,9 @@ pub struct State {
     asking: Vec<(u64, Latest<Result<Session, String>>)>,
     /// How many were sent since the start.
     asks: u64,
+    /// The servers removed since the start, each with how many requests had been sent by then: the
+    /// answer to one of those does not bring it back.
+    removed: HashMap<String, u64>,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
@@ -92,6 +95,13 @@ impl State {
         let (at, answer) =
             { answered }.find_map(|(at, (_, answer))| answer.take().map(|answer| (at, answer)))?;
         Some((self.asking.remove(at).0, answer))
+    }
+
+    /// How many pairing requests are not answered yet, for a test.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn asking(&self) -> usize {
+        self.asking.len()
     }
 
     /// What the pairing screen was told went wrong.
@@ -678,14 +688,18 @@ impl App {
         self.save(session);
     }
 
-    /// What came of a pairing request whose page is gone. Its code is used up and the server has
-    /// a client for this app, so the session is kept, as the web app keeps it after its dialog
-    /// was closed. What is shown stays.
-    pub(super) fn keep_left_pairing(&mut self, answer: Result<Session, String>) {
+    /// What came of pairing request `asked`, whose page is gone. Its code is used up and the
+    /// server has a client for this app, so the session is kept, as the web app keeps it after its
+    /// dialog was closed. What is shown stays.
+    pub(super) fn keep_left_pairing(&mut self, asked: u64, answer: Result<Session, String>) {
         // A refusal left nothing behind, and nobody waits for its words.
         let Ok(session) = answer else {
             return;
         };
+        let removed = self.machines.removed.get(&session.environment_id);
+        if removed.is_some_and(|&sent| asked <= sent) {
+            return;
+        }
         // A saved server at another address gets no place unasked, and the page that asks is gone.
         if let Some(was) = self.store.elsewhere(&session) {
             self.say(format!(
@@ -698,7 +712,22 @@ impl App {
             self.park();
             self.take_session(session);
         } else {
-            self.take_session_aside(session);
+            let mut known = self.machines.known.iter();
+            let added = !known.any(|one| one.environment_id == session.environment_id);
+            self.take_session_aside(session.clone());
+            // It was added after Cancel: it is said, on the screen one comes back to where the
+            // pairing page is open again.
+            if added {
+                let shown = match &mut self.screen {
+                    Screen::Main(main) => Some(main),
+                    Screen::Pairing(_) => self.machines.parked.last_mut().map(|(_, main)| main),
+                };
+                if let Some(main) = shown {
+                    let words = format!("Paired with “{}”", session.label);
+                    main.notify(Notice::success(words));
+                }
+            }
+            self.connect_aside(session);
         }
     }
 
@@ -870,6 +899,8 @@ impl App {
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
         self.machines.said = None;
+        let sent = self.machines.asks;
+        (self.machines.removed).insert(environment_id.to_owned(), sent);
         // Trust goes with the press, whatever comes of the removal: paired again meanwhile or not.
         self.drop_pull_sharing(environment_id);
         let id = environment_id.to_owned();
