@@ -1031,15 +1031,6 @@ impl Main {
             .map_or(0, |layout| layout.workspace().tabs().count())
     }
 
-    /// No tab of this server shows anything: all offer what can be opened.
-    pub(super) fn shows_nothing(&self) -> bool {
-        let layout = self.tabs.layout.as_ref();
-        layout.is_none_or(|layout| {
-            let mut tabs = layout.workspace().tabs();
-            tabs.all(|tab| tab.content.is_launcher())
-        })
-    }
-
     /// This server has no tab but that of the thread.
     pub(super) fn is_only_tab_of(&self, thread: &str) -> bool {
         self.tab_of(thread)

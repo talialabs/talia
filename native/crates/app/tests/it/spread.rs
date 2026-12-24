@@ -425,9 +425,10 @@ fn a_new_thread_that_starts_elsewhere_gives_back_the_tab_it_was_pressed_in() {
     assert_eq!(in_panes(&mut runtime, "env-tower"), [Some(there)]);
 }
 
-/// The same where the thread is all that its server shows: both panes stay.
+/// Where that was the only tab of its server, the new thread stands in its place, as in the web
+/// app's one layout for all servers; the tab is there when the server comes back.
 #[test]
-fn a_new_thread_that_starts_elsewhere_gives_back_the_only_tab_of_its_server() {
+fn a_new_thread_that_starts_elsewhere_stands_where_it_was_pressed() {
     for by_hand in [false, true] {
         let mut runtime = scene("spread-beside");
         let there = open_on_tower(&mut runtime);
@@ -442,6 +443,8 @@ fn a_new_thread_that_starts_elsewhere_gives_back_the_only_tab_of_its_server() {
         });
         settle(&mut runtime);
         poll(&mut runtime);
+        let draft = main_of(&mut runtime.state, "env-desk").thread_id();
+        let draft = draft.expect("a new thread").to_owned();
         if by_hand {
             runtime.update(|app, tx| app.choose_machine("env-tower", tx));
             settle(&mut runtime);
@@ -451,12 +454,13 @@ fn a_new_thread_that_starts_elsewhere_gives_back_the_only_tab_of_its_server() {
         }
         assert_eq!(shown(&runtime), "Tower", "by hand: {by_hand}");
         assert_eq!(fields(&runtime), 2, "by hand: {by_hand}");
+        assert_eq!(
+            in_panes(&mut runtime, "env-tower"),
+            [Some(draft), Some(there)],
+            "by hand: {by_hand}"
+        );
         assert_eq!(in_panes(&mut runtime, "env-desk"), [Some(first)]);
         assert_eq!(main_of(&mut runtime.state, "env-desk").tabs_open(), 1);
-        assert_eq!(main_of(&mut runtime.state, "env-tower").tabs_open(), 2);
-        runtime.update(move |app, _| app.main_mut().expect("Tower").step_tab(true));
-        settle(&mut runtime);
-        assert_eq!(in_panes(&mut runtime, "env-tower"), [Some(there)]);
     }
 }
 
