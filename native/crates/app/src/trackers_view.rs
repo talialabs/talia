@@ -634,6 +634,10 @@ fn accounts(look: &Look, main: &Main) -> El {
                     .any(|one| one.tracker == first.tracker && one.id.is_some())
         })
         .collect();
+    // One account at a time: a second press would put the form away, with what is typed.
+    let adding_one = main
+        .tracker_form()
+        .is_some_and(|form| matches!(form.of, Target::Add(_)));
     let adds = more.iter().map(|first| {
         let target = Target::Add(first.tracker.clone());
         let label = if more.len() == 1 {
@@ -647,7 +651,7 @@ fn accounts(look: &Look, main: &Main) -> El {
             &key,
             &label,
             ButtonVariant::Ghost,
-            false,
+            adding_one,
             move |main| {
                 main.toggle_tracker_form(target.clone());
             },

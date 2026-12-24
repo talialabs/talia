@@ -14,7 +14,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::opened::opened;
-use crate::settings_page::{CONTENT, card, heading, switch};
+use crate::settings_page::{card, heading, switch};
 use crate::theme_collections;
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
@@ -574,9 +574,9 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
 }
 
 /// The themes of the page Appearance.
-pub(crate) fn section(look: &Look, main: &Main) -> El {
+pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     let installed = themes::installed(main.device());
-    let width = (CONTENT - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
+    let width = (column - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
     let own = own_look();
     let on = worn_now(main);
     let mut cards = vec![entry(look, main, &on, "", &own, false, width)];

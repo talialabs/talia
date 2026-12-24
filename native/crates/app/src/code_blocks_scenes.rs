@@ -42,7 +42,8 @@ pub(crate) fn unwrapped(app: &mut App, dark: bool) {
 pub(crate) fn long_words(app: &mut App, dark: bool) {
     let word = "lantern".repeat(60);
     let hash = "0123456789abcdef".repeat(24);
-    let words = format!("{word}\n\n- {word}\n\nThe hash is `{hash}`.\n");
+    let link = format!("https://example.invalid/{}", "readings".repeat(40));
+    let words = format!("{word}\n\n- {word}\n\nThe hash is `{hash}`.\n\n{link}\n");
     let items = vec![
         user("ask", "r1", "What is it called?"),
         answer("answer", "r1", &words),
@@ -72,6 +73,36 @@ pub(crate) fn table(app: &mut App, dark: bool, open: bool) {
         let source = TABLE.split("\n\n").nth(1).unwrap_or_default();
         main.open_table_menu("table:answer:0", source);
     }
+}
+
+/// A table with more columns than are drawn.
+pub(crate) fn wide_table(app: &mut App, dark: bool) {
+    let line = |cells: Vec<String>| format!("| {} |\n", cells.join(" | "));
+    let cells = |name: &str| (1..=200).map(|at| format!("{name}{at}")).collect();
+    let wide = [
+        line(cells("h")),
+        line(vec!["---".to_owned(); 200]),
+        line(cells("v")),
+    ];
+    let words = format!("All the gauges:\n\n{}", wide.concat());
+    let items = vec![
+        user("ask", "r1", "What did all the gauges say?"),
+        answer("answer", "r1", &words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// A table with more cells than are made at once.
+pub(crate) fn long_table(app: &mut App, dark: bool) {
+    let long: String = (1..=2100)
+        .map(|at| format!("| {at} | mark {at} |\n"))
+        .collect();
+    let words = format!("Every sounding:\n\n| Number | Mark |\n| --- | --- |\n{long}");
+    let items = vec![
+        user("ask", "r1", "What did all the soundings say?"),
+        answer("answer", "r1", &words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
 }
 
 const LINKS: &str =

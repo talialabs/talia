@@ -2,6 +2,7 @@
 //! `PullRequestComposer`): comments, line threads that can be replied to and resolved, reactions,
 //! and which reviews may be given.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Deserialize;
@@ -485,6 +486,9 @@ pub struct Draft {
     /// The same of replies, by thread.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub replies_unsure: BTreeSet<String>,
+    /// The same of a review that the host takes in one step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review_unsure: bool,
     /// Replies being written, by thread.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replies: BTreeMap<String, String>,
@@ -514,6 +518,94 @@ pub struct Edited {
 
 /// One server's drafts, by page.
 pub type Drafts = BTreeMap<String, Draft>;
+
+/// What a page is kept under. A forge takes its host and repository in letters of either size, and
+/// a link writes them in others than the list does (`pullRequestReviewKey`).
+#[must_use]
+pub fn page_key(project: &str, host: Option<&str>, repository: &str, number: u64) -> String {
+    let place = format!("{}/{repository}", host.unwrap_or_default()).to_lowercase();
+    format!("{project}:{place}#{number}")
+}
+
+/// The key of a file written while each way of writing it had its own.
+fn folded(key: &str) -> String {
+    let host = key.split_once('/').map_or(key, |(before, _)| before);
+    // The project's id has its colons too, and the host may have a port.
+    let mut colon = host.rfind(':');
+    if let Some(at) = colon
+        && at + 1 < host.len()
+        && host[at + 1..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        colon = host[..at].rfind(':');
+    }
+    let place = colon.map_or(0, |at| at + 1);
+    format!("{}{}", &key[..place], key[place..].to_lowercase())
+}
+
+/// Both texts, or one where the other is the same or empty.
+fn both(one: &mut String, other: String) {
+    if one.trim().is_empty() {
+        *one = other;
+    } else if !other.trim().is_empty() && one.trim() != other.trim() {
+        one.push_str("\n\n");
+        one.push_str(&other);
+    }
+}
+
+impl Draft {
+    /// Takes in another of the same pull request; no word of either is lost.
+    fn take_in(&mut self, other: Self) {
+        both(&mut self.text, other.text);
+        both(
+            self.summary.get_or_insert_default(),
+            other.summary.unwrap_or_default(),
+        );
+        // Two verdicts are none: neither approves nor asks for changes by itself.
+        self.mode = match (self.mode.take(), other.mode) {
+            (Some(one), Some(two)) => (one == two).then_some(one),
+            (one, two) => one.or(two),
+        };
+        for mut comment in other.comments {
+            // The same words on the same lines wait once, and what is in doubt of one is of both.
+            let same = |one: &&mut Held| {
+                one.path == comment.path
+                    && one.old_path == comment.old_path
+                    && one.position == comment.position
+                    && one.start_position == comment.start_position
+                    && one.body == comment.body
+                    && one.head == comment.head
+            };
+            if let Some(one) = self.comments.iter_mut().find(same) {
+                if comment.unsure && !one.unsure {
+                    (one.unsure, one.known) = (true, comment.known);
+                }
+                continue;
+            }
+            // Each draft counted its own from the start (`held-1`), and one is taken out by its id.
+            let ids = { self.comments.iter() }
+                .filter_map(|one| one.id.strip_prefix("held-")?.parse::<u64>().ok());
+            comment.id = format!("held-{}", ids.max().unwrap_or(0) + 1);
+            self.comments.push(comment);
+        }
+        self.summary_unsure |= other.summary_unsure;
+        self.text_unsure |= other.text_unsure;
+        self.review_unsure |= other.review_unsure;
+        self.replies_unsure.extend(other.replies_unsure);
+        for (thread, words) in other.replies {
+            both(self.replies.entry(thread).or_default(), words);
+        }
+        self.replying = self.replying.take().or(other.replying);
+        for (id, edit) in other.edits {
+            match self.edits.entry(id) {
+                Entry::Vacant(free) => {
+                    free.insert(edit);
+                }
+                Entry::Occupied(mut held) => both(&mut held.get_mut().words, edit.words),
+            }
+        }
+        self.editing = self.editing.take().or(other.editing);
+    }
+}
 
 impl Store {
     fn all_pull_drafts(&self) -> BTreeMap<String, Drafts> {
@@ -545,7 +637,16 @@ impl Store {
                 draft.summary = Some(summary.unwrap_or_default());
             }
         }
-        drafts
+        let mut by_page = Drafts::new();
+        for (key, draft) in drafts {
+            match by_page.entry(folded(&key)) {
+                Entry::Vacant(free) => {
+                    free.insert(draft);
+                }
+                Entry::Occupied(mut held) => held.get_mut().take_in(draft),
+            }
+        }
+        by_page
     }
 
     /// # Errors
@@ -690,6 +791,59 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn two_drafts_of_one_pull_request_become_one_with_every_word() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let line = |id: &str, line: u32, body: &str| {
+            json!({"id": id, "path": "lamp.rs", "body": body,
+                "position": {"kind": "added", "newLine": line}})
+        };
+        let mut doubted = line("held-1", 9, "Same");
+        (doubted["unsure"], doubted["known"]) = (json!(true), json!(["t9"]));
+        let kept = json!({"here": {
+            "project:one:GitHub.com/Harbour/Lighthouse#7": {"text": "From the list",
+                "summary": "Good", "mode": "approve",
+                "comments": [line("held-1", 4, "Dim"), line("held-2", 9, "Same")],
+                "replies": {"t1": "Yes"}, "replying": "t1",
+                "edits": {"c1": {"words": "new", "from": "old"}}},
+            "project:one:github.com/harbour/lighthouse#7": {"text": "From a link",
+                "summary": "Good", "mode": "request-changes", "text_unsure": true,
+                "comments": [doubted, line("held-2", 4, "Bright")],
+                "replies": {"t1": "No", "t2": "Later"}},
+            "Project:Two:Git.corp:8443/A/B#7": {"text": "Another one", "summary": ""},
+            "project:one:/Harbour/Lighthouse#7": {"text": "No host", "summary": ""},
+        }});
+        std::fs::write(folder.path().join(DRAFTS), kept.to_string()).expect("written");
+        let drafts = store.pull_drafts("here");
+        let page = |host, repository| page_key("project:one", host, repository, 7);
+        let one = &drafts[&page(Some("github.com"), "Harbour/lighthouse")];
+        assert_eq!(one.text, "From the list\n\nFrom a link");
+        assert_eq!(one.summary.as_deref(), Some("Good"));
+        assert_eq!(one.mode, None, "the two verdicts do not agree");
+        assert!(one.text_unsure);
+        let held = { one.comments.iter() }.map(|one| (one.id.as_str(), one.body.as_str()));
+        let held: Vec<_> = held.collect();
+        let each = [("held-1", "Dim"), ("held-2", "Same"), ("held-3", "Bright")];
+        assert_eq!(held, each, "each has an id of its own");
+        let doubts: Vec<_> = one.comments.iter().map(|one| one.unsure).collect();
+        assert_eq!(doubts, [false, true, false]);
+        assert_eq!(
+            one.comments[1].known.as_deref(),
+            Some(&["t9".to_owned()][..])
+        );
+        assert_eq!(one.replies["t1"], "Yes\n\nNo");
+        assert_eq!(one.replies["t2"], "Later");
+        assert_eq!(one.edits["c1"].words, "new");
+        assert_eq!(drafts[&page(None, "harbour/lighthouse")].text, "No host");
+        let port = page_key("Project:Two", Some("git.corp:8443"), "a/b", 7);
+        assert_eq!(drafts[&port].text, "Another one");
+        assert_eq!(drafts.len(), 3);
+        // Written and read again it is the same.
+        store.keep_pull_drafts("here", &drafts).expect("kept");
+        assert_eq!(store.pull_drafts("here"), drafts);
+    }
 
     #[test]
     fn a_threads_comments_are_placed_as_the_web_app_places_them() {

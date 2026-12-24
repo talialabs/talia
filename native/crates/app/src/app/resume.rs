@@ -79,6 +79,7 @@ impl Main {
             && self.new_draft().is_none()
             && !self.rewinding()
             && self.editing_queued().is_none()
+            && !self.fresh_armed()
             && !self.handoff_closes_composer()
             && self.open_clone().is_none()
             && self.compact_unavailable().is_none();

@@ -8,9 +8,33 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 
-/// Cannot be pressed where everything is as it starts.
-pub(crate) fn button(look: &Look, app: &App, main: &Main) -> El {
+/// Cannot be pressed where everything is as it starts. In a narrow window it is its sign alone, as
+/// in the web app (`labelBreakpoint="md"`).
+pub(crate) fn button(look: &Look, app: &App, main: &Main, sign: bool) -> El {
     let none = app.restore_lines(main).is_empty();
+    if sign {
+        let button = el()
+            .key("restore-defaults")
+            .size(28.0, 28.0)
+            .radius(7.0)
+            .center()
+            .role("button")
+            .focusable(true)
+            .label("Restore device defaults")
+            .help(if none {
+                "Device settings already use their defaults."
+            } else {
+                "Restore device defaults"
+            })
+            .child(icon(&icons::RESET, 14.0).color(look.muted));
+        return if none {
+            button.disabled(true).opacity(0.4)
+        } else {
+            button
+                .hover_fill(look.hover)
+                .on_press(|app: &mut App| app.ask_to_restore())
+        };
+    }
     Button::new("Restore device defaults")
         .variant(ButtonVariant::Ghost)
         .leading_with(|color| icon(&icons::RESET, 14.0).color(color))

@@ -19,6 +19,9 @@ use super::notices::Notice;
 /// The commits the list of scopes begins with, and how many more "Show more" adds.
 pub const COMMITS: usize = 10;
 
+/// The web app keeps it in the browser's storage (`t3code.diffHideTestFiles`).
+const HIDE_TESTS: &str = "diffHideTestFiles";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
@@ -187,7 +190,6 @@ pub struct State {
     pub tree_width: Option<f32>,
     closed: HashSet<String>,
     picked: Option<String>,
-    pub hide_tests: bool,
     /// The panel's own word on wrapping and white space, where it has one.
     wrap: Option<bool>,
     spaces: Option<bool>,
@@ -852,7 +854,7 @@ impl Main {
     /// Folds every file, or opens every one if all are folded.
     pub fn toggle_all_pull_files(&mut self) {
         self.pull_code.more = false;
-        let hide = self.pull_code.hide_tests;
+        let hide = self.hide_tests();
         let Some((_, code)) = self.pull_code_mut() else {
             return;
         };
@@ -866,9 +868,15 @@ impl Main {
         self.follow_pull_code();
     }
 
+    /// Whether test files are left out of the changes: of a thread and of a pull request, and kept.
+    #[must_use]
+    pub fn hide_tests(&self) -> bool {
+        self.device().on(HIDE_TESTS)
+    }
+
     pub fn toggle_hide_tests(&mut self) {
         self.pull_code.more = false;
-        self.pull_code.hide_tests = !self.pull_code.hide_tests;
+        self.keep_preference(HIDE_TESTS, Value::Bool(!self.hide_tests()));
         if let Some((_, code)) = self.pull_code_mut() {
             code.version += 1;
         }
@@ -975,7 +983,7 @@ impl Main {
         let (spaces, hide, split, wrap, expanded) = (
             self.pull_code_shows_spaces(),
             // The guide quotes tests too.
-            self.pull_code.hide_tests && self.pull_tab() != Tab::Guide,
+            self.hide_tests() && self.pull_tab() != Tab::Guide,
             self.changes.split,
             self.pull_code_wraps(),
             self.changes.expanded_by_default(),

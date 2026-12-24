@@ -319,3 +319,48 @@ fn a_system_voice_marks_the_word_it_says() {
     let main = main_of(&runtime);
     assert_eq!(main.said_in("answer").map(|mark| &*mark.word), Some("now"));
 }
+
+#[test]
+fn the_thread_follows_the_word_until_scrolled_and_jumps_back_when_asked() {
+    let answer = (1..=60).fold(String::new(), |all, line| {
+        all + &format!("Entry {line} of the harbour log.\n\n")
+    });
+    let (mut runtime, told) = ready(Provider::System, &answer, "follows");
+    // The button under the answer is in the window only while the thread is at its end.
+    let at_end = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let button = elements
+            .iter()
+            .find(|one| one.key.as_deref() == Some("read-answer"));
+        button.is_some_and(|one| one.rect[1] > 0.0 && one.rect[1] < SIZE.1)
+    };
+    click(&mut runtime, "read-answer");
+    assert!(at_end(&runtime));
+    // The first word is far above what is in sight, and the thread goes to it.
+    told.word.set(Some(0));
+    woken(&mut runtime);
+    woken(&mut runtime);
+    assert!(!at_end(&runtime), "the thread did not follow the word");
+    assert!(runtime.find("read-jump").is_none());
+
+    runtime.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, -100_000.0);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(at_end(&runtime));
+    assert_eq!(
+        label(&runtime, "read-jump").as_deref(),
+        Some("Jump to current")
+    );
+    told.word.set(Some(6));
+    woken(&mut runtime);
+    woken(&mut runtime);
+    assert!(
+        at_end(&runtime),
+        "the thread was taken from the user's hand"
+    );
+
+    click(&mut runtime, "read-jump");
+    settle(&mut runtime);
+    assert!(!at_end(&runtime), "the jump did not go to the word");
+    assert!(runtime.find("read-jump").is_none());
+}

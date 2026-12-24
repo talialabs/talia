@@ -178,7 +178,7 @@ fn a_login_is_neither_drawn_nor_said_until_it_is_pressed() {
 }
 
 #[test]
-fn a_token_is_typed_hidden_sent_once_and_gone_from_the_field() {
+fn a_token_is_typed_hidden_sent_once_and_stays_until_the_server_takes_it() {
     let mut runtime = scene("source-control-token");
     type_token(&mut runtime, SECRET);
     assert_eq!(typed(&runtime), SECRET);
@@ -190,7 +190,7 @@ fn a_token_is_typed_hidden_sent_once_and_gone_from_the_field() {
         calls[0]["patch"]["sourceControlHosts"]["github"]["tokens"],
         json!({"github.com": SECRET})
     );
-    assert_eq!(typed(&runtime), "");
+    assert_eq!(typed(&runtime), SECRET);
     assert!(!format!("{:?}", actions(&runtime)).contains(SECRET));
     let refused = Refusal {
         tag: "ServerSettingsError".to_owned(),
@@ -199,6 +199,77 @@ fn a_token_is_typed_hidden_sent_once_and_gone_from_the_field() {
     answer(&mut runtime, "server.updateSettings", Err(refused));
     assert!(says(&runtime, "Could not write …."));
     assert!(!shown(&runtime).contains(SECRET));
+    assert_eq!(typed(&runtime), SECRET);
+    press(&mut runtime, "save-token");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    assert_eq!(typed(&runtime), "");
+}
+
+#[test]
+fn each_row_keeps_its_own_token_and_sends_only_that() {
+    const TRACKERS: &str = "lin_api_of_the_account";
+    const HOSTS: &str = "ghp_of_the_host";
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "tracker:linear:");
+    type_token(&mut runtime, TRACKERS);
+    press(&mut runtime, "host:github");
+    assert_eq!(typed(&runtime), "", "nothing of the other row");
+    type_token(&mut runtime, HOSTS);
+    press(&mut runtime, "tracker:linear:");
+    assert_eq!(typed(&runtime), TRACKERS);
+    assert!(!shown(&runtime).contains(HOSTS));
+    press(&mut runtime, "save-token");
+    let calls = sent(&runtime, trackers::CONNECT);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["tracker"], "linear");
+    assert_eq!(calls[0]["token"], TRACKERS);
+    assert!(!calls[0].to_string().contains(HOSTS));
+
+    // The answer finds the row's form after another was opened.
+    press(&mut runtime, "host:github");
+    assert_eq!(typed(&runtime), HOSTS);
+    let refused = Refusal {
+        tag: "IssueTrackerConnectionError".to_owned(),
+        text: json!({"detail": "Not this one."}).to_string(),
+    };
+    looked_again(&mut runtime, trackers::CONNECT, Err(refused));
+    assert_eq!(typed(&runtime), HOSTS);
+    press(&mut runtime, "tracker:linear:");
+    assert_eq!(typed(&runtime), TRACKERS);
+    assert!(says(&runtime, "Not this one."));
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "save-token");
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0]["patch"]["sourceControlHosts"]["github"]["tokens"],
+        json!({"github.com": HOSTS})
+    );
+    assert!(!calls[0].to_string().contains(TRACKERS));
+}
+
+#[test]
+fn a_hosts_row_that_is_closed_forgets_its_token() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "host:github");
+    assert_eq!(typed(&runtime), "", "the row was closed");
+}
+
+#[test]
+fn a_hosts_token_is_not_saved_for_another_host() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "token-host");
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(typed(&runtime), "", "the host is another");
+    press(&mut runtime, "save-token");
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
 }
 
 #[test]
@@ -212,7 +283,7 @@ fn without_a_connection_the_press_fails_beside_the_field() {
     };
     answer(&mut runtime, "server.updateSettings", Err(refused));
     assert!(says(&runtime, "Not connected."));
-    assert_eq!(typed(&runtime), "");
+    assert_eq!(typed(&runtime), SECRET);
     assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
 }
 
@@ -240,7 +311,7 @@ fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
         json!({"accessToken": SECRET})
     );
     let form = main_of(&runtime).tracker_form().expect("the form");
-    assert_eq!(form.fields[0].1.text, "");
+    assert_eq!(form.fields[0].1.text, SECRET);
     assert!(!format!("{:?}", actions(&runtime)).contains(SECRET));
     let refused = Refusal {
         tag: "ServerSettingsError".to_owned(),
@@ -251,13 +322,16 @@ fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
 
     down(&mut runtime);
     let key = "fields:bitbucket:email+apiToken:mira@example.com";
+    press(&mut runtime, "save-token");
     looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    let form = main_of(&runtime).tracker_form().expect("the form");
+    assert_eq!(form.fields[0].1.text, "", "the server took it");
     down(&mut runtime);
     press(&mut runtime, &format!("remove:{key}"));
     press(&mut runtime, &format!("remove-yes:{key}"));
     let calls = sent(&runtime, "server.updateSettings");
     assert_eq!(
-        calls[1]["patch"]["sourceControlHosts"]["bitbucket"],
+        calls[2]["patch"]["sourceControlHosts"]["bitbucket"],
         json!({"email": "", "apiToken": ""})
     );
 }
@@ -300,6 +374,18 @@ fn closing_the_settings_drops_what_was_typed() {
     type_token(&mut runtime, SECRET);
     press(&mut runtime, "close-settings");
     assert!(main_of(&runtime).tracker_form().is_none());
+}
+
+#[test]
+fn add_account_pressed_again_leaves_the_typed_token() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "add:linear");
+    down(&mut runtime);
+    type_token(&mut runtime, SECRET);
+    runtime.wheel(700.0, 400.0, 2000.0);
+    settle(&mut runtime);
+    press(&mut runtime, "add:linear");
+    assert_eq!(typed(&runtime), SECRET);
 }
 
 #[test]

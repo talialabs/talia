@@ -1,0 +1,328 @@
+{
+ "remember": [
+  {
+   "history": [],
+   "value": "lamp",
+   "after": [
+    "lamp"
+   ]
+  },
+  {
+   "history": [
+    "fog"
+   ],
+   "value": "lamp",
+   "after": [
+    "lamp",
+    "fog"
+   ]
+  },
+  {
+   "history": [
+    "fog",
+    "lamp"
+   ],
+   "value": "lamp",
+   "after": [
+    "lamp",
+    "fog"
+   ]
+  },
+  {
+   "history": [
+    "lamp",
+    "fog"
+   ],
+   "value": "lamp",
+   "after": [
+    "lamp",
+    "fog"
+   ]
+  },
+  {
+   "history": [
+    "lamp"
+   ],
+   "value": "",
+   "after": [
+    "lamp"
+   ]
+  },
+  {
+   "history": [
+    "lamp"
+   ],
+   "value": "   ",
+   "after": [
+    "lamp"
+   ]
+  },
+  {
+   "history": [
+    "lamp"
+   ],
+   "value": "  fog  ",
+   "after": [
+    "fog",
+    "lamp"
+   ]
+  },
+  {
+   "history": [
+    "lamp"
+   ],
+   "value": "Lamp",
+   "after": [
+    "Lamp",
+    "lamp"
+   ]
+  },
+  {
+   "history": [
+    "fog horn"
+   ],
+   "value": "fog  horn",
+   "after": [
+    "fog  horn",
+    "fog horn"
+   ]
+  },
+  {
+   "history": [
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9"
+   ],
+   "value": "new",
+   "after": [
+    "new",
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8"
+   ]
+  },
+  {
+   "history": [
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9"
+   ],
+   "value": "search 9",
+   "after": [
+    "search 9",
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8"
+   ]
+  },
+  {
+   "history": [
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9"
+   ],
+   "value": "  ",
+   "after": [
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9"
+   ]
+  },
+  {
+   "history": [],
+   "value": " ﻿\tlamp　 ",
+   "after": [
+    "lamp"
+   ]
+  },
+  {
+   "history": [],
+   "value": "lamp",
+   "after": [
+    "lamp"
+   ]
+  },
+  {
+   "history": [],
+   "value": "​lamp​",
+   "after": [
+    "​lamp​"
+   ]
+  },
+  {
+   "history": [
+    "🔦"
+   ],
+   "value": "🔦 torch",
+   "after": [
+    "🔦 torch",
+    "🔦"
+   ]
+  }
+ ],
+ "read": [
+  {
+   "kept": null,
+   "read": []
+  },
+  {
+   "kept": "lamp",
+   "read": []
+  },
+  {
+   "kept": {
+    "queries": [
+     "lamp"
+    ]
+   },
+   "read": []
+  },
+  {
+   "kept": [],
+   "read": []
+  },
+  {
+   "kept": [
+    "lamp",
+    "fog"
+   ],
+   "read": [
+    "lamp",
+    "fog"
+   ]
+  },
+  {
+   "kept": [
+    "lamp",
+    3,
+    null,
+    [
+     "fog"
+    ],
+    "horn"
+   ],
+   "read": [
+    "lamp",
+    "horn"
+   ]
+  },
+  {
+   "kept": [
+    " lamp ",
+    "lamp",
+    "",
+    "   ",
+    "fog"
+   ],
+   "read": [
+    "lamp",
+    "fog"
+   ]
+  },
+  {
+   "kept": [
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9",
+    "one more"
+   ],
+   "read": [
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9"
+   ]
+  },
+  {
+   "kept": [
+    "a",
+    "a",
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8",
+    "search 9"
+   ],
+   "read": [
+    "a",
+    "search 0",
+    "search 1",
+    "search 2",
+    "search 3",
+    "search 4",
+    "search 5",
+    "search 6",
+    "search 7",
+    "search 8"
+   ]
+  },
+  {
+   "kept": [
+    "﻿lamp",
+    "fog"
+   ],
+   "read": [
+    "lamp",
+    "fog"
+   ]
+  }
+ ]
+}

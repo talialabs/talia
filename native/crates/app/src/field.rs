@@ -279,6 +279,9 @@ impl Main {
         if self.menu == Some(Menu::Branch)
             && let Some(cwd) = self.menu_row().map(|row| row.cwd.clone())
         {
+            // The search is the new-thread screen's too, so its list closes.
+            self.threads.menu = None;
+            self.clear_ref_search();
             self.act(Action::Branches { cwd });
         }
     }

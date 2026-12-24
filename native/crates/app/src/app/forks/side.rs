@@ -460,6 +460,10 @@ impl Main {
             self.notify(Notice::error(format!("Side chat not started. {why}")));
             return;
         }
+        // Its words stay until the one before is with the server.
+        if self.would_overtake(thread) {
+            return;
+        }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
@@ -480,6 +484,7 @@ impl Main {
         let row = self.view.shell.thread(thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
+            id: self.new_id("command"),
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
@@ -491,6 +496,7 @@ impl Main {
         };
         // Kept on disk until the server has it.
         self.sending(thread, &message);
+        self.show_sent(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
     }
@@ -705,8 +711,12 @@ impl Main {
         let Some(chat) = self.forks.side.chats.get(thread) else {
             return;
         };
-        let view = chat.view.as_ref();
-        let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
+        if let Some(view) = chat.view.clone() {
+            self.settle_sent(&view);
+        }
+        let view = { self.forks.side.chats.get(thread) }.and_then(|chat| chat.view.as_ref());
+        let mut rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
+        rows.extend(self.sent_rows(thread));
         let state = &mut self.forks.side;
         if let Some(chat) = state.chats.get_mut(thread) {
             chat.rows = rows;

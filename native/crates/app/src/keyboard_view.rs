@@ -40,28 +40,41 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     let searching = !main.thread_query().is_empty();
+    let recent = app.recent_searches().is_some();
     let plain = !(event.mods.cmd || event.mods.alt || event.mods.ctrl || event.mods.shift);
     match event.key {
+        Key::Up | Key::Down if plain && recent => {
+            if let Some(at) = app.move_search(event.key == Key::Up) {
+                tx.scroll_into_view(find_view::recent_key(at));
+            }
+        }
+        Key::Enter if plain && recent => {
+            let Some(words) = app.searches.chosen().map(str::to_owned) else {
+                return false;
+            };
+            app.search_again(&words, tx);
+        }
         Key::Up | Key::Down if plain && searching => {
             if let Some(key) = app.move_found(event.key == Key::Up) {
                 tx.scroll_into_view(find_view::row_key(&key));
             }
         }
+        // Return on the cross in the field is a press on it.
+        Key::Enter if plain && searching && tx.focused() == Some(find_view::CLEAR) => return false,
         Key::Enter if plain && searching => {
             if app.open_found(tx) {
                 composer::focus_shown(app, tx);
                 if let Some(main) = app.main_mut() {
                     find_view::show(main, tx);
                 }
+            } else {
+                // Words that found nothing were searched for all the same.
+                app.remember_search();
             }
         }
         // The first Escape empties the field, the next one leaves it.
         Key::Escape if !searching => composer::focus_shown(app, tx),
-        Key::Escape => {
-            if let Some(main) = app.main_mut() {
-                main.end_search();
-            }
-        }
+        Key::Escape => app.clear_search(tx),
         _ => return false,
     }
     true

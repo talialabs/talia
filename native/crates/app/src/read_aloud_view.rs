@@ -8,7 +8,7 @@ use rune_kit::markdown::{Case, Highlight, Markdown};
 use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS, Settings};
 
-use crate::app::read_aloud::{BARS, Status};
+use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM, TITLE};
@@ -99,9 +99,29 @@ pub fn marked(
     };
     let mut highlights = vec![(around, Highlight::new().bg(look.link.alpha(light)))];
     if !word.is_empty() {
-        highlights.push((word, Highlight::new().bg(look.link.alpha(strong))));
+        let word_tint = Highlight::new().bg(look.link.alpha(strong));
+        highlights.push((word, word_tint.key(WORD)));
+    } else if let Some((_, sentence)) = highlights.first_mut() {
+        // A word the answer does not show: the sentence is what is followed.
+        *sentence = sentence.clone().key(WORD);
     }
     markdown.highlights(highlights)
+}
+
+/// Back to the word being read, once the user has scrolled away from it.
+fn jump(look: &Look, above: bool) -> El {
+    let sign = if above {
+        &icons::SEND
+    } else {
+        &icons::ARROW_DOWN
+    };
+    small_button(look, "read-jump", "Jump to current", sign).on_press(
+        |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.jump_to_reading(tx);
+            }
+        },
+    )
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
@@ -224,6 +244,7 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
                 .truncate(),
         )
         .child(waveform(look, &main.reading_levels(), paused))
+        .children(main.reading_left().map(|above| jump(look, above)))
         .child(speeds(look, main.read_aloud_settings().speed))
         .child(stop);
     Some(bar)

@@ -501,6 +501,8 @@ fn search_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
         Key::Down => main.move_setting(true),
         Key::Up => main.move_setting(false),
         Key::Escape if !main.preferences.search.text.is_empty() => main.clear_search(),
+        // The sidebar goes back to its strip of signs.
+        Key::Escape if main.preferences.search_wide => main.preferences.search_wide = false,
         _ => return false,
     }
     true
@@ -531,6 +533,29 @@ pub(crate) fn search_field(look: &Look, main: &Main) -> El {
         .key("settings-search")
         .on_key_preview(search_key);
     col().key("settings-search-box").pb(10.0).child(field)
+}
+
+/// In the strip of signs: opens the sidebar with its search field.
+pub(crate) fn search_sign(look: &Look) -> El {
+    let sign = row()
+        .key("settings-search-open")
+        .h(32.0)
+        .radius(8.0)
+        .items_center()
+        .justify_center()
+        .role("button")
+        .focusable(true)
+        .label("Search settings")
+        .help("Search settings")
+        .hover_fill(look.hover)
+        .child(icon(&icons::SEARCH, 15.0).color(look.muted))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.preferences.search_wide = true;
+                tx.focus("settings-search", false);
+            }
+        });
+    col().key("settings-search-sign").pb(10.0).child(sign)
 }
 
 fn result(look: &Look, item: &'static Item, active: bool) -> El {

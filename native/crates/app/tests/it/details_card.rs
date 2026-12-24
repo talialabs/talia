@@ -665,6 +665,33 @@ fn a_part_is_dragged_by_its_grip_to_another_place() {
 }
 
 #[test]
+fn a_part_is_dragged_over_the_context_window_onto_the_rows_above_it() {
+    let mut runtime = scene("details-context");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.move_card_block("context", "workspace");
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        order(&runtime)[..3],
+        ["environment", "context", "workspace"]
+    );
+    let (from_x, from_y) = runtime.find("block-workspace/grip").expect("the grip");
+    let [_, context, _, _] = drawn_at(&runtime, "context-parts");
+    let [_, top, _, _] = drawn_at(&runtime, "block-environment");
+    runtime.pointer_down(from_x, from_y);
+    runtime.pointer_move(from_x, from_y - 8.0);
+    runtime.pointer_move(from_x, context + 5.0);
+    settle(&mut runtime);
+    runtime.pointer_move(from_x, top + 5.0);
+    settle(&mut runtime);
+    assert!(drawn_at(&runtime, "drop-line")[1] <= top + 1.0);
+    runtime.pointer_up(from_x, top + 5.0);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime)[..2], ["workspace", "environment"]);
+}
+
+#[test]
 fn a_part_is_moved_by_the_keys_and_put_back_by_escape() {
     let mut runtime = scene("details-context");
     let before = order(&runtime);
@@ -1394,6 +1421,44 @@ fn a_real_servers_tracked_repository_is_committed_alone() {
     });
     assert_eq!(git("web", &["log", "-1", "--format=%s"]), "start");
     assert!(!git("web", &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn a_row_of_the_list_is_in_reach_beside_the_floating_card() {
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    let open_card = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+        settle(runtime);
+        assert!(runtime.find("details").is_some());
+    };
+    let row = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.path.ends_with("/card"));
+        let [x, y, w, h] = found.expect("a row").rect;
+        (x + w / 2.0, y + h / 2.0)
+    };
+
+    open_card(&mut runtime);
+    let (x, y) = row(&runtime);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    let menu = { runtime.elements().into_iter() }.any(|one| one.role == "menuitem");
+    assert!(menu, "the row's menu opened");
+    assert!(runtime.find("details").is_none());
+
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    open_card(&mut runtime);
+    let (x, y) = row(&runtime);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none());
 }
 
 #[test]

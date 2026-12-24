@@ -535,7 +535,11 @@ impl Main {
             provider: provider.map_or("Provider", |one| one.name.as_str()),
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
-            hide_clear: said,
+            hide_clear: self.fresh_offered(),
+            clear: self.fresh_offered()
+                && self.approvals().next().is_none()
+                && self.question().is_none()
+                && self.editing_queued().is_none(),
             fork: alone && self.latest_fork().is_some(),
             side: self.side_commands(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
@@ -733,6 +737,9 @@ impl Main {
         mentions.rows.clear();
         if pick == Pick::Fork {
             self.fork_latest();
+        }
+        if pick == Pick::Clear {
+            self.arm_fresh();
         }
         if pick == Pick::Model {
             if self.menu() != Some(Menu::Model) {
