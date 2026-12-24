@@ -4,13 +4,13 @@ use rune::{El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, mem
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, quotes};
 use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{
-    browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
-    tabs_view,
+    agent_sign, browser_float_view, composer, find_view, navigate_view, pane_view, setup_card,
+    subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -76,7 +76,8 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(app.look(dark), model, &row.provider, Some(parent))
+    let driver = agent_sign::driver(main, &row.provider);
+    subagent::bar(app.look(dark), model, driver, Some(parent))
 }
 
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
@@ -169,7 +170,13 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 && app
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
-            if !news {
+            let now = app.time();
+            let quote = { app.main_with_mut(pane) }
+                .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
+            if quote {
+                tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
+            }
+            if !news && !quote {
                 tx.live_only();
             }
         })

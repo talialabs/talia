@@ -12,16 +12,39 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::time::Duration;
 
-use rune::{Curve, El, Live, ScrollPos, Spring, Transition, col};
+use rune::{Curve, El, Live, ScrollPos, Spring, Transition, col, el};
 
-use crate::values::{
-    DROP, FAR, GONE, HERE, MOST, SHIFT, UNSEEN, USUAL, coming, even, leaving, out,
-};
+use crate::values::{DROP, FAR, HERE, MOST, SHIFT, UNSEEN, USUAL, coming, even, leaving, out};
 
 /// The rows move on this.
 #[must_use]
 pub fn curve() -> Curve {
     out(SHIFT)
+}
+
+/// A row as its owner lists it.
+pub struct Line<'a> {
+    of: Cow<'a, str>,
+    height: f32,
+    block: u8,
+}
+
+impl<'a> Line<'a> {
+    #[must_use]
+    pub fn new(of: impl Into<Cow<'a, str>>, height: f32) -> Self {
+        Self {
+            of: of.into(),
+            height,
+            block: 0,
+        }
+    }
+
+    /// Which part of the list it is in: a row that goes to another one fades, however near that
+    /// is. All but the first (0) stand at the foot, below the room of [`Rows::room`].
+    #[must_use]
+    pub fn block(self, block: u8) -> Self {
+        Self { block, ..self }
+    }
 }
 
 struct Row {
@@ -31,6 +54,7 @@ struct Row {
     name: Rc<str>,
     top: f32,
     height: f32,
+    block: u8,
     /// From how far above or below its place it comes.
     from: f32,
 }
@@ -52,17 +76,80 @@ impl Default for Glide {
     }
 }
 
-#[derive(Default)]
+/// A row that was on the window when the list changed.
+struct Seen {
+    name: Rc<str>,
+    /// Where it was seen.
+    at: f32,
+    /// Where it is drawn now without an offset.
+    now: f32,
+    goes: Goes,
+}
+
+enum Goes {
+    /// It stays, and glides to its place.
+    Home,
+    /// It fades on its way, which is that of the row above it; the first one drops.
+    With(Option<Rc<str>>, f32),
+}
+
 struct Order {
     rows: Vec<Row>,
     /// How often each row went across the others.
     turns: HashMap<Rc<str>, u32>,
     /// Of every row that was drawn, by its name.
     glides: HashMap<Rc<str>, Glide>,
-    /// Where the rows that stay were seen when the list changed, until it is known how far it is
-    /// scrolled now.
-    seen: Option<Vec<(Rc<str>, f32)>>,
+    /// What was seen when the list changed, until it is known how far it is scrolled now.
+    seen: Option<Vec<Seen>>,
     scrolled: f32,
+    /// How far the list can be scrolled, and the room above its foot where it cannot.
+    most: f32,
+    room: Live<[f32; 4]>,
+    /// How much of the viewport is free; less than nothing where the list is longer. Reckoned
+    /// after a change, and measured again once that is drawn.
+    free: f32,
+    drawn: bool,
+}
+
+impl Default for Order {
+    fn default() -> Self {
+        Self {
+            rows: Vec::new(),
+            turns: HashMap::new(),
+            glides: HashMap::new(),
+            seen: None,
+            scrolled: 0.0,
+            most: 0.0,
+            room: Live::new([0.0; 4]),
+            free: 0.0,
+            drawn: false,
+        }
+    }
+}
+
+/// How tall the rows are together.
+fn height(rows: &[Row]) -> f32 {
+    rows.iter().map(|row| row.height).sum()
+}
+
+/// Puts the rows under each other, those of the foot below so much room.
+fn stack(rows: &mut [Row], room: f32) {
+    let mut top = 0.0;
+    let mut room = Some(room);
+    for row in rows {
+        if row.block > 0 {
+            top += room.take().unwrap_or(0.0);
+        }
+        row.top = top;
+        top += row.height;
+    }
+}
+
+/// Where the list a row is drawn in begins: the first one, or that of the foot.
+fn begins(rows: &[Row], foot: bool) -> Option<f32> {
+    rows.iter()
+        .find(|row| (row.block > 0) == foot)
+        .map(|row| row.top)
 }
 
 impl Order {
@@ -81,27 +168,34 @@ impl Order {
             .map_or_else(|| Rc::clone(of), |turn| format!("{of}~{turn}").into())
     }
 
-    fn rows(&self, next: &[(Cow<'_, str>, f32)]) -> Vec<Row> {
-        let mut top = 0.0;
-        { next.iter() }
-            .map(|(of, height)| {
-                let of: Rc<str> = of.as_ref().into();
-                let row = Row {
+    fn rows(&self, next: &[Line<'_>]) -> Vec<Row> {
+        let mut rows: Vec<Row> = { next.iter() }
+            .map(|line| {
+                let of: Rc<str> = line.of.as_ref().into();
+                Row {
                     name: self.name(&of),
                     of,
-                    top,
-                    height: *height,
+                    top: 0.0,
+                    height: line.height,
+                    block: line.block,
                     from: 0.0,
-                };
-                top += height;
-                row
+                }
             })
-            .collect()
+            .collect();
+        stack(&mut rows, self.free.max(0.0));
+        rows
     }
 
     /// The rows are these from now on. Whether they move there from the ones before.
-    fn change(&mut self, next: &[(Cow<'_, str>, f32)], may: bool) -> bool {
-        let old = std::mem::take(&mut self.rows);
+    fn change(&mut self, next: &[Line<'_>], may: bool) -> bool {
+        let mut old = std::mem::take(&mut self.rows);
+        if std::mem::take(&mut self.drawn) {
+            let [.., room] = self.room.get();
+            self.free = if self.most > 0.0 { -self.most } else { room };
+        }
+        // The window may be another size than when they were put there.
+        stack(&mut old, self.free.max(0.0));
+        self.free += height(&old) - next.iter().map(|line| line.height).sum::<f32>();
         self.rows = self.rows(next);
         let Some(crossing) = self.crossing(&old).filter(|_| may) else {
             // Nothing glides on to a place that is no longer its own.
@@ -116,27 +210,54 @@ impl Order {
         }
         self.rows = self.rows(next);
         let before: HashMap<&str, &Row> = old.iter().map(|row| (&*row.name, row)).collect();
+        let stand: HashMap<&str, f32> = { self.rows.iter() }
+            .map(|row| (&*row.name, row.top))
+            .collect();
         let held = self.held(&old);
-        let (mut seen, mut above) = (Vec::new(), None);
+        let mut above = None;
         let mut from = Vec::with_capacity(self.rows.len());
         for row in &self.rows {
             from.push(if let Some(was) = before.get(&*row.name) {
-                let at = was.top + self.remaining(&row.name);
-                seen.push((Rc::clone(&row.name), at));
-                above = Some(at - row.top + held);
+                above = Some(was.top + self.remaining(&row.name) - row.top + held);
                 0.0
             } else {
+                // One that left and comes back has nothing left of its way out.
+                if let Some(glide) = self.glides.get(&row.name) {
+                    glide.offset.snap([0.0; 2]);
+                }
                 // It comes with the one above it, or drops in.
                 above.unwrap_or(-row.height.min(DROP))
             });
         }
+        let mut above: Option<Rc<str>> = None;
+        let mut seen = Vec::with_capacity(old.len());
+        for row in &old {
+            let at = row.top + self.remaining(&row.name);
+            let foot = row.block > 0;
+            if let Some(now) = stand.get(&*row.name) {
+                above = Some(Rc::clone(&row.name));
+                seen.push(Seen {
+                    name: Rc::clone(&row.name),
+                    at,
+                    now: *now,
+                    goes: Goes::Home,
+                });
+            } else if let (Some(was), Some(is)) = (begins(&old, foot), begins(&self.rows, foot)) {
+                // It leaves from where it stood in its list, which may begin elsewhere now.
+                seen.push(Seen {
+                    name: Rc::clone(&row.name),
+                    at,
+                    now: row.top + is - was,
+                    goes: Goes::With(above.clone(), row.height.min(DROP)),
+                });
+            }
+        }
+        self.glides
+            .retain(|name, _| before.contains_key(&**name) || stand.contains_key(&**name));
         for (row, from) in self.rows.iter_mut().zip(from) {
             row.from = from;
         }
         self.seen = Some(seen);
-        let stand: HashSet<&str> = self.rows.iter().map(|row| &*row.name).collect();
-        self.glides
-            .retain(|name, _| before.contains_key(&**name) || stand.contains(&**name));
         true
     }
 
@@ -170,7 +291,8 @@ impl Order {
                 continue;
             };
             let by = was.top + self.remaining(&was.name) + held - row.top;
-            if by.abs() > row.height * FAR && !across.contains(&row.of) {
+            let far = by.abs() > row.height * FAR || was.block != row.block;
+            if far && !across.contains(&row.of) {
                 change.crossing.push(Rc::clone(&row.of));
                 change.fading += 2;
             }
@@ -180,27 +302,34 @@ impl Order {
 
     /// The list is laid out, and scrolled by so much: the rows that moved start from where they
     /// were seen.
-    fn scrolled(&mut self, to: f32) {
+    fn scrolled(&mut self, to: f32, most: f32) {
+        self.most = most;
+        self.drawn = true;
         let was = std::mem::replace(&mut self.scrolled, to);
         let Some(seen) = self.seen.take() else {
             return;
         };
-        let tops: HashMap<&str, f32> = { self.rows.iter() }
-            .map(|row| (&*row.name, row.top))
-            .collect();
-        for (name, at) in seen {
-            let Some(top) = tops.get(&*name) else {
+        let mut ways: HashMap<Rc<str>, f32> = HashMap::new();
+        for row in seen {
+            let by = (row.at - was) - (row.now - to);
+            let end = match &row.goes {
+                Goes::Home => {
+                    ways.insert(Rc::clone(&row.name), by);
+                    0.0
+                }
+                Goes::With(above, drop) => {
+                    let way = above.as_ref().and_then(|above| ways.get(above));
+                    by + way.map_or(*drop, |way| -way)
+                }
+            };
+            let Some(Glide { offset, .. }) = self.glides.get(&row.name) else {
                 continue;
             };
-            let by = (at - was) - (top - to);
-            let Some(Glide { offset, .. }) = self.glides.get(&name) else {
-                continue;
-            };
-            if by.abs() < 0.01 {
-                offset.snap([0.0; 2]);
+            if (by - end).abs() < 0.01 {
+                offset.snap([0.0, end]);
             } else {
                 // There at once, and on its way in the same moment.
-                offset.pulse([0.0, by], [0.0; 2], Duration::ZERO);
+                offset.pulse([0.0, by], [0.0, end], Duration::ZERO);
             }
         }
     }
@@ -208,51 +337,60 @@ impl Order {
 
 /// The rows of one list, and how they get from one order to the next.
 #[derive(Clone, Default)]
-pub struct Rows(Rc<RefCell<Order>>);
+pub struct Rows {
+    order: Rc<RefCell<Order>>,
+    first: usize,
+}
 
 impl Rows {
-    /// The list is drawn with these rows from its top, each with its name and its height. Whether
-    /// it stands or moves: where not, it has to land at once ([`El::instant_changes`]).
+    /// The list is drawn with these rows from its top. Whether it stands or moves: where not, it
+    /// has to land at once ([`El::instant_changes`]).
     ///
     /// `may`: the change is one to be seen moving.
     #[must_use]
-    pub fn place<'a>(
-        &self,
-        next: impl IntoIterator<Item = (Cow<'a, str>, f32)>,
-        may: bool,
-    ) -> bool {
+    pub fn place<'a>(&self, next: impl IntoIterator<Item = Line<'a>>, may: bool) -> bool {
         let next: Vec<_> = next.into_iter().collect();
-        let mut order = self.0.borrow_mut();
+        let mut order = self.order.borrow_mut();
         #[expect(clippy::float_cmp, reason = "the height it was given before")]
-        let same = order.rows.len() == next.len() && { order.rows.iter().zip(&next) }
-            .all(|(row, (of, height))| *row.of == **of && row.height == *height);
+        let same = order.rows.len() == next.len() && { order.rows.iter().zip(&next) }.all(
+            |(row, line)| {
+                *row.of == *line.of && row.height == line.height && row.block == line.block
+            },
+        );
         same || order.change(&next, may)
     }
 
     /// The list is not on the window: what it shows next is new.
     pub fn away(&self) {
-        let mut order = self.0.borrow_mut();
+        let mut order = self.order.borrow_mut();
         if !order.rows.is_empty() {
             *order = Order::default();
+        }
+    }
+
+    /// The rows from this one on, which the window has in an element of their own.
+    #[must_use]
+    pub fn from(&self, first: usize) -> Self {
+        Self {
+            order: Rc::clone(&self.order),
+            first,
         }
     }
 
     /// Of a row, for the list.
     #[must_use]
     pub fn key(&self, at: usize) -> String {
-        let order = self.0.borrow();
+        let order = self.order.borrow();
         order
             .rows
-            .get(at)
+            .get(self.first + at)
             .map_or_else(String::new, |row| row.name.to_string())
     }
 
-    /// Of the row its owner calls so, where it is in this list.
+    /// Of the row its owner calls so, whether it is in the list now or comes into it next.
     #[must_use]
-    pub fn key_of(&self, of: &str) -> Option<String> {
-        let order = self.0.borrow();
-        let row = order.rows.iter().find(|row| *row.of == *of)?;
-        Some(row.name.to_string())
+    pub fn key_of(&self, of: &str) -> String {
+        self.order.borrow().name(&of.into()).to_string()
     }
 
     /// The viewport the list is in: it says how far it is scrolled.
@@ -260,34 +398,37 @@ impl Rows {
     pub fn viewport(&self, viewport: El) -> El {
         let rows = self.clone();
         viewport.on_scroll_offset(move |at: ScrollPos| {
-            rows.0.borrow_mut().scrolled(at.offset[1]);
+            rows.order.borrow_mut().scrolled(at.offset[1], at.max[1]);
         })
+    }
+
+    /// What a short list leaves free, above the rows that stand at its foot.
+    #[must_use]
+    pub fn room(&self) -> El {
+        let order = self.order.borrow();
+        el().grow(1.0).drawn_rect_into(&order.room)
     }
 
     /// A row as it is drawn, whatever is in it: the outermost element for its key.
     #[must_use]
     pub fn row(&self, at: usize, row: El) -> El {
-        let mut order = self.0.borrow_mut();
-        let Some((name, from, height)) =
-            { order.rows.get(at) }.map(|row| (Rc::clone(&row.name), row.from, row.height))
+        let mut order = self.order.borrow_mut();
+        let Some((name, from)) =
+            { order.rows.get(self.first + at) }.map(|row| (Rc::clone(&row.name), row.from))
         else {
             return row;
         };
         let glide = order.glides.entry(name).or_default();
         let offset = glide.offset.smooth_with(Curve::Instant).rest_with(curve());
-        // It leaves with the one above it, which stands: only the first has none.
-        let to = if at == 0 { height.min(DROP) } else { 0.0 };
-        let way = |by: f32| Transition::offset(0.0, by).combined(Transition::opacity());
+        let comes = Transition::offset(0.0, from * (1.0 - HERE)).combined(Transition::opacity());
         col()
             .child(row.drawn_rect_into(&glide.row).live_offset(offset))
             .drawn_rect_into(&glide.place)
             // Its room is there and gone at once.
             .fold_glide(Spring::new(0.0001, 0.0))
             .fold_feather(0.0)
-            .transition(Transition::asymmetric(
-                way(from * (1.0 - HERE)),
-                way(to * GONE),
-            ))
+            // It leaves on its glide, as those that stay.
+            .transition(Transition::asymmetric(comes, Transition::opacity()))
             .transition_motion(coming(), leaving())
             .enter_delay(UNSEEN)
     }

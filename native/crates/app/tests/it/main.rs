@@ -50,8 +50,12 @@ mod dialog_errors;
 mod dictation;
 mod dictation_two_servers;
 mod diff_comments;
+mod double_press;
 mod drag;
+mod environments_page;
 mod escape;
+mod escape_open;
+mod escape_table;
 mod events;
 mod favicons;
 mod field;
@@ -104,6 +108,7 @@ mod mouseless;
 mod names;
 mod narrow;
 mod navigate;
+mod no_second_approve;
 mod no_skip;
 mod notes_kept;
 mod notices;
@@ -158,6 +163,7 @@ mod pulls;
 mod pulls_empty;
 mod pulls_reconnect;
 mod pullwork;
+mod quote_bar;
 mod quotes;
 mod raw_audio;
 mod read_aloud;
@@ -177,11 +183,13 @@ mod rewind;
 mod scheduled;
 mod secrets;
 mod secrets_page;
+mod selected_place;
 mod served;
 mod server;
 mod server_themes;
 mod settings;
 mod settings_chat;
+mod shelves;
 mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
@@ -215,6 +223,8 @@ mod turn_fold;
 mod turns;
 mod two_servers;
 mod updater;
+#[cfg(target_os = "linux")]
+mod updater_folder;
 mod updates;
 mod upkeep;
 mod usage;
@@ -294,17 +304,19 @@ fn scene_with(
     runtime
 }
 
+/// A row that comes waits for its turn to be seen, and Rune sleeps until then.
+fn comes(runtime: &Runtime<App>) -> bool {
+    let rows = runtime.elements();
+    let mut rows = rows.iter().filter(|one| one.role == "listitem");
+    rows.any(|one| one.opacity == 0.0 && !one.exiting)
+}
+
 /// Draws until nothing moves any more.
 fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
     runtime.update(|_, _| ());
     for _ in 0..600 {
-        // A row that comes waits for its turn to be seen, and Rune sleeps until then.
-        let waits = |runtime: &Runtime<App>| {
-            let next = runtime.next_wake();
-            next.is_some_and(|next| next < std::time::Duration::from_millis(100))
-        };
-        if !runtime.frame(FRAME) && !waits(runtime) {
+        if !runtime.frame(FRAME) && !comes(runtime) {
             still::watch(runtime);
             return;
         }

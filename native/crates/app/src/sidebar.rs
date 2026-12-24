@@ -22,6 +22,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
+use talia_native_parts::fold;
 use talia_native_parts::list::{self, Rows};
 
 use crate::agent_sign;
@@ -73,8 +74,6 @@ pub(crate) const CARD_TOP: f32 = 4.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
-/// An open shelf shows this much of itself and scrolls.
-const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 /// The lines of a block that has group headings.
@@ -93,7 +92,7 @@ pub fn width(main: &Main, window: f32) -> f32 {
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
-        app.lists.away();
+        app.rows.away();
         return rail(main, look);
     }
     let all = app.one_list(main);
@@ -115,7 +114,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         told && list_motion::may_move(app)
     };
     if !listing {
-        app.lists.away();
+        app.rows.away();
     }
     // What is written and not sent stands above the threads.
     let drafts = app.every_draft(main);
@@ -124,36 +123,22 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && drafts.is_empty()
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
-    let list = if searching {
-        find_view::results(app, main, dark).key("found")
+    let top = if searching {
+        Top::Other(find_view::results(app, main, dark).key("found"))
     } else if let Some(words) = recent {
-        find_view::recents(app, words, dark)
+        Top::Other(find_view::recents(app, words, dark))
     } else {
         let tree = folders.then(|| app.folder_tree(main, &all));
         match tree {
             // A folder that is kept without threads is something to see.
             Some(tree) if !(none && tree.folders.is_empty()) => {
                 let (rows, lines) = folders_view::lines(app, main, &all, tree);
-                let these = &app.lists.threads;
-                cards(
-                    app,
-                    "threads",
-                    these,
-                    rows,
-                    Some(lines),
-                    0,
-                    may,
-                    &hints,
-                    dark,
-                )
+                Top::Rows(cards(app, rows, Some(lines), 0, 0, &hints, dark))
             }
-            _ if none => find_view::no_threads(app, look, main),
+            _ if none => Top::Other(find_view::no_threads(app, look, main)),
             _ => {
                 let lines = app.group_lines(main, &listed, Section::Active);
-                {
-                    let these = &app.lists.threads;
-                    cards(app, "threads", these, listed, lines, 0, may, &hints, dark)
-                }
+                Top::Rows(cards(app, listed, lines, 0, 0, &hints, dark))
             }
         }
     };
@@ -166,27 +151,35 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let line = app.dragged_to(marker);
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
-    let shelves = listing.then(|| {
-        (app.news.places.moves(&Place::Threads, col().key("shelves")))
-            .px(8.0)
-            .children(
-                [
-                    (Shelf::Working, Section::Working),
-                    (Shelf::Snoozed, Section::Snoozed),
-                    (Shelf::Settled, Section::Settled),
-                ]
-                .into_iter()
-                .filter(|(_, section)| shelved || *section != Section::Working)
-                .filter_map(|(which, section)| {
-                    let threads = these(&|row| row.section == section);
-                    let settled = matches!(which, Shelf::Settled).then(|| {
-                        let line = app.dragged_to(Marker::SettledHeader);
-                        (places.contains(&Marker::SettledHeader), line)
-                    });
-                    shelf(app, main, which, threads, settled, may, &hints, dark)
-                })
-                .flatten(),
-            )
+    // After the last card, and scrolled with it. In a short list they stand at the foot.
+    let mut foot = Vec::new();
+    for section in [Section::Working, Section::Snoozed, Section::Settled] {
+        if !listing || section == Section::Working && !shelved {
+            continue;
+        }
+        let threads = these(&|row| row.section == section);
+        let settled = (section == Section::Settled).then(|| {
+            let line = app.dragged_to(Marker::SettledHeader);
+            (places.contains(&Marker::SettledHeader), line)
+        });
+        foot.extend(shelf(app, main, section, threads, settled, &hints, dark));
+    }
+    let above = match &top {
+        Top::Rows(part) => std::slice::from_ref(part),
+        Top::Other(_) => &[],
+    };
+    let first = above.iter().map(Stretch::len).sum();
+    let moves = listing && {
+        let lines = above.iter().chain(&foot).flat_map(Stretch::lines);
+        app.rows.place(lines, may)
+    };
+    let list = match top {
+        Top::Rows(part) => rows("threads", &app.rows, vec![part]),
+        Top::Other(what) => what,
+    };
+    let shelves = (!foot.is_empty()).then(|| {
+        let room = app.rows.room().key("above-shelves");
+        [room, rows("shelves", &app.rows.from(first), foot)]
     });
     let wide = width(main, window);
     col()
@@ -206,12 +199,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 })),
         )
         .child(
-            (app.lists.threads)
-                .viewport(
-                    app.news
-                        .places
-                        .moves(&Place::Threads, col().key("thread-list")),
-                )
+            app.rows
+                .viewport({
+                    let list = col().key("thread-list");
+                    if moves {
+                        app.news.places.moves(&Place::Threads, list)
+                    } else {
+                        list.instant_changes()
+                    }
+                })
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -227,9 +223,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                         .flatten(),
                 )
                 .child(list)
-                .children(empty(Marker::ActivePlaceholder)),
+                .children(empty(Marker::ActivePlaceholder))
+                .children(shelves.into_iter().flatten()),
         )
-        .children(shelves)
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(
@@ -429,23 +425,80 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .child(new)
 }
 
+/// What stands above the shelves.
+enum Top {
+    Rows(Stretch),
+    /// What was found, or why there is nothing.
+    Other(El),
+}
+
+/// Draws one of them, by its place among them.
+type Draw = Box<dyn Fn(&App, usize) -> El>;
+
+/// Some rows of the list that are drawn in one way.
+struct Stretch {
+    names: Vec<String>,
+    heights: Vec<f32>,
+    /// Between two of these a row does not slide ([`Line::block`]).
+    ///
+    /// [`Line::block`]: list::Line::block
+    block: u8,
+    draw: Draw,
+}
+
+impl Stretch {
+    fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    fn lines(&self) -> impl Iterator<Item = list::Line<'_>> {
+        { self.names.iter().zip(&self.heights) }
+            .map(|(name, height)| list::Line::new(name, *height).block(self.block))
+    }
+}
+
+/// An element of the window with all rows of these parts under each other; `placed` has its place
+/// in the list already.
+fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
+    let heights: Vec<f32> = { parts.iter() }
+        .flat_map(|part| part.heights.iter().copied())
+        .collect();
+    let (keyed, drawn) = (placed.clone(), placed.clone());
+    let build = move |app: &App, index: usize| {
+        let mut at = index;
+        for part in &parts {
+            if at < part.len() {
+                return drawn.row(index, (part.draw)(app, at));
+            }
+            at -= part.len();
+        }
+        el()
+    };
+    col()
+        .key(key)
+        .role("list")
+        .growth(GrowthSpec::default())
+        // As in a browser: a list that stands at its top shows what arrives above its first row.
+        .scroll_anchor_off_top()
+        .virtual_rows(
+            heights.len(),
+            PITCH,
+            move |_: &App, index| keyed.key(index).into(),
+            broadcast_view::rows(build),
+        )
+        .virtual_row_estimates(move |_: &App, index| heights.get(index).copied())
+}
+
 /// `hidden`: how many the list leaves out, which a last row offers to show.
-/// `may`: what changed in the list since it was drawn is to be seen moving.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "all of it is what the list shows"
-)]
 fn cards(
     app: &App,
-    key: &'static str,
-    rows: &Rows,
     threads: Threads,
     lines: Lines,
     hidden: usize,
-    may: bool,
+    block: u8,
     hints: &RowHints,
     dark: bool,
-) -> El {
+) -> Stretch {
     let hints = hints.clone();
     // The shelves of those that rest have a line for each.
     let one_line = threads
@@ -462,11 +515,14 @@ fn cards(
         .flat_map(|(head, icon)| head.rows.iter().map(|&at| (at, icon.clone())))
         .collect();
     let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
-    let heights = heights(app, &threads, lines.as_ref(), pitch, one_line);
-    let names = (0..count).map(|index| row_name(&threads, lines.as_ref(), index));
-    let placed = { names.zip(heights.iter().copied()) }
-        .chain((hidden > 0).then_some((Cow::Borrowed("settled-more"), pitch)));
-    let moves = rows.place(placed, may);
+    let mut heights = heights(app, &threads, lines.as_ref(), pitch, one_line);
+    let mut names: Vec<String> = (0..count)
+        .map(|index| row_name(&threads, lines.as_ref(), index).into_owned())
+        .collect();
+    if hidden > 0 {
+        names.push("settled-more".to_owned());
+        heights.push(SLIM_PITCH);
+    }
     let line_of = move |app: &App, index: usize| {
         let entry = lines.as_ref().map(|lines| lines.get(index));
         // Under headings, where a group's thread has a short row.
@@ -719,21 +775,12 @@ fn cards(
             ),
         }
     };
-    let (keyed, drawn) = (rows.clone(), rows.clone());
-    let list = col()
-        .key(key)
-        .role("list")
-        .growth(GrowthSpec::default())
-        // As in a browser: a list that stands at its top shows what arrives above its first row.
-        .scroll_anchor_off_top()
-        .virtual_rows(
-            count + usize::from(hidden > 0),
-            pitch,
-            move |_: &App, index| keyed.key(index).into(),
-            broadcast_view::rows(move |app: &App, index| drawn.row(index, line_of(app, index))),
-        );
-    let list = if moves { list } else { list.instant_changes() };
-    list.virtual_row_estimates(move |_: &App, index| heights.get(index).copied())
+    Stretch {
+        names,
+        heights,
+        block,
+        draw: Box::new(line_of),
+    }
 }
 
 /// What a row of the list is known by.
@@ -877,66 +924,78 @@ fn when(thread: &ThreadRow, now: Millis) -> String {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Shelf {
-    Working,
-    Snoozed,
-    Settled,
-}
-
-/// A heading with the number of threads under it, and them when it is open. It is open as the user
-/// left it, else when the open thread is in it.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "all of it is what the shelf shows"
-)]
+/// The heading of a section with the number of its threads, and them when it is open. It is open as
+/// the user left it, else when the open thread is in it.
 fn shelf(
     app: &App,
     main: &Main,
-    which: Shelf,
+    section: Section,
     threads: Threads,
     // Where a row is dragged to settle it: whether the shelf shows with none, and its line.
     settled: Option<(bool, Option<Line>)>,
-    may: bool,
     hints: &RowHints,
     dark: bool,
-) -> Option<[El; 2]> {
-    let look = app.look(dark);
-    let lists = &app.lists;
-    let (name, asked, rows) = match which {
-        Shelf::Working => ("Working", main.working_open, &lists.working),
-        Shelf::Snoozed => ("Snoozed", main.snoozed_open, &lists.snoozed),
-        Shelf::Settled => ("Settled", main.settled_open, &lists.settled),
-    };
+) -> Vec<Stretch> {
     if threads.is_empty() && !settled.as_ref().is_some_and(|it| it.0) {
-        rows.away();
-        return None;
+        return Vec::new();
     }
-    let open = app_tidy::shelf_open(main, &threads, asked);
+    // What starts or finishes fades (`crossesWorking`).
+    let (name, block) = match section {
+        Section::Working => ("Working", 1),
+        Section::Snoozed => ("Snoozed", 2),
+        _ => ("Settled", 2),
+    };
     let count = threads.len();
-    // The settled ones come a page at a time.
-    let threads = match which {
-        Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
-        Shelf::Working | Shelf::Snoozed => threads,
+    let (open, threads) = app_tidy::shelf(main, section, threads.to_vec());
+    // A closed one says with its number how many there are.
+    let hidden = if open { count - threads.len() } else { 0 };
+    let threads: Threads = threads.into();
+    let lines = { open.then(|| app.group_lines(main, &threads, section)) }.flatten();
+    let heading = Stretch {
+        names: vec![name.to_owned()],
+        heights: vec![SHELF_HEAD],
+        block,
+        draw: Box::new(move |app, _| {
+            let heading = shelf_heading(app.look(dark), section, name, count, open);
+            match &settled {
+                Some((_, line)) => {
+                    let line = line.as_ref();
+                    let line = line.map(|line| drop_line(app.look(dark), line, SHELF_HEAD));
+                    takes_place(heading.children(line), Marker::SettledHeader)
+                }
+                None => heading,
+            }
+        }),
     };
-    let hidden = count - threads.len();
-    let section = match which {
-        Shelf::Working => Section::Working,
-        Shelf::Snoozed => Section::Snoozed,
-        Shelf::Settled => Section::Settled,
+    // A closed one shows the open thread, as the web app does.
+    if threads.is_empty() {
+        vec![heading]
+    } else {
+        let rows = cards(app, threads, lines, hidden, block, hints, dark);
+        vec![heading, rows]
+    }
+}
+
+const SHELF_HEAD: f32 = 33.0;
+
+fn shelf_heading(
+    look: &Look,
+    section: Section,
+    name: &'static str,
+    count: usize,
+    open: bool,
+) -> El {
+    let press = move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.turn_shelf(section, !open);
+        }
+        if !open {
+            app.show_shelf(section, name, tx);
+        }
     };
-    let lines = app.group_lines(main, &threads, section);
-    let press: fn(&mut App, &mut Tx) = match (which, open) {
-        (Shelf::Working, true) => |app, tx| set_shelf(app, Shelf::Working, false, tx),
-        (Shelf::Working, false) => |app, tx| set_shelf(app, Shelf::Working, true, tx),
-        (Shelf::Snoozed, true) => |app, tx| set_shelf(app, Shelf::Snoozed, false, tx),
-        (Shelf::Snoozed, false) => |app, tx| set_shelf(app, Shelf::Snoozed, true, tx),
-        (Shelf::Settled, true) => |app, tx| set_shelf(app, Shelf::Settled, false, tx),
-        (Shelf::Settled, false) => |app, tx| set_shelf(app, Shelf::Settled, true, tx),
-    };
-    let heading = row()
+    row()
         .key(name)
-        .h(33.0)
+        .h(SHELF_HEAD)
         .px(10.0)
         .gap(8.0)
         .items_center()
@@ -955,61 +1014,7 @@ fn shelf(
                 .font(TINY_MEDIUM)
                 .color(look.section),
         )
-        .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
-    let heading = match settled {
-        Some((_, line)) => takes_place(
-            heading.children(line.map(|line| drop_line(look, &line, 33.0))),
-            Marker::SettledHeader,
-        ),
-        None => heading,
-    };
-    let body = if open {
-        let pitch = match which {
-            Shelf::Working => PITCH,
-            Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
-        };
-        #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let all: f32 = match &lines {
-            Some(lines) => { lines.iter() }
-                .map(|line| match line {
-                    Entry::Head(_) => thread_groups_view::HEADING,
-                    _ => pitch,
-                })
-                .sum(),
-            None => match which {
-                Shelf::Working => { threads.iter() }
-                    .map(|it| app.card_pitch(&it.server, &it.row))
-                    .sum(),
-                Shelf::Snoozed | Shelf::Settled => threads.len() as f32 * pitch,
-            },
-        };
-        let more = if hidden > 0 { SLIM_PITCH } else { 0.0 };
-        let height = (all + more).min(SHELF);
-        rows.viewport(col().key(format!("{name}-threads")))
-            .h(height)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .child(cards(
-                app, name, rows, threads, lines, hidden, may, hints, dark,
-            ))
-    } else {
-        rows.away();
-        el()
-    };
-    Some([heading, body])
-}
-
-fn set_shelf(app: &mut App, which: Shelf, open: bool, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        match which {
-            Shelf::Working => main.working_open = Some(open),
-            Shelf::Snoozed => main.snoozed_open = Some(open),
-            Shelf::Settled => main.settled_open = Some(open),
-        }
-    }
-    // What it holds is there at once, as in the web app.
-    tx.instant();
+        .child(fold::chevron(&icons::CHEVRON, 12.0, look.section, open))
 }
 
 /// A thread as its row shows it.
@@ -1542,6 +1547,28 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .on_press(entry)
 }
 
+/// The corner of one that rests: when it wakes, with an alarm clock, or how old it is.
+fn rests(look: &Look, thread: &ThreadRow, when: &str) -> El {
+    if thread.pending {
+        waits_to_sync(look)
+    } else if thread.section == Section::Snoozed && when != DELETING {
+        wakes(look, when)
+    } else {
+        text(when).font(TINY).color(look.faint)
+    }
+}
+
+/// When a snoozed thread wakes, which is no age: a clock says so.
+pub(crate) fn wakes(look: &Look, when: &str) -> El {
+    row()
+        .gap(4.0)
+        .items_center()
+        .role("img")
+        .label(format!("Snoozed until {when}"))
+        .child(icon(&icons::ALARM, 12.0).color(look.working))
+        .child(text(when).font(TINY).color(look.working))
+}
+
 fn slim(
     look: &Look,
     sign: El,
@@ -1599,13 +1626,8 @@ fn slim(
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
-                        list::under(row().h(20.0).items_center().justify_end()).child(
-                            if thread.pending {
-                                waits_to_sync(look)
-                            } else {
-                                text(when).font(TINY).color(look.faint)
-                            },
-                        ),
+                        list::under(row().h(20.0).items_center().justify_end())
+                            .child(rests(look, thread, when)),
                     )
                     .child(
                         list::over(row().absolute(0.0, 0.0).w_full().justify_end())
@@ -1615,11 +1637,7 @@ fn slim(
                             .child(button),
                     ),
                 None => {
-                    let words = if thread.pending {
-                        waits_to_sync(look)
-                    } else {
-                        text(when).font(TINY).color(look.faint)
-                    };
+                    let words = rests(look, thread, when);
                     match hint {
                         Some(keys) => jump_hint(look, words, keys),
                         None => words,

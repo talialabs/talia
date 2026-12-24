@@ -17,6 +17,7 @@ use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::places::files::{File, Upload};
+use crate::requests::Answer;
 use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
@@ -52,6 +53,18 @@ pub struct Unsent {
     pub stashed: Option<Millis>,
     /// A queued message that was being written anew.
     pub editing: Option<Editing>,
+    /// Half the answers to questions that wait.
+    pub answering: Vec<Answering>,
+}
+
+/// What was chosen and typed for a question that waits, and not sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Answering {
+    pub request: String,
+    /// Which of its questions was in front.
+    pub index: usize,
+    /// By the id of each question, in their order.
+    pub answers: Vec<(String, Answer)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -111,6 +124,7 @@ impl Unsent {
             && self.asked.is_none()
             && self.sending.is_empty()
             && self.editing.is_none()
+            && self.answering.is_empty()
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -140,7 +154,9 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-fn file_name(thread: &str) -> String {
+/// The name of the file that keeps what is written for `thread`.
+#[must_use]
+pub fn file_name(thread: &str) -> String {
     format!("{:016x}.json", hash(thread.as_bytes()))
 }
 
@@ -189,6 +205,8 @@ pub struct Shelf {
     named: Vec<(Arc<[u8]>, String)>,
     /// What did not come back when the drafts were read.
     lost: Lost,
+    /// And that of each file, by its name.
+    gone: HashMap<String, Lost>,
 }
 
 /// What of the drafts could not be read.
@@ -210,6 +228,7 @@ impl Shelf {
             stored: HashSet::new(),
             named: Vec::new(),
             lost: Lost::default(),
+            gone: HashMap::new(),
         };
         let mut all = Vec::new();
         let mut blobs = Vec::new();
@@ -235,6 +254,11 @@ impl Shelf {
                             // for the person.
                             broken = true;
                             let _ = shelf.keep_aside(&name, &text);
+                            let gone = Lost {
+                                drafts: 0,
+                                parts: shelf.lost.parts - parts,
+                            };
+                            shelf.gone.insert(name.clone(), gone);
                         }
                         shelf.written.insert(name, text);
                         all.push(draft);
@@ -242,13 +266,18 @@ impl Shelf {
                     None => {
                         broken = true;
                         shelf.lost.drafts += 1;
+                        let gone = Lost {
+                            drafts: 1,
+                            parts: 0,
+                        };
+                        shelf.gone.insert(name.clone(), gone);
                         // Half a file is set aside at once. One that cannot be opened, or is of
                         // a later version, stays where it is until the thread's next draft.
                         let damaged = text
                             .as_deref()
                             .is_some_and(|text| serde_json::from_str::<Value>(text).is_err());
                         if damaged {
-                            let aside = shelf.aside(&name);
+                            let aside = aside(&shelf.folder.join(&name));
                             let _ = std::fs::rename(shelf.folder.join(&name), aside);
                         }
                     }
@@ -271,14 +300,11 @@ impl Shelf {
         self.lost
     }
 
-    /// Where the file `name` goes when it is set aside: one set aside before stays.
-    fn aside(&self, name: &str) -> PathBuf {
-        let first = self.folder.join(format!("{name}.bad"));
-        let later = (2..100).map(|n| self.folder.join(format!("{name}.{n}.bad")));
-        let free = std::iter::once(first.clone()).chain(later);
-        { free.into_iter() }
-            .find(|path| !path.exists())
-            .unwrap_or(first)
+    /// What could not be read of each file, by its name ([`file_name`]): a file that cannot be
+    /// read does not say whose it was.
+    #[must_use]
+    pub fn gone(&self) -> &HashMap<String, Lost> {
+        &self.gone
     }
 
     /// Sets a copy of the file `name`, which says `text`, aside.
@@ -288,7 +314,7 @@ impl Shelf {
         if std::fs::read_to_string(last).is_ok_and(|kept| kept == text) {
             return Ok(());
         }
-        let aside = self.aside(name);
+        let aside = aside(&self.folder.join(name));
         let aside = aside.file_name().and_then(|name| name.to_str());
         write_private(&self.folder, aside.unwrap_or(name), text.as_bytes())
     }
@@ -352,7 +378,7 @@ impl Shelf {
             // What stands there and was never read, as a half-written file or one of a later
             // version, is set aside for the person and not written over.
             if !self.written.contains_key(&name) && file.is_file() {
-                std::fs::rename(&file, self.aside(&name))?;
+                std::fs::rename(&file, aside(&file))?;
             }
             write_private(&self.folder, &name, text.as_bytes())?;
             self.written.insert(name, text);
@@ -446,6 +472,23 @@ impl Shelf {
             let edit = json!({"run": edit.run, "original": edit.original, "text": edit.text});
             value.insert("editing".into(), edit);
         }
+        if !draft.answering.is_empty() {
+            let answering = draft.answering.iter().map(|one| {
+                let answers = one.answers.iter().map(|(question, answer)| {
+                    json!({
+                        "question": question,
+                        "selected": answer.selected,
+                        "custom": answer.custom,
+                    })
+                });
+                json!({
+                    "request": one.request,
+                    "index": one.index,
+                    "answers": answers.collect::<Vec<_>>(),
+                })
+            });
+            value.insert("answering".into(), answering.collect());
+        }
         Ok(value.into())
     }
 
@@ -535,6 +578,9 @@ impl Shelf {
                     text: text_of(&edit["text"])?,
                 })
             }),
+            answering: { value["answering"].as_array().into_iter().flatten() }
+                .filter_map(read_answering)
+                .collect(),
         })
     }
 
@@ -607,11 +653,44 @@ impl Shelf {
     }
 }
 
+fn read_answering(value: &Value) -> Option<Answering> {
+    let answers = value["answers"].as_array()?.iter().filter_map(|one| {
+        let selected = one["selected"].as_array().into_iter().flatten();
+        let answer = Answer {
+            selected: { selected.filter_map(Value::as_str) }
+                .map(str::to_owned)
+                .collect(),
+            custom: one["custom"].as_str()?.to_owned(),
+        };
+        Some((one["question"].as_str()?.to_owned(), answer))
+    });
+    Some(Answering {
+        request: value["request"].as_str()?.to_owned(),
+        index: usize::try_from(value["index"].as_u64()?).ok()?,
+        answers: answers.collect(),
+    })
+}
+
 fn remove(file: &Path) -> io::Result<()> {
     match std::fs::remove_file(file) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+/// Where `file` goes when it is set aside: one set aside before stays.
+pub(crate) fn aside(file: &Path) -> PathBuf {
+    let ending = |end: &str| {
+        let mut name = file.as_os_str().to_owned();
+        name.push(end);
+        PathBuf::from(name)
+    };
+    let first = ending(".bad");
+    let later = (2..100).map(|n| ending(&format!(".{n}.bad")));
+    let free = std::iter::once(first.clone()).chain(later);
+    { free.into_iter() }
+        .find(|path| !path.exists())
+        .unwrap_or(first)
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.
@@ -709,6 +788,18 @@ mod tests {
             run: "run".into(),
             original: "as it was".into(),
             text: "written anew".into(),
+        });
+        let chosen = Answer {
+            selected: vec!["Fog".into()],
+            custom: "and the \"west\" one".into(),
+        };
+        one.answering.push(Answering {
+            request: "which".into(),
+            index: 1,
+            answers: vec![
+                ("station".into(), chosen),
+                ("time".into(), Answer::default()),
+            ],
         });
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),

@@ -100,7 +100,7 @@ pub struct Line {
     pub title: String,
     pub relation: Relation,
     pub status: &'static str,
-    /// The agent's provider, its model and the effort that is set; of a listed thread.
+    /// The program that runs the agent, its model and the effort that is set; of a listed thread.
     pub agent: Option<(String, String, Option<String>)>,
 }
 
@@ -235,7 +235,8 @@ impl Main {
             let known = self.view.catalog.model(&row.selection);
             let model = known.map_or_else(|| row.model.clone(), |model| model.short.clone());
             let effort = self.set_effort(&row.selection);
-            (row.provider.clone(), model, effort)
+            let driver = crate::agent_sign::driver(self, &row.provider);
+            (driver.to_owned(), model, effort)
         });
         let title = match relative.relation {
             Relation::ParentAgent => lineage::agent_title(&title),
