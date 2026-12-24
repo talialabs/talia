@@ -57,7 +57,12 @@ python3 serve.py 2>served.log & server=$!
 trap 'kill $server' EXIT
 
 step "installed"
-printf 'trial\n' | sudo "$signer/install" "$work/trial.p12" nobody@example.invalid 0.1.0-rehearsal.1 $before
+printf 'trial\n' | sudo "$signer/install" "$work/trial.p12" nobody@example.invalid 0.1.0-rehearsal.1 $before || {
+  security verify-cert -c cert.pem -p codeSign || true
+  sudo -u _taliasign -H env HOME=$home/own security list-keychains || true
+  sudo -u _taliasign -H env HOME=$home/own security dump-keychain $home/own/signer.keychain-db | head -40 || true
+  wrong "not installed"
+}
 sudo launchctl print system/dev.talialabs.talia.signer | grep -E 'state|username|program =' || true
 
 step "what whoever is this user can do: nothing to it"

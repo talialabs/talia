@@ -23,6 +23,9 @@ own=$home/own chain=$home/own/signer.keychain-db
 for tool in notarytool stapler; do
   [ -x /Library/Developer/CommandLineTools/usr/bin/$tool ] || { echo "first, without sudo: xcode-select --install"; exit 1; }
 done
+p12=$(cd "$(dirname "$p12")" && pwd)/$(basename "$p12")
+# The hidden user cannot read the folder this was called in.
+cd /
 printf 'Password of %s: ' "$p12"; IFS= read -rs secret; echo
 case $secret in *[\"\\]*) echo 'choose one without " and \'; exit 1 ;; esac
 trap '[ $? = 0 ] || echo "NOT installed. Take away what was made: sudo $here/remove"' EXIT
@@ -60,7 +63,9 @@ sudo -u "$SUDO_USER" -H security find-certificate -a -c "Developer ID Certificat
 [ ! -s "$own/between.pem" ] || as security import "$own/between.pem" -k "$chain" >/dev/null 2>&1 || true
 rm -f "$own/between.pem"
 found=$(as security find-identity -v -p codesigning "$chain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "\(.*\)"$/\1 \2/p')
-[ "$(grep -c . <<<"$found")" = 1 ] || { echo "the .p12 must hold exactly one key for signing, and the right password: ${found:-none}"; exit 1; }
+[ "$(grep -c . <<<"$found")" = 1 ] || {
+  echo "the .p12 must hold exactly one key for signing, valid on this Mac: ${found:-none}. In it:"
+  as security find-identity "$chain"; exit 1; }
 team=$(sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p' <<<"$found")
 [ -n "$team" ] || { echo "no team in: $found"; exit 1; }
 
