@@ -294,12 +294,12 @@ pub(crate) fn draw_glyph_run(
         kurbo::Vec2::default()
     };
 
-    let pixel_snap = if !hint {
-        GlyphPixelSnap::None
-    } else if FONT_EMBOLDEN_ENABLED {
+    // Outlines stay as the font has them, as in the text around a page and as browsers draw them on
+    // screens with small pixels.
+    let pixel_snap = if hint {
         GlyphPixelSnap::Baseline
     } else {
-        GlyphPixelSnap::Hinted
+        GlyphPixelSnap::None
     };
 
     let normalized_coords: &[i16] = bytemuck::cast_slice(run.normalized_coords());

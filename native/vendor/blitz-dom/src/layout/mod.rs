@@ -420,15 +420,19 @@ impl LayoutPassState<'_> {
                                 .filter(|size| *size >= 1.0)
                                 .unwrap_or(20.0);
                             let width = letters * (font_size * 0.6).round() + font_size * 1.26;
-                            let line_height = element_data
+                            let text = element_data
                                 .text_input_data()
-                                .and_then(|input| input.editor.try_layout())
+                                .and_then(|input| input.editor.try_layout());
+                            let line_height = text
                                 .map(|layout| layout.height() / layout.scale())
                                 .or(resolved_line_height);
+                            let baseline = text.and_then(|layout| {
+                                Some(layout.lines().next()?.metrics().baseline / layout.scale())
+                            });
                             let style = node.layout_style();
                             // One as wide as a part of its container may shrink with it.
                             let shrinks = style.size().width.into_raw().uses_percentage();
-                            return compute_leaf_layout(
+                            let mut output = compute_leaf_layout(
                                 inputs,
                                 &style,
                                 resolve_calc_value,
@@ -440,6 +444,22 @@ impl LayoutPassState<'_> {
                                     height: line_height.unwrap_or(16.0),
                                 },
                             );
+                            // The field stands on the line with its text, which is in its middle.
+                            if let (Some(line_height), Some(baseline)) = (line_height, baseline) {
+                                let edges = style
+                                    .padding()
+                                    .resolve_or_zero(inputs.parent_size.width, resolve_calc_value)
+                                    + style.border().resolve_or_zero(
+                                        inputs.parent_size.width,
+                                        resolve_calc_value,
+                                    );
+                                let room =
+                                    output.size.height - edges.vertical_axis_sum() - line_height;
+                                let baseline = edges.top + room / 2.0 + baseline;
+                                output.baselines.first = Some(baseline);
+                                output.baselines.last = Some(baseline);
+                            }
+                            return output;
                         }
                         _ => {}
                     }

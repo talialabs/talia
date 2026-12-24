@@ -109,6 +109,7 @@ fn is_presentation_attribute(tag: &str, name: &str) -> bool {
         | "stop-color"
         | "stop-opacity"
         | "text-anchor"
+        | "dominant-baseline"
         | "vector-effect" => true,
         // On animation elements `fill` is the animation fill mode.
         "fill" => !matches!(

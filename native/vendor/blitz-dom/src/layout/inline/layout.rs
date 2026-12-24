@@ -30,7 +30,7 @@ use crate::text::parley::{Edge, edge_of, stylo_to_parley};
 /// How large the triangle of a `<summary>` is, and the space after it, in font sizes. As in
 /// Chromium.
 pub const TRIANGLE_SIZE: f32 = 0.66;
-const TRIANGLE_GAP: f32 = 0.4;
+const TRIANGLE_GAP: f32 = 0.22;
 
 /// Subtract a child's margins from the definite axes of the available space it is laid out in.
 /// Taffy's convention is that the parent subtracts a child's margins from the available space

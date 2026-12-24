@@ -95,14 +95,25 @@ pub(crate) fn to_peniko_gradient(
             flags,
             // compat_mode,
             ..
-        } => radial_gradient((shape, position, items, *flags), origin_rect, current_color),
+        } => {
+            // Lengths in it are CSS pixels.
+            let rect = origin_rect.scale_from_origin(1.0 / scale);
+            let (gradient, transform) =
+                radial_gradient((shape, position, items, *flags), rect, current_color);
+            (gradient, transform.map(|transform| transform.then_scale(scale)))
+        }
         GenericGradient::Conic {
             angle,
             position,
             items,
             flags,
             ..
-        } => conic_gradient((angle, position, items, *flags), origin_rect, current_color),
+        } => {
+            let rect = origin_rect.scale_from_origin(1.0 / scale);
+            let (gradient, transform) =
+                conic_gradient((angle, position, items, *flags), rect, current_color);
+            (gradient, transform.map(|transform| transform.then_scale(scale)))
+        }
     }
 }
 

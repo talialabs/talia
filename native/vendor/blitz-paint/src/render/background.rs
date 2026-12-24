@@ -488,14 +488,40 @@ impl ElementCx<'_, '_> {
             frame_h - bg_size.height as f32,
         );
 
-        let transform = base_transform
-            * kurbo::Affine::translate((
-                origin_rect.x0 + bg_pos.x * self.scale,
-                origin_rect.y0 + bg_pos.y * self.scale,
-            ))
-            * viewport;
-
-        self.context.draw_svg_image(scene, &svg.tree, transform);
+        let BackgroundRepeat(repeat_x, repeat_y) = layer.repeat;
+        let clip_rect = self.box_rect(layer.clip);
+        let x = gradient_axis_tiling(
+            *repeat_x,
+            origin_rect.x0,
+            origin_rect.width(),
+            clip_rect.x0,
+            clip_rect.width(),
+            bg_pos.x * self.scale,
+            bg_size.width * self.scale,
+        );
+        let y = gradient_axis_tiling(
+            *repeat_y,
+            origin_rect.y0,
+            origin_rect.height(),
+            clip_rect.y0,
+            clip_rect.height(),
+            bg_pos.y * self.scale,
+            bg_size.height * self.scale,
+        );
+        if u64::from(x.count) * u64::from(y.count) > MAX_TILES {
+            return;
+        }
+        let base_transform = base_transform.pre_translate(Vec2::new(x.translate, y.translate));
+        for down in 0..y.count {
+            for along in 0..x.count {
+                let tile = Vec2::new(
+                    f64::from(along) * x.stride,
+                    f64::from(down) * y.stride,
+                );
+                let transform = base_transform.pre_translate(tile) * viewport;
+                self.context.draw_svg_image(scene, &svg.tree, transform);
+            }
+        }
     }
 
     fn draw_raster_image_layer(&self, scene: &mut impl PaintScene, layer: &ImageLayerStyles) {

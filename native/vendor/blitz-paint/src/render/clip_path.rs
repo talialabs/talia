@@ -123,7 +123,13 @@ impl ElementCx<'_, '_> {
         match shape {
             GenericBasicShape::Circle(circle) => {
                 let (cx, cy) = resolve_position(&circle.position, w, h, ox, oy);
-                let r = resolve_shape_radius(&circle.radius, w, h, cx - ox, cy - oy);
+                let r = match &circle.radius {
+                    // A percentage of the box's diagonal, as for a circle in SVG
+                    GenericShapeRadius::Length(length) => {
+                        resolve_lp(&length.0, w.hypot(h) / std::f64::consts::SQRT_2)
+                    }
+                    radius => resolve_shape_radius(radius, w, h, cx - ox, cy - oy),
+                };
                 Some(Circle::new(Point::new(cx, cy), r).into_path(0.1))
             }
             GenericBasicShape::Ellipse(ellipse) => {
