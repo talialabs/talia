@@ -1382,13 +1382,10 @@ mod tests {
             let rows = of(Folds::Turns);
             for row in of(Folds::Segments) {
                 let Row::Item(item) = &row else { continue };
-                let kept = match &item.kind {
-                    Kind::Error(_)
-                    | Kind::Compaction { .. }
-                    | Kind::Wake(_)
-                    | Kind::User { .. } => true,
-                    _ => false,
-                };
+                let kept = matches!(
+                    &item.kind,
+                    Kind::Error(_) | Kind::Compaction { .. } | Kind::Wake(_) | Kind::User { .. }
+                );
                 if kept {
                     assert!(rows.contains(&row), "{}: {}", case["name"], item.id);
                 }
