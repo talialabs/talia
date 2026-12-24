@@ -369,6 +369,7 @@ fn a_new_thread_takes_the_model_that_was_set_here() {
         runtime.find("new-thread").is_some()
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "its model", |runtime| {
         let selection = main_of(runtime).selection();
         selection.is_some_and(|selection| selection.model == other)
@@ -425,6 +426,7 @@ fn a_new_thread_gets_its_model_when_the_providers_are_known() {
         }
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     let model = |runtime: &Runtime<App>| {
         let selection = main_of(runtime).selection().cloned();

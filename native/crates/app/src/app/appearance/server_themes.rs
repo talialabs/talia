@@ -59,22 +59,11 @@ impl Main {
 }
 
 impl App {
-    /// The server whose themes these are: the one the app looks after on this computer, else one
-    /// that is on this computer all the same.
-    fn theme_server(&self) -> Option<&str> {
-        let here = self.here.environment_id();
-        let mut local = (self.machines.known.iter())
-            .filter(|one| loopback(&one.origin))
-            .map(|one| one.environment_id.as_str());
-        let first = local.clone().next();
-        local.find(|one| Some(*one) == here).or(first)
-    }
-
     /// After the servers were heard: keeps what this computer's one publishes, and applies its
     /// default theme and mode where they are new. True when the app looks different.
     #[doc(hidden)]
     pub fn tend_server_themes(&mut self) -> bool {
-        let Some(server) = self.theme_server().map(str::to_owned) else {
+        let Some(server) = self.this_computer().map(str::to_owned) else {
             return false;
         };
         let source = if self.machines.current.as_deref() == Some(&server) {

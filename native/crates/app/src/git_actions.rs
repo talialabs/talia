@@ -20,7 +20,7 @@ use crate::prose::Prose as _;
 pub const MESSAGE: &str = "commit-message";
 
 /// The row of the environment, which opens the list of editors where the server has any.
-pub fn environment(main: &Main, line: El) -> El {
+pub fn environment(look: &Look, main: &Main, line: El) -> El {
     if !opens(main) {
         return line;
     }
@@ -29,7 +29,8 @@ pub fn environment(main: &Main, line: El) -> El {
         .focusable(true)
         .expanded(main.commits.editors_open)
         .label(format!("Run on: {}", main.environment))
-        .radius(7.0)
+        .radius(8.0)
+        .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.commits.editors_open = !main.commits.editors_open;
@@ -57,7 +58,7 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         .pr(8.0)
         .gap(10.0)
         .items_center()
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(look.hover)
         .child(icon(&icons::CODE, 16.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.title))
@@ -68,8 +69,9 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         })
 }
 
-/// "Open in …" and all the editors, under the environment's row.
-pub fn editors(look: &Look, main: &Main) -> Option<El> {
+/// "Open in …" and all the editors, under the environment's row. Where they end their group, the
+/// card's line stands under them.
+pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
     if !main.commits.editors_open {
         return None;
     }
@@ -125,7 +127,7 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
             })
             .px(8.0)
             .py(6.0)
-            .border_sides([1.0, 0.0, 1.0, 0.0], look.line)
+            .border_sides([1.0, 0.0, if ends { 0.0 } else { 1.0 }, 0.0], look.line)
             .children(first)
             .child(
                 row()
@@ -208,7 +210,6 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
         .child(icon(&icons::DOTS, 14.0).color(look.muted));
     row()
         .items_center()
-        .pr(4.0)
         .child(col().grow(1.0).min_w(0.0).child(branch))
         .child(push)
         .child(more)
@@ -339,7 +340,7 @@ fn initialize(look: &Look, main: &Main) -> El {
         .pr(8.0)
         .gap(10.0)
         .items_center()
-        .radius(7.0)
+        .radius(8.0)
         .child(icon(&icons::BRANCH_PLUS, 16.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.title));
     if busy {
@@ -424,6 +425,7 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
     col()
         .key("git-menu")
         .role("menu")
+        .focus_group()
         .label("Git actions")
         .px(8.0)
         .py(6.0)

@@ -27,7 +27,8 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, pick, picked, reset, setting, switch,
+    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
+    switch,
 };
 use crate::sign_in_view::button;
 use crate::threads_page::mode_about;
@@ -481,7 +482,7 @@ fn model_row(
     if let Some(selection) = &values.model {
         let current = selection.clone();
         let id = project.to_owned();
-        controls.push(pick(
+        let model = pick(
             look,
             main,
             layer,
@@ -499,7 +500,8 @@ fn model_row(
                     main.set_project(&id, rules::MODEL, Some(rules::model_value(&model)));
                 }
             },
-        ));
+        );
+        controls.push(of_account(main, model, selection));
         if note.is_none() {
             controls.extend(effort(look, main, layer, catalog, project, selection));
         }

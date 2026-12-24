@@ -105,6 +105,11 @@ impl App {
                 main.on_leaving(&ids, &act);
             }
         }
+        let picks = threads.iter();
+        let picks: Vec<Pick> = picks.map(|(of, row)| Pick::new(of, &row.id)).collect();
+        if let Some(main) = self.main_mut() {
+            main.part_with(&picks);
+        }
     }
 
     /// Each project and machine that holds a thread of the group, in member order, where a

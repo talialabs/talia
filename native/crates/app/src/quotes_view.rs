@@ -8,6 +8,7 @@ use rune::{
     Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
+use talia_native_client::pictures::held;
 use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main};
@@ -47,12 +48,14 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
     };
     let selection = change.selection().filter(|_| !change.dragging);
     let texts = selection.map(TextSelection::texts).unwrap_or_default();
+    let texts = texts.iter().filter(|one| one.is_selected());
+    // A picture in a line of the words is marked in them (`media/lined.rs`).
+    let texts: Vec<_> = texts.map(|one| (one, held::unmarked(&one.text))).collect();
     let parts: Vec<(&str, Part)> = texts
         .iter()
-        .filter(|one| one.is_selected())
-        .map(|one| {
+        .map(|(one, words)| {
             let part = Part {
-                text: &one.text,
+                text: words,
                 from: one.range().start,
                 len: one.len,
                 place: &[],

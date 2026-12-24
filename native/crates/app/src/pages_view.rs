@@ -201,6 +201,7 @@ fn entry(look: &Look, main: &Main, page: Page) -> El {
         .center()
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(name)
         .help(name)
         .hover_fill(look.hover)

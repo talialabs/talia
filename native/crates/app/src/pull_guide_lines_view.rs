@@ -422,7 +422,11 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             .variant(variant)
             .control_size(ControlSize::Small)
             .disabled(off)
-            .on_press(move |app: &mut App| act(app, |main| run(main, &of)))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act(app, |main| run(main, &of));
+                // "Ask agent" may be for another machine.
+                app.hand_over(tx);
+            })
             .build(&look.kit)
     };
     let pane = main.pane();
@@ -434,7 +438,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .auto_grow(2, 8)
         // Return begins a line; with ⌘ or Ctrl it is the first button.
         .return_inserts_newline(true)
-        .on_submit(move |app: &mut App, _: &mut Tx| {
+        .on_submit(move |app: &mut App, tx: &mut Tx| {
             act(app, |main| {
                 if main.pull_takes_lines() {
                     main.hold_guide_comment(&submit);
@@ -442,6 +446,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
                     main.ask_guide_lines(&submit);
                 }
             });
+            app.hand_over(tx);
         })
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let out = event.key == Key::Escape;

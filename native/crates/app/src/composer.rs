@@ -19,6 +19,7 @@ use crate::app::continuation::Resume;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
+use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::prose::Prose as _;
@@ -287,7 +288,9 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
+        && (main.suggestion_key(event, tx)
+            || crate::ways_view::key(main, event)
+            || crate::new_thread::field_key(main, event, tx))
     {
         return true;
     }
@@ -399,21 +402,18 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
     let asked_from = app.place();
     let pane = app.main().map(Main::pane);
-    tx.open_files(
-        FileDialogOptions::default(),
-        move |app: &mut App, chosen, _: &mut Tx| {
-            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                return;
-            };
-            // The files were chosen for the thread the button was pressed on.
-            if app.place() == asked_from
-                && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
-            {
-                main.attach_files(&paths);
-            }
-            app.leave_pane(entered);
-        },
-    );
+    dialogs::open_several(tx, FileDialogOptions::default(), move |app, paths| {
+        let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+            return;
+        };
+        // The files were chosen for the thread the button was pressed on.
+        if app.place() == asked_from
+            && let Some(main) = app.main_mut()
+        {
+            main.attach_files(&paths);
+        }
+        app.leave_pane(entered);
+    });
 }
 
 /// What the empty field says.
