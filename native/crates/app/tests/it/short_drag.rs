@@ -11,11 +11,19 @@ use crate::threads::choose;
 use crate::window::actions;
 use crate::{scene_with, settle};
 
-fn short(name: &str) -> (Runtime<App>, tempfile::TempDir) {
+pub(crate) fn short(name: &str) -> (Runtime<App>, tempfile::TempDir) {
+    short_in(name, SIZE, || scenes::NOW)
+}
+
+pub(crate) fn short_in(
+    name: &str,
+    size: (f32, f32),
+    clock: fn() -> i64,
+) -> (Runtime<App>, tempfile::TempDir) {
     let folder = tempfile::tempdir().expect("a folder");
     let chosen = json!({"sidebarThreadList": "short"}).to_string();
     std::fs::write(folder.path().join("preferences.json"), chosen).expect("the choice");
-    let runtime = scene_with(folder.path().to_owned(), name, SIZE, || scenes::NOW);
+    let runtime = scene_with(folder.path().to_owned(), name, size, clock);
     assert!(runtime.find("short-list").is_some(), "the short list");
     (runtime, folder)
 }
@@ -43,18 +51,18 @@ fn listed(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
     found
 }
 
-fn names(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn names(runtime: &Runtime<App>) -> Vec<String> {
     listed(runtime).into_iter().map(|(name, _)| name).collect()
 }
 
-fn rect(runtime: &Runtime<App>, name: &str) -> [f32; 4] {
+pub(crate) fn rect(runtime: &Runtime<App>, name: &str) -> [f32; 4] {
     let all = listed(runtime);
     let found = all.iter().find(|(one, _)| one == name);
     found.unwrap_or_else(|| panic!("no {name}: {all:?}")).1
 }
 
 /// The first row under a heading.
-fn under(runtime: &Runtime<App>, heading: &str) -> String {
+pub(crate) fn under(runtime: &Runtime<App>, heading: &str) -> String {
     let all = names(runtime);
     let at = all.iter().position(|name| name == heading);
     let at = at.unwrap_or_else(|| panic!("no {heading}: {all:?}"));
@@ -178,7 +186,7 @@ fn a_row_the_app_places_itself_is_not_sorted() {
     }
 }
 
-fn heading_menu(runtime: &mut Runtime<App>, heading: &str) {
+pub(crate) fn heading_menu(runtime: &mut Runtime<App>, heading: &str) {
     let [x, y, w, h] = rect(runtime, heading);
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);

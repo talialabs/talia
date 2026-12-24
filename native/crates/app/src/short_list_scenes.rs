@@ -4,15 +4,18 @@ use std::sync::Arc;
 
 use rune::{Mods, PointerPress};
 use serde_json::json;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ShellFold};
 use talia_native_client::short_list::{CHOICE, SHORT};
 use talia_native_client::thread::RunStatus;
 use talia_native_client::thread_groups::{Group, Member, Part};
 use talia_native_client::wire::ShellItem;
 
-use crate::app::App;
+use crate::app::{App, Main, Server};
 use crate::scenes::{Scene, answer, show, thread_of};
 use crate::{glance_scenes, settings_scenes, tidy_view};
+
+const ELSEWHERE: &str = "env-build";
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("short-list", |app| listed(app, false)),
@@ -20,6 +23,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("short-list-picked", |app| picked(app, false)),
     ("short-list-picked-dark", |app| picked(app, true)),
     ("short-list-group-menu", |app| group_menu(app, false)),
+    ("short-list-servers", |app| servers(app, false)),
 ];
 
 /// Every section open: a pinned thread, one of every state, a group of two, drafts, and threads
@@ -109,4 +113,37 @@ fn group_menu(app: &mut App, dark: bool) {
         icon: None,
     };
     app.set_group_menu(Some((Part::Active, group)));
+}
+
+/// A second server, one of whose threads has the id of one of the first.
+fn servers(app: &mut App, dark: bool) {
+    listed(app, dark);
+    let mut other = Box::new(Main::new(Server::Scripted(Vec::new())));
+    other.environment = "Build box".into();
+    other.view.connection = Connection::Connected { failures: 0 };
+    let threads: Vec<_> = [("t10", "Wire the second lamp"), ("k1", "Oil the gate")]
+        .map(|(id, title)| {
+            json!({
+                "id": id, "projectId": "k", "title": title,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+                "runtimeMode": "full-access", "status": "completed", "latestRunId": "r",
+                "latestRunStartedAt": "2026-12-21T10:40:00Z",
+                "latestRunCompletedAt": "2026-12-21T10:50:00Z",
+                "lastVisitedAt": "2026-12-21T11:55:00Z",
+                "createdAt": "2026-12-21T07:00:00Z", "updatedAt": "2026-12-21T10:50:00Z",
+            })
+        })
+        .into();
+    let item = json!({"kind": "snapshot", "snapshot": {
+        "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+        "projects": [{"id": "k", "title": "Gatehouse", "workspaceRoot": "/srv/gatehouse"}],
+        "threads": threads,
+    }});
+    let mut fold = ShellFold::default();
+    let Ok(item) = serde_json::from_value::<ShellItem>(item) else {
+        return;
+    };
+    fold.apply(item);
+    other.view.shell = Arc::new(fold.view());
+    app.machines.hold_screen(ELSEWHERE, other);
 }
