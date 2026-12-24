@@ -1,0 +1,409 @@
+//! What a person sees of the surface that changes its size, on Rune's own clock.
+//!
+//! The window is 400 by 600; the surface stands on the line 300 from the top, in the middle.
+
+use rune::{App as Host, AppSpec, Color, Cx, Easing, El, ElementInfo, Env, Runtime, col, el};
+use talia_native_parts::news;
+use talia_native_parts::surface::Surface;
+
+struct Page {
+    surface: Surface,
+    content: Option<(&'static str, [f32; 2])>,
+    corner: f32,
+    above: f32,
+    /// The window holds still, as it does while its lists take a server's news.
+    still: bool,
+    approved: u32,
+    under: u32,
+}
+
+const FRAME: f64 = 1.0 / 60.0;
+
+fn view(page: &Page, cx: &mut Cx<Page>) -> El {
+    let content = page.content.map(|(name, [width, height])| {
+        let approve = el()
+            .key("approve")
+            .size(60.0, 20.0)
+            .role("button")
+            .label("Approve")
+            .on_press(|page: &mut Page| page.approved += 1);
+        (name, col().w(width).h(height).items_center().child(approve))
+    });
+    let surface = page.surface.draw(
+        col().fill(Color::WHITE),
+        page.corner,
+        content,
+        cx.is_reduced_motion(),
+    );
+    let under = el()
+        .key("under")
+        .w_full()
+        .h(40.0)
+        .role("button")
+        .label("Under")
+        .on_press(|page: &mut Page| page.under += 1);
+    let window = col()
+        .w_full()
+        .h_full()
+        .child(col().h(page.above).justify_end().child(under))
+        .child(surface)
+        .child(col().key("below").h(100.0));
+    if page.still {
+        news::still(window)
+    } else {
+        window
+    }
+}
+
+fn empty() -> Runtime<Page> {
+    let spec = AppSpec::new("parts", (400.0, 600.0), || unreachable!(), view);
+    let host = Host::new_with(spec, || Page {
+        surface: Surface::default(),
+        content: None,
+        corner: 16.0,
+        above: 300.0,
+        still: false,
+        approved: 0,
+        under: 0,
+    });
+    let mut runtime = host.headless_runtime((400.0, 600.0), Env::new(false, 1.0));
+    while runtime.frame(FRAME) {}
+    runtime
+}
+
+/// With content of this size, come and at rest.
+fn open(size: [f32; 2]) -> Runtime<Page> {
+    let mut runtime = empty();
+    pressed(&mut runtime, |page| page.content = Some(("a", size)));
+    rest(&mut runtime);
+    runtime
+}
+
+/// Changes the page as a server's news do: nobody pressed, and nothing asks to move.
+fn told(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
+    runtime.update(|page, _| change(page));
+}
+
+/// The same as what a press does.
+fn pressed(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
+    runtime.update(|page, tx| {
+        change(page);
+        tx.animated();
+    });
+}
+
+fn frames(runtime: &mut Runtime<Page>, count: usize) {
+    for _ in 0..count {
+        runtime.frame(FRAME);
+    }
+}
+
+fn rest(runtime: &mut Runtime<Page>) {
+    for _ in 0..90 {
+        if !runtime.frame(FRAME) {
+            assert!(!runtime.animating());
+            return;
+        }
+    }
+    panic!("it never comes to rest");
+}
+
+fn find(runtime: &Runtime<Page>, key: &str) -> Option<ElementInfo> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key))
+}
+
+fn surface(runtime: &Runtime<Page>) -> ElementInfo {
+    find(runtime, "surface").expect("the surface")
+}
+
+fn size(runtime: &Runtime<Page>) -> [f32; 2] {
+    let one = surface(runtime);
+    [one.rect[2], one.rect[3]]
+}
+
+/// The middle of the bottom edge.
+fn foot(runtime: &Runtime<Page>) -> [f32; 2] {
+    let [x, y, width, height] = surface(runtime).rect;
+    [x + width / 2.0, y + height]
+}
+
+fn close(one: f32, other: f32, by: f32) -> bool {
+    (one - other).abs() <= by
+}
+
+/// How far along the pill's curve a movement of `time` seconds is after `count` frames.
+fn along(count: u8, time: f32) -> f32 {
+    Easing::ENTER.eval((f32::from(count) / 60.0 / time).min(1.0))
+}
+
+fn still(runtime: &Runtime<Page>) -> Option<f64> {
+    runtime.state.surface.still_since(runtime.clock())
+}
+
+fn press(runtime: &mut Runtime<Page>, x: f32, y: f32) {
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+}
+
+#[test]
+fn the_size_glides_in_its_own_times_from_the_foot() {
+    for holds_still in [false, true] {
+        let mut runtime = open([200.0, 100.0]);
+        told(&mut runtime, |page| {
+            page.still = holds_still;
+            page.content = Some(("a", [360.0, 160.0]));
+        });
+        // The first frame lays the content out; the box starts from the next.
+        runtime.frame(FRAME);
+        assert_eq!(size(&runtime), [200.0, 100.0], "at the start");
+        for count in 1..=18 {
+            runtime.frame(FRAME);
+            let [width, height] = size(&runtime);
+            assert!(
+                close(width, 200.0 + 160.0 * along(count, 0.26), 0.7),
+                "frame {count}: width {width}"
+            );
+            assert!(
+                close(height, 100.0 + 60.0 * along(count, 0.24), 0.7),
+                "frame {count}: height {height}"
+            );
+            let [x, y] = foot(&runtime);
+            assert!(close(x, 200.0, 0.6) && close(y, 300.0, 0.6), "{x} {y}");
+            assert_eq!(find(&runtime, "below").expect("below").rect[1], 300.0);
+        }
+        assert_eq!(size(&runtime), [360.0, 160.0], "at the end");
+        rest(&mut runtime);
+    }
+}
+
+#[test]
+fn a_change_half_way_goes_on_from_where_it_is() {
+    let mut runtime = open([200.0, 100.0]);
+    told(&mut runtime, |page| {
+        page.content = Some(("a", [360.0, 200.0]))
+    });
+    frames(&mut runtime, 4);
+    let mut last = size(&runtime);
+    assert!(last[0] > 210.0 && last[0] < 350.0, "half way: {last:?}");
+    told(&mut runtime, |page| {
+        page.content = Some(("a", [100.0, 40.0]))
+    });
+    for count in 0..40 {
+        runtime.frame(FRAME);
+        let now = size(&runtime);
+        // No jump to where it was going, nor back to where it came from.
+        assert!(
+            close(now[0], last[0], 60.0) && close(now[1], last[1], 50.0),
+            "frame {count}: {last:?} then {now:?}"
+        );
+        let [x, y] = foot(&runtime);
+        assert!(close(x, 200.0, 0.6) && close(y, 300.0, 0.6), "{x} {y}");
+        last = now;
+    }
+    assert_eq!(last, [100.0, 40.0]);
+}
+
+#[test]
+fn it_comes_and_goes_small_from_below() {
+    let mut runtime = empty();
+    pressed(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 100.0]))
+    });
+    frames(&mut runtime, 2);
+    let start = surface(&runtime);
+    assert!(start.opacity < 0.5 && start.scale < 0.98, "{start:?}");
+    assert!(foot(&runtime)[1] > 300.5 && foot(&runtime)[1] <= 303.0);
+    frames(&mut runtime, 3);
+    let middle = surface(&runtime);
+    assert!(middle.opacity > start.opacity && middle.opacity < 0.99);
+    assert!(middle.scale > start.scale && middle.scale < 1.0);
+    rest(&mut runtime);
+    let end = surface(&runtime);
+    assert_eq!((end.opacity, end.scale), (1.0, 1.0));
+    assert_eq!(end.rect, [100.0, 200.0, 200.0, 100.0]);
+
+    pressed(&mut runtime, |page| page.content = None);
+    frames(&mut runtime, 3);
+    let going = surface(&runtime);
+    assert!(going.exiting && going.opacity < 0.9 && going.scale < 0.99);
+    // It stays where it was, but for the way it goes: its own size, 3 points lower.
+    let [x, y] = foot(&runtime);
+    assert!(close(x, 200.0, 0.6) && y > 300.0 && y <= 303.0, "{x} {y}");
+    assert!(close(going.rect[2] / going.scale, 200.0, 0.6), "{going:?}");
+    // What leaves takes no press.
+    let approve = find(&runtime, "approve").expect("it is still drawn").rect;
+    press(
+        &mut runtime,
+        approve[0] + approve[2] / 2.0,
+        approve[1] + approve[3] / 2.0,
+    );
+    assert_eq!(runtime.state.approved, 0);
+    frames(&mut runtime, 8);
+    assert!(find(&runtime, "surface").is_none(), "gone after 140 ms");
+    rest(&mut runtime);
+}
+
+#[test]
+fn what_is_new_in_it_fades_in_from_below() {
+    let mut runtime = open([200.0, 100.0]);
+    told(&mut runtime, |page| {
+        page.content = Some(("b", [200.0, 100.0]))
+    });
+    runtime.frame(FRAME);
+    let start = find(&runtime, "face-b").expect("the new content");
+    assert!(start.opacity < 0.05, "{}", start.opacity);
+    assert!(close(start.rect[1], 202.0, 0.2), "{}", start.rect[1]);
+    frames(&mut runtime, 5);
+    let middle = find(&runtime, "face-b").expect("the new content");
+    assert!(middle.opacity > 0.3 && middle.opacity < 0.9);
+    assert!(middle.rect[1] > 200.1 && middle.rect[1] < 201.9);
+    frames(&mut runtime, 6);
+    let end = find(&runtime, "face-b").expect("the new content");
+    assert_eq!((end.opacity, end.rect[1]), (1.0, 200.0), "after 180 ms");
+    rest(&mut runtime);
+}
+
+#[test]
+fn the_corner_turns_with_a_press_and_at_once_on_news() {
+    let mut runtime = open([200.0, 100.0]);
+    pressed(&mut runtime, |page| page.corner = 24.0);
+    frames(&mut runtime, 4);
+    let middle = surface(&runtime).radius;
+    assert!(middle > 16.5 && middle < 23.5, "{middle}");
+    rest(&mut runtime);
+    assert_eq!(surface(&runtime).radius, 24.0);
+    told(&mut runtime, |page| page.corner = 18.0);
+    runtime.frame(FRAME);
+    assert_eq!(surface(&runtime).radius, 18.0);
+}
+
+#[test]
+fn with_reduced_motion_everything_lands() {
+    let mut runtime = empty();
+    runtime.set_system_reduced_motion(true);
+    pressed(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 100.0]))
+    });
+    frames(&mut runtime, 2);
+    let come = surface(&runtime);
+    assert_eq!((come.opacity, come.scale), (1.0, 1.0));
+    assert_eq!(come.rect, [100.0, 200.0, 200.0, 100.0]);
+    rest(&mut runtime);
+    pressed(&mut runtime, |page| {
+        page.content = Some(("b", [300.0, 60.0]));
+        page.corner = 24.0;
+    });
+    frames(&mut runtime, 2);
+    assert_eq!(surface(&runtime).rect, [50.0, 240.0, 300.0, 60.0]);
+    assert_eq!(surface(&runtime).radius, 24.0);
+    assert_eq!(find(&runtime, "face-b").expect("new").opacity, 1.0);
+    rest(&mut runtime);
+    pressed(&mut runtime, |page| page.content = None);
+    runtime.frame(FRAME);
+    assert!(find(&runtime, "surface").is_none());
+}
+
+#[test]
+fn at_rest_it_asks_for_no_frame() {
+    let mut runtime = empty();
+    assert!(!runtime.frame(FRAME) && !runtime.animating());
+    pressed(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 100.0]))
+    });
+    rest(&mut runtime);
+    assert!(!runtime.frame(FRAME) && !runtime.animating());
+    // The same content again is no change.
+    told(&mut runtime, |_| {});
+    frames(&mut runtime, 2);
+    assert!(!runtime.frame(FRAME) && !runtime.animating());
+}
+
+#[test]
+fn it_says_since_when_it_has_stood_still() {
+    let mut runtime = empty();
+    assert_eq!(still(&runtime), None, "not there");
+    pressed(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 100.0]))
+    });
+    let came = runtime.clock();
+    runtime.frame(FRAME);
+    assert_eq!(still(&runtime), None, "just come");
+    rest(&mut runtime);
+    frames(&mut runtime, 30);
+    let first = still(&runtime).expect("still");
+    assert!(first >= came + 0.26 && first < came + 0.4, "{first} {came}");
+
+    // Another size, the same content.
+    let changed = runtime.clock();
+    told(&mut runtime, |page| {
+        page.content = Some(("a", [300.0, 160.0]))
+    });
+    frames(&mut runtime, 4);
+    assert_eq!(still(&runtime), None, "while it grows");
+    frames(&mut runtime, 30);
+    let second = still(&runtime).expect("still");
+    assert!(second >= changed + 0.26, "{second} {changed}");
+
+    // Other content of the same size.
+    let changed = runtime.clock();
+    told(&mut runtime, |page| {
+        page.content = Some(("b", [300.0, 160.0]))
+    });
+    runtime.frame(FRAME);
+    assert_eq!(still(&runtime), None, "new content");
+    frames(&mut runtime, 30);
+    assert!(still(&runtime).expect("still") >= changed + 0.18);
+
+    // Its place moves: something above it grows.
+    let changed = runtime.clock();
+    told(&mut runtime, |page| page.above = 340.0);
+    frames(&mut runtime, 30);
+    assert!(still(&runtime).expect("still") >= changed, "it was moved");
+
+    told(&mut runtime, |page| page.content = None);
+    runtime.frame(FRAME);
+    assert_eq!(still(&runtime), None, "gone");
+}
+
+/// A press between the frame that shows the content at its new place and the box's first step.
+#[test]
+fn content_that_has_just_grown_is_not_still_for_a_press() {
+    let mut runtime = open([200.0, 100.0]);
+    frames(&mut runtime, 30);
+    told(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 200.0]))
+    });
+    runtime.frame(FRAME);
+    runtime.pointer_move(200.0, 110.0);
+    runtime.pointer_down(200.0, 110.0);
+    assert_eq!(still(&runtime), None);
+}
+
+#[test]
+fn what_is_not_yet_shown_takes_no_press() {
+    let mut runtime = open([200.0, 100.0]);
+    told(&mut runtime, |page| {
+        page.content = Some(("a", [200.0, 200.0]))
+    });
+    runtime.frame(FRAME);
+    // The button lies at the top of the new content; the box has not reached it.
+    let approve = find(&runtime, "approve").expect("approve").rect;
+    assert!(approve[1] < surface(&runtime).rect[1]);
+    press(&mut runtime, 200.0, approve[1] + 4.0);
+    assert_eq!(runtime.state.approved, 0);
+    rest(&mut runtime);
+    press(&mut runtime, 200.0, approve[1] + 4.0);
+    assert_eq!(runtime.state.approved, 1, "and once it has, it does");
+}
+
+#[test]
+fn beside_it_the_window_takes_presses() {
+    let mut runtime = open([200.0, 100.0]);
+    press(&mut runtime, 20.0, 280.0);
+    press(&mut runtime, 380.0, 280.0);
+    assert_eq!(runtime.state.under, 2);
+    press(&mut runtime, 200.0, 280.0);
+    assert_eq!(runtime.state.under, 2, "not through the box");
+}

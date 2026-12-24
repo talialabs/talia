@@ -10,6 +10,7 @@
 pub mod list;
 pub mod news;
 mod paint;
+pub mod surface;
 pub mod switch;
 pub mod values;
 
