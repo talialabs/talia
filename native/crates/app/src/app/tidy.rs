@@ -5,14 +5,14 @@
 //! server's screen holds the same one. What is done to several is done on each row's own screen,
 //! and what failed is told together. The list is the one of every server (`one_list.rs`).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::glance;
-use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow, order};
 use talia_native_client::thread_groups::{self, Group};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
@@ -52,8 +52,19 @@ pub struct Window {
     short: bool,
     /// Which of its two lower sections, Snoozed and Settled, are open.
     low_open_in_short: Vec<Section>,
+    /// The pins of each server, by environment: one that is pinned goes above them all.
+    pins: HashMap<String, Pins>,
     /// Where the open thread is, and what was closed over it.
     pub(super) selected: selected_place::Window,
+}
+
+/// What a server's list has of pinned threads.
+#[derive(Default)]
+struct Pins {
+    /// The first of their keys.
+    first: Option<String>,
+    /// The threads pinned since that the list does not show so yet, each with its key.
+    sent: Vec<(String, String)>,
 }
 
 /// What the section of the short list goes by that a row is in.
@@ -747,6 +758,41 @@ impl Main {
         self.tidy.store = Some(store);
         self.tidy.window = window;
         self.list_chosen();
+    }
+
+    /// Another list of the server has arrived.
+    pub(in crate::app) fn note_pins(&self) {
+        let threads = &self.view.shell.threads;
+        let first = { threads.iter() }
+            .filter_map(|row| row.pin_key.as_ref())
+            .min();
+        let mut window = locked(&self.tidy.window);
+        let pins = window.pins.entry(self.environment.clone()).or_default();
+        pins.first = first.cloned();
+        pins.sent.retain(|(thread, _)| {
+            { self.view.shell.thread(thread) }.is_some_and(|row| row.pin_key.is_none())
+        });
+    }
+
+    /// The key that lists `thread` above the pinned threads of every server.
+    pub(in crate::app) fn key_above_pins(&self, thread: &str) -> Option<String> {
+        self.note_pins();
+        let mut window = locked(&self.tidy.window);
+        let keys = window.pins.values().flat_map(|pins| {
+            let sent = pins.sent.iter().map(|(_, key)| key);
+            pins.first.iter().chain(sent)
+        });
+        let key = order::above_pins(keys.map(String::as_str))?;
+        let pins = window.pins.entry(self.environment.clone()).or_default();
+        pins.sent.push((thread.to_owned(), key.clone()));
+        Some(key)
+    }
+
+    /// The server did not pin it.
+    pub(in crate::app) fn forget_pin(&self, thread: &str) {
+        if let Some(pins) = locked(&self.tidy.window).pins.get_mut(&self.environment) {
+            pins.sent.retain(|(of, _)| of != thread);
+        }
     }
 
     /// The choices were read: with the other list a selection made in this one is over, as it may

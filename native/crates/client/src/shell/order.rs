@@ -122,6 +122,14 @@ pub fn between(before: Option<&str>, after: Option<&str>) -> Option<String> {
     })
 }
 
+/// The key that lists a pinned thread above those with the keys `pinned`, of every server
+/// (`topOfPinnedRunOrderKey`). Without a key it would list below all that have one. None when the
+/// first of them is not a key.
+#[must_use]
+pub fn above_pins<'a>(pinned: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    between(None, pinned.into_iter().min())
+}
+
 /// `count` keys in order, evenly apart (`generateSpreadPinOrderKeys`).
 #[must_use]
 pub fn spread(count: usize) -> Vec<String> {
@@ -332,7 +340,7 @@ pub enum Told {
     Pin(String),
     PinnedKey(String),
     ActiveKey(String),
-    /// Pins it with no key, which lists it at the top.
+    /// Pins it above all others, where the place it was dropped at cannot be written.
     PinTop,
     /// Into a group or out of its own: the group it gets, then the one it had at the drop.
     Group(Box<(Option<Group>, Option<Group>)>),
