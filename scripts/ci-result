@@ -39,12 +39,19 @@ for line in lines:
         print(line)
     seen.add(line)
 bad = [name for name, job in needs.items() if job["result"] not in ("success", "skipped")]
-# The hourly version is signed on the word of this job: a complete run is green only when every part of it ran.
+# The hourly version is signed on the word of this job for a commit of `rewrite`: green only when every part ran. The names stand here
+# and not only in task.yml, where a merge can lose a job together with its name in `needs`.
 # `crates` and `chosen` are the forms that `test`, `walk` and `parity` take for a single task.
-everything = needs["plan"].get("outputs", {}).get("everything") == "true"
-if not everything and os.environ.get("GITHUB_REF") == "refs/heads/rewrite":
+EVERY = {"plan", "lint", "server", "archive", "test", "walk", "parity", "native-build", "native"}
+FOR_A_TASK = {"crates", "chosen"}
+everything = needs.get("plan", {}).get("outputs", {}).get("everything") == "true"
+line = os.environ.get("GITHUB_REF") == "refs/heads/rewrite"
+if line and not everything:
     bad.append("plan (not everything was asked for)")
-if everything:
-    bad += [name + " (did not run)" for name, job in needs.items() if job["result"] == "skipped" and name not in ("crates", "chosen")]
+if line or everything:
+    bad += [f"{name} (did not run)" for name in sorted(EVERY) if needs.get(name, {}).get("result", "skipped") == "skipped"]
+    bad += [f"{name} (nobody knows this part)" for name in sorted(needs.keys() - EVERY - FOR_A_TASK)]
+    bad += [f"{name} (is not there)" for name in sorted(FOR_A_TASK - needs.keys())]
+    bad += [f"{name} (belongs to a task)" for name in sorted(FOR_A_TASK & needs.keys()) if needs[name]["result"] != "skipped"]
 print(f"=== {'GREEN' if not bad else 'RED: ' + ', '.join(bad)}")
 sys.exit(bool(bad))
