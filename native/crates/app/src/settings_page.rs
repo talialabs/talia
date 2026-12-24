@@ -177,7 +177,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             })),
         Page::Providers => providers(look, main, column >= BESIDE, &mut layer),
         Page::Threads => threads_page::threads(look, app, main, column, &mut layer),
-        Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::Scheduled => scheduled_view::page(look, app, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, main, column, &mut layer),
@@ -305,7 +305,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(crate::device_settings_clouds_view::dialogs(
                 look, main, window,
             ))
-            .children(scheduled_view::dialogs(look, main, window))
+            .children(scheduled_view::dialogs(look, app, main, window))
             .children(schedule_form_view::dialog(look, app, main, window))
             .children(crate::deliveries_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))
