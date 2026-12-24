@@ -3,8 +3,7 @@
 
 use serde_json::Value;
 
-use crate::html::is_tool;
-use crate::tool_sentences::result;
+use crate::tool_sentences::{result, tool_named};
 
 /// In UTF-16 units, as the server counts them (`SEND_TO_USER_MAX_LENGTH`).
 const LONGEST: usize = 4_000;
@@ -12,7 +11,9 @@ const LONGEST: usize = 4_000;
 /// What a finished tool call sent, if it sent something. A call that runs or failed stays a step.
 #[must_use]
 pub fn of(name: &str, output: &Value, status: &str) -> Option<String> {
-    if status != "completed" || !is_tool(name, "send_to_user") {
+    // OpenCode's code mode answers for the tool its script called.
+    let sends = name == "execute" || tool_named(name) == Some("send_to_user");
+    if status != "completed" || !sends {
         return None;
     }
     let (Some(said), false) = result(output, 0) else {

@@ -408,6 +408,20 @@ const CASES = [
       { ...said("a9", "r1", 90), nodeId: "n2" },
     ],
   },
+  {
+    name: "a replaced attempt that answered and then sent a message to the user",
+    runs: [run("r1", 1, 0, 100)],
+    attempts: [attempt("a1", "r1", 1, "n1", "superseded", 0, 30), attempt("a2", "r1", 2, "n2", "completed", 30, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4, { nodeId: "n1" }),
+      { ...said("a8", "r1", 7), nodeId: "n1" },
+      sent("m1", "r1", 9, { nodeId: "n1" }),
+      user("u2", "r1", 30, "steer"),
+      command("c2", "r1", 45, { nodeId: "n2" }),
+      { ...said("a9", "r1", 90), nodeId: "n2" },
+    ],
+  },
 ];
 
 // Running turns, of which only what the "Working" line tells as wrong is compared.

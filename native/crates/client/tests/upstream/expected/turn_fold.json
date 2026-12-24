@@ -4569,6 +4569,200 @@
   ]
  },
  {
+  "name": "a replaced attempt that answered and then sent a message to the user",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "attempts": [
+   {
+    "id": "a1",
+    "runId": "r1",
+    "attemptOrdinal": 1,
+    "rootNodeId": "n1",
+    "status": "superseded",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:30.000Z"
+   },
+   {
+    "id": "a2",
+    "runId": "r1",
+    "attemptOrdinal": 2,
+    "rootNodeId": "n2",
+    "status": "completed",
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": "n1",
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a8",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": "n1",
+    "ordinal": 7,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:07.000Z",
+    "completedAt": "2026-12-21T09:00:09.000Z",
+    "updatedAt": "2026-12-21T09:00:09.000Z",
+    "messageId": "a8",
+    "text": "The beds are laid out.",
+    "streaming": false
+   },
+   {
+    "id": "m1",
+    "threadId": "t",
+    "type": "dynamic_tool",
+    "runId": "r1",
+    "nodeId": "n1",
+    "ordinal": 9,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "toolName": "mcp__t3-code__send_to_user",
+    "input": {
+     "message": "The seeds are in the shed."
+    },
+    "output": {
+     "sentMessage": "The seeds are in the shed."
+    }
+   },
+   {
+    "id": "u2",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:30.000Z",
+    "updatedAt": "2026-12-21T09:00:30.000Z",
+    "messageId": "u2",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "steer",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": "n2",
+    "ordinal": 45,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:45.000Z",
+    "completedAt": "2026-12-21T09:00:47.000Z",
+    "updatedAt": "2026-12-21T09:00:47.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a9",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": "n2",
+    "ordinal": 90,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:30.000Z",
+    "completedAt": "2026-12-21T09:01:32.000Z",
+    "updatedAt": "2026-12-21T09:01:32.000Z",
+    "messageId": "a9",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   "a8",
+   "m1",
+   "u2",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a9"
+  ],
+  "pressed": [
+   "u1",
+   "a8",
+   "m1",
+   "u2",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "c2",
+   "a9"
+  ]
+ },
+ {
   "name": "tests that failed",
   "running": true,
   "runs": [

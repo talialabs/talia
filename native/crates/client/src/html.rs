@@ -31,7 +31,7 @@ pub struct Page {
 }
 
 /// Whether a tool's name is this server's `tool`, in any provider's spelling.
-pub(crate) fn is_tool(name: &str, tool: &str) -> bool {
+fn is_tool(name: &str, tool: &str) -> bool {
     let name = name.trim();
     let name = name
         .strip_suffix(" completed")

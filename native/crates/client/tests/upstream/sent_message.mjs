@@ -9,7 +9,8 @@ const PROGRAM = `export { sentMessageFromToolItem } from "./src/toolOutput.ts";`
 
 const NAMES = [
   "send_to_user", "mcp__t3-code__send_to_user", "mcp__t3_code__send_to_user", "t3-code.send_to_user",
-  "t3-code_send_to_user", "mcp__t3-code__send_to_user completed", "execute", "mcp__other__send_to_user", "send_to",
+  "t3-code_send_to_user", "t3-code-0a1b2c_send_to_user", "t3-code-thread_1_send_to_user", "t3-code-0a1b2c_html_render",
+  "mcp__t3-code__send_to_user completed", "execute", "execute completed", "mcp__other__send_to_user", "send_to",
   "html_render",
 ];
 const sentMessage = "Draft reply:\n\n> Thanks, **Thursday** works.";

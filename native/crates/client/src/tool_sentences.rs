@@ -116,7 +116,7 @@ static PREFIXED: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(.+)$"));
 
 /// The tool of the server a name means, however the agent spells it (`resolveT3McpToolName`).
-fn tool_named(value: &str) -> Option<&'static str> {
+pub(crate) fn tool_named(value: &str) -> Option<&'static str> {
     let known = |name: &str| {
         // The table holds two more sentences under names of its own.
         let found = TABLE
