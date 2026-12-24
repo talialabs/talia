@@ -136,6 +136,8 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
   is submitted. Gatekeeper is said to take
   the image's own for it, which Apple's page does not say: the first start on a Mac without network is not tried. The app asks Gatekeeper about itself as it
   starts (`updater/signature.rs`), so without network a copy from the image may turn its updates off until the next start.
+- The Mac app's icon is `docs/design/logo/icon.svg`: `native/scripts/mac-icon` draws the pictures (kept in
+  `native/icon/talia.iconset`), and `mac-app` makes `talia.icns` of them with `iconutil`. That step has not run on a Mac yet.
 - `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. The check lets one name of
   macOS's own pass in the image, `.fseventsd`; any other makes the first dry run fail.
 

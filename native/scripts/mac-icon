@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Draws the pictures of the Mac app's icon, native/icon/talia.iconset, from an icon of docs/design/logo:
+#   native/scripts/mac-icon [icon | icon-open | icon-ta]
+#
+# They are kept in git, because a Mac has no tool that draws an SVG the same everywhere; mac-app makes the
+# .icns of them. The drawing is done by sharp, from upstream's checkout (scripts/upstream-env.sh).
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+name=${1:-icon}
+. "$here/scripts/upstream-env.sh"
+sharp=$(find "$TALIA_UPSTREAM/node_modules/.pnpm" -maxdepth 1 -name 'sharp@*' | sort | head -1)/node_modules/sharp
+out=$here/native/icon/talia.iconset
+mkdir -p "$out"
+node --input-type=module - "$sharp" "$here/docs/design/logo" "$name" "$out" <<'NODE'
+import fs from "node:fs";
+import { createRequire } from "node:module";
+const [sharpAt, logo, name, out] = process.argv.slice(2);
+const sharp = createRequire(`${sharpAt}/package.json`)(sharpAt);
+const drawing = (small) => {
+  const file = small && fs.existsSync(`${logo}/${name}-small.svg`) ? `${name}-small` : name;
+  return fs.readFileSync(`${logo}/${file}.svg`, "utf8").replace(/<svg[^>]*>|<\/svg>/g, "");
+};
+for (const points of [16, 32, 128, 256, 512]) {
+  for (const scale of [1, 2]) {
+    const size = points * scale;
+    // Apple's measure for an icon in the Dock: 824 of 1024, with nothing around it.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
+      <g transform="translate(100 100) scale(12.875)">${drawing(size <= 32)}</g></svg>`;
+    const file = `${out}/icon_${points}x${points}${scale === 2 ? "@2x" : ""}.png`;
+    await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toFile(file);
+  }
+}
+NODE

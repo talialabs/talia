@@ -14,6 +14,8 @@ The mark is a lower-case t with one cut. Closed is the everyday logo. While agen
 | the name with タリア ("talia" in Japanese) | `name-ja.svg` | `name-ja-dark.svg` |
 
 - **Icons:** `icon.svg` (also `assets/icon.svg`) and `icon-open.svg`. From 32 px down use `icon-small.svg` and `icon-open-small.svg`.
+- **The Mac app:** `native/scripts/mac-icon` draws `icon.svg` in Apple's measure into `native/icon/talia.iconset`;
+  `mac-icon icon-open` or `mac-icon icon-ta` takes another one.
 - **Extra:** `icon-ta.svg`, タ, for stickers or as another icon.
 - **Colours:** ink `#0d0d14`, white `#f6f6fb`, pink `#ff2e88`, and blue `#4fc8ff` for the eye only.
 
