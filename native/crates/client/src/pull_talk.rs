@@ -562,8 +562,19 @@ impl Draft {
             (Some(one), Some(two)) => (one == two).then_some(one),
             (one, two) => one.or(two),
         };
-        for comment in other.comments {
-            if !self.comments.contains(&comment) {
+        for mut comment in other.comments {
+            // Each draft counted its own from the start (`held-1`), and one is taken out by its id.
+            let ids = { self.comments.iter() }
+                .filter_map(|one| one.id.strip_prefix("held-")?.parse::<u64>().ok());
+            comment.id = format!("held-{}", ids.max().unwrap_or(0) + 1);
+            let same = |one: &Held| {
+                let id = one.id.clone();
+                *one == Held {
+                    id,
+                    ..comment.clone()
+                }
+            };
+            if !self.comments.iter().any(same) {
                 self.comments.push(comment);
             }
         }
@@ -775,13 +786,19 @@ mod tests {
     fn two_drafts_of_one_pull_request_become_one_with_every_word() {
         let folder = tempfile::tempdir().expect("a folder");
         let store = Store::new(folder.path());
+        let line = |id: &str, line: u32, body: &str| {
+            json!({"id": id, "path": "lamp.rs", "body": body,
+                "position": {"kind": "added", "newLine": line}})
+        };
         let kept = json!({"here": {
             "project:one:GitHub.com/Harbour/Lighthouse#7": {"text": "From the list",
                 "summary": "Good", "mode": "approve",
+                "comments": [line("held-1", 4, "Dim"), line("held-2", 9, "Same")],
                 "replies": {"t1": "Yes"}, "replying": "t1",
                 "edits": {"c1": {"words": "new", "from": "old"}}},
             "project:one:github.com/harbour/lighthouse#7": {"text": "From a link",
                 "summary": "Good", "mode": "request-changes", "text_unsure": true,
+                "comments": [line("held-1", 9, "Same"), line("held-2", 4, "Bright")],
                 "replies": {"t1": "No", "t2": "Later"}},
             "Project:Two:Git.corp:8443/A/B#7": {"text": "Another one", "summary": ""},
             "project:one:/Harbour/Lighthouse#7": {"text": "No host", "summary": ""},
@@ -794,6 +811,10 @@ mod tests {
         assert_eq!(one.summary.as_deref(), Some("Good"));
         assert_eq!(one.mode, None, "the two verdicts do not agree");
         assert!(one.text_unsure);
+        let held = { one.comments.iter() }.map(|one| (one.id.as_str(), one.body.as_str()));
+        let held: Vec<_> = held.collect();
+        let each = [("held-1", "Dim"), ("held-2", "Same"), ("held-3", "Bright")];
+        assert_eq!(held, each, "each has an id of its own");
         assert_eq!(one.replies["t1"], "Yes\n\nNo");
         assert_eq!(one.replies["t2"], "Later");
         assert_eq!(one.edits["c1"].words, "new");
