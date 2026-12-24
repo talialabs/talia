@@ -1198,7 +1198,7 @@ impl App {
             let pairing = match &mut self.screen {
                 Screen::Pairing(pairing) if pairing.asked == Some(number) => pairing,
                 _ => {
-                    self.keep_left_pairing(answer);
+                    self.keep_left_pairing(number, answer);
                     continue;
                 }
             };
