@@ -69,25 +69,27 @@ input[type="hidden" i] {
     display: none !important;
 }
 
-input[type="checkbox"] {
-    width: 14px;
-    height: 14px;
-    margin: 3px 3px 3px 4px;
-}
-
-input[type="radio"] {
-    width: 14px;
-    height: 14px;
-    border-radius: 14px;
-    border: none;
-    margin: 3px 3px 3px 4px;
-}
-
 input,
 textarea {
     border: 1px solid #999;
     padding: 2px;
     background-color: white;
+}
+
+/* The control itself is drawn by blitz-paint */
+input[type="checkbox" i],
+input[type="radio" i] {
+    box-sizing: border-box;
+    width: 13px;
+    height: 13px;
+    border: none;
+    padding: 0;
+    background-color: transparent;
+    margin: 3px 3px 3px 4px;
+}
+
+input[type="radio" i] {
+    margin: 3px 3px 0 5px;
 }
 
 input,

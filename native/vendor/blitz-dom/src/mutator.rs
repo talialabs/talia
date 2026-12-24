@@ -316,6 +316,7 @@ impl DocumentMutator<'_> {
     }
 
     pub fn set_attribute(&mut self, node_id: NodeId, name: QualName, value: &str) {
+        let name = self.spelled_for(node_id, name);
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc.snapshot_node(node_id, &name.local);
@@ -477,7 +478,20 @@ impl DocumentMutator<'_> {
         }
     }
 
+    /// The attribute's name as an element of its kind has it: scripts ask for `viewbox`, which
+    /// an `<svg>` knows as `viewBox`.
+    fn spelled_for(&self, node_id: NodeId, mut name: QualName) -> QualName {
+        let element = self.doc.nodes[node_id].element_data();
+        if element.is_some_and(|element| element.name.ns == ns!(svg))
+            && let Some(spelled) = crate::node::svg_attribute(&name.local)
+        {
+            name.local = spelled.into();
+        }
+        name
+    }
+
     pub fn clear_attribute(&mut self, node_id: NodeId, name: QualName) {
+        let name = self.spelled_for(node_id, name);
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc.snapshot_node(node_id, &name.local);

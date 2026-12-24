@@ -1,10 +1,28 @@
 use super::ElementCx;
-use crate::color::{Color, ToColorColor as _};
+use crate::color::Color;
 use anyrender::{AntiAliasing, PaintScene};
-use blitz_dom::CopyStyleGetters;
 use blitz_dom::local_name;
-use kurbo::{Affine, BezPath, Cap, Circle, Join, Point, RoundedRect, Stroke, Vec2};
+use kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Shape, Stroke};
 use peniko::Fill;
+
+/// The colours browsers draw their own controls in.
+struct Colors {
+    accent: Color,
+    /// Of what is drawn on the accent, and of an empty box
+    inside: Color,
+    edge: Color,
+}
+
+const LIGHT: Colors = Colors {
+    accent: Color::from_rgb8(0x00, 0x75, 0xff),
+    inside: Color::WHITE,
+    edge: Color::from_rgb8(0x76, 0x76, 0x76),
+};
+const DARK: Colors = Colors {
+    accent: Color::from_rgb8(0x99, 0xc8, 0xff),
+    inside: Color::from_rgb8(0x3b, 0x3b, 0x3b),
+    edge: Color::from_rgb8(0x85, 0x85, 0x85),
+};
 
 impl ElementCx<'_, '_> {
     pub(super) fn draw_input(&self, scene: &mut impl PaintScene) {
@@ -14,153 +32,77 @@ impl ElementCx<'_, '_> {
         let Some(checked) = self.element.checkbox_input_checked() else {
             return;
         };
-
-        let type_attr = self.node.attr(local_name!("type"));
-        let disabled = self.node.attr(local_name!("disabled")).is_some();
-
-        // TODO this should be coming from css accent-color, but I couldn't find how to retrieve it
-        let accent_color = if disabled {
-            Color::from_rgba8(209, 209, 209, 255)
-        } else {
-            self.style.clone_color().as_srgb_color()
+        let mut colors = match self.context.dom.viewport().color_scheme {
+            blitz_traits::shell::ColorScheme::Dark => DARK,
+            blitz_traits::shell::ColorScheme::Light => LIGHT,
         };
+        if self.node.attr(local_name!("disabled")).is_some() {
+            colors.accent = colors.edge.multiply_alpha(0.5);
+            colors.edge = colors.accent;
+        }
 
-        let width = self.frame.border_box.width();
-        let height = self.frame.border_box.height();
-        let min_dimension = width.min(height);
-        let scale = (min_dimension - 4.0).max(0.0) / 16.0;
-
-        let frame = self.frame.border_box.to_rounded_rect(scale * 2.0);
-
-        match type_attr {
+        // As large a square as fits, its edge inside of it
+        let frame = self.frame.border_box;
+        let size = frame.width().min(frame.height());
+        let line = self.scale.max(1.0);
+        let outer = Rect::from_center_size(frame.center(), (size, size));
+        let edge = outer.inset(-line / 2.0);
+        match self.node.attr(local_name!("type")) {
             Some("checkbox") => {
-                draw_checkbox(scene, checked, frame, self.transform, accent_color, scale);
+                let shape = RoundedRect::from_rect(edge, 2.0 * self.scale);
+                self.draw_control(scene, checked, &shape, line, &colors);
+                if checked {
+                    let at = |x: f64, y: f64| (outer.x0 + size * x, outer.y0 + size * y);
+                    let mut tick = BezPath::new();
+                    tick.move_to(at(0.2, 0.5));
+                    tick.line_to(at(0.4, 0.7));
+                    tick.line_to(at(0.8, 0.2));
+                    self.stroke_control(scene, &tick, size * 0.16, colors.inside);
+                }
             }
             Some("radio") => {
-                let center = frame.center();
-                draw_radio_button(scene, checked, center, self.transform, accent_color, scale);
+                let shape = Circle::new(outer.center(), edge.width() / 2.0);
+                self.draw_control(scene, false, &shape, line, &colors);
+                if checked {
+                    self.stroke_control(scene, &shape, line, colors.accent);
+                    let dot = Circle::new(outer.center(), size * 0.3);
+                    self.fill_control(scene, &dot, colors.accent);
+                }
             }
             _ => {}
         }
     }
-}
 
-fn draw_checkbox(
-    scene: &mut impl PaintScene,
-    checked: bool,
-    frame: RoundedRect,
-    transform: Affine,
-    accent_color: Color,
-    scale: f64,
-) {
-    if checked {
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            accent_color,
-            None,
-            &frame,
-            AntiAliasing::Enabled,
-        );
-        //Tick code derived from masonry
-        let mut path = BezPath::new();
-        path.move_to((2.0, 9.0));
-        path.line_to((6.0, 13.0));
-        path.line_to((14.0, 2.0));
-
-        path.apply_affine(Affine::translate(Vec2 { x: 2.0, y: 1.0 }).then_scale(scale));
-
-        let style = Stroke {
-            width: 2.0 * scale,
-            join: Join::Round,
-            miter_limit: 10.0,
-            start_cap: Cap::Round,
-            end_cap: Cap::Round,
-            dash_pattern: Default::default(),
-            dash_offset: 0.0,
+    fn draw_control(
+        &self,
+        scene: &mut impl PaintScene,
+        filled: bool,
+        shape: &impl Shape,
+        line: f64,
+        colors: &Colors,
+    ) {
+        let (inside, edge) = if filled {
+            (colors.accent, colors.accent)
+        } else {
+            (colors.inside, colors.edge)
         };
-
-        scene.stroke(
-            &style,
-            transform,
-            Color::WHITE,
-            None,
-            &path,
-            AntiAliasing::Enabled,
-        );
-    } else {
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            Color::WHITE,
-            None,
-            &frame,
-            AntiAliasing::Enabled,
-        );
-        scene.stroke(
-            &Stroke::default(),
-            transform,
-            accent_color,
-            None,
-            &frame,
-            AntiAliasing::Enabled,
-        );
+        self.fill_control(scene, shape, inside);
+        self.stroke_control(scene, shape, line, edge);
     }
-}
 
-fn draw_radio_button(
-    scene: &mut impl PaintScene,
-    checked: bool,
-    center: Point,
-    transform: Affine,
-    accent_color: Color,
-    scale: f64,
-) {
-    let outer_ring = Circle::new(center, 8.0 * scale);
-    let gap = Circle::new(center, 6.0 * scale);
-    let inner_circle = Circle::new(center, 4.0 * scale);
-    if checked {
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            accent_color,
-            None,
-            &outer_ring,
-            AntiAliasing::Enabled,
-        );
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            Color::WHITE,
-            None,
-            &gap,
-            AntiAliasing::Enabled,
-        );
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            accent_color,
-            None,
-            &inner_circle,
-            AntiAliasing::Enabled,
-        );
-    } else {
-        const GRAY: Color = color::palette::css::GRAY;
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            GRAY,
-            None,
-            &outer_ring,
-            AntiAliasing::Enabled,
-        );
-        scene.fill(
-            Fill::NonZero,
-            transform,
-            Color::WHITE,
-            None,
-            &gap,
-            AntiAliasing::Enabled,
-        );
+    fn fill_control(&self, scene: &mut impl PaintScene, shape: &impl Shape, color: Color) {
+        let edges = AntiAliasing::Enabled;
+        scene.fill(Fill::NonZero, self.transform, color, None::<Affine>, shape, edges);
+    }
+
+    fn stroke_control(
+        &self,
+        scene: &mut impl PaintScene,
+        shape: &impl Shape,
+        width: f64,
+        color: Color,
+    ) {
+        let line = Stroke::new(width);
+        scene.stroke(&line, self.transform, color, None, shape, AntiAliasing::Enabled);
     }
 }

@@ -40,6 +40,26 @@ impl SerializeOpts {
     }
 }
 
+/// The elements of HTML that have no end tag
+fn is_void_element(name: &str) -> bool {
+    matches!(
+        name,
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "source"
+            | "track"
+            | "wbr"
+    )
+}
+
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 
 /// Writes an attribute's serialized name, per the HTML fragment serialization algorithm
@@ -119,7 +139,7 @@ impl Node {
     /// Example output:
     ///
     /// ```text
-    /// <html><head /><body><main id="main"><div class="arbitrary-class" /></main></body></html>
+    /// <html><head></head><body><main id="main"><div class="arbitrary-class"></div></main></body></html>
     /// ```
     pub fn outer_html(&self) -> String {
         let mut output = String::new();
@@ -134,10 +154,12 @@ impl Node {
     ///
     /// ```text
     /// <html>
-    ///   <head />
+    ///   <head>
+    ///   </head>
     ///   <body>
     ///     <main id="main">
-    ///       <div class="arbitrary-class" />
+    ///       <div class="arbitrary-class">
+    ///       </div>
     ///     </main>
     ///   </body>
     /// </html>
@@ -308,7 +330,10 @@ impl Node {
                 {
                     writer.push_str(" style=\"background-color:initial!important\"");
                 }
-                if !has_children {
+                // An HTML parser reads `<i/>` as an `<i>` that nothing closes.
+                let is_closed_at_once = !has_children
+                    && (opts.xml_namespaces || is_void_element(&data.name.local));
+                if is_closed_at_once {
                     writer.push_str(" /");
                 }
                 writer.push('>');
@@ -316,7 +341,7 @@ impl Node {
                     writer.push('\n');
                 }
 
-                if has_children {
+                if !is_closed_at_once {
                     for &child_id in &self.children {
                         // The document's stylesheets are already in the computed styles.
                         if opts.xml_namespaces

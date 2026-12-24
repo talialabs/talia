@@ -135,6 +135,15 @@
 
   // Elements
 
+  // SVG has names like `viewBox`, which are looked for in small letters.
+  const readAttribute = element.getAttribute;
+  element.getAttribute = function (name) {
+    const found = readAttribute.call(this, name);
+    if (found !== null || !/[A-Z]/.test(name)) return found;
+    return [...this.attributes].find((one) => one.name === String(name))?.value ?? null;
+  };
+  element.hasAttribute = function (name) { return this.getAttribute(name) !== null; };
+
   const attribute = (name, missing = "") => ({
     get() { return this.getAttribute(name) ?? missing; },
     set(value) { this.setAttribute(name, value); },

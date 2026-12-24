@@ -12,6 +12,7 @@ mod stylo_data;
 mod svg;
 #[cfg(feature = "svg")]
 mod svg_geometry;
+mod svg_names;
 #[cfg(feature = "svg")]
 mod svg_style;
 mod text;
@@ -35,4 +36,5 @@ pub use scrollbar::{ScrollbarColor, ScrollbarRef, ScrollbarWidth};
 pub use stylo_data::ComputedStyleRef;
 #[cfg(feature = "svg")]
 pub use svg::{SvgImageData, SvgIntrinsicDimensions};
+pub(crate) use svg_names::svg_attribute;
 pub use text::{GeneratedTextInputEvent, TextInputData};
