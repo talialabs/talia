@@ -1,0 +1,24 @@
+name: Command
+on:
+  push:
+    branches: ["ci-cmd/**"]
+permissions:
+  contents: read
+env:
+  TALIA_AGENT_SCOPES: ""
+jobs:
+  command:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - run: cargo build --locked -p talia-server
+      - run: scripts/shell-order-probe/run.sh
