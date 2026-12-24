@@ -329,3 +329,44 @@ fn a_thread_that_went_while_another_server_was_shown_leaves_the_keyboard() {
     type_in(&mut runtime, "for the next");
     assert_eq!(draft(&runtime), "for the next");
 }
+
+#[test]
+fn escape_for_a_thread_that_went_stops_no_other_turn() {
+    let mut runtime = scene("queue");
+    let running = main_of(&runtime).view.thread.clone().expect("a thread");
+    let first = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let next = if first == "t3" { "t4" } else { "t3" };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_in_tab(next);
+        main.open_in_tab(&first);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
+    without(&mut runtime, &first);
+    assert_eq!(main_of(&runtime).thread_id(), Some(next));
+    // A turn runs in the one that is there now.
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (*running).clone();
+        thread.id = next.to_owned();
+        view.thread = Some(Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).is_running());
+    let stops = |runtime: &Runtime<App>| {
+        let stop = |action: &&Action| matches!(action, Action::Call { call, .. } if call.payload["type"] == "thread.stop");
+        actions(runtime).iter().filter(stop).count()
+    };
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(stops(&runtime), 0);
+    // The person goes to it: now the key is meant for its turn.
+    runtime.click("message");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(stops(&runtime), 1);
+}
