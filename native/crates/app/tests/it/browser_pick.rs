@@ -707,6 +707,10 @@ fn a_marked_page_that_is_left_ends_the_marking_and_keeps_the_comment() {
         .find(|one| one.label.as_deref() == Some("Dismiss notification"))
         .expect("the message's button");
     press(&mut runtime, &close.path);
+    // Its place takes the second press of a double one.
+    TIME.set(TIME.get() + 250);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
     start(&mut runtime);
     say(&mut runtime, selection(1));
     assert_eq!(comment(&runtime), "Make it bluer.");
