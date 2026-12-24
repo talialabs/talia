@@ -65,7 +65,7 @@ use crate::{pressure_view, release_view};
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
-/// So wide the list has room for the drawn name beside the window's buttons, the mark and the arrows.
+/// So wide the list has room for the logo between the window's buttons and the arrows.
 pub(crate) const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
@@ -273,16 +273,14 @@ fn agents_work(all: &[Listed]) -> bool {
     all.iter().any(|one| works(&one.row))
 }
 
-/// The mark and the drawn name. Where the list is at its narrowest the mark stands alone.
+/// The logo. Where the list is too narrow for it the mark stands there.
 pub(crate) fn brand(look: &Look, wide: f32, open: bool) -> El {
-    let name = (wide >= NAMED).then(|| logo::name(look, 15.0));
-    let both = row()
-        .key("brand")
-        .gap(6.0)
-        .items_center()
-        .child(logo::mark(look, 17.0, open))
-        .children(name);
-    logo::named(both)
+    let drawing = if wide >= NAMED {
+        logo::name(look, 32.0)
+    } else {
+        logo::mark(look, 17.0, open)
+    };
+    logo::named(row().key("brand").items_center().child(drawing))
 }
 
 /// The room the window's buttons have at the left of the first row (macOS).

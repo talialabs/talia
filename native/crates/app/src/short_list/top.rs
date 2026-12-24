@@ -16,7 +16,7 @@ use crate::{find_view, keyboard_view};
 const END: f32 = 8.0;
 /// The narrowest list with all six buttons in one row. A narrower one has the cards' two rows.
 pub(crate) const LEAST: f32 = WINDOW_BUTTONS + 6.0 * TOOL + END;
-/// The mark beside the ways, with the room around it, and the name after that.
+/// The mark beside the ways, with the room around it, and how much more the logo takes in its place.
 const MARK: f32 = 30.0;
 const NAME: f32 = 66.0;
 /// Where the ways leave the field less than this, it takes their place too. The fork's page leaves
