@@ -161,6 +161,42 @@ fn half_an_answer_goes_to_the_message_when_a_digit_chooses() {
     assert_eq!(written(&runtime), "800 m");
 }
 
+/// Answered on another device: the words of all its questions come back, in their order.
+#[test]
+fn the_words_of_every_question_come_back_when_it_is_answered_elsewhere() {
+    for back in [false, true] {
+        let mut runtime = asked_over_a_message();
+        typed(&mut runtime, "800 m");
+        press(&mut runtime, "answer");
+        typed(&mut runtime, "wind");
+        if back {
+            press(&mut runtime, "previous");
+            typed(&mut runtime, "!");
+        }
+        change(&mut runtime, "limit", resolve);
+        let first = if back { "800 m!" } else { "800 m" };
+        assert_eq!(written(&runtime), format!("Also\n\n{first}\n\nwind"));
+    }
+}
+
+/// Half an answer goes under the queued message's words, as in the web app, and the edit is kept
+/// when that message starts.
+#[test]
+fn half_an_answer_over_an_edit_of_a_queued_message_loses_neither() {
+    let mut runtime = scene("cite");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    with_main(&mut runtime, |main| main.edit_queued("r1"));
+    typed(&mut runtime, "!");
+    ask(&mut runtime);
+    typed(&mut runtime, "800 m");
+    press(&mut runtime, "choice:0");
+    // The message starts from somewhere else.
+    queue(&mut runtime, "t1", &[]);
+    assert_eq!(main_of(&runtime).editing_queued(), None);
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "first!\n\n800 m");
+}
+
 /// Nothing is said, and nothing changes, where nothing was typed.
 #[test]
 fn a_choice_with_an_empty_field_leaves_the_message_as_it_was() {

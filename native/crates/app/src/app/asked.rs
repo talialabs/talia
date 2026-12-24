@@ -159,8 +159,10 @@ impl Main {
         self.draft.replace_text("");
         self.advance_at = one.then_some(now + ADVANCE_AFTER);
         // The choice takes the place of the words, which are the person's all the same.
-        if !typed.is_empty() {
-            self.append_to_draft(&typed);
+        if !typed.is_empty()
+            && let Some(asking) = &mut self.asking
+        {
+            asking.kept = under(&asking.kept, &typed);
             self.say_set_aside();
         }
     }
@@ -330,15 +332,14 @@ impl Main {
         };
         let typed = self.draft_words();
         self.set_draft_words(&asking.kept);
-        // What was typed for an answer that was not sent from here is not lost.
-        if self
-            .asks
-            .get(&asking.request)
-            .is_some_and(|ask| !ask.responding)
-        {
-            self.append_to_draft(&typed);
+        let Some(ask) = self.asks.remove(&asking.request) else {
+            return;
+        };
+        // What was typed for answers that were not sent from here is not lost.
+        if !ask.responding {
+            let ids = self.questions_of(&asking.request);
+            self.append_to_draft(&all_typed(&ids, ask.answers, Some((ask.index, typed))));
         }
-        self.asks.remove(&asking.request);
     }
 
     pub(super) fn forget_ask(&mut self, request: &str) {
@@ -348,8 +349,58 @@ impl Main {
         if ask.responding {
             return;
         }
-        let typed = { ask.answers.values() }.map(|answer| answer.custom.trim());
-        let typed: Vec<&str> = typed.filter(|text| !text.is_empty()).collect();
-        self.append_to_draft(&typed.join("\n\n"));
+        let ids = self.questions_of(request);
+        self.append_to_draft(&all_typed(&ids, ask.answers, None));
+    }
+
+    /// The questions of a request of the open thread, also of one that waits no longer.
+    fn questions_of(&self, request: &str) -> Vec<String> {
+        let items = self.thread().into_iter().flat_map(|thread| &*thread.items);
+        questions_in(items.map(|item| &item.kind), request)
+    }
+}
+
+/// The ids of this request's questions, in their order.
+pub(super) fn questions_in<'a>(
+    kinds: impl IntoIterator<Item = &'a Kind>,
+    request: &str,
+) -> Vec<String> {
+    let asked = kinds.into_iter().find_map(|kind| match kind {
+        Kind::Question(asked) if asked.request == request => Some(asked),
+        _ => None,
+    });
+    let questions = asked.into_iter().flat_map(|asked| &asked.questions);
+    questions.map(|one| one.id.clone()).collect()
+}
+
+/// All that was typed for these questions, in their order. `field`: which question had the field,
+/// and what stands there.
+pub(super) fn all_typed(
+    questions: &[String],
+    mut answers: HashMap<String, Answer>,
+    field: Option<(usize, String)>,
+) -> String {
+    let mut words: Vec<String> = { questions.iter() }
+        .map(|id| answers.remove(id).unwrap_or_default().custom)
+        .collect();
+    if let Some((at, typed)) = field {
+        match words.get_mut(at) {
+            Some(stored) => *stored = typed,
+            None => words.push(typed),
+        }
+    }
+    // Of questions that nobody knows any more.
+    words.extend(answers.into_values().map(|answer| answer.custom));
+    let words: Vec<&str> = { words.iter().map(|one| one.trim()) }
+        .filter(|one| !one.is_empty())
+        .collect();
+    words.join("\n\n")
+}
+
+/// The words as they stand under the message that was being written.
+pub(super) fn under(kept: &str, typed: &str) -> String {
+    match kept.trim_end() {
+        "" => typed.to_owned(),
+        kept => format!("{kept}\n\n{typed}"),
     }
 }
