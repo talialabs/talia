@@ -732,14 +732,6 @@ fn close_list(app: &mut App) {
     }
 }
 
-fn sign(driver: &str) -> &'static Icon {
-    if driver == "claudeAgent" {
-        &icons::CLAUDE
-    } else {
-        &icons::AGENT
-    }
-}
-
 fn dot(look: &Look, one: &Provider) -> Option<El> {
     let color = match one.tone {
         Tone::Plain => return None,
@@ -790,13 +782,7 @@ fn providers(look: &Look, main: &Main, beside: bool, layer: &mut Vec<El>) -> El 
                 look,
                 main,
                 one,
-                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
-                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                        look.claude
-                    } else {
-                        look.muted
-                    })
-                }),
+                agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0),
             ))
             .child(
                 col()
@@ -997,8 +983,8 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                     look,
                     main,
                     one,
-                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
-                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
+                    agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0)
+                        .color(look.muted),
                 ))
                 .child(
                     text(one.name.clone())
@@ -1107,16 +1093,8 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
-    let own = agent_sign::of(look, main, instance, 14.0, look.muted);
-    let logo = own.unwrap_or_else(|| {
-        let driver = agent_sign::driver(main, instance);
-        let color = if driver == "claudeAgent" {
-            look.claude
-        } else {
-            look.muted
-        };
-        icon(sign(driver), 14.0).color(color)
-    });
+    let driver = agent_sign::driver(main, instance);
+    let logo = agent_sign::of_agent(look, main, Some(instance), driver, 14.0);
     let account = agent_sign::account(main, instance);
     agent_sign::beside(look, logo, account, look.window)
 }

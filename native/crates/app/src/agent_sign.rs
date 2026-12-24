@@ -6,12 +6,14 @@
 
 use rune::{Color, El, el, icon, row, text};
 use talia_native_client::acp_registry::instance_icon;
-use talia_native_client::model_list::ModelList;
+use talia_native_client::model_list::{ModelList, initials};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::Main;
 use crate::look::{ACCOUNT, Look};
 use crate::{icons, printed};
+
+mod logos;
 
 /// How many of the accounts a thread was handed off from a row shows.
 const EARLIER: usize = 2;
@@ -42,15 +44,11 @@ pub(crate) fn driver<'a>(main: &'a Main, instance: &'a str) -> &'a str {
     entry.map_or(instance, |one| one.driver.as_str())
 }
 
-/// The sign of one instance on a row: its own, else its driver's.
+/// The sign of one instance on a row, its own or its driver's, a little faint.
 fn on_row(look: &Look, main: &Main, instance: &str) -> El {
-    of(look, main, instance, 12.0, look.muted).unwrap_or_else(|| {
-        if driver(main, instance) == "claudeAgent" {
-            icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
-        } else {
-            icon(&icons::AGENT, 12.0).color(look.muted)
-        }
-    })
+    let own = of(look, main, instance, 12.0, look.muted);
+    let sign = own.unwrap_or_else(|| logo(look, driver(main, instance), 12.0));
+    sign.opacity(0.6)
 }
 
 /// The instances whose signs a row shows, the one the thread is on last.
@@ -104,6 +102,86 @@ pub(crate) struct Account<'a> {
     pub accent: Option<&'a str>,
     /// In full, for the tooltip and the screen reader.
     pub name: &'a str,
+}
+
+/// An [`Account`] kept apart from the list it was read from, in what a row is told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub letters: String,
+    pub accent: Option<String>,
+    pub name: String,
+}
+
+impl Account<'_> {
+    pub(crate) fn keep(self) -> Kept {
+        Kept {
+            letters: self.letters.to_owned(),
+            accent: self.accent.map(str::to_owned),
+            name: self.name.to_owned(),
+        }
+    }
+}
+
+impl Kept {
+    pub(crate) fn lend(&self) -> Account<'_> {
+        Account {
+            letters: &self.letters,
+            accent: self.accent.as_deref(),
+            name: &self.name,
+        }
+    }
+}
+
+/// The logo of the program `driver`; the general sign for one talia has no drawing for.
+pub(crate) fn logo(look: &Look, driver: &str, size: f32) -> El {
+    logos::of(look, driver, size).unwrap_or_else(|| {
+        icon(&icons::AGENT, size)
+            .color(look.muted)
+            .key("sign-agent")
+    })
+}
+
+/// The sign of a text generator of the brand `brand` (`textGeneratorBrand`): the service's logo,
+/// or, for a server of one's own, the letters of its name marked with the protocol it speaks.
+pub(crate) fn generator(look: &Look, brand: &str, name: &str, size: f32) -> El {
+    if brand != "openaiCompatible" {
+        return logo(look, brand, size);
+    }
+    let letters = text(initials(name)).font(ACCOUNT).color(look.text);
+    let mark = el()
+        .size(12.0, 12.0)
+        .radius(6.0)
+        .center()
+        .border(1.0, look.line)
+        .fill(look.card)
+        .child(logo(look, "openai", 8.0).color(look.text))
+        .pin(None, None, Some(-5.0), Some(-5.0));
+    el().key("sign-custom")
+        .size(size, size)
+        .radius(6.0)
+        .center()
+        .border(1.0, look.line)
+        .fill(look.card)
+        .child(letters)
+        .child(mark)
+}
+
+/// The sign of a subagent: its own icon where it has one, else its program's logo.
+pub(crate) fn of_agent(
+    look: &Look,
+    main: &Main,
+    instance: Option<&str>,
+    driver: &str,
+    size: f32,
+) -> El {
+    let own = instance.and_then(|instance| of(look, main, instance, size, look.muted));
+    own.unwrap_or_else(|| logo(look, driver, size))
+}
+
+/// The sign of the account `instance` with its tab beside it, as a small sign in a line has it.
+pub(crate) fn in_line(look: &Look, main: &Main, instance: &str, size: f32, ground: Color) -> El {
+    let sign = of_agent(look, main, Some(instance), driver(main, instance), size);
+    beside(look, sign, plain(&main.catalog().list, instance), ground)
 }
 
 /// The account `instance` is, as the model button and the list's rail tell it: none where there
@@ -164,7 +242,7 @@ fn inline(look: &Look, account: Account, ground: Color) -> El {
 }
 
 /// The tab of letters of a logo, filled with the account's colour where it has one.
-fn tab(look: &Look, account: Account, ground: Color) -> El {
+pub(crate) fn tab(look: &Look, account: Account, ground: Color) -> El {
     let accent = account.accent.and_then(colour);
     let (fill, ink) = match accent {
         Some(fill) => (fill, printed::on(fill)),

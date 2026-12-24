@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use rune::{Env, Runtime};
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
@@ -20,24 +20,34 @@ use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene};
 
-/// The scene with a second account of Claude, `claude_work`, on which the thread `thread`
-/// and every subagent that the panel knows of ran.
+/// The configuration of a server with Claude's first account and one called "Claude Work".
+fn two_accounts_of_claude() -> Value {
+    let one = |id: &str| {
+        let model = json!({"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"});
+        json!({"instanceId": id, "driver": "claudeAgent", "enabled": true, "models": [model]})
+    };
+    let mut work = one("claude_work");
+    work["displayName"] = "Claude Work".into();
+    json!({"providers": [one("claudeAgent"), work]})
+}
+
+/// The scene with a second account of Claude, `claude_work`, on which every thread and every
+/// subagent that the panel knows of ran. `thread` is one that takes no messages.
 fn on_a_second_account(scene_name: &str, thread: &str) -> Runtime<App> {
     let mut runtime = scene(scene_name);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a screen");
-        let one = |id: &str| {
-            let model = json!({"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"});
-            json!({"instanceId": id, "driver": "claudeAgent", "enabled": true, "models": [model]})
-        };
-        main.set_config(&json!({"providers": [one("claudeAgent"), one("claude_work")]}));
+        main.set_config(&two_accounts_of_claude());
         let mut view = main.view.clone();
         let mut shell = (*view.shell).clone();
-        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+        for row in &mut shell.threads {
             let row = Arc::make_mut(row);
             row.provider = "claude_work".into();
-            // It takes no messages: its bar stands in place of the field.
-            row.runs_under = Some("t2".into());
+            row.selection.instance_id = "claude_work".into();
+            if row.id == thread {
+                // It takes no messages: its bar stands in place of the field.
+                row.runs_under = Some("t2".into());
+            }
         }
         view.shell = Arc::new(shell);
         let open = view.thread.as_deref().cloned().expect("a thread");
@@ -86,6 +96,99 @@ fn a_second_account_of_claude_has_claudes_logo_on_a_subagents_tab_and_its_bar() 
     let runtime = on_a_second_account("subagent-beside", "oil-thread");
     assert_eq!(signs(&runtime, "agent-header"), (1, 0));
     assert_eq!(signs(&runtime, "subagent-bar"), (1, 0));
+}
+
+/// The accounts that the tabs inside the element keyed `place` name, and the letters they show.
+fn tabs(runtime: &Runtime<App>, place: &str) -> Vec<(String, String)> {
+    let elements = runtime.elements();
+    let inside = |one: &&rune::ElementInfo| one.path.split('/').any(|part| part == place);
+    let tabs = { elements.iter() }
+        .filter(inside)
+        .filter(|one| one.key.as_deref() == Some("provider-badge"));
+    let tabs = tabs.map(|tab| {
+        let under = format!("{}/", tab.path);
+        let letters = { elements.iter() }
+            .filter(|one| one.path.starts_with(&under))
+            .filter_map(|one| one.text.clone())
+            .collect();
+        (tab.label.clone().unwrap_or_default(), letters)
+    });
+    tabs.collect()
+}
+
+/// `count` tabs of the account called `name`.
+fn all_of(name: &str, letters: &str, count: usize) -> Vec<(String, String)> {
+    vec![(name.to_owned(), letters.to_owned()); count]
+}
+
+#[test]
+fn each_subagent_of_the_panel_says_which_of_two_accounts_it_ran_on() {
+    assert_eq!(tabs(&scene("subagent-panel"), "subagents-rows"), []);
+    let runtime = on_a_second_account("subagent-panel", "t1");
+    // The linked machine's row has none: its accounts are not known here.
+    assert_eq!(
+        tabs(&runtime, "subagents-rows"),
+        all_of("Claude Work", "CW", 6)
+    );
+}
+
+#[test]
+fn a_subagents_bar_says_its_account_and_the_header_of_its_tab_does_not() {
+    assert_eq!(tabs(&scene("subagent-thread"), "subagent-bar"), []);
+    let runtime = on_a_second_account("subagent-thread", "t1");
+    assert_eq!(
+        tabs(&runtime, "subagent-bar"),
+        all_of("Claude Work", "CW", 1)
+    );
+    let runtime = on_a_second_account("subagent-beside", "oil-thread");
+    assert_eq!(
+        tabs(&runtime, "subagent-bar"),
+        all_of("Claude Work", "CW", 1)
+    );
+    // `SideThreadPane` has the logo alone.
+    assert_eq!(tabs(&runtime, "agent-header"), []);
+}
+
+#[test]
+fn a_delegated_task_says_its_account_on_its_line_and_under_the_pointer() {
+    let lines = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let lines = elements
+            .iter()
+            .filter(|one| one.key.as_deref() == Some("subagent"));
+        let helps = lines.map(|one| one.help.clone().unwrap_or_default());
+        helps.collect::<Vec<_>>()
+    };
+    let mut runtime = scene("subagents");
+    assert_eq!(tabs(&runtime, "subagent"), []);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        main.set_config(&two_accounts_of_claude());
+        let view = main.view.clone();
+        main.show_at_once(view);
+    });
+    crate::settle(&mut runtime);
+    // They ran on the first account, which a second one now stands beside.
+    let helps = lines(&runtime);
+    assert!(!helps.is_empty());
+    assert_eq!(
+        tabs(&runtime, "subagent"),
+        all_of("Claude", "CL", helps.len())
+    );
+    for help in helps {
+        assert!(help.lines().any(|line| line == "Claude"), "{help}");
+    }
+}
+
+#[test]
+fn the_lineage_of_a_thread_says_which_account_each_is_on() {
+    assert_eq!(tabs(&scene("subagent-card"), "lineage"), []);
+    let runtime = on_a_second_account("subagent-card", "oil-thread");
+    let shown = tabs(&runtime, "lineage");
+    assert!(
+        shown.iter().any(|(name, _)| name == "Claude Work"),
+        "{shown:?}"
+    );
 }
 
 /// The only subagent of the open thread.

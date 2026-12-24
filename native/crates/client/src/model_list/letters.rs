@@ -59,7 +59,8 @@ fn of_words(words: &[String]) -> String {
 }
 
 /// Two letters for a name (`providerInstanceInitials`): of its two first words, or of its one.
-pub(super) fn initials(name: &str) -> String {
+#[must_use]
+pub fn initials(name: &str) -> String {
     of_words(&words(name))
 }
 

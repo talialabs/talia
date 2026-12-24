@@ -32,9 +32,7 @@ pub(crate) fn access_sign(mode: &str) -> &'static Icon {
 
 /// The sign of a part of the line, in its colour.
 fn drawn(look: &Look, sign: &'static Icon) -> El {
-    let claude = std::ptr::eq(sign, &icons::CLAUDE);
-    let tint = if claude { look.claude } else { look.muted };
-    icon(sign, 13.0).color(tint)
+    icon(sign, 13.0).color(look.muted)
 }
 
 fn part(look: &Look, signs: Vec<El>, words: &str) -> El {
@@ -205,13 +203,8 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some((choice.label.as_str(), bars))
     });
     let agent = |instance: &str| {
-        let listed = main.catalog().list.provider(instance);
-        let sign = if listed.map_or(instance, |one| one.driver.as_str()) == "claudeAgent" {
-            &icons::CLAUDE
-        } else {
-            &icons::AGENT
-        };
-        agent_sign::of(look, main, instance, 13.0, look.muted).unwrap_or_else(|| drawn(look, sign))
+        let driver = agent_sign::driver(main, instance);
+        agent_sign::of_agent(look, main, Some(instance), driver, 13.0)
     };
     let account = several.map_or_else(
         || agent_sign::account(main, &selection.instance_id),
@@ -227,7 +220,8 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(several) => several
             .iter()
             .take(3)
-            .map(|one| agent(&one.instance_id))
+            // Each in a place of its own, so that two of one kind are not taken for one.
+            .map(|one| el().child(agent(&one.instance_id)))
             .collect(),
         // Which of two accounts it is, on the sign; several models show bare signs, as the web
         // app's do.

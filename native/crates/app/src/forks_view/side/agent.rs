@@ -15,7 +15,10 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let look = app.look(dark);
     let row_of = main.view.shell.thread(thread);
     let title = row_of.map_or_else(|| "Subagent".to_owned(), |row| agent::title(&row.title));
-    let driver = row_of.map_or("", |row| agent_sign::driver(main, &row.provider));
+    // Its bare sign: the web app's header has no tab (`ThreadRelationshipIcon`).
+    let instance = row_of.map(|row| row.provider.as_str());
+    let driver = instance.map_or("", |instance| agent_sign::driver(main, instance));
+    let sign = agent_sign::of_agent(look, main, instance, driver, 14.0);
     // The row that started it, where that is in the conversation beside: a subagent of a
     // subagent has none here.
     let told = main.thread().and_then(|open| {
@@ -71,7 +74,7 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         .gap(8.0)
         .items_center()
         .children(back)
-        .child(subagent::sign(look, driver, 14.0))
+        .child(sign)
         .child(
             text(title)
                 .font(SMALL_MEDIUM)
@@ -132,6 +135,6 @@ fn stop(look: &Look, main: &Main, thread: &str, told: Option<&Agent>) -> Option<
 pub fn read_only(look: &Look, main: &Main, row: &ThreadRow) -> El {
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    let driver = agent_sign::driver(main, &row.provider);
-    subagent::bar(look, model, driver, None)
+    let sign = agent_sign::in_line(look, main, &row.provider, 16.0, look.window);
+    subagent::bar(look, model, sign, None)
 }
