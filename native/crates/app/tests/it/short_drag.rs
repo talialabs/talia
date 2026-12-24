@@ -117,7 +117,8 @@ fn a_row_dragged_onto_settled_is_settled_at_once() {
         told(&runtime),
         [("thread.settle".into(), thread.clone(), Value::Null)]
     );
-    assert!(!names(&runtime).contains(&thread), "{:?}", names(&runtime));
+    // It is the open thread, which a closed section shows under its heading.
+    assert_eq!(under(&runtime, "section-Settled"), thread);
 }
 
 #[test]
