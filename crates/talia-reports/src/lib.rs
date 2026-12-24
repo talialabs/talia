@@ -184,6 +184,13 @@ pub fn clean(text: &str, private: &[String]) -> String {
     scrub::scrub(&left, &[], most).0.trim().to_owned()
 }
 
+/// Every name a report around this may not hold.
+pub(crate) fn private_names(around: &Circumstances) -> Vec<String> {
+    let mut private = around.private.clone();
+    private.extend(scrub::machine());
+    private
+}
+
 /// The report as it is kept, or why it is none.
 pub(crate) fn written(
     draft: &Draft,
@@ -208,8 +215,7 @@ pub(crate) fn written(
             "The subject is the name of one of talia's tools or commands, like `delegate_task` or `thread send`. Leave it out for anything else.".to_owned(),
         ));
     }
-    let mut private = around.private.clone();
-    private.extend(scrub::machine());
+    let private = private_names(around);
     for (what, text, most) in [
         ("What you expected", &draft.expected, FIELD),
         ("What happened", &draft.actual, FIELD),

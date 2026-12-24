@@ -551,7 +551,7 @@ const REPORT: Spec = Spec {
         Flag {
             name: "actual",
             kind: Kind::Text,
-            description: "What happened instead, in at most 300 characters.",
+            description: "What happened instead, in at most 300 characters. The first sentence is the title: at most 100 characters, with its full stop.",
         },
         Flag {
             name: "steps",

@@ -38,7 +38,7 @@ fn an_issue_says_what_the_form_asks_and_nothing_else() {
     let made = issue(&report("The view jumps to the end at every new line."), &[]).unwrap();
     assert_eq!(
         made.title,
-        "conversation: The view jumps to the end at every new line."
+        "conversation: The view jumps to the end at every new line"
     );
     assert_eq!(
         made.body,
@@ -48,6 +48,39 @@ fn an_issue_says_what_the_form_asks_and_nothing_else() {
          ### Steps\n\n```text\n1. Open a long thread.\n2. Scroll up while the agent writes.\n```\n\n\
          ### Version\n\n0.1.0-rehearsal.10 (abcdef12), linux x86_64, claudeAgent"
     );
+}
+
+/// The title is a whole sentence of the reporter's, or there is no issue.
+#[test]
+fn a_title_is_never_cut() {
+    for (text, title) in [
+        (
+            "Now and then no picture comes for 20 seconds, then it says the page did not finish loading. The tab had crashed.",
+            "Now and then no picture comes for 20 seconds, then it says the page did not finish loading",
+        ),
+        (
+            "It waits 2.5 s\nfor nothing. Then it ends.",
+            "It waits 2.5 s for nothing",
+        ),
+        (
+            "Why does it wait? It has all it needs.",
+            "Why does it wait?",
+        ),
+    ] {
+        let made = issue(&report(text), &[]).unwrap();
+        assert_eq!(made.title, format!("conversation: {title}"));
+    }
+    let long = format!(
+        "The view jumps {}to the end. It is odd.",
+        "again and ".repeat(9)
+    );
+    for text in [
+        "The view jumps to the end",
+        "Broken. The view jumps to the end.",
+        long.as_str(),
+    ] {
+        assert_eq!(issue(&report(text), &[]), Err(Held::Untitled), "{text}");
+    }
 }
 
 #[test]
@@ -170,7 +203,7 @@ fn a_field_that_is_not_one_of_ours_is_held_back() {
 fn the_page_on_github_has_the_same_text() {
     let made = issue(&report("The view jumps (and stays there)."), &[]).unwrap();
     let address = page(&made);
-    let start = "https://github.com/talialabs/talia/issues/new?title=conversation%3A%20The%20view%20jumps%20%28and%20stays%20there%29.&body=%23%23%23%20Kind";
+    let start = "https://github.com/talialabs/talia/issues/new?title=conversation%3A%20The%20view%20jumps%20%28and%20stays%20there%29&body=%23%23%23%20Kind";
     assert!(address.starts_with(start), "{address}");
     assert!(address.ends_with("%28abcdef12%29%2C%20linux%20x86_64%2C%20claudeAgent"));
 }

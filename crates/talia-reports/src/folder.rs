@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::{Circumstances, Draft, FiledBy, Refusal, scrub, written};
+use crate::{
+    Circumstances, Draft, FiledBy, Held, Issue, Refusal, issue, private_names, scrub, written,
+};
 
 /// What the reporter is told of a report that was kept.
 pub const KEPT: &str = "Kept in a folder on this machine. Nothing was sent.";
@@ -78,6 +80,8 @@ impl Folder {
     /// fault. Answers what the reporter is told.
     pub fn file(&self, draft: &Draft, around: &Circumstances) -> Result<Value, Refusal> {
         let mut report = written(draft, around)?;
+        let private = private_names(around);
+        let public = issue(&report, &private);
         self.create()?;
         // The server and the command are two programs.
         let turn = private_file(
@@ -105,11 +109,18 @@ impl Folder {
             same.insert("lastSeenAt".to_owned(), report["lastSeenAt"].clone());
             same.insert("lastVersion".to_owned(), report["version"].clone());
             note_agent(&mut same, around);
+            // Said anew so that it can be public, it takes the place of what
+            // could not.
+            if public.is_ok() && issue(&same, &private).is_err() {
+                for key in ["expected", "actual", "steps", "version", "system", "agent"] {
+                    same.insert(key.to_owned(), report[key].clone());
+                }
+            }
             self.write(&same)?;
             // In this reporter's words: the other's may come from another project.
             report.insert("id".to_owned(), same["id"].clone());
             report.insert("seen".to_owned(), same["seen"].clone());
-            return Ok(answer("known", &report));
+            return Ok(answer("known", &report, &public));
         }
         if known.len() >= MOST {
             return Err(Refusal::Invalid(format!(
@@ -118,7 +129,7 @@ impl Folder {
         }
         note_agent(&mut report, around);
         self.write(&report)?;
-        Ok(answer("kept", &report))
+        Ok(answer("kept", &report, &public))
     }
 
     /// Every report, newest first. A file that is none is counted and left alone.
@@ -216,8 +227,9 @@ fn note_agent(report: &mut Map<String, Value>, around: &Circumstances) {
     report.insert("byAgentsAt".to_owned(), Value::Array(times));
 }
 
-fn answer(status: &str, report: &Map<String, Value>) -> Value {
-    json!({
+/// `canBePublic` is what a person could do with it: nobody else sends it.
+fn answer(status: &str, report: &Map<String, Value>, public: &Result<Issue, Held>) -> Value {
+    let mut answer = json!({
         "status": status,
         "id": report["id"],
         "seen": report["seen"],
@@ -225,7 +237,12 @@ fn answer(status: &str, report: &Map<String, Value>) -> Value {
         "actual": report["actual"],
         "steps": report["steps"],
         "note": KEPT,
-    })
+        "canBePublic": public.is_ok(),
+    });
+    if let Err(why) = public {
+        answer["why"] = json!(why.to_string());
+    }
+    answer
 }
 
 /// The words that say what a report is about. What was taken out says nothing.

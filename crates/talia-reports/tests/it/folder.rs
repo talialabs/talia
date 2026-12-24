@@ -206,3 +206,34 @@ fn the_version_is_only_a_release_and_a_commit() {
     assert_eq!(version_in("talia /home/jane\nrelease a b\n"), "unknown");
     assert_eq!(version_in(""), "unknown");
 }
+
+/// A report that cannot be public is said why, and the same fault in plain
+/// words takes its place.
+#[test]
+fn a_report_said_anew_in_plain_words_replaces_the_first() {
+    let state = tempfile::tempdir().unwrap();
+    let folder = Folder::of(state.path());
+    let first = "Both commands of the hooli list ran.";
+    let told = folder.file(&draft(first), &around(1, 0, FiledBy::Agent));
+    let told = told.unwrap();
+    assert_eq!(told["canBePublic"], false);
+    assert!(told["why"].as_str().unwrap().ends_with(": hooli"), "{told}");
+
+    let anew = "Both commands of the list ran.";
+    let told = folder.file(&draft(anew), &around(2, 1, FiledBy::Agent));
+    let told = told.unwrap();
+    assert_eq!(
+        (&told["status"], &told["id"]),
+        (&"known".into(), &"report-1".into())
+    );
+    assert_eq!(told["canBePublic"], true);
+    assert!(told.get("why").is_none());
+    assert_eq!(folder.list().unwrap().reports[0]["actual"], anew);
+
+    // A worse text does not take the place of a good one.
+    folder
+        .file(&draft(first), &around(3, 2, FiledBy::Agent))
+        .unwrap();
+    let kept = folder.list().unwrap().reports;
+    assert_eq!((kept.len(), &kept[0]["actual"]), (1, &Value::from(anew)));
+}

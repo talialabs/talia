@@ -10,8 +10,10 @@ use crate::{KINDS, PLACES, clean, names, scrub};
 
 /// Where faults of talia are filed: the owner and the name.
 pub const REPOSITORY: (&str, &str) = ("talialabs", "talia");
-/// The most of a title that is the reporter's words.
-const TITLE: usize = 80;
+/// A title is one whole sentence of the reporter's: this many characters at
+/// most, and words at least.
+const TITLE: usize = 100;
+const TITLE_WORDS: usize = 3;
 /// The kinds of agent. An instance's own name is its user's.
 pub(crate) const AGENTS: &[&str] = &[
     "codex",
@@ -43,6 +45,10 @@ pub enum Held {
         .0.join(" ")
     )]
     Doubtful(Vec<String>),
+    #[error(
+        "What happened must begin with one short whole sentence, of {TITLE} characters at most and with a full stop: it becomes the title."
+    )]
+    Untitled,
     #[error("It was not written by this version of talia.")]
     Foreign,
 }
@@ -74,11 +80,8 @@ pub fn issue(report: &Map<String, Value>, private: &[String]) -> Result<Issue, H
     if !doubts.is_empty() {
         return Err(Held::Doubtful(doubts));
     }
-    let actual = text("actual").split_whitespace().collect::<Vec<_>>();
-    let mut title = format!("{}: {}", text("place"), actual.join(" "));
-    if title.chars().count() > TITLE {
-        title = title.chars().take(TITLE).collect::<String>() + "…";
-    }
+    let sentence = first_sentence(text("actual")).ok_or(Held::Untitled)?;
+    let title = format!("{}: {sentence}", text("place"));
     // Inside a code block nobody is notified and nothing is a link.
     let mut body = String::new();
     for (heading, value) in [
@@ -103,6 +106,18 @@ pub fn issue(report: &Map<String, Value>, private: &[String]) -> Result<Issue, H
     about.retain(|it| !it.is_empty());
     let _ = write!(body, "### Version\n\n{}", about.join(", "));
     Ok(Issue { title, body })
+}
+
+/// What the text begins with, up to the end of its first sentence. It is never
+/// cut: a longer one is no title, and neither is one that does not end.
+fn first_sentence(text: &str) -> Option<String> {
+    let words = text.split_whitespace().collect::<Vec<_>>();
+    // `2.5 s.` has a full stop inside a word, which ends nothing.
+    let end = words.iter().position(|it| it.ends_with(['.', '!', '?']))?;
+    let sentence = words[..=end].join(" ");
+    let sentence = sentence.strip_suffix('.').unwrap_or(&sentence);
+    let fits = end + 1 >= TITLE_WORDS && sentence.chars().count() <= TITLE;
+    fits.then(|| sentence.to_owned())
 }
 
 /// The page on GitHub that has the issue written already, for a person without
