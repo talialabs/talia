@@ -55,10 +55,10 @@ security-framework = "3"
 rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
 # As the server unpacks its releases.
 tar = { version = "0.4.44", default-features = false }
-rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 # The session bus of Linux, for SnapShots (the portal, Niri, KDE, GNOME): already compiled for the
 # accessibility tree and the notifications.
-rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 getrandom = "0.4.4"
@@ -76,7 +76,7 @@ jiff = "1.1.0"
 # commit. No default features: they add video players and image formats that
 # this app does not use, and each of them is compiled. `audio-decode` (which brings Rune's media
 # crates) plays the MP3 the server reads an answer aloud with, `speech` is the system's own voices.
-rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
     "accessibility",
     "aat",
     "audio-decode",
@@ -117,9 +117,9 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "x11",
 ] }
 # Only for the bytes of Rune's own Inter, which the words drawn on a picture are painted with.
-rune-text-fonts = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["embedded-sans"] }
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
-rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["code-editor", "extra-widgets", "markdown", "math", "menu", "mermaid", "syntax"] }
+rune-text-fonts = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["embedded-sans"] }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["code-editor", "extra-widgets", "markdown", "math", "menu", "mermaid", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }
 sha1 = "0.10.7"
 sha2 = "0.11.3"

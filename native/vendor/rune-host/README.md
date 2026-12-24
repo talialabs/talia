@@ -1,7 +1,7 @@
 # rune-host, with one repair
 
 The crate `crates/rune-host` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
-at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
+at revision `fe9b5cfd5409a32d66958d3ecad4645197ae2c75`, the one `native/Cargo.toml` pins.
 `[patch]` there puts it in place of the crate from git.
 
 **Delete this folder and the `[patch]` when Rune has the repair.** When the pinned revision
