@@ -106,6 +106,11 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             .key("cite-toolbar")
             .absolute(left, top)
             .gap(4.0)
+            .keeps_text_selection()
+            // The gap, and a button that takes no press: a press there ends here.
+            .preserve_focus_on_press(true)
+            .on_press(|_: &mut App| {})
+            .role("group")
             .child(button)
             .children(side),
     )
