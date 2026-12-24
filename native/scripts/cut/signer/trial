@@ -160,7 +160,12 @@ said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: $version is not n
 step "the real GitHub"
 sudo sed -i '' -e 's#^api=.*#api=https://api.github.com/repos#' -e 's#--proto =http #--proto =https #' /Library/TaliaSigner/sign
 said=$(ask "$REAL_RUN" "$artifact"); echo "$said"
-[[ $said == "refused: run $REAL_RUN is no cut of talialabs/talia, but: $REAL_RUN .github/workflows/"*" push talialabs/talia talialabs/talia c"*-*/* ]] || wrong "it does not understand GitHub"
+case $said in
+  "refused: run $REAL_RUN is no cut of talialabs/talia, but: $REAL_RUN .github/workflows/"*" push talialabs/talia talialabs/talia c"*-*/*) ;;
+  # GitHub's Macs share their addresses, and an address has 60 questions an hour without a sign-in.
+  "failed: GitHub did not answer (actions/runs/$REAL_RUN): curl: "*" 403") echo "NOTE: this Mac's address has no questions left: nothing is signed, as it should be, and the real answer is NOT tried" ;;
+  *) wrong "it does not understand GitHub" ;;
+esac
 
 step "its files are not root's: it does not run"
 sudo chown "$USER" /Library/TaliaSigner/entitlements
