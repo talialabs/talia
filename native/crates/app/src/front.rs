@@ -2,6 +2,7 @@
 //! for the keys of the thread and of the list to stop acting on what lies behind it.
 
 use rune::El;
+use talia_native_parts::popover;
 
 use crate::app::beside::Block;
 use crate::app::{App, Main};
@@ -66,14 +67,19 @@ fn lists(el: &El) -> bool {
         return false;
     }
     let stands = ASKED_ELSEWHERE.contains(&key) || HOVERS.contains(&key);
-    !stands && LAYERS.contains(&el.role_name()) || el.children.iter().any(lists)
+    !stands && LAYERS.contains(&el.role_name()) || under(el).any(lists)
+}
+
+/// What is drawn in it, and what it floats over the window.
+fn under(el: &El) -> impl Iterator<Item = &El> {
+    el.children.iter().chain(popover::floating(el))
 }
 
 fn of(window: &El) -> Front {
     let mut front = Front::Nothing;
     let mut above = false;
     look(window, false, &mut front);
-    for child in &window.children {
+    for child in under(window) {
         above |= child.key.as_deref() == Some(PALETTE_PLACE);
         walk(child, above, &mut front);
     }
@@ -82,7 +88,7 @@ fn of(window: &El) -> Front {
 
 fn walk(el: &El, above: bool, front: &mut Front) {
     look(el, above, front);
-    for child in &el.children {
+    for child in under(el) {
         walk(child, above, front);
     }
 }
