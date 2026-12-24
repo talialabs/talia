@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use rune::{El, Span, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
@@ -24,6 +24,7 @@ use crate::app::{App, Main, PaneId};
 use crate::failed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
+use crate::tables;
 use crate::{
     annotation_card, code_blocks_view, diff_comments, file_icons, icons, links_view, media,
     navigate_view, quotes_view, recording_view,
@@ -533,7 +534,7 @@ fn written(
     let key = format!("sent:{}:{index}", item.id);
     let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
     let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
-    let written = Markdown::new(marked)
+    let written = tables::markdown(marked, false)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
