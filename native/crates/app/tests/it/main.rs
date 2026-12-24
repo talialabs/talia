@@ -13,6 +13,7 @@ mod actions;
 mod activity;
 mod alerts;
 mod annotation_card;
+mod answer_covered;
 mod app_sign_in;
 mod appearance;
 mod approval_text;

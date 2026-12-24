@@ -1,0 +1,281 @@
+//! What Tab reaches behind an open menu, list or card is not seen, so a key there answers nothing:
+//! no approval, no question, and none of a side chat (row 421). The pointer answers as ever.
+
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native::pull_review_scenes::{edit_detail, talk_activity};
+use talia_native::{SIZE, issues_scenes, scenes};
+use talia_native_client::Action;
+use talia_native_client::thread::{Item, Kind, ThreadView};
+
+use crate::forks::side_faults::{ASIDE, asked, hear, item, open_aside, waits};
+use crate::threads::right_click;
+use crate::window::{actions, main_of};
+use crate::{scene, scene_in, settle};
+
+const NARROW: (f32, f32) = (900.0, SIZE.1);
+const LINK: &str = "https://github.com/harbour/lighthouse/pull/44";
+
+fn key(runtime: &mut Runtime<App>, key: Key, shift: bool) {
+    let mods = Mods {
+        shift,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn is_at(runtime: &Runtime<App>, key: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| one.focused && one.key.as_deref() == Some(key))
+}
+
+/// What lies over the window.
+fn over(runtime: &Runtime<App>) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| {
+        let list = matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog");
+        !one.exiting && (list || one.key.as_deref() == Some("details-behind"))
+    })
+}
+
+/// Takes the keyboard there with Shift+Tab, or puts it there where a menu keeps Tab to itself.
+fn go(runtime: &mut Runtime<App>, to: &'static str) -> bool {
+    for _ in 0..60 {
+        if is_at(runtime, to) {
+            return true;
+        }
+        key(runtime, Key::Tab, true);
+    }
+    runtime.update(move |_, tx| tx.focus(to, true));
+    settle(runtime);
+    false
+}
+
+/// All that was answered, and what is chosen of the questions.
+fn answers(runtime: &Runtime<App>) -> Vec<String> {
+    let main = main_of(runtime);
+    let sent = actions(runtime).iter();
+    sent.filter(|one| matches!(one, Action::Decide { .. } | Action::Answer { .. }))
+        .map(|one| format!("{one:?}"))
+        .chain(main.answer().map(|one| format!("{:?}", one.selected)))
+        .chain(
+            (main.side_asked(ASIDE))
+                .map(|(_, ask, _, one)| format!("beside: {} {:?}", ask.index, one.selected)),
+        )
+        .collect()
+}
+
+/// The approval or the question of another scene waits in the open thread too.
+fn wait_here(runtime: &mut Runtime<App>, from: &str) {
+    let other = scene(from);
+    let thread = main_of(&other).thread().expect("a thread");
+    let waits = |item: &&Arc<Item>| match &item.kind {
+        Kind::Approval(approval) => approval.waiting.pending,
+        _ => item.id == "limit",
+    };
+    let one = Arc::clone(thread.items.iter().find(waits).expect("what waits"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_deref().cloned().expect("a thread");
+        let mut items = thread.items.to_vec();
+        items.push(one);
+        view.thread = Some(Arc::new(ThreadView {
+            items: items.into(),
+            ..thread
+        }));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Over {
+    Model,
+    Thread,
+    Labels,
+    Card,
+}
+
+fn begin(asks: &str, over: Over) -> Runtime<App> {
+    match over {
+        Over::Labels => {
+            let mut runtime = scene_in("links", SIZE, || scenes::NOW);
+            wait_here(&mut runtime, asks);
+            click(&mut runtime, LINK);
+            let main = runtime.state.main_mut().expect("a screen");
+            issues_scenes::answer(main, "pullRequests.detail", Ok(edit_detail()));
+            issues_scenes::answer(main, "pullRequests.activity", Ok(talk_activity()));
+            settle(&mut runtime);
+            runtime
+        }
+        Over::Card => scene_in(asks, NARROW, || scenes::NOW),
+        Over::Model | Over::Thread => scene(asks),
+    }
+}
+
+fn lay(runtime: &mut Runtime<App>, what: Over) {
+    match what {
+        Over::Model => runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            main.open_menu(talia_native::field::Menu::Model);
+        }),
+        Over::Thread => {
+            let open = main_of(runtime).thread_id().map(str::to_owned);
+            let drawn = runtime.elements().into_iter().find_map(|one| {
+                let row = one.path.strip_suffix("/card")?.rsplit('/').next()?;
+                (Some(row) != open.as_deref()).then(|| row.to_owned())
+            });
+            right_click(runtime, &drawn.expect("another thread's row"));
+        }
+        Over::Labels => click(runtime, "pull-labels"),
+        Over::Card => runtime.update(|app, _| {
+            app.main_mut().expect("a screen").toggle_card();
+        }),
+    }
+    settle(runtime);
+}
+
+/// Behind what lies over it neither key answers with `button`; with that closed it does.
+fn try_it(what: &str, button: &'static str, mut begin: impl FnMut() -> Runtime<App>, lie: Over) {
+    for (press, name) in [(Key::Text(" ".to_owned()), "Space"), (Key::Enter, "Enter")] {
+        let case = format!("{what}: {name} on {button} under {lie:?}");
+        let mut runtime = begin();
+        lay(&mut runtime, lie);
+        assert!(over(&runtime), "{case}: nothing lies over it");
+        let before = answers(&runtime);
+        let by_tab = go(&mut runtime, button);
+        assert!(is_at(&runtime, button), "{case}: not reached");
+        assert!(over(&runtime), "{case}: closed by itself");
+        key(&mut runtime, press.clone(), false);
+        println!("COVERED {case}: by Tab: {by_tab}");
+        assert_eq!(answers(&runtime), before, "{case}");
+
+        let mut runtime = begin();
+        go(&mut runtime, button);
+        assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
+        key(&mut runtime, press, false);
+        assert_ne!(answers(&runtime), before, "{case}: with nothing open");
+    }
+}
+
+const ALL: [Over; 4] = [Over::Model, Over::Thread, Over::Labels, Over::Card];
+
+#[test]
+fn no_key_answers_an_approval_behind_a_menu() {
+    for lie in ALL {
+        for button in ["approve", "decline"] {
+            try_it("approval", button, || begin("approval", lie), lie);
+        }
+    }
+}
+
+/// The switch says nothing by itself: what the button then sends does.
+#[test]
+fn no_key_turns_the_session_switch_behind_a_menu() {
+    let decided = |under: bool, by_key: bool| {
+        let mut runtime = scene("approval");
+        if under {
+            lay(&mut runtime, Over::Model);
+        }
+        if by_key {
+            go(&mut runtime, "session");
+            assert!(is_at(&runtime, "session"));
+            key(&mut runtime, Key::Text(" ".to_owned()), false);
+        }
+        if under {
+            key(&mut runtime, Key::Escape, false);
+            assert!(!over(&runtime));
+        }
+        click(&mut runtime, "approve");
+        answers(&runtime)
+    };
+    assert_eq!(decided(true, true), decided(false, false));
+    assert_ne!(decided(false, true), decided(false, false));
+}
+
+#[test]
+fn no_key_answers_a_question_behind_a_menu() {
+    for lie in ALL {
+        try_it("question", "choice:0", || begin("question", lie), lie);
+        let chosen = || {
+            let mut runtime = begin("question", lie);
+            click(&mut runtime, "choice:0");
+            runtime
+        };
+        try_it("question", "answer", chosen, lie);
+    }
+}
+
+fn beside(asks: bool) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    open_aside(&mut runtime);
+    if asks {
+        hear(
+            &mut runtime,
+            &[asked(&[("colour", ["Red", "Blue"])])],
+            &waits(),
+        );
+        return runtime;
+    }
+    let more = json!({"requestId": "may", "requestKind": "command", "prompt": "make"});
+    let may = item("may", "approval_request", more);
+    let pending = json!([{"id": "may", "kind": "command", "status": "pending",
+        "responseCapability": {"type": "live"}, "createdAt": "2026-12-21T10:00:00.000Z"}]);
+    hear(&mut runtime, &[may], &pending);
+    runtime
+}
+
+#[test]
+fn no_key_answers_beside_the_thread_behind_a_menu() {
+    for lie in [Over::Model, Over::Thread] {
+        try_it("beside", "approve", || beside(false), lie);
+        try_it("beside", "side-choice:0", || beside(true), lie);
+        let chosen = || {
+            let mut runtime = beside(true);
+            click(&mut runtime, "side-choice:0");
+            runtime
+        };
+        try_it("beside", "side-answer", chosen, lie);
+    }
+}
+
+type Begin = fn() -> Runtime<App>;
+
+/// A press with the pointer is as it was.
+#[test]
+fn a_click_answers_as_ever() {
+    let cases: [(Begin, &str); 6] = [
+        (|| scene("approval"), "approve"),
+        (|| scene("approval"), "decline"),
+        (|| scene("question"), "choice:0"),
+        (|| beside(false), "approve"),
+        (|| beside(true), "side-choice:0"),
+        (
+            || {
+                let mut runtime = beside(true);
+                click(&mut runtime, "side-choice:0");
+                runtime
+            },
+            "side-answer",
+        ),
+    ];
+    for (begin, button) in cases {
+        let mut runtime = begin();
+        let before = answers(&runtime);
+        // Heard in the press itself, not a frame later.
+        assert!(runtime.find(button).is_some(), "no {button}");
+        runtime.click(button);
+        assert_ne!(answers(&runtime), before, "{button}");
+    }
+}

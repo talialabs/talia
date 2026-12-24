@@ -65,11 +65,11 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .size(24.0, 24.0)
             .center()
             .radius(6.0)
-            .on_press(|app: &mut App| {
+            .on_press(keys::answers(|app| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss();
                 }
-            })
+            }))
             .child(icon(&icons::CLOSE, 13.0).color(look.muted))
     });
     let head = row()
@@ -162,12 +162,12 @@ fn choices(
         if off {
             return row;
         }
-        row.on_press(move |app: &mut App| {
+        row.on_press(keys::answers(move |app| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.pick(&value, now);
             }
-        })
+        }))
     });
     let own = (question.allow_custom_answer != Some(false)).then(|| {
         let typed = answer.custom.trim();
@@ -271,11 +271,11 @@ fn footer(
         Button::new("Skip")
             .control_size(ControlSize::Small)
             .disabled(ask.responding)
-            .on_press(|app: &mut App| {
+            .on_press(keys::answers(|app| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss();
                 }
-            })
+            }))
             .build(&look.kit)
             .key("skip")
     });
@@ -297,11 +297,11 @@ fn footer(
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
         .disabled(!ready || blocked.is_some())
-        .on_press(|app: &mut App| {
+        .on_press(keys::answers(|app| {
             if let Some(main) = app.main_mut() {
                 main.advance();
             }
-        })
+        }))
         .build(&look.kit)
         .key("answer");
     let send = match blocked {
