@@ -128,8 +128,9 @@ pub trait World {
     fn patience(&self) -> Duration {
         PATIENCE
     }
-    /// Whether nobody has been at the computer since the start: behind a locked or sleeping screen
-    /// a window gets no frame, whatever the version is like.
+    /// Whether nobody has touched the computer since the start. Behind a locked or sleeping screen a
+    /// window gets no frame, whatever the version is like; nothing here can tell that from a person
+    /// who only looks on, so what is said then ([`Failure::Unseen`]) leaves it open.
     fn is_deserted(&self) -> bool {
         false
     }
@@ -1008,7 +1009,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_nobody_could_see_goes_back_and_is_not_called_broken() {
+    fn a_version_that_perhaps_nobody_could_see_goes_back_and_is_not_called_broken() {
         let deserted = || Script {
             deserted: true,
             ..Script::default()
