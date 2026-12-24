@@ -2,13 +2,13 @@
 
 use std::cell::Cell;
 
-use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use serde_json::json;
 use talia_native::app::notices::Notice;
 use talia_native::app::right::Surface;
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -233,6 +233,26 @@ fn the_two_pairing_fields_are_read_as_the_web_reads_them() {
     assert_eq!(read(" ", "A"), refused("Enter a backend host."));
     assert_eq!(read("", ""), refused("Enter a backend host."));
     assert_eq!(read("box.example", "  "), refused("Enter a pairing code."));
+}
+
+/// What stands under a filled field is where Connect goes, also after the link was edited.
+#[test]
+fn the_warning_of_a_filled_link_says_where_connect_goes() {
+    let mut runtime = scene("environments");
+    runtime.update(|app, _| {
+        app.add_machine();
+        let Screen::Pairing(form) = &mut app.screen else {
+            panic!("not the pairing screen");
+        };
+        form.link = TextEdit::new("app.example/pair?host=box.example#token=X");
+        form.filled = Some(("a link".to_owned(), scenes::NOW));
+    });
+    settle(&mut runtime);
+    let says_where = runtime.elements().iter().any(|one| {
+        { one.text.as_deref() }
+            .is_some_and(|text| text.contains("pairs this app with https://box.example"))
+    });
+    assert!(says_where);
 }
 
 #[test]
