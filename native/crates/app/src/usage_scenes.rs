@@ -220,11 +220,11 @@ pub fn part(app: &mut App, dark: bool) {
         let part = found.and_then(|pool| {
             let window = pool.windows.into_iter().next()?;
             let columns = window.columns.into_iter();
-            let login = columns.filter_map(|column| match column {
+            let mut login = columns.filter_map(|column| match column {
                 pools::Column::Segment(one) => Some(one.login),
                 _ => None,
             });
-            let login = login.last()?;
+            let login = login.next_back()?;
             Some(format!("{}\0{}\0{login}", pool.driver, window.key))
         });
         main.press_segment(&part.unwrap_or_default());
