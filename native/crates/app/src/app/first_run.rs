@@ -921,12 +921,16 @@ impl App {
 
     /// Whether the shown server is the one on this computer, and not one elsewhere with its id.
     fn shows_this_computer(&self) -> bool {
-        let shown = self.machines.current.as_ref();
+        let shown = self.machines.current.as_deref();
+        shown.is_some_and(|id| self.is_this_computer(id))
+    }
+
+    /// Whether this saved server is the one on this computer.
+    pub(super) fn is_this_computer(&self, environment_id: &str) -> bool {
         let mut known = self.machines.known.iter();
-        shown.is_some()
-            && shown == self.here.environment_id.as_ref()
+        self.here.environment_id.as_deref() == Some(environment_id)
             && known
-                .find(|one| Some(&one.environment_id) == shown)
+                .find(|one| one.environment_id == environment_id)
                 .is_none_or(|one| first_run::loopback(&one.origin))
     }
 
@@ -1049,6 +1053,22 @@ impl App {
             Some(supervisor) if self.shows_this_computer() => supervisor.pair_again(),
             _ => self.add_machine(),
         }
+    }
+
+    /// "Pair again" of one server's row. For this computer the app does it itself.
+    pub fn pair_machine_again(&mut self, environment_id: &str) {
+        if let Some(supervisor) = &self.here.supervisor
+            && self.is_this_computer(environment_id)
+        {
+            return supervisor.pair_again();
+        }
+        let mut known = self.machines.known.iter();
+        // The address of a tunnel is of no use for another pairing.
+        let origin = known
+            .find(|one| one.environment_id == environment_id)
+            .filter(|_| self.ssh.name(environment_id).is_none())
+            .map(|one| one.origin.trim_end_matches('/').to_owned());
+        self.add_environment(origin.as_deref());
     }
 
     /// From the pairing screen: tries the server on this computer again.
