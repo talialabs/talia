@@ -26,6 +26,11 @@
   // Events that scripts make themselves. The page's listeners are remembered here, because
   // Blitz's own list of them cannot be read.
 
+  // The app hands a page's keys to it only when it has a use for them. A field gets its own.
+  const hear = (at) => {
+    if (!/^(input|textarea)$/.test(tag(at))) tell("keys");
+  };
+
   const listeners = new WeakMap();
   const remembering = (owner, target) => {
     const { addEventListener, removeEventListener } = owner;
@@ -37,6 +42,7 @@
         listener = call.get(listener);
       }
       const at = target ?? this;
+      if (/^key(down|up|press)$/.test(type)) hear(at);
       if (!listeners.has(at)) listeners.set(at, new Map());
       const types = listeners.get(at);
       if (!types.has(type)) types.set(type, new Map());
@@ -577,6 +583,10 @@
       began = Date.now();
       this.scheme = scheme;
       wireAll(document.documentElement);
+    },
+    started() {
+      const all = [globalThis, document, document.body].filter(Boolean);
+      if (all.some((at) => at.onkeydown || at.onkeyup || at.onkeypress)) tell("keys");
     },
     resized() {
       for (const observer of sizes) measure(observer);

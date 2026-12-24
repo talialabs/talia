@@ -102,10 +102,7 @@ pub(super) fn set_value(
     };
     if is_range(&ctx.doc.borrow()) {
         let text = args.first().cloned().unwrap_or_default().to_string(context)?;
-        let mut doc = ctx.doc.borrow_mut();
-        if let Some(element) = doc.get_node_mut(node_id).and_then(|node| node.element_data_mut()) {
-            element.set_range_value(&text.to_std_string_lossy());
-        }
+        ctx.doc.borrow_mut().set_range_value(node_id, &text.to_std_string_lossy());
         return Ok(JsValue::undefined());
     }
     attr_setter("value", this, args, context)

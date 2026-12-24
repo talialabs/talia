@@ -172,7 +172,7 @@ fn the_mouse_and_the_page_know_of_each_other() {
 #[test]
 fn a_page_that_needs_a_browser_is_the_servers_picture() {
     let mut runtime = open();
-    let words = "<canvas></canvas>".to_owned();
+    let words = "<video></video>".to_owned();
     let main = runtime.state.main_mut().expect("the main screen");
     main.own_text(ATTACHMENT, Some(words));
     settle(&mut runtime);

@@ -93,7 +93,7 @@ fn rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4]) {
 /// `radii` are the corners' widths and heights, from the top left one clockwise.
 fn round_rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4], radii: &[f64]) {
     let mut corners = [Vec2::ZERO; 4];
-    for (corner, radius) in corners.iter_mut().zip(radii.chunks_exact(2)) {
+    for (corner, radius) in corners.iter_mut().zip(radii.as_chunks::<2>().0) {
         *corner = Vec2::new(radius[0], radius[1]);
     }
     let [a, b, c, d] = corners;

@@ -172,12 +172,9 @@ fn act_out(page: &mut Page, act: &str, clock: &mut Duration) -> Option<()> {
         if matches!(kind, "click" | "up") {
             page.input(Input::Up(mouse, 0), *clock);
         }
-        match kind {
-            "wheel" => {
-                let down = f64::from(*numbers.get(2)?);
-                page.input(Input::Wheel(mouse, 0.0, down), *clock);
-            }
-            _ => {}
+        if kind == "wheel" {
+            let down = f64::from(*numbers.get(2)?);
+            page.input(Input::Wheel(mouse, 0.0, down), *clock);
         }
     }
     let until = *clock + Duration::from_millis(500);

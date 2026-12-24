@@ -462,7 +462,7 @@ impl Canvases {
     fn draw_text(&mut self, id: u32, given: &Given<'_>, is_outline: bool) {
         let Some([x, y]) = given.numbers(2) else { return };
         let most = given.number(4);
-        if given.0.len() > 4 && !(most > 0.0) {
+        if given.0.len() > 4 && (most.is_nan() || most <= 0.0) {
             return;
         }
         let text = given.text(1);

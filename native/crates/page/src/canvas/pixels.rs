@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use anyrender::PaintScene;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use blitz_dom::node::{ImageData as NodeImage, SpecialElementData};
 use blitz_dom::{BaseDocument, NodeId};
 use kurbo::{Affine, Rect, Vec2};
@@ -43,20 +45,6 @@ fn straighten(pixel: [u8; 4]) -> [u8; 4] {
         255 => pixel,
         _ => [by(r), by(g), by(b), a],
     }
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for three in bytes.chunks(3) {
-        let byte = |at: usize| u32::from(three.get(at).copied().unwrap_or(0));
-        let bits = byte(0) << 16 | byte(1) << 8 | byte(2);
-        for at in 0..4 {
-            let letter = LETTERS[(bits >> (18 - 6 * at) & 63) as usize];
-            text.push(if at <= three.len() { char::from(letter) } else { '=' });
-        }
-    }
-    text
 }
 
 impl Picture {
@@ -194,10 +182,8 @@ impl Picture {
     pub(super) fn straight(&self) -> Vec<u8> {
         let mut data = self.data.data().to_vec();
         if self.alpha == ImageAlphaType::AlphaPremultiplied {
-            for pixel in data.chunks_exact_mut(4) {
-                if let Ok(before) = <[u8; 4]>::try_from(&*pixel) {
-                    pixel.copy_from_slice(&straighten(before));
-                }
+            for pixel in data.as_chunks_mut().0 {
+                *pixel = straighten(*pixel);
             }
         }
         data
@@ -211,14 +197,14 @@ impl Picture {
             return bytes;
         };
         let (left, top) = (rect.x0 as i64, rect.y0 as i64);
-        for (at, pixel) in bytes.chunks_exact_mut(4).enumerate() {
+        for (at, pixel) in bytes.as_chunks_mut().0.iter_mut().enumerate() {
             let x = left + (at % width) as i64;
             let y = top + (at / width) as i64;
             if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y))
                 && x < picture.width
                 && y < picture.height
             {
-                pixel.copy_from_slice(&picture.straight_pixel(x, y));
+                *pixel = picture.straight_pixel(x, y);
             }
         }
         bytes
@@ -246,16 +232,14 @@ impl Picture {
             if to_y >= i64::from(own_height) {
                 break;
             }
-            for (column, pixel) in line.chunks_exact(4).enumerate() {
+            for (column, pixel) in line.as_chunks().0.iter().enumerate() {
                 let to_x = x + column as i64;
                 let is_in_part = column as f64 >= part.x0 && (column as f64) < part.x1;
                 if !is_in_part || to_x < 0 || to_x >= i64::from(own_width) {
                     continue;
                 }
                 let at = (to_y as usize * own_width as usize + to_x as usize) * 4;
-                if let Ok(pixel) = <[u8; 4]>::try_from(pixel) {
-                    data[at..at + 4].copy_from_slice(&premultiply(pixel));
-                }
+                data[at..at + 4].copy_from_slice(&premultiply(*pixel));
             }
         }
         (!data.is_empty()).then(|| Self::premultiplied(own_width, own_height, data))
@@ -275,7 +259,7 @@ impl Picture {
         encoder.set_compression(png::Compression::Fast);
         let written = encoder.write_header().and_then(|mut to| to.write_image_data(&pixels));
         match written {
-            Ok(()) => format!("data:image/png;base64,{}", base64(&file)),
+            Ok(()) => format!("data:image/png;base64,{}", STANDARD.encode(&file)),
             Err(_) => "data:,".to_owned(),
         }
     }

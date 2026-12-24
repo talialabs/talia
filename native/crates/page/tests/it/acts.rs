@@ -215,3 +215,92 @@ fn a_timer_of_a_page_runs_in_its_own_time() {
     page.tick(next);
     assert_eq!(words(&mut page, "p"), "1");
 }
+
+/// Everything the slider's listeners were told, as the page wrote it down.
+const SLIDER: &str = "<input id=s type=range min=0 max=50 step=5 value=10 style='width:216px'>\
+    <p id=p></p><script>for (const type of ['input', 'change', 'click'])\
+    s.addEventListener(type, () => p.textContent += `${type} ${s.value} `)</script>";
+
+#[test]
+fn a_slider_follows_the_mouse_and_says_what_it_is_then() {
+    let mut page = page(SLIDER);
+    let [x, y, w, h] = place(&mut page, "input");
+    assert_eq!((w, h), (216.0, 16.0));
+    let now = Duration::from_millis(20);
+    let held = |value: f64| Mouse {
+        buttons: 1,
+        ..at(x + 8.0 + value * 4.0, y + 8.0)
+    };
+    page.input(Input::Move(at(x + 48.0, y + 8.0)), now);
+    page.input(Input::Down(held(10.0), 0), now);
+    assert_eq!(words(&mut page, "p"), "", "it is only taken hold of");
+    page.input(Input::Move(held(21.0)), now);
+    page.input(Input::Move(held(80.0)), now);
+    page.input(Input::Up(held(80.0), 0), now);
+    assert_eq!(words(&mut page, "p"), "input 20 input 50 change 50 ");
+    click(&mut page, held(0.0));
+    assert_eq!(
+        words(&mut page, "p"),
+        "input 20 input 50 change 50 input 0 change 0 click 0 "
+    );
+}
+
+#[test]
+fn a_slider_that_was_pressed_takes_the_arrow_keys() {
+    let mut page = page(SLIDER);
+    let slider = place(&mut page, "input");
+    let told = click(&mut page, at(slider[0] + 48.0, slider[1] + 8.0));
+    assert!(told.contains(&Told::Keys(true)), "{told:?}");
+    for key in ["ArrowRight", "End", "PageDown"] {
+        press(&mut page, key, None, Held::default());
+    }
+    assert_eq!(
+        words(&mut page, "p"),
+        "click 10 input 15 change 15 input 50 change 50 input 45 change 45 "
+    );
+    let text = place(&mut page, "p");
+    assert!(click(&mut page, middle(text)).contains(&Told::Keys(false)));
+}
+
+#[test]
+fn a_page_that_listens_for_keys_gets_them() {
+    let game = "<canvas id=c></canvas><p id=p></p><script>\
+        addEventListener('keydown', (e) => p.textContent += e.key)</script>";
+    let mut page = page(game);
+    let canvas = middle(place(&mut page, "canvas"));
+    assert!(click(&mut page, canvas).contains(&Told::Keys(true)));
+    press(&mut page, "ArrowUp", None, Held::default());
+    assert_eq!(words(&mut page, "p"), "ArrowUp");
+}
+
+/// The colour in the middle of an element, as it is painted.
+fn colour(page: &mut Page, tag: &str) -> [u8; 4] {
+    let mouse = middle(place(page, tag));
+    let (wide, tall) = page.pixels();
+    let mut pixels = Vec::new();
+    page.paint(&mut Painter::default(), 0..tall, &mut pixels);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a place on the page"
+    )]
+    let (x, y) = ((mouse.x * 2.0) as usize, (mouse.y * 2.0) as usize);
+    let at = (y * wide as usize + x) * 4;
+    pixels[at..at + 4].try_into().expect("a pixel")
+}
+
+#[test]
+fn a_canvas_is_painted_again_when_a_script_draws_on_it() {
+    let mut page = page(
+        "<canvas id=c width=100 height=50></canvas><button>x</button><script>\
+         const g = c.getContext('2d'); g.fillStyle = 'red'; g.fillRect(0, 0, 100, 50);\
+         document.querySelector('button').onclick = () =>\
+         { g.fillStyle = 'lime'; g.fillRect(0, 0, 100, 50) }</script>",
+    );
+    assert_eq!(colour(&mut page, "canvas"), [255, 0, 0, 255]);
+    page.changes();
+    let button = middle(place(&mut page, "button"));
+    click(&mut page, button);
+    assert!(page.changes().is_some());
+    assert_eq!(colour(&mut page, "canvas"), [0, 255, 0, 255]);
+}

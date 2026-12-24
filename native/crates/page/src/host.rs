@@ -24,6 +24,8 @@ pub enum Told {
     Paste,
     /// Whether a field for text has the keyboard.
     Typing(bool),
+    /// Whether something else has a use for the keys: a slider that was pressed, or a script.
+    Keys(bool),
     /// What a `title` under the mouse says, to be shown beside the mouse; `None`: no more.
     Hint(Option<String>),
 }

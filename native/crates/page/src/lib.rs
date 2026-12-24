@@ -121,6 +121,10 @@ pub struct Page {
     /// The rows that are different since [`Page::changes`] was last asked.
     changed: Option<(f64, f64)>,
     hint: Option<String>,
+    /// A script listens for keys.
+    hears: bool,
+    /// What [`Told::Keys`] said last.
+    takes_keys: bool,
     /// When it last did something by itself.
     ticked: Duration,
 }
@@ -188,6 +192,8 @@ impl Page {
             is_stale: true,
             changed: None,
             hint: None,
+            hears: false,
+            takes_keys: false,
             ticked: now,
         };
         page.start(look, now)?;
@@ -219,6 +225,8 @@ impl Page {
             }
             // What its scripts have put into it.
             runs(&doc.inner())?;
+            doc.eval("__page.started()");
+            self.messages();
         }
         self.settle(now);
         if let Some(address) = self.host.outside() {
@@ -343,6 +351,7 @@ impl Page {
             self.settle(now);
         }
         self.messages();
+        self.find_keys();
         if mouse.is_some() || is_leaving {
             self.find_hint();
         }
@@ -397,12 +406,21 @@ impl Page {
             enum Message {
                 Link(String),
                 Copy(String),
+                Keys,
             }
             match serde_json::from_str(&message) {
                 Ok(Message::Link(address)) => self.host.tell(Told::Link(address)),
                 Ok(Message::Copy(text)) => self.host.tell(Told::Copy(text)),
+                Ok(Message::Keys) => self.hears = true,
                 Err(_) => {}
             }
+        }
+    }
+
+    fn find_keys(&mut self) {
+        let takes = self.hears || self.document().is_range_focused();
+        if std::mem::replace(&mut self.takes_keys, takes) != takes {
+            self.host.tell(Told::Keys(takes));
         }
     }
 

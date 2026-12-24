@@ -34,7 +34,7 @@ fn stops(numbers: &[f64]) -> Vec<ColorStop> {
             r as f32, g as f32, b as f32, a as f32,
         ])),
     };
-    let all = numbers.chunks_exact(5).filter_map(|five| <[f64; 5]>::try_from(five).ok());
+    let all = numbers.as_chunks::<5>().0.iter().copied();
     let mut stops: Vec<_> = all.map(stop).collect();
     stops.sort_by(|a, b| a.offset.total_cmp(&b.offset));
     // The first and the last colour go on to the ends.

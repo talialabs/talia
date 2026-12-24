@@ -12,7 +12,7 @@ fn refused(body: &str) -> Unsupported {
 #[test]
 fn what_needs_a_browser_is_refused() {
     for body in [
-        "<canvas width=20 height=20></canvas>",
+        "<select><option>x</option></select>",
         "<video src=x></video>",
         "<iframe src='https://example.com'></iframe>",
     ] {
@@ -21,9 +21,11 @@ fn what_needs_a_browser_is_refused() {
     }
     let why = refused("<style>p{writing-mode:vertical-rl}</style><p>x</p>");
     assert_eq!(why, Unsupported::Style("writing-mode"));
-    for kind in ["range", "RANGE"] {
+    let why = refused("<style>input::-webkit-slider-thumb{width:9px}</style><input type=range>");
+    assert_eq!(why, Unsupported::Style("-webkit-slider-thumb"));
+    for kind in ["date", "DATE"] {
         let why = refused(&format!("<input type={kind}>"));
-        assert_eq!(why, Unsupported::Element("input type=range".to_owned()));
+        assert_eq!(why, Unsupported::Element("input type=date".to_owned()));
     }
 }
 
@@ -32,7 +34,7 @@ fn what_a_script_puts_into_a_page_is_looked_at_too() {
     for part in [
         "<select><option>x</option></select>",
         "<iframe></iframe>",
-        "<input type=range>",
+        "<input type=color>",
         "<style>@container (width > 1px) { p { color: red } }</style>",
     ] {
         let why = refused(&format!(
@@ -50,6 +52,26 @@ fn what_is_elsewhere_is_refused_and_not_fetched() {
         why,
         Unsupported::Outside("https://example.com/a.png".to_owned())
     );
+}
+
+#[test]
+fn a_canvas_that_is_more_than_there_is_is_refused() {
+    for (what, needs) in [
+        ("getContext('webgl')", "webgl"),
+        ("getContext('2d').filter = 'blur(2px)'", "a filter on a canvas"),
+        ("width = 99999; c.getContext('2d')", "a canvas of 99999 by 150 pixels"),
+    ] {
+        let why = refused(&format!("<canvas id=c></canvas><script>c.{what}</script>"));
+        assert_eq!(why, Unsupported::Outside(needs.to_owned()));
+    }
+}
+
+/// As a chat's export has it, which was shown without the files that belong to it.
+#[test]
+fn files_beside_the_page_are_missing_in_a_browser_too() {
+    let page = "<head><link rel=stylesheet href='css/style.css'><script src='js/script.js'></script>\
+        </head><body onload='CheckLocation()'><img src='photos/1.jpg'><p>x</p>";
+    open(page, 400.0).expect("it is shown");
 }
 
 #[test]

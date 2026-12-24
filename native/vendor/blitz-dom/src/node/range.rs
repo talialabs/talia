@@ -145,6 +145,19 @@ impl ElementData {
 }
 
 impl BaseDocument {
+    /// Gives a slider a value by its text, as a script does. Returns whether it is a slider.
+    pub fn set_range_value(&mut self, node_id: NodeId, text: &str) -> bool {
+        let node = self.get_node_mut(node_id);
+        let element = node.and_then(|node| node.element_data_mut());
+        let Some(element) = element.filter(|element| element.is_range_input()) else {
+            return false;
+        };
+        element.set_range_value(text);
+        self.has_changes = true;
+        self.shell_provider.request_redraw();
+        true
+    }
+
     fn range_input(&self, node_id: NodeId) -> Option<RangeInput> {
         let element = self.get_node(node_id)?.element_data()?;
         let is_disabled = element.has_attr(local_name!("disabled"));
