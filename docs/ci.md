@@ -6,9 +6,8 @@ The machine on which talia is written does only quick checks; all others run on 
 | who | how | what |
 | --- | --- | ---- |
 | somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
-| a finished task | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
-| the newest commit of `rewrite` | by itself, four hours after the last one started, as soon as there is something new | everything; only such a green run counts for a version |
-| a change of this pipeline | `ci-task --all` | everything |
+| a finished change of high risk (AGENTS.md) | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
+| the newest commit of `rewrite` | by itself, every four hours, counted from the start of the last one, when there is something new | everything; only such a green run counts for a version |
 
 `ci-task` returns at once. `ci-task result` reads the answer: exit code 0 green, 1 red, 3 still at work.
 `ci-task last-green` prints the last commit of `rewrite` whose complete run is green.
