@@ -250,9 +250,11 @@ pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
             let Some(main) = app.main_mut() else { return };
             match drag.phase {
                 Phase::Down => main.pick_up_block(block),
-                // Where the pointer is, not where the grip was last said to be drawn: the
-                // parts move when one of them arrives or changes.
-                Phase::Move => main.carry_block_to(drag.window_point()[1]),
+                Phase::Move => {
+                    if let Some([_, top, _, _]) = main.card_block_at(block) {
+                        main.carry_block_to(top + 1.0 + drag.start_y + drag.dy);
+                    }
+                }
                 Phase::Up => main.put_down_block(!drag.cancelled()),
             }
         })
