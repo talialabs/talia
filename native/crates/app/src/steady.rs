@@ -9,6 +9,10 @@ const NEAR: f32 = 8.0;
 /// as the system says it.
 const GLIDE: f64 = 0.7;
 
+/// The longest rest an answer needs after the last press, in seconds. The system's double click
+/// can be set to several, and then the button of an impatient hand would seem dead.
+const REST: f64 = 1.0;
+
 /// The last presses of the pointer in the window.
 #[derive(Debug, Default)]
 pub struct Presses {
@@ -24,14 +28,14 @@ pub struct Presses {
 impl Presses {
     /// The pointer goes down at `place`; `double` is the system's time of a double click.
     pub(crate) fn down(&mut self, place: [f32; 2], now: f64, double: f64) {
-        let after = |one: Option<(f64, [f32; 2])>| {
+        let after = |one: Option<(f64, [f32; 2])>, time: f64| {
             one.is_some_and(|(then, was)| {
                 let near = |one: usize| (place[one] - was[one]).abs() <= NEAR;
-                now - then <= double.max(GLIDE) && near(0) && near(1)
+                now - then <= time && near(0) && near(1)
             })
         };
-        self.again = after(self.first);
-        self.follows = after(self.last);
+        self.again = after(self.first, double.max(GLIDE));
+        self.follows = after(self.last, double.clamp(GLIDE, REST));
         if !self.again {
             self.first = Some((now, place));
         }
@@ -87,5 +91,8 @@ mod tests {
         assert!(!presses.follows(), "after a rest");
         presses.down([100.0, 60.0], 2.9, DOUBLE);
         assert!(!presses.follows(), "elsewhere");
+        // The slowest double click a system can be set to.
+        presses.down([100.0, 60.0], 4.0, 5.0);
+        assert!(!presses.follows() && presses.again());
     }
 }
