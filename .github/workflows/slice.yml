@@ -1,6 +1,6 @@
 # The check of one finished slice on three machines side by side: format and lint of the crates it changed,
 # their tests, and the walk steps and scenarios it names. Started by `~/talia-restart/bin/final` for a branch ci-one/<n>. All of it
-# (ci.yml) runs for `rewrite` after each batch of merges.
+# (ci.yml) runs for a push to a ci/ branch.
 name: Slice
 
 on:
