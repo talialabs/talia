@@ -1064,6 +1064,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(beside.filter(|_| alone).and_then(card))
         .children(floating.into_iter().flatten())
         .children(talk.map(|_| panel::toggle(look, width, expanded)))
+        // What the parts float over the window, such as the lists of the message field: over the
+        // panes and the card, under every dialog.
+        .child(talia_native_parts::popover::layer())
         .children(plan::overlays(app, main, dark))
         .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))

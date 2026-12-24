@@ -26,6 +26,7 @@ use rune::{
     SelectionChangeHandler, StateAccess, StepHandler, Tx, TxHandler, ValueHandler,
     VisibleRowsHandler, WakeKey, WheelHandler,
 };
+use talia_native_parts::popover;
 
 use crate::app::pages::Page;
 use crate::app::right::Surface;
@@ -398,6 +399,12 @@ fn alone(main: &Main) -> bool {
     main.is_alone() || main.page() == Some(Page::Usage)
 }
 
+/// The room of a pane, which what floats in it stays inside: the pane cuts what goes past it.
+pub(crate) fn room(main: &Main) -> El {
+    let mark = rune::el().key(way_back(main, "room"));
+    mark.absolute(0.0, 0.0).w_full().h_full()
+}
+
 /// The key of the box round something of the pane that is worked for. The pane is in it, because a
 /// menu that gives the keyboard back (`focus_return`) can name nothing but a key.
 #[must_use]
@@ -624,5 +631,8 @@ fn own_in(of: &Of, el: &mut El) {
     }
     for child in &mut el.children {
         own_in(of, child);
+    }
+    for floating in popover::floated(el) {
+        own_in(of, floating);
     }
 }
