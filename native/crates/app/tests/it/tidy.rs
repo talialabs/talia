@@ -935,6 +935,7 @@ fn the_cover_for_folders_goes_with_every_end_of_a_drag() {
     let mut runtime = scene("several");
     let folder = tempfile::tempdir().expect("a folder");
     let over = Some((100.0, 26.0));
+    let row = row_at(&runtime, "t3");
     let covered = |runtime: &Runtime<App>| runtime.find("folder-drop").is_some();
     let hold = |runtime: &mut Runtime<App>, at| {
         runtime.drag_files(vec![folder.path().to_owned()], at);
@@ -943,10 +944,21 @@ fn the_cover_for_folders_goes_with_every_end_of_a_drag() {
 
     hold(&mut runtime, over);
     assert!(covered(&runtime));
-    runtime.key(KeyEvent::from(Key::Escape));
+    // It is there as long as the files are moved about, but for a row, which takes them itself.
+    runtime.drag_files_to(Some((120.0, 30.0)));
+    files_settle(&mut runtime);
+    assert!(covered(&runtime));
+    runtime.drag_files_to(row);
+    files_settle(&mut runtime);
+    assert!(!covered(&runtime));
+    assert_eq!(main_of(&runtime).files_over_row(), Some("t3"));
+    runtime.drag_files_to(over);
+    files_settle(&mut runtime);
+    assert!(covered(&runtime));
+    assert_eq!(main_of(&runtime).files_over_row(), None);
     runtime.drag_files_leave();
     files_settle(&mut runtime);
-    assert!(!covered(&runtime), "Escape");
+    assert!(!covered(&runtime), "leaving, and given up with Escape");
 
     // Another app comes to the front: the files are still over the list until they leave it.
     hold(&mut runtime, over);
@@ -978,7 +990,6 @@ fn the_cover_for_folders_goes_with_every_end_of_a_drag() {
     runtime.drag_files_leave();
     files_settle(&mut runtime);
 
-    let row = row_at(&runtime, "t3");
     hold(&mut runtime, row);
     assert_eq!(main_of(&runtime).files_over_row(), Some("t3"));
     runtime.pointer_move(700.0, 310.0);

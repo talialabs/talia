@@ -56,8 +56,9 @@ fn own_pane_hears(over: &str, hit: &str) -> bool {
     over.ends_with("/details-column/details") && last.starts_with("pane:")
 }
 
-/// The cover over the list says what folders do while files are held over it, and a press cannot
-/// come then. Only as long as Rune has the drag: a cover that stays after it is a gap.
+/// The cover over the list says what folders do while files are held over it, and the drag has the
+/// pointer then. Only as long as Rune has the drag: a cover that stays after it is a gap. (On macOS
+/// Rune still has it while a dropped file is being written; the next move takes the cover away.)
 fn follows_files(runtime: &Runtime<App>, over: &str) -> bool {
     runtime.dragging_files() && over.ends_with("/folder-drop")
 }

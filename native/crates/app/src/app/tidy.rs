@@ -201,7 +201,7 @@ impl App {
     /// where some were.
     pub(crate) fn let_files_go(&mut self) -> bool {
         let shown = self.main_mut().is_some_and(Main::let_files_go);
-        let mut parked = self.machines.every_parked();
+        let parked = self.machines.every_parked();
         parked.fold(shown, |any, main| main.let_files_go() || any)
     }
 }
