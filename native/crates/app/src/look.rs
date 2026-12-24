@@ -550,6 +550,7 @@ impl Look {
         if let Some(colors) = theme {
             dress(&mut kit, colors, &contrast);
         }
+        talia_native_parts::checkbox::dress(&mut kit, text, panel, edge);
         let code_head = of("codeBackground", "#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(22.75))

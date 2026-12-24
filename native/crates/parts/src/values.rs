@@ -135,6 +135,43 @@ pub const THUMB: f32 = 16.0;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:16`
 pub const THUMB_SMALL: f32 = 14.0;
 
+/// The same of the small one in the head of the diff.
+///
+/// `refurnish, apps/web/src/components/DiffPanel.tsx:1707`
+pub const THUMB_TINY: f32 = 12.0;
+
+/// The room around the knob of a switch.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const SWITCH_EDGE: f32 = 2.0;
+
+/// The side of a checkbox.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:6`
+pub const CHECKBOX: f32 = 16.0;
+
+/// The ring around what the keyboard is at: how wide.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const RING: f32 = 2.0;
+
+/// The same ring: how far from the control.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const RING_OFFSET: f32 = 1.0;
+
+// How much of a thing is seen.
+
+/// A control that is switched off.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
+pub const DIMMED: f32 = 0.64;
+
+/// The knob of a switch that is on for some.
+///
+/// `refurnish, apps/web/src/components/ui/switch.tsx:31`
+pub const MIXED: f32 = 0.7;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -222,4 +259,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 6c2634681b0776ac18cb47bcf776dff7c5f971bbab697929ac0763dd03140ee4
+// 695c946275ca1c2b66f3805f2294c09e4fd242097b4f845d1ce30fea56d209aa
