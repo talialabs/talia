@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # GitHub's Mac opens the system's file dialogs from the packaged app, chooses files in them and looks
 # whether they arrived: a message's files, the dialog left without a choice, a picture saved, a theme
-# brought in and written out, a project's icon. The server is the one inside the app, with the invented data of native/looks.
+# brought in and written out, a project's icon; and that community themes are found. The server is
+# the one inside the app, with the invented data of native/looks.
 #   native/scripts/mac-dialogs <talia.app> <folder>
 # Into <folder> go a picture of the screen and what the app tells a screen reader at each step.
 #
@@ -159,8 +160,9 @@ fi
 
 press "Appearance"; sleep 2
 press "Add theme" && sleep 2 && press "Search community themes" || error "search: the button was not found"
-sleep 8; look search
-if has "Could not" 0; then error "search: it failed"; fi
+sleep 1; press "Nord"
+if has "Install " 30; then note "ok      search: themes were found"; else error "search: nothing was found"; fi
+look search
 
 kill -0 "$pid" 2>/dev/null || error "the app ended by itself"
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null

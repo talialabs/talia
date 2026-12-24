@@ -55,30 +55,30 @@ func frame(_ element: AXUIElement) -> CGRect? {
 }
 func middle(_ element: AXUIElement) -> CGPoint? { frame(element).map { CGPoint(x: $0.midX, y: $0.midY) } }
 
-// Whether this point lies within the window and within each part of it that scrolls and holds the
-// element. (What macOS answers for the element at a point leaves out the app's open menus.)
-func seen(_ element: AXUIElement, _ point: CGPoint) -> Bool {
+// The innermost part that scrolls, or the window, which holds the element and does not show this
+// point; none when it can be seen. (What macOS answers for the element at a point leaves out the
+// app's open menus.)
+func hiding(_ element: AXUIElement, _ point: CGPoint) -> CGRect? {
   var at = read(element, "AXParent")
   while let one = at {
     let holder = one as! AXUIElement
-    if ["AXScrollArea", "AXWindow"].contains(text(holder, "AXRole")), let frame = frame(holder), !frame.insetBy(dx: 0, dy: 8).contains(point) { return false }
+    if ["AXScrollArea", "AXWindow"].contains(text(holder, "AXRole")), let frame = frame(holder), !frame.insetBy(dx: 0, dy: 8).contains(point) { return frame }
     at = read(holder, "AXParent")
   }
-  return true
+  return nil
 }
 
 // As a person presses it: with the mouse, after turning the wheel until it can be seen.
 func click(_ pid: pid_t, _ find: () -> AXUIElement?) -> Bool {
   var pages = 0
   while pages < 24, let element = find(), let point = middle(element) {
-    if seen(element, point) {
+    guard let list = hiding(element, point) else {
       for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
       }
       return true
     }
-    let window = (read(AXUIElementCreateApplication(pid), "AXFocusedWindow")).flatMap { middle($0 as! AXUIElement) }
-    let over = window ?? CGPoint(x: 600, y: 400)
+    let over = CGPoint(x: list.midX, y: list.midY)
     post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: over, mouseButton: .left))
     post(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: point.y > over.y ? -120 : 120, wheel2: 0, wheel3: 0))
     usleep(500_000)
