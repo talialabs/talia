@@ -490,15 +490,21 @@ impl Main {
         }
     }
 
-    /// An empty new thread that is taken again starts with what the settings say now, not with the
-    /// model or access that was picked in it before it was left. One on the screen keeps its pick
-    /// (`useHandleNewThread`).
+    /// An empty new thread that is taken again starts with the model the settings say now, not with
+    /// the one that was picked in it before it was left. One on the screen keeps its pick
+    /// (`useHandleNewThread`). A picked access stays, as upstream's does: it may also be that of a
+    /// prompt that comes back from a send to several models.
     fn start_over(&mut self, project: &Project, id: &str) {
-        if self.threads.find(id).is_none() || self.pane_of(id).is_some() {
+        // A server that is not on the window keeps its panes, which nobody sees.
+        let seen = self.pane_of(id).is_some() && !self.aside;
+        if self.threads.find(id).is_none() || seen {
             return;
         }
-        self.field.forget(id);
-        let carried = self.thread_row().map(|row| row.selection.clone());
+        if let Some(chosen) = self.field.chosen.get_mut(id) {
+            chosen.model = None;
+        }
+        let from = self.thread_row().filter(|row| row.id != id);
+        let carried = from.map(|row| row.selection.clone());
         let has_threads = self.has_threads(&project.id);
         let config = self.settings.config().value();
         let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) else {

@@ -604,7 +604,7 @@ fn an_empty_new_thread_that_is_taken_again_starts_with_the_default_model() {
         settle(runtime);
     };
     let default = json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"});
-    settings(&mut runtime, default);
+    settings(&mut runtime, default.clone());
     let id = main_of(&runtime).thread_id().map(str::to_owned);
     let (first, access) = starts_with(&runtime);
     assert_eq!(first, "claudeAgent");
@@ -628,12 +628,25 @@ fn an_empty_new_thread_that_is_taken_again_starts_with_the_default_model() {
     assert_eq!(starts_with(&runtime), ("claude_0".to_owned(), other));
     leave_and_begin_again(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), id.as_deref());
-    assert_eq!(starts_with(&runtime), ("claudeAgent".to_owned(), access));
+    // The access stays as it was picked: a prompt that comes back is sent with no more than that.
+    assert_eq!(starts_with(&runtime), ("claudeAgent".to_owned(), other));
     // Without a default it is the account of the thread it is begun from.
     pick(&mut runtime);
     settings(&mut runtime, Value::Null);
     leave_and_begin_again(&mut runtime);
-    assert_eq!(starts_with(&runtime), ("claude_1".to_owned(), access));
+    assert_eq!(starts_with(&runtime), ("claude_1".to_owned(), other));
+
+    // One that stands open on a server that is not on the window is left as well.
+    settings(&mut runtime, default);
+    pick(&mut runtime);
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let far = app.scripted_aside("env-far").expect("the server");
+        far.new_thread();
+        assert_eq!(far.thread_id(), id.as_deref());
+        let selection = far.selection().expect("a model");
+        assert_eq!(selection.instance_id, "claudeAgent");
+    });
 }
 
 #[test]

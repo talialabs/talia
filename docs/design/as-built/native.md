@@ -754,8 +754,8 @@ task).
   and the open one says what it said when it was opened. A thread with words or
   attachments not sent has a pen, a tint and "Discard draft", unless it is the
   open one. "New thread" takes only an empty one, so a written one stays. One
-  that is on no pane then starts with the settings' model and access again, not
-  with what was picked in it before (`Main::start_over`).
+  that is not on the window then starts with the settings' model again, not with the
+  one picked in it before (`Main::start_over`); a picked access stays.
   Discarding moves what was written into the offer of "Undo" at the sidebar's
   foot (`app/notices/undo.rs`, with `thread.undo`), where it lives as long as
   the offer: the files on disk go at the next write, so a quit in those seconds
