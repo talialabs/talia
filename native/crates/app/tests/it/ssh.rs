@@ -297,7 +297,8 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     assert!(!asked(&runtime) && !runtime.state.ssh.adding());
     assert!(Saved::read(&store).machines.is_empty());
 
-    runtime.click("ssh-host:devbox");
+    // The host's name is still in the form.
+    runtime.click("ssh-add");
     until(&mut runtime, "the question again", asked);
     let (question, _) = runtime.state.ssh.asked().expect("asked");
     // After a "yes" the script would have gone on to the password, and signed in.
