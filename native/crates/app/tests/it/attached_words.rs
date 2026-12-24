@@ -62,7 +62,7 @@ pub(crate) fn told(words: &str) -> String {
 }
 
 /// The names of the pictures and of the files that go with the message.
-fn names(runtime: &Runtime<App>) -> Vec<String> {
+fn carried(runtime: &Runtime<App>) -> Vec<String> {
     let main = main_of(runtime);
     let pictures = main.pictures().iter().map(|one| one.name.clone());
     let files = main.files().iter().map(|one| one.name.clone());
@@ -120,7 +120,7 @@ fn what_is_attached_stands_in_the_words_at_the_caret() {
             );
             settle(&mut runtime);
             assert_eq!(words(&runtime), *expected, "{line}");
-            assert_eq!(names(&runtime).len(), names.len(), "{line}");
+            assert_eq!(carried(&runtime).len(), names.len(), "{line}");
             // The caret stands behind them: one goes on writing.
             enter_text(&mut runtime, "now");
             let last = expected.rfind("> ").map_or(0, |at| at + 2);
@@ -162,14 +162,14 @@ fn backspace_takes_the_chip_and_what_it_stands_for_and_undo_brings_both_back() {
     let mut runtime = with_both(&home);
     let before = written(&main_of(&runtime).draft);
     key(&mut runtime, Key::Backspace);
-    assert_eq!(names(&runtime), ["one.png", "a.txt"], "only the blank");
+    assert_eq!(carried(&runtime), ["one.png", "a.txt"], "only the blank");
     key(&mut runtime, Key::Backspace);
     assert_eq!(words(&runtime), "Compare <one.png> ");
-    assert_eq!(names(&runtime), ["one.png"]);
+    assert_eq!(carried(&runtime), ["one.png"]);
     key(&mut runtime, Key::Backspace);
     key(&mut runtime, Key::Backspace);
     assert_eq!(words(&runtime), "Compare ");
-    assert_eq!(names(&runtime), Vec::<String>::new());
+    assert_eq!(carried(&runtime), Vec::<String>::new());
     for _ in 0..8 {
         letter(&mut runtime, 'z');
         settle(&mut runtime);
@@ -178,7 +178,32 @@ fn backspace_takes_the_chip_and_what_it_stands_for_and_undo_brings_both_back() {
         }
     }
     assert_eq!(written(&main_of(&runtime).draft), before);
-    assert_eq!(names(&runtime), ["one.png", "a.txt"]);
+    assert_eq!(carried(&runtime), ["one.png", "a.txt"]);
+}
+
+/// The caret stays where it is, unlike with Backspace.
+#[test]
+fn delete_takes_the_chip_behind_the_caret_and_what_it_stands_for() {
+    let home = Home::new();
+    let mut runtime = with_both(&home);
+    // Before the blank, the file, the blank, the picture.
+    for _ in 0..4 {
+        key(&mut runtime, Key::Left);
+    }
+    key(&mut runtime, Key::Delete);
+    assert_eq!(words(&runtime).matches('<').count(), 1);
+    assert_eq!(carried(&runtime), ["a.txt"]);
+
+    let mut runtime = scene("side-pictures");
+    let count = |runtime: &Runtime<App>| main_of(runtime).files_for("aside").len();
+    runtime.click("side-field-aside");
+    (WAYS[0].1)(&mut runtime, vec![file(&home, "a.txt")]);
+    settle(&mut runtime);
+    assert_eq!(count(&runtime), 1);
+    key(&mut runtime, Key::Left);
+    key(&mut runtime, Key::Left);
+    key(&mut runtime, Key::Delete);
+    assert_eq!(count(&runtime), 0);
 }
 
 #[test]
@@ -187,13 +212,13 @@ fn the_tiles_cross_takes_the_chip_too() {
     let mut runtime = with_both(&home);
     runtime.click("remove-picture");
     settle(&mut runtime);
-    assert_eq!(names(&runtime), ["a.txt"]);
+    assert_eq!(carried(&runtime), ["a.txt"]);
     assert_eq!(words(&runtime), "Compare <a.txt> ");
     runtime.click("message");
     letter(&mut runtime, 'z');
     settle(&mut runtime);
     assert_eq!(words(&runtime), "Compare <one.png> <a.txt> ");
-    assert_eq!(names(&runtime), ["one.png", "a.txt"]);
+    assert_eq!(carried(&runtime), ["one.png", "a.txt"]);
 }
 
 #[test]
@@ -206,16 +231,16 @@ fn what_is_cut_and_pasted_elsewhere_in_the_words_keeps_its_attachments() {
     letter(&mut runtime, 'x');
     settle(&mut runtime);
     assert_eq!(words(&runtime), "");
-    assert_eq!(names(&runtime), Vec::<String>::new());
+    assert_eq!(carried(&runtime), Vec::<String>::new());
     enter_text(&mut runtime, "Now: ");
     letter(&mut runtime, 'v');
     settle(&mut runtime);
     assert_eq!(words(&runtime), "Now: Compare <one.png> <a.txt> ");
-    assert_eq!(names(&runtime), ["one.png", "a.txt"]);
+    assert_eq!(carried(&runtime), ["one.png", "a.txt"]);
     // Copied within the message it is the same attachment twice.
     letter(&mut runtime, 'v');
     settle(&mut runtime);
-    assert_eq!(names(&runtime), ["one.png", "a.txt"]);
+    assert_eq!(carried(&runtime), ["one.png", "a.txt"]);
 }
 
 #[test]
@@ -254,7 +279,7 @@ fn a_draft_keeps_its_chips_and_attachments_while_another_thread_is_open() {
     // Typing on takes none of them away.
     runtime.click("message");
     enter_text(&mut runtime, "!");
-    assert_eq!(names(&runtime), ["one.png", "a.txt"]);
+    assert_eq!(carried(&runtime), ["one.png", "a.txt"]);
 }
 
 #[test]
@@ -277,7 +302,7 @@ fn a_file_that_did_not_arrive_says_so_beside_the_words() {
     runtime.click(&format!("remove-file-{tag}"));
     settle(&mut runtime);
     assert_eq!(words(&runtime), "Compare <one.png> ");
-    assert_eq!(names(&runtime), ["one.png"]);
+    assert_eq!(carried(&runtime), ["one.png"]);
 }
 
 fn sent(runtime: &Runtime<App>) -> Option<Outgoing> {

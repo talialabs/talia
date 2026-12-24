@@ -13,11 +13,12 @@ use rune::{Icon, PillStyle, Pixels, TextEdit};
 use talia_native_client::attached::{bytes, words};
 use talia_native_client::browser_draw;
 use talia_native_client::places::files::{File, Upload};
-use talia_native_client::quotes::reference_insertion;
+use talia_native_client::quotes::{labelled, reference_insertion};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
 
 use super::Main;
+use super::notices::Notice;
 use super::quotes::{written, written_before};
 use crate::look::Look;
 use crate::{file_icons, icons};
@@ -195,6 +196,26 @@ fn take_chips(edit: &mut TextEdit, id: &str) {
         edit.insert("");
     }
     edit.set_selection(start, end);
+}
+
+/// Writes the plain names of these attachments in place of their chips, and returns them.
+fn chips_to_names(edit: &mut TextEdit, lost: &HashSet<String>) -> Vec<String> {
+    let chips: Vec<(Range<usize>, String)> = { edit.pills() }
+        .filter(|(_, link)| words::named(link).is_some_and(|id| lost.contains(id)))
+        .map(|(range, link)| (range, labelled(link)))
+        .collect();
+    let (mut start, mut end) = edit.range();
+    for (chip, name) in chips.iter().rev() {
+        let moved = |one: usize| match one {
+            one if one >= chip.end => one - chip.len() + name.len(),
+            one => one.min(chip.start),
+        };
+        (start, end) = (moved(start), moved(end));
+        edit.set_selection(chip.start, chip.end);
+        edit.insert(name);
+    }
+    edit.set_selection(start, end);
+    chips.into_iter().map(|(_, name)| name).collect()
 }
 
 /// How the chips of a message's attachments look now, for one drawing of its field.
@@ -388,10 +409,11 @@ impl Main {
     /// The person has changed the words in the field of `thread`: the attachments whose chips
     /// they took out go, and those of chips that are there again come back.
     pub(crate) fn follow_chips(&mut self, thread: &str) {
-        let of_field = |edit: &TextEdit| -> HashSet<String> {
-            { edit.pills() }
+        let of_field = |edit: &TextEdit| {
+            let named: HashSet<String> = { edit.pills() }
                 .filter_map(|(_, link)| words::named(link).map(str::to_owned))
-                .collect()
+                .collect();
+            (named, written(edit), edit.history_len().1 > 0)
         };
         // An answer and a queued message's words are not the message.
         let named = if self.thread_id() == Some(thread) {
@@ -401,10 +423,11 @@ impl Main {
             let chat = chat.filter(|_| self.side_words_aside(thread).is_none());
             chat.map(|chat| of_field(&chat.field))
         };
-        let Some(named) = named else {
+        let Some((named, said, undone)) = named else {
             return;
         };
-        let left = |id: &str| was_placed(id) && !named.contains(id);
+        // A link that is no chip, as one in a block of code, still names what it stands for.
+        let left = |id: &str| was_placed(id) && !said.contains(id);
         let mut gone = Vec::new();
         for (at, picture) in self.pictures_for(thread).iter().enumerate() {
             if left(&words::picture_id(picture)) {
@@ -422,9 +445,21 @@ impl Main {
         let here: HashSet<String> = (self.pictures_for(thread).iter().map(words::picture_id))
             .chain(self.files_for(thread).iter().map(words::file_id))
             .collect();
-        for id in named.difference(&here) {
-            self.fetch_attached(thread, id);
+        let mut lost = named;
+        lost.retain(|id| !here.contains(id) && !self.fetch_attached(thread, id));
+        // After an undo the words stay as they were taken back to, else one could not go further.
+        if !lost.is_empty() && !undone {
+            self.name_only(thread, &lost);
         }
+    }
+
+    /// The chips of these attachments, which this app does not have, become their plain names: a
+    /// chip says that something goes with the message.
+    fn name_only(&mut self, thread: &str, lost: &HashSet<String>) {
+        let mut names = Vec::new();
+        self.change_words_of(thread, |edit| names = chips_to_names(edit, lost));
+        let what = format!("Not attached: {}", names.join(", "));
+        self.notify(Notice::error(what).text("Only the name is left in your message."));
     }
 
     /// Takes an attachment out of the message and keeps it for an undo.
@@ -482,8 +517,12 @@ impl Main {
     }
 
     /// The attachment of a chip that is in the message without it: the one that was taken out, or
-    /// a copy of the one another message has. Nothing where this app has none by that id.
-    fn fetch_attached(&mut self, thread: &str, id: &str) {
+    /// a copy of the one another message has. False where this app has none by that id, or the
+    /// message has no room for it.
+    fn fetch_attached(&mut self, thread: &str, id: &str) -> bool {
+        if !self.room_for(thread) {
+            return false;
+        }
         let mut gone = self.field.gone.iter();
         let (at, what) = if let Some(at) = gone.position(|one| one.what.id() == id) {
             let one = self.field.gone.remove(at);
@@ -502,13 +541,10 @@ impl Main {
                 What::File(file)
             });
             let Some(what) = picture.cloned().map(What::Picture).or(copy) else {
-                return;
+                return false;
             };
             (usize::MAX, what)
         };
-        if !self.room_for(thread) {
-            return;
-        }
         match what {
             What::Picture(picture) => {
                 self.make_thumbnail(&picture);
@@ -527,6 +563,7 @@ impl Main {
                 }
             }
         }
+        true
     }
 
     /// The attachment is taken away by its tile or row: its chips go too, and an undo in the field
@@ -661,6 +698,45 @@ mod tests {
         assert!(words.contains(&words::picture_id(&pictures[0])));
         assert!(words.contains(&words::file_id(&files[0])));
         assert!(again.stands_in_words("one", &files[0]));
+    }
+
+    fn main_with(words: &str) -> Main {
+        let mut main = Main::new(crate::app::Server::Scripted(Vec::new()));
+        main.selected = Some("one".to_owned());
+        main.set_draft_words(words);
+        main
+    }
+
+    #[test]
+    fn a_link_in_a_block_of_code_keeps_its_file() {
+        let mut main = main_with("See");
+        main.attach_file_to("one", "a.txt", b"some words".to_vec());
+        let code = format!("```\n{}\n```", main.draft_words().trim_end());
+        main.set_draft_words(&code);
+        assert_eq!(main.draft.pills().count(), 0, "it is no chip there");
+        main.follow_chips("one");
+        assert_eq!(main.files_for("one").len(), 1);
+        main.set_draft_words("See");
+        main.follow_chips("one");
+        assert_eq!(main.files_for("one").len(), 0);
+    }
+
+    #[test]
+    fn a_chip_of_what_is_not_here_becomes_its_name() {
+        let mut main = main_with("See");
+        main.attach_file_to("one", "a.txt", b"some words".to_vec());
+        let kept = main.draft_words();
+        main.set_draft_words(&format!(
+            "{kept}and [b.txt](t3-context://v1/file/file_nowhere) too"
+        ));
+        assert_eq!(main.draft.pills().count(), 2);
+        let end = main.draft.text.len();
+        main.draft.set_selection(end, end);
+        main.follow_chips("one");
+        assert_eq!(main.draft_words(), format!("{kept}and b.txt too"));
+        let end = main.draft.text.len();
+        assert_eq!(main.draft.range(), (end, end));
+        assert_eq!(main.files_for("one").len(), 1);
     }
 
     #[test]

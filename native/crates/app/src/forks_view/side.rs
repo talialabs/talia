@@ -489,7 +489,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let typed = thread.to_owned();
+    let (typed, changed) = (thread.to_owned(), thread.to_owned());
     let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
     let secret = thread.to_owned();
     let label = match main.side_is_agent(thread) {
@@ -521,6 +521,12 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
+            }
+        })
+        // Delete takes out the chip behind the caret, which stays where it is.
+        .on_input_change(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.follow_chips(&changed);
             }
         })
         // A key is kept out of this field too.
