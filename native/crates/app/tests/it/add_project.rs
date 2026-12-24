@@ -475,7 +475,8 @@ fn the_palette_stays_closed_over_the_dialog_of_another_machine() {
         cmd: true,
         ctrl: !mac,
         logo: mac,
-        ..Mods::default()
+        shift: false,
+        alt: false,
     };
     let key = Key::Text("k".to_owned());
     runtime.key(KeyEvent { key, mods });
