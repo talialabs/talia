@@ -3,7 +3,7 @@
 use rune::{App as Host, AppSpec, Color, Cx, El, Env, Runtime, col};
 use rune_kit::{Kit, PaletteSeed};
 use talia_native_parts::switch::{Size, Switch};
-use talia_native_parts::{Paint, list, news};
+use talia_native_parts::{Paint, checkbox, list, news};
 
 struct Page {
     kit: Kit,
@@ -52,16 +52,33 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     } else {
         turn.on_press(|page: &mut Page| page.on = !page.on)
     };
-    let window = col().w_full().h_full().child(turn).child(news::moves(
-        col()
-            .key("scroll")
-            .h(400.0)
-            .scroll(rune::ScrollSpec {
-                stick_bottom: false,
-            })
-            .child(rune::el().key("top").h(0.0))
-            .child(list),
-    ));
+    let tick = |key: &str, on: bool, mixed: bool| {
+        rune_kit::Checkbox::new(on)
+            .indeterminate(mixed)
+            .label(key.to_owned())
+            .hide_label()
+            .build(&page.kit)
+            .key(key.to_owned())
+    };
+    let window = col()
+        .w_full()
+        .h_full()
+        .child(turn)
+        .child(tick("unticked", false, false))
+        .child(tick("ticked", true, false))
+        .child(tick("some", false, true))
+        .child(checkbox::mark(paint(&page.kit), true).key("mark-ticked"))
+        .child(checkbox::mark(paint(&page.kit), false).key("mark-unticked"))
+        .child(news::moves(
+            col()
+                .key("scroll")
+                .h(400.0)
+                .scroll(rune::ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(rune::el().key("top").h(0.0))
+                .child(list),
+        ));
     if page.moves {
         news::still(window)
     } else {
@@ -73,11 +90,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
     let rows = rows.to_vec();
     let spec = AppSpec::new("parts", (400.0, 600.0), || unreachable!(), view);
     let host = Host::new_with(spec, move || Page {
-        kit: Kit::from_palette(PaletteSeed {
-            bg: color("#f5f5f5"),
-            fg: Color::BLACK,
-            accent: color("#1b4ed8"),
-        }),
+        kit: dressed(),
         on: false,
         size: Size::Usual,
         mixed: false,
@@ -91,6 +104,17 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
 }
 
 const FRAME: f64 = 1.0 / 60.0;
+
+/// The kit as the app hands it on.
+fn dressed() -> Kit {
+    let mut kit = Kit::from_palette(PaletteSeed {
+        bg: color("#f5f5f5"),
+        fg: Color::BLACK,
+        accent: color("#1b4ed8"),
+    });
+    checkbox::dress(&mut kit, Color::BLACK, Color::WHITE, color("#e2e2e2"));
+    kit
+}
 
 /// The knob's distance from the left edge of its track.
 fn knob(runtime: &Runtime<Page>) -> f32 {
@@ -297,4 +321,34 @@ fn a_switch_is_turned_by_the_pointer_and_the_keys_unless_it_is_disabled() {
     let turn = found(&runtime, "switch");
     assert!(turn.disabled && !turn.focusable);
     assert!((turn.opacity - 0.64).abs() < 0.01, "{}", turn.opacity);
+}
+
+#[test]
+fn a_checkbox_is_a_small_square_that_fills_when_ticked() {
+    let runtime = window(&[]);
+    let all = runtime.elements();
+    let boxes = |name: &str| {
+        let row = all
+            .iter()
+            .position(|one| one.key.as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("{name}"));
+        all.iter()
+            .find(|one| one.parent == Some(row) && one.key.as_deref() == Some("control"))
+            .expect("its box")
+    };
+    for name in ["unticked", "ticked", "some"] {
+        assert_eq!(size(boxes(name)), [16.0, 16.0], "{name}");
+        assert_eq!(boxes(name).radius, 4.0, "{name}");
+    }
+    assert_eq!(boxes("unticked").fill, Color::WHITE);
+    assert_eq!(boxes("ticked").fill, Color::BLACK);
+    assert_eq!(boxes("some").fill, Color::BLACK);
+    for (name, fill) in [
+        ("mark-ticked", Color::BLACK),
+        ("mark-unticked", Color::WHITE),
+    ] {
+        let mark = found(&runtime, name);
+        assert_eq!(size(&mark), [16.0, 16.0], "{name}");
+        assert_eq!((mark.radius, mark.fill), (4.0, fill), "{name}");
+    }
 }

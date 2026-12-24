@@ -33,6 +33,8 @@ pub const SWITCH_SMALL_KNOB: f32 = 12.0;
 pub const SWITCH_TINY: [f32; 2] = [22.0, 14.0];
 pub const SWITCH_TINY_KNOB: f32 = 10.0;
 pub const SWITCH_EDGE: f32 = 2.0;
+/// The side of a checkbox.
+pub const CHECKBOX: f32 = 16.0;
 /// How much is seen of a control that cannot be used.
 pub const DIMMED: f32 = 0.64;
 
