@@ -1,0 +1,17 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "nextest",
+  "run",
+  "--locked",
+  "--no-fail-fast",
+  "-p",
+  "talia-native",
+  "-E",
+  "test(/^short_drag::/) or test(several_of_two_servers) or test(/^list_keys::a_new_thread/) or test(a_real_server_keeps_a_groups_icon)"
+ ],
+ "env": {},
+ "build": false
+}
