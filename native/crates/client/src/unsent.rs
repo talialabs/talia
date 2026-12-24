@@ -277,7 +277,7 @@ impl Shelf {
                             .as_deref()
                             .is_some_and(|text| serde_json::from_str::<Value>(text).is_err());
                         if damaged {
-                            let aside = shelf.aside(&name);
+                            let aside = aside(&shelf.folder.join(&name));
                             let _ = std::fs::rename(shelf.folder.join(&name), aside);
                         }
                     }
@@ -307,16 +307,6 @@ impl Shelf {
         &self.gone
     }
 
-    /// Where the file `name` goes when it is set aside: one set aside before stays.
-    fn aside(&self, name: &str) -> PathBuf {
-        let first = self.folder.join(format!("{name}.bad"));
-        let later = (2..100).map(|n| self.folder.join(format!("{name}.{n}.bad")));
-        let free = std::iter::once(first.clone()).chain(later);
-        { free.into_iter() }
-            .find(|path| !path.exists())
-            .unwrap_or(first)
-    }
-
     /// Sets a copy of the file `name`, which says `text`, aside.
     fn keep_aside(&self, name: &str, text: &str) -> io::Result<()> {
         let last = self.folder.join(format!("{name}.bad"));
@@ -324,7 +314,7 @@ impl Shelf {
         if std::fs::read_to_string(last).is_ok_and(|kept| kept == text) {
             return Ok(());
         }
-        let aside = self.aside(name);
+        let aside = aside(&self.folder.join(name));
         let aside = aside.file_name().and_then(|name| name.to_str());
         write_private(&self.folder, aside.unwrap_or(name), text.as_bytes())
     }
@@ -388,7 +378,7 @@ impl Shelf {
             // What stands there and was never read, as a half-written file or one of a later
             // version, is set aside for the person and not written over.
             if !self.written.contains_key(&name) && file.is_file() {
-                std::fs::rename(&file, self.aside(&name))?;
+                std::fs::rename(&file, aside(&file))?;
             }
             write_private(&self.folder, &name, text.as_bytes())?;
             self.written.insert(name, text);
@@ -686,6 +676,21 @@ fn remove(file: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+/// Where `file` goes when it is set aside: one set aside before stays.
+pub(crate) fn aside(file: &Path) -> PathBuf {
+    let ending = |end: &str| {
+        let mut name = file.as_os_str().to_owned();
+        name.push(end);
+        PathBuf::from(name)
+    };
+    let first = ending(".bad");
+    let later = (2..100).map(|n| ending(&format!(".{n}.bad")));
+    let free = std::iter::once(first.clone()).chain(later);
+    { free.into_iter() }
+        .find(|path| !path.exists())
+        .unwrap_or(first)
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.
