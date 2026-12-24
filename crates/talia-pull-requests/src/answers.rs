@@ -75,6 +75,11 @@ impl Marks {
             .max(self.all)
     }
 
+    /// The same for an answer about no single pull request.
+    pub(crate) fn of_all(&self) -> u64 {
+        self.all
+    }
+
     pub(crate) fn forgot_all(&mut self) {
         self.counter += 1;
         self.all = self.counter;

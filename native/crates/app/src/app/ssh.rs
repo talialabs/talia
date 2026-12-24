@@ -241,6 +241,15 @@ impl State {
         }];
     }
 
+    /// The question a scene shows stands aside, as one that came by itself while somebody typed.
+    pub(crate) fn assume_aside(&mut self) {
+        for attempt in &mut self.attempts {
+            if let Some(asked) = &mut attempt.asked {
+                asked.quiet = true;
+            }
+        }
+    }
+
     /// Every connection and door ends.
     pub(crate) fn shut(&mut self) {
         self.attempts.clear();

@@ -101,6 +101,82 @@ fn a_folder_has_the_buttons_of_git_only_once_it_is_known_to_be_a_repository() {
     assert!(asked);
 }
 
+/// Where the button is drawn in the tree. There is one of it, or none.
+fn drawn_at(runtime: &Runtime<App>, button: &str) -> String {
+    let elements = runtime.elements().into_iter();
+    let paths = elements
+        .filter(|one| one.path.ends_with(button))
+        .map(|one| one.path);
+    let paths: Vec<String> = paths.collect();
+    assert_eq!(paths.len(), 1, "{button}: {paths:?}");
+    paths.into_iter().next().unwrap_or_default()
+}
+
+/// The branch of a thread may be known only once the folder's changes are read, which can be after
+/// the two buttons of git are drawn. A press is held on one of them while that happens: the button
+/// stays where it is in the tree, and the press is its own.
+fn press_while_the_branch_arrives(button: &str) -> (Runtime<App>, String) {
+    let mut runtime = scene("git");
+    // A commit to push, on a branch that the thread has no record of.
+    status(
+        &mut runtime,
+        json!({"_tag": "snapshot",
+            "local": {"isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,
+                "hasPrimaryRemote": true, "hasWorkingTreeChanges": false,
+                "workingTree": {"files": []}},
+            "remote": {"hasUpstream": true, "aheadCount": 1, "behindCount": 0}}),
+    );
+    let mut read = None;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in &mut shell.threads {
+            std::sync::Arc::make_mut(row).branch = None;
+        }
+        main.view.shell = std::sync::Arc::new(shell);
+        read = main.view.changes.take();
+    });
+    settle(&mut runtime);
+    assert_eq!(runtime.state.main().and_then(|main| main.branch()), None);
+    let before = drawn_at(&runtime, button);
+    let (x, y) = runtime.find(button).expect("the button");
+    runtime.pointer_down(x, y);
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").view.changes = read;
+    });
+    settle(&mut runtime);
+    let branch = runtime.state.main().and_then(|main| main.branch());
+    assert_eq!(branch, Some("feat/fog-signal"));
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    (runtime, before)
+}
+
+#[test]
+fn a_press_on_the_push_button_is_heard_though_the_branch_arrives_under_it() {
+    let (runtime, before) = press_while_the_branch_arrives("git-push-button");
+    let all = actions(&runtime).iter();
+    let pushed = all.filter(|action| {
+        matches!(action, Action::Follow { follow, .. } if follow.method == "git.runStackedAction")
+    });
+    assert_eq!(pushed.count(), 1);
+    assert_eq!(drawn_at(&runtime, "git-push-button"), before);
+}
+
+#[test]
+fn a_press_on_the_options_of_git_is_heard_though_the_branch_arrives_under_it() {
+    let (runtime, before) = press_while_the_branch_arrives("git-options");
+    // Opening the list asks for a fresh status: heard once, and the list stands open.
+    let all = actions(&runtime).iter();
+    let asked = all.filter(
+        |action| matches!(action, Action::Call { call, .. } if call.method == "vcs.refreshStatus"),
+    );
+    assert_eq!(asked.count(), 1);
+    assert!(runtime.find("git-menu").is_some());
+    assert_eq!(drawn_at(&runtime, "git-options"), before);
+}
+
 fn asked_to_initialize(runtime: &Runtime<App>) -> bool {
     let mut all = actions(runtime).iter();
     all.any(|action| matches!(action, Action::Call { call, .. } if call.method == "vcs.init"))
@@ -249,6 +325,36 @@ fn a_commit_takes_the_message_and_the_chosen_files() {
     hear(&mut runtime, number, News::Values(vec![done]));
     hear(&mut runtime, number, News::Ended(None));
     assert!(says(&runtime, "Committed abc1234. Start the horn"));
+}
+
+/// It opens with the keyboard on the branch, as the web app's does, not on the "×": a space or Return
+/// typed before the message field is pressed opens the branches and closes nothing.
+#[test]
+fn the_commit_dialog_opens_with_the_keyboard_on_the_branch() {
+    for key in [rune::Key::Text(" ".into()), rune::Key::Enter] {
+        let mut runtime = scene("git-menu");
+        click(&mut runtime, "git-commit");
+        runtime.key(rune::KeyEvent::from(key.clone()));
+        settle(&mut runtime);
+        assert!(runtime.find("commit-submit").is_some(), "{key:?} closed it");
+        assert!(runtime.find("commit-on-new").is_some(), "{key:?}");
+        // The key of the button still commits from there.
+        let mac = cfg!(target_os = "macos");
+        let mods = rune::Mods {
+            cmd: mac,
+            ctrl: !mac,
+            ..rune::Mods::default()
+        };
+        runtime.key(rune::KeyEvent {
+            key: rune::Key::Enter,
+            mods,
+        });
+        settle(&mut runtime);
+        assert!(
+            runtime.find("commit-submit").is_none(),
+            "{key:?}: no commit"
+        );
+    }
 }
 
 /// Return is a new line of the message, and the key the button names commits from the field.

@@ -6,6 +6,7 @@
 use rune::{El, Tx};
 
 use crate::app::App;
+use crate::app::comment_help::Field;
 use crate::pane_view;
 
 /// `field`, which is, or holds, the element keyed `key`, on a page in a pane: beside another pane
@@ -19,7 +20,21 @@ pub(crate) fn opened_in_pane(field: El, key: impl Into<String>) -> El {
     })
 }
 
-/// The same in the settings, which lie over the window.
+/// The same for a field of a comment on a pull request, which stands in a list that makes its rows
+/// anew as they are scrolled to: the keyboard is taken only as the press opens it.
+pub(crate) fn opened_once_in_pane(field: El, which: Field, key: impl Into<String>) -> El {
+    let key = key.into();
+    field.on_mount(move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut()
+            && main.pull_field_appeared(which)
+        {
+            pane_view::focus_now(main, tx, &key, false);
+        }
+    })
+}
+
+/// The same in what lies over the window: the settings, and a page's list that is mounted at the
+/// window's root. Such a list is in no pane, so that a search in its page's pane does not find it.
 pub(crate) fn opened(field: El, key: impl Into<String>) -> El {
     let key = key.into();
     field.on_mount(move |_: &mut App, tx: &mut Tx| tx.focus(key.clone(), false))

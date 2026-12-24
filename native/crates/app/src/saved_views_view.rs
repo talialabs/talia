@@ -2,9 +2,7 @@
 //! Each takes the page as `V`: a page puts [`button`] among its controls, [`menu`] into the same
 //! tree and [`dialog`] over the window.
 
-use rune::{
-    Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
-};
+use rune::{Color, El, Icon, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::saved_views::view_name_error;
 
@@ -170,13 +168,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            if event.key != Key::Escape {
-                return false;
-            }
-            act(app, V::close_menu);
-            true
-        })
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, V::close_menu))
         .children(rows)
         .anchored(
             pane_view::way_back(main, BUTTON),

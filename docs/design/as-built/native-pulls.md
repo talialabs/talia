@@ -5,6 +5,9 @@ Upstream is `apps/web/src/components/pullRequest/*` at the pin. Paths are below
 The other parts of the page (summary, header, checks, merge box, guide, stacks)
 and the words and narrow layout of a row are other builders'.
 
+A field of the page finds its text by the pane it is drawn in, not by the pane with the keyboard:
+with two pages beside each other the words went to the other pull request (322).
+
 ## List
 
 | Upstream | Ours | State |
@@ -112,7 +115,7 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Folded until pressed | `app/pull_checks.rs` | same |
 | A run: sign, name, how long it took or its state in words | `pull_checks_view.rs` | same |
 | "Awaiting approval" for a workflow held back | `client/src/pull_checks.rs` | same |
-| "Fix in a thread" on a failing run | a new thread gets no checkout of its own, and is told to see to it | differs |
+| "Fix in a thread" on a failing run | a new thread on a worktree of the pull request, or the thread beside the page | same |
 | "Approve workflows to run" in the checks (writes) | `pull_branch_view.rs` | same |
 | "No checks reported." | `pull_checks_view.rs` | same |
 | Out of date against the list's read, "Refresh" | `app/pull_checks.rs` | same |
@@ -134,7 +137,7 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Conflicts with, checking, no conflicts, N commits behind | a folded row | same |
 | Number of commits beside it | `pull_checks_view.rs` | same |
 | Update branch, update with rebase (writes) | rebase asks twice | same |
-| Resolve conflicts in a thread | | same |
+| Resolve conflicts in a thread | only with a thread beside the page | differs: the web also gives it a worktree of its own |
 | Merge, by the method, on a second press (writes) | | same |
 | Auto-merge instead while checks have not passed (writes) | | same |
 | Ready for review (writes) | | same |

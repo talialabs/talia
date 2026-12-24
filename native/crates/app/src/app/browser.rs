@@ -19,7 +19,7 @@ use talia_native_client::browser_record::Tap;
 use talia_native_client::browser_settings;
 use talia_native_client::client::Action;
 use talia_native_client::time::Millis;
-use talia_native_client::{News, Refusal};
+use talia_native_client::{NOT_REACHED, News, Refusal, STALLED};
 
 use super::Main;
 use super::right::Surface;
@@ -88,6 +88,8 @@ pub struct Live {
     pub unavailable: Option<String>,
     /// The answer typed into the page's question.
     pub answer: TextEdit,
+    /// What the server calls the question that is open, to tell it from one in the same words.
+    question_id: String,
     /// The room and the largest picture last said, and when.
     said: Option<SaidSize>,
     /// The mouse buttons held down on the page, as their bits, and where the pointer was last.
@@ -125,6 +127,15 @@ pub struct State {
     /// What the page copied, for the clipboard.
     pub(super) copied: Option<String>,
     pub(super) records: super::browser_record::State,
+    /// What was half typed into a question of a page that is not watched now, by thread and tab.
+    half: HashMap<(String, String), Half>,
+}
+
+/// Words for a page's question that was not answered when the page was left: a prompt's answer
+/// or a sign-in's name, never its password.
+struct Half {
+    question: [String; 5],
+    words: String,
 }
 
 /// The page in a pane.
@@ -239,8 +250,16 @@ impl Main {
         }
     }
 
+    /// What is drawn has changed: a page nobody sees is let go, one that is seen again is
+    /// watched. Cheap when nothing changed.
+    pub(super) fn follow_drawn_pages(&mut self) {
+        self.note_width_followed();
+        self.every_pane(Self::watch_shown_tab);
+    }
+
     /// Asks for and follows what the panes show now. Cheap when nothing changed.
     pub fn sync_browser(&mut self) {
+        self.note_width_followed();
         self.follow_local_servers();
         if !self.browser_supported() {
             return;
@@ -273,26 +292,32 @@ impl Main {
             return;
         }
         let call = browser::list(&thread);
-        self.call(call, move |main, answer| match answer {
-            Ok(answer) => {
-                let tabs = main.browser.threads.entry(thread.clone()).or_default();
-                let first = !tabs.listed;
-                tabs.list(&answer);
-                if first {
-                    // What is there when we first look is shown when it is asked for.
-                    for tab in tabs.all() {
-                        main.browser
-                            .seen
-                            .entry(tab.id.clone())
-                            .or_insert_with(|| tab.reveal.clone());
+        // A list that was refused is asked for again over the next connection, not with the next
+        // change of the view.
+        self.call(call, move |main, answer| {
+            let answer = match answer {
+                Ok(answer) => answer,
+                Err(why) => {
+                    if why.tag == NOT_REACHED {
+                        main.browser.asked.remove(&thread);
                     }
+                    return;
                 }
-                main.place_browser_tabs(&thread);
-                main.sync_browser();
+            };
+            let tabs = main.browser.threads.entry(thread.clone()).or_default();
+            let first = !tabs.listed;
+            tabs.list(&answer);
+            if first {
+                // What is there when we first look is shown when it is asked for.
+                for tab in tabs.all() {
+                    main.browser
+                        .seen
+                        .entry(tab.id.clone())
+                        .or_insert_with(|| tab.reveal.clone());
+                }
             }
-            Err(_) => {
-                main.browser.asked.remove(&thread);
-            }
+            main.place_browser_tabs(&thread);
+            main.sync_browser();
         });
     }
 
@@ -329,7 +354,12 @@ impl Main {
                 self.sync_browser();
                 self.marked_page_moved();
             }
-            News::Ended(_) => self.browser.following = false,
+            // The server failed it: the client asks again by itself, after longer and longer.
+            News::Ended(Some(why)) if why.tag == STALLED => {}
+            // Refused: not followed again over this connection.
+            News::Ended(why) => {
+                self.ended_with(why.as_ref(), |main| main.browser.following = false)
+            }
         }
     }
 
@@ -572,20 +602,34 @@ impl Main {
         if wanted == watched {
             return;
         }
-        self.record_left();
-        // A page that is left is put back, over its socket while that is still this pane's: a
-        // recorded tab keeps it.
-        self.end_element_pick();
-        if let Some(live) = self.page.live.take() {
-            let number = live.number;
-            if !self.browser.records.keeps(&live.thread, &live.tab, number) {
-                self.act(Action::Unwatch { number });
-            }
+        if let Some(said) = self.leave_watched_page() {
+            self.notify(Notice::error(said));
         }
         let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
         };
         self.watch_tab(thread, tab, area);
+    }
+
+    /// The watched page is left: put back, over its socket while that is still this pane's, and
+    /// the socket closed. What there is to say about it comes back.
+    pub(super) fn leave_watched_page(&mut self) -> Option<String> {
+        self.record_left();
+        let said = self.leave_marking();
+        self.keep_half_answer();
+        let watched = self.page.live.as_ref();
+        let watched = watched.map(|live| (live.thread.clone(), live.tab.clone(), live.number));
+        if let Some((thread, tab, number)) = watched {
+            if self.browser.records.keeps(&thread, &tab, number) {
+                // A recorded tab keeps its socket for the movie, not for the person's control:
+                // our server never ends that by itself.
+                self.tell_browser(&Input::ReleaseControl);
+            } else {
+                self.act(Action::Unwatch { number });
+            }
+        }
+        self.page.live = None;
+        said
     }
 
     fn watch_tab(&mut self, thread: String, tab: String, area: Area) {
@@ -616,6 +660,7 @@ impl Main {
             select: None,
             unavailable: None,
             answer: TextEdit::new(""),
+            question_id: String::new(),
             said: None,
             held: 0,
             at: (0.0, 0.0),
@@ -899,6 +944,10 @@ impl Main {
                 self.marking_lost("The page is gone.");
             }
             Seen::Said(value) => {
+                if value["type"] == "control" {
+                    let id = value["dialog"]["dialogId"].as_str();
+                    id.unwrap_or_default().clone_into(&mut live.question_id);
+                }
                 self.browser_extras_said(value);
                 if let Some(said) = browser::said(value) {
                     self.browser_said(said);
@@ -940,6 +989,7 @@ impl Main {
                     self.tell_browser(&Input::Navigate(url));
                 }
                 self.marking_needs_control();
+                self.bring_back_half_answer();
             }
             Said::Pointer { x, y, click, .. } => live.pointer = Some((x, y, click)),
             Said::Popup(tab) => {
@@ -1120,6 +1170,16 @@ impl Main {
         if self.marking_key(down, event) {
             return Pressed::Done;
         }
+        // Escape is for the open list of a `<select>`, and the page gets nothing of it.
+        if event.key == Key::Escape
+            && !event.mods.shift
+            && let Some(live) = &mut self.page.live
+        {
+            let held = live.keys.iter().any(|(name, ..)| name == "Escape");
+            if (down && live.select.take().is_some()) || (!down && !held) {
+                return Pressed::Done;
+            }
+        }
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => {
@@ -1139,6 +1199,72 @@ impl Main {
         }
         self.tell_browser(&input);
         Pressed::Done
+    }
+
+    /// What tells the open question of the watched tab from any other: its kind, the server's
+    /// name for it, its words, what it offers and the page that asks.
+    fn open_question(&self) -> Option<[String; 5]> {
+        let live = self.page.live.as_ref()?;
+        let dialog = live.control.as_ref()?.dialog.as_ref()?;
+        let tabs = self.browser.threads.get(&live.thread);
+        let tab = tabs.and_then(|tabs| tabs.get(&live.tab));
+        Some([
+            dialog.kind.clone(),
+            live.question_id.clone(),
+            dialog.message.clone(),
+            dialog.default.clone(),
+            tab.map(|tab| tab.url.clone()).unwrap_or_default(),
+        ])
+    }
+
+    /// The page is left: what is half typed into its question waits for that question, in memory
+    /// alone.
+    fn keep_half_answer(&mut self) {
+        // With nothing heard of the page since it was watched, what waits, waits on.
+        let Some(live) = self
+            .page
+            .live
+            .as_ref()
+            .filter(|live| live.control.is_some())
+        else {
+            return;
+        };
+        let key = (live.thread.clone(), live.tab.clone());
+        let half = self.open_question().and_then(|question| {
+            let words = match question[0].as_str() {
+                "prompt" if self.answers_page() => self.page.live.as_ref()?.answer.text.to_string(),
+                "auth" => self.browser_sign_in()?.username.text.to_string(),
+                _ => return None,
+            };
+            (!words.is_empty() || question[0] == "prompt").then_some(Half { question, words })
+        });
+        match half {
+            Some(half) => self.browser.half.insert(key, half),
+            None => self.browser.half.remove(&key),
+        };
+    }
+
+    /// The page has said what it asks: words that waited for this very question come back, and
+    /// anything else drops them.
+    fn bring_back_half_answer(&mut self) {
+        let Some(live) = &self.page.live else {
+            return;
+        };
+        let key = (live.thread.clone(), live.tab.clone());
+        let Some(half) = self.browser.half.remove(&key) else {
+            return;
+        };
+        if self.open_question().as_ref() != Some(&half.question) {
+            return;
+        }
+        let words = TextEdit::new(half.words);
+        if half.question[0] == "auth" {
+            if let Some(asked) = self.extras.sign_in_mut() {
+                asked.username = words;
+            }
+        } else if let Some(live) = &mut self.page.live {
+            live.answer = words;
+        }
     }
 
     /// Whether the answer to the page's prompt was written over.
@@ -1176,6 +1302,13 @@ impl Main {
             return;
         };
         self.tell_browser(&Input::Select { id: menu.id, index });
+    }
+
+    /// Nothing was chosen in it.
+    pub(crate) fn close_browser_choices(&mut self) {
+        if let Some(live) = &mut self.page.live {
+            live.select = None;
+        }
     }
 }
 

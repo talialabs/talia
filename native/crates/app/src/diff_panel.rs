@@ -1054,6 +1054,11 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
+        .on_escape(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
+            }
+        })
         .children(rows);
     let list = match back {
         Some(button) => list.focus_return(button),

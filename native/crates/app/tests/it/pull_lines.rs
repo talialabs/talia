@@ -9,6 +9,8 @@ use talia_native_client::pull_code::DIFF;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use crate::changes::a_stuck_header_covers_the_lines;
+use crate::diff_comments::plus;
+use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
 use crate::{scene, scene_in, settle};
@@ -636,4 +638,73 @@ fn what_is_written_beside_lines_is_added_for_the_agent_with_them() {
     let words = crate::beside::talk(&runtime, Main::draft_words);
     assert!(words.starts_with(&written), "{words}");
     assert_eq!(words.matches("](").count(), 2, "{words}");
+}
+
+/// The diff makes its rows anew as they are scrolled to, and a field opened there before must not
+/// take the keyboard again: what was being typed under the diff would go into it.
+#[test]
+fn a_field_scrolled_back_into_the_diff_does_not_take_the_words_from_another() {
+    // So low that the review under the diff leaves the diff a few lines.
+    let mut runtime = scene_in("pull-lines", (SIZE.0, 560.0), || scenes::NOW);
+    let words = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let line = main
+            .pull_writing()
+            .expect("a line comment")
+            .text
+            .text
+            .clone();
+        (line, main.pull_draft().text.clone())
+    };
+    press(&mut runtime, "pull-code-review-toggle");
+    assert!(
+        runtime.find("pull-line-comment").is_none(),
+        "still in sight"
+    );
+    typed(&mut runtime, "pull-draft", "first ");
+    let (line, draft) = words(&runtime);
+    assert_eq!(draft, "first ");
+
+    for _ in 0..3 {
+        let (x, middle) = runtime.find("pull-diff").expect("the diff");
+        runtime.wheel(x, middle, -600.0);
+        settle(&mut runtime);
+        if runtime.find("pull-line-comment").is_some() {
+            break;
+        }
+    }
+    assert!(runtime.find("pull-line-comment").is_some(), "not in sight");
+    for letter in "second".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), (line, "first second".to_owned()));
+}
+
+#[test]
+fn a_comment_added_to_the_review_is_not_back_in_its_box_after_the_tab() {
+    let mut runtime = with_one();
+    reach(&mut runtime, "viewed:src/lamp.ts");
+    reach(&mut runtime, "viewed:src/lamp.ts");
+    plus(&mut runtime, "light() { this.on = true; }");
+    for letter in "Once.".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-line-add");
+    assert!(
+        runtime.find("pull-line-comment").is_none(),
+        "the box closed"
+    );
+    assert_eq!(held(&runtime).len(), 2);
+    reach(&mut runtime, "pull-tab-summary");
+    reach(&mut runtime, "pull-tab-code");
+    assert!(
+        main_of(&runtime).pull_writing().is_none(),
+        "nothing written"
+    );
+    assert!(
+        runtime.find("pull-line-comment").is_none(),
+        "the box is back"
+    );
 }
