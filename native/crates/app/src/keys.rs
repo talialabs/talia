@@ -3,13 +3,22 @@
 
 use std::rc::Rc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
+use rune::{ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
     ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
 };
+
+/// What stands open in the window and closes on Escape, the first of them first: after a menu, a
+/// list or a dialog, and before the message field's own Escape and the window's, which stop the
+/// turn. As in the web app: the options of an approval are a menu there, the buttons over a
+/// selection listen to the document (`selectionActions.ts`) and find to the window
+/// (`handleEscape` in `useChatShortcuts.ts`).
+pub(crate) const MORE: EscapeBand = EscapeBand::new("approval options", -50);
+pub(crate) const SELECTION: EscapeBand = EscapeBand::new("selection", -60);
+pub(crate) const FIND: EscapeBand = EscapeBand::new("find in thread", -70);
 
 /// What this machine's keyboard calls the key of the shortcuts, as words and a sign on a key.
 pub(crate) const MOD: &str = if cfg!(target_os = "macos") {
@@ -67,12 +76,16 @@ fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
 }
 
 /// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
-/// details card lies over the window: Tab leaves those open, and what it reaches is not seen.
+/// details card lies over the window: Tab leaves those open, and what it reaches is not seen. From
+/// the pointer it does nothing as the second of a double press ([`meant`]).
 pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
-            return act(app);
+            if is_meant(app, tx) {
+                act(app);
+            }
+            return;
         };
         let act = Rc::clone(&act);
         tx.read_elements(move |app: &mut App, shown, _| {
@@ -84,6 +97,33 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
             }
         });
     }
+}
+
+/// Whether a press is one of its own, not the second of two quick ones at one place: that one was
+/// for what was there before ([`crate::steady`]). A key, or what reads the screen aloud, presses at
+/// no place.
+fn is_meant(app: &App, tx: &Tx) -> bool {
+    tx.press_point().is_none() || !app.presses.again()
+}
+
+/// A press that sends, stops or takes away.
+pub(crate) fn meant(
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        if is_meant(app, tx) {
+            act(app, tx);
+        }
+    }
+}
+
+/// [`meant`], for a press that needs the server's screen alone.
+pub(crate) fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    meant(move |app, _| {
+        if let Some(main) = app.main_mut() {
+            act(main);
+        }
+    })
 }
 
 /// `chat.new`: a thread is begun and its message field has the keyboard.

@@ -100,6 +100,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod pins;
 pub mod places;
+pub(crate) mod pointer;
 pub mod preferences;
 mod pressure;
 mod proactive;
@@ -276,6 +277,9 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) presses: crate::steady::Presses,
+    /// Whether an approval or a question waited when the window was last drawn.
+    pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
@@ -309,6 +313,7 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
+    pub(crate) pointer: pointer::Pointer,
     /// The threads that were on screen, and their switcher.
     pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
@@ -451,6 +456,8 @@ pub struct Main {
     fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
     pub save_again: bool,
+    /// So was "Restart to update".
+    pub update_asked: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -618,6 +625,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Read from the disk, and not shown since.
+    restored: bool,
 }
 
 struct Asking {
@@ -736,6 +745,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
             microphone: None,
@@ -751,6 +761,8 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            presses: crate::steady::Presses::default(),
+            asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -1317,6 +1329,7 @@ fn smoothing(device: &Device) -> Option<FontSmoothing> {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.updater.versions.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
     app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
@@ -1335,7 +1348,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if asked {
             app.save_again();
         }
-        asked
+        let main = app.main_mut();
+        let update = main.is_some_and(|main| std::mem::take(&mut main.update_asked));
+        if update {
+            app.press_update();
+        }
+        asked | update
     });
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
@@ -1354,6 +1372,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After what a restart waits for was heard.
+    let (due, told) = app.versions_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
@@ -1525,6 +1549,12 @@ impl Main {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
         });
+        let mut quotes = false;
+        self.each_pane(|main| {
+            let (rests, due) = main.quote_tick(now);
+            quotes |= rests;
+            wakes.at(quotes::WAKE, due);
+        });
         wakes.at(palette::WAKE, self.palette_tick(now));
         wakes.at(pullwork::WAKE, self.preview_tick(now));
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
@@ -1532,7 +1562,7 @@ impl Main {
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
-        changed |= turned;
+        changed |= turned | quotes;
         wakes.at(glance::card::WAKE, due);
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
@@ -1626,6 +1656,7 @@ impl Main {
             doubts: HashMap::new(),
             fresh: std::collections::HashSet::new(),
             save_again: false,
+            update_asked: false,
             environment: String::new(),
             details_hidden: false,
             card_floating: None,
