@@ -86,6 +86,7 @@ pub mod many;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
 mod message;
+pub mod missing_folder;
 pub mod model_editor;
 pub mod model_picker;
 pub mod navigate;
@@ -510,6 +511,7 @@ pub struct Main {
     children: children::State,
     pub find: find::State,
     pub background: background::State,
+    missing: missing_folder::State,
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
@@ -1728,6 +1730,7 @@ impl Main {
             children: children::State::default(),
             find: find::State::default(),
             background: background::State::default(),
+            missing: missing_folder::State::default(),
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
@@ -2041,6 +2044,7 @@ impl Main {
             }
             main.refold();
             main.follow_background();
+            main.follow_missing_folder(!was);
         });
         self.find_target();
         self.reveal_thread();

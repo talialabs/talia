@@ -86,6 +86,7 @@ impl Main {
             supported,
             compactable: self.thread().is_some_and(compact::has_conversation),
             other: self.turns.compacting
+                || self.missing_folder().is_some()
                 || !matches!(self.view.connection, Connection::Connected { .. }),
         })
     }
@@ -456,6 +457,9 @@ impl Main {
 
     /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
     pub fn send_queued(&mut self, run: &str) {
+        if self.missing_folder().is_some() {
+            return;
+        }
         let Some(thread) = self.thread() else {
             return;
         };

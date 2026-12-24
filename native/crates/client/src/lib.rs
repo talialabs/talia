@@ -100,6 +100,7 @@ pub mod mcp_frame;
 pub mod mcp_sign_in;
 pub mod media_reference;
 pub mod middle;
+pub mod missing_folder;
 pub mod model_editor;
 pub mod model_list;
 pub mod model_names;

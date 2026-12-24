@@ -172,6 +172,7 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+mod missing_folder_view;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
