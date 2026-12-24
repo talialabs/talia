@@ -67,24 +67,28 @@ fn on_a_second_account(scene_name: &str, thread: &str) -> Runtime<App> {
 
 /// How many signs of Claude, and how many general ones, stand inside the element keyed `place`.
 fn signs(runtime: &Runtime<App>, place: &str) -> (usize, usize) {
-    let elements = runtime.elements();
-    let count = |sign: &str| {
-        let inside = elements
-            .iter()
-            .filter(|one| one.path.split('/').any(|part| part == place));
-        inside
-            .filter(|one| one.key.as_deref() == Some(sign))
-            .count()
-    };
+    let count = |sign| drawn(runtime, place, sign);
     (count("sign-claude"), count("sign-agent"))
+}
+
+/// How often the sign keyed `sign` stands inside the element keyed `place`.
+fn drawn(runtime: &Runtime<App>, place: &str, sign: &str) -> usize {
+    let elements = runtime.elements();
+    let inside = elements
+        .iter()
+        .filter(|one| one.path.split('/').any(|part| part == place));
+    inside
+        .filter(|one| one.key.as_deref() == Some(sign))
+        .count()
 }
 
 #[test]
 fn a_second_account_of_claude_has_claudes_logo_in_the_subagents_list() {
     // Six rows ran on that account, one of them of a subagent's own subagent. The last is a
-    // linked machine's, whose accounts are not known here.
+    // linked machine's, whose accounts are not known here: it goes by its record's program.
     let runtime = on_a_second_account("subagent-panel", "t1");
-    assert_eq!(signs(&runtime, "subagents-rows"), (6, 1));
+    assert_eq!(signs(&runtime, "subagents-rows"), (6, 0));
+    assert_eq!(drawn(&runtime, "subagents-rows", "sign-codex"), 1);
 }
 
 #[test]
