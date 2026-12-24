@@ -751,11 +751,15 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
     });
     assert!(two.draft(A).is_empty());
     assert!(two.of(A).is_some_and(|main| main.files().is_empty()));
+    // Its chip is all that the field of the second says, and stays so.
+    let chips = |two: &Two| two.of(B).map_or(0, |main| main.draft.pills().count());
+    let kept = two.draft(B);
+    assert_eq!(chips(&two), 1, "{kept}");
     let field = two.find(A, "composer").expect("a field");
     let to = middle(&two, &field, 0.5);
     drag(&mut two, from, to);
     assert!(!two.draft(A).is_empty());
-    assert!(two.draft(B).is_empty());
+    assert_eq!((two.draft(B), chips(&two)), (kept, 1));
     assert_eq!(columns(&two), [1, 2]);
 
     // The edge between the two columns of the second is moved while the first has the keyboard.
