@@ -28,6 +28,9 @@ hundred pages of agents next to each other.
   that stand on the line with their text.
 - `<details>` hides the text in it when closed and has its triangle; `<q>` has its marks;
   `<ol type="a">` its letters.
+- Rectangles that scripts ask for: inline elements are as tall as their font, table rows as wide
+  as their cells.
+- A selection follows the mouse over margins and past the page's edge.
 - `:has()`, `:nth-child(… of …)` and the SVG properties of the style engine are on.
 
 `Cargo.toml` has each `workspace = true` written out, no dev-dependencies, and allows all warnings,

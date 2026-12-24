@@ -3430,6 +3430,37 @@ impl BaseDocument {
         Some((inline_root.id, byte_offset))
     }
 
+    /// The place in the text nearest to a point beside it: a selection follows the pointer also
+    /// over margins and past the page's edge.
+    fn nearest_text_position(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
+        let scroll = self.viewport_scroll();
+        let (x, y) = (f64::from(x) - scroll.x, f64::from(y) - scroll.y);
+        let away = |at: f64, from: f64, size: f64| (from - at).max(at - from - size).max(0.0);
+        let mut nearest: Option<((f64, f64), NodeId, BoundingRect)> = None;
+        for (id, node) in self.nodes.iter() {
+            let selects = node.flags.is_inline_root()
+                && node
+                    .primary_styles()
+                    .is_some_and(|style| style.clone_user_select() != UserSelect::None);
+            if !selects {
+                continue;
+            }
+            let rect = self.get_client_bounding_rect(id);
+            let Some(rect) = rect.filter(|rect| rect.width > 0.0 && rect.height > 0.0) else {
+                continue;
+            };
+            let distance = (away(y, rect.y, rect.height), away(x, rect.x, rect.width));
+            if nearest.as_ref().is_none_or(|(least, ..)| distance < *least) {
+                nearest = Some((distance, id, rect));
+            }
+        }
+        let (_, id, rect) = nearest?;
+        let x = (x - rect.x).clamp(0.0, rect.width) as f32;
+        let y = (y - rect.y).clamp(0.0, rect.height - 0.5) as f32;
+        let offset = self.get_node(id)?.text_offset_at_point(x, y)?;
+        Some((id, offset))
+    }
+
     /// Set the text selection range (creates a new selection from anchor to focus)
     pub fn set_text_selection(
         &mut self,
@@ -3524,7 +3555,10 @@ impl BaseDocument {
             return false;
         }
 
-        if let Some((node, offset)) = self.find_text_position(x, y) {
+        let position = self
+            .find_text_position(x, y)
+            .or_else(|| self.nearest_text_position(x, y));
+        if let Some((node, offset)) = position {
             self.update_selection_focus(node, offset);
             self.shell_provider.request_redraw();
             true

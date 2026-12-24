@@ -302,7 +302,9 @@ pub(crate) fn handle_pointermove(
     }
 
     let Some(hit) = doc.hit(x, y) else {
-        return changed;
+        // Past the page's edge a selection still follows.
+        let extends = buttons != MouseEventButtons::None && doc.drag_mode == DragMode::Selecting;
+        return (extends && doc.extend_text_selection_to_point(x, y)) || changed;
     };
 
     if changed {
