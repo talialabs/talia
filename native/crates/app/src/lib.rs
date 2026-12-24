@@ -305,6 +305,7 @@ mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
+mod sight;
 pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;

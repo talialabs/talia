@@ -29,6 +29,7 @@ use crate::app::short_list::{Line, Short, is_slim};
 use crate::app::{App, Main};
 use crate::look::{BODY, Look};
 use crate::sidebar::ThreadDrag;
+use crate::sight;
 use crate::{broadcast_view, thread_groups_view};
 pub(crate) use row::lifted;
 use values::{HEADING, LIST_INSET, MORE, MORE_ICON, SLOT_TINT, SLOT_TINT_THERE};
@@ -86,7 +87,7 @@ fn takes_rows(part: El, place: impl Fn(f32) -> Place + Copy + 'static) -> El {
 }
 
 fn lines(
-    key: &str,
+    key: &'static str,
     short: &Arc<Short>,
     range: std::ops::Range<usize>,
     hints: &RowHints,
@@ -95,7 +96,7 @@ fn lines(
     let start = range.start;
     let (keyed, measured, drawn) = (Arc::clone(short), Arc::clone(short), Arc::clone(short));
     let hints = hints.clone();
-    col()
+    let list = col()
         .key(key)
         .role("list")
         .growth(GrowthSpec::default())
@@ -112,7 +113,7 @@ fn lines(
                     return el();
                 };
                 let look = app.look(dark);
-                let body = one(app, look, main, &drawn, line, &hints);
+                let body = sight::row(app, key, at, || one(app, look, main, &drawn, line, &hints));
                 let room = col().h(room(&drawn, start + at));
                 room.child(match &drawn.lifted {
                     Some(lifted) if lifted.lines.contains(&(start + at)) => {
@@ -125,7 +126,8 @@ fn lines(
         .virtual_row_estimates(move |_: &App, at| {
             let known = start + at < measured.lines.len();
             known.then(|| room(&measured, start + at))
-        })
+        });
+    sight::watched(key, list)
 }
 
 /// The height the line at a place has now, which is another while it is dragged elsewhere.
