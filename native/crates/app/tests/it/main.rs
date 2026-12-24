@@ -135,6 +135,7 @@ mod palette;
 mod palette_rest;
 mod pane_fields;
 mod panes;
+mod parts_only;
 mod pasted;
 mod pasted_files;
 mod pdf;
