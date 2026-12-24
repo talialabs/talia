@@ -409,6 +409,12 @@ fn a_pointer_that_moves_takes_the_mark_and_return_takes_the_marked_line() {
     points_at(&mut runtime, "access:auto");
     stroke(&mut runtime, Key::Up);
     return_takes_access(&mut runtime, "access:auto-accept-edits", EDITS);
+
+    // Opened by the keyboard: one mark from the start, and the pointer moves it.
+    shortcut(&mut runtime, 'a');
+    marked(&runtime, "access:auto-accept-edits");
+    points_at(&mut runtime, "access:auto");
+    return_takes_access(&mut runtime, "access:auto", AUTO);
 }
 
 /// The list comes up under a pointer that does not move: the mark is on the chosen line.
@@ -424,9 +430,7 @@ fn a_pointer_that_rests_where_a_list_opens_leaves_the_mark() {
     assert!(at);
     stroke(&mut runtime, Key::Escape);
     // Opened by the keyboard: the pointer stays where that line was, and is now again.
-    runtime.update(|_, tx| tx.focus("access", true));
-    settle(&mut runtime);
-    stroke(&mut runtime, Key::Enter);
+    shortcut(&mut runtime, 'a');
     return_takes_access(&mut runtime, "access:approval-required", ASKS);
 }
 

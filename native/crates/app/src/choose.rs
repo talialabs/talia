@@ -259,19 +259,25 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
 /// One choice of a list.
 fn item(
     look: &Look,
+    main: &Main,
     key: String,
     words: &str,
     on: bool,
     choose: impl Fn(&mut Main) + 'static,
 ) -> El {
+    // By which line has the keyboard, not by its ring: a list a press opened shows none.
+    let marked = main.line_focused() == Some(key.as_str());
     let line = row().key(key.clone());
-    keyboard_follows(line, key)
+    let line = keyboard_follows(line, key.clone())
+        .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.line_focus(&key, on);
+            }
+        })
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
         .checked(on)
-        // The arrows go from line to line: which one Return takes has to be seen.
-        .focus_fill(look.hover)
         .h(28.0)
         .px(8.0)
         .gap(8.0)
@@ -293,7 +299,8 @@ fn item(
                     composer::focus(main, tx);
                 }
             }
-        })
+        });
+    if marked { line.fill(look.hover) } else { line }
 }
 
 /// A line of one of the lists, which takes the keyboard from a pointer that moves over it, as the
@@ -311,15 +318,6 @@ pub(crate) fn give_keyboard(main: &Main, tx: &mut Tx, key: &str) {
     if !tx.text_focused() {
         pane_view::focus(main, tx, key);
     }
-}
-
-/// A line of the access list, which says what it allows while the keyboard is on it.
-fn previews(line: El, mode: &'static str) -> El {
-    line.on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.access_focus(mode, on);
-        }
-    })
 }
 
 /// The sentence under the access list.
@@ -360,7 +358,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     let (id, value) = (one.id.clone(), choice.value.clone());
                     let on = set.is_some_and(|set| set.value == choice.value);
                     let key = format!("option:{id}:{}", choice.label);
-                    rows.push(item(look, key, &choice.label, on, move |main| {
+                    rows.push(item(look, main, key, &choice.label, on, move |main| {
                         main.choose_option(&id, value.clone());
                     }));
                 }
@@ -383,13 +381,23 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     continue;
                 }
                 let on = access == Some(mode);
-                let line = item(look, format!("access:{mode}"), words, on, move |main| {
-                    main.choose_access(mode);
-                });
-                rows.push(previews(line.description(access_says(mode)), mode));
+                let line = item(
+                    look,
+                    main,
+                    format!("access:{mode}"),
+                    words,
+                    on,
+                    move |main| {
+                        main.choose_access(mode);
+                    },
+                );
+                rows.push(line.description(access_says(mode)));
             }
             // Of the line the keyboard is on, else of the chosen one.
-            if let Some(mode) = main.access_previewed().or(access) {
+            let under = main
+                .line_focused()
+                .and_then(|key| key.strip_prefix("access:"));
+            if let Some(mode) = under.or(access) {
                 rows.push(says(look, access_says(mode)));
             }
             "Access"

@@ -263,17 +263,17 @@ impl Main {
         }
     }
 
-    /// The line of the access list the keyboard is on.
-    pub(crate) fn access_previewed(&self) -> Option<&'static str> {
-        self.access_focused
+    /// The line of the open list the keyboard is on.
+    pub(crate) fn line_focused(&self) -> Option<&str> {
+        self.line_focused.as_deref()
     }
 
-    /// The keyboard came to the line of `mode`, or left it.
-    pub(crate) fn access_focus(&mut self, mode: &'static str, on: bool) {
+    /// The keyboard came to the line `key` of the open list, or left it.
+    pub(crate) fn line_focus(&mut self, key: &str, on: bool) {
         if on {
-            self.access_focused = Some(mode);
-        } else if self.access_focused == Some(mode) {
-            self.access_focused = None;
+            self.line_focused = Some(key.to_owned());
+        } else if self.line_focused() == Some(key) {
+            self.line_focused = None;
         }
     }
 
@@ -287,7 +287,7 @@ impl Main {
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
-        self.access_focused = None;
+        self.line_focused = None;
         if self.menu == Some(Menu::Model) {
             self.start_model_list();
         }

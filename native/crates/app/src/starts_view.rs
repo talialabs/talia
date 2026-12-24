@@ -308,7 +308,9 @@ pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
 }
 
 /// A line of one of the lists; `on` is whether it has a check.
-pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
+pub(crate) fn line(look: &Look, main: &Main, key: String, label: String, on: Option<bool>) -> El {
+    // By which line has the keyboard, not by its ring: a list a press opened shows none.
+    let lit = main.starts.lit.as_deref() == Some(key.as_str());
     let line = row().key(key.clone());
     let line = marked_by_pointer(line, key)
         .role(if on.is_some() {
@@ -323,9 +325,8 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
         .px(8.0)
         .gap(8.0)
         .radius(7.0)
-        .items_center()
-        // The arrows go from line to line: which one Return takes has to be seen.
-        .focus_fill(look.hover);
+        .items_center();
+    let line = mark(line, look, lit);
     match on {
         Some(on) => line.checked(on),
         None => line,
@@ -347,13 +348,17 @@ fn marked_by_pointer(line: El, key: String) -> El {
             choose::give_keyboard(main, tx, &key);
         }
     })
-    // A line that Tab came to is the one Return takes too.
+    // The line the keyboard is on is the lit one, however it came there.
     .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
-        if let Some(main) = app.main_mut()
-            && on
-            && main.threads.menu == Some(Menu::Base)
-        {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if on {
             light(main, &focused);
+        } else if main.threads.menu != Some(Menu::Base)
+            && main.starts.lit.as_deref() == Some(focused.as_str())
+        {
+            main.starts.lit = None;
         }
     })
 }
@@ -421,6 +426,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         let on = draft.mode() == mode;
         line(
             look,
+            main,
             format!("mode:{}", mode.words()),
             name.into(),
             Some(on),
@@ -447,7 +453,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .key("previous")
             .child(heading(look, "heading".into(), "Previous worktree"))
             .child(
-                line(look, "previous-worktree".into(), label, None)
+                line(look, main, "previous-worktree".into(), label, None)
                     .child(icon(&icons::BRANCH, 12.0).color(look.muted))
                     .child(words(look, &name))
                     .child(dim(look, &meta))
@@ -491,7 +497,7 @@ fn ref_line(
     let busy = main.starts.busy;
     let key = format!("ref:{name}");
     let lit = lit == Some(key.as_str());
-    let line = line(look, key, label, Some(chosen));
+    let line = line(look, main, key, label, Some(chosen));
     mark(line, look, lit)
         .disabled(busy)
         .on_secondary_press(crate::small_menu_view::branch(&name))
@@ -547,7 +553,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
     if let Some(name) = offered_ref(main, draft) {
         let words_of = format!("Create new ref \"{name}\"");
         let typed = typed.clone();
-        let made = line(look, "create-ref".into(), words_of.clone(), None);
+        let made = line(look, main, "create-ref".into(), words_of.clone(), None);
         lines.push(
             mark(made, look, lit == Some("create-ref"))
                 .child(words(look, &words_of))
@@ -582,15 +588,23 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             lines.push(status("more", "Loading more refs..."));
         } else {
             lines.push(
-                line(look, MORE_REFS.into(), format!("{shown}. Load more"), None)
-                    .child(dim(look, &shown))
-                    .child(el().grow(1.0))
-                    .child(dim(look, "Load more"))
-                    .on_press(|app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.more_refs();
-                        }
-                    }),
+                line(
+                    look,
+                    main,
+                    MORE_REFS.into(),
+                    format!("{shown}. Load more"),
+                    None,
+                )
+                // No line Return takes, so the lit mark never comes here: its own, when Tab does.
+                .focus_fill(look.hover)
+                .child(dim(look, &shown))
+                .child(el().grow(1.0))
+                .child(dim(look, "Load more"))
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.more_refs();
+                    }
+                }),
             );
         }
     }

@@ -96,10 +96,10 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
             list = list.child(divider(look).key("run-on-pinned"));
         }
         let chosen = !facts.auto && one.current;
-        list = list.child(machine(look, one, chosen, pinned[at]));
+        list = list.child(machine(look, main, one, chosen, pinned[at]));
     }
     if facts.offered {
-        list = list.child(automatic(look, &facts));
+        list = list.child(automatic(look, main, &facts));
     }
     list.focus_group()
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -120,11 +120,12 @@ fn divider(look: &Look) -> El {
         .role("separator")
 }
 
-fn machine(look: &Look, one: &Choice, chosen: bool, pinned: bool) -> El {
+fn machine(look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -> El {
     let status = if one.connected { "Online" } else { "Offline" };
     let environment = one.environment.clone();
     line(
         look,
+        main,
         format!("run-on:{}", one.environment),
         format!("{}, {status}", one.label),
         Some(chosen),
@@ -146,7 +147,7 @@ fn machine(look: &Look, one: &Choice, chosen: bool, pinned: bool) -> El {
     .on_press(move |app: &mut App, tx: &mut Tx| app.choose_machine(&environment, tx))
 }
 
-fn automatic(look: &Look, facts: &Facts) -> El {
+fn automatic(look: &Look, main: &Main, facts: &Facts) -> El {
     let label = if facts.auto {
         facts.label()
     } else {
@@ -154,6 +155,7 @@ fn automatic(look: &Look, facts: &Facts) -> El {
     };
     line(
         look,
+        main,
         "run-on:auto".into(),
         format!("{label}, Least busy machine"),
         Some(facts.auto),
