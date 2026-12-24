@@ -1,0 +1,18 @@
+name: Command
+on:
+  push:
+    branches: ["ci-cmd/**"]
+permissions:
+  contents: read
+env:
+  TALIA_AGENT_SCOPES: ""
+jobs:
+  command:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - run: scripts/shell-order-probe/run.sh
