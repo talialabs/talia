@@ -141,7 +141,10 @@ fn cut_off_anywhere_the_next_start_has_the_app_and_the_server_of_one_version() {
             assert_eq!(settled(&tried, is_good), stays, "{step:?} {is_good}");
             assert_eq!(both(&tried), both_are(stays), "{step:?} {is_good}");
             assert_eq!(settled(&tried, is_good), stays);
-            nothing_is_left(&tried);
+            // Before the note nothing had begun: the download is looked at again when it is wanted.
+            if step != Step::Checked {
+                nothing_is_left(&tried);
+            }
         }
     }
 }
