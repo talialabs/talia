@@ -31,10 +31,7 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
 }
 
 fn press(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
-    runtime.key(KeyEvent {
-        mods,
-        ..KeyEvent::from(key)
-    });
+    runtime.key(KeyEvent { key, mods });
     settle(runtime);
 }
 
