@@ -16,10 +16,12 @@ import hashlib, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, ti
 HERE = pathlib.Path(__file__).resolve().parent
 NAME = "talia-desktop-linux-x64"
 BASE = "0.1.0-rehearsal.91"
-# In the process of the watcher: the first swaps the server, the second the app.
-SECOND_SWAP = ["strace", "-f", "--seccomp-bpf", "-qq", "-o", "/dev/null", "-e", "trace=renameat2", "-e"]
-FAILS = [*SECOND_SWAP, "inject=renameat2:error=EIO:when=2"]
-KILLED = [*SECOND_SWAP, "inject=renameat2:error=EIO:signal=SIGKILL:when=2"]
+# In the process of the watcher the first swap of two files is the server's, the second the app's; going back the third
+# is the app's and the fourth the server's. A signal is not delivered with --seccomp-bpf.
+STRACE = ["strace", "-f", "-qq", "-o", "/dev/null", "-e", "trace=renameat2", "-e"]
+FAILS = [*STRACE, "inject=renameat2:error=EIO:when=2"]
+KILLED = [*STRACE, "inject=renameat2:error=EIO:signal=SIGKILL:when=2"]
+KILLED_GOING_BACK = [*STRACE, "inject=renameat2:error=EIO:signal=SIGKILL:when=4"]
 
 
 def version(number):
@@ -223,15 +225,23 @@ def the_second_swap_fails(trial):
     trial.is_pair(91)
 
 
-def killed_between_the_swaps(trial):
+def killed(trial, how, number, starts):
     trial.lay_down(91)
-    trial.start(*KILLED)
+    trial.start(*how)
     trial.is_pair(91)
-    trial.offer(92)
+    trial.offer(number, starts)
     trial.until("the watcher was killed with the new server there and the app before",
-                lambda: (trial.lies(trial.app), trial.lies(trial.server)) == (91, 92) and not trial.processes())
+                lambda: (trial.lies(trial.app), trial.lies(trial.server)) == (91, number) and not trial.processes())
     trial.start()
     trial.is_pair(91)
+
+
+def killed_between_the_swaps(trial):
+    killed(trial, KILLED, 92, starts=True)
+
+
+def killed_while_going_back(trial):
+    killed(trial, KILLED_GOING_BACK, 93, starts=False)
 
 
 def a_server_of_somebody_else(trial):
@@ -286,7 +296,8 @@ def main():
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     display = f":{screen.stdout.readline().strip()}"
     try:
-        for one in (together, the_second_swap_fails, killed_between_the_swaps, a_server_of_somebody_else, an_app_alone):
+        for one in (together, the_second_swap_fails, killed_between_the_swaps, killed_while_going_back,
+                    a_server_of_somebody_else, an_app_alone):
             trial = Trial(one.__name__.replace("_", "-"), versions, out, display)
             try:
                 one(trial)
