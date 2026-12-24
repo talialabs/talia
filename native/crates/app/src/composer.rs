@@ -7,7 +7,7 @@ use rune::{
     El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration,
     TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Spinner, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
@@ -746,7 +746,7 @@ fn resume(look: &Look, main: &Main, offer: &Resume) -> El {
         "Resume thread"
     };
     let button = if offer.busy {
-        let spinner = Spinner::new().size(14.0).color(look.muted);
+        let spinner = look.spinner(14.0, look.muted);
         el().key("resume")
             .role("button")
             .label(name)
@@ -755,7 +755,7 @@ fn resume(look: &Look, main: &Main, offer: &Resume) -> El {
             .radius(10.0)
             .center()
             .fill(look.code)
-            .child(spinner.build(&look.kit))
+            .child(spinner)
     } else {
         let button = round(look, "resume", name, &icons::RESUME, on);
         takes_the_place(button, main, "resume")

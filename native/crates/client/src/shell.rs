@@ -8,6 +8,7 @@ pub mod order;
 pub mod remote;
 mod returns;
 pub mod short_drag;
+mod unseen;
 
 pub(crate) use self::asking::is_live;
 pub use self::asking::{Asking, Errand};

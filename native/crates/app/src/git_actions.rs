@@ -6,7 +6,7 @@ pub mod pull;
 pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Spinner, TextArea};
+use rune_kit::{Button, ButtonVariant, Dialog, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
@@ -261,7 +261,7 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
         None => Some("Add an \"origin\" remote before pushing.".to_owned()),
     };
     let push = square("git-push-button", "Push branch").child(if busy {
-        Spinner::new().size(14.0).color(look.muted).build(&look.kit)
+        look.spinner(14.0, look.muted)
     } else {
         icon(&icons::PUSH, 14.0).color(if why.is_some() {
             look.faint
@@ -367,7 +367,7 @@ fn outcome(
         return Some(said(
             look,
             "git-progress",
-            Spinner::new().size(14.0).color(look.muted).build(&look.kit),
+            look.spinner(14.0, look.muted),
             &progress.status(),
             spent,
             progress.output.as_deref(),
@@ -901,9 +901,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
         let error = main.commits.dialog.as_ref();
         return match error.and_then(|dialog| main.git_error_in(&dialog.cwd)) {
             Some(error) => quiet(error).color(look.failed).wrap(),
-            None => row()
-                .py(8.0)
-                .child(Spinner::new().size(16.0).color(look.muted).build(&look.kit)),
+            None => row().py(8.0).child(look.spinner(16.0, look.muted)),
         };
     };
     if status.files.is_empty() {

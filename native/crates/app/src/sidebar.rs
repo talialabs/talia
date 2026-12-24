@@ -864,7 +864,12 @@ fn cards(
             Some(_) => place(Some(title)).key(it.key.clone()),
             None => memo(
                 &it.key,
-                (version, broadcast_view::on(app), look.stamp),
+                (
+                    version,
+                    broadcast_view::on(app),
+                    look.stamp,
+                    look.away.get(),
+                ),
                 || broadcast_view::shown(app, place(None)),
             ),
         }

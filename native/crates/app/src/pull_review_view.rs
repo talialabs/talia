@@ -1,7 +1,6 @@
 //! A row's quick actions (`PullRequestSpeedActions`) and the menu of forges beside the search.
 
 use rune::{Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
-use rune_kit::Spinner;
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_review;
 
@@ -62,7 +61,7 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry, across: f32) -> Optio
             .fill(look.raised)
             .border(1.0, look.line)
             .child(if busy {
-                Spinner::new().size(12.0).color(look.muted).build(&look.kit)
+                look.spinner(12.0, look.muted)
             } else {
                 icon(sign, 12.0).color(color)
             })

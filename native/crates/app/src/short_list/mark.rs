@@ -20,21 +20,28 @@ pub(super) fn sign(look: &Look, mark: Mark) -> El {
         Mark::Failed => dot(look.failed),
         Mark::Unread => dot(look.title),
         Mark::Working | Mark::Waiting => {
-            let turns = mark == Mark::Working;
-            let top = if turns { RING_ARC } else { RING_INK };
+            let works = mark == Mark::Working;
+            let top = if works { RING_ARC } else { RING_INK };
+            // It rests while the user is in another app. The other key makes it another element: one
+            // that loses its turning goes on asking Rune for frames.
+            let turns = works && !look.away.get();
+            // Each part turns by itself: Rune steps a picture alone, and draws a whole frame for each
+            // step of something with others in it.
             let part = |sign, ink| {
                 let part = icon(sign, RING).color(look.title.alpha(ink));
-                el().absolute(0.0, 0.0).child(part)
+                let part = part.absolute(0.0, 0.0);
+                if turns {
+                    part.looping(LoopSpec::rotation(f64::from(TURN)).fps(TURN_RATE))
+                } else {
+                    part
+                }
             };
-            let ring = el()
-                .size(RING, RING)
-                .child(part(&icons::RING_REST, RING_INK))
-                .child(part(&icons::RING_TOP, top));
-            if turns {
-                ring.looping(LoopSpec::rotation(f64::from(TURN)).fps(TURN_RATE))
-            } else {
-                ring
-            }
+            el().size(RING, RING).child(
+                el().key(if turns { "turns" } else { "rests" })
+                    .size(RING, RING)
+                    .child(part(&icons::RING_REST, RING_INK))
+                    .child(part(&icons::RING_TOP, top)),
+            )
         }
         Mark::NoWifi => icon(&icons::WIFI_OFF, NO_WIFI).color(look.section),
     };

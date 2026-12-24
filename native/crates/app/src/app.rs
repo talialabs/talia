@@ -76,6 +76,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+mod label_times;
 pub mod layout_page;
 pub mod link;
 pub mod link_menu;
@@ -242,8 +243,7 @@ use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Rep
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
-use talia_native_client::threads::snooze::wake_label_changes_in;
-use talia_native_client::time::{Millis, age_changes_in, millis, working_changes_in};
+use talia_native_client::time::{Millis, age_changes_in, millis};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
     Action, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
@@ -1230,6 +1230,7 @@ impl App {
         let beside = self.machines.parked_screens().filter(|main| !main.aside);
         { std::iter::once(front).chain(beside) }
             .filter_map(|main| self.next_change_of(main))
+            .chain(self.labels_change_at(front))
             .min()
     }
 
@@ -1237,20 +1238,6 @@ impl App {
         if matches!(main.server, Server::Scripted(_)) {
             return None;
         }
-        let next = |then: Millis| self.now + age_changes_in(then, self.now);
-        let parked = self.machines.parked_screens();
-        let ages = std::iter::once(main)
-            .chain(parked)
-            .flat_map(|main| main.view.shell.threads.iter())
-            .map(|row| {
-                let since = talia_native_client::glance::shown(row, None).since;
-                match (&row.snooze, since) {
-                    (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
-                    (None, Some(since)) => self.now + working_changes_in(self.now - since),
-                    (None, None) => next(row.at),
-                }
-            })
-            .min();
         let panes = main.of_panes(|main| {
             let counts = main.works_since().is_some() || main.setup_since().is_some();
             let second = (counts || main.rows.iter().any(Entry::counts_seconds))
@@ -1272,10 +1259,12 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
         let note = main.dictation_changes_at();
-        { ages.into_iter().chain(git).chain(tasks) }
+        let beside = { main.counts_beside() }.then(|| self.now - self.now % 1_000 + 1_000);
+        { git.into_iter().chain(tasks) }
             .chain(panes.into_iter().chain(pages).flatten())
             .chain(recordings)
             .chain(main.side_advance_at())
+            .chain(beside)
             .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
@@ -2004,10 +1993,14 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
-        let mut changed = news.is_some();
-        if let Some(view) = news {
+        let mut changed = false;
+        if let Some(mut view) = news {
             events = self.hear_refused(&view, events);
+            let before = self.view.clone();
+            let waits = self.has_queued();
+            self.wake_in(&mut view);
             self.show(view, tx);
+            changed = waits || !self.draws_as(&before);
         }
         for event in events {
             self.heard(event);
@@ -2037,6 +2030,55 @@ impl Main {
         self.every_pane(|main| main.take_diff_jump(tx));
         self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
+    }
+
+    /// The server goes on telling of a snooze that is over, and what is drawn has it ended already:
+    /// else the two would differ at every message.
+    pub(super) fn wake_in(&self, view: &mut View) {
+        let now = self.time_noted();
+        if view.shell.wakes_due(now) {
+            Arc::make_mut(&mut view.shell).wake(now);
+        }
+    }
+
+    /// Whether the window looks as it did with the view `before`: the server said something that
+    /// nothing drawn says.
+    pub(super) fn draws_as(&self, before: &View) -> bool {
+        // Named one by one, so that a new field has to be thought of here.
+        let View {
+            connection,
+            retry_in,
+            shell,
+            thread,
+            beside,
+            changes,
+            no_repository,
+            run,
+            details,
+            catalog,
+            branches,
+        } = &self.view;
+        let still = |now: &Option<Arc<ThreadView>>, was: &Option<Arc<ThreadView>>| match (now, was)
+        {
+            (Some(now), Some(was)) => Arc::ptr_eq(now, was),
+            (None, None) => true,
+            _ => false,
+        };
+        let open = || self.of_all_panes(|main| main.thread_id().map(str::to_owned));
+        *connection == before.connection
+            && *retry_in == before.retry_in
+            && still(thread, &before.thread)
+            && Arc::ptr_eq(beside, &before.beside)
+            && *changes == before.changes
+            && *no_repository == before.no_repository
+            && *run == before.run
+            && Arc::ptr_eq(details, &before.details)
+            && Arc::ptr_eq(catalog, &before.catalog)
+            && Arc::ptr_eq(branches, &before.branches)
+            && (Arc::ptr_eq(shell, &before.shell) || {
+                let open: Vec<String> = open().into_iter().flatten().collect();
+                shell.draws_as(&before.shell, &open)
+            })
     }
 
     /// What was refused for want of a connection was refused before the connection `view` tells
@@ -2352,7 +2394,7 @@ impl Main {
     }
 
     /// When the line under a settled thread reads differently. A snoozed one is woken for by its
-    /// row.
+    /// row, also in a closed shelf (`label_times`).
     fn put_away_ages_at(&self, now: Millis) -> Option<Millis> {
         let row = self.thread_row().filter(|row| row.settled)?;
         let at = millis(row.settled_at.as_deref()?)?;

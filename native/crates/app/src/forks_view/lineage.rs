@@ -2,7 +2,7 @@
 //! back, and the menu with "Disconnect agent session".
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{HoverCard, Menu, MenuItem, Placement, Spinner};
+use rune_kit::{HoverCard, Menu, MenuItem, Placement};
 use talia_native_client::forks::lineage::Relation;
 use talia_native_client::thread::agent::{State as Doing, elapsed_compact};
 use talia_native_client::thread::agent_model::Speed;
@@ -220,7 +220,7 @@ fn agent(look: &Look, app: &App, agents: &Agents, one: &Agent, now: Millis) -> E
                 .key("agent-failed"),
         )
     } else if one.running {
-        let spin = Spinner::new().size(12.0).color(look.muted).build(&look.kit);
+        let spin = look.spinner(12.0, look.muted);
         Some(el().key("agent-running").label("Running").child(spin))
     } else {
         None
@@ -449,7 +449,7 @@ fn stop(look: &Look, agents: &Agents, one: &Agent, target: Target, stopping: boo
         _ => (format!("Stop subagent {}", one.title), "Stop subagent"),
     };
     let sign = if stopping {
-        Spinner::new().size(12.0).color(look.muted).build(&look.kit)
+        look.spinner(12.0, look.muted)
     } else {
         icon(&icons::STOP, 12.0).color(look.muted)
     };
