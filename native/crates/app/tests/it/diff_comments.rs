@@ -53,13 +53,8 @@ pub(crate) fn plus(runtime: &mut Runtime<App>, words: &str) {
     let (x, y) = runtime.find(&format!("{row}/gutter/nn")).expect("a number");
     runtime.pointer_move(x, y);
     settle(runtime);
-    let button = { runtime.elements().into_iter() }
-        .find(|one| {
-            one.label.as_deref() == Some("Comment on this line") && one.path.starts_with(&row)
-        })
-        .expect("the button")
-        .path;
-    click(runtime, &button);
+    // Rune names it only on the line that the keys chose.
+    click(runtime, &format!("{row}/gutter/plus"));
 }
 
 /// A comment on [`LINE`] that says `words`.
