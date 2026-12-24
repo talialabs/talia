@@ -1441,3 +1441,28 @@ fn a_new_threads_diff_lists_the_changes_on_the_real_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// "No project" stands on the New tab page where the server has the folder for it.
+#[test]
+fn the_new_tab_page_offers_a_thread_without_a_project() {
+    let mut runtime = scene("tools");
+    crate::beside::new_tab(&mut runtime);
+    assert!(runtime.find("start-none").is_none());
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch"}));
+        }
+    });
+    settle(&mut runtime);
+    runtime.click("start-none");
+    settle(&mut runtime);
+    let project = first_project(&runtime);
+    heard(
+        &mut runtime,
+        "projects.ensureScratch",
+        Ok(json!({"projectId": project})),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
+}

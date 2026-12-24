@@ -1264,7 +1264,7 @@ impl Main {
     }
 
     /// The server has a folder for threads without a project, and a draft can be had to put there.
-    fn can_start_without_project(&self) -> bool {
+    pub(crate) fn can_start_without_project(&self) -> bool {
         self.scratch_root().is_some() && !self.view.shell.projects.is_empty()
     }
 
