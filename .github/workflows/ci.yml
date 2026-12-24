@@ -2,19 +2,16 @@ name: CI
 
 on:
   push:
-    # Not `rewrite`: each of its commits passed on a ci/ branch before it was pushed.
+    # Not `main`: what is merged there is checked as a whole by task.yml.
     # ci-ui/: a commit whose lint and tests run on the developer's machine; only the walk and parity here.
     # ci-test/: the other half, when that machine had no room after all.
-    branches: [main, "ci/**", "ci-ui/**", "ci-test/**"]
-    # The graphs on main change every half hour.
-    paths-ignore: [README.md, "progress/**"]
+    branches: ["ci/**", "ci-ui/**", "ci-test/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "assets/**", "progress/**"]
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A run of main finishes: it is the one whose caches every branch reads.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -25,9 +22,8 @@ env:
   TALIA_AGENT_SCOPES: ""
 
 # Eleven jobs a run, one of them short: the organisation has twenty at once, and a run and some slices are to fit.
-# On main only two: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
-# The Rust caches are saved on main only, which every branch can read: one per branch and new
-# Cargo.lock would not fit into the 10 GB of the repository.
+# It does not run on `main` any more, where it saved the Rust caches that every branch could read: warm.yml's folders
+# took their place, and one cache per branch and new Cargo.lock would not fit into the 10 GB of the repository.
 jobs:
   lint:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci-ui/') }}
