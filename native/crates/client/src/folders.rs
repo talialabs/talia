@@ -355,3 +355,52 @@ impl Store {
         std::fs::write(self.folder().join(FILE), kept)
     }
 }
+
+#[cfg(test)]
+mod made_by_old {
+    use std::collections::BTreeMap;
+
+    use crate::Store;
+    use crate::thread_groups::{Part, toggle};
+    use crate::window_frame::{Confirm, Frame, Kept as Window, Zoom};
+
+    #[test]
+    fn made_by_the_old_writers() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let folders = super::Kept {
+            expanded: BTreeMap::from([
+                ("github.com/keeper/lamp".to_owned(), false),
+                ("legacy-project-cwd:/home/keeper/lamp".to_owned(), false),
+                ("project:one".to_owned(), true),
+            ]),
+            order: vec!["here:project:two".to_owned(), "here:project:one".to_owned()],
+        };
+        store.keep_project_folders(&folders).expect("folders");
+        let window = Window {
+            frame: Some(Frame {
+                position: (-12, 40),
+                size: (1280, 800),
+                scale: 2.0,
+                maximized: false,
+                full_screen: true,
+            }),
+            zoom: Zoom::new(-2),
+            confirm: Confirm::Twice,
+        };
+        store.keep_window(window).expect("window");
+        let mut toggled = Vec::new();
+        toggle(&mut toggled, Part::Active, "lamp room");
+        toggle(&mut toggled, Part::Settled, "oil \"store\"");
+        store.keep_toggled_groups(&toggled).expect("groups");
+        store.keep_list_width(Some(312.5)).expect("width");
+        let hidden = ["env-tower".to_owned(), "env-shed".to_owned()];
+        store.keep_hidden_servers(&hidden).expect("hidden");
+        let mut said = String::new();
+        for name in ["project-folders.json", "window.json", "thread-groups.json", "list.json"] {
+            let bytes = std::fs::read_to_string(folder.path().join(name)).expect("written");
+            said.push_str(&format!("\nOLD {name} [{bytes}]"));
+        }
+        panic!("{said}");
+    }
+}
