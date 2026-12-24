@@ -63,7 +63,7 @@ fn cell(wide: Option<f32>) -> El {
     let cell = col().gap(2.0).min_w(0.0);
     match wide {
         Some(wide) => cell.w(wide),
-        None => cell.grow(1.0).basis(0.0),
+        None => cell.grow(1.0).flex_basis(0.0),
     }
 }
 
@@ -140,7 +140,7 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
         .child(
             row()
                 .grow(1.0)
-                .basis(0.0)
+                .flex_basis(0.0)
                 .min_w(0.0)
                 .gap(8.0)
                 .child(el().h(18.0).center().child(mark))

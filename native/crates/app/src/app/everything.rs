@@ -555,9 +555,10 @@ impl App {
     pub(super) fn everything_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
         let mut changed = false;
         if let Some(until) = self.everything.looks {
-            let main = self.main().into_iter();
-            let looking = main.chain(self.machines.parked_screens());
-            if now >= until || !{ looking }.any(|main| main.updates.looks) {
+            let mut main = self.main().into_iter();
+            let looking = main.any(|main| main.updates.looks) || { self.machines.parked_screens() }
+                .any(|main| main.updates.looks);
+            if now >= until || !looking {
                 self.everything.looks = None;
                 self.everything.pressed = false;
                 changed = true;

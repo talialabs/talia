@@ -1,14 +1,13 @@
 //! The update of the app: its sign at the foot of the sidebar (`SidebarUpdatePill.tsx`), its words
 //! and button on the About page, and the question before the restart.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::updater::states::{Action, Failed, Status, Update};
+use talia_native_client::updater::states::{Action, Status, Update};
 
 use crate::app::App;
-use crate::icons;
-use crate::look::{Look, SMALL, TITLE};
-use crate::release_view::{SIGN, foot_button, notes};
+use crate::look::{SMALL, TITLE};
+use crate::release_view::notes;
 
 fn words(app: &App, update: &Update) -> String {
     if app.updater.versions.waits() {

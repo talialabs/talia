@@ -20,7 +20,6 @@ use talia_native_client::updates::{
 use talia_native_client::usage;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
 
-use super::settings::Page;
 use super::{App, Main, Notice};
 
 const WAKE: WakeKey = WakeKey::new(92);
