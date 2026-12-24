@@ -19,6 +19,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-servers", |app| servers(app, false)),
     ("details-servers-dark", |app| servers(app, true)),
     ("details-servers-forwarded", |app| forwarded(app, false)),
+    ("details-calm", |app| calm(app, false)),
+    ("details-calm-dark", |app| calm(app, true)),
     ("details-context", |app| context(app, false)),
     ("details-context-dark", |app| context(app, true)),
     ("details-automations", |app| automations(app, false)),
@@ -57,6 +59,35 @@ fn follow(main: &Main, method: &str) -> Option<u64> {
 fn told(main: &mut Main, number: u64, value: Value) {
     let seen = Seen::Said(value);
     main.heard(Event::Seen { number, seen });
+}
+
+/// The card as most threads have it: where it runs, the branch and its changes, the first action
+/// to add, the provider's two limits and how full the context is.
+pub fn calm(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.environment = "Laptop".into();
+    let window = |id: &str, kind: &str, label: &str, used: u8, length: u32| {
+        json!({"id": id, "kind": kind, "label": label, "usedPercent": used,
+            "windowDurationMins": length})
+    };
+    main.set_config(&json!({
+        "providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+            "models": [{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5", "isDefault": true}],
+            "usageLimits": {"checkedAt": "2026-12-21T11:59:00.000Z", "windows": [
+                window("five_hour", "session", "Session", 38, 300),
+                window("seven_day", "weekly", "Weekly", 61, 10_080),
+            ]}}],
+        "settings": {},
+    }));
+    let usage = json!({"usedTokens": 6_000, "maxTokens": 200_000});
+    if let (Some(thread), Ok(usage)) = (
+        main.view.thread.as_mut(),
+        serde_json::from_value::<ContextUsage>(usage),
+    ) {
+        Arc::make_mut(thread).context = Some(usage);
+    }
 }
 
 /// Five servers of the open thread, of which the card lists four, on a server that runs on another

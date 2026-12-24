@@ -2,7 +2,7 @@
 //! checkout and branch, the lines changed there, the project's actions, and how full the agent's
 //! context is, with the provider's limits above that.
 
-use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
@@ -14,10 +14,12 @@ use crate::{actions, choose, git_actions, icons, limits};
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
 /// The card's width, and the space around it.
-const CARD: f32 = 272.0;
+const CARD: f32 = 280.0;
 const RIGHT: f32 = 12.0;
 /// Its column, with the room around it.
 pub const WIDTH: f32 = CARD + RIGHT + 8.0;
+/// The width of the grip that moves a block, the room beside its rows.
+pub(crate) const GRIP: f32 = 7.0;
 /// The corner radius of the thread's panel, which this column covers so that the two read as one.
 pub(crate) const COVER: f32 = 12.0;
 
@@ -44,35 +46,22 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .pt(12.0)
                 // With an action's form open it is taller than a low window.
                 .scroll(crate::issues_view::scrolls())
-                .child(card(look, app, main, app.now)),
+                .child(card(look, app, main, app.now, 14.0)),
         )
 }
 
-fn card(look: &Look, app: &App, main: &Main, now: Millis) -> El {
-    let dark = look.kit.dark;
-    let soft = |y, blur, alpha: f32| Shadow {
-        y,
-        blur,
-        color: Color::BLACK.alpha(if dark { alpha * 4.0 } else { alpha }),
-        ..Shadow::default()
-    };
+/// One surface; what tells its groups apart is a line.
+fn card(look: &Look, app: &App, main: &Main, now: Millis, radius: f32) -> El {
     col()
-        .padding(5.0)
-        .gap(6.0)
-        .radius(14.0)
-        .fill(if dark {
+        .key("card-surface")
+        .radius(radius)
+        .fill(if look.kit.dark {
             Color::WHITE.alpha(0.022)
         } else {
             Color::WHITE.alpha(0.5)
         })
-        .border(1.0, look.text.alpha(0.03))
-        .box_shadow(soft(2.0, 8.0, 0.055))
-        .children(blocks(look, app, main, now, |rows| {
-            rows.padding(2.0)
-                .radius(10.0)
-                .fill(look.raised)
-                .box_shadow(soft(1.0, 2.0, 0.06))
-        }))
+        .border(1.0, look.line)
+        .children(blocks(look, app, main, now))
         .on_key(choose::key)
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -81,9 +70,43 @@ fn card(look: &Look, app: &App, main: &Main, now: Millis) -> El {
         })
 }
 
-/// The blocks that are on the card, in the chosen order. Rows that stand together share one
-/// raised box, which `tray` draws.
-fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec<El> {
+/// Neighbours of one kind stand together as a group, with a line before the next one. A headed
+/// section is a group of its own (`ThreadDetailsBlocks.tsx`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Environment,
+    Row,
+    Meter,
+    Load,
+    Section,
+}
+
+impl Kind {
+    fn of(block: &str) -> Self {
+        match block {
+            "environment" => Self::Environment,
+            "workspace" | "openIn" | "branch" | "git" | "repositories" | "scripts" => Self::Row,
+            "usage" | "context" => Self::Meter,
+            "machineLoad" => Self::Load,
+            _ => Self::Section,
+        }
+    }
+
+    /// The room above and below a group, and beside its blocks.
+    fn pad(self) -> (f32, f32) {
+        match self {
+            Self::Section => (4.0, 4.0),
+            _ => (5.0, 7.0),
+        }
+    }
+
+    fn joins(self, next: Self) -> bool {
+        self == next && self != Self::Section
+    }
+}
+
+/// The blocks that are on the card, in the chosen order.
+fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     let thread = main.thread_row();
     let checkout = if thread.is_some_and(|thread| thread.worktree) {
         "Worktree"
@@ -94,9 +117,17 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
     // row is there only to make it one.
     let ours = !main.git_is_not_ours();
     let repository = ours && main.git().is_none_or(|status| status.is_repo);
+    let folder = thread.filter(|thread| !thread.cwd.is_empty());
+    // The branch's row and that of the changes stand from the first drawing, so that nothing moves
+    // under the pointer when the folder's state comes.
+    let waits = repository && folder.is_some() && !main.has_no_repository();
     let branch = main.branch().filter(|_| repository);
     let git = main.card_shows("gitActions") && (repository || main.offers_git_init());
-    let changes = (main.view.changes.as_ref()).filter(|_| repository && main.card_shows("changes"));
+    let changes = main.own_changes().filter(|changes| {
+        repository && folder.is_some_and(|thread| thread.cwd == changes.cwd)
+    });
+    let changes_row = main.card_shows("changes") && (waits || changes.is_some());
+    let branch_row = main.card_shows("branch") && (waits || branch.is_some());
     let opens = git_actions::opens(main) && main.card_shows("openIn");
     let order = main.card_order();
     // Open in shares the environment's row, and the git buttons the branch's, while the order
@@ -107,7 +138,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
             "workspace" => main.card_shows("workspace"),
             "openIn" => opens,
             "branch" => main.card_shows("branch"),
-            "git" => git || changes.is_some(),
+            "git" => git || changes_row,
             "repositories" => {
                 !main.repositories().is_empty()
                     || main.repositories_explained()
@@ -128,33 +159,23 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
     // the tree, and the branch can arrive under it.
     let git_beside = git && repository && follows("branch", "git");
 
-    let mut parts = Vec::new();
-    let mut rows: Vec<El> = Vec::new();
-    let mut trays = 0;
-    let mut drawn_any = false;
-    // The workflows of the open thread stand under the first rows.
-    let mut workflows = crate::workflows_view::in_thread::section(look, main, now);
-    let mut flush = |parts: &mut Vec<El>, rows: &mut Vec<El>| {
-        if !rows.is_empty() {
-            let drawn = col().key(format!("tray-{trays}")).children(rows.drain(..));
-            parts.push(tray(drawn));
-            trays += 1;
-        }
-    };
+    // What is drawn, in order; a block that draws nothing is no part of any group.
+    let mut drawn: Vec<(Kind, &'static str, Vec<El>)> = Vec::new();
+    let mut empty: Vec<&'static str> = Vec::new();
     for block in &shown {
         let block: &'static str = block;
         let content = match block {
             "environment" => {
-                let line = line(look, &icons::CLOUD, &main.environment);
                 if open_beside {
-                    let mut all = vec![git_actions::environment(main, line)];
+                    let line = line(look, &icons::CLOUD, &main.environment);
+                    let mut all = vec![git_actions::environment(look, main, line)];
                     all.extend(git_actions::editors(look, main));
                     all
                 } else {
-                    vec![line]
+                    vec![still(look, &icons::CLOUD, &main.environment)]
                 }
             }
-            "workspace" => vec![line(look, &icons::FOLDER, checkout)],
+            "workspace" => vec![still(look, &icons::FOLDER, checkout)],
             "openIn" if !open_beside => {
                 let mut all = vec![git_actions::open_in(look, main)];
                 all.extend(git_actions::editors(look, main));
@@ -163,7 +184,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
             // Beside the environment's row, it has none of its own.
             "openIn" => Vec::new(),
             "branch" => {
-                let mut all = of_branch(look, main, branch, git_beside);
+                let mut all = of_branch(look, main, branch, branch_row, git_beside);
                 all.extend(git_actions::pulls(look, main));
                 all.extend(crate::issue_links_view::card(look, main));
                 all
@@ -172,52 +193,96 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
                 let mut all = Vec::new();
                 if git {
                     if !git_beside {
-                        let words = line(look, &icons::BRANCH, "Git actions");
+                        let words = still(look, &icons::BRANCH, "Git actions");
                         all.push(git_actions::beside(look, main, words));
                     }
                     all.extend(git_actions::under(look, main, now));
                 }
-                all.extend(changes.map(|changes| changed(look, changes)));
+                all.extend(changes_row.then(|| changed(look, changes)));
                 all
             }
             "repositories" => git_actions::repositories::rows(look, main, now),
             "scripts" => actions::rows(look, main),
-            // What follows is not a row of the tray.
-            block => {
-                let drawn = standing(look, app, main, now, block);
-                if !drawn.is_empty() {
-                    flush(&mut parts, &mut rows);
-                    parts.extend(workflows.take());
-                    drawn_any = true;
-                }
-                parts.push(placed(look, main, block, drawn));
-                continue;
-            }
+            block => standing(look, app, main, now, block),
         };
         if content.is_empty() {
-            parts.push(placed(look, main, block, content));
+            empty.push(block);
         } else {
-            rows.push(placed(look, main, block, content));
+            drawn.push((Kind::of(block), block, content));
         }
     }
-    drawn_any |= !rows.is_empty();
-    flush(&mut parts, &mut rows);
-    drawn_any |= workflows.is_some();
-    parts.extend(workflows.take());
+
+    // The workflows of the open thread stand under the first rows.
+    let workflows = crate::workflows_view::in_thread::section(look, main, now);
+    let below = drawn
+        .iter()
+        .position(|(kind, ..)| !matches!(kind, Kind::Environment | Kind::Row))
+        .unwrap_or(drawn.len());
+    if let Some(workflows) = workflows {
+        drawn.insert(below, (Kind::Section, "workflows", vec![workflows]));
+    }
+    if drawn.is_empty() {
+        let choose = crate::details_card_view::choose_parts(look);
+        drawn.push((Kind::Row, "choose", vec![choose]));
+    }
+
+    let kinds: Vec<Kind> = drawn.iter().map(|(kind, ..)| *kind).collect();
+    let mut parts: Vec<El> = (drawn.into_iter().enumerate())
+        .map(|(at, (kind, block, content))| {
+            let first = at == 0 || !kinds[at - 1].joins(kind);
+            let last = kinds.get(at + 1).is_none_or(|next| !kind.joins(*next));
+            let (pad, side) = kind.pad();
+            let held = match block {
+                "workflows" | "choose" => col().px(side).children(content),
+                _ => placed(look, main, block, content, side),
+            };
+            let slot = col()
+                .key(format!("slot-{block}"))
+                // Meters of one group keep apart.
+                .pt(if first {
+                    pad
+                } else if kind == Kind::Meter {
+                    2.0
+                } else {
+                    0.0
+                })
+                .pb(if last { pad } else { 0.0 })
+                .child(held);
+            if first && at > 0 {
+                slot.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            } else {
+                slot
+            }
+        })
+        .collect();
     // A block that is left out keeps its place in the list, so that where it was drawn is
     // forgotten.
-    let out = order.iter().filter(|block| !shown.contains(block));
-    parts.extend(out.map(|block| placed(look, main, block, Vec::new())));
-    if !drawn_any {
-        parts.push(crate::details_card_view::choose_parts(look));
-    }
+    let out = order.iter().copied().filter(|block| !shown.contains(block));
+    parts.extend(empty.into_iter().chain(out).map(|block| {
+        col()
+            .key(format!("slot-{block}"))
+            .absolute(0.0, 0.0)
+            .size(0.0, 0.0)
+            .child(placed(look, main, block, Vec::new(), 0.0))
+    }));
     parts
 }
 
 /// The branch's own row, with the buttons of git where they are beside it, and its list.
-fn of_branch(look: &Look, main: &Main, branch: Option<&str>, git_beside: bool) -> Vec<El> {
+fn of_branch(
+    look: &Look,
+    main: &Main,
+    branch: Option<&str>,
+    stands: bool,
+    git_beside: bool,
+) -> Vec<El> {
     let mut all = Vec::new();
     let named = branch.map(|branch| switch(look, main, branch));
+    // Its name is empty until it is known.
+    let named = named.or_else(|| {
+        let unknown = line(look, &icons::BRANCH, "").key("branch-unknown");
+        stands.then(|| unknown.role("group").label("Branch"))
+    });
     if git_beside {
         let words = named.unwrap_or_else(|| line(look, &icons::BRANCH, "Git actions"));
         all.push(git_actions::beside(look, main, words));
@@ -268,9 +333,9 @@ fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Ve
     drawn
 }
 
-/// A block in its place: with the grip that moves it, and the line where a carried one lands. One
-/// that draws nothing takes no room.
-fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>) -> El {
+/// A block in its place, `side` in from the card's edges: with the grip that moves it in that room,
+/// and the line where a carried one lands. One that draws nothing takes no room.
+fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>, side: f32) -> El {
     let holder = if content.is_empty() {
         el().absolute(0.0, 0.0).size(0.0, 0.0)
     } else {
@@ -291,10 +356,15 @@ fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>) -> El
                     .fill(look.link),
             )
         });
+        // A section has its own room above its heading, which the grip stands level with.
+        let top = if side < GRIP { 1.0 } else { 0.0 };
         col()
+            .px(side)
             .hover_group()
+            // A block of two sections keeps them apart.
+            .gap(if block == "relationships" { 8.0 } else { 0.0 })
             .children(content)
-            .child(crate::details_card_view::grip(look, main, block))
+            .child(crate::details_card_view::grip(look, main, block, top))
             .children(line)
     };
     holder
@@ -319,7 +389,7 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
         .focusable(true)
         .label(format!("Branch: {branch}"))
         .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -331,42 +401,56 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
 }
 
 fn line(look: &Look, sign: &'static Icon, words: &str) -> El {
+    inked(look, sign, words, look.title)
+}
+
+/// A row that opens nothing is muted.
+fn still(look: &Look, sign: &'static Icon, words: &str) -> El {
+    inked(look, sign, words, look.muted)
+}
+
+fn inked(look: &Look, sign: &'static Icon, words: &str, ink: Color) -> El {
     row()
         .h(28.0)
-        .pl(10.0)
-        .pr(8.0)
+        .px(10.0)
         .gap(10.0)
         .items_center()
         .child(icon(sign, 16.0).color(look.muted))
-        .child(text(words).font(SMALL_MEDIUM).color(look.title).truncate())
+        .child(text(words).font(SMALL_MEDIUM).color(ink).truncate())
 }
 
-/// The lines the checkout has changed, against the branch's base or uncommitted.
-fn changed(look: &Look, changes: &Changes) -> El {
-    let base = changes
-        .base
-        .as_ref()
-        .map_or_else(|| "Uncommitted".to_owned(), |base| format!("vs {base}"));
+/// The lines the checkout has changed, against the branch's base or uncommitted; no numbers until
+/// they are known.
+fn changed(look: &Look, changes: Option<&Changes>) -> El {
+    let base = changes.map(|changes| {
+        (changes.base.as_ref())
+            .map_or_else(|| "Uncommitted".to_owned(), |base| format!("vs {base}"))
+    });
     let count = |words: String| text(words).font(SMALL_MEDIUM.mono()).color(look.muted);
+    let said = changes.zip(base.as_ref()).map_or_else(
+        || "Changes".to_owned(),
+        |(changes, base)| {
+            format!(
+                "Changes {base}: {} additions, {} deletions",
+                changes.insertions, changes.deletions
+            )
+        },
+    );
     row()
         .h(28.0)
-        .pl(10.0)
-        .pr(4.0)
+        .px(10.0)
         .items_center()
         .key("changes")
         .role("button")
         .focusable(true)
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_diff();
             }
         })
-        .label(format!(
-            "Changes {base}: {} additions, {} deletions",
-            changes.insertions, changes.deletions
-        ))
+        .label(said)
         .child(icon(&icons::DIFF, 16.0).color(look.muted))
         .child(
             text("Changes")
@@ -375,15 +459,15 @@ fn changed(look: &Look, changes: &Changes) -> El {
                 .ml(10.0),
         )
         .child(
-            text(base)
+            text(base.unwrap_or_default())
                 .font(SMALL_MEDIUM)
                 .color(look.muted)
                 .ml(6.0)
                 .grow(1.0)
                 .truncate(),
         )
-        .child(count(format!("+{}", changes.insertions)))
-        .child(count(format!("-{}", changes.deletions)).ml(7.0))
+        .children(changes.map(|changes| count(format!("+{}", changes.insertions))))
+        .children(changes.map(|changes| count(format!("-{}", changes.deletions)).ml(7.0)))
 }
 
 /// Compacts the context. While it cannot, it says why when the pointer rests on it.
@@ -440,10 +524,10 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .key("details")
         .role("region")
         .label("Thread details")
-        .absolute(window.0 - WIDTH - 4.0, 46.0)
-        .w(WIDTH - 4.0)
+        .absolute(window.0 - CARD - RIGHT, 46.0)
+        .w(CARD)
         .max_h((window.1 - 56.0).max(0.0))
-        .radius(14.0)
+        .radius(16.0)
         .fill(look.panel)
         .box_shadow(look.raised_shadow)
         .scroll(crate::issues_view::scrolls())
@@ -461,7 +545,7 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
                 }
             }
         })
-        .child(card(look, app, main, app.now));
+        .child(card(look, app, main, app.now, 16.0));
     [behind, shown]
 }
 
