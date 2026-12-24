@@ -101,6 +101,11 @@ What `native/` does with a thread. The layout of the workspace is in
   the buttons below a question are others for each part. After a choice made by key the keyboard
   is on the next part's choice, as in the web app. The pointer is not held back.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- Escape never takes the keyboard from a message field, the thread's or a side chat's
+  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
+  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  file, no question, no queued message being edited, nothing being dictated). The edit of a queued
+  message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
