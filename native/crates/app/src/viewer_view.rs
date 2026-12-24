@@ -53,6 +53,12 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             .center()
             .fill(Color::BLACK.alpha(0.85))
             .role("dialog")
+            .on_layout_tx(move |app: &mut App, _, tx: &mut Tx| {
+                tx.live_only();
+                if let Some(main) = app.main_mut() {
+                    main.viewed_in(room);
+                }
+            })
             .modal(true, |app: &mut App| {
                 if let Some(main) = app.main_mut()
                     && !main.escape_drawing()
@@ -94,7 +100,7 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     })
                     .children((open.entries.len() > 1).then(|| strip(look, open).w(wide))),
             )
-            .children(copied.map(|one| one.key(COPIED).absolute(-20_000.0, 0.0)))
+            .children(copied.map(|one| one.key(COPIED).absolute(-20_000.0, 0.0).a11y_hidden()))
             .label(format!("Expanded image preview: {}", entry.name)),
     )
 }
@@ -202,7 +208,9 @@ fn zoom_keys(app: &mut App, event: &KeyEvent, room: Room, tx: &mut Tx) -> bool {
         },
         _ => return false,
     };
-    if let Some(main) = app.main_mut() {
+    // A held key does not go to and fro.
+    let held = matches!(how, Zoom::Press) && tx.key_repeat();
+    if let Some(main) = app.main_mut().filter(|_| !held) {
         main.zoom_viewed(room, how, None, tx);
     }
     true
@@ -616,15 +624,16 @@ fn zoomable(open: &Open, drawn: Drawn, room: Room) -> El {
             act(app, &mut |main| {
                 if let Some(at) = main.take_viewed_press() {
                     main.zoom_viewed(room, Zoom::Press, Some(at), tx);
+                } else if tx.press_point().is_none() {
+                    // Pressed without a pointer, as a screen reader does.
+                    main.zoom_viewed(room, Zoom::Press, None, tx);
                 }
             });
         })
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             let by = [drag.dx, drag.dy];
             act(app, &mut |main| match drag.phase {
-                // The second press of two belongs to the first.
-                Phase::Down if drag.clicks <= 1 => main.press_viewed([drag.x, drag.y]),
-                Phase::Down => main.release_viewed(false),
+                Phase::Down => main.press_viewed([drag.x, drag.y], drag.clicks > 1),
                 Phase::Move if !drag.touch => main.drag_viewed(room, by, tx),
                 Phase::Move => {}
                 Phase::Up => {

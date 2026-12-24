@@ -6,7 +6,7 @@ use rune::{Color, El, Tx, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Placement};
 use talia_native_client::browse::{self as calls, Entry};
 
-use super::{button, file_sign, list_key};
+use super::{button, clear_filter, file_sign, list_key};
 use crate::app::browse::head::{self, Contents, Head, Shows};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
@@ -46,7 +46,7 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
                 .max_w(STEP)
         };
         if index == last {
-            let (file, to) = (path.to_owned(), end.clone());
+            let to = end.clone();
             drawn.push(
                 row()
                     .key(end.clone())
@@ -56,12 +56,11 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
                     .label(step.label.clone())
                     .child(file_sign(look, path))
                     .child(name(look.text, SMALL_MEDIUM))
-                    // The end of a long path is what is seen of it.
-                    .on_layout_tx(move |app: &mut App, _, tx: &mut Tx| {
+                    // The end of a long path is what is seen of it, also when its tab is shown
+                    // again.
+                    .on_mount_any(move |tx: &mut Tx| {
                         tx.live_only();
-                        if app.main_mut().is_some_and(|main| main.steps_drawn(&file)) {
-                            tx.scroll_into_view(to.clone());
-                        }
+                        tx.scroll_into_view(to.clone());
                     }),
             );
             continue;
@@ -86,6 +85,8 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
             .radius(4.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
+                // What is looked for in the tree would hide the folder.
+                clear_filter(app, tx);
                 with(app, |main| {
                     main.show_folder(&folder, &file, stacked);
                     if !folder.is_empty() {
@@ -133,6 +134,7 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
                 ),
         );
     }
+    let file = path.to_owned();
     row()
         .key("file-steps")
         .role("navigation")
@@ -143,6 +145,15 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
         .items_center()
         .scroll_x()
         .scroll_edge_fade(16.0)
+        .on_layout_tx(move |app: &mut App, [_, _, wide, _], tx: &mut Tx| {
+            tx.live_only();
+            if app
+                .main_mut()
+                .is_some_and(|main| main.steps_drawn(&file, wide))
+            {
+                tx.scroll_into_view(end.clone());
+            }
+        })
         .children(drawn)
 }
 

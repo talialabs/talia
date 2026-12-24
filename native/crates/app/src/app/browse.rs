@@ -47,8 +47,8 @@ pub struct State {
     menu: Option<EntryMenu>,
     /// The list that is open in the head of a file.
     head: Option<head::Head>,
-    /// The file whose steps each pane drew last.
-    steps: HashMap<super::pane::PaneId, String>,
+    /// The file whose steps each pane drew last, and in how much room.
+    steps: HashMap<super::pane::PaneId, (String, f32)>,
 }
 
 /// The tree of one folder.

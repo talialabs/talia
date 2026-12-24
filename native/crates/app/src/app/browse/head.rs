@@ -4,6 +4,7 @@
 use super::{Entry, calls};
 use crate::app::Main;
 use crate::app::pane::PaneId;
+use crate::app::right::Surface;
 use crate::browse_view::EXPLORER_OPEN;
 
 /// The list that is open in the head of a file.
@@ -77,7 +78,16 @@ impl Main {
     #[must_use]
     pub fn file_head(&self) -> Option<&Head> {
         let head = self.browse.head.as_ref()?;
-        (head.pane == self.pane()).then_some(head)
+        let shown = matches!(self.surface(), Some(Surface::File(path)) if *path == head.file);
+        (head.pane == self.pane() && shown).then_some(head)
+    }
+
+    /// Another tab of the pane is shown: a list of the file that was there is gone with it.
+    pub(crate) fn drop_file_head(&mut self) {
+        let here = { self.browse.head.as_ref() }.is_some_and(|head| head.pane == self.pane());
+        if here && self.file_head().is_none() {
+            self.browse.head = None;
+        }
     }
 
     pub fn close_file_head(&mut self) {
@@ -178,10 +188,11 @@ impl Main {
         self.open_outside(file, editor, false, format!("Could not open in {name}"));
     }
 
-    /// The last step of a file's path is drawn. True when it is another file's, or was not there.
-    pub fn steps_drawn(&mut self, file: &str) -> bool {
+    /// The path of a file is drawn, `wide` points across. True when it was another file's, or had
+    /// other room: its end is to be shown then.
+    pub fn steps_drawn(&mut self, file: &str, wide: f32) -> bool {
         let pane = self.pane();
-        let was = self.browse.steps.insert(pane, file.to_owned());
-        was.as_deref() != Some(file)
+        let was = self.browse.steps.insert(pane, (file.to_owned(), wide));
+        was.is_none_or(|(before, room)| before != file || (room - wide).abs() > 0.5)
     }
 }

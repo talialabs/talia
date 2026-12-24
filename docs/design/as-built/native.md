@@ -2956,6 +2956,11 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 `app/src/browse_view.rs` (and `browse_view/`). The web app's `FileBrowserPanel.tsx`,
 `ProjectFilePicker.tsx`, `ProjectContentSearchDialog.tsx` and `FilePreviewPanel.tsx`.
 
+- The line a link points to keeps the colour of changes (`Look::modified`) while its file is open, in the editor
+  and in the list of lines (`browse_view::marks`, `fileLinkReveal.css`). The pane of Files gives "Search files" the
+  keyboard whenever it gets it (`surfaces::field`).
+- "Default diff file state" also acts on the diffs that are open (`Open::fold_all`), but not on one in which a person
+  opened or closed a file, nor on a tool call's, whose files are always open.
 - "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked

@@ -4,7 +4,7 @@
 mod file;
 mod head;
 
-pub(crate) use file::{find_bar, listing, open as find_in_file};
+pub(crate) use file::{find_bar, listing, marks, open as find_in_file};
 pub(crate) use head::{menu as head_menu, steps};
 
 use std::collections::HashMap;
@@ -62,6 +62,19 @@ fn filtered(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Empties the filter field. False where it was empty.
+fn clear_filter(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(tree) = app.main_mut().and_then(Main::tree_mut) else {
+        return false;
+    };
+    let has = !tree.filter.text.is_empty();
+    if has {
+        tree.filter.replace_text("");
+        filtered(app, tx);
+    }
+    has
+}
+
 /// Return opens the first match; Escape clears the field.
 fn filter_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift {
@@ -79,16 +92,7 @@ fn filter_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Escape => {
-            let has = main.tree().is_some_and(|tree| !tree.filter.text.is_empty());
-            if has {
-                if let Some(tree) = main.tree_mut() {
-                    tree.filter.replace_text("");
-                }
-                filtered(app, tx);
-            }
-            has
-        }
+        Key::Escape => clear_filter(app, tx),
         _ => false,
     }
 }

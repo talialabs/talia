@@ -59,8 +59,17 @@ pub struct Closer {
     room: Option<Room>,
     /// How far it is moved, as the window last said.
     pan: [f32; 2],
-    /// Where the pointer went down, and how far the picture was moved then.
-    press: Option<([f32; 2], [f32; 2])>,
+    press: Option<Press>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Press {
+    /// Where the pointer went down on the picture.
+    at: [f32; 2],
+    /// How far the picture was moved then.
+    pan: [f32; 2],
+    /// The second of two: it moves the picture and does not change its size again.
+    again: bool,
 }
 
 /// The sizes of a picture as it is drawn.
@@ -191,9 +200,10 @@ impl Main {
     }
 
     /// The pointer went down on the picture.
-    pub fn press_viewed(&mut self, at: [f32; 2]) {
+    pub fn press_viewed(&mut self, at: [f32; 2], again: bool) {
         if let Some(open) = self.viewer_mut() {
-            open.closer.press = Some((at, open.closer.pan));
+            let pan = open.closer.pan;
+            open.closer.press = Some(Press { at, pan, again });
         }
     }
 
@@ -206,10 +216,19 @@ impl Main {
         }
     }
 
-    /// Where the picture was pressed, once.
+    /// Where the picture was pressed, once, if that changes its size.
     pub fn take_viewed_press(&mut self) -> Option<[f32; 2]> {
-        let (at, _) = self.viewer_mut()?.closer.press.take()?;
-        Some(at)
+        let press = self.viewer_mut()?.closer.press.take()?;
+        (!press.again).then_some(press.at)
+    }
+
+    /// The window has this room now. Another one than the picture was enlarged in fits it anew.
+    pub fn viewed_in(&mut self, room: Room) {
+        if let Some(open) = self.viewer_mut()
+            && open.closer.room.is_some_and(|before| before != room)
+        {
+            open.closer = Closer::default();
+        }
     }
 
     /// Moves the picture with the pointer, which is `by` from where it went down.
@@ -218,7 +237,7 @@ impl Main {
             return;
         };
         let enlarged = open.drawn(room).is_some_and(|drawn| drawn.can_zoom_out());
-        if let (true, Some((_, from))) = (enlarged, open.closer.press) {
+        if let (true, Some(Press { pan: from, .. })) = (enlarged, open.closer.press) {
             tx.scroll_to_instant(AREA, (from[0] - by[0]).max(0.0), (from[1] - by[1]).max(0.0));
         }
     }

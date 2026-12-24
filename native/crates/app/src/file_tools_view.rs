@@ -1,9 +1,12 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: what is drawn.
 
+use std::ops::Range;
+
 use rune::{
-    Color, Cursor, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
+    Color, Cursor, El, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon,
+    row, text,
 };
-use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterPhase};
+use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
@@ -19,7 +22,7 @@ use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::tables;
-use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
+use crate::{browse_view, code_blocks_view, diff_comments, icons, keys, pane_view};
 
 mod page;
 mod table;
@@ -147,7 +150,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
             }
         }
         _ => editing.map(|editing| {
-            let below = editor(look, main, path, editing);
+            let below = editor(look, main, path, editing, dark);
             asked(look, main, path, editing, below)
         }),
     }
@@ -243,8 +246,25 @@ pub(crate) fn named(file: &Unsaved) -> String {
     }
 }
 
+/// The line `number` of a text, or its last one: its place and its bytes with the break.
+fn line_of(text: &str, number: u32) -> (usize, Range<usize>) {
+    let wanted = number.saturating_sub(1) as usize;
+    let mut start = 0;
+    let mut at = 0;
+    while at < wanted
+        && let Some(end) = text[start..].find('\n')
+    {
+        start += end + 1;
+        at += 1;
+    }
+    let end = text[start..]
+        .find('\n')
+        .map_or(text.len(), |end| start + end + 1);
+    (at, start..end)
+}
+
 /// The text, to be changed.
-fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
+fn editor(look: &Look, main: &Main, path: &str, editing: &Editing, dark: bool) -> El {
     let wrapped = !main.browse.file.unwrapped;
     let found = main.file_find(path).map(Find::spans);
     let lit = { found.into_iter().flatten() }
@@ -255,6 +275,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
     let pane = main.pane();
+    let pointed = { main.opened_line(path) }.map(|line| line_of(&editing.edit.text, line));
+    let marks = browse_view::marks(look, dark);
     let field = CodeEditor::new(&editing.edit)
         .key("editor")
         .label(path)
@@ -301,6 +323,11 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
             }
             save
         })
+        .line_fills(pointed.clone().map(|(_, range)| {
+            let line = LineFill::new(range.start, range.end);
+            line.bg(marks.0).radius(0.0)
+        }))
+        .gutter_line_fills(pointed.map(|(line, _)| GutterLineFill::line(line).bg(marks.1)))
         .build(&look.kit)
         .data(broadcast_view::Mask::Written);
     let room = col().key(SCROLL).grow(1.0).min_h(0.0);
