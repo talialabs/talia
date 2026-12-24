@@ -105,7 +105,6 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         list,
         beside,
     );
-    page = page.children(crate::pull_list_rest_view::row_menu(look, main));
     match main.pulls.menu() {
         Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
