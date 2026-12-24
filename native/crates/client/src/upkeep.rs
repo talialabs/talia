@@ -335,7 +335,7 @@ impl Mode {
 }
 
 /// The keys of a set of worktree rules.
-const RULE_KEYS: [&str; 6] = [
+pub const RULE_KEYS: [&str; 6] = [
     "worktreeKeepWhen",
     "worktreeAfterDays",
     "worktreeSettledAfterDays",

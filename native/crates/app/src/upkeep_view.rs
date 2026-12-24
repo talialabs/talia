@@ -1,5 +1,5 @@
 //! Cleaning up and finding faults: what is drawn of the pages Worktrees and Maintenance. They hold
-//! for the machine shown, and for all its projects or the one picked in the head (`picker.rs`). In a
+//! for every machine or the one picked in the head (`picker.rs`), and for all projects or one. In a
 //! project, a setting that only all projects share says so instead of taking a change.
 
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
@@ -13,7 +13,7 @@ use crate::app::upkeep::Field;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::preferences_view::{marked, shared, source, way_back};
+use crate::preferences_view::{differs, listed, marked, shared, source, way_back};
 use crate::prose::Prose as _;
 use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
 use crate::tools_view::managed;
@@ -157,11 +157,12 @@ fn updates(look: &Look, main: &Main) -> El {
                 main.set_checks_providers(!checks);
             }
         });
-    let checking = setting(
+    let checking = setting_noted(
         look,
         "Provider update checks",
         "Check installed provider CLIs for newer available versions and fetch model catalog \
          updates. When off, new models may not appear.",
+        differs(look, main, "enableProviderUpdateChecks"),
         back,
         for_all(
             look,
@@ -467,12 +468,13 @@ fn location(look: &Look, main: &Main) -> El {
         ),
         240.0,
     );
-    let row = setting(
+    let row = setting_noted(
         look,
         "Worktree location",
         "Folder where new worktrees are created, on any drive, such as D:\\worktrees or \
          ~/worktrees. Existing worktrees stay where they are. Leave empty to use the \
          server's data folder.",
+        differs(look, main, "worktreesDirectory"),
         reset.filter(|_| main.settings_scope().is_none()),
         for_all(
             look,
@@ -663,7 +665,8 @@ fn flag_row(look: &Look, main: &Main, flag: Flag) -> El {
         });
     let why = rule_policy(main, flag.key());
     let control = locked(control, why.as_deref());
-    setting(look, flag.title(), flag.about(), None, vec![control])
+    let note = differs(look, main, flag.key());
+    setting_noted(look, flag.title(), flag.about(), note, None, vec![control])
         .key(format!("row-{}", flag.key()))
 }
 
@@ -744,7 +747,11 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
         .into_iter()
         .map(|control| locked(control, why.as_deref()))
         .collect();
-    setting(look, age.title(), age.about(), None, controls)
+    let note = match age {
+        Age::Inactive | Age::Settled => differs(look, main, age.key()),
+        Age::Artifacts | Age::Logs => differs(look, main, &format!("storageCleanup.{}", age.key())),
+    };
+    setting_noted(look, age.title(), age.about(), note, None, controls)
         .key(format!("row-{}", age.key()))
         .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
             if !within && let Some(main) = app.main_mut() {
@@ -779,10 +786,11 @@ fn keep_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         },
     );
     let why = rule_policy(main, "worktreeKeepWhen");
-    let row = setting(
+    let row = setting_noted(
         look,
         "Keep worktrees with local changes",
         keep.about(),
+        differs(look, main, "worktreeKeepWhen"),
         None,
         vec![locked(select, why.as_deref())],
     );
@@ -869,10 +877,11 @@ fn mode_row(look: &Look, main: &Main, layer: &mut Vec<El>, mode: Mode) -> El {
         },
     );
     let why = policy(main, &["worktreeCleanup"]);
-    setting(
+    setting_noted(
         look,
         "Automatic worktree cleanup",
         mode.about(),
+        differs(look, main, "worktreeCleanup"),
         None,
         vec![locked(select, why.as_deref())],
     )
@@ -880,9 +889,11 @@ fn mode_row(look: &Look, main: &Main, layer: &mut Vec<El>, mode: Mode) -> El {
 
 /// The card of the rules under its heading and the warning.
 fn ruled(look: &Look, main: &Main, name: &str, rows: Vec<El>) -> El {
+    let mut machines = vec![main.machine_name().to_owned()];
+    machines.extend_from_slice(main.settings_go_to());
     let warning = format!(
         "A rule deletes at once on {}, as soon as it is turned on or its age is chosen.",
-        main.machine_name()
+        listed(&machines)
     );
     let all = col()
         .key("storage-worktrees")
@@ -924,7 +935,13 @@ fn run_section(look: &Look, main: &Main, now: Millis) -> El {
         })
         .build(&look.kit)
         .key("delete-now");
-    let row = setting(look, "Delete now", &about, None, vec![button]);
+    // On a page about all servers this still is of one.
+    let title = if main.settings_go_to().is_empty() {
+        "Delete now".to_owned()
+    } else {
+        format!("Delete now on {}", main.machine_name())
+    };
+    let row = setting(look, &title, &about, None, vec![button]);
     let mut all = section(
         look,
         "storage-cleanup",

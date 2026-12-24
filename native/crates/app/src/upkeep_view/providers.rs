@@ -4,6 +4,7 @@
 
 use rune::{El, text};
 use rune_kit::SelectOption;
+use talia_native_client::everywhere::{BACKGROUND, COMPACTION};
 use talia_native_client::turns::resume::Mode;
 use talia_native_client::upkeep::background::Interval;
 
@@ -11,9 +12,9 @@ use super::background::stepper;
 use super::{back_to, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL};
-use crate::preferences_view::marked;
-use crate::settings_page::{Pick, pick, setting, switch};
+use crate::look::{Look, SMALL, TINY};
+use crate::preferences_view::{differs, marked};
+use crate::settings_page::{Pick, pick, setting_noted, switch};
 
 pub(crate) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let on = main.auto_updates_providers();
@@ -29,11 +30,12 @@ pub(crate) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     } else {
         control.aria_disabled(true).opacity(0.5)
     };
-    let update = setting(
+    let update = setting_noted(
         look,
         "Automatically update provider CLIs",
         "Install newer provider CLIs when no agent is working. Needs provider update checks; \
          pinned or manually installed CLIs are left alone.",
+        for_every(look, main, "autoUpdateProviders"),
         None,
         vec![control],
     );
@@ -57,10 +59,11 @@ pub(crate) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         "Increase provider health check interval",
     ];
     let field = stepper(look, main, Interval::ProviderHealth, names, !write);
-    let health = setting(
+    let health = setting_noted(
         look,
         "Health check interval",
         "Background refresh of status, versions and models. 0 turns it off.",
+        for_every(look, main, BACKGROUND),
         reset,
         vec![field],
     )
@@ -80,6 +83,20 @@ pub(crate) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             marked(look, main, "compact-idle-threads", compaction),
         ],
     )
+}
+
+/// These rows are of no account: unlike all else on the page they hold for every server, which is
+/// said where there are several.
+fn for_every(look: &Look, main: &Main, key: &str) -> Option<El> {
+    if main.settings_go_to().is_empty() {
+        return None;
+    }
+    let same = || {
+        text("Changed on all environments")
+            .font(TINY)
+            .color(look.faint)
+    };
+    Some(differs(look, main, key).unwrap_or_else(same))
 }
 
 /// `CompactIdleThreadsRow`.
@@ -137,11 +154,12 @@ fn compaction(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             reset.aria_disabled(true).opacity(0.5)
         }
     });
-    setting(
+    setting_noted(
         look,
         "Compact idle threads",
         "When to compact an idle Claude thread over 200,000 tokens: after you return, just \
          before its prompt cache expires, or never. Each Claude provider can override this.",
+        for_every(look, main, COMPACTION),
         reset,
         vec![control],
     )

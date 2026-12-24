@@ -231,17 +231,20 @@ impl App {
     /// The machines that have this project of the shown server, by name; only itself where there
     /// is no other, and none for a thread without a project.
     fn machines_with(&self, project: &str) -> Vec<Choice> {
-        let shown = self.shown_server();
-        if self
-            .main()
-            .and_then(|main| main.project(project).map(|one| main.is_scratch(&one)))
+        self.machines_with_that_of(self.shown_server(), project)
+    }
+
+    /// The same for a project of any server.
+    pub(super) fn machines_with_that_of(&self, shown: &str, project: &str) -> Vec<Choice> {
+        let screen = self.server_screen(shown);
+        if screen.and_then(|main| main.project(project).map(|one| main.is_scratch(&one)))
             != Some(false)
         {
             return Vec::new();
         }
         let lists: Vec<(&str, &Main)> = self.all_screens().collect();
         let projects = (lists.iter()).map(|(id, main)| (*id, main.view.shell.projects.as_slice()));
-        let rules = self.main().map(Main::grouping_rules).unwrap_or_default();
+        let rules = screen.map(Main::grouping_rules).unwrap_or_default();
         let all = groups(projects, shown, &rules);
         let group = all.iter().find(|group| {
             let mut members = group.members.iter();

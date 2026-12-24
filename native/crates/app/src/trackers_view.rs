@@ -8,10 +8,10 @@ use talia_native_client::trackers::{self, Account, State, Tool};
 use crate::app::notices::Notice;
 use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::opened;
-use crate::preferences_view::around;
+use crate::preferences_view::{around, only_here};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, redacted, strong, words};
@@ -24,6 +24,7 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("source-control")
         .gap(12.0)
+        .children(only_here(look, main, "Tools and accounts are those of"))
         .child(tools(look, main, layer))
         .child(accounts(look, main))
         .children(trackers_writing_view::settings(look, main, layer))
@@ -313,13 +314,7 @@ fn input(
         .label(label.to_owned())
         .width(None)
         .disabled(off)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match edit(main) {
-                Some(edit) => edit,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.field(|main| edit(main)))
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.save_token();

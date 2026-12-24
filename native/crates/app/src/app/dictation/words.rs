@@ -5,6 +5,7 @@ use rune::TextEdit;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::cleanup::{CUE, DEFAULT_INSTRUCTIONS, INSTRUCTIONS, within};
 use talia_native_client::dictation::vocabulary::{Word, added, aliased};
+use talia_native_client::everywhere::Change;
 use talia_native_client::{preferences, settings};
 
 use crate::app::{App, Main};
@@ -142,7 +143,9 @@ impl Main {
         self.dictation.shared_sends += 1;
         let number = self.dictation.shared_sends;
         self.dictation.shared_held = Some((number, words));
-        self.change_settings_then(settings::patch(SHARED, value), move |main| {
+        let payload = settings::patch(SHARED, value);
+        self.share_for_all(Change::Patch(payload.clone()));
+        self.change_settings_then(payload, move |main| {
             let held = &mut main.dictation.shared_held;
             if held.as_ref().is_some_and(|held| held.0 == number) {
                 *held = None;

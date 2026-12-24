@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::everywhere::Change;
 use talia_native_client::upkeep::background::Interval;
 use talia_native_client::upkeep::{self, Age, Flag, Keep, Mode, Naming, Report, Rules};
 use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
@@ -210,11 +211,7 @@ impl Main {
         match mode {
             Mode::Inherit => self.inherit("worktreeCleanup"),
             Mode::Off => self.change_scoped("worktreeCleanup", json!({"mode": "off"})),
-            Mode::Custom => {
-                let rules = upkeep::worktree_policy(&self.upkeep_settings());
-                let own = json!({"mode": "custom", "rules": rules});
-                self.change_scoped("worktreeCleanup", own);
-            }
+            Mode::Custom => self.change_project(Change::OwnRules),
         }
     }
 
@@ -229,24 +226,15 @@ impl Main {
 
     /// Saves a rule of the cleanup for what the page is about.
     fn save_rule(&mut self, key: &str, value: Value) {
-        let policy = upkeep::rule_of_worktrees(key)
-            && (self.settings_scope().is_some()
-                || !self.machine_settings()["worktreeCleanup"].is_null());
-        if !policy {
-            self.save_upkeep(upkeep::storage(key, value));
-            return;
-        }
-        let mut rules = upkeep::worktree_policy(&self.upkeep_settings());
-        rules.insert(key.to_owned(), value.clone());
-        let own = json!({"mode": "custom", "rules": rules});
-        if self.settings_scope().is_some() {
-            self.change_scoped("worktreeCleanup", own);
+        let of_project = self.settings_scope().is_some() && upkeep::rule_of_worktrees(key);
+        let key = key.to_owned();
+        let change = Change::Rule { key, value };
+        if of_project {
+            self.change_project(change);
         } else {
-            // A policy of the machine goes over its stored rules: both are written, as the web
-            // app does.
-            let mut payload = upkeep::storage(key, value);
-            payload["patch"]["worktreeCleanup"] = own;
-            self.save_upkeep(payload);
+            let payload = change.payload(&self.machine_settings(), None);
+            self.share_for_all(change);
+            self.send_upkeep(payload);
         }
     }
 
@@ -416,21 +404,41 @@ impl Main {
         then: impl FnOnce(&mut Self, Option<&Refusal>) + 'static,
     ) {
         let call = Call::change(settings::UPDATE, payload);
-        self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                main.settings_saved(settings);
-                then(main, None);
+        self.everywhere.saving += 1;
+        self.call(call, |main, answer| {
+            main.everywhere.saving -= 1;
+            match answer {
+                Ok(settings) => {
+                    main.settings_saved(settings);
+                    then(main, None);
+                }
+                Err(refusal) => then(main, Some(&refusal)),
             }
-            Err(refusal) => then(main, Some(&refusal)),
         });
     }
 
+    /// Saves settings for all projects.
     fn save_upkeep(&mut self, payload: Value) {
+        self.share_for_all(Change::Patch(payload.clone()));
+        self.send_upkeep(payload);
+    }
+
+    /// Counts a change as made until the server has answered.
+    pub(super) fn hold_upkeep(&mut self, payload: &Value) -> u64 {
         self.upkeep.saves += 1;
         let number = self.upkeep.saves;
         self.upkeep.sent.push((number, payload.clone()));
+        number
+    }
+
+    pub(super) fn release_upkeep(&mut self, number: u64) {
+        self.upkeep.sent.retain(|(one, _)| *one != number);
+    }
+
+    fn send_upkeep(&mut self, payload: Value) {
+        let number = self.hold_upkeep(&payload);
         self.save_settings(payload, move |main, refused| {
-            main.upkeep.sent.retain(|(one, _)| *one != number);
+            main.release_upkeep(number);
             if let Some(refusal) = refused {
                 let notice = Notice::error(not_saved(refusal)).text(refusal.text.clone());
                 main.notify(notice);

@@ -1,0 +1,58 @@
+//! The settings of two servers at once: made-up data for its pictures and tests. "Desk" is shown,
+//! "Tower" has the same projects and another account for new threads.
+
+use serde_json::json;
+
+use crate::app::App;
+use crate::app::settings::Page;
+use crate::scenes::Scene;
+use crate::{settings_scenes, spread_scenes};
+
+fn page(app: &mut App, dark: bool, page: Page) {
+    spread_scenes::spread(app, dark);
+    let mut config = settings_scenes::config(46);
+    let mut spare = config["providers"][0].clone();
+    spare["instanceId"] = json!("claude_spare");
+    spare["displayName"] = json!("Spare");
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.push(spare);
+    }
+    let model = |account: &str| json!({"instanceId": account, "model": "claude-opus-5-5"});
+    config["settings"]["defaultModelSelection"] = model("claudeAgent");
+    config["settings"]["storageCleanup"] = json!({"worktreeOnMerge": false});
+    config["environment"]["capabilities"]["storageCleanup"] = json!(true);
+    if let Some(main) = app.main_mut() {
+        config["environment"]["label"] = json!("Desk");
+        main.set_config(&config);
+        main.open_settings(page);
+    }
+    config["environment"]["label"] = json!("Tower");
+    config["settings"]["defaultModelSelection"] = model("claude_spare");
+    config["settings"]["storageCleanup"]["worktreeOnMerge"] = json!(true);
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        tower.set_config(&config);
+    }
+}
+
+fn threads(app: &mut App) {
+    page(app, false, Page::Threads);
+}
+
+fn threads_dark(app: &mut App) {
+    page(app, true, Page::Threads);
+}
+
+fn worktrees(app: &mut App) {
+    page(app, false, Page::Worktrees);
+}
+
+fn providers(app: &mut App) {
+    page(app, false, Page::Providers);
+}
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("settings-everywhere-threads", threads),
+    ("settings-everywhere-threads-dark", threads_dark),
+    ("settings-everywhere-worktrees", worktrees),
+    ("settings-everywhere-providers", providers),
+];

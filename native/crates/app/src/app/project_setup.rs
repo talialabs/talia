@@ -10,6 +10,7 @@ pub(crate) use pictures::drawn;
 
 use rune::{Pixels, TextEdit};
 use serde_json::Value;
+use talia_native_client::everywhere::Change;
 use talia_native_client::places::projects;
 use talia_native_client::project_setup::{self as rules, Defaults, Entry};
 use talia_native_client::{Call, settings, starts, wire};
@@ -239,8 +240,18 @@ impl Main {
         rules::defaults(&server, config.settings(), &self.project_entry(project))
     }
 
-    /// Sets `key` for the project, or, with no value, lets it follow the server again.
+    /// Sets `key` for the project, or, with no value, lets it follow the server again: on every
+    /// server that has the project.
     pub fn set_project(&mut self, project: &str, key: &str, value: Option<Value>) {
+        self.share(
+            match &value {
+                Some(value) => Change::value(key, value.clone()),
+                None => Change::Inherit {
+                    key: key.to_owned(),
+                },
+            },
+            project,
+        );
         let next = rules::with(&self.project_entry(project), key, value);
         let call = rules::save(project, &next);
         self.send_project_entry(project, call.payload);

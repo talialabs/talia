@@ -3,11 +3,15 @@
 //! is lent to it as to the server of a pane. The machine need not be on the window, and nothing of
 //! the window moves.
 
-use rune::{TextEdit, Tx};
+use rune::{TextEdit, Tx, WakeKey};
+use talia_native_client::dictation::Chosen;
+use talia_native_client::time::Millis;
 
 use super::pane::Lent;
 use super::settings::Page;
 use super::{App, Main, Screen};
+
+const WAKE: WakeKey = WakeKey::new(260);
 
 /// The pages that are about one machine and have the picker of it in their head.
 pub(crate) const ONE_MACHINE: &[Page] = &[
@@ -28,6 +32,7 @@ impl App {
         }
         if let Some(main) = self.main_mut() {
             main.open_settings_about(page, (!here).then(|| machine.to_owned()));
+            main.everywhere.alone = true;
         }
         self.tend_page_machine();
     }
@@ -56,9 +61,11 @@ impl App {
         let Some(next) = server.settings_page().filter(|next| *next != page) else {
             return false;
         };
-        self.page_machine = Some((machine.clone(), next));
+        // The page of this device, where Labs leads back to, is of no machine.
+        let about = (next != Page::General).then(|| machine.clone());
+        self.page_machine = Some((machine, next));
         if let Some(main) = self.main_mut() {
-            main.open_settings_about(next, Some(machine));
+            main.open_settings_about(next, about);
         }
         true
     }
@@ -93,6 +100,8 @@ impl App {
                 server.open_settings(page);
                 changed = true;
             }
+            // Also where it had the page open already: it may have been put aside with its own.
+            server.everywhere.alone = true;
             writing = server.writing_in_settings();
             self.page_machine = Some((machine, page));
         } else if let Some(main) = self.main_mut() {
@@ -129,6 +138,35 @@ impl App {
             server.commit_typed();
             server.commit_upkeep();
         }
+    }
+
+    /// The page Voice about a server that is not on the window goes on as that of one that is: its
+    /// tests of a microphone and of a model are heard, and a key that was saved to be used is. When
+    /// it is to be looked at again.
+    pub(super) fn tick_page_machine(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        let Some((machine, Page::Voice)) = self.page_machine.clone() else {
+            return false;
+        };
+        if self.on_window(&machine) {
+            return false;
+        }
+        let Some(lent) = self.lend_to(machine) else {
+            return false;
+        };
+        let (mut changed, mut way) = (false, None);
+        if let Some(main) = self.main_mut() {
+            changed = main.tick_dictation(now, tx) | main.tick_read_aloud(now, tx);
+            way = main.take_voice_enable();
+            if let Some(due) = main.dictation_changes_at() {
+                tx.wake_at_unix_key(WAKE, due);
+            }
+        }
+        if let Some(way) = way {
+            self.choose_voice(Chosen::Way(way));
+            changed = true;
+        }
+        self.give_back(lent);
+        changed
     }
 
     pub(crate) fn is_front_machine(&self, machine: &str) -> bool {

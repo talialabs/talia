@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::dictation::{EngineStatus, Model, ModelChange};
 
 use crate::app::dictation::{Pick, TryPhase};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::settings_page::{card, setting, switch};
@@ -197,10 +197,7 @@ pub fn link_form(look: &Look, main: &Main, engine: &EngineStatus) -> Option<El> 
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.model_path_mut(),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| Some(main.model_path_mut())))
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.link_speech_models();

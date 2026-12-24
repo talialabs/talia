@@ -68,6 +68,7 @@ mod escape_table;
 mod escape_words;
 mod events;
 mod everything;
+mod everywhere;
 mod fault_reports;
 mod favicons;
 mod field;
