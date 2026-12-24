@@ -308,7 +308,10 @@ fn footer(
         Some(why) => send.help(why),
         None => send,
     };
+    // Another one for each question: the keyboard does not stay on a button that now stands for the
+    // next, and the second of two presses does nothing there.
     row()
+        .key(format!("question-footer:{}:{}", asked.request, ask.index))
         .gap(8.0)
         .items_center()
         .child(
