@@ -767,7 +767,7 @@ impl Main {
             .filter_map(|row| row.pin_key.as_ref())
             .min();
         let mut window = locked(&self.tidy.window);
-        let pins = window.pins.entry(self.environment.clone()).or_default();
+        let pins = window.pins.entry(self.server().to_owned()).or_default();
         pins.first = first.cloned();
         pins.sent.retain(|(thread, _)| {
             { self.view.shell.thread(thread) }.is_some_and(|row| row.pin_key.is_none())
@@ -783,14 +783,14 @@ impl Main {
             pins.first.iter().chain(sent)
         });
         let key = order::above_pins(keys.map(String::as_str))?;
-        let pins = window.pins.entry(self.environment.clone()).or_default();
+        let pins = window.pins.entry(self.server().to_owned()).or_default();
         pins.sent.push((thread.to_owned(), key.clone()));
         Some(key)
     }
 
     /// The server did not pin it.
     pub(in crate::app) fn forget_pin(&self, thread: &str) {
-        if let Some(pins) = locked(&self.tidy.window).pins.get_mut(&self.environment) {
+        if let Some(pins) = locked(&self.tidy.window).pins.get_mut(self.server()) {
             pins.sent.retain(|(of, _)| of != thread);
         }
     }
