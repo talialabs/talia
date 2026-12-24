@@ -45,7 +45,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
-use crate::palette_view::keycap;
+use crate::palette_view::{keycap, keys_of};
 use crate::project_setup_view::icon;
 use crate::row_layout_view::{self, Pieces};
 use crate::thread_groups_view;
@@ -251,15 +251,24 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                 }
                 stays_on(tx, "show-sidebar");
             },
+            hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
         .children(name)
         .child(el().grow(1.0))
-        .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
-            if let Some(main) = app.main_mut() {
-                main.go(true);
-                composer::focus(main, tx);
-            }
-        }))
+        .child(tool(
+            look,
+            "back",
+            &icons::BACK,
+            "Back",
+            back,
+            |app, tx| {
+                if let Some(main) = app.main_mut() {
+                    main.go(true);
+                    composer::focus(main, tx);
+                }
+            },
+            hint(main, "Back", "navigation.back"),
+        ))
         .child(tool(
             look,
             "forward",
@@ -272,6 +281,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                     composer::focus(main, tx);
                 }
             },
+            hint(main, "Forward", "navigation.forward"),
         ))
 }
 
@@ -301,6 +311,7 @@ fn rail(main: &Main, look: &Look) -> El {
                 }
                 stays_on(tx, "hide-sidebar");
             },
+            hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
         .child(environments::sign(main, look))
 }
@@ -312,7 +323,16 @@ fn stays_on(tx: &mut Tx, key: &str) {
     }
 }
 
-/// A button that is only its icon.
+/// What the pointer is told of a button that is only its icon: `words`, and the keys that do the
+/// same, if there are any.
+fn hint(main: &Main, words: &str, command: &str) -> String {
+    match keys_of(main, command) {
+        Some(keys) => format!("{words} ({keys})"),
+        None => words.to_owned(),
+    }
+}
+
+/// A button that is only its icon, with the [`hint`] the pointer is told of it.
 fn tool(
     look: &Look,
     key: &str,
@@ -320,9 +340,11 @@ fn tool(
     name: &str,
     usable: bool,
     press: fn(&mut App, &mut Tx),
+    help: String,
 ) -> El {
     let button = el()
         .key(key)
+        .help(help)
         .size(28.0, 28.0)
         .radius(7.0)
         .center()
@@ -382,6 +404,10 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
+    let new_thread_keys = match keys_of(main, "chat.new") {
+        Some(_) => "chat.new",
+        None => "chat.newLocal",
+    };
     let new = tool(
         look,
         "new-thread",
@@ -402,6 +428,7 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
                 }
             }
         },
+        hint(main, "New thread", new_thread_keys),
     );
     let projects = find_view::scope_button(app, look, main);
     row()
