@@ -2045,8 +2045,12 @@ impl Main {
                 // The message that was to start over comes back: so does its arm.
                 let fresh = message.fresh && self.fresh.insert(thread.clone());
                 // Where the server may have it, what comes back is kept in mind.
-                let part = maybe_arrived
-                    .then(|| (came_back::Part::of(&message, fresh), self.words_of(&thread)));
+                let part = maybe_arrived.then(|| {
+                    (
+                        came_back::Part::of(&message, fresh),
+                        self.field_words(&thread),
+                    )
+                });
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);

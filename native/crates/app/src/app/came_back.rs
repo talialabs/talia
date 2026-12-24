@@ -47,14 +47,14 @@ pub(super) struct CameBack {
 
 impl Main {
     /// The words of the thread's own field, wherever they are.
-    pub(super) fn words_of(&mut self, thread: &str) -> String {
+    pub(super) fn field_words(&mut self, thread: &str) -> String {
         match self.side_field(thread) {
             Some(field) => written(field),
             None => self.own_words(thread),
         }
     }
 
-    fn set_words_of(&mut self, thread: &str, words: &str) {
+    fn set_field_words(&mut self, thread: &str, words: &str) {
         match self.side_field(thread) {
             Some(field) => put(field, words),
             None => self.set_own_words(thread, words),
@@ -63,7 +63,7 @@ impl Main {
 
     /// `part` has just been put back into a field that said `before`.
     pub(super) fn came_back(&mut self, thread: &str, part: Part, before: String) {
-        let left = self.words_of(thread);
+        let left = self.field_words(thread);
         match self.came_back.get_mut(thread) {
             // Nothing was changed since the one before.
             Some(kept) if kept.left == before => {
@@ -92,7 +92,7 @@ impl Main {
             };
             let part = kept.parts.remove(at);
             // Changed: it is the person's now, all of it.
-            if self.words_of(thread) != kept.left || !self.still_holds(thread, &part) {
+            if self.field_words(thread) != kept.left || !self.still_holds(thread, &part) {
                 return;
             }
             self.take_out(thread, &part);
@@ -102,13 +102,13 @@ impl Main {
                 .collect::<Vec<_>>()
                 .join("\n\n");
             if words != kept.left {
-                self.set_words_of(thread, &words);
+                self.set_field_words(thread, &words);
             }
             if kept.parts.is_empty() {
                 self.drop_doubt(thread);
                 return;
             }
-            kept.left = self.words_of(thread);
+            kept.left = self.field_words(thread);
             self.came_back.insert(thread.to_owned(), kept);
         }
     }
