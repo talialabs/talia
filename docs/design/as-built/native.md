@@ -3049,6 +3049,15 @@ Missing or not tried:
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
 - A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
+- Behind a locked or sleeping screen a Mac gives a window no frame, so there a good version goes back too. When nobody touched the
+  computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
+  version does not start. Nothing begins an update later for it yet: "When they are done" can still run into a locked screen.
+- **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
+  silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
+  `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
+- **What the trial on GitHub's Mac has shown** (Dec 24, macOS 15.8, `/Applications`): forward twice, back from a version that ends at once, the
+  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed, a
+  withdrawn one. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
 - **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
   (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
