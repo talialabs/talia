@@ -19,6 +19,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
     let total = asked.questions.len();
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
+    let name = named(asked, ask.index);
 
     let sub = if ask.collapsed {
         question.question.as_str()
@@ -61,7 +62,8 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .color(look.muted),
         );
     let close = dismissible.then(|| {
-        reached(row().key("dismiss").role("button"))
+        let button = reached(row().key("dismiss").role("button"));
+        keys::comes(button, format!("{name}:dismiss"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
             .size(24.0, 24.0)
@@ -103,6 +105,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                     // With the keyboard in a side chat, the digits are its question's.
                     .child(choices(
                         look,
+                        &name,
                         question,
                         &answer,
                         main.side_has_keyboard().is_none(),
@@ -184,8 +187,14 @@ pub(crate) fn left(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// The question `index` of a request, as [`keys::comes`] tells its buttons from the next one's.
+pub(crate) fn named(asked: &Asked, index: usize) -> String {
+    format!("{}:{index}", asked.request)
+}
+
 fn choices(
     look: &Look,
+    name: &str,
     question: &Question,
     answer: &requests::Answer,
     badges: bool,
@@ -210,7 +219,8 @@ fn choices(
         if off {
             return row;
         }
-        reached(row).on_press(keys::answers_question(None, move |app, by_key| {
+        let row = keys::comes(reached(row), format!("{name}:{index}"));
+        row.on_press(keys::answers_question(None, move |app, by_key| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.pick(&value, now);
@@ -328,8 +338,9 @@ fn footer(
     } else {
         "Answer"
     };
+    let name = named(asked, ask.index);
     let skip = dismissible.then(|| {
-        Button::new("Skip")
+        let button = Button::new("Skip")
             .control_size(ControlSize::Small)
             .disabled(ask.responding)
             .on_press(keys::answers_question(None, |app, _| {
@@ -339,7 +350,8 @@ fn footer(
             }))
             .build(&look.kit)
             .key("skip")
-            .press_on_return()
+            .press_on_return();
+        keys::comes(button, format!("{name}:skip"))
     });
     let previous = (ask.index > 0).then(|| {
         Button::new("Previous")
@@ -368,6 +380,7 @@ fn footer(
         .build(&look.kit)
         .key("answer")
         .press_on_return();
+    let send = keys::comes(send, format!("{name}:answer"));
     let send = match blocked {
         Some(why) => send.help(why),
         None => send,

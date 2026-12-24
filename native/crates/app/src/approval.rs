@@ -563,11 +563,15 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     // Names this card's "More" alone: another approval can wait above it.
     let trigger = format!("more:{request}");
     let main = shown.links;
+    let comes = |button: El, what: &str| keys::comes(button, format!("{request}:{what}"));
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
             let button = button.key(format!("option:{}", one.decision.wire()));
-            button.press_on_return().shrink().min_w(0.0)
+            comes(button, one.decision.wire())
+                .press_on_return()
+                .shrink()
+                .min_w(0.0)
         });
         let options = row()
             .role("group")
@@ -610,7 +614,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             false => button,
         };
         let button = button.build(&kit).key("session").press_on_return();
-        let button = button.shrink().min_w(0.0);
+        let button = comes(button, "session").shrink().min_w(0.0);
         match card.always {
             true => button.border(1.0, look.text),
             false => button,
@@ -630,7 +634,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);
-        button.key("decline").press_on_return().shrink().min_w(0.0)
+        let button = button.key("decline").press_on_return();
+        comes(button, "decline").shrink().min_w(0.0)
     });
     let primary = buttons.primary.as_ref().map(|one| {
         // The switch turns it into an accept for the session.
@@ -642,12 +647,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             one.warning.clone_from(&session.warning);
         }
         let button = answers(&one, ButtonVariant::Contrast);
-        button
-            .build(&kit)
-            .key("approve")
-            .press_on_return()
-            .shrink()
-            .min_w(0.0)
+        let button = button.build(&kit).key("approve").press_on_return();
+        comes(button, "approve").shrink().min_w(0.0)
     });
 
     col().key("decide").gap(8.0).children(more).child(

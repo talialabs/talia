@@ -986,6 +986,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
+            app.presses.moved([at.window_x, at.window_y]);
             tx.live_only();
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
