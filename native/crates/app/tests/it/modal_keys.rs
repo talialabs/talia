@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::shortcuts::behind_a_dialog;
+use talia_native::app::shortcuts::{WAITS_FOR_LISTS, behind_a_dialog};
 use talia_native::app::{App, Main};
 use talia_native::front::Front;
 use talia_native::{SIZE, menu, scenes};
@@ -106,28 +106,24 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
 /// beside the thread.
 const NOT_IN_THE_WAY: [&str; 4] = ["palette", "settings", "usage", "theme-editor"];
 
-/// Dialogs by their role that are in front of nothing: lists that hang from a button and go when
-/// they are left, the switcher that stands while its key is held, and a guide that is drawn among
-/// the rows of its page.
-const BESIDE: [&str; 5] = [
-    "pressure-list",
-    "pull-menu",
-    "layout-menu-popover-content",
-    "recent-threads",
-    "snap-shot-setup",
-];
+/// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
+/// for a list, [`WAITS_FOR_LISTS`].
+const LISTS: [&str; 3] = ["pressure-list", "pull-menu", "layout-menu-popover-content"];
 
-/// The dialogs on the screen, by their keys. What a page in the browser asks and a card under the
-/// pointer hold no keyboard, there as here.
+/// The list of recent threads takes every key itself while it is open.
+const TAKES_ALL: &str = "recent-threads";
+
+/// The dialogs and menus on the screen, by their keys. What a page in the browser asks and a card
+/// under the pointer hold no keyboard, there as here.
 fn dialogs(runtime: &Runtime<App>) -> BTreeSet<String> {
     { runtime.elements().into_iter() }
-        .filter(|one| !one.exiting && matches!(one.role, "dialog" | "alertdialog"))
+        .filter(|one| !one.exiting && matches!(one.role, "dialog" | "alertdialog" | "menu"))
         .filter(|one| !one.path.contains("-card-card"))
-        // Asked in the list of machines, under the row it is about.
-        .filter(|one| !one.path.contains("environment-item:"))
-        .map(|one| one.path.rsplit('/').next().unwrap_or_default().to_owned())
+        .map(|one| {
+            let key = one.path.rsplit('/').next().unwrap_or_default();
+            format!("{key}{}", if one.role == "menu" { MENU } else { "" })
+        })
         .filter(|key| !NOT_IN_THE_WAY.contains(&key.as_str()))
-        .filter(|key| !BESIDE.contains(&key.as_str()))
         .filter(|key| {
             !matches!(
                 key.as_str(),
@@ -135,6 +131,14 @@ fn dialogs(runtime: &Runtime<App>) -> BTreeSet<String> {
             )
         })
         .collect()
+}
+
+/// Stands after the key of what is a menu by its role.
+const MENU: &str = " (menu)";
+
+/// Whether this one is a list or a menu, and no dialog.
+fn is_list(key: &str) -> bool {
+    LISTS.contains(&key) || key.ends_with(MENU)
 }
 
 /// So many commands can be bound at a time: twelve keys with every set of three modifiers.
@@ -191,6 +195,7 @@ fn done_behind(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)
 
 fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
     let open = dialogs(runtime);
+    let only_lists = open.iter().all(|key| is_list(key));
     let own = open.contains("file-picker") || open.contains("content-search");
     let mut before = shown(runtime);
     let mut wrong = Vec::new();
@@ -204,6 +209,7 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
             )
             || open.contains("shortcut-sheet") && command == "layout.shortcutSheet"
             || open.contains("citation") && command == "composer.dictation"
+            || only_lists && !WAITS_FOR_LISTS.contains(&command.as_str())
         {
             continue;
         }
@@ -226,11 +232,15 @@ struct Found {
 /// Whether the app knows of a dialog wherever the screen has one, and of none where it has none.
 fn agrees(runtime: &Runtime<App>, whence: &str, found: &mut Found) {
     let open = dialogs(runtime);
-    let front = runtime.state.main().map(Main::in_front);
-    if let Some(front) = front
-        && (front == Front::Nothing) != open.is_empty()
-    {
-        let said = format!("{whence}: {front:?} in front, and on the screen {open:?}");
+    let Some(main) = runtime.state.main() else {
+        return;
+    };
+    let front = main.in_front();
+    let dialog = { open.iter() }.any(|key| !is_list(key) && key != TAKES_ALL);
+    let listed = main.is_listed_over();
+    if (front != Front::Nothing) != dialog || !listed && !open.is_empty() {
+        let said =
+            format!("{whence}: {front:?} in front, a list: {listed}, and on the screen {open:?}");
         found.wrong.insert(said);
     }
 }
@@ -341,6 +351,32 @@ fn whatever_dialog_is_open_no_command_acts_behind_it() {
     );
     assert!(all.wrong.is_empty(), "{:#?}", all.wrong);
     assert!(all.dialogs.len() >= 30, "{}", all.dialogs.len());
+}
+
+/// The web app keeps these keys from the thread while a list is open, and lets the waiting message
+/// be sent. The pointer is free beside a list, so nothing else holds them back.
+#[test]
+fn under_an_open_menu_the_thread_is_neither_settled_nor_pinned() {
+    for (key, held) in [
+        (Key::Command('s'), true),
+        (Key::Command('p'), true),
+        (Key::Enter, false),
+    ] {
+        let mut runtime = scene("queue");
+        assert!(run_a_turn(&mut runtime));
+        press(&mut runtime, with(Key::Command('m'), true, false, true));
+        assert!(main_of(&runtime).is_listed_over());
+        let before = actions(&runtime).len();
+        press(&mut runtime, with(key.clone(), true, false, true));
+        assert_eq!(actions(&runtime).len() == before, held, "{key:?}");
+        if !held {
+            continue;
+        }
+        press(&mut runtime, KeyEvent::from(Key::Escape));
+        assert!(!main_of(&runtime).is_listed_over());
+        press(&mut runtime, with(key.clone(), true, false, true));
+        assert!(actions(&runtime).len() > before, "{key:?}, nothing open");
+    }
 }
 
 #[test]

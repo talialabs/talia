@@ -3,8 +3,9 @@
 
 use rune::El;
 
-use crate::app::App;
 use crate::app::beside::Block;
+use crate::app::{App, Main};
+use crate::keys::{BESIDE, HOVERS, LAYERS};
 
 /// The dialog in front, as last drawn. Rune holds the keyboard in every element that is modal, so
 /// every dialog is one.
@@ -26,19 +27,43 @@ pub enum Front {
 /// One that is forgotten here blocks more keys, not fewer.
 const ASKED_ELSEWHERE: [&str; 4] = ["palette", "settings", "usage", "theme-editor"];
 
+/// Dialogs that are drawn in their page, under the row or in the place they are about. In the web
+/// app they lie over the window (`SnapShotSetupDialog.tsx`).
+const IN_THE_PAGE: [&str; 1] = ["snap-shot-setup"];
+
+/// The list of a choice in the page of the browser. As what the page asks (`BESIDE`), it lies in
+/// the page and not over the window (`ServerBrowserSurface.tsx`: none of them is modal).
+const OPTIONS: &str = "browser-options";
+
 /// The window's child after which its dialogs lie over the palette.
 pub(crate) const PALETTE_PLACE: &str = "presses";
 
 /// Tells every server on the window what is in front of it.
 pub(crate) fn seen(app: &App, drawn: &El) {
     let front = of(drawn);
+    let listed = lists(drawn);
     let Some(main) = app.main() else { return };
-    main.front.set(front);
+    let tell = |main: &Main| {
+        main.front.set(front);
+        main.listed_over.set(listed);
+    };
+    tell(main);
     for block in app.blocks(main) {
         if let Block::Open(_, main) = block {
-            main.front.set(front);
+            tell(main);
         }
     }
+}
+
+/// Whether a menu, a list or a dialog lies over the window, whoever has the keyboard: what
+/// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR` finds in the web app. A card under the pointer is none.
+fn lists(el: &El) -> bool {
+    let key = el.key.as_deref().unwrap_or_default();
+    if BESIDE.contains(&key) || key == OPTIONS {
+        return false;
+    }
+    let stands = ASKED_ELSEWHERE.contains(&key) || HOVERS.contains(&key);
+    !stands && LAYERS.contains(&el.role_name()) || el.children.iter().any(lists)
 }
 
 fn of(window: &El) -> Front {
@@ -61,7 +86,10 @@ fn walk(el: &El, above: bool, front: &mut Front) {
 
 fn look(el: &El, above: bool, front: &mut Front) {
     let rare = el.handlers.get().and_then(|hot| hot.rare_get());
-    if rare.is_none_or(|rare| rare.modal.is_none()) {
+    // A question asks wherever it is drawn.
+    let asks = el.role_name() == "alertdialog"
+        || (el.key.as_deref()).is_some_and(|key| IN_THE_PAGE.contains(&key));
+    if !asks && rare.is_none_or(|rare| rare.modal.is_none()) {
         return;
     }
     let one = match el.role_name() {

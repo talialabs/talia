@@ -483,6 +483,8 @@ pub struct Main {
     pub(crate) card_corner: std::cell::Cell<bool>,
     /// As last drawn: the dialog in front of the window.
     pub(crate) front: std::cell::Cell<Front>,
+    /// As last drawn: a menu or a list lies over the window.
+    pub(crate) listed_over: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -1666,6 +1668,7 @@ impl Main {
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),
             front: std::cell::Cell::default(),
+            listed_over: std::cell::Cell::default(),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),

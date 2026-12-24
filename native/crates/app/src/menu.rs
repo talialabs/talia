@@ -93,6 +93,11 @@ fn behind(app: &mut App, under: Front) -> Option<&mut Main> {
         .filter(|main| main.first_run.welcome.is_none() && main.front.get() <= under)
 }
 
+/// The same for what waits until a menu or a list is closed too, as its key does.
+fn uncovered(app: &mut App) -> Option<&mut Main> {
+    behind(app, Front::Nothing).filter(|main| !main.is_listed_over())
+}
+
 fn settings(app: &mut App, _: &mut Tx) {
     if let Some(main) = behind(app, Front::Dialog) {
         main.open_settings(Page::Appearance);
@@ -114,7 +119,7 @@ fn sidebar(app: &mut App, tx: &mut Tx) {
 
 /// The tabs are behind the settings page: these three leave them alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = behind(app, Front::Nothing).filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = uncovered(app).filter(|main| main.settings_page().is_none()) {
         surfaces::toggle(main, tx);
     }
 }
@@ -126,7 +131,7 @@ fn diff(app: &mut App, tx: &mut Tx) {
 }
 
 fn terminal(app: &mut App, tx: &mut Tx) {
-    if behind(app, Front::Nothing).is_some() {
+    if uncovered(app).is_some() {
         terminal_view::toggle(app, tx);
     }
 }

@@ -577,6 +577,21 @@ pub(crate) fn release(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     false
 }
 
+/// What the web app does not do while a menu or a list is open (`useThreadLifecycle.tsx`, and
+/// `isBlockedByOpenLayer` in `useChatShortcuts.ts`). Every other command acts beside one.
+pub const WAITS_FOR_LISTS: [&str; 10] = [
+    "thread.settle",
+    "thread.pin",
+    "thread.toggleRead",
+    "thread.regenerateTitle",
+    "tab.close",
+    "tab.new",
+    "rightPanel.close",
+    "rightPanel.toggle",
+    "rightPanel.toggleMaximized",
+    "terminal.toggle",
+];
+
 /// The commands of what a pane shows instead of a conversation.
 fn of_surface(name: &str) -> bool {
     name.starts_with("terminal.")
@@ -960,6 +975,12 @@ impl Main {
         }
     }
 
+    /// Whether a menu or a list lies over the window, as last drawn.
+    #[must_use]
+    pub fn is_listed_over(&self) -> bool {
+        self.listed_over.get()
+    }
+
     /// The dialog in front of the window, as last drawn.
     #[must_use]
     pub fn in_front(&self) -> Front {
@@ -1002,6 +1023,9 @@ impl Main {
 
     /// Whether a command of this name and reach can be run where the app is.
     fn reaches(&self, name: &str, reach: Reach) -> bool {
+        if self.listed_over.get() && WAITS_FOR_LISTS.contains(&name) {
+            return false;
+        }
         // The palette has the keyboard to itself.
         let palette = self.palette().is_some() && name != "commandPalette.toggle";
         if palette || !self.passes_dialog(name, reach) {

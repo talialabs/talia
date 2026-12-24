@@ -46,7 +46,7 @@ pub(crate) const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"
 
 /// Those of them that lie beside the conversation for as long as one likes: the sidebar's search
 /// results and what a page asks for in the browser. They count while the keyboard is in them.
-const BESIDE: [&str; 4] = [
+pub(crate) const BESIDE: [&str; 4] = [
     "found",
     "browser-sign-in",
     "browser-files",
@@ -55,7 +55,7 @@ const BESIDE: [&str; 4] = [
 
 /// The cards that come up under the pointer. A digit is still for the question, as in the web app;
 /// any other key keeps to what one can see, and a card may hide it.
-const HOVERS: [&str; 5] = [
+pub(crate) const HOVERS: [&str; 5] = [
     "thread-card-card",
     "agent-card-card",
     "issue-card-card",
