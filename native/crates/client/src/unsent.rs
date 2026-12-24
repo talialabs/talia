@@ -17,6 +17,7 @@ use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::places::files::{File, Upload};
+use crate::requests::Answer;
 use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
@@ -52,6 +53,18 @@ pub struct Unsent {
     pub stashed: Option<Millis>,
     /// A queued message that was being written anew.
     pub editing: Option<Editing>,
+    /// Half the answers to questions that wait.
+    pub answering: Vec<Answering>,
+}
+
+/// What was chosen and typed for a question that waits, and not sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Answering {
+    pub request: String,
+    /// Which of its questions was in front.
+    pub index: usize,
+    /// By the id of each question, in their order.
+    pub answers: Vec<(String, Answer)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -111,6 +124,7 @@ impl Unsent {
             && self.asked.is_none()
             && self.sending.is_empty()
             && self.editing.is_none()
+            && self.answering.is_empty()
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -446,6 +460,23 @@ impl Shelf {
             let edit = json!({"run": edit.run, "original": edit.original, "text": edit.text});
             value.insert("editing".into(), edit);
         }
+        if !draft.answering.is_empty() {
+            let answering = draft.answering.iter().map(|one| {
+                let answers = one.answers.iter().map(|(question, answer)| {
+                    json!({
+                        "question": question,
+                        "selected": answer.selected,
+                        "custom": answer.custom,
+                    })
+                });
+                json!({
+                    "request": one.request,
+                    "index": one.index,
+                    "answers": answers.collect::<Vec<_>>(),
+                })
+            });
+            value.insert("answering".into(), answering.collect());
+        }
         Ok(value.into())
     }
 
@@ -535,6 +566,9 @@ impl Shelf {
                     text: text_of(&edit["text"])?,
                 })
             }),
+            answering: { value["answering"].as_array().into_iter().flatten() }
+                .filter_map(read_answering)
+                .collect(),
         })
     }
 
@@ -605,6 +639,24 @@ impl Shelf {
             files,
         }
     }
+}
+
+fn read_answering(value: &Value) -> Option<Answering> {
+    let answers = value["answers"].as_array()?.iter().filter_map(|one| {
+        let selected = one["selected"].as_array().into_iter().flatten();
+        let answer = Answer {
+            selected: { selected.filter_map(Value::as_str) }
+                .map(str::to_owned)
+                .collect(),
+            custom: one["custom"].as_str()?.to_owned(),
+        };
+        Some((one["question"].as_str()?.to_owned(), answer))
+    });
+    Some(Answering {
+        request: value["request"].as_str()?.to_owned(),
+        index: usize::try_from(value["index"].as_u64()?).ok()?,
+        answers: answers.collect(),
+    })
 }
 
 fn remove(file: &Path) -> io::Result<()> {
@@ -709,6 +761,18 @@ mod tests {
             run: "run".into(),
             original: "as it was".into(),
             text: "written anew".into(),
+        });
+        let chosen = Answer {
+            selected: vec!["Fog".into()],
+            custom: "and the \"west\" one".into(),
+        };
+        one.answering.push(Answering {
+            request: "which".into(),
+            index: 1,
+            answers: vec![
+                ("station".into(), chosen),
+                ("time".into(), Answer::default()),
+            ],
         });
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),

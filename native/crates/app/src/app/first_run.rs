@@ -566,6 +566,8 @@ pub struct Here {
     pub status: Option<Status>,
     /// Which of the saved servers it is.
     environment_id: Option<String>,
+    /// Said by a scene or a test, where no server is started.
+    shown_as_own: bool,
 }
 
 /// Why the server on this computer does not run.
@@ -598,7 +600,7 @@ impl Here {
             .supervisor
             .as_ref()
             .is_some_and(Supervisor::ends_with_it);
-        ends && self.environment_id.as_deref() == Some(environment_id)
+        (ends || self.shown_as_own) && self.environment_id.as_deref() == Some(environment_id)
     }
 
     #[must_use]
@@ -849,6 +851,12 @@ impl App {
             main.notify(Notice::success(format!("Imported {count} {threads}")));
         }
         self.tell_menu_bar();
+    }
+
+    /// As if the app had started the server that is shown, for scenes and tests.
+    pub fn show_as_own(&mut self) {
+        self.here.environment_id = Some(self.shown_server().to_owned());
+        self.here.shown_as_own = true;
     }
 
     /// Looks after the server on this computer from now on, if it is the app's to do.

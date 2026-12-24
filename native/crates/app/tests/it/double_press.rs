@@ -16,7 +16,7 @@ use crate::{FRAME, enter_text, scene, scene_in, settle};
 
 type Scene = fn() -> Runtime<App>;
 
-fn wait(runtime: &mut Runtime<App>, seconds: f64) {
+pub(crate) fn wait(runtime: &mut Runtime<App>, seconds: f64) {
     let mut left = seconds;
     while left > 0.0 {
         runtime.frame(FRAME);
