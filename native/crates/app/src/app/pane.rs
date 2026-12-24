@@ -287,6 +287,8 @@ impl App {
         if let Some(lent) = entered.lent {
             self.give_back(lent);
         }
+        // What was done in the pane may have brought another server's tab to the front.
+        self.settle_tabs();
         self.wake_for_asks();
     }
 }
@@ -311,6 +313,11 @@ impl Panes {
     fn find(&self, id: PaneId) -> Option<usize> {
         let mut all = self.all.iter();
         all.position(|pane| pane.id == id && !pane.closed)
+    }
+
+    /// The one with the keyboard, where its server has it.
+    pub(super) fn front(&self) -> &Pane {
+        &self.all[self.front]
     }
 
     fn open(&self) -> impl Iterator<Item = &Pane> {
@@ -373,17 +380,6 @@ impl Main {
     /// Whether a pane is one of this server's.
     pub(super) fn has_pane(&self, id: PaneId) -> bool {
         self.panes.find(id).is_some()
-    }
-
-    /// The upper pane at the left or the right edge.
-    pub(crate) fn edge_pane(&self, right: bool) -> Option<PaneId> {
-        let columns = self.pane_columns();
-        let column = if right {
-            columns.last()
-        } else {
-            columns.first()
-        };
-        Some(column?.panes.first()?.0)
     }
 
     /// What waits for a second press in the pane with the keyboard waits no longer.
@@ -594,8 +590,13 @@ impl Main {
         result
     }
 
-    /// The pane whose layout pane is to keep the keyboard, whatever is opened now.
+    /// The pane whose layout pane is to keep the keyboard, whatever is opened now. What a server
+    /// does while another one has the keyboard leaves it there, unless a person asked for it.
     pub(super) fn keeps_keyboard(&self) -> Option<String> {
+        if (self.aside || self.beside.behind) && !self.beside.asked {
+            let focused = self.tabs.layout.as_ref().and_then(|layout| layout.pane());
+            return focused.map(|pane| pane.id.clone());
+        }
         (self.panes.behind && !self.is_front())
             .then(|| self.panes.all[self.panes.front].place.clone())
     }
@@ -703,6 +704,11 @@ impl Main {
         let Some((places, focused)) = self.tab_places() else {
             return;
         };
+        if places.is_empty() {
+            self.stand_blank();
+            return;
+        }
+        self.note_last_tab(&focused);
         // The only pane goes along to another place.
         if !places.contains(&self.place) && !self.is_on_screen(&focused) {
             self.place.clone_from(&focused);
@@ -749,6 +755,39 @@ impl Main {
             }
         }
         self.follow_tabs_behind();
+        self.forget_unseen_runs();
+        self.tell_followed();
+        self.follow_turned();
+        self.sync_pages();
+    }
+
+    /// No tab of this server is on the screen: it has one pane, which shows nothing and has no
+    /// place among those that are drawn.
+    fn stand_blank(&mut self) {
+        let mut open = self.panes.open();
+        let first = open.next();
+        let is_blank = first.is_some_and(|pane| {
+            pane.place.is_empty() && pane.selected.is_none() && pane.held.is_none()
+        });
+        if is_blank && open.next().is_none() {
+            self.sync_pages();
+            return;
+        }
+        let left = self.panes.all[self.panes.front].id;
+        self.in_pane(left, Self::lose_keyboard);
+        let gone = self.panes();
+        for pane in &gone {
+            self.in_pane(*pane, |main| {
+                main.end_pane();
+                main.selected = None;
+            });
+        }
+        let mut pane = Pane::new();
+        pane.quotes.environment.clone_from(&self.quotes.environment);
+        self.panes.all.push(pane);
+        self.panes.front = self.panes.all.len() - 1;
+        self.panes.sweep();
+        self.act(Action::Open(None));
         self.forget_unseen_runs();
         self.tell_followed();
         self.follow_turned();

@@ -117,9 +117,11 @@ impl State {
     }
 
     /// The file is not replaced by the next one opened.
-    pub(super) fn keep(&mut self, held: &Held) {
-        if self.0.previews.get(&held.thread) == Some(&held.surface.id()) {
-            self.0.previews.remove(&held.thread);
+    pub(super) fn keep(&mut self, tab: &Tab) {
+        if let Content::Surface { thread, surface } = &tab.content
+            && self.0.previews.get(&thread.key()) == Some(surface)
+        {
+            self.0.previews.remove(&thread.key());
         }
     }
 
@@ -136,7 +138,7 @@ impl State {
         match kind {
             Companion::Terminal => self.0.share,
             Companion::Panel if self.1.shared_width => self.0.panel_share,
-            Companion::Panel => self.0.panel_shares.get(&thread.thread).copied(),
+            Companion::Panel => self.0.panel_shares.get(&thread.key()).copied(),
         }
     }
 
@@ -229,7 +231,7 @@ impl State {
                 Companion::Terminal => self.0.share = Some(share),
                 Companion::Panel if self.1.shared_width => self.0.panel_share = Some(share),
                 Companion::Panel => {
-                    self.0.panel_shares.insert(thread.thread.clone(), share);
+                    self.0.panel_shares.insert(thread.key(), share);
                 }
             }
         }
@@ -246,10 +248,10 @@ impl State {
             .map(|at| layout.tab_at(*at).id.clone())
             .collect();
         let surfaces: Vec<_> = tabs.iter().filter_map(|at| surface(*at)).collect();
-        let fronts = self.0.fronts.entry(thread.thread.clone()).or_default();
+        let fronts = self.0.fronts.entry(thread.key()).or_default();
         fronts.retain(|one| kind_of(one) != kind);
         fronts.extend(surface(shown));
-        let hidden = self.0.hidden.entry(thread.thread.clone()).or_default();
+        let hidden = self.0.hidden.entry(thread.key()).or_default();
         // The agent may have added some meanwhile, which are not on the screen yet.
         hidden.retain(|one| !surfaces.contains(one));
         hidden.splice(0..0, surfaces);
@@ -272,18 +274,18 @@ impl State {
         focus: bool,
         ids: Ids,
     ) {
-        let surfaces = self.hidden(&thread.thread, kind);
-        if kind == Companion::Terminal && self.0.behind.remove(&thread.thread) && !focus {
+        let surfaces = self.hidden(&thread.key(), kind);
+        if kind == Companion::Terminal && self.0.behind.remove(&thread.key()) && !focus {
             self.put_behind(layout, thread, &surfaces, ids);
             return;
         }
-        let mut fronts = self.0.fronts.get(&thread.thread).into_iter().flatten();
+        let mut fronts = self.0.fronts.get(&thread.key()).into_iter().flatten();
         let was = fronts.find(|one| surfaces.contains(one)).cloned();
         for surface in &surfaces {
-            self.forget(&thread.thread, surface);
+            self.forget(&thread.key(), surface);
         }
         if kind == Companion::Panel {
-            self.0.folded.remove(&thread.thread);
+            self.0.folded.remove(&thread.key());
         }
         let active = active.map(str::to_owned).or(was);
         let active = active.or_else(|| surfaces.last().cloned());
@@ -302,7 +304,7 @@ impl State {
             return;
         };
         for surface in surfaces {
-            self.forget(&thread.thread, surface);
+            self.forget(&thread.key(), surface);
         }
         let after = Placement::After(layout.tab_at(chat).id.clone());
         let tabs = { surfaces.iter() }
@@ -348,12 +350,12 @@ impl State {
             return;
         }
         if let Some(launcher) = launcher {
-            self.forget(&thread.thread, surface);
+            self.forget(&thread.key(), surface);
             layout.replace(launcher, content(thread, surface), false, ids);
             layout.focus_tab(launcher, ids);
             return;
         }
-        let hidden = self.0.hidden.entry(thread.thread.clone()).or_default();
+        let hidden = self.0.hidden.entry(thread.key()).or_default();
         if !hidden.iter().any(|one| one == surface) {
             hidden.push(surface.to_owned());
         }
@@ -364,7 +366,7 @@ impl State {
     /// thread, and is put away with the rest where nothing is.
     fn add(&mut self, layout: &mut Layout, thread: &ThreadRef, surface: &str, ids: Ids) {
         let kind = kind_of(surface);
-        let hidden = self.hidden(&thread.thread, kind);
+        let hidden = self.hidden(&thread.key(), kind);
         if hidden.iter().any(|one| one == surface) || find(layout, thread, surface).is_some() {
             return;
         }
@@ -373,9 +375,9 @@ impl State {
             return;
         }
         if hidden.is_empty() && kind == Companion::Panel {
-            self.0.folded.insert(thread.thread.clone());
+            self.0.folded.insert(thread.key());
         }
-        let hidden = self.0.hidden.entry(thread.thread.clone()).or_default();
+        let hidden = self.0.hidden.entry(thread.key()).or_default();
         hidden.push(surface.to_owned());
     }
 
@@ -393,7 +395,7 @@ impl State {
         let mut tabs = tabs.filter_map(|one| find(layout, thread, one));
         let (first, others): (_, Vec<_>) = (tabs.next(), tabs.collect());
         for one in instead.iter().filter(|one| *one != surface) {
-            self.forget(&thread.thread, one);
+            self.forget(&thread.key(), one);
         }
         let there = find(layout, thread, surface).is_some();
         let Some(first) = first else {
@@ -402,7 +404,7 @@ impl State {
         if there {
             layout.close(&first, ids);
         } else {
-            self.forget(&thread.thread, surface);
+            self.forget(&thread.key(), surface);
             layout.replace(&first, content(thread, surface), false, ids);
         }
         for other in others {
@@ -426,14 +428,14 @@ impl State {
                 for from in gone {
                     if let Target::Thread(from) = from {
                         if kind == Companion::Terminal && are_behind(before, from) {
-                            self.0.behind.insert(from.thread.clone());
+                            self.0.behind.insert(from.key());
                         }
                         self.measure(before, from, kind);
                         self.hide(layout, from, kind, ids);
                     }
                 }
                 if let Target::Thread(to) = to {
-                    let folded = self.0.folded.contains(&to.thread);
+                    let folded = self.0.folded.contains(&to.key());
                     if kind == Companion::Terminal || !folded {
                         self.show(layout, to, kind, None, false, ids);
                     }
@@ -505,7 +507,7 @@ impl Main {
             let tabs = layout.surfaces_of(&of).into_iter();
             tabs.filter_map(|at| surface_of(layout.tab_at(at)))
         });
-        let hidden = self.companions().0.hidden.get(thread);
+        let hidden = self.companions().0.hidden.get(&of.key());
         let hidden = hidden.into_iter().flatten().map(String::as_str);
         { tabs.chain(hidden) }
             .filter_map(|surface| self.companions().read(surface))
@@ -515,12 +517,14 @@ impl Main {
     /// The surfaces of all threads that `which` picks: the thread and the surface's id.
     pub(super) fn surfaces_where(&self, which: impl Fn(&Surface) -> bool) -> Vec<(String, String)> {
         let tabs = self.layout().into_iter().flat_map(Layout::tabs);
-        let tabs = tabs.filter_map(|tab| self.companions().held_by(tab));
+        let tabs = tabs.filter_map(|tab| self.held_of(tab));
+        let own = self.thread_ref("").key();
         let hidden = self.companions().0.hidden.iter();
+        let hidden = hidden.filter_map(|(key, all)| Some((key.strip_prefix(&own)?, all)));
         let hidden = hidden.flat_map(|(thread, all)| {
-            let read = |one: &String| {
+            let read = move |one: &String| {
                 Some(Held {
-                    thread: thread.clone(),
+                    thread: thread.to_owned(),
                     surface: self.companions().read(one)?,
                 })
             };
@@ -551,7 +555,7 @@ impl Main {
             surface_of(layout.tab_at(at)).map(str::to_owned)
         });
         let surface = shown.or_else(|| {
-            let mut fronts = self.companions().0.fronts.get(thread)?.iter();
+            let mut fronts = self.companions().0.fronts.get(&of.key())?.iter();
             fronts.find(|one| kind_of(one) == KIND).cloned()
         })?;
         Some(surface.strip_prefix("terminal:")?.to_owned())
@@ -589,8 +593,8 @@ impl Main {
             let id = surface.id();
             companions.note(surface);
             // What is opened by itself is kept.
-            if companions.0.previews.get(&thread.thread) == Some(&id) {
-                companions.0.previews.remove(&thread.thread);
+            if companions.0.previews.get(&thread.key()) == Some(&id) {
+                companions.0.previews.remove(&thread.key());
             }
             companions.open(layout, &thread, &id, launcher, ids);
         });
@@ -612,7 +616,7 @@ impl Main {
         let thread = self.thread_ref(thread);
         let surface = Surface::Terminal(terminal);
         self.arrange_companions(|companions, layout, ids| {
-            let first = companions.hidden(&thread.thread, KIND).is_empty()
+            let first = companions.hidden(&thread.key(), KIND).is_empty()
                 && tabs_of(layout, &thread, KIND).is_empty();
             if first && layout.chat_of(&thread, None).is_some() {
                 companions.put_behind(layout, &thread, &[surface.id()], ids);
@@ -673,10 +677,10 @@ impl Main {
             match preview {
                 // One that is kept stays kept.
                 Some(true) if !known => {
-                    previews.insert(of.thread.clone(), id.clone());
+                    previews.insert(of.key(), id.clone());
                 }
-                Some(false) if previews.get(&of.thread) == Some(&id) => {
-                    previews.remove(&of.thread);
+                Some(false) if previews.get(&of.key()) == Some(&id) => {
+                    previews.remove(&of.key());
                 }
                 _ => {}
             }
@@ -691,7 +695,7 @@ impl Main {
 
     /// The file tab of a thread that the next file takes the place of.
     pub(super) fn preview_of(&self, thread: &str) -> Option<&String> {
-        self.companions().0.previews.get(thread)
+        self.companions().0.previews.get(&self.thread_ref(thread).key())
     }
 
     #[must_use]
@@ -802,7 +806,7 @@ impl Main {
                 layout.focus_tab(&talk, ids);
                 return;
             }
-            if companions.hidden(&thread.thread, KIND).is_empty() {
+            if companions.hidden(&thread.key(), KIND).is_empty() {
                 done = false;
             } else {
                 companions.show(layout, &thread, KIND, None, true, ids);
@@ -915,10 +919,10 @@ impl Main {
         let was = open.find(|one| one.id() == surface)?;
         let of = self.thread_ref(thread);
         self.arrange_companions(|companions, layout, ids| {
-            companions.forget(&of.thread, surface);
+            companions.forget(&of.key(), surface);
             let previews = &mut companions.0.previews;
-            if previews.get(&of.thread).is_some_and(|one| one == surface) {
-                previews.remove(&of.thread);
+            if previews.get(&of.key()).is_some_and(|one| one == surface) {
+                previews.remove(&of.key());
             }
             if let Some(tab) = find(layout, &of, surface) {
                 layout.close(&tab, ids);
@@ -984,6 +988,6 @@ impl State {
     fn fold(&mut self, layout: &mut Layout, thread: &ThreadRef, ids: Ids) {
         self.measure(layout, thread, Companion::Panel);
         self.hide(layout, thread, Companion::Panel, ids);
-        self.0.folded.insert(thread.thread.clone());
+        self.0.folded.insert(thread.key());
     }
 }
