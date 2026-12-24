@@ -5,6 +5,7 @@ use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
 use crate::opened::opened_in_pane;
+use crate::prose::Prose as _;
 use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
@@ -1762,6 +1763,7 @@ fn heading(look: &Look, id: &str, opened: &Opened, detail: &Detail, title: &str)
             true
         })
         .build(&look.kit)
+        .prose()
         .key(TITLE_FIELD);
     let empty = editor.field.text.trim().is_empty();
     col()
@@ -1843,6 +1845,7 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
                 true
             })
             .build(&look.kit)
+            .prose()
             .key(BODY_FIELD)
     };
     col()
@@ -2230,7 +2233,6 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let locked = blocked.is_some() || opened.posting;
     let empty = main.issues.comment.text.trim().is_empty();
     let field = TextArea::new(&main.issues.comment)
-        .spellcheck(true)
         .label("Add a comment")
         .placeholder(blocked.unwrap_or("Leave a comment"))
         .width(None)
@@ -2241,6 +2243,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .on_edit(comment_field)
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::post_comment))
         .build(&look.kit)
+        .prose()
         .key(COMMENT);
     let audience = detail.comment_audiences.then(|| {
         let public = main.issues.goes_public(id);

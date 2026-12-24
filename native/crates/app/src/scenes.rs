@@ -658,6 +658,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("context-handoff", |app| forks_scenes::handed(app, false)),
     ("secret", |app| secret_scenes::asked(app, false)),
     ("secret-dark", |app| secret_scenes::asked(app, true)),
     ("secret-fields", |app| secret_scenes::fields(app, false)),

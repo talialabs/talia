@@ -10,6 +10,7 @@ use talia_native::{comment_help_scenes, issues_scenes, pull_code_scenes, pull_gu
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::beside;
+use crate::environments_page::lost_on_removal;
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene_in, scene_timed, settle};
@@ -468,6 +469,19 @@ fn a_comment_on_lines_of_the_guide_waits_for_the_review() {
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
     reach(&mut runtime, "pull-held-delete:held-1");
     assert!(waiting(&runtime).is_empty());
+}
+
+/// Removing the server takes a comment typed under lines of the guide with it.
+#[test]
+fn the_question_about_removal_names_a_comment_typed_on_the_guide() {
+    let mut runtime = guide_on_lines();
+    // Opened and left empty, the box holds no word of the person's.
+    let loses = lost_on_removal(&mut runtime);
+    assert!(!loses.contains("line comment"), "{loses}");
+
+    write(&mut runtime, "7");
+    let loses = lost_on_removal(&mut runtime);
+    assert!(loses.contains("1 unfinished line comment"), "{loses}");
 }
 
 #[test]

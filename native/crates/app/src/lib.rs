@@ -78,6 +78,7 @@ pub mod comment_help_scenes;
 mod comment_help_view;
 pub mod compaction;
 pub mod composer;
+mod context_handoff_view;
 mod delete_dialog;
 mod deliveries_view;
 mod details_card_scenes;
@@ -212,6 +213,7 @@ mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
+mod prose;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
@@ -564,6 +566,7 @@ fn host_in(
         let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
         let keys = handle.clone();
+        let failed = notify.then(|| handle.clone());
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
@@ -578,6 +581,12 @@ fn host_in(
                     // Where the menu bar cannot be changed it stays as it is.
                     let released = app::releases::built_as().is_some();
                     let _ = menus.set_menu(menu::items(paired, released, rules));
+                }));
+            }
+            // Only the app itself starts another program: a test gives its own.
+            if let Some(failed) = failed {
+                app.give_editors_here(app::open_in::system(move || {
+                    failed.update(|app, _| app.link_not_opened());
                 }));
             }
             app.resume();

@@ -58,6 +58,14 @@ fn asks(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
+/// What the question says is lost, asked of the server that is shown.
+pub(crate) fn lost_on_removal(runtime: &mut Runtime<App>) -> String {
+    let shown = runtime.state.machines.current.clone().unwrap_or_default();
+    runtime.update(|app, _| app.ask_to_remove(Some(&shown)));
+    let loses = runtime.state.machines.removing_loses.clone();
+    loses.unwrap_or_default()
+}
+
 #[test]
 fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_untouched() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");

@@ -26,6 +26,7 @@ use crate::app::{App, Main, PaneId};
 use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
+use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
@@ -106,7 +107,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let signs = Rc::new(main.attached_signs(look, thread));
     let pictures = Rc::clone(&signs);
     let field = TextArea::new(&main.draft)
-        .spellcheck(true)
         .label("Message")
         .placeholder(
             main.prompt_suggestion()
@@ -160,6 +160,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
+        .prose()
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
@@ -585,7 +586,6 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None if main.is_running() => "Add to what it is doing",
         None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }

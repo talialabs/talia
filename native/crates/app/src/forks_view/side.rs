@@ -21,6 +21,7 @@ use crate::details_card_view::{heading, section_body};
 use crate::dialogs;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
+use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
@@ -566,6 +567,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             }
         })
         .build(&look.field)
+        .prose()
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     let line = row().key(composer_key(main));

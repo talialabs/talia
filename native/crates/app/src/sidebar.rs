@@ -47,6 +47,7 @@ use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::{keycap, keys_of};
 use crate::project_setup_view::icon;
+use crate::prose::Prose as _;
 use crate::row_layout_view::{self, Pieces};
 use crate::thread_groups_view;
 use crate::tidy_view;
@@ -1278,6 +1279,7 @@ fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
             }
         })
         .build(&look.kit)
+        .prose()
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)
