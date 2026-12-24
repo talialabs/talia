@@ -1,5 +1,5 @@
 //! Pages from files into pictures, with the time each step takes, to compare them with a
-//! browser's (`native/scripts/pages`). One line per page on standard input:
+//! browser's. One line per page on standard input:
 //! `<html file> <width> <dark|light> <scale> <png file>`; one JSON line back for each. After the
 //! file may stand what a person then does, and there is a picture after each (`<png file>.1.png`):
 //! `move:x,y`, `click:x,y`, `wheel:x,y,down`, `key:name`.

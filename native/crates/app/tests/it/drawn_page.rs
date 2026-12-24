@@ -2,16 +2,20 @@
 //! to the page, and the server's picture where it cannot be drawn.
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rune::Runtime;
 use talia_native::app::html::{Place, Spot};
 use talia_native::app::{App, Server};
 use talia_native::html_scenes::ATTACHMENT;
+use talia_native::page::host::{Lost, Worker};
+use talia_native::page::wire::Ask;
 use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::attached::Source;
+use talia_native_client::tabs::Direction;
+use talia_native_page::{Input, Look, Mouse, Size};
 
 use crate::server::until;
 use crate::{scene_timed, settle};
@@ -184,4 +188,81 @@ fn a_page_outlives_its_process_once() {
     let main = runtime.state.main().expect("the main screen");
     assert!(!main.html.own.draws(ATTACHMENT));
     assert!(is_picture(&runtime));
+}
+
+#[test]
+fn a_page_that_never_ends_what_it_does_by_itself_is_named() {
+    let worker = Worker::start(Path::new(PROGRAM), Duration::from_secs(3), None);
+    let worker = worker.expect("it starts");
+    let endless = "<p>x</p><script>
+        const long = () => { for (let i = 0; i < 1e6; i++); };
+        setTimeout(() => { for (;;) long(); }, 200);
+    </script>";
+    let size = Size {
+        width: 400.0,
+        scale: 1.0,
+    };
+    for (page, html) in [(1, "<p>still</p>"), (2, endless)] {
+        worker.ask(Ask::Open {
+            page,
+            html: html.to_owned(),
+            look: Look::default(),
+            size,
+        });
+        worker.ask(Ask::Hold { page, strips: 0..1 });
+    }
+    let start = std::time::Instant::now();
+    let lost = loop {
+        if let (_, Some(lost)) = worker.take() {
+            break lost;
+        }
+        // It waits behind the endless one, and is not to blame.
+        let input = Input::Leave(Mouse::default());
+        worker.ask(Ask::Act { page: 1, input });
+        assert!(start.elapsed() < Duration::from_secs(60), "it goes on");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let named = Lost {
+        over: Some(2),
+        slow: true,
+    };
+    assert_eq!(lost, named);
+}
+
+#[test]
+fn a_page_ends_with_its_pane() {
+    let mut runtime = open();
+    let spot = spot(&runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let tab = main.tab_pane().and_then(|pane| pane.shown());
+        let tab = tab.expect("a tab").id.clone();
+        // It has the keyboard then, and nothing of the page.
+        main.split_tab(&tab, Direction::Right);
+        main.close_tab(&tab);
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    assert!(
+        main.pane_ref(spot.pane).is_none(),
+        "the pane is still there"
+    );
+    assert!(main.html.own.get(spot, ATTACHMENT).is_none());
+    // Nothing is left that needs the process.
+    until(&mut runtime, "the process to end", |runtime| {
+        NOW.set(NOW.get() + 30_000);
+        let main = runtime.state.main().expect("the main screen");
+        main.page_worker().is_none()
+    });
+}
+
+#[test]
+fn no_page_runs_on_a_server_that_is_put_aside() {
+    let mut runtime = open();
+    runtime.state.put_aside_scripted("env");
+    let main = runtime.state.scripted_aside("env").expect("it is kept");
+    assert_eq!(main.page_worker(), None);
+    // Nor does one that comes in only now start any.
+    main.own_text(ATTACHMENT, Some("<p>late</p>".to_owned()));
+    assert_eq!(main.page_worker(), None);
 }

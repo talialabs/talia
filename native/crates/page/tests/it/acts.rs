@@ -79,6 +79,17 @@ fn a_script_shows_its_words_beside_the_mouse() {
 }
 
 #[test]
+fn a_timer_without_a_pause_leaves_one() {
+    let mut page = page("<p id=p>0</p><script>setInterval(() => p.textContent++, 0)</script>");
+    let due = page.wakes_at().expect("a timer");
+    let before = words(&mut page, "p");
+    page.tick(due);
+    assert!(words(&mut page, "p") != before);
+    let next = page.wakes_at().expect("it goes on");
+    assert!(next >= due + Duration::from_millis(4), "{due:?} {next:?}");
+}
+
+#[test]
 fn a_press_of_a_button_runs_its_script() {
     let mut page = open(LAMPS, 728.0).expect("it is shown");
     let button = middle(place(&mut page, "button"));

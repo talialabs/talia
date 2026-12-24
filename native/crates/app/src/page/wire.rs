@@ -59,6 +59,12 @@ impl Ask {
 pub enum Said {
     /// It is done with one more of the questions.
     Done,
+    /// What it does from now on is for this page, until it names another one or rests.
+    At {
+        page: u64,
+    },
+    /// Nothing is left to do until the next question or a page's next timer.
+    Rest,
     /// How large a page is now, in the screen's pixels, and what in it scrolls by itself.
     Laid {
         page: u64,
@@ -155,6 +161,8 @@ impl Said {
     pub fn send(&self, to: &mut impl Write) -> io::Result<()> {
         match self {
             Self::Done => send(to, &json!({"done": true}), &[]),
+            Self::At { page } => send(to, &json!({"at": page}), &[]),
+            Self::Rest => send(to, &json!({"rest": true}), &[]),
             Self::Laid {
                 page,
                 size,
@@ -213,6 +221,9 @@ impl Said {
                 scrollers,
             });
         }
+        if let Some(page) = number("at") {
+            return Ok(Self::At { page });
+        }
         if let Some(page) = number("told") {
             let told = part(&head["what"])?;
             return Ok(Self::Told { page, told });
@@ -220,6 +231,9 @@ impl Said {
         if let Some(page) = number("refused") {
             let why = part(&head["why"])?;
             return Ok(Self::Refused { page, why });
+        }
+        if head["rest"] == true {
+            return Ok(Self::Rest);
         }
         (head["done"] == true)
             .then_some(Self::Done)
@@ -267,6 +281,8 @@ mod tests {
         }
         let answers = [
             Said::Done,
+            Said::At { page: 6 },
+            Said::Rest,
             Said::Laid {
                 page: 1,
                 size: (4, 9_000),

@@ -16,10 +16,12 @@ use std::time::{Duration, Instant};
 
 use rune::Waker;
 
+use talia_native_page::Told;
+
 use super::wire::{Ask, Said};
 use crate::pdf::host::command;
 
-/// How long the worker may take over one question.
+/// How long the worker may be busy without a word.
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What a system needs to find the person's fonts.
@@ -32,8 +34,9 @@ const FONT_VARIABLES: [&str; 6] = [
     "XDG_DATA_HOME",
 ];
 
-/// So many wishes of pages are kept until the app looks.
+/// So many wishes of pages are kept until the app looks, and so many bytes of what they say.
 const MOST_TOLD: usize = 1_000;
+const MOST_WORDS: usize = 32 * 1024 * 1024;
 
 /// The worker is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +54,8 @@ struct Inbox {
     drawn: BTreeMap<(u64, u32), Said>,
     /// Wishes and refusals, in their order.
     told: Vec<Said>,
+    /// How long the wishes among them are.
+    words: usize,
     /// The strips each page is asked for; no others are kept.
     held: BTreeMap<u64, Range<u32>>,
     lost: Option<Lost>,
@@ -63,7 +68,7 @@ impl Inbox {
 
     fn put(&mut self, said: Said) {
         match &said {
-            Said::Done => {}
+            Said::Done | Said::At { .. } | Said::Rest => {}
             Said::Laid { page, .. } => {
                 if self.held.contains_key(page) {
                     self.laid.insert(*page, said);
@@ -74,8 +79,16 @@ impl Inbox {
                     self.drawn.insert((*page, *strip), said);
                 }
             }
-            Said::Told { .. } | Said::Refused { .. } => {
-                if self.told.len() < MOST_TOLD {
+            Said::Told { told, .. } => {
+                let words = self.words + length(told);
+                if self.told.len() < MOST_TOLD && words <= MOST_WORDS {
+                    self.words = words;
+                    self.told.push(said);
+                }
+            }
+            // Never left out: the page would be waited for without end. It comes once.
+            Said::Refused { page, .. } => {
+                if self.held.remove(page).is_some() {
                     self.told.push(said);
                 }
             }
@@ -103,13 +116,49 @@ impl Inbox {
     }
 }
 
+fn length(told: &Told) -> usize {
+    match told {
+        Told::Cursor(words) | Told::Link(words) | Told::Copy(words) => words.len(),
+        Told::Hint(words) => words.as_ref().map_or(0, String::len),
+        Told::Paste | Told::Typing(_) => 0,
+    }
+}
+
 #[derive(Default)]
 struct State {
     inbox: Inbox,
-    /// The pages of the questions not answered yet, and since when the worker is at the first.
+    /// The pages of the questions not answered yet.
     open: VecDeque<u64>,
+    /// The page the worker says it is busy with.
+    at: Option<u64>,
+    /// When it last said something, or was asked while it rested. None: it has nothing to do.
     since: Option<Instant>,
     ended: bool,
+}
+
+impl State {
+    /// Follows what the worker says. False when it answers what nobody asked: that is no worker
+    /// of the app's.
+    fn hear(&mut self, said: Said, now: Instant) -> bool {
+        match said {
+            Said::Done => {
+                if self.open.pop_front().is_none() {
+                    return false;
+                }
+            }
+            Said::At { page } => self.at = Some(page),
+            Said::Rest => self.at = None,
+            said => self.inbox.put(said),
+        }
+        let is_busy = self.at.is_some() || !self.open.is_empty();
+        self.since = is_busy.then_some(now);
+        true
+    }
+
+    /// The page the worker is busy with, if it is with one.
+    fn over(&self) -> Option<u64> {
+        self.at.or_else(|| self.open.front().copied())
+    }
 }
 
 #[derive(Default)]
@@ -129,7 +178,7 @@ impl Shared {
         let mut state = self.lock();
         if !state.ended {
             state.ended = true;
-            let over = state.open.front().copied();
+            let over = state.over();
             state.inbox.lost = Some(Lost { over, slow });
         }
         drop(state);
@@ -200,20 +249,17 @@ impl Worker {
             };
             while let Ok(said) = Said::receive(&mut output) {
                 let mut state = hears.lock();
-                if matches!(said, Said::Done) {
-                    // An answer to nothing: this is no worker of the app's.
-                    if state.open.pop_front().is_none() {
-                        break;
-                    }
-                    state.since = (!state.open.is_empty()).then(Instant::now);
-                    drop(state);
-                    hears.changed.notify_all();
-                    continue;
-                }
                 let was_empty = state.inbox.is_empty();
-                state.inbox.put(said);
+                let was_resting = state.since.is_none();
+                if !state.hear(said, Instant::now()) {
+                    break;
+                }
                 let wakes = was_empty && !state.inbox.is_empty();
+                let begins = was_resting && state.since.is_some();
                 drop(state);
+                if begins {
+                    hears.changed.notify_all();
+                }
                 if wakes {
                     wake();
                 }
@@ -271,6 +317,7 @@ impl Worker {
         let mut said: Vec<Said> = laid.collect();
         said.extend(std::mem::take(&mut inbox.drawn).into_values());
         said.append(&mut inbox.told);
+        inbox.words = 0;
         (said, inbox.lost.take())
     }
 
@@ -331,6 +378,50 @@ mod tests {
         assert_eq!(inbox.drawn.len(), 1);
         inbox.asked(&Ask::Close { page: 1 });
         assert!(inbox.is_empty());
+    }
+
+    #[test]
+    fn a_refusal_is_kept_after_any_number_of_wishes() {
+        let mut inbox = Inbox::default();
+        inbox.asked(&Ask::Hold {
+            page: 1,
+            strips: 0..2,
+        });
+        let copy = |long: usize| Said::Told {
+            page: 1,
+            told: Told::Copy("x".repeat(long)),
+        };
+        inbox.put(copy(MOST_WORDS));
+        inbox.put(copy(1));
+        assert_eq!(inbox.told.len(), 1);
+        for _ in 0..MOST_TOLD {
+            inbox.put(copy(0));
+        }
+        let refused = Said::Refused {
+            page: 1,
+            why: String::new(),
+        };
+        inbox.put(refused.clone());
+        inbox.put(refused.clone());
+        assert_eq!(inbox.told.len(), MOST_TOLD + 1);
+        assert_eq!(inbox.told.last(), Some(&refused));
+    }
+
+    #[test]
+    fn a_page_that_works_by_itself_is_on_the_clock() {
+        let mut state = State::default();
+        let now = Instant::now();
+        assert!(state.hear(Said::At { page: 3 }, now));
+        assert_eq!((state.over(), state.since), (Some(3), Some(now)));
+        // A question that waits meanwhile is not what takes long.
+        state.open.push_back(4);
+        assert_eq!(state.over(), Some(3));
+        assert!(state.hear(Said::At { page: 4 }, now));
+        assert!(state.hear(Said::Done, now));
+        assert_eq!((state.over(), state.since), (Some(4), Some(now)));
+        assert!(state.hear(Said::Rest, now));
+        assert_eq!((state.over(), state.since), (None, None));
+        assert!(!state.hear(Said::Done, now), "nothing was asked");
     }
 
     #[test]

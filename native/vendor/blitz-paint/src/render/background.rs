@@ -508,7 +508,8 @@ impl ElementCx<'_, '_> {
             bg_pos.y * self.scale,
             bg_size.height * self.scale,
         );
-        if u64::from(x.count) * u64::from(y.count) > MAX_TILES {
+        let tiles = u64::from(x.count) * u64::from(y.count);
+        if tiles > MAX_TILES || tiles * shapes(svg.tree.root()) > MAX_SHAPES {
             return;
         }
         let base_transform = base_transform.pre_translate(Vec2::new(x.translate, y.translate));
@@ -920,6 +921,20 @@ impl AxisTiling {
 
 /// So many copies of a gradient are still drawn: dotted paper on a page of the usual size.
 const MAX_TILES: u64 = 20_000;
+
+/// So many parts of a drawing's copies are.
+#[cfg(feature = "svg")]
+const MAX_SHAPES: u64 = 100_000;
+
+/// How many parts a drawing has.
+#[cfg(feature = "svg")]
+fn shapes(group: &anyrender_svg::usvg::Group) -> u64 {
+    let parts = group.children().iter().map(|part| match part {
+        anyrender_svg::usvg::Node::Group(inner) => shapes(inner),
+        _ => 1,
+    });
+    1 + parts.sum::<u64>()
+}
 
 /// Per-axis placement and tiling for a raster image layer. `Repeat`/`Round`
 /// produce a single fill covering the whole positioning area (relying on the

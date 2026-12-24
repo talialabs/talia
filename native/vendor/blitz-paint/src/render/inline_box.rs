@@ -9,6 +9,7 @@ use blitz_dom::{CopyStyleGetters, Node, NodeId};
 use kurbo::{Affine, Rect, Vec2};
 use parley::PositionedLayoutItem;
 use smallvec::SmallVec;
+use std::collections::{HashMap, HashSet};
 use style::computed_values::visibility::T as Visibility;
 use style::properties::ComputedValues;
 use style::values::computed::OutlineStyle;
@@ -70,19 +71,19 @@ impl<'dom> ElementCx<'dom, '_> {
         let dom = self.context.dom;
         // The visible elements an element is in, from itself outwards, are asked for again for
         // each run of text.
-        let mut known: SmallVec<[(NodeId, bool); 8]> = SmallVec::new();
-        let mut shows = |node: &Node| match known.iter().find(|(id, _)| *id == node.id) {
-            Some((_, shows)) => *shows,
-            None => {
-                let shows = node.primary_styles().is_some_and(|styles| is_visible(&styles));
-                known.push((node.id, shows));
-                shows
-            }
+        let mut known: HashMap<NodeId, bool> = HashMap::new();
+        let mut shows = |node: &Node| {
+            *known.entry(node.id).or_insert_with(|| {
+                node.primary_styles().is_some_and(|styles| is_visible(&styles))
+            })
         };
-        let mut started: SmallVec<[NodeId; 4]> = SmallVec::new();
+        let mut started: HashSet<NodeId> = HashSet::new();
         let mut pieces: SmallVec<[Piece; 4]> = SmallVec::new();
+        // Where in `pieces` an element's is.
+        let mut places: HashMap<NodeId, usize> = HashMap::new();
         for line in text.layout.lines() {
             pieces.clear();
+            places.clear();
             let metrics = line.metrics();
             let line_end = f64::from(metrics.offset + metrics.advance - metrics.hanging_advance);
             for item in line.items() {
@@ -142,20 +143,16 @@ impl<'dom> ElementCx<'dom, '_> {
                             Edge::End => x.1 -= f64::from(margin.right) * self.scale,
                         }
                     }
-                    let at = match pieces.iter().position(|piece| piece.node == node.id) {
-                        Some(at) => at,
-                        None => {
-                            pieces.push(Piece {
-                                node: node.id,
-                                x,
-                                y: None,
-                                starts: !started.contains(&node.id),
-                                ends: false,
-                            });
-                            started.push(node.id);
-                            pieces.len() - 1
-                        }
-                    };
+                    let at = *places.entry(node.id).or_insert_with(|| {
+                        pieces.push(Piece {
+                            node: node.id,
+                            x,
+                            y: None,
+                            starts: started.insert(node.id),
+                            ends: false,
+                        });
+                        pieces.len() - 1
+                    });
                     let piece = &mut pieces[at];
                     piece.x = (piece.x.0.min(x.0), piece.x.1.max(x.1));
                     piece.ends |= is_own && edge == Some(Edge::End);

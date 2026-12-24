@@ -21,8 +21,26 @@ fn what_needs_a_browser_is_refused() {
     }
     let why = refused("<style>p{writing-mode:vertical-rl}</style><p>x</p>");
     assert_eq!(why, Unsupported::Style("writing-mode"));
-    let why = refused("<input type=range>");
-    assert_eq!(why, Unsupported::Element("input type=range".to_owned()));
+    for kind in ["range", "RANGE"] {
+        let why = refused(&format!("<input type={kind}>"));
+        assert_eq!(why, Unsupported::Element("input type=range".to_owned()));
+    }
+}
+
+#[test]
+fn what_a_script_puts_into_a_page_is_looked_at_too() {
+    for part in [
+        "<select><option>x</option></select>",
+        "<iframe></iframe>",
+        "<input type=range>",
+        "<style>@container (width > 1px) { p { color: red } }</style>",
+    ] {
+        let why = refused(&format!(
+            "<div id=here></div><script>here.innerHTML = '{part}'</script>"
+        ));
+        let is_named = matches!(why, Unsupported::Element(_) | Unsupported::Style(_));
+        assert!(is_named, "{part}: {why}");
+    }
 }
 
 #[test]

@@ -118,6 +118,8 @@ pub struct Page {
     /// The rows that are different since [`Page::changes`] was last asked.
     changed: Option<(f64, f64)>,
     hint: Option<String>,
+    /// When it last did something by itself.
+    ticked: Duration,
 }
 
 impl Page {
@@ -178,6 +180,7 @@ impl Page {
             is_stale: true,
             changed: None,
             hint: None,
+            ticked: now,
         };
         page.start(look, now)?;
         Ok(page)
@@ -200,6 +203,8 @@ impl Page {
             if let Some(error) = doc.take_js_errors().into_iter().next() {
                 return Err(Unsupported::Script(error));
             }
+            // What its scripts have put into it.
+            runs(&doc.inner())?;
         }
         self.settle(now);
         if let Some(address) = self.host.outside() {
@@ -330,6 +335,7 @@ impl Page {
 
     /// When the page next does something by itself: a timer, or the next frame of an animation.
     pub fn wakes_at(&mut self) -> Option<Duration> {
+        let soonest = self.ticked + SHORTEST;
         match &mut self.kind {
             Kind::Still(doc) => {
                 let doc = &doc.0;
@@ -338,12 +344,13 @@ impl Page {
             }
             Kind::Run(doc) => doc.next_deadline(),
         }
-        .map(Timestamp::since_origin)
+        .map(|due| due.since_origin().max(soonest))
     }
 
     /// Lets the page do what is due by itself. Says whether it may look different now.
     pub fn tick(&mut self, now: Duration) -> bool {
         let at = Timestamp::from_duration(now);
+        self.ticked = now;
         self.host.redraws();
         let ran = match &mut self.kind {
             Kind::Still(doc) => doc.0.is_animating(),
@@ -528,6 +535,10 @@ impl Page {
 /// The interval between the frames of an animation.
 const FRAME: Duration = Duration::from_millis(16);
 
+/// The shortest interval between two things a page does by itself, as browsers have it for timers
+/// that set one another off.
+const SHORTEST: Duration = Duration::from_millis(4);
+
 /// Turns pages into pixels. It keeps pictures it has unpacked, so one serves all pages.
 #[derive(Default)]
 pub struct Painter(Option<((u32, u32), VelloCpuImageRenderer)>);
@@ -660,7 +671,8 @@ fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
         }
         if name == "input"
             && let Some(kind) = element.attr(local_name!("type"))
-            && UNKNOWN_INPUTS.contains(&kind)
+            && let kind = kind.to_ascii_lowercase()
+            && UNKNOWN_INPUTS.contains(&kind.as_str())
         {
             return Err(Unsupported::Element(format!("input type={kind}")));
         }

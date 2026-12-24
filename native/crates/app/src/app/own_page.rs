@@ -45,6 +45,8 @@ const HINT: Millis = 400;
 const TURNING: Millis = 150;
 /// A page that brought the worker down so often is not opened again.
 const STRIKES: u32 = 2;
+/// After so many workers in a row that ended with nothing to do, pages are the server's.
+const LOSSES: u32 = 3;
 /// Longer than any page the server takes.
 const LONGEST: usize = 32 * 1024 * 1024;
 
@@ -219,6 +221,8 @@ pub struct State {
     refused: HashMap<String, Refused>,
     /// How often the worker was lost over a page.
     strikes: HashMap<String, u32>,
+    /// How often it was lost over none since one last painted something.
+    losses: u32,
     /// How tall pages were, by their width in points: what the place of one that is not open is.
     heights: HashMap<(String, u32), f32>,
     /// The page that wants the clipboard's text.
@@ -245,6 +249,7 @@ impl Default for State {
             asking: HashSet::new(),
             refused: HashMap::new(),
             strikes: HashMap::new(),
+            losses: 0,
             heights: HashMap::new(),
             pasting: None,
             number: 0,
@@ -329,6 +334,7 @@ impl State {
         for (at, (_, key)) in unseen.iter().enumerate() {
             if at >= MOST_OPEN {
                 self.close(key);
+                self.forget_text(&key.1);
             }
             if at >= KEPT
                 && let Some(one) = self.pages.get_mut(key)
@@ -342,6 +348,29 @@ impl State {
             }
         }
         let_go
+    }
+
+    /// Drops what a page says, unless a spot still has use for it. It is asked for again.
+    fn forget_text(&mut self, attachment: &str) {
+        let mut pages = self.pages.iter();
+        let is_used = pages.any(|((_, name), one)| {
+            name == attachment && (one.number.is_some() || !one.visible.is_empty())
+        });
+        if !is_used {
+            self.texts.remove(attachment);
+        }
+    }
+
+    /// Lets the worker go, and all that runs in it. What was painted stays.
+    fn stop(&mut self) {
+        self.worker = None;
+        for one in self.pages.values_mut() {
+            one.number = None;
+            one.held = 0..0;
+            one.scrollers.clear();
+            one.hint = None;
+            one.typing = false;
+        }
     }
 }
 
@@ -419,12 +448,6 @@ impl Main {
         } else {
             one.visible.remove(&strip);
         }
-        let is_seen = own.pages.values().any(|one| !one.visible.is_empty());
-        own.unseen = if is_seen {
-            None
-        } else {
-            Some(own.unseen.unwrap_or(now))
-        };
         self.tend_own_page(key);
     }
 
@@ -435,10 +458,32 @@ impl Main {
         self.html.own.pages.remove(&key);
     }
 
+    /// Closes the pages of panes that are gone: a pane that closes says nothing of what was in it.
+    fn drop_loose_own_pages(&mut self) {
+        let pages = self.html.own.pages.keys();
+        let gone = pages.filter(|(spot, _)| self.pane_ref(spot.pane).is_none());
+        let gone: Vec<Key> = gone.cloned().collect();
+        for key in gone {
+            self.drop_own_page(key.0, &key.1);
+            self.html.own.forget_text(&key.1);
+        }
+    }
+
+    /// Nothing runs on a server that is put aside or left. What was painted is there when it is
+    /// taken up again.
+    pub(super) fn stop_own_pages(&mut self) {
+        let own = &mut self.html.own;
+        own.stop();
+        own.pasting = None;
+        for one in own.pages.values_mut() {
+            one.visible.clear();
+        }
+    }
+
     /// Takes a page one step on: its text, then the worker, then the strips.
     fn tend_own_page(&mut self, key: &Key) {
         let own = &mut self.html.own;
-        if !own.draws(&key.1) {
+        if self.aside || !own.draws(&key.1) {
             return;
         }
         let text = own.texts.get(&key.1).cloned();
@@ -590,8 +635,12 @@ impl Main {
     /// Goes on with the pages that waited for a connection.
     pub(super) fn tend_own_pages(&mut self) {
         let own = &self.html.own;
-        let without = |key: &&Key| !own.texts.contains_key(&key.1);
-        let keys: Vec<Key> = own.pages.keys().filter(without).cloned().collect();
+        let waits = |(key, one): &(&Key, &Shown)| {
+            let is_wanted = one.wanted.is_some() || !one.visible.is_empty();
+            is_wanted && !own.texts.contains_key(&key.1)
+        };
+        let waiting = own.pages.iter().filter(waits);
+        let keys: Vec<Key> = waiting.map(|(key, _)| key.clone()).collect();
         for key in keys {
             self.tend_own_page(&key);
         }
@@ -614,7 +663,7 @@ impl Main {
 
     fn own_page_said(&mut self, said: Said, now: Millis) {
         let number = match &said {
-            Said::Done => return,
+            Said::Done | Said::At { .. } | Said::Rest => return,
             Said::Laid { page, .. }
             | Said::Drawn { page, .. }
             | Said::Told { page, .. }
@@ -629,7 +678,7 @@ impl Main {
             return;
         };
         match said {
-            Said::Done => {}
+            Said::Done | Said::At { .. } | Said::Rest => {}
             Said::Laid {
                 size, scrollers, ..
             } => {
@@ -650,6 +699,7 @@ impl Main {
             } => {
                 one.wanted = None;
                 one.is_slow = false;
+                own.losses = 0;
                 if let Some(here) = one.strips.get_mut(&strip)
                     && here.size == size
                 {
@@ -711,14 +761,24 @@ impl Main {
     /// The worker is gone. Whatever it was busy with is tried once more, and then not again.
     fn lose_page_worker(&mut self, lost: Lost) {
         let own = &mut self.html.own;
-        own.worker = None;
-        let guilty = lost.over.and_then(|number| own.numbered(number));
-        let open = own.pages.iter().filter(|(_, one)| one.number.is_some());
-        let open: HashSet<String> = open.map(|((_, name), _)| name.clone()).collect();
-        let struck = guilty.map_or(open, |(_, name)| HashSet::from([name]));
-        for one in own.pages.values_mut() {
-            one.number = None;
-            one.held = 0..0;
+        let struck: HashSet<String> = match lost.over {
+            // One that was closed in the meantime is nobody's any more.
+            Some(number) => own
+                .numbered(number)
+                .map(|(_, name)| name)
+                .into_iter()
+                .collect(),
+            None => {
+                own.losses += 1;
+                let open = own.pages.iter().filter(|(_, one)| one.number.is_some());
+                open.map(|((_, name), _)| name.clone()).collect()
+            }
+        };
+        own.stop();
+        self.html.version += 1;
+        if own.losses >= LOSSES {
+            own.on = false;
+            return;
         }
         let mut given_up = Vec::new();
         for name in struck {
@@ -745,7 +805,10 @@ impl Main {
     /// Does what time brings: words under a resting mouse, words for a page that takes long, and
     /// the end of a worker nobody needs. Whether something changed, and when to look again.
     pub(super) fn own_page_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        self.drop_loose_own_pages();
         let own = &mut self.html.own;
+        let is_seen = own.pages.values().any(|one| !one.visible.is_empty());
+        own.unseen = (!is_seen).then(|| own.unseen.unwrap_or(now));
         let mut next: Option<Millis> = None;
         let mut soon = |at: Millis| next = Some(next.map_or(at, |next| next.min(at)));
         let mut changed = false;
@@ -770,11 +833,7 @@ impl Main {
         }
         if let Some(since) = own.unseen.filter(|_| own.worker.is_some()) {
             if since + REST <= now {
-                own.worker = None;
-                for one in own.pages.values_mut() {
-                    one.number = None;
-                    one.held = 0..0;
-                }
+                own.stop();
             } else {
                 soon(since + REST);
             }

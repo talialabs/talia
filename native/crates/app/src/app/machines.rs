@@ -1123,6 +1123,7 @@ impl Main {
         });
         old.stop_writing();
         old.close_live_pages();
+        old.stop_own_pages();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
             old.park();

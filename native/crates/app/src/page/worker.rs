@@ -59,6 +59,8 @@ struct Shown {
     fresh: Vec<u32>,
     /// What it was last told of the page's size.
     laid: Option<((u32, u32), Vec<Scroller>)>,
+    /// Whether anything was done with it since the app was last told what is new.
+    is_touched: bool,
 }
 
 impl Shown {
@@ -89,8 +91,10 @@ pub fn serve(
         to,
         now,
         pixels: Vec::new(),
+        at: None,
     };
     loop {
+        worker.rest()?;
         // The next page's scripts find their engine started.
         let waiting = if worker.engine.is_ready() {
             None
@@ -121,6 +125,7 @@ pub fn serve(
         for (at, ask) in asks.iter().enumerate() {
             // Of a row of movements only the last counts.
             if !is_outrun(ask, asks.get(at + 1)) {
+                worker.at(ask.page())?;
                 worker.answer(ask)?;
             }
             Said::Done.send(worker.to)?;
@@ -160,9 +165,26 @@ struct Worker<'to, W, N> {
     to: &'to mut W,
     now: N,
     pixels: Vec<u8>,
+    /// The page the app was told it is busy with.
+    at: Option<u64>,
 }
 
 impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
+    /// Tells the app which page it is that takes long, should this never end.
+    fn at(&mut self, page: u64) -> io::Result<()> {
+        if self.at.replace(page) == Some(page) {
+            return Ok(());
+        }
+        Said::At { page }.send(self.to)
+    }
+
+    fn rest(&mut self) -> io::Result<()> {
+        match self.at.take() {
+            Some(_) => Said::Rest.send(self.to),
+            None => Ok(()),
+        }
+    }
+
     fn answer(&mut self, ask: &Ask) -> io::Result<()> {
         let now = (self.now)();
         match ask {
@@ -181,6 +203,7 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                 if let Some(shown) = self.pages.get_mut(page) {
                     shown.held = strips.clone();
                     shown.fresh.retain(|strip| strips.contains(strip));
+                    shown.is_touched = true;
                 }
                 Ok(())
             }
@@ -202,6 +225,7 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                     held: 0..0,
                     fresh: Vec::new(),
                     laid: None,
+                    is_touched: true,
                 };
                 self.pages.insert(page, shown);
                 return Ok(());
@@ -218,6 +242,7 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
         let Some(shown) = self.pages.get_mut(&page) else {
             return Ok(());
         };
+        shown.is_touched = true;
         if catch_unwind(AssertUnwindSafe(|| does(shown))).is_ok() {
             return Ok(());
         }
@@ -229,12 +254,15 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
     /// Lets the pages do what is due by itself.
     fn tick(&mut self) -> io::Result<()> {
         let now = (self.now)();
-        let pages: Vec<u64> = self.pages.keys().copied().collect();
+        let due = self.pages.iter_mut().filter_map(|(page, shown)| {
+            let is_due = shown.page.wakes_at().is_some_and(|due| due <= now);
+            (is_due && !shown.held.is_empty()).then_some(*page)
+        });
+        let pages: Vec<u64> = due.collect();
         for page in pages {
+            self.at(page)?;
             self.with(page, |shown| {
-                if !shown.held.is_empty() && shown.page.wakes_at().is_some_and(|due| due <= now) {
-                    shown.page.tick(now);
-                }
+                shown.page.tick(now);
             })?;
         }
         Ok(())
@@ -242,8 +270,10 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
 
     /// Tells the app what is new: sizes, wishes and pixels.
     fn show(&mut self) -> io::Result<()> {
-        let pages: Vec<u64> = self.pages.keys().copied().collect();
+        let pages = self.pages.iter().filter(|(_, shown)| shown.is_touched);
+        let pages: Vec<u64> = pages.map(|(page, _)| *page).collect();
         for page in pages {
+            self.at(page)?;
             let mut said = Vec::new();
             self.with(page, |shown| {
                 shown.changes();
@@ -265,6 +295,9 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                 said.send(self.to)?;
             }
             self.paint(page)?;
+            if let Some(shown) = self.pages.get_mut(&page) {
+                shown.is_touched = false;
+            }
         }
         Ok(())
     }
