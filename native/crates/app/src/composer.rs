@@ -215,7 +215,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .child(action(look, main, app.now)),
                 ),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
+        .children(
+            choose::menu(look, main, app.now).filter(|_| !elsewhere && main.menu_of().is_none()),
+        );
     let card = col()
         .key("composer")
         .w_full()

@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use rune::TextEdit;
 use talia_native_client::commands;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::forks::lineage;
+use talia_native_client::shell::ThreadRow;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
@@ -19,6 +21,9 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 use super::Main;
 use super::notices::Notice;
 use super::threads::{Draft, Menu};
+
+/// Why a ref that would move a thread cannot be taken while its turn runs.
+pub(crate) const BLOCKED: &str = "Stop the current turn to switch worktrees.";
 
 #[derive(Default)]
 pub struct State {
@@ -321,8 +326,20 @@ impl Main {
             self.go_to_ref(number, id, picked);
             return;
         };
-        // The list can be older than a checkout made in that worktree: ask it there. Asked once:
-        // the answer checks out, which must not happen after a reconnect.
+        self.confirm_held(held, picked, move |main, picked| {
+            main.go_to_ref(number, id, picked);
+        });
+    }
+
+    /// The list can be older than a checkout made in a worktree: asks it there, and goes on with
+    /// the ref as it is found. Asked once: what follows checks out, which must not happen after a
+    /// reconnect.
+    fn confirm_held(
+        &mut self,
+        held: String,
+        picked: Ref,
+        then: impl FnOnce(&mut Main, Ref) + 'static,
+    ) {
         let call = Call::change("vcs.listRefs", starts::held_refs(&held, &picked.name));
         self.call(call, move |main, answer| {
             if let Err(refusal) = &answer
@@ -343,7 +360,7 @@ impl Main {
                 worktree: picked.worktree.clone().filter(|_| holds),
                 ..picked
             };
-            main.go_to_ref(number, id, picked);
+            then(main, picked);
         });
     }
 
@@ -382,30 +399,146 @@ impl Main {
             self.reload_refs();
             return;
         }
-        let local = if picked.remote {
+        self.check_out(&target.cwd, &picked, move |main, name| {
+            let branch = Ref {
+                name,
+                ..Ref::default()
+            };
+            if let Some(draft) = main.picking(number, &id) {
+                draft.take(target.worktree, Some(branch));
+            }
+            main.reload_refs();
+        });
+    }
+
+    /// Checks a ref out in `cwd` and goes on with the name it is checked out under: a remote one
+    /// is checked out under the name git gave it.
+    fn check_out(
+        &mut self,
+        cwd: &str,
+        picked: &Ref,
+        then: impl FnOnce(&mut Main, String) + 'static,
+    ) {
+        let remote = picked.remote;
+        let local = if remote {
             starts::local_name(&picked.name, picked.remote_name.as_deref()).to_owned()
         } else {
             picked.name.clone()
         };
-        let payload = starts::switch_ref(&target.cwd, &picked.name);
+        let payload = starts::switch_ref(cwd, &picked.name);
         self.starts.busy = true;
         let call = Call::change("vcs.switchRef", payload);
         self.call(call, move |main, answer| {
             main.starts.busy = false;
             match answer {
                 Ok(answer) => {
-                    // A remote ref is checked out under the name git gave it.
-                    let given = answer["refName"].as_str().filter(|_| picked.remote);
-                    let branch = Ref {
-                        name: given.map_or(local, str::to_owned),
-                        ..Ref::default()
-                    };
-                    if let Some(draft) = main.picking(number, &id) {
-                        draft.take(target.worktree, Some(branch));
-                    }
-                    main.reload_refs();
+                    let given = answer["refName"].as_str().filter(|_| remote);
+                    then(main, given.map_or(local, str::to_owned));
                 }
                 Err(refusal) => main.refused("Failed to switch ref.", &refusal),
+            }
+        });
+    }
+
+    /// Where taking a ref leads a thread that has started (`resolveBranchSelectionTarget`).
+    fn ref_target(&self, row: &ThreadRow, picked: &Ref) -> starts::Target {
+        let folder = self.starts.folders.get(&row.root);
+        let checkout = folder.and_then(|one| one.root.as_deref());
+        let held = row.worktree.then_some(row.cwd.as_str());
+        starts::selection_target(&row.root, checkout, held, picked)
+    }
+
+    /// The thread's turn runs and taking this ref would move it to another folder
+    /// (`isWorktreeChangeBlocked`).
+    pub(crate) fn ref_blocked(&self, row: &ThreadRow, picked: &Ref) -> bool {
+        row.is_running() && !self.ref_target(row, picked).stays
+    }
+
+    /// A ref was picked for a thread that has started (`selectBranch`).
+    pub fn take_ref(&mut self, picked: Ref) {
+        let Some(row) = self.menu_row() else {
+            return;
+        };
+        if self.ref_blocked(row, &picked) {
+            return;
+        }
+        let thread = row.id.clone();
+        // A local branch of the thread's own folder: the folder stays, and the worker switches
+        // it and records the branch.
+        if !picked.remote && self.ref_target(row, &picked).stays {
+            self.choose_branch(&picked.name);
+            return;
+        }
+        self.close_menu();
+        if self.starts.busy {
+            return;
+        }
+        self.drop_picks();
+        let number = self.starts.picked;
+        match picked.worktree.clone() {
+            None => self.move_to_ref(number, thread, picked),
+            Some(held) => self.confirm_held(held, picked, move |main, picked| {
+                main.move_to_ref(number, thread, picked);
+            }),
+        }
+    }
+
+    fn move_to_ref(&mut self, number: u64, thread: String, picked: Ref) {
+        // Something else was chosen while the worktree was asked: nothing is checked out.
+        if number != self.starts.picked || self.starts.busy {
+            return;
+        }
+        let Some(row) = self.view.shell.thread(&thread) else {
+            return;
+        };
+        if self.ref_blocked(row, &picked) {
+            self.notify(Notice::warning(BLOCKED));
+            return;
+        }
+        let target = self.ref_target(row, &picked);
+        let moves = !target.stays;
+        if target.reuse && moves {
+            self.record_workspace(thread, &picked.name, target.worktree.as_deref(), moves);
+            return;
+        }
+        self.check_out(&target.cwd, &picked, move |main, name| {
+            main.record_workspace(thread, &name, target.worktree.as_deref(), moves);
+        });
+    }
+
+    /// Records where a thread is now. One that moved to another folder lets its agent's session
+    /// go, which started in the folder it was in (`stopThreadSession`).
+    fn record_workspace(
+        &mut self,
+        thread: String,
+        branch: &str,
+        worktree: Option<&str>,
+        moves: bool,
+    ) {
+        let view = if self.thread_id() == Some(thread.as_str()) {
+            self.thread()
+        } else {
+            self.side_chat(&thread).and_then(|chat| chat.view())
+        };
+        let sessions = view.filter(|_| moves);
+        let sessions: Vec<String> = sessions
+            .into_iter()
+            .flat_map(|view| view.origins.sessions.sessions.iter())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for session in sessions {
+            let command = self.new_id("command");
+            let payload = lineage::detach(&command, &thread, &session);
+            self.call(Call::command(payload), |_, _| {});
+        }
+        let id = self.new_id("command");
+        let command = commands::workspace(&id, &thread, branch, worktree);
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                main.refused(
+                    "Checkout switched, but the thread could not be updated",
+                    &refusal,
+                );
             }
         });
     }

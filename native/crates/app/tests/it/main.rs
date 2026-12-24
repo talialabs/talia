@@ -22,6 +22,7 @@ mod archive;
 mod background;
 mod bare_keys;
 mod beside;
+mod branch_remote;
 mod broadcast;
 mod browse;
 mod browser;

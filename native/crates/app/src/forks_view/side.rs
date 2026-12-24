@@ -8,6 +8,7 @@ use rune::{
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
+use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
@@ -190,7 +191,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     };
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread)),
+        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread, app.now)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
         (Some(_), Above::Nothing) => None,
     };
@@ -206,8 +207,8 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 }
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
-fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let list = choose::menu(look, main).filter(|_| main.menu_of() == Some(thread));
+fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> El {
+    let list = choose::menu(look, main, now).filter(|_| main.menu_of() == Some(thread));
     col()
         .key("side-writing")
         .pb(6.0)

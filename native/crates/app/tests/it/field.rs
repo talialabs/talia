@@ -199,13 +199,29 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
     assert!(
         matches!(actions(&runtime).last(), Some(Action::Branches { cwd }) if cwd == "/work/lighthouse")
     );
-    // One that is checked out elsewhere is not offered.
-    assert!(runtime.find("branch:feat/tide-tables").is_none());
+    // One that is checked out elsewhere is listed with its mark.
+    let elsewhere = runtime.elements().into_iter();
+    let mut elsewhere =
+        elsewhere.filter(|one| one.key.as_deref() == Some("branch:feat/tide-tables"));
+    let words = elsewhere.next().and_then(|one| one.accessible_name);
+    assert_eq!(words.as_deref(), Some("feat/tide-tables, worktree"));
     runtime.click("branch:main");
     settle(&mut runtime);
     assert!(
         matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
     );
+}
+
+#[test]
+fn while_a_turn_runs_the_thread_is_not_moved_to_another_worktree() {
+    let mut runtime = scene("streaming");
+    runtime.click("branch");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let of = |key: &str| elements.iter().find(|one| one.key.as_deref() == Some(key));
+    assert!(of("branch:feat/tide-tables").expect("listed").disabled);
+    assert!(!of("branch:main").expect("listed").disabled);
+    assert!(of("refs-blocked").is_some());
 }
 
 #[test]
@@ -222,7 +238,7 @@ fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
         {"name": "old-lamp", "worktreePath": "/work/elsewhere"}], "totalCount": 2});
     answered(&mut runtime, number, refs);
     assert!(runtime.find("branch:lamp-room").is_some());
-    assert!(runtime.find("branch:old-lamp").is_none());
+    assert!(runtime.find("branch:old-lamp").is_some());
     assert!(runtime.find("branch:main").is_none());
 
     runtime.click("create-ref");

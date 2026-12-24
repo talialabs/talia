@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::catalog::{Branch, Catalog};
+use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
@@ -19,6 +19,7 @@ use talia_native_client::thread::Queued;
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
+use talia_native_client::threads::Ref;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
@@ -2513,15 +2514,16 @@ fn providers() -> serde_json::Value {
     ]})
 }
 
-fn branches() -> Vec<Branch> {
-    let branch = |name: &str, current, taken| Branch {
+fn branches() -> Vec<Ref> {
+    let branch = |name: &str, current, worktree: Option<&str>| Ref {
         name: name.into(),
         current,
-        taken,
+        worktree: worktree.map(str::to_owned),
+        ..Ref::default()
     };
     vec![
-        branch("feat/fog-signal", true, false),
-        branch("main", false, false),
-        branch("feat/tide-tables", false, true),
+        branch("feat/fog-signal", true, None),
+        branch("main", false, None),
+        branch("feat/tide-tables", false, Some("/work/tide-tables")),
     ]
 }

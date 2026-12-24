@@ -853,6 +853,10 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- The list of a started thread has the same refs: a remote one is checked out under
+  git's name with its upstream, and one of another worktree takes the thread there
+  (its agent's session is detached; not while a turn runs).
+  `tests/it/branch_remote.rs`.
 - From a pull request, in the list of refs: a typed number, address or checkout
   command, and the project's open requests. The dialog resolves it
   (`git.resolvePullRequest`) and checks it out in the folder or a worktree

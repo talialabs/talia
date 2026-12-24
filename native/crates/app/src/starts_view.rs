@@ -166,6 +166,22 @@ fn mark(line: El, look: &Look, lit: bool) -> El {
     if lit { line.fill(look.hover) } else { line }
 }
 
+/// Refs in their groups, narrowed to those the typed words name, as they are or as a ref's name
+/// would have them (`shouldIncludeBranchPickerItem`).
+pub(crate) fn narrowed<'a>(refs: &'a [Ref], typed: &str) -> Vec<(&'static str, Vec<&'a Ref>)> {
+    let typed = typed.trim().to_lowercase();
+    let named = starts::new_ref_name(&typed);
+    let mut groups = starts::grouped(refs);
+    for (_, refs) in &mut groups {
+        refs.retain(|one| {
+            let name = one.name.to_lowercase();
+            name.contains(&typed) || !named.is_empty() && name.contains(&named)
+        });
+    }
+    groups.retain(|(_, refs)| !refs.is_empty());
+    groups
+}
+
 /// The refs the list shows: as the web app, the page it has is narrowed by what is typed, so the
 /// page of what was typed before offers nothing the words do not name.
 fn shown_refs(main: &Main) -> Vec<(&'static str, Vec<&Ref>)> {
@@ -173,13 +189,7 @@ fn shown_refs(main: &Main) -> Vec<(&'static str, Vec<&Ref>)> {
     let Some(refs) = list.and_then(|list| list.refs.as_ref()) else {
         return Vec::new();
     };
-    let typed = main.starts.search.text.trim().to_lowercase();
-    let mut groups = starts::grouped(&refs.refs);
-    for (_, refs) in &mut groups {
-        refs.retain(|one| one.name.to_lowercase().contains(&typed));
-    }
-    groups.retain(|(_, refs)| !refs.is_empty());
-    groups
+    narrowed(&refs.refs, &main.starts.search.text)
 }
 
 /// The name of the ref the list offers to make of what is typed.
@@ -435,17 +445,18 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .children(previous)
 }
 
-fn ref_line(
+/// A ref's line in the list of a new thread or of a started one (`BranchPickerRefItem`); `root`
+/// is the project's folder.
+pub(crate) fn ref_row(
     look: &Look,
-    main: &Main,
-    draft: &Draft,
+    key: String,
     one: &Ref,
-    lit: Option<&str>,
+    root: &str,
+    chosen: bool,
     now: Millis,
 ) -> El {
-    let chosen = draft.base().is_some_and(|base| base.name == one.name);
     let name = one.name.clone();
-    let badge = starts::badge(one, &draft.row.root);
+    let badge = starts::badge(one, root);
     let default = one.is_default.then_some("default");
     let when = one.committed.filter(|_| !chosen).map(|seconds| {
         let age = age(seconds.saturating_mul(1000), now);
@@ -455,20 +466,36 @@ fn ref_line(
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
-    let picked = one.clone();
-    let busy = main.starts.busy;
-    let key = format!("ref:{name}");
-    let lit = lit == Some(key.as_str());
-    let line = line(look, key, label, Some(chosen));
-    mark(line, look, lit)
-        .disabled(busy)
+    let sign = if one.remote {
+        &icons::CLOUD
+    } else {
+        &icons::BRANCH
+    };
+    line(look, key, label, Some(chosen))
         .on_secondary_press(crate::small_menu_view::branch(&name))
-        .child(icon(&icons::BRANCH, 12.0).color(look.muted))
+        .child(icon(sign, 12.0).color(look.muted))
         .child(words(look, &name))
         .children(badge.map(|badge| dim(look, badge)))
         .children(default.map(|default| dim(look, default)))
         .children(chosen.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
         .children(when)
+}
+
+fn ref_line(
+    look: &Look,
+    main: &Main,
+    draft: &Draft,
+    one: &Ref,
+    lit: Option<&str>,
+    now: Millis,
+) -> El {
+    let chosen = draft.base().is_some_and(|base| base.name == one.name);
+    let picked = one.clone();
+    let key = format!("ref:{}", one.name);
+    let lit = lit == Some(key.as_str());
+    let line = ref_row(look, key, one, &draft.row.root, chosen, now);
+    mark(line, look, lit)
+        .disabled(main.starts.busy)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_ref(picked.clone());
