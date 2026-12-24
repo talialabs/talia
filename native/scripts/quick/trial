@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# The short trial of a quick version on GitHub's Mac: the packaged talia.app opens as a double click does,
+# connects to a server that holds the invented threads of native/looks, shows one of them in a window, and still
+# runs some seconds later. All scenes, both looks and the measuring are native/scripts/mac-run's, which the
+# complete run does.
+#   native/scripts/quick/trial server <server program> <folder>    in the background, before the app is built
+#   native/scripts/quick/trial app <talia.app> <folder>
+set -uo pipefail
+export TALIA_AGENT_SCOPES=
+[ "$(uname)" = Darwin ] && [ "${CI:-}" = true ] || { echo "only for a build machine's Mac"; exit 2; }
+here=$(cd "$(dirname "$0")/../.." && pwd)
+mkdir -p "$3" && out=$(cd "$3" && pwd) || exit 2
+fail() { echo "::error::$*"; [ ! -s "$out/app.log" ] || tail -40 "$out/app.log"; exit 1; }
+case $1 in
+  server)
+    program=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+    mkdir -p "$out/web"
+    echo '<!doctype html><title>talia</title>' > "$out/web/index.html"
+    rm -f "$out/hold"; mkfifo "$out/hold"
+    # Its input never ends: the machine is thrown away after the run.
+    (sleep 3600 > "$out/hold" &)
+    exec node "$here/looks/serve.mjs" "$program" "$out/web" "$out/session.json" < "$out/hold" > "$out/world" 2> "$out/server.log" ;;
+  app) app=$(cd "$2" && pwd) || exit 2 ;;
+  *) exit 2 ;;
+esac
+program=$app/Contents/MacOS/talia-native
+for _ in $(seq 120); do [ -s "$out/world" ] && break; sleep 1; done
+[ -s "$out/world" ] || { cat "$out/server.log"; fail "the server with the invented threads did not start"; }
+
+cat > "$out/windows.swift" <<'SWIFT'
+import CoreGraphics
+let pid = Int(CommandLine.arguments[1])!
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+for window in windows ?? [] where window["kCGWindowOwnerPID"] as? Int == pid && window["kCGWindowLayer"] as? Int == 0 {
+  print(window["kCGWindowNumber"] as? Int ?? 0)
+}
+SWIFT
+home=$out/home
+mkdir -p "$home/Library/Application Support/talia desktop"
+cp "$out/session.json" "$home/Library/Application Support/talia desktop/session.json"
+: > "$out/app.log"
+open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=thread --stdout "$out/app.out" --stderr "$out/app.log" ||
+  fail "the app could not be opened"
+pid=
+for _ in $(seq 60); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+[ -n "$pid" ] || fail "the app did not start, or ended at once"
+for words in "talia: connected" "talia: a thread is open"; do
+  for _ in $(seq 120); do
+    grep -qF "$words" "$out/app.log" && continue 2
+    kill -0 "$pid" 2>/dev/null || fail "the app ended by itself before: $words"
+    sleep 0.5
+  done
+  fail "a minute without: $words"
+done
+sleep 4
+window=$(swift "$out/windows.swift" "$pid" 2>> "$out/capture.log" | head -1)
+[ -n "$window" ] || fail "the app has no window on the screen"
+screencapture -x -o -l "$window" "$out/window.png" 2>> "$out/capture.log" || echo "::warning::no picture of the window"
+kill -0 "$pid" 2>/dev/null || fail "the app ended by itself"
+kill "$pid"
+echo "PASS  it opened, connected, showed a thread in a window and went on running"

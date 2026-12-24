@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""What a quick version must not carry before somebody else has read it and the complete run is green.
+
+  native/scripts/quick/careful <from> <to>     what is touched between two commits; ends with 1 when anything is
+  native/scripts/quick/careful --list          the files, by area
+
+By the names of files, and in every other file of the app by words of the changed lines: a call that sends,
+stops, answers, deletes or signs in can be written anywhere. Tests and drawn scenes do not count.
+"""
+import fnmatch, re, subprocess, sys
+
+# Below native/crates/{app,client}/src, unless it starts with "/". `*` also matches a "/".
+AREAS = {
+    "the updater": """updater* app/updater* app/releases.rs releases.rs updates* app/updates* main.rs store.rs place.rs
+        /native/scripts/sign-mac /native/scripts/put-version /native/scripts/mac-app* /native/scripts/quick/*""",
+    "approvals and questions": """approval* app/asked.rs ask.rs answer.rs choose.rs requests* starts/approval.rs app/starts/approval.rs
+        app/forks/side/ask.rs notices/* app/notices/* floats.rs keys.rs app/keyboard.rs app/shortcuts.rs""",
+    "sending and stopping": """composer.rs app/message.rs send.rs sent* commands.rs outbox* app/outbox.rs client/outbox* client/posted*
+        threads/outbox.rs unsent* app/unsent.rs queue_view.rs app/turns.rs app/on_its_way.rs background.rs app/background.rs
+        app/forks/side* side.rs new_thread.rs app/fresh.rs app/starts/create.rs app/many.rs app/dictation* dictation/words.rs""",
+    "deleting": """delete_dialog.rs *delete.rs *removal.rs archive.rs app/archive.rs tidy.rs app/tidy.rs pull_branch*.rs app/pull_branch.rs
+        app/project.rs rewind* app/rewind.rs restore*.rs app/restore.rs app/restoring.rs app/upkeep* upkeep* app/file_tools/edit.rs""",
+    "sign-in": """pairing.rs sign_in* app/sign_in* app_sign_in.rs access* app/access* ssh* app/ssh.rs secret* app/secret* second_machine*
+        app/second_machine.rs mcp_sign_in* app/mcp_sign_in.rs machines.rs app/machines.rs http.rs transport.rs first_run* app/first_run.rs""",
+}
+WORDS = {
+    "approvals and questions": r"user-input|approval\.respond|request\.respond|acceptForSession|\.(approve|decline)\(",
+    "sending and stopping": r"message\.dispatch|queue\.(resume|clear|send)|thread\.stop|subagent\.stop|stopWorkflow|\.interrupt\(",
+    "deleting": r"(thread|project)\.delete\b|removeWorktree|deleteBranch|remove_dir_all|\"force\"",
+    "sign-in": r"\bauth\.|[Bb]earer|credential",
+}
+ASIDE = re.compile(r"(/tests/|/tests\.rs$|_scenes\.rs$|(^|/)scenes\.rs$)")
+SOURCE = re.compile(r"^native/crates/(?:app|client)/src/(.*)$")
+
+
+def area_of(path):
+    inner = SOURCE.match(path)
+    for area, names in AREAS.items():
+        for name in names.split():
+            if name.startswith("/") and fnmatch.fnmatchcase("/" + path, name):
+                return area
+            if inner and not name.startswith("/") and fnmatch.fnmatchcase(inner[1], name):
+                return area
+    return None
+
+
+def git(*given):
+    return subprocess.run(["git", *given], check=True, capture_output=True, text=True, errors="replace").stdout
+
+
+def main(given):
+    if given == ["--list"]:
+        for path in git("ls-files", "native").splitlines():
+            if not ASIDE.search(path) and area_of(path):
+                print(f"{area_of(path)}\t{path}")
+        return 0
+    if len(given) != 2:
+        sys.exit(__doc__)
+    # A renamed file counts under both names.
+    found = {}
+    for path in git("diff", "--name-only", "--no-renames", *given).splitlines():
+        if ASIDE.search(path):
+            continue
+        area = area_of(path)
+        if area:
+            found[path] = area
+            continue
+        if not path.startswith("native/"):
+            continue
+        changed = [l[1:] for l in git("diff", "-U0", "--no-renames", *given, "--", path).splitlines()
+                   if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+        for area, words in WORDS.items():
+            hit = next((l.strip() for l in changed if re.search(words, l)), None)
+            if hit:
+                found[path] = f"{area} (\"{hit[:80]}\")"
+                break
+    for path, area in sorted(found.items(), key=lambda one: one[1]):
+        print(f"{area}\t{path}")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

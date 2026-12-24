@@ -55,12 +55,14 @@ stand_in gh <<'S'
 set -eu
 [ ! -f "$STATE/signed out" ] || exit 4
 case "$*" in
-  *head_repository*) echo ".github/workflows/release.yml workflow_dispatch talialabs/talia main success" ;;
+  *head_repository*) cat "$STATE/about" 2>/dev/null || echo ".github/workflows/release.yml workflow_dispatch talialabs/talia main success" ;;
   *head_sha) echo 0123abc ;;
   *compare/*) echo behind ;;
   *store.rs*) echo 'pub(crate) const TEAM: &str = "ABCDE12345";' ;;
   *SHA256SUMS*) for to; do :; done; mkdir -p "$to"; (cd "$STATE" && shasum -a 256 talia-mac-app-arm64.zip) >"$to/SHA256SUMS" ;;
-  *"run download"*) for to; do :; done; mkdir -p "$to"; cp "$STATE/talia-mac-app-arm64.zip" "$to/" ;;
+  *"run download"*)
+    for to; do :; done; mkdir -p "$to"; cp "$STATE/talia-mac-app-arm64.zip" "$to/"
+    [ ! -f "$STATE/about" ] || (cd "$STATE" && shasum -a 256 talia-mac-app-arm64.zip) >"$to/SHA256SUMS" ;;
   *) echo "gh $*?" >&2; exit 1 ;;
 esac
 S
@@ -296,7 +298,32 @@ rmdir "$folder/talia.app/Contents/CodeResources"
 ln -s "$image" "$folder/talia.app/Contents/CodeResources"
 ! check || wrong "a link passes"
 
+begin "a quick version" Accepted
+asked=0123abc000000000000000000000000000000000 other=9999999000000000000000000000000000000000
+ends 1 --quick $asked 7 Somebody
+says "not a Quick version run"
+for about in "quick.yml workflow_dispatch talialabs/talia ci-quick/1 success" "quick.yml push somebody/talia ci-quick/1 success" \
+  "quick.yml push talialabs/talia main success" "quick.yml push talialabs/talia ci-quick/1 failure"; do
+  echo ".github/workflows/$about" >"$STATE/about"
+  ends 1 --quick $asked 7 Somebody
+  says "not a Quick version run"
+done
+echo ".github/workflows/quick.yml push talialabs/talia ci-quick/1 success" >"$STATE/about"
+ends 1 7 Somebody
+says "not a Release run"
+ends 1 --quick $other 7 Somebody
+says "built 0123abc, not $other"
+called 0 "codesign"
+printf 'server 0123abc\n' >>"$STATE/new/talia-mac-app-arm64/VERSION"
+tar -cf "$STATE/talia-mac-app-arm64.zip" -C "$STATE/new" talia-mac-app-arm64
+ends 0 --quick $asked 7 Somebody
+says "a quick version: not to be published"
+silent "gh release create"
+[ -f "$kept/talia-mac-app-arm64.zip" ] || wrong "there is no zip"
+
 begin "wrong arguments" Accepted
+ends 2 --quick 0123abc 7 Somebody
+ends 2 --quick 0123abc000000000000000000000000000000000 --resume "$STATE"
 ends 2
 ends 2 7
 ends 2 --wait soon 7 Somebody

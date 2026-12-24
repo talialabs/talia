@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Makes talia-mac-app-arm64.zip of a quick version, as scripts/release/assemble does of a release, from the new
+# app and what the Release run with its server holds already:
+#
+#   native/scripts/quick/assemble <version> <commit of the app> <commit of the server> <talia.app> <the release's folder> <out>
+#
+# The version says of both halves which commit they are of: VERSION beside the app (`talia`, `server`), and under
+# the signature Info.plist (TaliaCommit, TaliaServerCommit). The server's papers are the release's, whose server
+# it is; the app's are made again when its crates are others than then.
+set -euo pipefail
+[ $# = 6 ] || { sed -n 2,10p "$0" >&2; exit 2; }
+version=$1 commit=$2 server=$3 app=$4 release=$5 out=$6
+top=$(cd "$(dirname "$0")/../../.." && pwd)
+name=talia-mac-app-arm64
+for hash in "$commit" "$server"; do
+  [[ $hash =~ ^[0-9a-f]{40}$ ]] || { echo "assemble: $hash is no whole commit" >&2; exit 1; }
+done
+rm -rf "$out"
+mkdir -p "$out/$name"
+folder=$out/$name
+cp -R "$app" "$folder/talia.app"
+plist=$folder/talia.app/Contents/Info.plist
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion ${version%%-*}" \
+  -c "Add :TaliaCommit string $commit" -c "Add :TaliaServerCommit string $server" "$plist"
+codesign --force --sign - "$folder/talia.app"
+codesign --verify --strict "$folder/talia.app"
+printf 'talia %s\nrelease %s\nserver %s\n' "${commit:0:10}" "$version" "${server:0:10}" >"$folder/VERSION"
+for paper in LICENSE LICENSE-upstream THIRD-PARTY-server.txt; do cp "$release/$paper" "$folder/$paper"; done
+if [ "$(git -C "$top" rev-parse "$server:native/Cargo.lock")" = "$(git -C "$top" rev-parse HEAD:native/Cargo.lock)" ]; then
+  cp "$release/THIRD-PARTY.txt" "$folder/THIRD-PARTY.txt"
+else
+  "$top/scripts/release/third-party" "$folder/THIRD-PARTY.txt" --workspace "$top/native" --package talia-native --target aarch64-apple-darwin \
+    --note "Rune's notices and the licences of its fonts and grammars are in talia.app/Contents/Resources."
+fi
+sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/${commit:0:10}, its server ${server:0:10}/g" -e "s/@ARCH@/arm64/g" \
+  "$top/scripts/release/README-mac-app.md" >"$folder/README.md"
+"$top/scripts/release/check-private" "$folder"
+ditto -c -k --keepParent "$folder" "$out/$name.zip"
+(cd "$out" && shasum -a 256 "$name.zip" >SHA256SUMS)
+cat "$folder/VERSION" "$out/SHA256SUMS"
