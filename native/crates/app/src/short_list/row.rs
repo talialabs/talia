@@ -724,6 +724,9 @@ fn control(look: &Look, key: &str, words: &str) -> El {
         .focusable(true)
         .press_on_return()
         .label(words)
+/// A button's ring beside a row's own, as the fork's page draws them.
+const BUTTON_RING: f32 = 0.5;
+
         .h(TITLE_LINE)
         .px(CONTROL_IN)
         .gap(CONTROL_GAP)
@@ -737,6 +740,8 @@ fn control(look: &Look, key: &str, words: &str) -> El {
 fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = (Arc::clone(server), thread.to_owned());
     button
+        // Inside the button: what reaches past it, the row's edge cuts off.
+        .focus_ring(2.0, -3.0, look.kit.c.border_focus.alpha(BUTTON_RING))
         .child(
             icon(&icons::CLOSE, CONTROL_ICON)
                 .color(look.section)
