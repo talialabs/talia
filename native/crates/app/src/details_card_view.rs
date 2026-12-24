@@ -42,7 +42,7 @@ pub(crate) fn section_body() -> El {
 
 /// A section of the card: its heading, which closes it, what stands beside the heading, and
 /// what it holds.
-fn section(
+pub(crate) fn section(
     look: &Look,
     main: &Main,
     title: &'static str,

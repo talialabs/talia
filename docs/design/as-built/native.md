@@ -891,10 +891,17 @@ The session and week rows (`app/limits.rs`) come from `client/limits.rs` `detail
 own code (`tests/upstream/details_limits.mjs`, which reads that checkout): the thread's login alone, or the hubs it goes
 through (pooled by `usage/pools.rs`), and no row where the server never reported limits. One provider with one account
 and at most two windows has plain rows; else a row folds them, shut at first where there is a week, remembered per
-server and login. "Set up" opens the Usage page, whose question allows the access; it shows only while that question is
-open and the session may answer it. Not drawn: the reset beside a short window's name (the web's row is too narrow
+server and login. "Set up" shows to a session that may allow the access: it opens the Usage page while that page's
+question is open, and else the login's card in the settings, which has the switch. Not drawn: the reset beside a short window's name (the web's row is too narrow
 for it too), the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
 where the agent compacts by itself (the threshold is on the wire and not read).
+
+The machine's row ends with the preferred editor's button and what opens the list of editors (`git_actions.rs`); where
+the order parts "Open in" from the machine, it has a row of its own with the same chooser. No editor's own icon is
+drawn (each would need its notice). An action row without an action reads "Add action" and keeps its chevron: the
+folder's `t3.json` is read only when that list opens, so the card cannot know whether it offers any. The Changes row
+draws no base: it is in the row's help and read out with the exact counts, which are shortened from 100,000 on
+(`details_card::change_total`, compared with the card's own rule in `tests/upstream/details_totals.mjs`).
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.

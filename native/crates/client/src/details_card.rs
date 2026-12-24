@@ -20,6 +20,30 @@ pub const TERMINAL: &str = "terminal:operate";
 /// The permission that running and pausing an automation take.
 pub const OPERATE: &str = "orchestration:operate";
 
+/// One count of the card's Changes row, as the redesigned card draws it (`formatDiffTotal`): in
+/// full below 100,000, from there on like `2.3M`, with halves rounded up.
+#[must_use]
+pub fn change_total(count: u64) -> String {
+    if count < 100_000 {
+        return crate::usage::format::grouped(&count.to_string());
+    }
+    const UNITS: [(u128, &str); 4] = [
+        (1_000, "K"),
+        (1_000_000, "M"),
+        (1_000_000_000, "B"),
+        (1_000_000_000_000, "T"),
+    ];
+    let tenths = |scale: u128| (u128::from(count) * 20 + scale) / (scale * 2);
+    // The unit is chosen as after rounding, so that 999,999 reads 1M.
+    let found = UNITS.iter().find(|(scale, _)| tenths(*scale) < 10_000);
+    let (scale, unit) = found.copied().unwrap_or(UNITS[UNITS.len() - 1]);
+    let tenths = tenths(scale);
+    match tenths % 10 {
+        0 => format!("{}{unit}", tenths / 10),
+        rest => format!("{}.{rest}{unit}", tenths / 10),
+    }
+}
+
 /// Whether what `/api/auth/session` answered grants `scope` (`sessionGrantsScope`).
 #[must_use]
 pub fn may(session: &Value, scope: &str) -> bool {
@@ -191,6 +215,15 @@ mod tests {
             &json!({"authenticated": false, "scopes": [PREVIEW]}),
             PREVIEW
         ));
+    }
+
+    #[test]
+    fn change_totals_read_as_the_redesigned_card_writes_them() {
+        let expected = include_str!("../tests/upstream/expected/details_totals.json");
+        let cases: Vec<(u64, String)> = serde_json::from_str(expected).unwrap();
+        for (count, written) in cases {
+            assert_eq!(change_total(count), written, "{count}");
+        }
     }
 
     #[test]

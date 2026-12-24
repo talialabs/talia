@@ -871,8 +871,8 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
             pinned(&(action.id(), &action.command, action.opens()), run)
         }
         None => {
-            let drawn = sign(look, &icons::TERMINAL);
-            entry(look, drawn, "Add project action…", None, None)
+            let drawn = sign(look, &icons::PLUS);
+            entry(look, drawn, "Add action", None, None)
                 .key("add-first-action")
                 .expanded(main.action_form.is_some())
                 .on_press(|app: &mut App, tx: &mut Tx| {
