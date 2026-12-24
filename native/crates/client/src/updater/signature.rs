@@ -12,6 +12,14 @@ use std::process::{Command, Stdio};
 use super::Failure;
 use crate::store::{TEAM, requirement};
 
+/// SECURITY: true only in a build made with `TALIA_TRIAL_SIGNATURES=yes` while it was compiled, for a
+/// trial of the update on a Mac that has no signature of talia's: it takes any signature that is
+/// whole. Nothing that is set, asked or answered later turns it on, and `--check-version`, which
+/// `scripts/put-version` asks of a version before a person gets it, says no in such a build. As it is
+/// released (without debug assertions) it does not even compile.
+pub const TRIAL: bool = matches!(option_env!("TALIA_TRIAL_SIGNATURES"), Some("yes"));
+const _: () = assert!(!TRIAL || cfg!(debug_assertions));
+
 const CODESIGN: &str = "/usr/bin/codesign";
 const SPCTL: &str = "/usr/sbin/spctl";
 const PLUTIL: &str = "/usr/bin/plutil";
@@ -49,33 +57,56 @@ impl Tools for System {
 /// When it is not, or when that cannot be found out.
 pub fn verify(app: &Path, version: &str) -> Result<(), Failure> {
     if cfg!(target_os = "macos") {
-        return signed(app, version, TEAM, &System);
+        return if TRIAL {
+            whole(app, version, &System)
+        } else {
+            signed(app, version, TEAM, &System)
+        };
     }
     Ok(())
 }
 
 fn signed(app: &Path, version: &str, team: &str, tools: &dyn Tools) -> Result<(), Failure> {
     let no = |why: &str| Err(Failure::Signature(why.to_owned()));
-    let run = |program: &str, given: &[&str], app: &Path| {
-        let ran = tools.run(program, given, app);
-        ran.map_err(|error| Failure::Signature(format!("{program} cannot be asked: {error}")))
-    };
     let Some(requirement) = requirement(team) else {
         return no("this version of the app knows no signature yet");
     };
     // Every file of the bundle and the server in it are as they were signed.
     let requirement = format!("-R={requirement}");
     let whole = ["--verify", "--deep", "--strict", &requirement];
-    if !run(CODESIGN, &whole, app)?.0 {
+    if !run(tools, CODESIGN, &whole, app)?.0 {
         return no("it is not signed by talia's developer, or was changed since");
     }
-    let (accepted, said) = run(SPCTL, &["-a", "-vv", "-t", "exec"], app)?;
+    let (accepted, said) = run(tools, SPCTL, &["-a", "-vv", "-t", "exec"], app)?;
     if !accepted || !said.lines().any(|line| line == NOTARIZED) {
         return no("Apple has not notarized it");
     }
-    // Under the signature, unlike the VERSION file beside the app.
+    is_version(app, version, tools)
+}
+
+fn run(
+    tools: &dyn Tools,
+    program: &str,
+    given: &[&str],
+    app: &Path,
+) -> Result<(bool, String), Failure> {
+    let ran = tools.run(program, given, app);
+    ran.map_err(|error| Failure::Signature(format!("{program} cannot be asked: {error}")))
+}
+
+/// [`signed`] in a [`TRIAL`] build: nothing was changed since it was signed, by whomever.
+fn whole(app: &Path, version: &str, tools: &dyn Tools) -> Result<(), Failure> {
+    if !run(tools, CODESIGN, &["--verify", "--deep", "--strict"], app)?.0 {
+        let why = "it is not signed, or was changed since".to_owned();
+        return Err(Failure::Signature(why));
+    }
+    is_version(app, version, tools)
+}
+
+/// Under the signature, unlike the VERSION file beside the app.
+fn is_version(app: &Path, version: &str, tools: &dyn Tools) -> Result<(), Failure> {
     let named = ["-extract", "CFBundleShortVersionString", "raw", "-o", "-"];
-    let (read, said) = run(PLUTIL, &named, &app.join("Contents/Info.plist"))?;
+    let (read, said) = run(tools, PLUTIL, &named, &app.join("Contents/Info.plist"))?;
     if !read || said.trim_end() != version {
         return Err(Failure::Version(version.to_owned()));
     }
@@ -160,6 +191,25 @@ mod tests {
         for plutil in [(true, "0.1.0\n"), (true, ""), (false, "0.2.0")] {
             assert!(refused(Mac { plutil, ..mac() }), "{plutil:?}");
         }
+    }
+
+    #[test]
+    fn only_a_build_for_a_trial_takes_any_signature_and_that_is_no_usual_one() {
+        assert!(!std::hint::black_box(TRIAL));
+        let stranger = Mac {
+            codesign: (true, ""),
+            spctl: (false, "rejected"),
+            ..mac()
+        };
+        let app = Path::new("/x/talia.app");
+        assert_eq!(whole(app, "0.2.0", &stranger), Ok(()));
+        assert!(signed(app, "0.2.0", GOOD, &stranger).is_err());
+        let broken = Mac {
+            codesign: (false, "a sealed resource is missing or invalid"),
+            ..mac()
+        };
+        assert!(whole(app, "0.2.0", &broken).is_err());
+        assert!(whole(app, "0.3.0", &stranger).is_err());
     }
 
     #[test]

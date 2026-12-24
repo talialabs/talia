@@ -312,6 +312,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
+    bindings_here: Option<Rc<serde_json::Value>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
     pub(crate) pointer: pointer::Pointer,
@@ -459,6 +461,8 @@ pub struct Main {
     fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
     pub save_again: bool,
+    /// So was "Restart to update".
+    pub update_asked: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -626,6 +630,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Read from the disk, and not shown since.
+    restored: bool,
 }
 
 struct Asking {
@@ -744,6 +750,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            bindings_here: None,
             pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
@@ -1328,6 +1335,7 @@ fn smoothing(device: &Device) -> Option<FontSmoothing> {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.updater.versions.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
     app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
@@ -1346,7 +1354,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if asked {
             app.save_again();
         }
-        asked
+        let main = app.main_mut();
+        let update = main.is_some_and(|main| std::mem::take(&mut main.update_asked));
+        if update {
+            app.press_update();
+        }
+        asked | update
     });
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
@@ -1365,6 +1378,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After what a restart waits for was heard.
+    let (due, told) = app.versions_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
@@ -1373,6 +1392,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
+    app.follow_bindings();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
@@ -1644,6 +1664,7 @@ impl Main {
             came_back: HashMap::new(),
             fresh: std::collections::HashSet::new(),
             save_again: false,
+            update_asked: false,
             environment: String::new(),
             details_hidden: false,
             card_floating: None,

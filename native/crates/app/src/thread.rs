@@ -9,8 +9,8 @@ use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{
-    browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
-    tabs_view,
+    agent_sign, browser_float_view, composer, find_view, navigate_view, pane_view, setup_card,
+    subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -76,7 +76,8 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(app.look(dark), model, &row.provider, Some(parent))
+    let driver = agent_sign::driver(main, &row.provider);
+    subagent::bar(app.look(dark), model, driver, Some(parent))
 }
 
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the

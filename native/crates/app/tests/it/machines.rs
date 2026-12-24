@@ -248,7 +248,7 @@ fn the_question_about_forgetting_a_server_says_where_it_is() {
 }
 
 /// Tab, until the control with this key has the keyboard.
-fn tab_to(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn tab_to(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..200 {
         runtime.key(KeyEvent::from(Key::Tab));
         settle(runtime);
@@ -260,7 +260,7 @@ fn tab_to(runtime: &mut Runtime<App>, key: &str) {
     panic!("Tab does not reach {key}");
 }
 
-fn hit(runtime: &mut Runtime<App>, key: Key) {
+pub(crate) fn hit(runtime: &mut Runtime<App>, key: Key) {
     runtime.key(KeyEvent::from(key));
     settle(runtime);
 }
@@ -442,7 +442,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
 }
 
 /// Opens a file beside the shown thread, with the keyboard at its start.
-fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
+pub(crate) fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("a server is shown");
         main.open_surface(Surface::File(path.to_owned()));
@@ -459,7 +459,7 @@ fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
     });
 }
 
-fn type_letter(runtime: &mut Runtime<App>, letter: &str) {
+pub(crate) fn type_letter(runtime: &mut Runtime<App>, letter: &str) {
     runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
     settle(runtime);
 }

@@ -27,6 +27,7 @@ fn newer() -> Newer {
         version: "0.2.0".to_owned(),
         page: "https://github.com/talialabs/talia/releases/tag/v0.2.0".to_owned(),
         notes: NOTES.to_owned(),
+        folder: None,
     }
 }
 

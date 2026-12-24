@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Puts a signed and notarized version of the Mac app into the folder where the app that runs on this
+# Mac looks for newer ones. It finds it within some seconds, says what is new, and one press there
+# updates it.
+#
+#   native/scripts/put-version <folder that sign-mac kept> "<one line: what is new>" [folder of versions]
+#   ssh <mac> bash -s -- signed/run-123 "'Lists scroll again'" <native/scripts/put-version
+#
+#   folder of versions   default ~/talia-signed; the app looks elsewhere only when it is told so
+#                        (TALIA_VERSIONS, or a path in `versions-folder` beside what the app keeps)
+#
+# What is there under <version> is whole: it gets that name last. A version that is there already is
+# not replaced. The app itself checks the signature, the notarization, the sum and the version again.
+# macOS runs this with bash 3.2.
+set -euo pipefail
+name=talia-mac-app-arm64
+fail() { echo "put-version: $*" >&2; exit 1; }
+[ $# = 2 ] || [ $# = 3 ] || fail "usage: put-version <folder that sign-mac kept> \"<what is new>\" [folder of versions]"
+kept=$1 new=$2 to=${3:-$HOME/talia-signed}
+[ "$(uname)" = Darwin ] || fail "this needs a Mac"
+umask 022
+[ -n "${new//[[:space:]]/}" ] || fail "say in one line what is new"
+case $new in *$'\n'*) fail "what is new is one line" ;; esac
+app=$kept/$name/talia.app zip=$kept/$name.zip
+[ -d "$app" ] && [ -f "$zip" ] || fail "$kept has no signed app and zip: did sign-mac end with 'done'?"
+
+work=
+trap '[ -z "$work" ] || rm -rf "$work"' EXIT
+mkdir -p "$to"
+work=$(mktemp -d "$to/.putting.XXXXXX")
+chmod 755 "$work"
+cp "$zip" "$work/$name.zip"
+# What is asked is what lies in the zip, not the folder beside it.
+mkdir "$work/look"
+ditto -x -k "$work/$name.zip" "$work/look"
+app=$work/look/$name/talia.app
+version=$(sed -n 's/^release //p' "$work/look/$name/VERSION")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || fail "the zip does not say its version"
+[ ! -e "$to/$version" ] || fail "$version is there already: $to/$version"
+codesign --verify --deep --strict "$app" || fail "the signature of the app in $zip is broken"
+said=$(spctl -a -vv -t exec "$app" 2>&1) || fail "Gatekeeper refuses it: $said"
+grep -qx 'source=Notarized Developer ID' <<<"$said" ||
+  fail "Apple has not notarized it, so the app would refuse it: sign-mac --resume $kept"
+# As the app that runs will ask it. A build that was made for a trial says no.
+said=$("$app/Contents/MacOS/talia-native" --check-version "$app" "$version") || fail "the app would refuse it: ${said#no: }"
+rm -rf "$work/look"
+(cd "$work" && shasum -a 256 "$name.zip" >SHA256SUMS)
+printf '%s\n' "$new" >"$work/new.txt"
+mv "$work" "$to/$version"
+work=
+echo "put-version: $version lies in $to/$version"

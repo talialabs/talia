@@ -37,6 +37,7 @@ fn newer(runtime: &mut Runtime<App>) {
             version: "0.2.0".to_owned(),
             page: PAGE.to_owned(),
             notes: String::new(),
+            folder: None,
         });
     });
     settle(runtime);

@@ -434,7 +434,8 @@ impl Main {
             .keeping("Allow retry", move |main, notice| {
                 main.ask_retry(doubted, notice);
             })
-            .keeping("Open thread", move |main, _| main.open_started(&thread));
+            .keeping("Open thread", move |main, _| main.open_started(&thread))
+            .kept_goes();
         self.notify(notice);
     }
 
@@ -482,7 +483,8 @@ impl Main {
             .stays()
             .keeping("Restore prompt", move |main, notice| {
                 main.restore_held(number, notice);
-            });
+            })
+            .kept_goes();
         self.notify(notice);
     }
 
