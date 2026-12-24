@@ -1,0 +1,975 @@
+//! The pages an agent showed, drawn on this computer (`crate::page`) instead of by the server: which
+//! are open, what of them is painted, and what a person does to them.
+//!
+//! One worker draws all pages of a server. A page it cannot draw as a browser does, or that brought
+//! it down twice, is the server's picture again (`super::html`), for as long as the app runs.
+//!
+//! A page is a column of strips ([`STRIP`] of the screen's rows each). Only those on the screen and
+//! next to it are painted, and the strips of the last few pages are kept when they leave it.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use rune::{KeyEvent, Pixels, WakeKey, Waker};
+use talia_native_client::attached::{self, Source};
+use talia_native_client::browser;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::time::Millis;
+use talia_native_page::{Held, Input, Look, Mouse, Scroller, Size, Told};
+
+use super::browser::{Pressed, page_key};
+use super::html::Spot;
+use super::live_html::PRESSED;
+use super::{App, Main};
+use crate::page::host::{Lost, PATIENCE, Worker};
+use crate::page::wire::{Ask, STRIP, Said};
+use crate::pdf::host::{self, Stamp};
+
+pub(super) const WAKE: WakeKey = WakeKey::new(142);
+/// So many strips are painted of a page before any of it was on the screen.
+const FIRST: u32 = 2;
+/// The strips of so many pages that are not on the screen are kept.
+const KEPT: usize = 8;
+/// So many pages stay open that are not on the screen.
+const MOST_OPEN: usize = 24;
+/// After so long without a page on the screen the worker is let go, and its memory with it.
+const REST: Millis = 120_000;
+/// A page that is not here by then says that it is coming.
+const PATIENT: Millis = 400;
+/// How long the mouse rests on something with a `title` before the page's words are shown.
+const HINT: Millis = 400;
+/// While the wheel keeps turning, what it started to scroll goes on scrolling.
+const TURNING: Millis = 150;
+/// A page that brought the worker down so often is not opened again.
+const STRIKES: u32 = 2;
+/// Longer than any page the server takes.
+const LONGEST: usize = 32 * 1024 * 1024;
+
+/// A page as one spot shows it.
+pub type Key = (Spot, String);
+
+/// Why a page is the server's to draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refused {
+    /// The worker cannot draw it, or did not live through it.
+    Unfit,
+    /// Its text could not be had: trying again may help.
+    Unread,
+}
+
+pub struct Strip {
+    pub pixels: Pixels,
+    /// In the screen's pixels.
+    pub size: (u32, u32),
+}
+
+/// What a page's words under the mouse are, and since when it is there.
+struct Hint {
+    words: String,
+    due: Millis,
+    /// Where the mouse was when they were shown, in the page's CSS pixels: they stay there.
+    shown: Option<(f32, f32)>,
+}
+
+/// One page in one spot.
+pub struct Shown {
+    /// The worker's name for it, while it is open there.
+    number: Option<u64>,
+    text: Option<Arc<str>>,
+    /// The text was asked for.
+    asking: bool,
+    look: Option<Look>,
+    size: Option<Size>,
+    /// How many of the screen's pixels make one of the window's points.
+    screen: f32,
+    /// The whole page's size in the screen's pixels.
+    laid: Option<(u32, u32)>,
+    pub strips: BTreeMap<u32, Strip>,
+    scrollers: Vec<Scroller>,
+    /// The strips on the screen.
+    visible: HashSet<u32>,
+    /// What the worker was last asked to paint.
+    held: Range<u32>,
+    pub cursor: String,
+    typing: bool,
+    hint: Option<Hint>,
+    /// The mouse in the page's CSS pixels, and the buttons that are down.
+    mouse: Mouse,
+    /// When the person last pressed something in it.
+    pressed: Option<Millis>,
+    /// When it was first wanted, until it is there.
+    wanted: Option<Millis>,
+    pub is_slow: bool,
+    used: u64,
+}
+
+impl Shown {
+    fn new(now: Millis) -> Self {
+        Self {
+            number: None,
+            text: None,
+            asking: false,
+            look: None,
+            size: None,
+            screen: 1.0,
+            laid: None,
+            strips: BTreeMap::new(),
+            scrollers: Vec::new(),
+            visible: HashSet::new(),
+            held: 0..0,
+            cursor: String::new(),
+            typing: false,
+            hint: None,
+            mouse: Mouse::default(),
+            pressed: None,
+            wanted: Some(now),
+            is_slow: false,
+            used: 0,
+        }
+    }
+
+    /// The whole page's width and height in points, once they are known.
+    #[must_use]
+    pub fn size(&self) -> Option<(f32, f32)> {
+        self.laid.map(|size| self.points(size))
+    }
+
+    /// How many strips the page has.
+    #[must_use]
+    pub fn count(&self) -> u32 {
+        self.laid.map_or(0, |(_, tall)| tall.div_ceil(STRIP))
+    }
+
+    /// A size of the screen's pixels in points.
+    #[expect(clippy::cast_precision_loss, reason = "a page's width and height")]
+    #[must_use]
+    pub fn points(&self, (wide, tall): (u32, u32)) -> (f32, f32) {
+        (wide as f32 / self.screen, tall as f32 / self.screen)
+    }
+
+    /// How tall a strip is in points.
+    #[must_use]
+    pub fn strip_height(&self, strip: u32) -> f32 {
+        let tall = self.laid.map_or(0, |(_, tall)| tall);
+        let rows = tall.saturating_sub(strip * STRIP).min(STRIP);
+        self.points((0, rows)).1
+    }
+
+    /// The words under the mouse, and where it is in points.
+    #[must_use]
+    pub fn hint(&self) -> Option<(&str, (f32, f32))> {
+        let hint = self.hint.as_ref()?;
+        let (x, y) = hint.shown?;
+        let at = 1.0 / self.css_per_point();
+        Some((&hint.words, (x * at, y * at)))
+    }
+
+    fn css_per_point(&self) -> f32 {
+        let scale = self.size.map_or(self.screen, |size| size.scale);
+        self.screen / scale.max(0.01)
+    }
+
+    /// The strips it should have now. None of a page off the screen: it stands still there.
+    fn wanted(&self) -> Range<u32> {
+        let seen = self.visible.iter().min().zip(self.visible.iter().max());
+        match seen {
+            Some((first, last)) => first.saturating_sub(1)..last + 3,
+            None if self.strips.is_empty() => 0..FIRST,
+            None => 0..0,
+        }
+    }
+
+    /// Whether the wheel, turned by this much here, moves a part of the page.
+    fn scrolls(&self, (right, down): (f32, f32)) -> bool {
+        let along = right.abs() > down.abs();
+        self.scrollers.iter().any(|one| {
+            let [x, y, w, h] = one.place;
+            let is_here = (x..x + w).contains(&self.mouse.x) && (y..y + h).contains(&self.mouse.y);
+            let room = match along {
+                true if right > 0.0 => one.room[1],
+                true => one.room[0],
+                false if down > 0.0 => one.room[3],
+                false => one.room[2],
+            };
+            is_here && room > 0.5
+        })
+    }
+
+    /// Whether the person has just pressed something, which a page needs to be allowed what it
+    /// does outside of itself. It counts once.
+    fn take_press(&mut self, now: Millis) -> bool {
+        let pressed = self.pressed.take();
+        pressed.is_some_and(|at| now - at <= PRESSED)
+    }
+}
+
+pub struct State {
+    /// Whether pages are drawn here. Off where nothing may start a process.
+    pub on: bool,
+    /// The program that is the worker; None: this one.
+    program: Option<PathBuf>,
+    patience: Duration,
+    waker: Option<Waker>,
+    /// This program's file when the app began.
+    began: Stamp,
+    worker: Option<Worker>,
+    pages: HashMap<Key, Shown>,
+    /// The pages the server draws after all.
+    refused: HashMap<String, Refused>,
+    /// How often the worker was lost over a page.
+    strikes: HashMap<String, u32>,
+    /// How tall pages were, by their width in points: what the place of one that is not open is.
+    heights: HashMap<(String, u32), f32>,
+    /// The page that wants the clipboard's text.
+    pasting: Option<Key>,
+    number: u64,
+    clock: u64,
+    /// When the wheel last scrolled the conversation from over a page.
+    passed: Millis,
+    /// Since when no page is on the screen.
+    unseen: Option<Millis>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            on: false,
+            program: None,
+            patience: PATIENCE,
+            waker: None,
+            began: host::own_stamp(),
+            worker: None,
+            pages: HashMap::new(),
+            refused: HashMap::new(),
+            strikes: HashMap::new(),
+            heights: HashMap::new(),
+            pasting: None,
+            number: 0,
+            clock: 0,
+            passed: 0,
+            unseen: None,
+        }
+    }
+}
+
+/// A width in points as a part of a key.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a window's width"
+)]
+fn whole(width: f32) -> u32 {
+    width.round().max(0.0) as u32
+}
+
+impl State {
+    /// Whether this page is drawn here.
+    #[must_use]
+    pub fn draws(&self, attachment: &str) -> bool {
+        self.on && !self.refused.contains_key(attachment)
+    }
+
+    #[must_use]
+    pub fn get(&self, spot: Spot, attachment: &str) -> Option<&Shown> {
+        self.pages.get(&(spot, attachment.to_owned()))
+    }
+
+    /// How tall a page was when it was last this wide.
+    #[must_use]
+    pub fn height(&self, attachment: &str, width: f32) -> Option<f32> {
+        let of = (attachment.to_owned(), whole(width));
+        self.heights.get(&of).copied()
+    }
+
+    fn ask(&self, ask: Ask) {
+        if let Some(worker) = &self.worker {
+            worker.ask(ask);
+        }
+    }
+
+    fn numbered(&self, number: u64) -> Option<Key> {
+        let mut pages = self.pages.iter();
+        let found = pages.find(|(_, one)| one.number == Some(number));
+        found.map(|(key, _)| key.clone())
+    }
+
+    /// Forgets that a page's text could not be had.
+    pub(super) fn try_again(&mut self, attachment: &str) {
+        if self.refused.get(attachment) == Some(&Refused::Unread) {
+            self.refused.remove(attachment);
+        }
+    }
+
+    /// Closes a page in the worker. What was painted of it stays.
+    fn close(&mut self, key: &Key) {
+        let Some(one) = self.pages.get_mut(key) else {
+            return;
+        };
+        one.held = 0..0;
+        one.scrollers.clear();
+        one.hint = None;
+        one.typing = false;
+        if let Some(page) = one.number.take() {
+            self.ask(Ask::Close { page });
+        }
+    }
+
+    /// Lets go of what was longest off the screen. Whether any of it was painted.
+    fn evict(&mut self) -> bool {
+        let unseen = self.pages.iter().filter(|(_, one)| {
+            one.visible.is_empty() && (one.number.is_some() || !one.strips.is_empty())
+        });
+        let mut unseen: Vec<(u64, Key)> =
+            unseen.map(|(key, one)| (one.used, key.clone())).collect();
+        unseen.sort_unstable_by_key(|(used, _)| std::cmp::Reverse(*used));
+        let mut let_go = false;
+        for (at, (_, key)) in unseen.iter().enumerate() {
+            if at >= MOST_OPEN {
+                self.close(key);
+            }
+            if at >= KEPT
+                && let Some(one) = self.pages.get_mut(key)
+            {
+                // A page that is open but was never seen keeps the little that was painted of it.
+                let is_new = one.number.is_some() && one.held == (0..FIRST);
+                if !is_new && !one.strips.is_empty() {
+                    one.strips.clear();
+                    let_go = true;
+                }
+            }
+        }
+        let_go
+    }
+}
+
+impl App {
+    /// Draws pages on this computer from now on: in the real app, which may start a process.
+    pub(crate) fn draw_pages_here(&mut self) {
+        self.pages_here = true;
+        for main in self.machines.every_parked() {
+            main.draw_pages_here();
+        }
+        if let Some(main) = self.main_mut() {
+            main.draw_pages_here();
+        }
+    }
+}
+
+impl Main {
+    pub(super) fn draw_pages_here(&mut self) {
+        self.html.own.on = true;
+        self.html.version += 1;
+    }
+
+    pub(crate) fn set_page_waker(&mut self, waker: Option<Waker>) {
+        self.html.own.waker = waker;
+    }
+
+    /// Draws pages with this program, which may take so long over one, for tests.
+    pub fn set_page_program(&mut self, program: PathBuf, patience: Duration) {
+        self.html.own.on = true;
+        self.html.own.program = Some(program);
+        self.html.own.patience = patience;
+    }
+
+    /// The process that draws the pages, for a test.
+    #[must_use]
+    pub fn page_worker(&self) -> Option<u32> {
+        self.html.own.worker.as_ref().map(Worker::id)
+    }
+
+    /// A page stands in a spot: this wide, on a screen this sharp, in this look.
+    pub fn own_page_sized(
+        &mut self,
+        key: &Key,
+        size: Size,
+        screen: f32,
+        look: &Look,
+        now: Millis,
+    ) {
+        let own = &mut self.html.own;
+        own.clock += 1;
+        let used = own.clock;
+        let one = own
+            .pages
+            .entry(key.clone())
+            .or_insert_with(|| Shown::new(now));
+        one.used = used;
+        one.screen = screen;
+        let before = one.size.replace(size);
+        if one.look.as_ref() != Some(look) {
+            one.look = Some(look.clone());
+            // What was painted stays until it is painted anew.
+            own.close(key);
+        } else if before != Some(size)
+            && let Some(page) = one.number
+        {
+            own.ask(Ask::Resize { page, size });
+        }
+        self.tend_own_page(key);
+    }
+
+    /// A strip of a page came onto the screen or left it.
+    pub fn own_page_seen(&mut self, key: &Key, strip: u32, on: bool, now: Millis) {
+        let own = &mut self.html.own;
+        own.clock += 1;
+        let used = own.clock;
+        let one = own
+            .pages
+            .entry(key.clone())
+            .or_insert_with(|| Shown::new(now));
+        one.used = used;
+        if on {
+            one.visible.insert(strip);
+            if one.laid.is_none() {
+                one.wanted.get_or_insert(now);
+            }
+        } else {
+            one.visible.remove(&strip);
+        }
+        let is_seen = own.pages.values().any(|one| !one.visible.is_empty());
+        own.unseen = if is_seen {
+            None
+        } else {
+            Some(own.unseen.unwrap_or(now))
+        };
+        self.tend_own_page(key);
+    }
+
+    /// The large view is closed: nothing of the page in it is kept.
+    pub(super) fn drop_own_page(&mut self, spot: Spot, attachment: &str) {
+        let key = (spot, attachment.to_owned());
+        self.html.own.close(&key);
+        self.html.own.pages.remove(&key);
+    }
+
+    /// Takes a page one step on: its text, then the worker, then the strips.
+    fn tend_own_page(&mut self, key: &Key) {
+        let own = &mut self.html.own;
+        if !own.draws(&key.1) {
+            return;
+        }
+        let texts = own.pages.iter().filter(|((_, name), _)| *name == key.1);
+        let text = texts.filter_map(|(_, one)| one.text.clone()).next();
+        let Some(one) = own.pages.get_mut(key) else {
+            return;
+        };
+        let (Some(size), Some(look)) = (one.size, one.look.clone()) else {
+            return;
+        };
+        let Some(text) = text else {
+            self.ask_own_text(key);
+            return;
+        };
+        one.text.get_or_insert_with(|| Arc::clone(&text));
+        let wanted = one.wanted();
+        if one.number.is_none() && wanted.is_empty() {
+            return;
+        }
+        if one.number.is_none() {
+            own.number += 1;
+            let page = own.number;
+            one.number = Some(page);
+            one.held = 0..0;
+            if !self.start_page_worker() {
+                return;
+            }
+            let html = text.to_string();
+            self.html.own.ask(Ask::Open {
+                page,
+                html,
+                look,
+                size,
+            });
+        }
+        let own = &mut self.html.own;
+        let Some(one) = own.pages.get_mut(key) else {
+            return;
+        };
+        if let Some(page) = one.number
+            && one.held != wanted
+        {
+            one.held = wanted.clone();
+            // What is far from the screen in a page that is on it.
+            if !one.visible.is_empty() {
+                let near = wanted.start.saturating_sub(4)..wanted.end + 4;
+                one.strips.retain(|strip, _| near.contains(strip));
+            }
+            own.ask(Ask::Hold {
+                page,
+                strips: wanted,
+            });
+        }
+        let let_go = own.evict();
+        self.html.version += u64::from(let_go);
+    }
+
+    /// Whether there is a worker now. Without one all pages are the server's.
+    fn start_page_worker(&mut self) -> bool {
+        let own = &mut self.html.own;
+        if own.worker.is_some() {
+            return true;
+        }
+        let program = own.program.clone();
+        let program = program.or_else(|| host::this_program(own.began).ok());
+        let started = program
+            .and_then(|program| Worker::start(&program, own.patience, own.waker.clone()).ok());
+        own.on = started.is_some();
+        own.worker = started;
+        if own.worker.is_none() {
+            self.html.version += 1;
+        }
+        self.html.own.worker.is_some()
+    }
+
+    fn ask_own_text(&mut self, key: &Key) {
+        // It waits: tending goes on once there is a connection.
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
+        let pages = &mut self.html.own.pages;
+        if pages.iter().any(|((_, name), one)| *name == key.1 && one.asking) {
+            return;
+        }
+        let Some(one) = pages.get_mut(key) else {
+            return;
+        };
+        one.asking = true;
+        let key = key.clone();
+        self.call(attached::ask(&key.1.clone()), move |main, answer| {
+            let answer = answer.ok();
+            let address = answer.as_ref().and_then(attached::address);
+            let Some(address) = address.map(str::to_owned) else {
+                main.own_text(&key, None);
+                return;
+            };
+            main.get_file(
+                Source::Path(address),
+                |_| None,
+                move |main, file| {
+                    let bytes = file.ok().map(|file| file.bytes);
+                    let text = bytes
+                        .filter(|bytes| bytes.len() <= LONGEST)
+                        .and_then(|bytes| String::from_utf8(bytes.to_vec()).ok());
+                    main.own_text(&key, text);
+                },
+            );
+        });
+    }
+
+    fn own_text(&mut self, key: &Key, text: Option<String>) {
+        let Some(one) = self.html.own.pages.get_mut(key) else {
+            return;
+        };
+        one.asking = false;
+        if let Some(text) = text {
+            one.text = Some(text.into());
+            let same = |other: &&Key| other.1 == key.1;
+            let keys: Vec<Key> = self.html.own.pages.keys().filter(same).cloned().collect();
+            for key in keys {
+                self.tend_own_page(&key);
+            }
+        } else {
+            self.refuse_own_page(&key.1, Refused::Unread);
+        }
+    }
+
+    /// From now on the server draws this page.
+    fn refuse_own_page(&mut self, attachment: &str, why: Refused) {
+        let own = &mut self.html.own;
+        own.refused.insert(attachment.to_owned(), why);
+        let same = |key: &&Key| key.1 == attachment;
+        let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
+        for key in keys {
+            own.close(&key);
+            own.pages.remove(&key);
+        }
+        self.html.version += 1;
+    }
+
+    /// Goes on with the pages that waited for a connection.
+    pub(super) fn tend_own_pages(&mut self) {
+        let without = |one: &Shown| one.text.is_none() && one.size.is_some();
+        let pages = self.html.own.pages.iter();
+        let keys: Vec<Key> = pages
+            .filter(|(_, one)| without(one))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            self.tend_own_page(&key);
+        }
+    }
+
+    /// Takes what the worker said. Whether something is to be shown anew.
+    pub(crate) fn hear_pages(&mut self, now: Millis) -> bool {
+        let Some((said, lost)) = self.html.own.worker.as_ref().map(Worker::take) else {
+            return false;
+        };
+        let before = self.html.version;
+        for said in said {
+            self.own_page_said(said, now);
+        }
+        if let Some(lost) = lost {
+            self.lose_page_worker(lost);
+        }
+        self.html.version != before
+    }
+
+    fn own_page_said(&mut self, said: Said, now: Millis) {
+        let number = match &said {
+            Said::Done => return,
+            Said::Laid { page, .. }
+            | Said::Drawn { page, .. }
+            | Said::Told { page, .. }
+            | Said::Refused { page, .. } => *page,
+        };
+        // One that was closed in the meantime.
+        let Some(key) = self.html.own.numbered(number) else {
+            return;
+        };
+        let own = &mut self.html.own;
+        let Some(one) = own.pages.get_mut(&key) else {
+            return;
+        };
+        match said {
+            Said::Done => {}
+            Said::Laid {
+                size, scrollers, ..
+            } => {
+                one.scrollers = scrollers;
+                if one.laid != Some(size) {
+                    one.laid = Some(size);
+                    let count = one.count();
+                    one.visible.retain(|strip| *strip < count);
+                    one.strips.retain(|strip, _| *strip < count);
+                    let (wide, tall) = one.points(size);
+                    own.heights.insert((key.1.clone(), whole(wide)), tall);
+                    self.html.version += 1;
+                }
+                self.tend_own_page(&key);
+            }
+            Said::Drawn {
+                strip, size, rgba, ..
+            } => {
+                one.wanted = None;
+                one.is_slow = false;
+                if let Some(here) = one.strips.get_mut(&strip)
+                    && here.size == size
+                {
+                    here.pixels.set(size.0, size.1, rgba);
+                    return;
+                }
+                let pixels = Pixels::from_rgba(size.0, size.1, rgba);
+                one.strips.insert(strip, Strip { pixels, size });
+                self.html.version += 1;
+                self.tend_own_page(&key);
+            }
+            Said::Told { told, .. } => self.own_page_told(&key, told, now),
+            Said::Refused { .. } => self.refuse_own_page(&key.1, Refused::Unfit),
+        }
+    }
+
+    fn own_page_told(&mut self, key: &Key, told: Told, now: Millis) {
+        let Some(one) = self.html.own.pages.get_mut(key) else {
+            return;
+        };
+        match told {
+            Told::Cursor(cursor) => {
+                if one.cursor != cursor {
+                    one.cursor = cursor;
+                    self.html.version += 1;
+                }
+            }
+            Told::Typing(typing) => one.typing = typing,
+            Told::Hint(words) => {
+                let was_shown = one.hint.as_ref().is_some_and(|hint| hint.shown.is_some());
+                let at = (one.mouse.x, one.mouse.y);
+                one.hint = words.map(|words| Hint {
+                    words,
+                    due: now + HINT,
+                    // From one to the next they follow at once.
+                    shown: was_shown.then_some(at),
+                });
+                self.html.version += u64::from(was_shown);
+            }
+            // What a page does outside of itself has to be what the person just pressed.
+            Told::Link(url) => {
+                if one.take_press(now) {
+                    self.html.live.open_link(key.0, url);
+                }
+            }
+            Told::Copy(text) => {
+                if one.take_press(now) {
+                    self.html.live.copy(text);
+                }
+            }
+            Told::Paste => {
+                if one.take_press(now) {
+                    self.html.own.pasting = Some(key.clone());
+                }
+            }
+        }
+    }
+
+    /// The worker is gone. Whatever it was busy with is tried once more, and then not again.
+    fn lose_page_worker(&mut self, lost: Lost) {
+        let own = &mut self.html.own;
+        own.worker = None;
+        let guilty = lost.over.and_then(|number| own.numbered(number));
+        let open = own.pages.iter().filter(|(_, one)| one.number.is_some());
+        let open: HashSet<String> = open.map(|((_, name), _)| name.clone()).collect();
+        let struck = guilty.map_or(open, |(_, name)| HashSet::from([name]));
+        for one in own.pages.values_mut() {
+            one.number = None;
+            one.held = 0..0;
+        }
+        let mut given_up = Vec::new();
+        for name in struck {
+            let strikes = own.strikes.entry(name.clone()).or_default();
+            *strikes += 1;
+            if *strikes >= STRIKES {
+                given_up.push(name);
+            }
+        }
+        for name in given_up {
+            self.refuse_own_page(&name, Refused::Unfit);
+        }
+        let seen = |one: &Shown| !one.visible.is_empty();
+        let pages = self.html.own.pages.iter();
+        let keys: Vec<Key> = pages
+            .filter(|(_, one)| seen(one))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            self.tend_own_page(&key);
+        }
+    }
+
+    /// Does what time brings: words under a resting mouse, words for a page that takes long, and
+    /// the end of a worker nobody needs. Whether something changed, and when to look again.
+    pub(super) fn own_page_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let own = &mut self.html.own;
+        let mut next: Option<Millis> = None;
+        let mut soon = |at: Millis| next = Some(next.map_or(at, |next| next.min(at)));
+        let mut changed = false;
+        for one in own.pages.values_mut() {
+            let at = (one.mouse.x, one.mouse.y);
+            if let Some(hint) = one.hint.as_mut().filter(|hint| hint.shown.is_none()) {
+                if hint.due <= now {
+                    hint.shown = Some(at);
+                    changed = true;
+                } else {
+                    soon(hint.due);
+                }
+            }
+            if let Some(since) = one.wanted.filter(|_| !one.is_slow) {
+                if since + PATIENT <= now {
+                    one.is_slow = true;
+                    changed = true;
+                } else {
+                    soon(since + PATIENT);
+                }
+            }
+        }
+        if let Some(since) = own.unseen.filter(|_| own.worker.is_some()) {
+            if since + REST <= now {
+                own.worker = None;
+                for one in own.pages.values_mut() {
+                    one.number = None;
+                    one.held = 0..0;
+                }
+            } else {
+                soon(since + REST);
+            }
+        }
+        self.html.version += u64::from(changed);
+        (changed, next)
+    }
+
+    fn tell_own_page(&mut self, key: &Key, input: Input) {
+        let own = &self.html.own;
+        if let Some(page) = own.pages.get(key).and_then(|one| one.number) {
+            own.ask(Ask::Act { page, input });
+        }
+    }
+
+    /// Notes where the mouse is, in points of the page's element, and gives it back as the page
+    /// knows it.
+    fn own_mouse(&mut self, key: &Key, at: (f32, f32), held: Held) -> Option<Mouse> {
+        let one = self.html.own.pages.get_mut(key)?;
+        let css = one.css_per_point();
+        one.mouse.x = at.0 * css;
+        one.mouse.y = at.1 * css;
+        one.mouse.held = held;
+        Some(one.mouse)
+    }
+
+    /// The mouse moved over a page.
+    pub fn own_page_move(&mut self, key: &Key, at: (f32, f32), held: Held) {
+        if let Some(mouse) = self.own_mouse(key, at, held) {
+            self.tell_own_page(key, Input::Move(mouse));
+        }
+    }
+
+    /// The mouse left a page.
+    pub fn own_page_left(&mut self, key: &Key) {
+        let Some(one) = self.html.own.pages.get_mut(key) else {
+            return;
+        };
+        let hint = one.hint.take();
+        let mouse = one.mouse;
+        self.html.version += u64::from(hint.is_some_and(|hint| hint.shown.is_some()));
+        self.tell_own_page(key, Input::Leave(mouse));
+    }
+
+    /// A mouse button went down or up: 0 is the left one, 1 the middle one, 2 the right one.
+    pub fn own_page_button(
+        &mut self,
+        key: &Key,
+        button: u8,
+        down: bool,
+        at: (f32, f32),
+        held: Held,
+        now: Millis,
+    ) {
+        if self.own_mouse(key, at, held).is_none() {
+            return;
+        }
+        let Some(one) = self.html.own.pages.get_mut(key) else {
+            return;
+        };
+        // `MouseEvent.buttons` counts the right button before the middle one.
+        let bit = match button {
+            1 => 4,
+            2 => 2,
+            _ => 1,
+        };
+        if down {
+            one.mouse.buttons |= bit;
+        } else {
+            one.mouse.buttons &= !bit;
+        }
+        one.pressed = Some(now);
+        let hint = one.hint.take();
+        let mouse = one.mouse;
+        self.html.version += u64::from(hint.is_some_and(|hint| hint.shown.is_some()));
+        let input = if down {
+            Input::Down(mouse, button)
+        } else {
+            Input::Up(mouse, button)
+        };
+        self.tell_own_page(key, input);
+    }
+
+    /// The wheel turned over a page, by this many points to the right and down. False when nothing
+    /// in the page scrolls that way: then it is the conversation's.
+    pub fn own_page_wheel(
+        &mut self,
+        key: &Key,
+        at: (f32, f32),
+        by: (f32, f32),
+        held: Held,
+        now: Millis,
+    ) -> bool {
+        let Some(mouse) = self.own_mouse(key, at, held) else {
+            return false;
+        };
+        let own = &mut self.html.own;
+        let Some(one) = own.pages.get(key) else {
+            return false;
+        };
+        let is_turning = now - own.passed < TURNING;
+        if is_turning || !one.scrolls(by) {
+            own.passed = now;
+            return false;
+        }
+        let css = one.css_per_point();
+        let by = (f64::from(by.0 * css), f64::from(by.1 * css));
+        self.tell_own_page(key, Input::Wheel(mouse, by.0, by.1));
+        true
+    }
+
+    /// A key while a page has the keyboard. What a page has no use for is the app's: only in a
+    /// field for text it gets everything.
+    pub fn own_page_key(
+        &mut self,
+        key: &Key,
+        down: bool,
+        event: &KeyEvent,
+        now: Millis,
+    ) -> Pressed {
+        let Some(one) = self.html.own.pages.get_mut(key) else {
+            return Pressed::No;
+        };
+        let mods = event.mods;
+        let is_for_page = match &event.key {
+            rune::Key::Escape => {
+                let typing = one.typing;
+                return match typing && down {
+                    true => Pressed::Leave,
+                    false => Pressed::No,
+                };
+            }
+            rune::Key::Enter => true,
+            rune::Key::Text(text) => text == " " && !mods.cmd || one.typing,
+            rune::Key::Command(letter) => {
+                matches!(letter.to_ascii_lowercase(), 'c' | 'a') && !mods.shift && !mods.alt
+                    || one.typing
+            }
+            _ => one.typing,
+        };
+        if !is_for_page {
+            return Pressed::No;
+        }
+        let (input, _) = match page_key(down, event) {
+            Ok(sent) => sent,
+            Err(pressed) => return pressed,
+        };
+        let browser::Input::Key {
+            down,
+            key: name,
+            code,
+            text,
+            ..
+        } = input
+        else {
+            return Pressed::No;
+        };
+        one.pressed = Some(now);
+        let input = Input::Key {
+            down,
+            key: name,
+            code,
+            text,
+            again: false,
+            held: Held {
+                shift: mods.shift,
+                control: mods.ctrl,
+                alt: mods.alt,
+                meta: mods.logo,
+            },
+        };
+        self.tell_own_page(key, input);
+        Pressed::Done
+    }
+
+    /// The clipboard's text, for the page that wants it.
+    pub fn own_page_paste(&mut self, key: &Key, text: String) {
+        if !text.is_empty() {
+            self.tell_own_page(key, Input::Paste(text));
+        }
+    }
+
+    /// The page that asked for the clipboard's text.
+    pub(super) fn take_page_paste(&mut self) -> Option<Key> {
+        self.html.own.pasting.take()
+    }
+
+    /// Whether a page has the keyboard.
+    pub fn own_page_focus(&mut self, key: &Key, focused: bool) {
+        self.tell_own_page(key, Input::Focus(focused));
+    }
+}

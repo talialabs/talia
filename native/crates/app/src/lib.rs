@@ -193,7 +193,9 @@ mod offline_view;
 mod opened;
 mod outside_scenes;
 mod outside_view;
+mod own_page_view;
 pub mod page;
+mod page_look;
 pub mod pages_view;
 pub mod pairing;
 mod palette_scenes;
@@ -595,6 +597,7 @@ fn host_in(
             }
             // Only the app itself starts another program: a test gives its own.
             if let Some(failed) = failed {
+                app.draw_pages_here();
                 app.give_editors_here(app::open_in::system(move || {
                     failed.update(|app, _| app.link_not_opened());
                 }));

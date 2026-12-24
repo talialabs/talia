@@ -1094,6 +1094,8 @@ impl App {
             changed |= main.hear_while_away();
             main.gone_while_away();
             changed |= main.hear_pictures();
+            main.hear_pages(now);
+            main.own_page_tick(now);
         }
         changed
     }

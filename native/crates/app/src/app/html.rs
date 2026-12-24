@@ -1,6 +1,6 @@
-//! The pictures of the pages an agent showed (`html_render`): which are asked for, which are here
-//! and which page is enlarged. The app has no web view: the server draws the page and the app shows
-//! the picture, so nothing of the page runs here.
+//! The pictures the server makes of the pages an agent showed (`html_render`): which are asked for,
+//! which are here and which page is enlarged. They stand for the pages this computer does not draw
+//! itself (`super::own_page`).
 //!
 //! A long page is several pictures, one under another ([`html::STRIP`]). A picture is kept by what
 //! it shows (page, width, scale, theme, strip), so two places that show a page the same way share
@@ -17,8 +17,8 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::html::{self, Page, Why};
 
 use super::conversation::decode;
-use super::live_html;
 use super::{Main, PaneId};
+use super::{live_html, own_page};
 
 /// How many pictures are asked for at once. The server draws one at a time for readers and refuses
 /// more than eight calls.
@@ -139,6 +139,8 @@ pub struct State {
     large: Option<(Page, PaneId, Option<String>)>,
     /// The pages that run.
     pub live: live_html::State,
+    /// The pages drawn on this computer.
+    pub own: own_page::State,
     /// [`BUDGET`], which a test makes small.
     pub budget: usize,
     /// Another one whenever what a row shows has changed.
@@ -156,6 +158,7 @@ impl Default for State {
             clock: 0,
             large: None,
             live: live_html::State::default(),
+            own: own_page::State::default(),
             zoom: 100,
             budget: BUDGET,
             version: 0,
@@ -578,6 +581,7 @@ impl Main {
 
     /// The press of "Try again".
     pub fn retry_page(&mut self, spot: Spot, attachment: &str, strip: u32) {
+        self.html.own.try_again(attachment);
         let view = self.html.views.get(&(spot, attachment.to_owned()));
         let Some(size) = view.and_then(|view| view.size) else {
             return;
@@ -648,6 +652,7 @@ impl Main {
             pane,
             place: Place::Dialog,
         };
+        self.drop_own_page(spot, &page.attachment);
         let Some(view) = self.html.views.remove(&(spot, page.attachment.clone())) else {
             return;
         };

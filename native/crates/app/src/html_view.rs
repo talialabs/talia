@@ -1,6 +1,6 @@
 //! A page an agent showed, at its place in the answer, and enlarged over the window (the web app's
-//! `HtmlRenderFrame` and `HtmlRenderDialog`). It is a picture the server drew: links and hovering
-//! in it do nothing.
+//! `HtmlRenderFrame` and `HtmlRenderDialog`). This computer draws it (`own_page_view`); a page it
+//! cannot draw is a picture the server made.
 
 use rune::{Color, El, ScrollSpec, SurfaceFit, Tx, col, el, icon, text};
 use talia_native_client::html::{self, Page, Why};
@@ -10,6 +10,7 @@ use crate::app::html::{Drawn, Place, Size, Spot, State, ZOOM, zoomed_width};
 use crate::icons;
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
+use crate::{own_page_view, page_look};
 
 /// The widest a page is drawn enlarged, as in the web app.
 const LARGE: f32 = 1144.0;
@@ -76,13 +77,8 @@ fn seen(element: El, page: &Page, spot: Spot, strip: u32) -> El {
 }
 
 pub(crate) fn rgb(colour: Color) -> u32 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped first"
-    )]
-    let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u32;
-    byte(colour.r) << 16 | byte(colour.g) << 8 | byte(colour.b)
+    let [r, g, b, _] = page_look::bytes(colour).map(u32::from);
+    r << 16 | g << 8 | b
 }
 
 /// The picture at the frame's width, as tall as it is.
@@ -177,6 +173,18 @@ fn strips(look: &Look, page: &Page, spot: Spot, state: &State, room: f32) -> Vec
 /// The row of a page in the conversation.
 #[must_use]
 pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> El {
+    if state.own.draws(&page.attachment) {
+        let room = own_page_view::room(look, page, state);
+        let frame = own_page_view::frame(look, page, spot, state, dark, room, None);
+        let shown = state.own.get(spot, &page.attachment);
+        let is_there = shown.is_some_and(|shown| !shown.strips.is_empty());
+        let frame = col().key("own-page").w_full().child(frame);
+        return col().w_full().pb(12.0).child(if is_there {
+            frame.child(enlarge(look, page, spot))
+        } else {
+            frame
+        });
+    }
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -194,36 +202,39 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
         .stack(spot, &page.attachment)
         .is_some_and(|stack| stack.strips.iter().any(|one| one.drawn.is_some()));
     if came {
-        let large = page.clone();
-        let pane = spot.pane;
-        let open = el()
-            .key("enlarge")
-            .size(28.0, 28.0)
-            .radius(8.0)
-            .center()
-            .fill(look.raised)
-            .border(1.0, look.line)
-            .role("button")
-            .focusable(true)
-            .label(format!("Open {} full screen", page.title))
-            .help("Open full screen")
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.enlarge_page(pane, large.clone());
-                }
-            })
-            .child(icon(&icons::MAXIMIZE, 14.0).color(look.muted));
-        // At the far corner, away from where a page begins.
-        let corner = rune::row()
-            .key("corner")
-            .absolute(0.0, 8.0)
-            .w_full()
-            .px(8.0)
-            .justify_end()
-            .child(open);
-        frame = frame.child(corner);
+        frame = frame.child(enlarge(look, page, spot));
     }
     col().w_full().pb(12.0).child(frame)
+}
+
+/// "Open full screen", at the far corner, away from where a page begins.
+fn enlarge(look: &Look, page: &Page, spot: Spot) -> El {
+    let large = page.clone();
+    let pane = spot.pane;
+    let open = el()
+        .key("enlarge")
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .center()
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .role("button")
+        .focusable(true)
+        .label(format!("Open {} full screen", page.title))
+        .help("Open full screen")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.enlarge_page(pane, large.clone());
+            }
+        })
+        .child(icon(&icons::MAXIMIZE, 14.0).color(look.muted));
+    rune::row()
+        .key("corner")
+        .absolute(0.0, 8.0)
+        .w_full()
+        .px(8.0)
+        .justify_end()
+        .child(open)
 }
 
 fn zoom_button(key: &str, label: &str, shown: &str, on: bool, card: f32, to: u32) -> El {
@@ -270,14 +281,15 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
         .key(if dark { "large-dark" } else { "large-light" })
         .w(drawn.min(width));
     let zoomed = Some((width, zoom));
-    let frame = measured(frame, look, page, spot, dark, zoomed).children(strips(
-        look,
-        page,
-        spot,
-        &main.html,
-        height.min(400.0),
-    ));
-    let frame = live_html_view::wire(frame, look, page, spot, &main.html);
+    let room = height.min(400.0);
+    let frame = if main.html.own.draws(&page.attachment) {
+        let page = own_page_view::frame(look, page, spot, &main.html, dark, room, zoomed);
+        frame.child(page)
+    } else {
+        let strips = strips(look, page, spot, &main.html, room);
+        let frame = measured(frame, look, page, spot, dark, zoomed).children(strips);
+        live_html_view::wire(frame, look, page, spot, &main.html)
+    };
     let close = el()
         .key("close-page")
         .size(28.0, 28.0)
