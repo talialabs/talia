@@ -1023,7 +1023,7 @@ fn a_message_that_comes_back_does_not_go_into_a_queued_one_being_edited() {
             run: "r3".into(),
             message: String::new(),
             text: "And the lamp?".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         }]
         .into();

@@ -13,7 +13,7 @@
 //! opened stays.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -216,17 +216,26 @@ fn to_end(
         .collect()
 }
 
-/// Ends what carries `line` (`NAME=value`) in its environment, but an app that
-/// was opened ([`to_end`]). Without the list of processes nothing is ended.
-pub fn end_marked(line: &str) {
+/// What carries `line` (`NAME=value`) in its environment, but an app that was
+/// opened ([`to_end`]). Without the list of processes there is none.
+#[must_use]
+pub fn marked(line: &str) -> Vec<i32> {
     let marked = carrying(line);
     if marked.is_empty() {
-        return;
+        return marked;
     }
     let (Some(all), Ok(own)) = (processes(), i32::try_from(std::process::id())) else {
-        return;
+        return Vec::new();
     };
-    let chosen = to_end(&marked, &all, own, executables);
+    to_end(&marked, &all, own, executables)
+}
+
+/// Ends what is [`marked`] with `line`.
+pub fn end_marked(line: &str) {
+    let chosen = marked(line);
+    if chosen.is_empty() {
+        return;
+    }
     // Asked again just before the kill: a number can be another's by then.
     let still = carrying(line);
     for pid in chosen.into_iter().filter(|pid| still.contains(pid)) {
@@ -291,6 +300,19 @@ pub fn carrying(line: &str) -> Vec<i32> {
         .filter(|(pid, _)| pid.as_u32() != own)
         .filter(|(_, process)| process.environ().iter().any(|entry| entry == wanted))
         .filter_map(|(pid, _)| i32::try_from(pid.as_u32()).ok())
+        .collect()
+}
+
+/// The arguments of these processes, the first of which is the program. One that
+/// has ended is not in it. The system shows them for its own programs too, whose
+/// environment it hides.
+#[must_use]
+pub fn arguments(pids: &[i32]) -> HashMap<i32, Vec<OsString>> {
+    let asked: Vec<sysinfo::Pid> = pids.iter().copied().filter_map(sys_pid).collect();
+    let kind = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+    let system = refreshed(ProcessesToUpdate::Some(&asked), kind);
+    pids.iter()
+        .filter_map(|&pid| Some((pid, system.process(sys_pid(pid)?)?.cmd().to_vec())))
         .collect()
 }
 

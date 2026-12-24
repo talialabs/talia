@@ -400,7 +400,8 @@ fn pictures_access_the_queue_and_branches() {
     });
     runtime.click("branch");
     until(&mut runtime, "the branches", |runtime| {
-        runtime.find("branch:other").is_some()
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.key.as_deref() == Some("branch:other") && !one.disabled)
     });
     runtime.click("branch:other");
     until(&mut runtime, "the switch", |runtime| {

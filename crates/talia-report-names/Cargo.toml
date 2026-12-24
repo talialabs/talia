@@ -1,0 +1,30 @@
+[package]
+name = "talia-report-names"
+version = "0.0.0"
+description = "The names a report of a fault in talia may not hold: of the user's projects, threads, accounts and machines"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-kernel = { path = "../talia-kernel" }
+talia-reports = { path = "../talia-reports" }
+talia-shell = { path = "../talia-shell" }
+talia-store = { path = "../talia-store" }
+tokio.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+talia-contracts = { path = "../talia-contracts" }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

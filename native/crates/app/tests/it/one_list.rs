@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
+use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
@@ -1261,4 +1262,56 @@ fn back_and_forward_go_through_the_places_of_every_server() {
     drop(runtime);
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
+}
+
+/// Opens a thread of the server that is not shown from outside the list, and goes Back: to where
+/// one was, not to what that server happened to have open.
+fn back_from_a_thread_of_another_server(reach: impl FnOnce(&mut Runtime<App>, String)) {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, session, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    tokio.block_on(b.create_thread(&session, "three", "Third thread"));
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        runtime.find("three/card").is_some() && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let stands = |runtime: &mut Runtime<App>, what: &str, server: &str, shown: &str| {
+        until(runtime, &format!("{what}: {server} {shown}"), |runtime| {
+            standing(runtime, &id_a) == (server, shown.to_owned())
+        });
+    };
+    runtime.click("two/card");
+    stands(&mut runtime, "a press", "second", "two");
+    runtime.click("one/card");
+    stands(&mut runtime, "a press", "first", "one");
+
+    reach(&mut runtime, id_b);
+    stands(&mut runtime, "reached", "second", "three");
+    runtime.click("back");
+    stands(&mut runtime, "back", "first", "one");
+    runtime.click("back");
+    stands(&mut runtime, "back again", "second", "two");
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+#[test]
+fn back_from_a_clicked_notification_goes_where_one_was() {
+    back_from_a_thread_of_another_server(|runtime, server| {
+        let thread = "three".to_owned();
+        let of = Told { server, thread };
+        runtime.update(|app, tx| clicked(app, &of, tx));
+    });
+}
+
+#[test]
+fn back_from_a_moved_thread_goes_where_one_was() {
+    back_from_a_thread_of_another_server(|runtime, server| {
+        runtime.update(|app, tx| app.open_moved(&server, "three", tx));
+    });
 }

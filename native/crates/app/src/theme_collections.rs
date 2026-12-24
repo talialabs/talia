@@ -348,13 +348,7 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
             .radius(10.0)
             .border(1.0, if on { look.muted } else { look.line })
             .hover_fill(look.hover)
-            .child(
-                el().size(16.0, 16.0)
-                    .radius(4.0)
-                    .center()
-                    .border(1.0, look.muted)
-                    .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text))),
-            )
+            .child(talia_native_parts::checkbox::mark(look.paint(), on).key("tick"))
             .child(row().gap(4.0).children(spots))
             .child(
                 text(theme.label.clone())

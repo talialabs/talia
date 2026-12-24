@@ -274,6 +274,8 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         .radius(5.0)
         .center()
         .role("button")
+        .focusable(true)
+        .preserve_focus_on_press(true)
         .label(format!("Project settings for {name}"))
         .hover_fill(look.hover)
         .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
@@ -320,15 +322,11 @@ impl Offer {
         match self {
             Self::Add => {
                 close(app);
-                if let Some(main) = app.main_mut() {
-                    main.open_add_project();
-                }
+                app.add_project();
             }
             Self::All => {
                 close(app);
-                if let Some(due) = app.set_scope_everywhere(&[]) {
-                    tx.wake_at_unix_key(crate::app::find::WAKE, due);
-                }
+                every_project(app, tx);
             }
             Self::Of(line) => {
                 let on = is_on(app, &line.members);
@@ -513,6 +511,13 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
     )
 }
 
+/// Ends the filter by project, on every server.
+fn every_project(app: &mut App, tx: &mut Tx) {
+    if let Some(due) = app.set_scope_everywhere(&[]) {
+        tx.wake_at_unix_key(crate::app::find::WAKE, due);
+    }
+}
+
 /// What stands where the filter or the server leaves no thread to list (`showEmptyState`).
 pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
     let scoped = app.scoped_titles(main);
@@ -549,6 +554,14 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
                 .font(SMALL)
                 .color(look.faint)
                 .wrap()
+        }))
+        .children((!none && !scoped.is_empty()).then(|| {
+            tidy_view::offer(
+                look,
+                "show-all-projects",
+                "Show all projects",
+                every_project,
+            )
         }))
         .children((!none && filtered && scoped.is_empty()).then(|| tidy_view::show_all(look)))
 }

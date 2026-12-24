@@ -701,3 +701,68 @@ fn resume_is_offered_where_upstream_offers_it() {
         assert_eq!(offered, case["resume"], "{}", case["name"]);
     }
 }
+
+#[test]
+fn a_context_handoff_says_where_it_came_from_and_where_it_went() {
+    let ran = |id: &str, ordinal: i64, instance: &str, model: &str| {
+        json!({"id": id, "ordinal": ordinal, "status": "completed", "providerInstanceId": instance,
+            "modelSelection": {"instanceId": instance, "model": model}})
+    };
+    let written = turn_item(
+        "written",
+        1,
+        "handoff",
+        json!({"fromProviderInstanceIds": ["claudeAgent"], "toProviderInstanceId": "codex",
+            "fromModelSelections": [{"instanceId": "claudeAgent", "model": "claude-haiku-4-5"}],
+            "toModel": "gpt-5.4-mini"}),
+    );
+    // An older item names the agents only: the runs tell their models.
+    let bare = turn_item(
+        "bare",
+        2,
+        "handoff",
+        json!({"fromProviderInstanceIds": ["claudeAgent", "grok"], "toProviderInstanceId": "codex",
+            "status": "failed"}),
+    );
+    let items = [written, bare];
+    let mut fold = ThreadFold::new("t");
+    let all = json!({"runs": [
+            ran("one", 1, "claudeAgent", "claude-sonnet-4-6"),
+            ran("two", 2, "claudeAgent", "claude-opus-4-6"),
+            ran("run", 3, "codex", "gpt-5.4"),
+            // What ran after the handoff does not say what it came from.
+            ran("later", 4, "claudeAgent", "claude-fable-5"),
+        ],
+        "turnItems": items, "visibleTurnItems": items.iter().map(row).collect::<Vec<_>>()});
+    fold.apply(snapshot(&[], "completed", json!({ "projection": all })))
+        .unwrap();
+    let view = fold.view();
+    let said: Vec<_> = (view.items.iter())
+        .map(|item| {
+            let Kind::ContextHandoff(line) = &item.kind else {
+                panic!("not a handoff: {:?}", item.kind);
+            };
+            let end = |end: &crate::context_handoff::End| {
+                let model = end.model.as_deref().unwrap_or("-");
+                format!("{}:{model}", end.instance)
+            };
+            let from: Vec<_> = line.from.iter().map(end).collect();
+            (from.join(", "), end(&line.to), item.status)
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                "claudeAgent:claude-haiku-4-5".to_owned(),
+                "codex:gpt-5.4-mini".to_owned(),
+                Status::Done
+            ),
+            (
+                "claudeAgent:claude-opus-4-6, grok:-".to_owned(),
+                "codex:gpt-5.4".to_owned(),
+                Status::Failed
+            ),
+        ]
+    );
+}

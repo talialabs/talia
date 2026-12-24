@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""ci-command <command.json> <folder>   runs the one command of .github/workflows/command.yml, on GitHub's machine.
+
+{"area": "native" or "server", "cwd": "native", "args": ["cargo", "test", ...], "env": {...}, "build": false}
+
+Between the two marks stands what the command itself said; bin/on-github prints that. A `cargo build` leaves its programs
+in <folder>/programs.tar.zst, by their paths under target/."""
+import json, os, re, subprocess, sys
+
+ask = json.load(open(sys.argv[1]))
+out = os.path.abspath(sys.argv[2])
+os.makedirs(out, exist_ok=True)
+top = os.getcwd()
+env = {**os.environ, "CARGO_TERM_COLOR": "never", "CARGO_BUILD_JOBS": "4", **ask.get("env", {})}
+if ask["area"] == "server":
+    env.setdefault("TALIA_NEEDS_BROWSER", "1")
+args = ask["args"]
+
+
+def run(args, cwd):
+    """The exit code and all that was said, which is also printed as it comes."""
+    p = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    said = []
+    for line in p.stdout:
+        sys.stdout.buffer.write(line)
+        sys.stdout.flush()
+        said.append(line)
+    code = p.wait()
+    return (code if code >= 0 else 128 - code), b"".join(said).decode(errors="replace")
+
+
+if ask["build"]:
+    # A debug build knows the folder it was built in and reads files there. So it is built under a path of 120 letters, which
+    # bin/on-github then writes over in the finished program with that of the worktree, filled up with slashes.
+    long = "/home/runner/at/" + "x" * 104
+    subprocess.run(["sudo", "mkdir", "-p", long], check=True)
+    subprocess.run(["sudo", "mount", "--bind", top, long], check=True)
+    top = long
+cwd = os.path.join(top, ask["cwd"])
+print("=== command begins", " ".join(args), flush=True)
+if ask["build"]:
+    # Cargo names the finished programs itself; the messages for people go to the output as always.
+    p = subprocess.run([*args, "--message-format=json-render-diagnostics"], cwd=cwd, env=env, stdout=subprocess.PIPE)
+    code = p.returncode
+    programs = [m["executable"] for m in map(json.loads, p.stdout.splitlines()) if m.get("executable")]
+    if code == 0:
+        target = os.path.join(cwd if ask["area"] == "native" else top, "target")
+        names = [os.path.relpath(one, target) for one in programs]
+        for one in programs:
+            subprocess.run(["strip", "--strip-debug", one], check=False)
+        subprocess.run(["tar", "--zstd", "-cf", f"{out}/programs.tar.zst", "-C", target, *names], check=True)
+        print("built:", *names)
+else:
+    code, said = run(args, cwd)
+    # Not every test that needs a real server says so in its name.
+    if code and "is missing: run native/scripts/server-programs" in said:
+        print("the tests need the server: it is built, then they run again", flush=True)
+        built, _ = run(["cargo", "build", "-p", "talia-server", "--bins", "--locked"], top)
+        code, said = run(args, cwd) if built == 0 else (built, "")
+    # Cargo is content with a name that no test has.
+    if code == 0 and args[1:2] == ["test"] and "--list" not in args and "--no-run" not in args and re.search(r"(?m)^running \d", said) and not re.search(r"(?m)^running [1-9]", said):
+        print("error: no test has such a name, so nothing was tested", flush=True)
+        code = 4
+print(f"=== command ended {code}", flush=True)
+
+patch = subprocess.run("git add -A -N . && git diff --binary -- . ':!*.log'", shell=True, cwd=top, stdout=subprocess.PIPE).stdout
+if patch:
+    with open(f"{out}/wrote.patch", "wb") as f:
+        f.write(patch)
+    with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:
+        f.write("wrote=true\n")
+sys.exit(code)

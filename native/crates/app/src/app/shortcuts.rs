@@ -38,6 +38,7 @@ use crate::app::usage::Metric;
 use crate::app::ways::Then;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
+use crate::front::Front;
 use crate::{
     browse_view, browser_mark_view, composer, model_picker_view, navigate_view, palette_view,
     pane_view, quotes_view, sign_in_terminal_view, spread_view, surfaces, tabs_view, terminal_view,
@@ -305,7 +306,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.commit_push_by_key()
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
-        let there = main.preferred_editor().is_some();
+        let there = main.folder_preferred().is_some();
         if there {
             main.open_folder(None);
         }
@@ -579,6 +580,21 @@ pub(crate) fn release(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     false
 }
 
+/// What the web app does not do while a menu or a list is open (`useThreadLifecycle.tsx`, and
+/// `isBlockedByOpenLayer` in `useChatShortcuts.ts`). Every other command acts beside one.
+pub const WAITS_FOR_LISTS: [&str; 10] = [
+    "thread.settle",
+    "thread.pin",
+    "thread.toggleRead",
+    "thread.regenerateTitle",
+    "tab.close",
+    "tab.new",
+    "rightPanel.close",
+    "rightPanel.toggle",
+    "rightPanel.toggleMaximized",
+    "terminal.toggle",
+];
+
 /// The commands of what a pane shows instead of a conversation.
 fn of_surface(name: &str) -> bool {
     name.starts_with("terminal.")
@@ -657,6 +673,14 @@ fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
     taken
 }
 
+/// The commands that act on the thread or on the list, which nothing runs behind a dialog.
+pub fn behind_a_dialog() -> impl Iterator<Item = &'static str> {
+    let reached = DONE
+        .iter()
+        .filter(|(_, reach, _)| !matches!(reach, Reach::Everywhere));
+    reached.map(|(name, ..)| *name)
+}
+
 /// The name a command has in [`DONE`] and [`WAITING`], and its number: `thread.jump.3` is
 /// `thread.jump` and 3.
 fn numbered(command: &str) -> (&str, Option<usize>) {
@@ -673,12 +697,8 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
     let now = app.time();
-    // Under a question about a thread of a server that is not shown, as under one of its own.
-    if app
-        .machines
-        .parked_screens()
-        .any(|main| main.asking_delete().is_some() || main.snooze_form().is_some())
-    {
+    // Under a question no command runs, whichever server it is about.
+    if app.main().is_some_and(Main::is_questioned) {
         return false;
     }
     // While the list of recent threads is open, every key is its own.
@@ -780,10 +800,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let (name, number) = numbered(&command);
     if matches!(name, "thread.recent.next" | "thread.recent.previous") {
         // Not over the palette or a dialog.
-        let asked = main.palette().is_some()
-            || main.places.adding.is_some()
-            || main.asking_delete().is_some()
-            || main.snooze_form().is_some();
+        let asked = main.palette().is_some() || main.front.get() != Front::Nothing;
         if !asked && !tx.key_repeat() {
             app.recent_threads(name == "thread.recent.previous", event, tx);
         }
@@ -893,8 +910,8 @@ impl Main {
     }
 
     /// Whether the settings are waiting for the keys of a binding.
-    fn records(&self, tx: &Tx) -> bool {
-        self.settings_page() == Some(SettingsPage::Keybindings)
+    pub(crate) fn records(&self, tx: &Tx) -> bool {
+        self.own_settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)
     }
@@ -962,9 +979,7 @@ impl Main {
             composer_focus: tx.focus_within(composer::FIELD),
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
-            composer_empty: self.draft.text.is_empty()
-                && self.pictures().is_empty()
-                && self.files().is_empty(),
+            composer_empty: self.is_message_empty(),
             turn_running: self.is_running(),
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
@@ -974,18 +989,74 @@ impl Main {
         }
     }
 
+    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).
+    fn is_message_empty(&self) -> bool {
+        let coming = |thread| self.is_awaited(thread) || self.is_dictating_for(thread);
+        self.draft.text.trim().is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+            && self.editing_queued().is_none()
+            && self.question().is_none()
+            && !self.thread_id().is_some_and(coming)
+    }
+
+    /// Whether a menu or a list lies over the window, as last drawn.
+    #[must_use]
+    pub fn is_listed_over(&self) -> bool {
+        self.listed_over.get()
+    }
+
+    /// The dialog in front of the window, as last drawn.
+    #[must_use]
+    pub fn in_front(&self) -> Front {
+        self.front.get()
+    }
+
+    /// A question is in front, and has the keyboard to itself until it is answered. The app's
+    /// shortcuts are heard above whatever is modal, so the app holds them back.
+    pub(crate) fn is_questioned(&self) -> bool {
+        self.front.get() == Front::Question
+    }
+
+    /// What a dialog in front leaves of the commands: those of the window, and those that are the
+    /// dialog's own.
+    fn passes_dialog(&self, name: &str, reach: Reach) -> bool {
+        let front = self.front.get();
+        match name {
+            _ if front == Front::Nothing => true,
+            _ if front == Front::Question => false,
+            // They close these two again, wherever in them the keyboard is, and the palette comes
+            // in their place.
+            "filePicker.toggle" | "projectSearch.toggle" | "commandPalette.toggle"
+                if self.picker().is_some() || self.content_search().is_some() =>
+            {
+                true
+            }
+            // What is being written is not left for the palette, nor does it open under a dialog.
+            "commandPalette.toggle" | "theme.select" => {
+                front == Front::Dialog
+                    && self.places.adding.is_none()
+                    && self.add_secret_dialog().is_none()
+            }
+            // Into the dialog's own field, and a recording can always be ended.
+            "composer.dictation" => self.speaking_field().is_some() || self.is_recording(),
+            // The dialog would stand over another thread.
+            "navigation.back" | "navigation.forward" => false,
+            _ => matches!(reach, Reach::Everywhere),
+        }
+    }
+
     /// Whether a command of this name and reach can be run where the app is.
     fn reaches(&self, name: &str, reach: Reach) -> bool {
-        let palette = name == "commandPalette.toggle";
-        // The palette has the keyboard to itself, and so have the dialogs.
-        let asked = self.places.adding.is_some()
-            || self.asking_delete().is_some()
-            || self.add_secret_dialog().is_some()
-            || self.shortcuts.sheet;
-        if self.palette().is_some() && !palette || palette && asked {
+        if self.listed_over.get() && WAITS_FOR_LISTS.contains(&name) {
             return false;
         }
-        let list = self.settings_page().is_none() && !asked;
+        // The palette has the keyboard to itself.
+        let palette = self.palette().is_some() && name != "commandPalette.toggle";
+        if palette || !self.passes_dialog(name, reach) {
+            return false;
+        }
+        let list = self.settings_page().is_none();
         match reach {
             Reach::Everywhere => true,
             Reach::List => list,

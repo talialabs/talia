@@ -11,6 +11,7 @@ use crate::app::settings::Page;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::pull_talk::Draft;
 use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
@@ -58,6 +59,9 @@ pub struct State {
     asking: Vec<(u64, Latest<Result<Session, String>>)>,
     /// How many were sent since the start.
     asks: u64,
+    /// The servers removed since the start, each with how many requests had been sent by then: the
+    /// answer to one of those does not bring it back.
+    removed: HashMap<String, u64>,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
@@ -92,6 +96,13 @@ impl State {
         let (at, answer) =
             { answered }.find_map(|(at, (_, answer))| answer.take().map(|answer| (at, answer)))?;
         Some((self.asking.remove(at).0, answer))
+    }
+
+    /// How many pairing requests are not answered yet, for a test.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn asking(&self) -> usize {
+        self.asking.len()
     }
 
     /// What the pairing screen was told went wrong.
@@ -287,7 +298,7 @@ impl App {
         }
     }
 
-    fn has_screen(&self, environment_id: &str) -> bool {
+    pub(crate) fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
     }
@@ -678,14 +689,18 @@ impl App {
         self.save(session);
     }
 
-    /// What came of a pairing request whose page is gone. Its code is used up and the server has
-    /// a client for this app, so the session is kept, as the web app keeps it after its dialog
-    /// was closed. What is shown stays.
-    pub(super) fn keep_left_pairing(&mut self, answer: Result<Session, String>) {
+    /// What came of pairing request `asked`, whose page is gone. Its code is used up and the
+    /// server has a client for this app, so the session is kept, as the web app keeps it after its
+    /// dialog was closed. What is shown stays.
+    pub(super) fn keep_left_pairing(&mut self, asked: u64, answer: Result<Session, String>) {
         // A refusal left nothing behind, and nobody waits for its words.
         let Ok(session) = answer else {
             return;
         };
+        let removed = self.machines.removed.get(&session.environment_id);
+        if removed.is_some_and(|&sent| asked <= sent) {
+            return;
+        }
         // A saved server at another address gets no place unasked, and the page that asks is gone.
         if let Some(was) = self.store.elsewhere(&session) {
             self.say(format!(
@@ -698,7 +713,22 @@ impl App {
             self.park();
             self.take_session(session);
         } else {
-            self.take_session_aside(session);
+            let mut known = self.machines.known.iter();
+            let added = !known.any(|one| one.environment_id == session.environment_id);
+            self.take_session_aside(session.clone());
+            // It was added after Cancel: it is said, on the screen one comes back to where the
+            // pairing page is open again.
+            if added {
+                let shown = match &mut self.screen {
+                    Screen::Main(main) => Some(main),
+                    Screen::Pairing(_) => self.machines.parked.last_mut().map(|(_, main)| main),
+                };
+                if let Some(main) = shown {
+                    let words = format!("Paired with “{}”", session.label);
+                    main.notify(Notice::success(words));
+                }
+            }
+            self.connect_aside(session);
         }
     }
 
@@ -820,13 +850,32 @@ impl App {
         self.machines.removing = environment_id.map(str::to_owned);
     }
 
+    /// "Remove" of the question. What would be lost is looked up again: where that is no longer
+    /// what the question said, the question says it and waits.
+    pub fn answer_removal(&mut self, environment_id: &str, tx: &mut Tx) {
+        let loses = self.not_sent_of(environment_id);
+        if loses != self.machines.removing_loses {
+            self.machines.removing_loses = loses;
+            return;
+        }
+        self.remove_machine(environment_id, tx);
+    }
+
+    /// A question about removal that is no longer drawn is not there to be answered later: the
+    /// settings were closed on it. True when one was taken away.
+    pub(crate) fn drop_unseen_removal(&mut self) -> bool {
+        // The list of the sidebar's foot and the pairing screen draw it too.
+        let unseen = self.machines.removing.is_some() && !self.machines.open && { self.main() }
+            .is_some_and(|main| main.settings_page() != Some(Page::Environments));
+        if unseen {
+            self.machines.removing = None;
+        }
+        unseen
+    }
+
     /// What was written for a server and has not gone to it: removing it drops that.
     fn not_sent_of(&self, environment_id: &str) -> Option<String> {
-        let main = if self.machines.current.as_deref() == Some(environment_id) {
-            self.main()
-        } else {
-            self.machines.parked(environment_id)
-        };
+        let main = self.server_screen(environment_id);
         // One with no screen has it on disk only.
         let all = main.map_or_else(
             || Shelf::open(&self.store, environment_id).1,
@@ -855,21 +904,47 @@ impl App {
         if new > 0 {
             threads.push(counted(new, "new thread"));
         }
-        if stashed > 0 {
-            threads.push(counted(stashed, "stashed prompt"));
+        let mut lost = Vec::new();
+        if !threads.is_empty() {
+            lost.push(format!("what is written for {}", threads.join(", ")));
         }
-        (!threads.is_empty()).then(|| {
-            format!(
-                "Not sent, and lost: what is written for {}",
-                threads.join(", ")
-            )
-        })
+        if stashed > 0 {
+            lost.push(counted(stashed, "stashed prompt"));
+        }
+        let pulls = main.map_or_else(
+            || self.store.pull_drafts(environment_id),
+            Main::pull_drafts_now,
+        );
+        let reviews = pulls.values().filter(|draft| holds_words(draft)).count();
+        if reviews > 0 {
+            lost.push(format!("a review of {}", counted(reviews, "pull request")));
+        }
+        let issues = main.map_or(0, Main::issues_written_on);
+        if issues > 0 {
+            lost.push(format!("what is written on {}", counted(issues, "issue")));
+        }
+        let lines = main.map_or(0, |main| main.open_comments().len());
+        if lines > 0 {
+            lost.push(counted(lines, "unfinished line comment"));
+        }
+        let rewritten = main.map_or(0, Main::pulls_rewritten);
+        if rewritten > 0 {
+            let many = counted(rewritten, "pull request");
+            lost.push(format!("a new title or description for {many}"));
+        }
+        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
+        if let Some(card) = main.and_then(Main::being_written_anywhere) {
+            lost.push(format!("what is typed into {card}"));
+        }
+        (!lost.is_empty()).then(|| format!("Not sent, and lost: {}", lost.join("; ")))
     }
 
     /// Forgets the server and its token on this device.
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
         self.machines.said = None;
+        let sent = self.machines.asks;
+        (self.machines.removed).insert(environment_id.to_owned(), sent);
         // Trust goes with the press, whatever comes of the removal: paired again meanwhile or not.
         self.drop_pull_sharing(environment_id);
         let id = environment_id.to_owned();
@@ -911,6 +986,7 @@ impl App {
         if let Some(mut main) = parked {
             self.recorded.extend(main.end_all_recordings());
             lost = main.tidy_let_go(why);
+            lost.extend(main.adding_lost());
         }
         self.ssh_drop(environment_id);
         sweep_copies(&self.store);
@@ -935,6 +1011,7 @@ impl App {
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
                 lost.extend(main.tidy_let_go(why));
+                lost.extend(main.adding_lost());
             }
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
@@ -1035,7 +1112,6 @@ impl Main {
         old.hear_closing();
         old.hear_behind();
         old.hear_pictures();
-        self.field.coming = std::mem::take(&mut old.field.coming);
         let untold = old.tidy_let_go("The connection was replaced.");
         // The tabs of the last time bring back what was shown. Without them a file's thread is
         // where its text can be found again.
@@ -1078,6 +1154,7 @@ impl Main {
         // What the chips of those drafts point at.
         self.review = old.review;
         self.browser_mark.take_over(&mut old.browser_mark);
+        // With what is still being read or made ready, which goes on.
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
@@ -1186,6 +1263,16 @@ impl Main {
     }
 }
 
+/// Whether words wait in it: a chosen verdict alone is none.
+fn holds_words(draft: &Draft) -> bool {
+    let written = |words: &str| !words.trim().is_empty();
+    written(&draft.text)
+        || draft.summary.as_deref().is_some_and(written)
+        || !draft.comments.is_empty()
+        || !draft.replies.is_empty()
+        || !draft.edits.is_empty()
+}
+
 /// "1 new thread", "2 new threads".
 fn counted(many: usize, what: &str) -> String {
     let ending = if many == 1 { "" } else { "s" };
@@ -1232,7 +1319,7 @@ mod tests {
             message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         };
         thread.queued = vec![queued].into();

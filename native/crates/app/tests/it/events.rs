@@ -1,11 +1,14 @@
 //! What a thread tells besides the agent's work: notices, made threads, wakes, limits and
 //! messages of others.
 
+use std::sync::Arc;
+
 use rune::{Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::scheduled_scenes::list;
+use talia_native_client::thread::{Status, ThreadView};
 use talia_native_client::{Action, Event, News};
 
 use crate::threads::wait_out_a_double_click;
@@ -53,25 +56,113 @@ fn a_long_message_is_opened_and_folded_again() {
 }
 
 #[test]
-fn a_message_sent_into_a_turn_says_so_and_whether_it_was_read() {
-    let runtime = scene("events-steer");
-    let words: Vec<String> = (runtime.elements().into_iter())
-        .filter_map(|element| element.text)
-        .collect();
-    let count = |said: &str| words.iter().filter(|words| *words == said).count();
-    // The one that follows another message of the user says it only when its time is pointed at.
-    assert_eq!(count("steer"), 3);
-    assert_eq!(count("waiting to be read"), 1);
-    // What the agent has not read stands below the work, last.
-    let at = |said: &str| words.iter().position(|words| words.contains(said));
-    assert!(at("Number them too.") > at("scripts/draw-buoys"));
+fn a_steer_the_agent_has_not_read_has_three_dots_beside_it_and_no_words() {
+    let mut runtime = scene("events-steer");
+    let said = |runtime: &Runtime<App>, what: &str| {
+        (runtime.elements().iter())
+            .filter(|one| one.text.as_deref() == Some(what))
+            .count()
+    };
+    assert_eq!(said(&runtime, "steer"), 0);
+    assert_eq!(said(&runtime, "waiting to be read"), 0);
+    let dots = |runtime: &Runtime<App>| {
+        (runtime.elements().into_iter())
+            .filter(|one| one.key.as_deref() == Some("pending") && !one.exiting)
+            .collect::<Vec<_>>()
+    };
+    // The bubble of the one that is not read.
+    let bubble = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let words = (elements.iter())
+            .find(|one| one.text.as_deref() == Some("Number them too."))
+            .expect("its words");
+        let [x, y] = [words.rect[0] + 1.0, words.rect[1] + 1.0];
+        (elements.iter())
+            .filter(|one| one.key.as_deref() == Some("bubble"))
+            .map(|one| one.rect)
+            .find(|rect| {
+                (rect[0]..rect[0] + rect[2]).contains(&x)
+                    && (rect[1]..rect[1] + rect[3]).contains(&y)
+            })
+            .expect("its bubble")
+    };
+    let [mark] = &dots(&runtime)[..] else {
+        panic!("one message has dots");
+    };
+    assert_eq!(mark.label.as_deref(), Some("Waiting to be read"));
+    let was = bubble(&runtime);
+    let [x, y, width, height] = mark.rect;
+    assert_eq!(x + width + 8.0, was[0], "in the room left of the bubble");
+    assert_eq!(
+        y + height / 2.0,
+        was[1] + was[3] - 22.0,
+        "by its last lines"
+    );
+
+    // Read: the dots go and the message stands where it stood.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        let mut items = thread.items.to_vec();
+        let read = items.iter_mut().find(|item| item.id == "numbers");
+        Arc::make_mut(read.expect("the steer")).status = Status::Done;
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(dots(&runtime).is_empty());
+    assert_eq!(bubble(&runtime)[..1], was[..1]);
+    assert_eq!(bubble(&runtime)[2..], was[2..]);
+}
+
+#[test]
+fn the_dots_of_an_unread_steer_brighten_one_after_the_other_and_stand_where_asked() {
+    let strengths = |runtime: &Runtime<App>| -> Vec<f32> {
+        let elements = runtime.elements();
+        let dots = (elements.iter())
+            .find(|one| one.key.as_deref() == Some("pending"))
+            .expect("the dots");
+        (elements.iter())
+            .filter(|one| one.path.starts_with(&dots.path) && one.path != dots.path)
+            .map(|one| one.opacity)
+            .collect()
+    };
+    let mut runtime = scene("events-steer");
+    let mut seen = Vec::new();
+    for _ in 0..28 {
+        runtime.frame(0.05);
+        let now = strengths(&runtime);
+        assert_eq!(now.len(), 3);
+        assert!(now.iter().all(|one| (0.39..=1.01).contains(one)), "{now:?}");
+        seen.push(now);
+    }
+    // Each is pale and full in its turn, and not all at once.
+    for dot in 0..3 {
+        assert!(seen.iter().any(|one| one[dot] > 0.95), "{seen:?}");
+        assert!(seen.iter().any(|one| one[dot] < 0.45), "{seen:?}");
+    }
+    assert!(seen.iter().any(|one| (one[0] - one[2]).abs() > 0.3));
+
+    runtime.set_system_reduced_motion(true);
+    for _ in 0..6 {
+        runtime.frame(0.25);
+        let still = strengths(&runtime);
+        assert!(
+            still.iter().all(|one| (one - 0.7).abs() < 0.01),
+            "{still:?}"
+        );
+    }
 }
 
 #[test]
 fn a_message_that_was_cut_off_says_how_it_ended() {
     let runtime = scene("events-endings");
     let elements = runtime.elements();
+    // Not the list, where another thread's card says "Failed".
     let said: Vec<&str> = (elements.iter())
+        .filter(|one| one.path.contains("/timeline/"))
         .filter_map(|one| one.text.as_deref())
         .filter(|text| ["Cancelled", "Interrupted", "Failed", "waiting to be read"].contains(text))
         .collect();

@@ -13,8 +13,8 @@ pub use subagents::panel as subagents;
 use rune::{El, icon, row, text};
 
 use crate::app::App;
-use crate::icons;
-use crate::look::{Look, SMALL};
+use crate::look::Look;
+use crate::{icons, keys};
 
 /// `busy`: its fork is under way.
 pub fn button(look: &Look, item: &str, busy: bool) -> El {
@@ -33,11 +33,11 @@ pub fn button(look: &Look, item: &str, busy: bool) -> El {
     }
     button
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(keys::answers(move |app| {
             if let Some(main) = app.main_mut() {
                 main.fork(&item);
             }
-        })
+        }))
 }
 
 /// `V2LifecycleRow` for a `fork` item. `from`: this thread goes on from that one.
@@ -48,13 +48,9 @@ pub fn marker(look: &Look, thread: &str, from: bool) -> El {
         ("Conversation fork", "Open fork")
     };
     let thread = thread.to_owned();
-    row().pb(8.0).child(
-        row()
+    row().pt(2.0).pb(10.0).child(
+        crate::rows::work_line(&icons::FORK, look.muted)
             .key("forked")
-            .h(24.0)
-            .gap(10.0)
-            .items_center()
-            .radius(6.0)
             .role("button")
             .focusable(true)
             .label(action)
@@ -64,7 +60,6 @@ pub fn marker(look: &Look, thread: &str, from: bool) -> El {
                     main.open_forked(&thread);
                 }
             })
-            .child(icon(&icons::FORK, 14.0).color(look.muted))
-            .child(text(words).font(SMALL).color(look.muted)),
+            .child(text(words).font(crate::look::WORK).color(look.muted)),
     )
 }

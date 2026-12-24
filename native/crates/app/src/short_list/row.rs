@@ -190,11 +190,9 @@ pub(super) fn thread(
     }
     let grouped = listed.group.is_some();
     let body = it.two_lines(grouped);
-    Some(if inset {
-        col().pl(INSET).child(body)
-    } else {
-        body
-    })
+    // No wrapper: a row whose group is pinned keeps its place in the tree, and with it a press
+    // that is held.
+    Some(body.ml(if inset { INSET } else { 0.0 }))
 }
 
 /// The mark's column, and the two lines beside it (`SidebarInboxRowContent`).

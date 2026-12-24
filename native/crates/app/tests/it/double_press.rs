@@ -25,7 +25,7 @@ pub(crate) fn wait(runtime: &mut Runtime<App>, seconds: f64) {
 }
 
 /// Down and up as a hand does it.
-fn press(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
+pub(crate) fn press(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
     runtime.frame(FRAME);
@@ -34,23 +34,23 @@ fn press(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
 }
 
 /// Where the elements with this key are, in the order they are drawn.
-fn places(runtime: &Runtime<App>, key: &str) -> Vec<[f32; 4]> {
+pub(crate) fn places(runtime: &Runtime<App>, key: &str) -> Vec<[f32; 4]> {
     let all = runtime.elements().into_iter();
     all.filter(|one| one.key.as_deref() == Some(key) && !one.exiting)
         .map(|one| one.rect)
         .collect()
 }
 
-fn middle([x, y, width, height]: [f32; 4]) -> [f32; 2] {
+pub(crate) fn middle([x, y, width, height]: [f32; 4]) -> [f32; 2] {
     [x + width / 2.0, y + height / 2.0]
 }
 
-fn has([x, y, width, height]: [f32; 4], [at, down]: [f32; 2]) -> bool {
+pub(crate) fn has([x, y, width, height]: [f32; 4], [at, down]: [f32; 2]) -> bool {
     (x..=x + width).contains(&at) && (y..=y + height).contains(&down)
 }
 
 /// What was approved, declined, sent or stopped.
-fn done(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn done(runtime: &Runtime<App>) -> Vec<String> {
     let done = actions(runtime).iter().filter_map(|one| match one {
         Action::Decide { request, .. } => Some(format!("decided {request}")),
         Action::Send { .. } => Some("sent".to_owned()),
@@ -281,7 +281,7 @@ fn a_double_press_on_one_approval_answers_no_other() {
 }
 
 /// The approvals that wait, but for `without`, and nothing else.
-fn only_approvals(runtime: &mut Runtime<App>, without: &str) {
+pub(crate) fn only_approvals(runtime: &mut Runtime<App>, without: &str) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a screen");
         let mut view = main.view.clone();

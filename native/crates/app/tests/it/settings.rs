@@ -11,6 +11,7 @@ use talia_native_client::settings::{Appearance, defaults, providers};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
+use crate::navigate::command;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -25,19 +26,20 @@ fn said(runtime: &Runtime<App>, key: &str) -> String {
 
 #[test]
 fn the_card_shows_what_is_left_of_the_limits() {
-    let runtime = scene("limits");
-    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
-    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 59% left"));
-    // A week of another model than the thread's is folded away.
-    assert!(runtime.find("limit-seven_day_fable").is_none());
-    assert!(runtime.find("limits-more").is_some());
+    let mut runtime = scene("limits");
+    // Three windows: the week of them stands for the rest until they are opened.
+    assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
     // Nothing is low, so nothing is said above the message field.
     assert!(runtime.find("low-limit").is_none());
+    runtime.click("limits-fold-0");
+    settle(&mut runtime);
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 59% left"));
 }
 
 #[test]
 fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
-    let mut runtime = scene("limits");
+    let mut runtime = scene("limits-plain");
     runtime.click("limit-five_hour");
     settle(&mut runtime);
     assert_eq!(
@@ -48,17 +50,6 @@ fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
         main_of(&runtime).usage.metric,
         talia_native::app::usage::Metric::Limits
     );
-}
-
-#[test]
-fn the_folded_limits_open_and_close() {
-    let mut runtime = scene("limits");
-    runtime.click("limits-more");
-    settle(&mut runtime);
-    assert!(said(&runtime, "limit-seven_day_fable").starts_with("Weekly · Fable: 88% left"));
-    runtime.click("limits-more");
-    settle(&mut runtime);
-    assert!(runtime.find("limit-seven_day_fable").is_none());
 }
 
 #[test]
@@ -85,6 +76,52 @@ fn page_of(runtime: &Runtime<App>) -> Option<Page> {
     main_of(runtime).settings_page()
 }
 
+fn in_the_search(runtime: &mut Runtime<App>) -> bool {
+    let mut within = false;
+    runtime.update(|_, tx| within = tx.focus_within("settings-search"));
+    within
+}
+
+fn searched(runtime: &Runtime<App>) -> &str {
+    &main_of(runtime).preferences.search.text
+}
+
+#[test]
+fn slash_and_find_go_to_the_search_of_the_settings() {
+    let mut runtime = scene("light");
+    let typed = |runtime: &mut Runtime<App>, event: KeyEvent| {
+        runtime.key(event);
+        settle(runtime);
+    };
+    let text = |words: &str| KeyEvent::from(Key::Text(words.to_owned()));
+    runtime.click("open-settings");
+    settle(&mut runtime);
+
+    // The "/" goes there without being written; in the field it is written.
+    typed(&mut runtime, text("/"));
+    assert!(in_the_search(&mut runtime));
+    assert_eq!(searched(&runtime), "");
+    typed(&mut runtime, text("a"));
+    typed(&mut runtime, text("/"));
+    assert_eq!(searched(&runtime), "a/");
+    // "mod+f" goes there from anywhere on the page, the field too, and takes what was typed.
+    typed(&mut runtime, command('f'));
+    typed(&mut runtime, text("b"));
+    assert_eq!(searched(&runtime), "b");
+    // While something is searched for, the pages give way to what is found.
+    typed(&mut runtime, KeyEvent::from(Key::Backspace));
+    runtime.click("nav-threads");
+    settle(&mut runtime);
+    typed(&mut runtime, command('f'));
+    assert!(in_the_search(&mut runtime));
+
+    // Without the page neither is for it.
+    runtime.click("close-settings");
+    settle(&mut runtime);
+    typed(&mut runtime, text("/"));
+    assert!(runtime.find("settings").is_none());
+}
+
 /// The last change that was asked of the server, with its number.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     match actions(runtime).last() {
@@ -109,7 +146,7 @@ fn the_page_opens_from_the_sidebar_and_closes_again() {
     assert!(runtime.find("settings").is_none());
     runtime.click("open-settings");
     settle(&mut runtime);
-    assert_eq!(page_of(&runtime), Some(Page::Appearance));
+    assert_eq!(page_of(&runtime), Some(Page::General));
     runtime.click("nav-threads");
     settle(&mut runtime);
     assert_eq!(page_of(&runtime), Some(Page::Threads));

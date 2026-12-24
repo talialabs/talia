@@ -13,6 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::{Access, Section, ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
+use talia_native_client::threads::snooze;
 use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
@@ -710,11 +711,18 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     assert_eq!(sent[0]["threadId"], "t1");
     let until = sent[0]["snoozedUntil"].as_str().expect("a time");
     assert_eq!(millis(until), Some(scenes::NOW + 3_600_000));
+    // Its row is told of before the answer: no shelf lists it while it leaves.
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3 * 3_600_000)
+    });
+    assert!(runtime.find("t1/card").is_none(), "listed while it leaves");
     let refusal = Refusal {
         tag: String::new(),
         text: "It is busy.".into(),
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    settle(&mut runtime);
+    assert!(runtime.find("t1/card").is_some(), "it stays after all");
     assert_eq!(
         toasted(&runtime),
         toast("Failed to snooze thread", "It is busy.")
@@ -776,6 +784,11 @@ fn press_on_row(runtime: &mut Runtime<App>, thread: &str, words: &str) {
 #[test]
 fn the_buttons_of_a_row_do_what_its_menu_does() {
     let mut runtime = scene("tools");
+    // No command here is answered, so a shut shelf would not list the row that is on its way.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        (main.snoozed_open, main.settled_open) = (Some(true), Some(true));
+    });
     press_on_row(&mut runtime, "t1", "Settle thread");
     assert_eq!(
         commands(&runtime),
@@ -887,6 +900,97 @@ fn a_time_of_ones_own_is_typed_in_the_dialog() {
     settle(&mut runtime);
     assert!(runtime.find("snooze-dialog").is_none());
     assert_eq!(commands(&runtime).len(), 1);
+}
+
+#[test]
+fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
+    let mut runtime = scene("tools");
+    let open = |runtime: &mut Runtime<App>| {
+        right_click(runtime, "t1");
+        choose(runtime, "Snooze");
+        choose(runtime, "Custom…");
+    };
+    let until = |runtime: &Runtime<App>, at: usize| {
+        let sent = commands(runtime);
+        assert_eq!(sent.len(), at + 1);
+        millis(sent[at]["snoozedUntil"].as_str().expect("a time"))
+    };
+    let hour = 3_600_000;
+
+    // Two hours when it opens; a button each way, and Up and Down in a field.
+    open(&mut runtime);
+    // A step that cannot be made is off.
+    let off = |runtime: &Runtime<App>, step: &str| {
+        let key = format!("snooze-{step}");
+        let step = { runtime.elements().into_iter() }.find(|one| one.key == Some(key.clone()));
+        step.expect("a step's button").disabled
+    };
+    assert!(off(&runtime, "days-less") && off(&runtime, "minutes-less"));
+    assert!(!off(&runtime, "hours-less") && !off(&runtime, "minutes-more"));
+    for step in ["days-more", "hours-less"] {
+        runtime.click(&format!("snooze-{step}"));
+        settle(&mut runtime);
+    }
+    // One that goes off under a press leaves the keyboard in its field.
+    runtime.click("snooze-minutes");
+    runtime.key(KeyEvent::from(Key::Up));
+    settle(&mut runtime);
+    runtime.click("snooze-minutes-less");
+    settle(&mut runtime);
+    assert!(off(&runtime, "minutes-less"));
+    for key in [Key::Up, Key::Up, Key::Down] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let length = 25 * hour + 60_000;
+    assert_eq!(until(&runtime, 0), Some(scenes::NOW + length));
+
+    // The cross closes it and sends nothing.
+    open(&mut runtime);
+    runtime.click("snooze-close");
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_none());
+    assert_eq!(commands(&runtime).len(), 1);
+
+    // The day is picked in a calendar; the time is an hour from now.
+    open(&mut runtime);
+    let by_date = runtime.elements().iter().find_map(|one| {
+        let entry = one.accessible_name.as_deref() == Some("Date and time");
+        entry.then(|| one.path.clone())
+    });
+    let by_date = by_date.expect("the other way");
+    runtime.click(&by_date);
+    settle(&mut runtime);
+    let (year, month, day) = snooze::today(scenes::NOW).expect("a day");
+    assert!(said(&runtime, &snooze::day_words((year, month, day))));
+    runtime.click("snooze-date");
+    settle(&mut runtime);
+    let later = (year, month, day + 2);
+    runtime.click(&format!(
+        "snooze-calendar-day-{year:04}-{month:02}-{:02}",
+        later.2
+    ));
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-calendar-grid").is_none());
+    assert!(said(&runtime, &snooze::day_words(later)));
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    assert_eq!(until(&runtime, 1), Some(scenes::NOW + 49 * hour));
+    assert!(runtime.find("snooze-dialog").is_none());
+
+    // Enter in the time field sends too, with a digit that was just typed.
+    open(&mut runtime);
+    runtime.click(&by_date);
+    settle(&mut runtime);
+    runtime.click("snooze-time-minute");
+    for key in [Key::Text("3".into()), Key::Enter] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    assert_eq!(until(&runtime, 2).map(|at| at % hour), Some(3 * 60_000));
+    assert!(runtime.find("snooze-dialog").is_none());
 }
 
 #[test]
@@ -1047,6 +1151,23 @@ pub(crate) fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
     right_click(runtime, thread);
     choose(runtime, "Delete…");
     wait_out_a_double_click(runtime);
+}
+
+/// The first press comes before the question takes an answer, the second right after: by then the
+/// question would take it, but it is the same place and the same hand.
+#[test]
+fn a_quick_second_press_deletes_no_thread() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    for _ in 0..2 {
+        crate::double_press::wait(&mut runtime, 0.35);
+        runtime.click("delete-confirm");
+        settle(&mut runtime);
+    }
+    assert!(commands(&runtime).is_empty());
+    say_to(&mut runtime, "delete-confirm");
+    assert_eq!(commands(&runtime).len(), 1);
 }
 
 #[test]

@@ -10,8 +10,10 @@ use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::dictation::Press;
 use crate::app::{App, Main};
+use crate::diff_comments::SUBMIT_KEYS;
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
+use crate::keys;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_once_in_pane;
 use crate::pull_comment_view::remark;
@@ -287,6 +289,8 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         "Submit review"
     })
     .variant(ButtonVariant::Contrast)
+    .shortcut(SUBMIT_KEYS)
+    .show_shortcut()
     .disabled(
         // While it records, the button sends what will have been said.
         busy || preparing
@@ -316,10 +320,13 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                         || (!dictated && main.pull_draft().text.trim().is_empty())
                         || main.pull_stack_held(),
                 )
-                .on_press(move |app: &mut App| {
-                    let now = app.time();
-                    act(app, |main| main.comment_and(&page, action, now));
-                })
+                .on_press(keys::confirms(
+                    Main::closing_asked,
+                    move |app: &mut App, _: &mut Tx| {
+                        let now = app.time();
+                        act(app, |main| main.comment_and(&page, action, now));
+                    },
+                ))
                 .build(&look.kit)
                 // Both labels as wide, so that the confirming press lands on the button.
                 .min_w(170.0)

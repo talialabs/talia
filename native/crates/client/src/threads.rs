@@ -11,6 +11,7 @@ pub mod visit;
 
 use serde_json::{Map, Value, json};
 
+use crate::attached::words;
 use crate::places::files::{self, File};
 use crate::send::{Picture, upload};
 use crate::shell::{Access, ThreadRow, ThreadState};
@@ -314,6 +315,7 @@ pub struct Launch {
     pub model: ModelSelection,
     pub access: String,
     pub workspace: Workspace,
+    pub pictures: Vec<Picture>,
     /// Files that are not pictures, which the server has by now.
     pub files: Vec<File>,
     /// The records that the words point at with their links.
@@ -327,6 +329,8 @@ impl Launch {
     /// `assets.persistChatAttachments` answered them.
     #[must_use]
     pub fn payload(&self, command: &str, title: &str, attachments: Value) -> Value {
+        let (pictures, files) = (&self.pictures, &self.files);
+        let context = words::bound(self.context.clone(), pictures, &attachments, files);
         let mut payload = json!({
             "commandId": command,
             "creationSource": "web",
@@ -340,12 +344,12 @@ impl Launch {
             "workspaceStrategy": self.workspace.wire(),
             "initialMessage": {
                 "messageId": self.message,
-                "text": self.text,
-                "attachments": files::with(attachments, &self.files),
+                "text": words::text(&self.text, pictures, files),
+                "attachments": files::with(attachments, files),
             },
         });
-        if let Some(context) = &self.context {
-            payload["initialMessage"]["context"] = context.clone();
+        if let Some(context) = context {
+            payload["initialMessage"]["context"] = context;
         }
         if let Some(group) = &self.group {
             payload["group"] = json!(group);
@@ -528,6 +532,7 @@ mod tests {
                 base: "main".into(),
                 from_origin: true,
             },
+            pictures: Vec::new(),
             files: Vec::new(),
             context: None,
             group: None,

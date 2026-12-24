@@ -89,7 +89,7 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
                 .variant(ButtonVariant::Ghost)
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.close_settings();
+                        main.leave_settings_to_thread();
                         main.open_thread(&thread);
                     }
                 })

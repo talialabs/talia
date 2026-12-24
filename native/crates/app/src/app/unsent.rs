@@ -14,6 +14,7 @@ use talia_native_client::store::Store;
 use talia_native_client::unsent::{Editing, Lost, Message, Shelf, Unsent, file_name, over_limit};
 
 use super::Main;
+use super::attached_words;
 use super::notices::Notice;
 
 /// Writing waits for a pause as long as this one, as the web app's does.
@@ -34,7 +35,7 @@ pub struct State {
     /// New threads read from disk, whose project the list does not show yet.
     waiting: Vec<Unsent>,
     /// Files read from disk that the server does not have yet: thread and tag.
-    uploads: Vec<(String, u64)>,
+    pub(super) uploads: Vec<(String, u64)>,
     /// Prompts put aside, the newest first.
     stash: Vec<Unsent>,
     /// Queued messages that were being written anew when the app ended or was paired again, by
@@ -355,6 +356,11 @@ impl Main {
             pictures.append(&mut message.pictures);
             files.append(&mut message.files);
         }
+        // Their chips say what they are, so they are known before the words are shown.
+        let pictures: Vec<_> = { pictures.into_iter() }
+            .map(|picture| self.name_picture(picture))
+            .collect();
+        attached_words::note_all(&pictures, &files);
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
         }
@@ -460,6 +466,7 @@ impl Main {
         self.forget_line_comments(thread);
         self.forget_keys(thread);
         self.field.forget(thread);
+        self.forget_gone(thread);
         self.field.take(thread);
         let files = self.take_files(thread);
         self.release_uploads(&files);
@@ -536,7 +543,7 @@ mod tests {
             message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         };
         thread.queued = vec![queued].into();
@@ -702,7 +709,7 @@ mod tests {
             message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         };
         let mut main = started_again(&[waits]);

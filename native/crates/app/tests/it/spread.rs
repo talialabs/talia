@@ -12,9 +12,12 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::tabs::Direction;
 
+use crate::attached_words::told;
 use crate::{scene, scene_in, settle};
 
 const RESOURCES: &str = "server.getHostResources";
+const PERSIST: &str = "assets.persistChatAttachments";
+const LAUNCH: &str = "orchestration.launchThread";
 
 fn main_of<'a>(app: &'a mut App, machine: &str) -> &'a mut talia_native::app::Main {
     app.screen_of_mut(machine).expect("the machine")
@@ -170,19 +173,39 @@ fn a_machine_chosen_by_hand_keeps_the_thread_and_takes_its_attachments() {
     runtime.click("run-on:env-tower");
     settle(&mut runtime);
     assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(words(&runtime), "paint the rail");
-    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
+    // The picture stands in the words as a chip, there too.
+    assert_eq!(words(&runtime), "paint the rail rail.png · 8 B ");
+    let main = runtime.state.main().expect("main");
+    assert_eq!((main.draft.pills().count(), main.pictures().len()), (1, 1));
     assert_eq!(label(&runtime), "Tower");
     // Nothing moves it again, and its send does not wait.
     refs(&mut runtime, "env-tower");
     send(&mut runtime);
     no_commands(&mut runtime, "env-tower");
     assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(
-        asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
-            + asked(&mut runtime, "env-tower", "assets.persistChatAttachments").len(),
-        1
-    );
+    // The picture goes there once, then the message that names it, and nothing to the other.
+    let stored = asked(&mut runtime, "env-tower", PERSIST);
+    assert_eq!(stored.len(), 1);
+    let pictures = stored[0].1["attachments"].as_array().expect("pictures");
+    let names: Vec<_> = pictures.iter().map(|one| &one["name"]).collect();
+    assert_eq!(names, ["rail.png"]);
+    let kept = json!({"type": "image", "id": "kept", "name": "rail.png",
+        "mimeType": "image/png", "sizeBytes": 8});
+    let kept = json!({"attachments": [kept]});
+    answer(&mut runtime, "env-tower", PERSIST, kept);
+    settle(&mut runtime);
+    let started = asked(&mut runtime, "env-tower", LAUNCH);
+    assert_eq!(started.len(), 1);
+    let message = &started[0].1["initialMessage"];
+    let sent = message["attachments"].as_array().expect("attachments");
+    let ids: Vec<_> = sent.iter().map(|one| &one["id"]).collect();
+    assert_eq!(ids, ["kept"]);
+    let text = told(message["text"].as_str().expect("words"));
+    assert_eq!(text.trim(), "paint the rail <rail.png>");
+    assert_eq!(asked(&mut runtime, "env-tower", PERSIST).len(), 1);
+    for method in [PERSIST, LAUNCH] {
+        assert!(asked(&mut runtime, "env-desk", method).is_empty());
+    }
 }
 
 #[test]

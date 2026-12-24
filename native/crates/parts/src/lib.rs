@@ -1,0 +1,20 @@
+//! The parts every screen of the app is made of. Each has its sizes, its states and its movement
+//! here and nowhere else, so that a menu, a switch or a list is the same wherever it stands.
+//!
+//! Nothing here knows the app, a server or a thread. A part draws with a [`Paint`] and gives back
+//! an element; who asks for it sets its key, its name and what a press does. Where `rune-kit` has
+//! the part, it is used, and only its look is set here.
+//!
+//! What moves, and when, is one rule for all ([`news`]).
+
+pub mod checkbox;
+pub mod fold;
+pub mod list;
+pub mod news;
+pub mod notice;
+mod paint;
+pub mod surface;
+pub mod switch;
+pub mod values;
+
+pub use paint::Paint;

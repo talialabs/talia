@@ -8,8 +8,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons (no key answers it), a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -28,6 +28,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
@@ -81,6 +82,58 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## Keys and the menu bar
 
+- Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
+  whole window; a repeat presses nothing).
+- Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
+  approves and Escape declines the first approval of the open thread while the
+  keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
+  takes no key for half a second (or the double-click time), and as long after a key
+  answered the one before or any other key was pressed; a held key answers once.
+  `tests/it/answer_keys.rs` is the table of every key that answers, both ways. As a question's digits, the keys do
+  nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
+  Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
+  subagent or side chat.
+- What is typed while nothing has the keyboard goes to the end of the message (`composer.rs`,
+  `typed_beside`), also over a selection in an answer, as in the web app; not after a press on a
+  button or another control that is still there (`keys::notes_control`), which would have the
+  keyboard in a browser.
+- A second press answers nothing that was not there before the first. A key answers an approval or
+  a question only once its card has stood for half a second (the double-click time, at most a
+  second); a question counts again from each of its parts, and one out of sight takes no key
+  (`Main::approval_settled`, `question_settled`). A key that comes too early for a question starts
+  its time anew: the same digit again and again answers one part. When a question or approval goes,
+  Return in the message field sends nothing for as long (`return_settled`), unless words were typed
+  since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
+  there gives up, and nothing is trusted. The keyboard does not go from a
+  button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
+  the buttons below a question are others for each part. After a choice made by key the keyboard
+  is on the next part's choice, as in the web app.
+  `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
+  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  guard: one press does nothing on a button that answers an approval or a question when that button
+  has just come to where the pointer rests, by a new card, a list that closes, a new message or a
+  card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
+  (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
+  so is one that was on the button before. The press is not given to what was there before.
+  `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
+- Escape never takes the keyboard from a message field, the thread's or a side chat's
+  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
+  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  file, no question, no queued message being edited, nothing being dictated). The edit of a queued
+  message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
+- As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
+  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
+  into a folder or to the one above);
+  a list of the Changes tab opened by the keyboard has it and gives it back to its button;
+  Escape on "Add environment" does what "Cancel" does; Tab reaches the pin and the
+  "Project settings" sign of a project's line; F2 renames the row that has the keyboard.
+  Missing: F2 right after a click on a row.
 - With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
   shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
   keyboard sends (`app/tests/it/keys.rs`).
@@ -97,6 +150,19 @@ The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at 
 Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
 button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
 act there. A test counts the stops: a new button in a card belongs after the card.
+
+- What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
+  for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
+  anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
+  commit, scripts, tabs, recent threads), nor the same entry of a Mac's menu bar, which gets a key the window has left;
+  behind an `alertdialog` none at all. What works in a dialog is in `Main::passes_dialog`. The palette, the settings,
+  the usage page and the theme editor ask their own state. `keys::uncovered` stays for keys without a modifier: it
+  also knows menus, but answers after the key was taken. `tests/it/modal_keys.rs` opens every dialog of every scene
+  and presses every command.
+  Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
+  a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -168,6 +234,30 @@ source (`Main::draft_words`). What counts as one is the web app's rule, ported i
   while a redo waits: either would take the undo away again.
 - Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
   are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
+
+## Pictures and files in the words of a message
+
+A picture or a file that is attached stands in the words at the caret as a chip with its name, its
+size and a small picture or the file's sign (`app/src/app/attached_words.rs`). The words carry the web
+app's link (`![shot.png](t3-context://v1/image/image_…)`, `[a.txt](t3-context://v1/file/file_…)`), and
+the message's `context` a record for every attachment, named in the words or not
+(`client/src/attached/words.rs`, compared with the web app's code by
+`tests/upstream/attached_words.mjs`).
+
+- As in the web app a picture has a chip only where the message says something; without words it is
+  a tile over the field. A file always has one. The tile of a picture stays beside its chip; a file has
+  a row over the field only when it did not arrive, or is a voice message.
+- What is read or made smaller beside the window comes to the place it was given at: the words that
+  stood before the caret then. Several of one paste come one behind the other.
+- The chip and the attachment are one thing: Backspace, Delete, a cut, the tile's cross and a failed file's row
+  take both, an undo or a paste brings both back (`Main::follow_chips`, the last 20 are kept). The
+  server's copy goes at once; what comes back is sent up again. In the web app the tile stays when the
+  chip is deleted. A link in a block of code is no chip and keeps its attachment. A chip of something
+  this app does not have (copied from a sent message, or out of a queued one) becomes its plain name.
+- Labels are not kept with the words. `chip_label` knows them from the attachments the app has read
+  (`note_all`), so those are said before the words are shown.
+- A press opens the picture or the file, or sends one that did not arrive up again.
+- A message being edited in the queue sends only words, as before.
 
 ## A path in code
 
@@ -278,7 +368,7 @@ marks pages only in its desktop app, so the record is its own and the tools are
 the drawing part: no picking of elements, no style changes, no voice, one colour.
 The picture is the whole page as the panel showed it, not a crop. A drawing
 stays with its thread's tab until it is added or thrown away, and goes into
-the message of that thread's pane; a chip taken out of the
+the message of that thread's pane; the drawing's chip taken out of the
 words leaves the picture among the attachments.
 
 **Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,
@@ -719,10 +809,12 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 - Several threads: Ctrl or Shift and a press, Escape ends it. A selected thread
   is a server and an id, and the selection is the window's (`app/tidy.rs`,
   `Window`); what is done goes to each row's own screen and failures are told
-  together. Only rows that are drawn are counted, done to or deleted, and a
-  tab's menu is never the several-menu. The menu is the web app's: unpin,
-  snooze, settle, mark unread, regenerate titles, delete; no pin and no archive
-  there either. Unpin, titles and delete are off while a server of one of them
+  together. Only rows of the list are counted, done to or deleted: those that are
+  drawn, and those under a group's closed heading, as in the web app; not those of a
+  closed shelf or folder. A tab's menu is never the several-menu. The menu is the web
+  app's: unpin, snooze, settle, mark unread, regenerate titles, move to a group or out
+  of it, delete; no pin and no archive there either. After a partial failure the
+  group's window sends only what was refused. Unpin, titles and delete are off while a server of one of them
   is not reached. Deleting goes one thread after the other on each server,
   because each may ask about its worktree. The selection is recorded from the
   web app's own store (`client/tests/upstream/tidy.mjs`).
@@ -794,6 +886,15 @@ children of the card, keyed `slot-<block>`, so that a press or the focus is kept
 grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
 takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
 first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
+
+The session and week rows (`app/limits.rs`) come from `client/limits.rs` `details`, compared with the redesigned card's
+own code (`tests/upstream/details_limits.mjs`, which reads that checkout): the thread's login alone, or the hubs it goes
+through (pooled by `usage/pools.rs`), and no row where the server never reported limits. One provider with one account
+and at most two windows has plain rows; else a row folds them, shut at first where there is a week, remembered per
+server and login. "Set up" opens the Usage page, whose question allows the access; it shows only while that question is
+open and the session may answer it. Not drawn: the reset beside a short window's name (the web's row is too narrow
+for it too), the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
+where the agent compacts by itself (the threshold is on the wire and not read).
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
@@ -853,15 +954,24 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- The list of a started thread has the same refs: a remote one is checked out under
+  git's name with its upstream, and one of another worktree takes the thread there
+  (its agent's session is detached; not while a turn runs).
+  `tests/it/branch_remote.rs`.
+- What the session may do, for both lists (the web app's rules): the started
+  thread's list takes nothing without `orchestration:operate`, and nothing before
+  the server has said what the session has, so no checkout is made that the thread
+  could not record. Without `source-control:write` there is no new ref and no
+  checkout from a pull request, and only refs that a worktree has are taken.
 - From a pull request, in the list of refs: a typed number, address or checkout
   command, and the project's open requests. The dialog resolves it
   (`git.resolvePullRequest`) and checks it out in the folder or a worktree
   (`git.preparePullRequestThread`); the first send links the thread to it.
   `client/src/starts/pull.rs` (checked against the web app's code by
   `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
-  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
-  not switched off for a session without the right to write: the server's refusal
-  is shown. A worktree made this way runs the project's setup script, and the
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons are not switched
+  off for a session without the right to write: the server's refusal is shown. A
+  worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
 - "Add project…" under the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
@@ -877,7 +987,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   app access.
 - Once a second machine is known, every step of "Add project" and its two forms say
   which machine they work on ("On Desk"), and say so when it is not connected
-  (`app/src/app/adding.rs`, `add_project::machine`).
+  (`add_project::machine`). It starts with the choice of that machine, from those
+  that are connected and may add one (for a new project, also have a folder for
+  them); if only one can, it is taken without asking, and named. The dialog and the
+  forms then are the chosen server's own, while the window goes on showing its
+  server, so no step can ask or tell another machine; the window goes to the
+  machine when the project is there. A machine that left in between is said to be
+  away, and none takes its place (`app/src/app/adding.rs`). Not as the web app has
+  it: a row has no environment id and no pin button (the shown machine is marked
+  "Shown now", pinned ones come first), "New project" of the palette asks for the
+  machine first instead of in its form, and with no machine left a sentence says so
+  instead of an offer to connect one. A session whose rights are not known yet
+  counts as one that may; the server then refuses. A part that has only one
+  server's screen opens it with `Main::ask_add_project`, and the app asks for the
+  machine at its next step.
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list
@@ -1057,7 +1180,7 @@ is said of a refusal; held against the web's code by
   inline in the web's components, so it is not held against its code.
 - Saving a title or description reads the host first and sends only over the text
   the rewriting began with; else it shows the new text and waits for a second
-  press. "Close with comment" takes a second press, not sooner than 400 ms and
+  press. "Close with comment" takes a second press, not sooner than 0.7 s and
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
@@ -1311,6 +1434,15 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- Files copied in a file manager and pasted are attached in their order, as dropped
+  ones are, and go before the names or the picture that stand beside them on the
+  clipboard (`writing_view::files_of`, also in a side chat). The web app does so only
+  where the text is the files' names. While a queued message is edited the names are
+  pasted: it takes no attachments. A window reads the files of a paste, a drop and
+  the dialog beside itself, on the thread that makes pictures ready
+  (`settings_chat.rs`); a message sent meanwhile waits for them. HEIC and HEIF are
+  refused by name, where the web app converts them. `scripts/mac-run` copies files in
+  Finder and pastes them into the app.
 - A paste keeps the addresses of the links in the clipboard's HTML,
   `[words](url)`, when the HTML and the plain text say the same words
   (`client/src/pasted_links.rs`, compared with the web app's code by
@@ -1319,8 +1451,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   picture goes with the words, or instead of them, as the HTML says. Different:
   our own HTML reader knows the common character references only, and a page it
   cannot read to the end keeps its plain text; which `$` of a link's words gets a
-  backslash follows the table copy's simpler rule. Not done: files on the
-  clipboard are not attached. Nobody has pasted from a real browser.
+  backslash follows the table copy's simpler rule. Nobody has pasted from a
+  real browser.
 - Return (with Shift where Return sends) goes on with a list, a checkbox or a
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
@@ -1907,7 +2039,7 @@ the web app's own code.
 `updates_view.rs`, `updates_scenes.rs`, `app/tests/it/updates.rs`.
 
 **What exists**: a server older than `APP_VERSION` (kept equal to `talia-web`'s `SERVER_VERSION` by a test) is said in a card of the
-sidebar and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
+window of the arrow (below) and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
 app's question, and the way back through `subscribeServerLifecycle` (the new version, the launcher's reason, or after 32 minutes a
 sentence). One that cannot gives its command to copy, only for a known `serverInstallation.kind` of upstream's (else "Update the server on its machine."). The button says why it cannot be pressed (no connection, no right, an installer running there). A provider's page has its version card (update, install, reinstall, progress,
 failure with the last lines of the output, the command by hand) and "Update all"; the sidebar has the pill of running and finished
@@ -1915,7 +2047,7 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: "Update everything" (`UpdateEverythingDialog`), release notes, updating a server too old to connect
+**Missing**: release notes of a server, updating a server too old to connect
 (`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
@@ -2119,7 +2251,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
   that pane the keys (finding 224). What closes a menu or a dialog still gives the focus back
   (`focus_return`, `modal`); whatever else takes a control away and wants the keyboard to go on
-  says `pane_view::focus` itself. A single pane keeps the rescue.
+  says `pane_view::focus` itself. A single pane keeps the rescue, except from the card of an
+  approval or a question.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
@@ -2320,9 +2453,9 @@ beside them stays in use. A backdrop is hidden from a reader.
 
 `app/window_frame.rs` keeps the window's place and the zoom in `window.json`
 (rules in `client/src/window_frame.rs`) and asks about ⌘Q as chosen under
-Settings, General, "Confirmations" (direct, hold, double press). Spell check is
-on in the fields one writes prose in; the menus of text and links are Rune's
-own, and a picture of a message or of the message field has "Copy Image".
+Settings, General, "Confirmations" (direct, hold, double press). The menus of
+text and links are Rune's own, and a picture of a message or of the message
+field has "Copy Image".
 Missing: the Help menu (the web's only entry is "Check for Updates…", and this
 app does not update itself).
 
@@ -2336,6 +2469,32 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Spell check
+
+A field gets it with `.prose()` after its `build` (`prose.rs`), and only so: the message field and a side
+chat's, comments and descriptions of pull requests and issues, comments on lines, quotes and what is marked
+in a page, the commit message, a scheduled task's title and prompt, the instructions in the settings, a
+workflow's reason, and the titles of threads, issues and pull requests. These are fields that the web app
+leaves to the browser, which checks them. Not checked, as there: secrets, addresses, searches, theme JSON,
+MCP servers, model names. An action's command is checked in the web app only because nobody switched it
+off; here it is not. A few short names (a tab, a view, a group) are checked there and not here.
+
+- The marks, the language and the suggestions are Rune's and the system's. On macOS it is the system's
+  checker: it finds the language of each text itself, as in the browser, and "Learn Spelling" goes into the
+  user's own dictionary (on Linux only until the app ends). On Linux it is the Hunspell dictionaries that are installed (`/usr/share/hunspell`
+  and the like); without one there are no marks, and nothing has to be installed for the app to run.
+- Code in backticks, fences, paths, addresses, names out of code and options stay unmarked. The browser
+  marks those outside of chips; that was not copied. Chips are left alone by Rune.
+- The word that is being typed gets its mark a second after the last key. While an input method composes,
+  nothing is marked.
+- A text over 10,000 bytes has no marks (`LONGEST`), where a browser would still have them. Rune gives the Mac's
+  checker the whole text at each key; it answers beside the window's thread. Measured on GitHub's Mac, processor
+  time of the app and the checker together for one key, with the check and without: behind 2 kB 45 and 11 ms,
+  5 kB 65 and 11, 10 kB 122 and 13, 20 kB 185 and 13. From there an answer takes longer than the time
+  between two keys. (A pasted text of about 32 kB becomes a file.)
+- Without Rune's features `spellcheck` and `hunspell` all of this compiles and does nothing: that is how it
+  was until December 24 (finding 467), with `spellcheck(true)` in five fields.
 
 ## The system's file dialogs
 
@@ -2351,6 +2510,10 @@ saved. What a file cannot be used for is said by the place that takes it.
   something that exists only with the feature, so the app does not compile without it.
 - The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
 - Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- A picture or a theme saved over a file replaces it, as the person answered: written beside it, then put in
+  its place (`client/src/browse.rs::write_over`; a folder that takes no new file refuses it, in words). What is
+  saved without a dialog never takes a file's place (`write_new`).
+- A picture is saved also when its pane shows something else by the time the dialog is answered.
 - `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
   keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
 - Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
@@ -3035,7 +3198,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 - What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
   which says how many threads are interrupted: those of the server that ends with the app. Others go on.
-- Beside the app lies `.<name>.update` (0700): `download`, `next/`, and after an update `before/`, the version before.
+- Beside the app lies `.<name>.update` (0700): `download` and `next/`. After the swap the version before lies in `next/` until
+  the new one has shown its window, and is deleted then. No version is kept to go back to by hand.
 - The restart: the app starts itself once more as the watcher and quits as at any quit (drafts written, unsaved files
   asked about, its server stopped). A quit that is answered with no ends the watcher. The watcher waits for the end of
   the app, checks everything again, swaps, starts the new version and waits a minute at most for its window. The new
@@ -3086,7 +3250,7 @@ Missing or not tried:
 
 ### Out of a folder on this computer
 
-`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs),
 `app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
 `native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
 
@@ -3099,18 +3263,58 @@ Missing or not tried:
   at that moment is not known, so nothing is said of it.
 - One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
   no agent has worked for five seconds.
-- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
-  before the swap. For the version that runs it is only said.
+- A restart that waited (`presence.rs`, `App::restart_that_waited`) begins only when somebody is there: the screen is not locked,
+  the computer was touched within 50 seconds (`rune::system_idle_time`; displays sleep after a minute at the earliest) but not
+  within the last five, no menu, list or dialog is open, no field but a message's has the keyboard, and nothing is dictated.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
-- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+- A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
+  the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
+- Behind a locked or sleeping screen a Mac should give a window no frame (not tried on one), so there a good version goes back too. When nobody touched the
+  computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
+  version does not start. The watcher is the program of the version that is left, so the words are those of that one. On Linux the
+  first question for the idle time has no answer yet, and there the old words stay. "Restart now" can still run into it when the person locks the screen in that minute.
+- **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
+  silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
+  `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
+- **What the trial on GitHub's Mac has shown** (Dec 24, macOS 15.8, `/Applications`): forward twice, back from a version that ends at once, the
+  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
 - **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
   (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
   arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
   `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
+
+### The arrow and its window: update everything
+
+`app/src/app/everything.rs` (the plan, the run, what the arrow shows), `everything_view.rs`, scenes `updates-window*`,
+`app/tests/it/everything.rs`. Upstream: `updateEverything.logic.ts`, `useUpdateEverything.ts`, `UpdateEverythingDialog.tsx`.
+
+- The arrow is there while something can be updated, is being updated, or failed. A press starts nothing: it opens the window
+  and asks every connected machine to look again (`server.refreshProviders`, said for a minute at most).
+- The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
+  and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
+  last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
+  This app's own restart then waits for a free moment, as above. Agents are interrupted only when the window said so of
+  that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
+  Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
+  no agent worked at the press. Where this app's own server does not say who works, the person is asked.
+- What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
+  updating already. With nothing else to do there is no arrow; the About page has the command to copy.
+- A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one
+  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry", "Dismiss" and, for this app,
+  "Restart to update".
+- The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
+  and a server update begun on the About page stay.
+- Not as in the web app: a machine that fails does not stop this app's own update from being offered; servers in the app are
+  replaced with it and have no row of their own.
+- Known and not repaired (found by reading, Dec 24): when this app's own download fails or is refused during a run, the window
+  still says "Everything is updated"; a machine that goes away while its installer runs leaves the run open until it is back
+  or removed, and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five seconds; while
+  only this app's restart waits, the window has no "Do not wait"; "Retry" does nothing when the machine that failed is offline
+  and nothing else is behind; while this app is still fetched at the end of a run, the arrow already says "Restarting…".
 
 ## Settings: general, chat, threads and diffs (row 67)
 
@@ -4403,7 +4607,7 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   shows nothing until the server does. "Try again" of an old message and what an app of an MCP
   server sends have no such row.
 - A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
-  has its mark and "waiting to be read".
+  has its three dots (below).
 - Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
   none blinks. A file's card says "Sending…" and cannot be saved.
 - `Main::hear` gives the row its time: a key's handler knows none.
@@ -4424,6 +4628,24 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## "Finish review" in a pull request's head
+
+The head's button opens the review at the button, over the page, with the keyboard on its field.
+Escape, a press beside it and its "×" close it; a review that was sent closes it too. While it is
+open the field of the Summary tab is not drawn, so there is one field and one draft. What is sent is
+unchanged. T3 Code's redesigned web app opens its composer's popover from a floating comment button
+in the detail's bottom corner (`WorkItemComposerPopover.tsx`), which "Finish review" opens too; the
+app has no such button, so the popover opens at the button that was pressed.
+
+Missing: the guide's "Finish review" (the last card of the review guide) still only goes to the
+Summary tab; T3 Code opens the same popover there.
+
+Known from the review and not repaired (read in the code, not tried): in a split view the popover
+lies in no pane, so with another pull request's composer beside it the keyboard may not be on the
+popover's field until that is clicked, and its microphone does not give the keyboard back to it.
+"Close with comment" and "Reopen with comment" leave the popover open. With two servers on the
+window, going to the other one while it is open can leave it to open again on the way back.
 
 ## A failed run is said once
 
@@ -4446,6 +4668,42 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+## A thread whose folder is gone
+
+Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
+the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
+once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
+its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
+
+- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
+- Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
+  the goal line and an embedded app's message are sent too.
+- Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
+  (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
+  "Check again".
+- Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
+## Lines of work in the conversation
+
+Refurnish's `WorkLog.tsx`: every line of the agent's work (a tool call, a group, a divider, a wake, a
+compaction, a fork marker, a notice) is `rows::work_line` (24 high, a 16 pt sign in a column of 24,
+`look::WORK`) with the space of `rows::apart` under it; none has a rule. A new kind of line uses
+both. The "Working" line keeps a rule only for a thread without a message field (one that runs under
+another), as refurnish does.
+
+Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
+fork lines (`plain` and `signed`) and the line of a context handoff (`context_handoff_view`) keep
+the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
+indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+counts can go (refurnish wraps it), and its duration is not in its label.
+
+A message not read yet, or still on its way, has three dots beside its bubble and no words
+(`events_view::pending` and `beside`); the words are in the help and the label. They are the one loop
+in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
+
+`turn_fold_view.rs` (the Labs switch) still has its own larger head with a rule under it.
+
 ## The logo
 
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
@@ -4460,3 +4718,64 @@ words. Our items have no node, so its filter for the root node is not there.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
   and `assets/icon.svg` beside it. Tried without a window only.
 - Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.
+
+## The card's workspace row
+
+A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press
+on the row (also on "Local checkout") offers "Copy full path" alone, and the folder's path is its
+tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place on the card, as
+before, but not from this row.
+
+Missing: T3 Code's row has another icon for a worktree.
+
+## How wide a pull request is beside its list
+
+43% of the window, as T3 Code's right panel starts (`PullRequestsPage.tsx` at `6deba9acf3`; the
+server's pin has half), but the list keeps 360. It was 45% of the pane: at 1360 wide the Code tab
+was under the width from which a file row says its folder, so two files of one name looked alike.
+It is 584 there now. The Issues page lays out the same way and has the same width. In a pane under 720 what is chosen still stands in the list's place.
+
+Missing: T3 Code's panel can be dragged to another width, and keeps it.
+
+## The keys that send a comment
+
+As in the web app at `6deba9acf3`: the chord stands inside the button of an issue's "Comment" and
+of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
+to send" under a new line comment of a pull request, in the changes and in the guide
+(`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
+comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+
+## How long a notice stays
+
+T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
+commit, push or pull request was gone after five seconds, and with it the reason.
+
+A failed pull or "Git initialization failed" is of the thread it was asked from, as there: it is not
+drawn over another thread or a page.
+
+| Notice | T3 Code | Before | Now |
+| --- | --- | --- | --- |
+| Commit, push or pull request failed | stays | 5 s | stays |
+| "Pull failed" | stays | 5 s | stays |
+| "Git initialization failed" | 5 s | 5 s | 5 s |
+| What git did, asked for by a key | 10 s | 5 s, 10 s with a next step | 10 s |
+| History that was not imported | stays | 5 s | stays |
+| A clone under way | stays | stays | stays |
+| A clone that is done | 8 s | 8 s | 8 s |
+| A clone cancelled or failed | stays | stays | stays |
+| "Started in background" | 5 s | 5 s | 5 s |
+| "A background prompt could not be sent" | stays | stays | stays |
+| "Could not start {model}" with "Allow retry" | stays | stays | stays |
+| "This model accepts audio" | 8 s | 8 s | 8 s |
+| A linked prompt: hidden characters, or a draft to replace | stays | stays | stays |
+| Threads being restored | stays | stays | stays |
+| Loading a thread's context | stays | stays | stays |
+| "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| "Permissions have changed" | stays | the app has no such notice | |
+| The request for a GitHub star | stays | the app has no such notice | |
+| A host asks to connect | stays | the app has no such notice | |
+| Triage starting, or not started | stays | the app has no such notice | |
+
+The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
+history was not imported", as a warning, with the words below. Only its time is changed.

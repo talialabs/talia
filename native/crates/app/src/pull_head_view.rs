@@ -2,9 +2,10 @@
 //! is on the host, who wrote it and when, its branches, the threads it is linked from, and the
 //! short line that stays once the header is scrolled away.
 
-use rune::{El, Icon, ScrollPos, Tx, col, el, icon, row, text};
+use rune::{Align, El, Icon, ScrollPos, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::commits::pulls::Detail;
+use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_head, pull_review};
 
 use crate::app::commits::pulls::Page;
@@ -15,7 +16,9 @@ use crate::app::pull_head::{Approval, Findings, Threads};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::git_actions::pull::{button, colour, quiet, web};
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::opened::opened;
 use crate::small_menu_view::pull_number;
 use crate::{glance_view, icons, pane_view};
 
@@ -154,10 +157,73 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
         .child(more_button(look, main, detail))
 }
 
+const FINISH: &str = "pull-finish-review";
+
+/// The review, opened at "Finish review" with its field ready. Mounted at the window's root, as
+/// the lists of the page are.
+pub(crate) fn review(look: &Look, main: &Main) -> Option<El> {
+    if !main.pull_review_at_button() {
+        return None;
+    }
+    let detail = main.pull_page()?.detail.as_ref()?;
+    let composer = crate::pull_talk_view::composer(look, main, detail)?;
+    let term = if detail.provider == "gitlab" {
+        "Review merge request"
+    } else {
+        "Review pull request"
+    };
+    let close = |app: &mut App| act(app, Main::close_pull_review);
+    let title = row()
+        .key("pull-review-title")
+        .items_center()
+        .child(text(term).font(SMALL_MEDIUM).color(look.title))
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .key("pull-review-close")
+                .role("button")
+                .focusable(true)
+                .label("Close composer")
+                .size(22.0, 22.0)
+                .radius(6.0)
+                .center()
+                .hover_fill(look.hover)
+                .on_press(close)
+                .child(icon(&icons::CLOSE, 12.0).color(look.muted)),
+        );
+    let shown = col()
+        .key("pull-review-popover")
+        .surface("dialog")
+        .label(term)
+        .w(420.0)
+        .padding(10.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .modal(true, close)
+        .focus_return(pane_view::way_back(main, FINISH))
+        // Gone by another way (another page, another tab): it does not come back by itself.
+        .on_unmount(move |app: &mut App, _: &mut Tx| close(app))
+        .child(title)
+        .child(composer)
+        .anchored_fit(
+            pane_view::way_back(main, FINISH),
+            Side::Bottom,
+            Align::End,
+            6.0,
+        );
+    Some(opened(shown, crate::pull_talk_view::DRAFT))
+}
+
 /// "Approve", on a second press.
 fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let offered = main.pull_approval()?;
     let page = main.pull_key()?;
+    // The button stays while what hangs on it is open, whatever is rubbed out there.
+    let open = main.pull_review_at_button();
+    let offered = if open { Approval::Finish } else { offered };
     let advisory = detail.viewer_permissions.approval_advisory == Some(true);
     let helped = |button: El| {
         if advisory {
@@ -182,17 +248,13 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         return Some(helped(badge));
     }
     if offered == Approval::Finish {
-        return Some(helped(
-            Button::new("Finish review")
-                .variant(ButtonVariant::Neutral)
-                .on_press(|app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        pane_view::focus_now(main, tx, crate::pull_talk_view::DRAFT, true);
-                    }
-                })
-                .build(&look.kit)
-                .key("pull-finish-review"),
-        ));
+        let finish = Button::new("Finish review")
+            .variant(ButtonVariant::Neutral)
+            .on_press(|app: &mut App| act(app, Main::open_pull_review))
+            .build(&look.kit)
+            .key(FINISH)
+            .expanded(open);
+        return Some(helped(pane_view::opens(main, FINISH, finish)));
     }
     let armed = offered == Approval::Offered { armed: true };
     let words = match offered {
@@ -207,10 +269,13 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let button = Button::new(words)
         .variant(ButtonVariant::Neutral)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            act(app, |main| main.approve_pull(&page, head.as_deref(), now));
-        })
+        .on_press(keys::confirms(
+            Main::approval_asked,
+            move |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                act(app, |main| main.approve_pull(&page, head.as_deref(), now));
+            },
+        ))
         .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(140.0)
@@ -276,6 +341,37 @@ fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) 
     }
 }
 
+/// The item that links the pull request to a thread or takes it from the one it stands beside
+/// (`PullRequestThreadLinks`).
+fn linking(main: &Main, address: &str) -> Option<MenuItem> {
+    // Beside a thread that the server has, the item is about that thread.
+    let beside = main.hands_off() && main.links_pulls();
+    let address = address.to_owned();
+    if let Some(which) = main.linked_as(&address).filter(|_| beside) {
+        let item = item(
+            "pull-unlink-thread",
+            "Unlink from this thread",
+            &icons::UNLINK,
+            "",
+        );
+        return Some(item.on_select_tx(pick(move |main| main.unlink_pull(&which))));
+    }
+    url::parse(&address)?;
+    let words = if beside {
+        "Link to this thread"
+    } else {
+        "Link to thread"
+    };
+    let item = item("pull-link-thread", words, &icons::LINK, "");
+    Some(item.on_select_tx(pick(move |main| {
+        if beside {
+            main.link_pull_at(&address);
+        } else {
+            main.pick_pull_thread(&address);
+        }
+    })))
+}
+
 /// The menu of more actions (`PullRequestActionsMenu`).
 fn more(app: &App, main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
@@ -305,7 +401,11 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
     let mut menu = Menu::new(pane_view::way_back(main, MORE))
         .label("More actions")
         .open(true)
-        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)))
+        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)));
+    if let Some(linking) = linking(main, &detail.url) {
+        menu = menu.item(linking);
+    }
+    menu = menu
         .item(
             item(
                 "pull-ask-question",

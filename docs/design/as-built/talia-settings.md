@@ -8,7 +8,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - Loading is upstream's whole load, with the write-back of older formats. A rejected file gives upstream's safe defaults and refuses every write.
 - Updates: the patch, provider instance mutations, project changes, echoed redacted values, secrets that follow their address, secret files with rollback, atomic replacement.
 - At start, in the background, the entries of projects that are gone are removed (`ProjectSettingsOverrideSweep.ts`); a deleted project keeps its worktree cleanup.
-- Edits of `settings.json` and `keybindings.json` made beside the server: one task looks at both every two seconds and reads one once it has stopped changing. No file watcher crate is in the lock file.
+- Edits of `settings.json` and `keybindings.json` made beside the server: the folders of the files are watched, also those that links lead to (`watch.rs`), and a file is read once it has not changed for 100 ms, as upstream does. The database's writes in the same folder do not wake it on Linux. A look every two seconds finds what no event tells: a folder that was replaced, a link in the middle of a chain, a file held open while it is written.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
 - The sensitive values of MCP servers (variables, headers, OAuth client secrets), the machine's and a project's: kept in the store, redacted in the file and for clients, moved along with a rename (`storedAs`), and filled in for `SettingsReader`, which is how a session's CLI gets them.
 - The client's redacted form and `settingsUpdated` events.
