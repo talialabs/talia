@@ -102,6 +102,8 @@ fn a_search_that_led_somewhere_is_kept() {
     assert_eq!(store.search_history(), ["lamp"]);
     assert_eq!(offered(&runtime), ["lamp"]);
     assert!(runtime.find("Settled").is_none());
+    // It lies in the sidebar and holds no command back.
+    assert!(!main_of(&runtime).is_listed_over());
 
     // Return on words that found nothing.
     typed(&mut runtime, "zebra");

@@ -151,6 +151,19 @@ Settle, as in the web app; Return and Space press what has the keyboard, and it 
 button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
 act there. A test counts the stops: a new button in a card belongs after the card.
 
+- What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
+  for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
+  anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
+  commit, scripts, tabs, recent threads), nor the same entry of a Mac's menu bar, which gets a key the window has left;
+  behind an `alertdialog` none at all. What works in a dialog is in `Main::passes_dialog`. The palette, the settings,
+  the usage page and the theme editor ask their own state. `keys::uncovered` stays for keys without a modifier: it
+  also knows menus, but answers after the key was taken. `tests/it/modal_keys.rs` opens every dialog of every scene
+  and presses every command.
+  Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
+  a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
+
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
 the themes' two (their builder wires them), a thread's own window, and the web app's scrolling workspaces (a Labs feature
@@ -965,7 +978,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   app access.
 - Once a second machine is known, every step of "Add project" and its two forms say
   which machine they work on ("On Desk"), and say so when it is not connected
-  (`app/src/app/adding.rs`, `add_project::machine`).
+  (`add_project::machine`). It starts with the choice of that machine, from those
+  that are connected and may add one (for a new project, also have a folder for
+  them); if only one can, it is taken without asking, and named. The dialog and the
+  forms then are the chosen server's own, while the window goes on showing its
+  server, so no step can ask or tell another machine; the window goes to the
+  machine when the project is there. A machine that left in between is said to be
+  away, and none takes its place (`app/src/app/adding.rs`). Not as the web app has
+  it: a row has no environment id and no pin button (the shown machine is marked
+  "Shown now", pinned ones come first), "New project" of the palette asks for the
+  machine first instead of in its form, and with no machine left a sentence says so
+  instead of an offer to connect one. A session whose rights are not known yet
+  counts as one that may; the server then refuses. A part that has only one
+  server's screen opens it with `Main::ask_add_project`, and the app asks for the
+  machine at its next step.
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list

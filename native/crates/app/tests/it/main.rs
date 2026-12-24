@@ -117,6 +117,7 @@ mod menu_clicks;
 mod menu_keys;
 mod microphone_closed;
 mod missing_folder;
+mod modal_keys;
 mod models;
 mod mouseless;
 mod moved_button;
