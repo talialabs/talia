@@ -56,6 +56,13 @@ fn own_pane_hears(over: &str, hit: &str) -> bool {
     over.ends_with("/details-column/details") && last.starts_with("pane:")
 }
 
+/// The cover over the list says what folders do while files are held over it, and the drag has the
+/// pointer then. Only as long as Rune has the drag: a cover that stays after it is a gap. (On macOS
+/// Rune still has it while a dropped file is being written; the next move takes the cover away.)
+fn follows_files(runtime: &Runtime<App>, over: &str) -> bool {
+    runtime.dragging_files() && over.ends_with("/folder-drop")
+}
+
 /// Every surface with a colour of its own over something that a press there reaches.
 fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
     let filled: BTreeMap<String, bool> = { runtime.elements().into_iter() }
@@ -83,6 +90,7 @@ fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
                 let plain = over.path().replace(|one: char| one.is_ascii_digit(), "");
                 if MAY.iter().any(|(part, _)| plain.contains(part))
                     || own_pane_hears(over.path(), hit.path())
+                    || follows_files(runtime, over.path())
                 {
                     continue;
                 }
@@ -96,6 +104,31 @@ fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
         }
     }
     found
+}
+
+/// The scene with files held over the list.
+const COVERED: &str = "list-folder-over";
+
+/// A folder from outside is held over the list's head.
+fn hold_folder(runtime: &mut Runtime<App>) {
+    runtime.drag_files(vec!["/Pharos".into()], Some((100.0, 26.0)));
+}
+
+#[test]
+fn a_cover_that_stays_after_the_files_is_a_gap() {
+    still::forget();
+    let size = SIZES[0];
+    let mut runtime = scene_in(COVERED, size, || scenes::NOW);
+    settle(&mut runtime);
+    let covered = |runtime: &Runtime<App>| {
+        let gaps = gaps(runtime, size);
+        gaps.keys().any(|what| what.contains("folder-drop"))
+    };
+    assert!(covered(&runtime), "nothing is dragged");
+    hold_folder(&mut runtime);
+    settle(&mut runtime);
+    assert!(runtime.find("folder-drop").is_some());
+    assert!(!covered(&runtime));
 }
 
 #[test]
@@ -115,6 +148,9 @@ fn no_surface_lets_a_press_through_to_what_is_under_it() {
                         for size in SIZES {
                             still::forget();
                             let mut runtime = scene_in(screen, size, || scenes::NOW);
+                            if *screen == COVERED {
+                                hold_folder(&mut runtime);
+                            }
                             settle(&mut runtime);
                             let gaps = gaps(&runtime, size).into_iter();
                             found.extend(gaps.map(|(what, at)| {

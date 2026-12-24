@@ -6,6 +6,7 @@ use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::composer::FIELD;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::requests::Decision;
 use talia_native_client::shell::Section;
@@ -498,6 +499,26 @@ fn a_paste_after_a_press_on_the_conversation_goes_to_the_end_of_the_message() {
     listed(&mut runtime);
     paste(&mut runtime, "two", primary());
     assert_eq!(main_of(&runtime).draft_words(), "");
+}
+
+/// The browser gives the keyboard to a button that is pressed, so letters after it write nothing.
+/// Once the keyboard was somewhere else, they do again, though the button is still there.
+#[test]
+fn a_pressed_button_keeps_the_letters_only_until_the_keyboard_goes_on() {
+    let mut runtime = scene("tools");
+    blurred(&mut runtime);
+    runtime.click("details-toggle");
+    settle(&mut runtime);
+    assert_eq!(focused(&runtime), "");
+    types(&mut runtime, "x");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    // As a shortcut does it.
+    runtime.update(|_, tx| tx.focus(FIELD, true));
+    settle(&mut runtime);
+    press(&mut runtime, Key::Left, Mods::default());
+    blurred(&mut runtime);
+    types(&mut runtime, "two");
+    assert_eq!(main_of(&runtime).draft_words(), "two");
 }
 
 /// While a question waits its digits choose, and what is no digit of it is an answer of one's

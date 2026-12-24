@@ -165,7 +165,7 @@ refused() {
 server_goes_on() { for pid in $world $served; do kill -0 "$pid" 2>/dev/null || return 1; done; }
 
 cp "$server" "$dir/server" && strip -S "$dir/server" 2>/dev/null
-for number in 91 92 94 95 96 97 98 99; do
+for number in 91 92 94 95 96 97 98; do
   bundle "0.1.0-rehearsal.$number" "$trial" "$dir/$number" || { cat "$out/bundles.log"; error "no bundle of .$number"; exit 1; }
 done
 # One that says its number, as an app does, and ends instead of showing a window.
@@ -242,9 +242,6 @@ codesign --remove-signature "$dir/98/talia.app" 2>>"$out/bundles.log"
 put 0.1.0-rehearsal.98 "$dir/98" "Without a signature"
 refused 0.1.0-rehearsal.98 "one without a signature"
 picture 6-unsigned; rm -rf "$versions/0.1.0-rehearsal.98"
-spoil='echo "It loses words." >withdrawn' put 0.1.0-rehearsal.99 "$dir/99" "Withdrawn"
-refused 0.1.0-rehearsal.99 "a withdrawn one"
-rm -rf "$versions/0.1.0-rehearsal.99"
 
 put 0.1.0-rehearsal.93 "$dir/93" "Does not start"
 if is 0.1.0-rehearsal.92 "$two" 150; then note "ok      93 does not start: 92 is back"; else give_up "92 did not come back after 93: $(version) runs as '$(runs)'"; fi

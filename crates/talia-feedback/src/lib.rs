@@ -8,7 +8,6 @@
 mod answer;
 mod card;
 mod list;
-mod scrub;
 mod subject;
 mod submit;
 mod trace;
@@ -20,6 +19,7 @@ use serde_json::Value;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::AgentFeedbackAnswerInput;
 use talia_kernel::{AGENT_FEEDBACK_OFFERED, AgentFeedback, OrchestrationRegistry};
+use talia_reports::scrub;
 
 pub struct FeedbackFeature {
     /// Whether agents are offered reports ([`AGENT_FEEDBACK_OFFERED`]).

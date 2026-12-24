@@ -709,7 +709,7 @@ impl Main {
 
     /// Called when a page of the settings is opened or left.
     pub(super) fn sync_upkeep(&mut self) {
-        let page = self.settings_page();
+        let page = self.own_settings_page();
         // Leaving a page takes back what was typed and not saved, as the web app does.
         for draft in &mut self.upkeep.drafts {
             draft.typed = false;

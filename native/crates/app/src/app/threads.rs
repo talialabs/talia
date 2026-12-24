@@ -767,11 +767,13 @@ impl Main {
             model,
             access: access.to_owned(),
             workspace,
+            pictures: Vec::new(),
             files: Vec::new(),
         };
         let pictures = self.field.take(&id);
         let launch = Launch {
             files: self.take_files(&id),
+            pictures: pictures.clone(),
             ..launch
         };
         if let Some(draft) = self.threads.find_mut(&id) {
@@ -914,10 +916,14 @@ impl Main {
         }
         let draft = id.to_owned();
         let notice = Notice::error("Could not start thread").text(why);
-        self.notify(notice.action("Open draft", move |main| {
-            main.close_settings();
-            main.open_draft(&draft);
-        }));
+        self.notify(
+            notice
+                .action("Open draft", move |main| {
+                    main.close_settings();
+                    main.open_draft(&draft);
+                })
+                .action_goes(),
+        );
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the

@@ -20,6 +20,7 @@ use talia_native_client::snapshot::{self, Ask, Desktop, Failure, Taken};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::attached_words::told;
 use crate::machines::open;
 use crate::many;
 use crate::palette::chord;
@@ -340,7 +341,11 @@ fn a_snapshot_that_arrives_after_the_press_takes_the_message_back() {
         .any(|action| matches!(action, Action::Send { .. }));
     assert!(!sent, "nothing went");
     assert_eq!(main_of(&runtime).pictures().len(), 2);
-    assert_eq!(&*main_of(&runtime).draft.text, "The chart.");
+    // The snapshot came to words and stands in them; the picture was there before any.
+    let main = main_of(&runtime);
+    let snapshot = main.pictures().iter().find(|one| one.source.is_some());
+    let name = &snapshot.expect("the snapshot").name;
+    assert_eq!(told(&main.draft_words()), format!("The chart. <{name}> "));
 }
 
 #[test]

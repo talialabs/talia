@@ -22,6 +22,7 @@ mod pair;
 mod paths;
 mod project;
 pub mod qr;
+mod report;
 mod rpc;
 mod server;
 mod spec;
@@ -171,6 +172,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("trace") => trace::run(line, around),
         Some("triage") => triage::run(line, around).await,
         Some("feedback") => feedback::run(line, around).await,
+        Some("report") => report::run(line, around),
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,
         Some("doctor") => doctor::run(line, around).await,

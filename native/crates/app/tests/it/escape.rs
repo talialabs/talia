@@ -351,8 +351,8 @@ fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_esc
         ("pull-reviewers", "pick-menu", "pick-search"),
         ("pull-methods", "pull-methods-menu", "pull-method:"),
     ] {
-        // The keyboard where the list put it, and in the message field.
-        for writing in [false, true] {
+        // The keyboard where the list put it, and nowhere.
+        for nowhere in [false, true] {
             let mut runtime = scene_in("links", SIZE, || scenes::NOW);
             assert!(run_a_turn(&mut runtime), "a turn runs");
             runtime.click(LINK);
@@ -394,11 +394,17 @@ fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_esc
                     wrong.push(format!("{opener}: the letter is not in the search"));
                 }
             }
-            if escape(&mut runtime, writing) {
-                wrong.push(format!("{opener}, writing {writing}: the turn is stopped"));
+            if nowhere {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+                let left = { runtime.elements().into_iter() }.find(|one| one.focused);
+                assert!(left.is_none(), "{opener}: {left:?}");
+            }
+            if escape(&mut runtime, false) {
+                wrong.push(format!("{opener}, nowhere {nowhere}: the turn is stopped"));
             }
             if runtime.find(list).is_some() {
-                wrong.push(format!("{opener}, writing {writing}: the list stays"));
+                wrong.push(format!("{opener}, nowhere {nowhere}: the list stays"));
             }
             // The next one is for the turn, as before.
             if wrong.is_empty() {

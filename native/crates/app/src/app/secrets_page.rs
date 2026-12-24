@@ -41,7 +41,7 @@ pub struct State {
 
 impl Main {
     fn on_secrets_page(&self) -> bool {
-        self.settings_page() == Some(Page::Secrets)
+        self.own_settings_page() == Some(Page::Secrets)
     }
 
     /// Whether this server has the page in the list at all.

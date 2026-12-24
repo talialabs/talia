@@ -148,6 +148,17 @@ fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option
     None
 }
 
+/// How far the middle of `card` stands above that of the next button `under` below it.
+fn above_next(runtime: &Runtime<App>, card: &str, under: &str) -> Option<f32> {
+    let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
+    let from = middle(found(runtime, card)?.rect);
+    { runtime.elements().into_iter() }
+        .filter(|one| one.key.as_deref() == Some(under))
+        .map(|one| middle(one.rect) - from)
+        .filter(|less| *less > 0.0)
+        .min_by(f32::total_cmp)
+}
+
 /// Where the card and the buttons are, for a test that did not get one over the other.
 fn places(runtime: &Runtime<App>, card: &str, under: &str) -> String {
     let at: Vec<String> = (runtime.elements().into_iter())
@@ -277,7 +288,17 @@ fn over_approve(card: &str, up: impl Fn((f32, f32)) -> Option<Runtime<App>>) {
             lines += &format!("\n{size:?}: no card");
             continue;
         };
-        let Some((x, y)) = scrolled_under(&mut runtime, card, "approve") else {
+        let mut at = scrolled_under(&mut runtime, card, "approve");
+        // The thread is held at its end and the card hangs from above: a window that is lower by
+        // what lies between them has an "Approve" there.
+        if at.is_none()
+            && let Some(less) = above_next(&runtime, card, "approve")
+            && let Some(lower) = up((size.0, size.1 - less))
+        {
+            runtime = lower;
+            at = scrolled_under(&mut runtime, card, "approve");
+        }
+        let Some((x, y)) = at else {
             let at = places(&runtime, card, "approve");
             lines += &format!("\n{size:?}: no Approve under it: {at}");
             continue;

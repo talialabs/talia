@@ -177,6 +177,49 @@ fn tab_out_of_a_list_or_a_card_closes_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Row 404: in a split window the card lies over the panes, and what it opens is in none.
+#[test]
+fn a_field_that_opens_on_the_floating_card_of_a_split_window_takes_the_keyboard() {
+    let mut wrong = Vec::new();
+    for (scene, opener, field) in [
+        ("tools", "add-first-action", "action-name"),
+        ("git", "details-floating/branch", "ref-search"),
+    ] {
+        for split in [false, true] {
+            let mut runtime = scene_in(scene, NARROW, || scenes::NOW);
+            let main = runtime.state.main_mut().expect("a screen");
+            if split {
+                let pane = main.pane();
+                main.open_beside("t3", talia_native_client::tabs::Direction::Right);
+                main.focus_pane(pane);
+            }
+            settle(&mut runtime);
+            if open(&runtime, "details-floating").is_none() {
+                runtime.state.main_mut().expect("a screen").toggle_card();
+                settle(&mut runtime);
+            }
+            let card = open(&runtime, "details-floating").expect("the card");
+            let button = { runtime.elements().into_iter() }.find(|one| {
+                let last = opener.rsplit('/').next();
+                one.path.starts_with(&card) && one.key.as_deref() == last
+            });
+            let Some(button) = button else {
+                wrong.push(format!("{scene}, split: {split}: no {opener}"));
+                continue;
+            };
+            click(&mut runtime, &button.path);
+            let at = held(&runtime);
+            println!("CARD {scene}, split: {split}: {at}");
+            if !at.starts_with(&card) || !at.contains(field) {
+                wrong.push(format!(
+                    "{scene}, split: {split}: the keyboard is at {at:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Row 421: a low window, the model menu over a waiting approval, Shift+Tab and Space.
 #[test]
 fn space_after_tab_out_of_the_model_menu_approves_nothing_under_it() {

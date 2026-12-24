@@ -81,12 +81,26 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("sidebar.rs", 1, "the button that hides or shows the list"),
     ("diff_panel.rs", 1, "the pane is in the key"),
     (
+        "app/threads/menu.rs",
+        1,
+        "the row's title as a field: the list of threads is there once",
+    ),
+    (
         "pressure_view.rs",
         2,
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
-    ("preferences_view.rs", 1, "the settings lie over the window"),
+    (
+        "preferences_view.rs",
+        2,
+        "the settings lie over the window: its search and the sign that opens it",
+    ),
+    (
+        "settings_page.rs",
+        1,
+        "the settings lie over the window; the key goes to their search only from within them",
+    ),
     (
         "app/search_history.rs",
         1,
@@ -116,7 +130,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         3,
         "the dialogs that find files lie over the window",
     ),
-    ("palette_view.rs", 2, "the palette lies over the window"),
+    ("palette_view.rs", 3, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
     (

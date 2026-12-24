@@ -38,6 +38,7 @@ pub(crate) fn stroke(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: 
 pub(crate) fn send(runtime: &mut Runtime<App>, code: PhysicalKeyCode, repeat: bool) {
     let key = match code {
         PhysicalKeyCode::Digit1 => Key::Text("1".into()),
+        PhysicalKeyCode::Digit3 => Key::Text("3".into()),
         PhysicalKeyCode::Space => Key::Text(" ".into()),
         PhysicalKeyCode::Enter => Key::Enter,
         _ => Key::Escape,

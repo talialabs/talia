@@ -120,7 +120,7 @@ const LATE: [(&[&str], &[&str], &str); 3] = [
         "give the list `.text_highlights` with `broadcast_view::line` of the line's text",
     ),
     (
-        &["Markdown::new("],
+        &["Markdown::new(", "tables::markdown("],
         &["typeset(", "broadcast_view::written("],
         "pass the Markdown through `Look::typeset`, which keeps its blocks out of memos while the \
          switch is on",
@@ -128,11 +128,18 @@ const LATE: [(&[&str], &[&str], &str); 3] = [
 ];
 
 /// The files that may have more of the first than of the second, how often, and why.
-const KNOWN: &[(&str, usize, &str)] = &[(
-    "broadcast_view.rs",
-    2,
-    "`has_memo`, which asks and builds nothing, and `kept`, which has none while the switch is on",
-)];
+const KNOWN: &[(&str, usize, &str)] = &[
+    (
+        "broadcast_view.rs",
+        2,
+        "`has_memo`, which asks and builds nothing, and `kept`, which has none while the switch is on",
+    ),
+    (
+        "tables.rs",
+        2,
+        "`markdown`, whose callers typeset what it builds",
+    ),
+];
 
 /// Broadcast mode paints over what is drawn, and a row that is built later is
 /// painted over only where its builder says so. The sources are read, so that a

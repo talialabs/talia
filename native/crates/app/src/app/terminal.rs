@@ -695,7 +695,7 @@ impl Main {
     }
 
     /// Random, in the form of a UUID, which is what may follow a terminal's number.
-    fn uuid(&mut self) -> String {
+    pub(super) fn uuid(&mut self) -> String {
         let id = self.new_id("terminal");
         let hex = id.rsplit(':').next().unwrap_or_default();
         let hex: String = { hex.chars() }.filter(char::is_ascii_hexdigit).collect();

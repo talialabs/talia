@@ -19,6 +19,7 @@ use talia_native_client::{Action, Event, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
 use crate::server::{now, until};
+use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
@@ -1172,6 +1173,13 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
     // Added ones come first, and are kept with the thread.
     let listed = runtime.state.main().expect("a screen").repositories();
     assert_eq!(listed[0].name, "lantern");
+    // The keyboard goes on from the new row.
+    let held = { runtime.elements().into_iter() }.find(|one| one.focused);
+    let held = held.map(|one| one.path).unwrap_or_default();
+    assert!(
+        held.ends_with("repository:|work|lantern/repository-head"),
+        "{held}"
+    );
 
     // It has a list to remove it from, with or without the Git actions on the card.
     press(&mut runtime, "repository:|work|lantern/repository-head");
@@ -1676,4 +1684,39 @@ fn a_press_on_an_empty_place_of_the_floating_card_keeps_it_open() {
     // Beside it, it still closes.
     press_at(&mut runtime, x - 20.0, y + h / 2.0);
     assert!(runtime.find("details").is_none());
+}
+
+/// The web's popover closes at any press outside it, and what was pressed acts too.
+#[test]
+fn a_press_in_the_list_beside_the_floating_card_closes_it() {
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    let open_card = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+        settle(runtime);
+        assert!(runtime.find("details").is_some());
+    };
+
+    // Where the list has nothing.
+    open_card(&mut runtime);
+    let list = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("thread-list"))
+        .expect("the list");
+    let [x, y, w, h] = list.rect;
+    let (x, y) = (x + w / 2.0, y + h - 4.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none(), "left over the list");
+
+    // A button of it, which does its own too.
+    open_card(&mut runtime);
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).sidebar_hidden, "the button did not act");
+    runtime.click("show-sidebar");
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none(), "left over the button");
 }

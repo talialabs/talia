@@ -1,8 +1,9 @@
 //! What the next message runs with, under the field: model, its options and access, each with a
 //! list that opens above. The branch is here too while the details card, which has it, is not shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
 
@@ -19,6 +20,16 @@ use crate::{
 fn access_words(mode: &str) -> &'static str {
     let found = MODES.iter().find(|(one, _)| *one == mode);
     found.map_or("Supervised", |(_, words)| words)
+}
+
+/// What an access mode allows, in the web app's words.
+fn access_says(mode: &str) -> &'static str {
+    match mode {
+        "full-access" => "Allow commands and edits without prompts.",
+        "auto" => "Supported providers approve routine actions; others still ask.",
+        "auto-accept-edits" => "Auto-approve edits, ask before other actions.",
+        _ => "Ask before commands and file changes.",
+    }
 }
 
 /// The sign of an access mode, as the web app's.
@@ -130,6 +141,10 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
                 let key = format!("access:{}", main.access_of(row));
                 pane_view::focus_now(main, tx, &key, ring);
             }
+        }
+        // The card has this list while it lies over the window.
+        Menu::Branch if branch_menu_view::on_card(main) => {
+            pane_view::focus_card(main, tx, branch_menu_view::SEARCH);
         }
         Menu::Branch => pane_view::focus(main, tx, branch_menu_view::SEARCH),
     }
@@ -285,13 +300,21 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
 /// One choice of a list.
 fn item(
     look: &Look,
+    main: &Main,
     key: String,
     words: &str,
     on: bool,
     choose: impl Fn(&mut Main) + 'static,
 ) -> El {
-    row()
-        .key(key)
+    // By which line has the keyboard, not by its ring: a list a press opened shows none.
+    let marked = main.line_focused() == Some(key.as_str());
+    let line = row().key(key.clone());
+    let line = keyboard_follows(line, key.clone())
+        .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.line_focus(&key, on);
+            }
+        })
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
@@ -317,7 +340,37 @@ fn item(
                     composer::focus(main, tx);
                 }
             }
-        })
+        });
+    if marked { line.fill(look.hover) } else { line }
+}
+
+/// A line of one of the lists, which takes the keyboard from a pointer that moves over it, as the
+/// web app's menu: the line marked is the one Return takes. A pointer that only rests does nothing.
+pub(crate) fn keyboard_follows(line: El, key: String) -> El {
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            give_keyboard(main, tx, &key);
+        }
+    })
+}
+
+/// The keyboard to the line of an open list, but not out of a text that is being typed.
+pub(crate) fn give_keyboard(main: &Main, tx: &mut Tx, key: &str) {
+    if !tx.text_focused() {
+        pane_view::focus(main, tx, key);
+    }
+}
+
+/// The sentence under the access list.
+fn says(look: &Look, words: &str) -> El {
+    // Room for two lines, so that the list does not move while the arrows go through it.
+    col().key("access-says").px(8.0).pt(4.0).min_h(36.0).child(
+        text(words.to_owned())
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+            .min_w(0.0),
+    )
 }
 
 fn heading(look: &Look, words: &str) -> El {
@@ -329,7 +382,7 @@ fn heading(look: &Look, words: &str) -> El {
 }
 
 /// The open list, if there is one.
-pub fn menu(look: &Look, main: &Main) -> Option<El> {
+pub fn menu(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let menu = main.menu()?;
     let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
@@ -346,7 +399,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     let (id, value) = (one.id.clone(), choice.value.clone());
                     let on = set.is_some_and(|set| set.value == choice.value);
                     let key = format!("option:{id}:{}", choice.label);
-                    rows.push(item(look, key, &choice.label, on, move |main| {
+                    rows.push(item(look, main, key, &choice.label, on, move |main| {
                         main.choose_option(&id, value.clone());
                     }));
                 }
@@ -369,19 +422,28 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     continue;
                 }
                 let on = access == Some(mode);
-                rows.push(item(
+                let line = item(
                     look,
+                    main,
                     format!("access:{mode}"),
                     words,
                     on,
                     move |main| {
                         main.choose_access(mode);
                     },
-                ));
+                );
+                rows.push(line.description(access_says(mode)));
+            }
+            // Of the line the keyboard is on, else of the chosen one.
+            let under = main
+                .line_focused()
+                .and_then(|key| key.strip_prefix("access:"));
+            if let Some(mode) = under.or(access) {
+                rows.push(says(look, access_says(mode)));
             }
             "Access"
         }
-        Menu::Branch => return Some(branch_menu_view::view(look, main)),
+        Menu::Branch => return Some(branch_menu_view::view(look, main, now)),
     };
     Some(
         col()

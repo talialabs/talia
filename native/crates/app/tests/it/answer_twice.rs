@@ -209,6 +209,38 @@ fn a_choice_pressed_again_and_again_answers_one_question() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The digit of "Let me write an answer" waits as those of the choices do: the field would take the
+/// next ones as the answer's words.
+#[test]
+fn a_choice_pressed_again_and_again_opens_no_field_of_the_next_question() {
+    for gap in [0.15, 0.25, 0.4] {
+        let mut runtime = asked();
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        // The first question has three choices, the next one has two and its own answer at 3.
+        change(&mut runtime, "limit", |kind| {
+            if let Kind::Question(asked) = kind {
+                let mut third = asked.questions[0].options[0].clone();
+                third.label = "800 m".into();
+                asked.questions[0].options.push(third);
+                assert_eq!(asked.questions[1].options.len(), 2);
+            }
+        });
+        runtime.frame(1.0);
+        press(&mut runtime, PhysicalKeyCode::Digit3, 0.2);
+        go_on(&mut runtime);
+        assert_eq!(index(&runtime), 1);
+        for _ in 0..6 {
+            press(&mut runtime, PhysicalKeyCode::Digit3, gap);
+        }
+        assert_eq!(held(&runtime), None, "every {gap} s");
+        assert_eq!(main_of(&runtime).draft_words(), "", "every {gap} s");
+        runtime.frame(0.6);
+        press(&mut runtime, PhysicalKeyCode::Digit3, 0.1);
+        assert!(held(&runtime).is_some(), "every {gap} s: after a rest");
+    }
+}
+
 /// The message that was being written comes back into the field when the question goes.
 fn drafted() -> Runtime<App> {
     let mut runtime = scene("question");
@@ -288,6 +320,29 @@ fn words_typed_since_the_question_went_are_sent_at_once() {
         }
         press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
         assert_eq!(sent(&runtime), usize::from(typed), "typed: {typed}");
+    }
+}
+
+/// Somebody else answers while an answer is being written here: it comes under the message, and a
+/// Return in the middle of its words sends neither.
+#[test]
+fn half_an_answer_that_comes_into_the_message_is_not_sent_by_the_next_return() {
+    for typed in [false, true] {
+        let mut runtime = drafted();
+        runtime.click(FIELD);
+        for letter in ["8", "0"] {
+            write(&mut runtime, letter);
+        }
+        is_answered(&mut runtime, "limit");
+        assert_eq!(main_of(&runtime).draft_words(), "half a message\n\n80");
+        if typed {
+            write(&mut runtime, "0");
+        }
+        press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
+        assert_eq!(sent(&runtime), 0, "typed: {typed}");
+        runtime.frame(1.0);
+        press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
+        assert_eq!(sent(&runtime), 1, "typed: {typed}: after a rest");
     }
 }
 

@@ -142,6 +142,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Change appearance",
             "Change theme",
             "Toggle theme editor",
+            "Show short thread list",
             "Open pull requests",
             "Open issues",
             "Use talia in another app (MCP)",
@@ -190,12 +191,15 @@ fn a_list_of_choices_is_entered_and_left() {
     assert_eq!(runtime.state.dark, Some(true));
 }
 
+/// What stands in the open palette's field.
+#[track_caller]
+fn words(runtime: &Runtime<App>) -> String {
+    let palette = main_of(runtime).palette().expect("the palette");
+    palette.input.text.clone()
+}
+
 #[test]
 fn going_back_from_a_list_keeps_what_was_typed() {
-    let words = |runtime: &Runtime<App>| -> String {
-        let palette = main_of(runtime).palette().expect("the palette");
-        palette.input.text.clone()
-    };
     let mut runtime = opened();
     assert!(runtime.find("palette-back").is_none());
     typed(&mut runtime, "appear");
@@ -207,13 +211,14 @@ fn going_back_from_a_list_keeps_what_was_typed() {
     settle(&mut runtime);
     assert!(runtime.find("palette-back").is_none());
     assert_eq!(words(&runtime), "appear");
-    typed(&mut runtime, "ance");
-    assert_eq!(words(&runtime), "appearance");
+    // Not the whole word: that is the name of a settings page, which then stands first.
+    typed(&mut runtime, "an");
+    assert_eq!(words(&runtime), "appearan");
 
     // Escape goes the same way back.
     press(&mut runtime, Key::Enter);
     press(&mut runtime, Key::Escape);
-    assert_eq!(words(&runtime), "appearance");
+    assert_eq!(words(&runtime), "appearan");
     assert_eq!(first(&runtime), "Change appearance");
 }
 

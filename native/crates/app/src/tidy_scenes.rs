@@ -21,6 +21,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("several-old", |app| old(app)),
     // Changes that wait for their server to be there again.
     ("several-waiting", |app| waiting(app)),
+    // Folders held over the list, and the pointer at the list's edge.
+    ("list-folder-over", |app| held_over(app, false)),
+    ("list-folder-over-dark", |app| held_over(app, true)),
 ];
 
 /// The list from the top: one pinned, four that rest, one settled. The second of them is open.
@@ -99,6 +102,13 @@ fn waiting(app: &mut App) {
             Arc::make_mut(row).pending = true;
         }
     }
+}
+
+fn held_over(app: &mut App, dark: bool) {
+    listed(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.hold_files_over_list(true);
+    main.point_edge(true);
 }
 
 /// Three rows selected, and their menu.

@@ -147,7 +147,7 @@ impl App {
 impl Main {
     /// Follows the list while its page is shown; what was made there goes when it closes.
     pub(super) fn sync_access(&mut self) {
-        let shown = self.settings_page() == Some(Page::Access);
+        let shown = self.own_settings_page() == Some(Page::Access);
         if shown == self.access.following.is_some() {
             return;
         }

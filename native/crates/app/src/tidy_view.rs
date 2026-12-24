@@ -8,19 +8,29 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
+use talia_native_parts::list;
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
 use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::find_view::choice;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
 use crate::{composer, icons, pane_view, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
-pub fn handle(wide: f32, window: f32) -> El {
+pub fn handle(look: &Look, main: &Main, wide: f32, window: f32) -> El {
+    // The web app's rail: a line under the pointer, and while it is dragged.
+    let line = main.edge_lit().then(|| {
+        el().key("list-edge")
+            .absolute(EDGE - 2.0, 0.0)
+            .w(2.0)
+            .h_full()
+            .fill(look.sidebar_line)
+    });
     el().key("list-resize")
         .absolute(wide - EDGE, 0.0)
         .w(EDGE)
@@ -28,8 +38,15 @@ pub fn handle(wide: f32, window: f32) -> El {
         .role("separator")
         .label("Resize Sidebar")
         .cursor(Cursor::ResizeColumn)
+        .children(line)
+        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.point_edge(on);
+            }
+        })
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             let Some(main) = app.main_mut() else { return };
+            main.hold_edge(!matches!(drag.phase, Phase::Up));
             match drag.phase {
                 Phase::Down if drag.clicks == 2 => main.reset_list_width(),
                 Phase::Down => drag.data = wide,
@@ -42,13 +59,13 @@ pub fn handle(wide: f32, window: f32) -> El {
 }
 
 const EDGE: f32 = 6.0;
+/// How high the row with the window's buttons is.
+const HEADER: f32 = 52.0;
 
 /// Files of the system's file manager were dropped on the list: each folder becomes a project, as
 /// with `talia <folder>`, the last of them left open (`SidebarFolderDrop`).
 pub fn dropped(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.let_files_go();
-    }
+    app.let_files_go();
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
     add_folders(app, &folders, tx);
     if !files.is_empty()
@@ -62,9 +79,7 @@ pub fn dropped(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
 /// On a thread's row, files go to its message (`SidebarThreadRow`); folders go the list's way.
 fn dropped_on_row(app: &mut App, server: &str, thread: &str, paths: &[PathBuf], tx: &mut Tx) {
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
-    if let Some(main) = app.server_mut(server) {
-        main.let_files_go();
-    }
+    app.let_files_go();
     if !files.is_empty() {
         let files: Vec<PathBuf> = files.into_iter().cloned().collect();
         app.open_there(server, tx, |main| {
@@ -91,8 +106,10 @@ fn add_folders(app: &mut App, folders: &[&PathBuf], tx: &mut Tx) {
 }
 
 pub fn held_over(app: &mut App, over: bool, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.hold_files_over_list(over);
+    if !over {
+        app.let_files_go();
+    } else if let Some(main) = app.main_mut() {
+        main.hold_files_over_list(true);
     }
 }
 
@@ -212,23 +229,34 @@ fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {
 
 /// Under the words of a list that the filter by machine has emptied.
 pub(crate) fn show_all(look: &Look) -> El {
+    offer(
+        look,
+        "show-all-environments",
+        "Show all environments",
+        |app, tx| show(app, Vec::new(), tx),
+    )
+}
+
+/// The button under the words that say why no thread is listed.
+pub(crate) fn offer(
+    look: &Look,
+    key: &'static str,
+    words: &'static str,
+    then: fn(&mut App, &mut Tx),
+) -> El {
     row().child(
         row()
-            .key("show-all-environments")
+            .key(key)
             .h(24.0)
             .px(8.0)
             .items_center()
             .radius(6.0)
             .role("button")
             .focusable(true)
-            .label("Show all environments")
+            .label(words)
             .fill(look.hover)
-            .on_press(|app: &mut App, tx: &mut Tx| show(app, Vec::new(), tx))
-            .child(
-                text("Show all environments")
-                    .font(TINY_MEDIUM)
-                    .color(look.text),
-            ),
+            .on_press(then)
+            .child(text(words).font(TINY_MEDIUM).color(look.text)),
     )
 }
 
@@ -238,23 +266,34 @@ pub fn drop_cover(look: &Look, main: &Main, wide: f32) -> Option<El> {
     if !main.files_over_list() {
         return None;
     }
-    let cover = col()
+    let said = col()
         .key("folder-drop")
-        .absolute(6.0, 6.0)
-        .w(wide - 12.0)
-        .h(96.0)
+        .w_full()
+        .grow(1.0)
         .items_center()
         .justify_center()
         .gap(8.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .border(1.0, look.link)
+        .px(16.0)
+        .radius(10.0)
+        .fill(look.window.alpha(0.9))
+        .border(1.0, look.kit.c.bg_accent.alpha(0.7))
         .child(icon(&icons::FOLDER_PLUS, 20.0).color(look.muted))
         .child(
             text("Drop folders to add projects")
-                .font(SMALL)
+                .font(BODY)
                 .color(look.text),
         );
+    // Over all of the list under its header, 6 points in from each edge. It takes no press and
+    // no drop: a row under it still takes its files.
+    let cover = col()
+        .absolute(0.0, 0.0)
+        .w(wide)
+        .h_full()
+        .pt(HEADER + 6.0)
+        .px(6.0)
+        .pb(6.0)
+        .inert()
+        .child(said);
     Some(cover)
 }
 
@@ -330,11 +369,7 @@ pub fn project_pin(
                 }
             }
         });
-    Some(if pinned {
-        button
-    } else {
-        button.group_opacity(0.0, 1.0)
-    })
+    Some(if pinned { button } else { list::over(button) })
 }
 
 /// Whether one of these projects is pinned: its line stands first.
@@ -386,6 +421,27 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
         && app
             .main_mut()
             .is_some_and(|main| main.settings_page().is_none() && main.clear_picks())
+}
+
+/// The groups that the selected threads can join, and a new one (`buildGroupMenuItems`).
+fn join_list(groups: Vec<Group>) -> Vec<MenuEntry> {
+    let mut list: Vec<MenuEntry> = { groups.into_iter() }
+        .map(|group| {
+            let item = MenuItem::new(group.name.clone())
+                .key(format!("{}-several-group-{}", row_menu::KEY, group.id))
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    tidy_state::join(app, &group);
+                    composer::focus_shown(app, tx);
+                });
+            MenuEntry::item(item)
+        })
+        .collect();
+    list.push(MenuEntry::Separator);
+    let new = MenuItem::new("New group…")
+        .key(format!("{}-several-group-new", row_menu::KEY))
+        .on_select(|app: &mut App| tidy_state::several(app, Several::Group));
+    list.push(MenuEntry::item(new));
+    list
 }
 
 /// The menu of the selected threads, at the point that was right-clicked.
@@ -463,10 +519,23 @@ pub fn menu(
             );
             continue;
         }
+        let joins = { (action == Several::Group).then(|| tidy_state::groups(app)) }.flatten();
+        if let Some(groups) = joins.filter(|groups| !groups.is_empty()) {
+            let shown = open.open == Some(Submenu::Group);
+            let server = Arc::clone(server);
+            menu = menu.item(item.submenu(join_list(groups), shown).on_submenu(
+                move |app: &mut App, open| {
+                    if let Some(main) = app.server_mut(&server) {
+                        main.show_submenu(Submenu::Group, open);
+                    }
+                },
+            ));
+            continue;
+        }
         menu = menu.item(item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             tidy_state::several(app, action);
-            // The question takes the keyboard itself.
-            if action != Several::Delete
+            // The question and the window take the keyboard themselves.
+            if !matches!(action, Several::Delete | Several::Group)
                 && let Some(main) = app.main_mut()
             {
                 composer::focus(main, tx);

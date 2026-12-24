@@ -55,14 +55,19 @@ pub struct Pane {
     pub(crate) menu: Option<crate::field::Menu>,
     /// The side chat from whose field the list was opened; none for the thread's own.
     pub(crate) menu_of: Option<String>,
+    /// The line of the open list the keyboard is on, by its key: it is the one marked.
+    pub(crate) line_focused: Option<String>,
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// When a key last answered an approval, by the window's clock.
     pub(super) answered_by_key: Option<f64>,
     /// When a field was given back to the message, or got the keyboard after an approval, and what
-    /// was in it then: the thread's own field under none, a side chat's under its thread.
-    pub(super) field_back: HashMap<Option<String>, (f64, String)>,
+    /// was in it then: the thread's own field under none, a side chat's under its thread. No words
+    /// where half an answer came into the message: Return waits then, whatever was typed since.
+    pub(super) field_back: HashMap<Option<String>, (f64, Option<String>)>,
+    /// The message has got an answer under it that was not sent.
+    pub(super) half_answered: bool,
     /// A key picked a choice: the keyboard goes along to the next question.
     pub(super) picked_by_key: bool,
     /// The approval whose going gives the message field the keyboard.
@@ -76,6 +81,8 @@ pub struct Pane {
     pub(super) asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
     pub(super) advance_at: Option<Millis>,
+    /// The line that says the messages are still coming.
+    pub(super) sync_line: sync_line::SyncLine,
     /// The status of the thread's folder.
     pub(super) checkout: Option<commits::Checkout>,
     /// How far the thread's folder is, while a new worktree is made and set up.
@@ -149,11 +156,13 @@ impl Pane {
             notice: None,
             menu: None,
             menu_of: None,
+            line_focused: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
             answered_by_key: None,
             compose_after: None,
             field_back: HashMap::new(),
+            half_answered: false,
             picked_by_key: false,
             secrets: secrets::Secrets::default(),
             mcp: mcp_sign_in::McpSignIns::default(),
@@ -161,6 +170,7 @@ impl Pane {
             link_cards: link::Links::default(),
             asking: None,
             advance_at: None,
+            sync_line: sync_line::SyncLine::default(),
             checkout: None,
             setup: None,
             visits: Visits::default(),

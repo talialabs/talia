@@ -20,7 +20,6 @@ use talia_native_client::updates::{
 use talia_native_client::usage;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
 
-use super::settings::Page;
 use super::{App, Main, Notice};
 
 const WAKE: WakeKey = WakeKey::new(92);
@@ -103,6 +102,10 @@ pub struct State {
     asking: HashSet<String>,
     /// "Update all": how many are still to answer, and how the others went.
     all: Option<(usize, Vec<Ran>)>,
+    /// What went wrong in the last "Update all", until a run of everything has taken it.
+    pub(super) all_failed: Option<String>,
+    /// The server was asked to look for newer programs and has not answered.
+    pub(super) looks: bool,
     /// What finished before this is not told (when this app first looked).
     after: Option<String>,
     dismissed: HashSet<String>,
@@ -195,7 +198,20 @@ impl Main {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             return Some("Not connected to the server.".to_owned());
         }
-        // The restart would end an installer that runs there.
+        if let Some(what) = self.what_installs() {
+            return Some(format!("Wait for {what}"));
+        }
+        let why = match &self.updates.session {
+            Some(session) if session.maintain => return None,
+            Some(_) => "This session may not update the server.",
+            None if self.updates.unread => "Could not read what this session may do. Trying again.",
+            None => "Checking what this session may do…",
+        };
+        Some(why.to_owned())
+    }
+
+    /// "the installation of Antigravity": the restart would end an installer that runs there.
+    pub(super) fn what_installs(&self) -> Option<String> {
         let mut names: Vec<String> = Vec::new();
         let mut updating = false;
         for one in self.installing() {
@@ -206,18 +222,11 @@ impl Main {
                 names.push(name);
             }
         }
-        if !names.is_empty() {
-            let what = if updating { "update" } else { "installation" };
-            let names = update::listed(&names);
-            return Some(format!("Wait for the {what} of {names}"));
+        if names.is_empty() {
+            return None;
         }
-        let why = match &self.updates.session {
-            Some(session) if session.maintain => return None,
-            Some(_) => "This session may not update the server.",
-            None if self.updates.unread => "Could not read what this session may do. Trying again.",
-            None => "Checking what this session may do…",
-        };
-        Some(why.to_owned())
+        let what = if updating { "update" } else { "installation" };
+        Some(format!("the {what} of {}", update::listed(&names)))
     }
 
     /// The programs that "Update all" asks for: none of an agent of which one is being installed.
@@ -346,11 +355,17 @@ impl Main {
         }
     }
 
+    /// Whether an agent's program is being installed there.
+    pub(super) fn is_installing(&self) -> bool {
+        self.installing().next().is_some()
+    }
+
     pub(crate) fn server_updating(&self) -> bool {
         self.updates.run().is_some_and(|run| run.failed.is_none())
     }
 
-    fn start_server_update(&mut self) {
+    /// Without the question that a press asks first for a desktop app.
+    pub(super) fn start_server_update(&mut self) {
         let Some(offer) = self.server_offer() else {
             return;
         };
@@ -714,6 +729,7 @@ impl Main {
             return;
         }
         self.updates.all = Some((candidates.len(), Vec::new()));
+        self.updates.all_failed = None;
         for (instance, driver) in candidates {
             let (of, asked) = (driver.clone(), instance.clone());
             self.ask_update(&instance, &driver, None, move |main, answer| {
@@ -734,16 +750,13 @@ impl Main {
                         Told::Warning => Notice::warning(title),
                         Told::Error => Notice::error(title),
                     };
+                    if !matches!(told, Told::Success) {
+                        main.updates.all_failed = Some(words.clone());
+                    }
                     main.notify(notice.text(words));
                 }
             });
         }
-    }
-
-    /// The sidebar's line about programs that are behind leads to their card.
-    pub fn show_outdated(&mut self, instance: &str) {
-        self.open_settings(Page::Providers);
-        self.show_provider(instance);
     }
 
     // ---- Time ----

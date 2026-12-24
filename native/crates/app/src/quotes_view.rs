@@ -15,6 +15,7 @@ use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::prose::Prose as _;
 use crate::{composer, find_view, forks_view, icons, keys, pane_view};
 
 /// The key of the comment's field.
@@ -274,7 +275,6 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.dismiss_comment()));
     let pane = main.pane();
     let field = TextArea::new(&editor.comment)
-        .spellcheck(true)
         .label("Comment on selected text")
         .placeholder("Add an optional comment...")
         .plain()
@@ -290,6 +290,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
             act(app, tx, |main, tx| main.submit_comment(false, tx));
         })
         .build(&look.kit)
+        .prose()
         .key(COMMENT);
     let long = editor.too_long();
     let limit = long.then(|| {
