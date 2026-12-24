@@ -1,10 +1,11 @@
 //! "Custom snooze": a length, or a day and a time, of the user's own (`CustomSnoozeDialog`).
 
 use rune::TextEdit;
+use rune_kit::{DatePickerState, DateValue, TimeFieldState, TimeValue};
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::Millis;
 
-use crate::app::Main;
+use crate::app::{App, Main, Screen};
 
 pub struct Form {
     thread: String,
@@ -13,8 +14,10 @@ pub struct Form {
     days: TextEdit,
     hours: TextEdit,
     minutes: TextEdit,
-    date: TextEdit,
-    time: TextEdit,
+    pub date: DateValue,
+    /// The calendar of "Date", while it is open.
+    pub calendar: Option<DatePickerState>,
+    pub time: TimeFieldState,
     pub error: Option<&'static str>,
     /// It was opened for the selected threads, not for this one.
     several: bool,
@@ -26,8 +29,6 @@ pub enum Field {
     Days,
     Hours,
     Minutes,
-    Date,
-    Time,
 }
 
 impl Form {
@@ -37,8 +38,6 @@ impl Form {
             Field::Days => &self.days,
             Field::Hours => &self.hours,
             Field::Minutes => &self.minutes,
-            Field::Date => &self.date,
-            Field::Time => &self.time,
         }
     }
 
@@ -52,15 +51,22 @@ impl Form {
 impl Main {
     pub fn open_snooze_form(&mut self, thread: &str, now: Millis) {
         self.close_row_menu();
-        let (date, time) = snooze::typed_start(now);
+        let start = snooze::typed_start(now);
+        let start = start.and_then(|((year, month, day), (hour, minute))| {
+            DateValue::new(year, month, day).zip(TimeValue::hm(hour, minute))
+        });
+        let Some((date, time)) = start else {
+            return;
+        };
         self.threads.snooze_form = Some(Form {
             thread: thread.to_owned(),
             on_date: false,
             days: TextEdit::new("0"),
             hours: TextEdit::new("2"),
             minutes: TextEdit::new("0"),
-            date: TextEdit::new(date),
-            time: TextEdit::new(time),
+            date,
+            calendar: None,
+            time: TimeFieldState::new(Some(time)),
             error: None,
             several: false,
         });
@@ -84,9 +90,51 @@ impl Main {
             Field::Days => &mut form.days,
             Field::Hours => &mut form.hours,
             Field::Minutes => &mut form.minutes,
-            Field::Date => &mut form.date,
-            Field::Time => &mut form.time,
         })
+    }
+
+    /// One more or one less of a length's field, and never less than none.
+    pub fn step_snooze_field(&mut self, field: Field, by: i32) {
+        let Some(text) = self.snooze_field(field) else {
+            return;
+        };
+        let typed = text.text.trim().replace(',', ".");
+        let count: f64 = typed.parse().unwrap_or(0.0);
+        // In place: a new one would not have the keyboard.
+        text.replace_text(format!("{}", (count.floor() + f64::from(by)).max(0.0)));
+        self.snooze_form_typed();
+    }
+
+    /// "Date" was pressed: the calendar opens on the day it says, or closes.
+    pub fn toggle_snooze_calendar(&mut self) {
+        if let Some(form) = &mut self.threads.snooze_form {
+            form.calendar = match form.calendar {
+                Some(_) => None,
+                None => Some(DatePickerState::new(Some(form.date))),
+            };
+        }
+    }
+
+    pub fn close_snooze_calendar(&mut self) {
+        if let Some(form) = &mut self.threads.snooze_form {
+            form.calendar = None;
+        }
+    }
+
+    pub fn pick_snooze_day(&mut self, day: DateValue) {
+        if let Some(form) = &mut self.threads.snooze_form {
+            form.date = day;
+            form.calendar = None;
+            form.error = None;
+        }
+    }
+
+    pub(crate) fn snooze_calendar(&mut self) -> Option<&mut DatePickerState> {
+        self.threads.snooze_form.as_mut()?.calendar.as_mut()
+    }
+
+    pub(crate) fn snooze_time(&mut self) -> Option<&mut TimeFieldState> {
+        Some(&mut self.threads.snooze_form.as_mut()?.time)
     }
 
     pub fn snooze_form_typed(&mut self) {
@@ -112,7 +160,12 @@ impl Main {
             return false;
         };
         let until = if form.on_date {
-            snooze::typed_moment(&form.date.text, &form.time.text, now)
+            form.time.value().and_then(|time| {
+                let (date, hour) = (form.date, time.hour());
+                let day = format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day());
+                let time = format!("{hour:02}:{:02}", time.minute());
+                snooze::typed_moment(&day, &time, now)
+            })
         } else {
             form.length().map(|length| now.saturating_add(length))
         };
@@ -135,5 +188,37 @@ impl Main {
             self.on_leaving(&[thread], |main, id| main.snooze(id, &preset, now));
         }
         true
+    }
+}
+
+impl App {
+    /// The calendar of a server's "Custom snooze", to write in it.
+    pub(crate) fn snooze_calendar_on(&mut self, server: &str) -> &mut DatePickerState {
+        let front = self.machines.current.as_deref().unwrap_or_default() == server;
+        let main = if front {
+            match &mut self.screen {
+                Screen::Main(main) => Some(&mut **main),
+                Screen::Pairing(_) => None,
+            }
+        } else {
+            self.machines.parked_main(server)
+        };
+        main.and_then(Main::snooze_calendar)
+            .unwrap_or(&mut self.spare.0)
+    }
+
+    /// And its time field.
+    pub(crate) fn snooze_time_on(&mut self, server: &str) -> &mut TimeFieldState {
+        let front = self.machines.current.as_deref().unwrap_or_default() == server;
+        let main = if front {
+            match &mut self.screen {
+                Screen::Main(main) => Some(&mut **main),
+                Screen::Pairing(_) => None,
+            }
+        } else {
+            self.machines.parked_main(server)
+        };
+        main.and_then(Main::snooze_time)
+            .unwrap_or(&mut self.spare.1)
     }
 }

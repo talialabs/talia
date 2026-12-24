@@ -17,6 +17,7 @@ use talia_native_client::commits::{
     feature_branch_unavailable, needs_confirmation, refusal_words,
 };
 use talia_native_client::details_card::repositories::Pinned;
+use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commands};
 
@@ -755,12 +756,32 @@ impl Main {
         editors::preferred(&self.editors(), self.commits.last_editor.as_deref())
     }
 
+    /// The one that "Open in …" takes for the thread's folder, of [`Main::folder_editors`].
+    #[must_use]
+    pub fn folder_preferred(&self) -> Option<(&'static str, &'static str)> {
+        editors::preferred(&self.folder_editors(), self.commits.last_editor.as_deref())
+    }
+
+    /// The editor that was used last.
+    pub(super) fn used_editor(&mut self, editor: &str) {
+        self.commits.last_editor = Some(editor.to_owned());
+    }
+
     /// Opens the open thread's folder, in the preferred editor when none is named.
     pub fn open_folder(&mut self, editor: Option<&'static str>) {
         self.commits.editors_open = false;
         let folder = self.thread_row().map(|row| row.cwd.clone());
-        if let Some(folder) = folder.filter(|folder| !folder.is_empty()) {
-            self.open_path(&folder, editor, "Unable to open");
+        let Some(folder) = folder.filter(|folder| !folder.is_empty()) else {
+            return;
+        };
+        match self.folder_reach() {
+            Reach::Here => self.open_path(&folder, editor, "Unable to open"),
+            Reach::Over(host) => {
+                if let Some(editor) = editor.or_else(|| Some(self.folder_preferred()?.0)) {
+                    self.open_over_ssh(&host, &folder, editor);
+                }
+            }
+            Reach::Nowhere => {}
         }
     }
 

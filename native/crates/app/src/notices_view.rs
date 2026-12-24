@@ -319,7 +319,7 @@ fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El 
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let closes = event.key == Key::Escape;
             if let Some(main) = app.main_mut().filter(|_| closes) {
-                main.dismiss_notice(id);
+                main.close_notice(id);
                 main.leave_notices(tx);
             }
             closes
@@ -491,7 +491,7 @@ fn close(look: &Look, id: u64) -> El {
         .pin(None, Some(-OVERHANG), Some(-OVERHANG), None)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.dismiss_notice(id);
+                main.close_notice(id);
                 main.leave_notices(tx);
             }
         })

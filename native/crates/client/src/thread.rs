@@ -20,6 +20,7 @@ pub use self::continuation::Continuation;
 use self::agent::Agent;
 use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
+use crate::context_handoff;
 use crate::details_card::tasks;
 use crate::events::{self, Author, Failure};
 use crate::forks;
@@ -241,6 +242,8 @@ pub enum Kind {
     McpSignIn(Box<mcp_sign_in::Asked>),
     /// The agent asks to move its thread to another machine.
     Handoff(Box<handoff_request::Asked>),
+    /// The work went on from a summary, with another agent or another model.
+    ContextHandoff(Box<context_handoff::Line>),
     /// The agent asks for a link to another machine.
     Link(Box<link_request::Asked>),
     Todo(Vec<(String, Status)>),
@@ -677,7 +680,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        "checkpoint" | "run_interrupt_request" | "handoff" => None,
+        "handoff" => Some(Kind::ContextHandoff(Box::new(context_handoff::of(item)))),
+        "checkpoint" | "run_interrupt_request" => None,
         "secret_request" => Some(match secret::read(item, local) {
             Some(asked) => Kind::Secret(Box::new(asked)),
             None => Kind::Unshown,
@@ -1719,9 +1723,14 @@ impl ThreadFold {
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
         let idle = self.idle_runs();
-        let shown = |item: &Arc<Item>| match item.run.as_deref().and_then(|run| idle.get(run)) {
-            Some(of) => named(item, of),
-            None => Some(self.with_tail(item)),
+        let shown = |item: &Arc<Item>| {
+            if let Kind::ContextHandoff(line) = &item.kind {
+                return Some(context_handoff::filled(item, line, &self.runs));
+            }
+            match item.run.as_deref().and_then(|run| idle.get(run)) {
+                Some(of) => named(item, of),
+                None => Some(self.with_tail(item)),
+            }
         };
         let stops: HashSet<&str> = (self.entries.iter())
             .filter(|entry| {

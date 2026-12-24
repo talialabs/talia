@@ -161,6 +161,11 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             &icons::QUESTION,
             format!("{} needs a sign-in", asked.server),
         ),
+        Kind::ContextHandoff(_) => plain(
+            look,
+            &icons::ARROWS_RIGHT_LEFT,
+            "Context handoff".to_owned(),
+        ),
         Kind::Fork { from, .. } => {
             let words = match from {
                 true => "Forked from conversation",
