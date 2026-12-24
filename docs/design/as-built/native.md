@@ -3820,6 +3820,9 @@ Missing:
 
 ## A page an agent showed, run
 
+Pages are drawn on this computer: [native-html.md](native-html.md). What follows is for those that
+cannot be, which are pictures of the server's browser.
+
 Pointing at (or pressing) the still picture runs the page: `app/live_html.rs`,
 `live_html_view.rs`, `client/src/html.rs` (`live_path`, `told`). The pictures of the server's
 browser lie over the still ones and take the pointer, wheel and keys. A page that moved when it
