@@ -291,6 +291,7 @@ fn a_held_return_does_not_answer_a_workflows_question() {
 #[test]
 fn a_held_or_second_key_does_not_answer_the_next_approval() {
     let mut runtime = scene("approval");
+    runtime.state.bare_keys_approve = true;
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
     assert_eq!(decided(&runtime), 0, "it has only just come");

@@ -1,5 +1,5 @@
-//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape
-//! for an approval that waits.
+//! Keys that no control takes: the shortcuts, the digits of a question, and, where that is switched
+//! on, Return and Escape for an approval that waits.
 
 use std::rc::Rc;
 
@@ -164,7 +164,8 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             && !main.meant_for_gone()
             && main.approval_for_key(approve).is_some()
     };
-    if !free || event.mods != Mods::default() || !app.main().is_some_and(answers) {
+    let on = app.bare_keys_approve;
+    if !on || !free || event.mods != Mods::default() || !app.main().is_some_and(answers) {
         return false;
     }
     let (held, clock, wait) = (tx.key_repeat(), tx.clock(), tx.double_click_interval());

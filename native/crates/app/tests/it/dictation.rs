@@ -447,6 +447,7 @@ fn escape_drops_a_recording_off_the_screen_before_it_stops_a_turn() {
 #[test]
 fn escape_drops_a_recording_off_the_screen_before_it_declines_an_approval() {
     let mut runtime = scene("approval");
+    runtime.state.bare_keys_approve = true;
     let mic = Mic::default();
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
     let main = runtime.state.main_mut().expect("the main screen");

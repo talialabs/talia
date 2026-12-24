@@ -440,6 +440,7 @@ fn answers(runtime: &Runtime<App>) -> Vec<Decision> {
 /// The approval of the scene "approval", there long enough to be read.
 fn asked_to() -> Runtime<App> {
     let mut runtime = scene("approval");
+    runtime.state.bare_keys_approve = true;
     runtime.frame(1.0);
     runtime.update(|_, tx| tx.blur());
     settle(&mut runtime);
@@ -473,6 +474,19 @@ fn return_approves_and_escape_declines_with_the_keyboard_nowhere() {
     tab_to(&mut runtime, "approval-words-box");
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(answers(&runtime), [Decision::Accept]);
+}
+
+/// They do so only where that is switched on, which it is not of itself.
+#[test]
+fn return_and_escape_answer_no_approval_as_the_app_comes() {
+    for key in [Key::Enter, Key::Escape] {
+        let mut runtime = scene("approval");
+        runtime.frame(1.0);
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        press(&mut runtime, key, Mods::default());
+        assert_eq!(answers(&runtime), []);
+    }
 }
 
 #[test]
@@ -622,6 +636,7 @@ fn return_and_escape_answer_no_approval_out_of_sight() {
 fn return_and_escape_answer_no_approval_behind_the_details_card() {
     let narrow = (900.0, SIZE.1);
     let mut runtime = scene_in("approval", narrow, || talia_native::scenes::NOW);
+    runtime.state.bare_keys_approve = true;
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").toggle_card();
     });

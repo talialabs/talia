@@ -344,6 +344,9 @@ pub struct App {
     pub(crate) still: std::cell::Cell<bool>,
     /// Whether the last key pressed was Tab.
     pub(crate) tabbed: bool,
+    /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
+    /// the web app. Off until the user has said that they want it.
+    pub bare_keys_approve: bool,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -774,6 +777,7 @@ impl App {
             away: false,
             still: std::cell::Cell::new(false),
             tabbed: false,
+            bare_keys_approve: false,
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
