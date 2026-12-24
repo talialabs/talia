@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::shell::across::Placed;
 use crate::shell::{Section, ThreadRow, order};
-use crate::store::{Store, write_whole};
+use crate::store::Store;
 use crate::time::Millis;
 
 pub mod drag;
@@ -572,9 +572,9 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_toggled_groups(&self, toggled: &[String]) -> io::Result<()> {
-        self.make_folder()?;
+        let _held = self.hold_choices()?;
         let kept = talia_json::stringify(&json!(toggled));
-        write_whole(&self.folder().join(TOGGLED), kept.as_bytes())
+        self.put_private(TOGGLED, kept.as_bytes())
     }
 }
 
@@ -593,6 +593,24 @@ mod tests {
         store.keep_toggled_groups(&["b".to_owned()]).expect("kept");
         assert_eq!(std::fs::read_to_string(held).expect("read"), r#"["a"]"#);
         assert_eq!(store.toggled_groups(), ["b"]);
+    }
+
+    #[test]
+    fn the_folded_headings_are_private_and_half_a_file_is_set_aside() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        let file = folder.path().join(TOGGLED);
+        let half = r#"["pinned:a"#;
+        std::fs::write(&file, half).expect("written");
+        store.keep_toggled_groups(&["b".to_owned()]).expect("kept");
+        let aside = folder.path().join("thread-groups.json.bad");
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(file).expect("there").permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
     }
 
     #[test]
