@@ -1,0 +1,404 @@
+//! Updates out of a folder on this computer: a version that is put there while the app runs is
+//! found, said, and installed with one press. The apps are scripts in a folder of the test.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use rune::{Runtime, Shell};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native_client::store::Store;
+use talia_native_client::updater::LINUX;
+use talia_native_client::voice::Heard;
+
+use crate::updater::restart::{Copy, WATCHES, prepared, program};
+use crate::updater::says;
+use crate::window::{main_of, toast, toasted};
+use crate::{scene, settle};
+
+/// A program that talks to servers as this one does.
+const FITS: &str = "talia-needs protocol 2";
+
+/// The app of a scene as version 0.1.0, which looks into a folder.
+struct Folder {
+    runtime: Runtime<App>,
+    copy: Copy,
+    versions: PathBuf,
+}
+
+fn sum(path: &Path) -> String {
+    let said = Command::new("sha256sum").arg(path).output();
+    let said = String::from_utf8(said.expect("sha256sum").stdout).expect("text");
+    said.split(' ').next().expect("a sum").to_owned()
+}
+
+impl Folder {
+    fn new(runtime: Runtime<App>) -> Self {
+        let home = tempfile::tempdir().expect("a folder");
+        let app = home.path().join(LINUX.app);
+        program(&app, "0.1.0", WATCHES);
+        let versions = home.path().join("versions");
+        std::fs::create_dir(&versions).expect("a folder");
+        close(&versions);
+        let mut one = Self {
+            runtime,
+            copy: Copy { home, app },
+            versions: versions.clone(),
+        };
+        let installed = one.copy.installed("0.1.0");
+        let store = Store::new(one.copy.home.path().join("own"));
+        one.runtime.update(|app, _| {
+            app.store = store;
+            // Nothing is asked of a network.
+            app.releases.list = "http://127.0.0.1:1/".to_owned();
+            app.releases.this = Some("0.1.0".to_owned());
+            app.releases.download = Some(LINUX.archive);
+            app.updater.versions.folder = Some(versions);
+            app.is_installed(installed, false);
+        });
+        one
+    }
+
+    /// As `put-version` does. `needs`: what its program says beside its version.
+    fn put(&self, version: &str, new: &str, needs: &str) {
+        let made = self.versions.join(".putting");
+        let top = made.join(LINUX.top);
+        std::fs::create_dir_all(&top).expect("a folder");
+        program(&top.join(LINUX.app), version, "exit 1\n");
+        let mut script = std::fs::read_to_string(top.join(LINUX.app)).expect("a script");
+        script = script.replace(" && exit", &format!(" && echo '{needs}' >&2 && exit"));
+        std::fs::write(top.join(LINUX.app), script).expect("a script");
+        std::fs::write(top.join("VERSION"), format!("talia x\nrelease {version}\n")).expect("it");
+        let archive = made.join(LINUX.archive);
+        let packed = Command::new("tar")
+            .args(["-czf"])
+            .arg(&archive)
+            .arg("-C")
+            .args([&made, Path::new(LINUX.top)])
+            .status();
+        assert!(packed.expect("tar").success());
+        std::fs::remove_dir_all(&top).expect("removed");
+        let mut sums = String::new();
+        writeln!(sums, "{}  {}", sum(&archive), LINUX.archive).expect("a line");
+        std::fs::write(made.join("SHA256SUMS"), sums).expect("a file");
+        std::fs::write(made.join("new.txt"), format!("{new}\n")).expect("a file");
+        for file in [LINUX.archive, "SHA256SUMS", "new.txt"] {
+            close(&made.join(file));
+        }
+        close(&made);
+        std::fs::rename(made, self.versions.join(version)).expect("its name");
+    }
+
+    /// Time passes in the app until `done`.
+    fn until(&mut self, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+        let start = Instant::now();
+        let mut later = 0;
+        while !done(&self.runtime) {
+            assert!(start.elapsed() < Duration::from_secs(20), "no {what}");
+            later += 1_000;
+            self.pass(later);
+        }
+    }
+
+    /// The app looks what is due at `later` milliseconds from now.
+    fn pass(&mut self, later: i64) {
+        self.runtime.update(|app, _| {
+            let now = app.time() + later;
+            app.versions_tick(now);
+        });
+        settle(&mut self.runtime);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    fn is_ready(&mut self, version: &str) {
+        self.until(version, |runtime| {
+            let update = runtime.state.updater.update();
+            update.is_some_and(|update| update.downloaded.as_deref() == Some(version))
+        });
+        self.pass(0);
+    }
+
+    fn click(&mut self, key: &str) {
+        assert!(self.runtime.find(key).is_some(), "no {key}");
+        self.runtime.click(key);
+        settle(&mut self.runtime);
+    }
+
+    fn is_restarting(&mut self) {
+        prepared(&mut self.runtime);
+        assert_eq!(self.runtime.take_shell_request(), Some(Shell::Quit));
+        self.runtime.update(talia_native::app::quit);
+        assert!(self.copy.told().contains("\"version\":\"0.2.0\""));
+    }
+}
+
+/// Nobody else may write to it.
+fn close(path: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if path.is_dir() { 0o755 } else { 0o644 };
+    let mode = std::fs::Permissions::from_mode(mode);
+    std::fs::set_permissions(path, mode).expect("its mode");
+}
+
+#[test]
+fn a_version_put_there_while_the_app_runs_is_said_and_one_press_restarts_into_it() {
+    let mut folder = Folder::new(scene("light"));
+    for _ in 0..3 {
+        folder.pass(20_000);
+    }
+    assert!(folder.runtime.find("release").is_none());
+    folder.put("0.2.0", "Lists scroll again", FITS);
+    folder.is_ready("0.2.0");
+    assert_eq!(
+        toasted(&folder.runtime),
+        toast("Update 0.2.0 is ready", "Lists scroll again")
+    );
+    // Once.
+    folder.runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        while let Some((number, ..)) = main.notices_said().into_iter().next() {
+            main.dismiss_notice(number);
+        }
+    });
+    folder.pass(60_000);
+    assert_eq!(toasted(&folder.runtime), None);
+    // Threads run in the scene, but on a server that stays.
+    assert!(folder.runtime.state.threads_running().1 > 0);
+    folder.click("release");
+    folder.is_restarting();
+}
+
+#[test]
+fn the_message_the_about_page_and_the_palette_restart_too() {
+    for from in ["message", "about", "palette"] {
+        let mut folder = Folder::new(scene("light"));
+        folder.put("0.2.0", "Lists scroll again", FITS);
+        folder.is_ready("0.2.0");
+        match from {
+            "message" => {
+                let all = folder.runtime.elements();
+                let button = { all.iter() }
+                    .find(|one| one.path.ends_with("/content/words/actions/action"))
+                    .map(|one| one.path.clone());
+                drop(all);
+                folder.runtime.click(&button.expect("Restart to update"));
+                settle(&mut folder.runtime);
+            }
+            "about" => {
+                folder.runtime.update(|app, _| {
+                    app.main_mut().expect("a window").open_settings(Page::About);
+                });
+                settle(&mut folder.runtime);
+                assert!(says(&folder.runtime, "Update 0.2.0 downloaded."));
+                // There is no page of it.
+                assert!(folder.runtime.find("release-downloads").is_none());
+                folder.click("release-update");
+            }
+            _ => {
+                folder.runtime.update(|app, tx| {
+                    let main = app.main_mut().expect("a window");
+                    main.run_command("commandPalette.toggle", 0, tx);
+                });
+                settle(&mut folder.runtime);
+                crate::enter(&mut folder.runtime, "update talia");
+            }
+        }
+        folder.is_restarting();
+    }
+}
+
+#[test]
+fn a_folder_that_is_not_there_or_holds_nothing_newer_changes_nothing() {
+    let mut folder = Folder::new(scene("light"));
+    folder.put("0.0.9", "Older", FITS);
+    folder.put("0.1.0", "This one", FITS);
+    // As `sign-mac` names what it keeps.
+    std::fs::create_dir(folder.versions.join("p2")).expect("a folder");
+    let gone = |folder: &mut Folder| {
+        for _ in 0..20 {
+            folder.pass(20_000);
+        }
+        assert!(folder.runtime.find("release").is_none());
+        assert_eq!(toasted(&folder.runtime), None);
+    };
+    gone(&mut folder);
+    std::fs::remove_dir_all(&folder.versions).expect("removed");
+    gone(&mut folder);
+}
+
+#[test]
+fn what_others_can_write_to_or_what_is_not_its_sum_is_refused_aloud() {
+    use std::os::unix::fs::PermissionsExt as _;
+    type Spoil = fn(&Path);
+    let spoils: [(Spoil, &str); 4] = [
+        (
+            |of| {
+                let mode = std::fs::Permissions::from_mode(0o775);
+                std::fs::set_permissions(of.parent().expect("it"), mode).expect("its mode");
+            },
+            "can be changed by others",
+        ),
+        (
+            |of| {
+                let sums = format!("{}  {}\n", "ab".repeat(32), LINUX.archive);
+                std::fs::write(of.join("SHA256SUMS"), sums).expect("a file");
+            },
+            "its SHA-256 is another one",
+        ),
+        (
+            |of| {
+                let (real, name) = (of.join("elsewhere"), of.join(LINUX.archive));
+                std::fs::rename(&name, &real).expect("moved");
+                std::os::unix::fs::symlink(real, name).expect("a link");
+            },
+            "cannot be read",
+        ),
+        (
+            |of| {
+                std::fs::rename(of, of.with_file_name("0.3.0")).expect("renamed");
+            },
+            "is not of version 0.3.0",
+        ),
+    ];
+    for (spoil, words) in spoils {
+        let mut folder = Folder::new(scene("light"));
+        folder.put("0.2.0", "Lists", FITS);
+        spoil(&folder.versions.join("0.2.0"));
+        folder.until(words, |runtime| says(runtime, "Could not download update"));
+        assert!(says(&folder.runtime, words), "{words}");
+        assert!(folder.runtime.state.updater.update().expect("it").downloaded.is_none());
+    }
+}
+
+/// The scene's server is the one the app started: its threads would be interrupted.
+fn with_agents() -> Folder {
+    let mut folder = Folder::new(scene("light"));
+    folder.runtime.update(|app, _| app.show_as_own());
+    assert!(folder.runtime.state.threads_running().0 > 0);
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    folder
+}
+
+/// Every thread of the scene is done, or one runs again.
+fn agents_work(folder: &mut Folder, work: bool) {
+    use std::sync::Arc;
+    folder.runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        for (at, thread) in shell.threads.iter_mut().enumerate() {
+            let status = if work && at == 0 { "running" } else { "completed" };
+            Arc::make_mut(thread).show_run(status);
+        }
+        main.show_at_once(view);
+    });
+    settle(&mut folder.runtime);
+}
+
+#[test]
+fn agents_at_work_are_asked_about_and_can_be_waited_for() {
+    let mut folder = with_agents();
+    folder.click("release");
+    assert!(says(&folder.runtime, "will be interrupted"));
+    folder.click("update-when-done");
+    assert!(folder.runtime.find("update-question").is_none());
+    assert!(says(&folder.runtime, "is installed when no agent is working"));
+    folder.pass(600_000);
+    assert_eq!(folder.runtime.take_shell_request(), None);
+    // One stops, and goes on with a message that waited.
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    agents_work(&mut folder, true);
+    folder.pass(6_000);
+    assert!(!folder.runtime.state.updater.preparing());
+    agents_work(&mut folder, false);
+    folder.pass(10_000);
+    assert!(!folder.runtime.state.updater.preparing());
+    folder.pass(16_000);
+    folder.is_restarting();
+}
+
+#[test]
+fn later_ends_the_wait_and_now_does_not_wait() {
+    let mut folder = with_agents();
+    folder.click("release");
+    folder.click("update-when-done");
+    folder.click("release");
+    folder.click("update-later");
+    assert!(!folder.runtime.state.updater.versions.waits());
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    folder.pass(60_000);
+    assert!(!folder.runtime.state.updater.preparing());
+    agents_work(&mut folder, true);
+    folder.click("release");
+    folder.click("update-restart");
+    folder.is_restarting();
+}
+
+#[test]
+fn a_version_for_other_servers_is_not_installed_and_says_why() {
+    for (needs, words) in [
+        ("talia-needs protocol 3", "It needs a newer server than"),
+        ("", "It does not say which servers"),
+    ] {
+        let mut folder = Folder::new(scene("light"));
+        folder.put("0.2.0", "Lists", needs);
+        folder.is_ready("0.2.0");
+        let (title, why) = toasted(&folder.runtime).expect("said");
+        assert_eq!(title, "Update 0.2.0 cannot be installed");
+        assert!(why.starts_with(words), "{why}");
+        assert!(folder.runtime.find("release").is_none());
+        folder.runtime.update(|app, _| {
+            app.press_update();
+            app.main_mut().expect("a window").open_settings(Page::About);
+        });
+        settle(&mut folder.runtime);
+        assert!(!folder.runtime.state.updater.asking());
+        assert!(says(&folder.runtime, words));
+        // The next one fits.
+        folder.put("0.2.1", "Lists", FITS);
+        folder.is_ready("0.2.1");
+        assert!(folder.runtime.state.updater.update().expect("it").refused.is_none());
+    }
+}
+
+#[test]
+fn words_that_are_still_dictated_are_written_down_before_the_restart() {
+    let (runtime, _mic) = crate::dictation::ready();
+    let mut folder = Folder::new(runtime);
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    crate::dictation::click(&mut folder.runtime, "dictate");
+    folder.click("release");
+    folder.pass(1_000);
+    assert_eq!(folder.runtime.take_shell_request(), None);
+    crate::dictation::written(&mut folder.runtime, "and the horn");
+    folder.pass(1_000);
+    folder.is_restarting();
+    assert!(main_of(&folder.runtime).draft_words().contains("and the horn"));
+}
+
+#[test]
+fn words_that_could_not_be_written_down_hold_the_restart_back() {
+    for silent in [false, true] {
+        let (runtime, _mic) = crate::dictation::ready();
+        let mut folder = Folder::new(runtime);
+        folder.put("0.2.0", "Lists", FITS);
+        folder.is_ready("0.2.0");
+        crate::dictation::click(&mut folder.runtime, "dictate");
+        folder.click("release");
+        if !silent {
+            let why = talia_native_client::Refusal::new(json!("no")).text;
+            crate::dictation::heard(&mut folder.runtime, Heard::Failed(why));
+        }
+        folder.pass(if silent { 21_000 } else { 0 });
+        assert!(says(&folder.runtime, "talia was not restarted"), "{silent}");
+        assert!(!folder.runtime.state.updater.asking());
+        assert_eq!(folder.runtime.take_shell_request(), None);
+    }
+}

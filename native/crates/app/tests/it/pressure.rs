@@ -136,6 +136,7 @@ fn the_warning_stands_after_the_sign_of_a_newer_version() {
             version: "99.0.0".to_owned(),
             page: "https://example.test/releases".to_owned(),
             notes: String::new(),
+            folder: None,
         });
     });
     settle(&mut runtime);

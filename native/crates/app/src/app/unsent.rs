@@ -202,7 +202,7 @@ fn lost_words(lost: Lost) -> Option<String> {
 impl Main {
     /// Keeps what is written for this server from now on, and first brings back what was, unless
     /// the screen this one takes the place of hands it over.
-    pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
+    pub fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
         let (shelf, found) = Shelf::open(store, server);
         let lost = restore.then(|| lost_words(shelf.lost())).flatten();
         for one in found.into_iter().filter(|_| restore) {
@@ -272,6 +272,7 @@ impl Main {
             of(&mut all, &thread).editing = Some(edit);
         }
         self.unsent_rounds(&mut all);
+        self.unsent_answers(&mut all);
         for (thread, one) in &mut all {
             if self.is_unread_link(thread, &one.written.text) {
                 one.written.text.clear();
@@ -287,6 +288,10 @@ impl Main {
             let texts: Vec<&str> = { messages.chain(&one.sending) }
                 .map(|message| message.text.as_str())
                 .chain(one.editing.iter().map(|edit| edit.text.as_str()))
+                .chain({ one.answering.iter() }.flat_map(|half| {
+                    let answers = half.answers.iter();
+                    answers.map(|(_, answer)| answer.custom.as_str())
+                }))
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
             one.records = self.context_records(&texts.join("\n"));
@@ -302,6 +307,9 @@ impl Main {
         let thread = one.thread;
         if let Some(edit) = one.editing {
             self.unsent.edits.insert(thread.clone(), edit);
+        }
+        for half in one.answering {
+            self.bring_back_answer(&thread, half);
         }
         self.keep_records(one.records);
         self.restore_line_comments(&thread, one.comments);
@@ -467,7 +475,7 @@ impl Main {
     }
 
     /// Writes what is still to be written and waits for it, at a quit.
-    pub(crate) fn flush_unsent(&mut self) {
+    pub fn flush_unsent(&mut self) {
         self.keep_unsent();
         if let Some(keeper) = &self.unsent.keeper {
             let (done, written) = mpsc::channel();

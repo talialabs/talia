@@ -39,6 +39,8 @@ pub struct Newer {
     pub page: String,
     /// What its authors say of it, in Markdown. Cut where it is very long.
     pub notes: String,
+    /// The folder on this computer it lies in. Such a version has no page.
+    pub folder: Option<std::path::PathBuf>,
 }
 
 /// Why it could not be looked. Holds nothing that was answered.
@@ -115,6 +117,12 @@ pub fn is_version(text: &str) -> bool {
     version(text).is_some()
 }
 
+/// Whether `one` comes after `other`, both versions.
+#[must_use]
+pub fn is_later(one: &str, other: &str) -> bool {
+    version(one).is_some_and(|one| version(other).is_some_and(|other| one > other))
+}
+
 /// `1.2.3-nightly.20261223.1`: such versions are a channel of their own, as upstream's.
 fn is_nightly(version: &str) -> bool {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
@@ -158,6 +166,7 @@ pub fn newer(this: &str, list: &[u8], download: &str) -> Result<Option<Newer>, L
             version: tag.to_owned(),
             page: format!("{PAGES}v{tag}"),
             notes: notes[..notes.floor_char_boundary(LARGEST_NOTES)].to_owned(),
+            folder: None,
         }
     }))
 }
