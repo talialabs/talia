@@ -151,6 +151,23 @@ fn a_picture_is_saved_where_the_dialog_says() {
     cancelled_and_refused(&mut runtime, &open);
 }
 
+/// The dialog can stand open for long, and the window goes on under it.
+#[test]
+fn a_picture_is_saved_though_its_thread_is_left_meanwhile() {
+    let mut runtime = scene("viewer");
+    runtime.click("save-image");
+    settle(&mut runtime);
+    let folder = tempfile::tempdir().expect("a folder");
+    let before = main_of(&runtime).thread_id().map(str::to_owned);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread();
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), before);
+    choose_one(&mut runtime, &folder.path().join("mine.png"));
+    let saved = |action: &Action| matches!(action, Action::Save { name, .. } if name == "mine.png");
+    assert!(actions(&runtime).iter().any(saved));
+}
+
 #[test]
 fn a_projects_icon_is_one_picture_of_its_folder() {
     let data = tempfile::tempdir().expect("a folder");
