@@ -311,6 +311,20 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     )
 }
 
+/// A page that deletes, installs or signs out for one machine, and has no picker to say which.
+/// (Worktrees, Maintenance and Diagnostics have the picker, Scheduled tasks its heading.)
+fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> {
+    let named = matches!(page, Page::Archived | Page::Providers) && app.machines.known.len() > 1;
+    named.then(|| {
+        text(format!("on {}", main.environment))
+            .key("settings-machine-named")
+            .font(TITLE)
+            .color(look.muted)
+            .min_w(0.0)
+            .truncate()
+    })
+}
+
 fn header(
     look: &Look,
     app: &App,
@@ -334,6 +348,7 @@ fn header(
                 .font(TITLE)
                 .color(look.text),
         )
+        .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .children(machine_picker(look, app, main, page, layer))
         .children(preferences_view::scope_picker(look, main, page, layer))
