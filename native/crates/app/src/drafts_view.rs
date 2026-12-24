@@ -131,6 +131,8 @@ fn one(
         .role("listitem")
         .label(format!("{}, Unsent draft, {project}", draft.preview))
         .focus_selected(draft.open)
+        .focusable(true)
+        .keyboard_focus_only()
         .hover_group()
         .radius(8.0)
         .fill(fill)

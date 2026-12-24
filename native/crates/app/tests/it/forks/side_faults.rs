@@ -209,6 +209,7 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     press(&mut runtime, &format!("side-field-{ASIDE}"));
     assert!(badged(&runtime, "side-choice:0", "1"));
     assert!(!badged(&runtime, "choice:0", "1"));
+    runtime.frame(1.0);
     alt(&mut runtime, "2");
     assert_eq!(side_choice(&runtime), ["Blue"]);
     let main = |runtime: &Runtime<App>| {

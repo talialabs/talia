@@ -149,7 +149,7 @@ fn arrows_pick_a_result_and_return_opens_it_and_escape_clears() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(main_of(&runtime).search.text.is_empty());
-    assert!(runtime.find("search-results").is_none());
+    assert!(runtime.find("found").is_none());
 }
 
 #[test]

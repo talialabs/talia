@@ -61,6 +61,16 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "a page's number is its own, and it can be over the window",
     ),
     ("opened.rs", 1, "for what lies over the window"),
+    (
+        "left.rs",
+        2,
+        "of a key's lists one is open, and the card that floats is there once",
+    ),
+    (
+        "plan.rs",
+        2,
+        "of the plans' lists one is open, and a dialog",
+    ),
     ("tidy_view.rs", 1, "the pane is in the key"),
     (
         "tabs_view.rs",
@@ -68,6 +78,8 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "one device's tab is renamed at a time: leaving the field ends it",
     ),
     ("row_menu.rs", 1, "the list of threads is there once"),
+    ("sidebar.rs", 1, "the list of threads is there once"),
+    ("diff_panel.rs", 1, "the pane is in the key"),
     (
         "pressure_view.rs",
         2,
@@ -107,6 +119,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
+    (
+        "environments.rs",
+        1,
+        "the foot of the list of threads is there once",
+    ),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),

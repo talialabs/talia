@@ -314,6 +314,9 @@ pub fn project_pin(
         .radius(5.0)
         .center()
         .role("button")
+        // Tab reaches it; a press of the pointer leaves the caret in the search field.
+        .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 14.0).color(look.muted))
