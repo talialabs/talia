@@ -1,6 +1,35 @@
-// The page itself is the static files in public/. The worker keeps two addresses that existed before them, and hands on
-// the live count: a small file on the branch `status` of this repository, written every five minutes while work goes on.
+// The page itself is the static files in public/. The worker keeps two addresses that existed before them, hands on
+// the live count (a small file on the branch `status` of this repository), and knows where the newest Mac app and its pictures are.
 const COUNT = "https://raw.githubusercontent.com/talialabs/talia/status/status.json";
+
+const RELEASES = "https://github.com/talialabs/talia/releases";
+const IMAGE = "talia-mac-app-arm64.dmg";
+
+// The disk image of the newest version. The feed of the releases names their tags; unlike GitHub's API it has no limit of
+// 60 questions an hour, which this worker would share with others. Trials have other tags. Without an answer, or without
+// a version that has the image: the page of all releases.
+async function mac() {
+  const kept = { cf: { cacheEverything: true, cacheTtl: 300 }, headers: { "user-agent": "talialabs-site" } };
+  const got = await fetch(`${RELEASES}.atom`, kept).catch(() => null);
+  const feed = got?.ok ? await got.text().catch(() => "") : "";
+  const tags = [...new Set([...feed.matchAll(/\/talialabs\/talia\/releases\/tag\/(v\d+\.\d+\.\d+(?:-rehearsal\.\d+)?)"/g)].map((m) => m[1]))];
+  const parts = (tag) => { const n = tag.match(/\d+/g).map(Number); return n.length === 3 ? [...n, Infinity] : n; };
+  const later = (a, b) => { const x = parts(a), y = parts(b), at = x.findIndex((n, i) => n !== y[i]); return at < 0 ? 0 : y[at] - x[at]; };
+  let to = RELEASES;
+  for (const tag of tags.sort(later).slice(0, 3)) {
+    const there = await fetch(`${RELEASES}/download/${tag}/${IMAGE}`, { method: "HEAD", redirect: "manual", headers: kept.headers }).catch(() => null);
+    if (there?.status === 302) { to = `${RELEASES}/download/${tag}/${IMAGE}`; break; }
+  }
+  return new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
+}
+
+// The app as its newest version draws it (site-pictures.yml), or the pictures that came with the page.
+const PICTURES = "https://raw.githubusercontent.com/talialabs/talia/site-pictures";
+async function picture(name, request, env) {
+  const got = await fetch(`${PICTURES}/${name}.webp`, { signal: AbortSignal.timeout(3000), cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "400-599": 60 } } }).catch(() => null);
+  if (!got?.ok) return env.ASSETS.fetch(request);
+  return new Response(got.body, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
+}
 
 async function count() {
   const minute = Math.floor(Date.now() / 60000);
@@ -18,7 +47,10 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname === "/github") return Response.redirect("https://github.com/talialabs/talia", 302);
+    const drawn = url.pathname.match(/^\/app\/((?:light|dark)(?:-narrow)?)\.webp$/);
+    if (drawn) return picture(drawn[1], request, env);
     if (url.pathname === "/status.json") return count();
+    if (url.pathname === "/download/mac") return mac();
     return env.ASSETS.fetch(request);
   },
 };

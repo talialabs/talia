@@ -120,6 +120,8 @@ pub struct Row {
     pub active_key: Option<String>,
     /// Its server can be told now.
     pub writable: bool,
+    /// Its server has groups on.
+    pub grouping: bool,
     /// The part it is listed in; none for one that is not listed.
     pub listed: Option<Section>,
 }
@@ -677,6 +679,14 @@ pub fn drop(world: &World, dragged: &str, over: &str, now: Millis) -> Option<Dro
     } else {
         listed
     };
+    // A server with groups off refuses the group, so the row is not offered a place in one.
+    if target.group.is_some()
+        && target.group != row.group
+        && matches!(listed, Section::Pinned | Section::Active)
+        && !row.grouping
+    {
+        return None;
+    }
     let kept = !moves(source, &target, order, current);
     // None where nothing is to be done, also where it cannot be written.
     let writes: Option<Vec<Write>> = if source == Section::Working || target.stays || kept {
@@ -828,6 +838,7 @@ pub fn world(
                 pin_key: row.pin_key.clone(),
                 active_key: row.active_key.clone(),
                 writable: writable(server),
+                grouping: grouping(server),
                 listed: None,
             };
             world.rows.insert(row_name(server, &row.id), held);
