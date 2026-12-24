@@ -218,17 +218,13 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .gap(10.0)
             .items_center()
             .radius(8.0)
-            .fill(if chosen {
-                look.card
-            } else {
-                look.card.alpha(0.0)
-            })
+            .fill(starts_view::chosen_fill(look, chosen))
             .hover_fill(look.hover)
             .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(
                 text(project.title.clone())
                     .font(SMALL_MEDIUM)
-                    .color(look.text)
+                    .color(if chosen { look.title } else { look.text })
                     .truncate(),
             )
             .child(
