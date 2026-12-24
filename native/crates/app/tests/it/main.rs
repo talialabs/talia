@@ -19,9 +19,11 @@ mod app_sign_in;
 mod appearance;
 mod approval_text;
 mod archive;
+mod attached_words;
 mod background;
 mod bare_keys;
 mod beside;
+mod branch_remote;
 mod broadcast;
 mod browse;
 mod browser;
@@ -59,6 +61,7 @@ mod escape;
 mod escape_open;
 mod escape_table;
 mod events;
+mod fault_reports;
 mod favicons;
 mod field;
 mod field_chips;
@@ -94,6 +97,7 @@ mod link;
 mod linked;
 mod links;
 mod list_keys;
+mod list_motion;
 mod live_html;
 mod local_env;
 mod logo;
@@ -107,6 +111,7 @@ mod mcp_sign_in;
 mod menu_clicks;
 mod menu_keys;
 mod microphone_closed;
+mod missing_folder;
 mod models;
 mod mouseless;
 mod names;
@@ -119,6 +124,7 @@ mod notices;
 mod offline;
 mod on_its_way;
 mod one_list;
+mod open_remote;
 mod opened_fields;
 mod outside;
 mod page_files;
@@ -137,6 +143,7 @@ mod pressure;
 mod proactive;
 mod project_account;
 mod project_setup;
+mod prose;
 mod provider_models;
 mod providers;
 mod publish;
@@ -196,6 +203,8 @@ mod server_themes;
 mod settings;
 mod settings_chat;
 mod shelves;
+mod short_drag;
+mod short_list;
 mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
@@ -209,6 +218,7 @@ mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod sync_line;
 mod tab_strip;
 mod tabs;
 mod task_line;
@@ -311,12 +321,21 @@ fn scene_with(
     runtime
 }
 
+/// A row that comes waits for its turn to be seen, and Rune sleeps until then.
+fn comes(runtime: &Runtime<App>) -> bool {
+    let rows = runtime.elements();
+    // Not the short list's: there the place of a row on the pointer is empty until it is let go.
+    let mut rows =
+        { rows.iter() }.filter(|one| one.role == "listitem" && !one.path.contains("/short-list/"));
+    rows.any(|one| one.opacity == 0.0 && !one.exiting)
+}
+
 /// Draws until nothing moves any more.
 fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
     runtime.update(|_, _| ());
     for _ in 0..600 {
-        if !runtime.frame(FRAME) {
+        if !runtime.frame(FRAME) && !comes(runtime) {
             still::watch(runtime);
             return;
         }

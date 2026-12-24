@@ -110,6 +110,9 @@ impl Main {
 
     /// The same for the window's list, also asked of the screen of a server that is not shown.
     pub(super) fn shelf_open_here(&self, section: Section) -> bool {
+        if self.lists_short() {
+            return section == Section::Working || self.low_open_in_short(section);
+        }
         let held = self.selected_window(|window| {
             let shut = { window.shut.iter() }.any(|it| it.folds.contains(&Fold::Shelf(section)));
             window.open == Some(section) && !shut

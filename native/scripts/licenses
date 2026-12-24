@@ -87,6 +87,9 @@ def main():
         sys.exit("licenses: run `. scripts/upstream-env.sh` first")
     for of in ("app", "server"):
         extra("T3 Code", "MIT", "https://github.com/pingdotgg/t3code", of, [os.path.join(upstream, "LICENSE")])
+    # The short list's icons (crates/app/src/short_list/icons.rs) and its rules.
+    extra("refurnish", "MIT", "https://github.com/maria-rcks/refurnish", "app", [os.path.join(NATIVE, "vendor/refurnish/LICENSE")])
+    extra("@pierre/icons", "Apache-2.0", "https://github.com/pierrecomputer/icons", "app", [os.path.join(NATIVE, "vendor/pierre-icons/LICENSE")])
 
     ordered = sorted(entries.values(), key=lambda entry: (entry["name"].lower(), entry["version"]))
     for entry in ordered:

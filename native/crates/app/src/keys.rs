@@ -146,7 +146,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !event.mods.cmd && app.main().is_some_and(Main::just_moved) {
         return true;
     }
-    workflows_view::keys::key(app, event, tx)
+    crate::settings_page::key(app, event, tx)
+        || workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || surfaces::key(app, event, tx)
         || git_actions::key(app, event)

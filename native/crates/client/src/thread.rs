@@ -20,6 +20,7 @@ pub use self::continuation::Continuation;
 use self::agent::Agent;
 use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
+use crate::context_handoff;
 use crate::details_card::tasks;
 use crate::events::{self, Author, Failure};
 use crate::forks;
@@ -54,6 +55,8 @@ pub struct ThreadView {
     pub older: Older,
     /// False until the first snapshot is there.
     pub loaded: bool,
+    /// The server has not yet said that this copy has everything.
+    pub behind: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
     /// Messages that wait for the running turn to end, the next first.
@@ -239,6 +242,8 @@ pub enum Kind {
     McpSignIn(Box<mcp_sign_in::Asked>),
     /// The agent asks to move its thread to another machine.
     Handoff(Box<handoff_request::Asked>),
+    /// The work went on from a summary, with another agent or another model.
+    ContextHandoff(Box<context_handoff::Line>),
     /// The agent asks for a link to another machine.
     Link(Box<link_request::Asked>),
     Todo(Vec<(String, Status)>),
@@ -675,7 +680,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        "checkpoint" | "run_interrupt_request" | "handoff" => None,
+        "handoff" => Some(Kind::ContextHandoff(Box::new(context_handoff::of(item)))),
+        "checkpoint" | "run_interrupt_request" => None,
         "secret_request" => Some(match secret::read(item, local) {
             Some(asked) => Kind::Secret(Box::new(asked)),
             None => Kind::Unshown,
@@ -996,6 +1002,8 @@ pub struct ThreadFold {
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
+    /// Asked for, and not yet heard to be complete.
+    behind: bool,
 }
 
 impl ThreadFold {
@@ -1026,6 +1034,7 @@ impl ThreadFold {
             cursor: None,
             older: Older::None,
             problem: None,
+            behind: false,
         }
     }
 
@@ -1095,6 +1104,15 @@ impl ThreadFold {
         self.problem = Some(problem);
     }
 
+    pub(crate) fn is_behind(&self) -> bool {
+        self.behind
+    }
+
+    /// The stream is asked for anew: until it says so, what is here may lack the latest.
+    pub(crate) fn await_sync(&mut self) {
+        self.behind = true;
+    }
+
     /// The stream that had failed is back.
     pub(crate) fn clear_problem(&mut self) {
         self.problem = None;
@@ -1126,7 +1144,8 @@ impl ThreadFold {
                 }
                 self.text(&delta)
             }
-            ThreadItem::Synchronized | ThreadItem::Other => Ok(false),
+            ThreadItem::Synchronized => Ok(std::mem::take(&mut self.behind)),
+            ThreadItem::Other => Ok(false),
         }
     }
 
@@ -1704,9 +1723,14 @@ impl ThreadFold {
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
         let idle = self.idle_runs();
-        let shown = |item: &Arc<Item>| match item.run.as_deref().and_then(|run| idle.get(run)) {
-            Some(of) => named(item, of),
-            None => Some(self.with_tail(item)),
+        let shown = |item: &Arc<Item>| {
+            if let Kind::ContextHandoff(line) = &item.kind {
+                return Some(context_handoff::filled(item, line, &self.runs));
+            }
+            match item.run.as_deref().and_then(|run| idle.get(run)) {
+                Some(of) => named(item, of),
+                None => Some(self.with_tail(item)),
+            }
         };
         let stops: HashSet<&str> = (self.entries.iter())
             .filter(|entry| {
@@ -1743,6 +1767,7 @@ impl ThreadFold {
             queued: self.queued(starting),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
+            behind: self.behind,
             problem: self.problem.clone(),
             context: self.context(),
             workflows: self.workflows.clone().into(),

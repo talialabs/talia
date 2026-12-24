@@ -14,6 +14,7 @@ use talia_native_client::store::Store;
 use talia_native_client::unsent::{Editing, Lost, Message, Shelf, Unsent, file_name, over_limit};
 
 use super::Main;
+use super::attached_words;
 use super::notices::Notice;
 
 /// Writing waits for a pause as long as this one, as the web app's does.
@@ -355,6 +356,11 @@ impl Main {
             pictures.append(&mut message.pictures);
             files.append(&mut message.files);
         }
+        // Their chips say what they are, so they are known before the words are shown.
+        let pictures: Vec<_> = { pictures.into_iter() }
+            .map(|picture| self.name_picture(picture))
+            .collect();
+        attached_words::note_all(&pictures, &files);
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
         }
@@ -460,6 +466,7 @@ impl Main {
         self.forget_line_comments(thread);
         self.forget_keys(thread);
         self.field.forget(thread);
+        self.forget_gone(thread);
         self.field.take(thread);
         let files = self.take_files(thread);
         self.release_uploads(&files);

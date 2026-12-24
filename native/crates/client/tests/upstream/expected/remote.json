@@ -1,0 +1,404 @@
+{"base":{"projectId":"p","createdBy":"user","creationSource":"web","status":"completed","providerInstanceId":"claudeAgent","modelSelection":{"instanceId":"claudeAgent","model":"claude-opus-5-5"},"runtimeMode":"full-access","interactionMode":"default","branch":null,"worktreePath":null,"lineage":{"parentThreadId":null,"relationshipToParent":null,"rootThreadId":"root"},"forkedFrom":null,"activeProviderThreadId":null,"latestRunId":"r","activeRunId":null,"latestRunRequestedAt":"2026-12-23T10:20:00.000Z","latestRunStartedAt":"2026-12-23T10:21:00.000Z","latestRunCompletedAt":"2026-12-23T10:30:00.000Z","pendingRuntimeRequest":null,"latestVisibleMessage":null,"latestUserMessageAt":"2026-12-23T10:20:00.000Z","hasActionableProposedPlan":false,"itemCount":1,"visibleItemCount":1,"settledOverride":null,"settledAt":null,"createdAt":"2026-12-23T08:40:00.000Z","updatedAt":"2026-12-23T10:30:00.000Z","lastVisitedAt":"2026-12-23T11:59:00.000Z","archivedAt":null,"deletedAt":null},
+"stories":[
+{"name":"a task works",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null}]}},
+"rows":{"a rests":{"asks":null,"status":"working","works":true,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":true,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"working","works":true,"newest":null},"a settled":{"asks":null,"status":"working","works":true,"newest":null},"b of-rests":{"asks":null,"status":"working","works":true,"newest":null},"b of-works":{"asks":null,"status":"working","works":true,"newest":null},"b of-waits":{"asks":null,"status":"working","works":true,"newest":null},"b of-failed":{"asks":null,"status":"working","works":true,"newest":null},"b of-guest":{"asks":null,"status":"working","works":true,"newest":null},"b of-asks":{"asks":null,"status":"working","works":true,"newest":null},"b of-question":{"asks":null,"status":"working","works":true,"newest":null},"b of-step":{"asks":null,"status":"working","works":true,"newest":null},"b of-step-over":{"asks":null,"status":"working","works":true,"newest":null},"b of-settled":{"asks":null,"status":"working","works":true,"newest":null}}},
+{"name":"a task works on a server that is not reached",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"offline","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null}]}},
+"rows":{"a rests":{"asks":null,"status":"ready","works":false,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":false,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"ready","works":false,"newest":null},"a settled":{"asks":null,"status":"ready","works":false,"newest":null},"b of-rests":{"asks":null,"status":"offline","works":true,"newest":null},"b of-works":{"asks":null,"status":"offline","works":true,"newest":null},"b of-waits":{"asks":null,"status":"offline","works":true,"newest":null},"b of-failed":{"asks":null,"status":"offline","works":true,"newest":null},"b of-guest":{"asks":null,"status":"offline","works":true,"newest":null},"b of-asks":{"asks":null,"status":"offline","works":true,"newest":null},"b of-question":{"asks":null,"status":"offline","works":true,"newest":null},"b of-step":{"asks":null,"status":"offline","works":true,"newest":null},"b of-step-over":{"asks":null,"status":"offline","works":true,"newest":null},"b of-settled":{"asks":null,"status":"offline","works":true,"newest":null}}},
+{"name":"a task waits for a thread",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"blockedOnThreadWait":true}]}},
+"rows":{"a rests":{"asks":null,"status":"ready","works":false,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":false,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"ready","works":false,"newest":null},"a settled":{"asks":null,"status":"ready","works":false,"newest":null},"b of-rests":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-works":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-waits":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-failed":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-guest":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-asks":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-question":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-step":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-step-over":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-settled":{"asks":null,"status":"waiting","works":true,"newest":null}}},
+{"name":"a task is over",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"}},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"}},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"}},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"}},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"}},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"}},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"}},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"}},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"}},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"}}]}},
+"rows":{"a rests":{"asks":null,"status":"ready","works":false,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":false,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"ready","works":false,"newest":null},"a settled":{"asks":null,"status":"ready","works":false,"newest":null},"b of-rests":{"asks":null,"status":"ready","works":false,"newest":null},"b of-works":{"asks":null,"status":"ready","works":false,"newest":null},"b of-waits":{"asks":null,"status":"ready","works":false,"newest":null},"b of-failed":{"asks":null,"status":"ready","works":false,"newest":null},"b of-guest":{"asks":null,"status":"ready","works":false,"newest":null},"b of-asks":{"asks":null,"status":"ready","works":false,"newest":null},"b of-question":{"asks":null,"status":"ready","works":false,"newest":null},"b of-step":{"asks":null,"status":"ready","works":false,"newest":null},"b of-step-over":{"asks":null,"status":"ready","works":false,"newest":null},"b of-settled":{"asks":null,"status":"ready","works":false,"newest":null}}},
+{"name":"a task waits for its own work",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]}]}},
+"rows":{"a rests":{"asks":null,"status":"ready","works":false,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":false,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"ready","works":false,"newest":null},"a settled":{"asks":null,"status":"ready","works":false,"newest":null},"b of-rests":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-works":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-waits":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-failed":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-guest":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-asks":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-question":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-step":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-step-over":{"asks":null,"status":"waiting","works":true,"newest":null},"b of-settled":{"asks":null,"status":"waiting","works":true,"newest":null}}},
+{"name":"a task wants an approval",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a rests":{"asks":"approval","status":"approval","works":false,"newest":["b","of-rests","Title of of-rests"]},"a works":{"asks":"approval","status":"approval","works":false,"newest":["b","of-works","Title of of-works"]},"a waits":{"asks":"approval","status":"approval","works":false,"newest":["b","of-waits","Title of of-waits"]},"a failed":{"asks":"approval","status":"approval","works":false,"newest":["b","of-failed","Title of of-failed"]},"a guest":{"asks":"approval","status":"approval","works":false,"newest":["b","of-guest","Title of of-guest"]},"a asks":{"asks":"approval","status":"approval","works":false,"newest":["b","of-asks","Title of of-asks"]},"a question":{"asks":"approval","status":"approval","works":false,"newest":["b","of-question","Title of of-question"]},"a step":{"asks":"approval","status":"approval","works":false,"newest":["b","of-step","Title of of-step"]},"a step-over":{"asks":"approval","status":"approval","works":false,"newest":["b","of-step-over","Title of of-step-over"]},"a settled":{"asks":"approval","status":"approval","works":false,"newest":["b","of-settled","Title of of-settled"]},"b of-rests":{"asks":null,"status":"approval","works":false,"newest":null},"b of-works":{"asks":null,"status":"approval","works":false,"newest":null},"b of-waits":{"asks":null,"status":"approval","works":false,"newest":null},"b of-failed":{"asks":null,"status":"approval","works":false,"newest":null},"b of-guest":{"asks":null,"status":"approval","works":false,"newest":null},"b of-asks":{"asks":null,"status":"approval","works":false,"newest":null},"b of-question":{"asks":null,"status":"approval","works":false,"newest":null},"b of-step":{"asks":null,"status":"approval","works":false,"newest":null},"b of-step-over":{"asks":null,"status":"approval","works":false,"newest":null},"b of-settled":{"asks":null,"status":"approval","works":false,"newest":null}}},
+{"name":"a task has a question",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a rests":{"asks":"user_input","status":"input","works":false,"newest":["b","of-rests","Title of of-rests"]},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":"user_input","status":"input","works":false,"newest":["b","of-waits","Title of of-waits"]},"a failed":{"asks":"user_input","status":"input","works":false,"newest":["b","of-failed","Title of of-failed"]},"a guest":{"asks":"user_input","status":"input","works":false,"newest":["b","of-guest","Title of of-guest"]},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":"user_input","status":"input","works":false,"newest":["b","of-step","Title of of-step"]},"a step-over":{"asks":"user_input","status":"input","works":false,"newest":["b","of-step-over","Title of of-step-over"]},"a settled":{"asks":"user_input","status":"input","works":false,"newest":["b","of-settled","Title of of-settled"]},"b of-rests":{"asks":null,"status":"input","works":false,"newest":null},"b of-works":{"asks":null,"status":"input","works":false,"newest":null},"b of-waits":{"asks":null,"status":"input","works":false,"newest":null},"b of-failed":{"asks":null,"status":"input","works":false,"newest":null},"b of-guest":{"asks":null,"status":"input","works":false,"newest":null},"b of-asks":{"asks":null,"status":"input","works":false,"newest":null},"b of-question":{"asks":null,"status":"input","works":false,"newest":null},"b of-step":{"asks":null,"status":"input","works":false,"newest":null},"b of-step-over":{"asks":null,"status":"input","works":false,"newest":null},"b of-settled":{"asks":null,"status":"input","works":false,"newest":null}}},
+{"name":"a task has a question on a server that is not reached",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"reconnecting","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a rests":{"asks":"user_input","status":"input","works":false,"newest":["b","of-rests","Title of of-rests"]},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":"user_input","status":"input","works":false,"newest":["b","of-waits","Title of of-waits"]},"a failed":{"asks":"user_input","status":"input","works":false,"newest":["b","of-failed","Title of of-failed"]},"a guest":{"asks":"user_input","status":"input","works":false,"newest":["b","of-guest","Title of of-guest"]},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":"user_input","status":"input","works":false,"newest":["b","of-step","Title of of-step"]},"a step-over":{"asks":"user_input","status":"input","works":false,"newest":["b","of-step-over","Title of of-step-over"]},"a settled":{"asks":"user_input","status":"input","works":false,"newest":["b","of-settled","Title of of-settled"]},"b of-rests":{"asks":null,"status":"input","works":false,"newest":null},"b of-works":{"asks":null,"status":"input","works":false,"newest":null},"b of-waits":{"asks":null,"status":"input","works":false,"newest":null},"b of-failed":{"asks":null,"status":"input","works":false,"newest":null},"b of-guest":{"asks":null,"status":"input","works":false,"newest":null},"b of-asks":{"asks":null,"status":"input","works":false,"newest":null},"b of-question":{"asks":null,"status":"input","works":false,"newest":null},"b of-step":{"asks":null,"status":"input","works":false,"newest":null},"b of-step-over":{"asks":null,"status":"input","works":false,"newest":null},"b of-settled":{"asks":null,"status":"input","works":false,"newest":null}}},
+{"name":"a task asked before it was over",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a rests":{"asks":null,"status":"ready","works":false,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":false,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"ready","works":false,"newest":null},"a settled":{"asks":null,"status":"ready","works":false,"newest":null},"b of-rests":{"asks":null,"status":"approval","works":false,"newest":null},"b of-works":{"asks":null,"status":"approval","works":false,"newest":null},"b of-waits":{"asks":null,"status":"approval","works":false,"newest":null},"b of-failed":{"asks":null,"status":"approval","works":false,"newest":null},"b of-guest":{"asks":null,"status":"approval","works":false,"newest":null},"b of-asks":{"asks":null,"status":"approval","works":false,"newest":null},"b of-question":{"asks":null,"status":"approval","works":false,"newest":null},"b of-step":{"asks":null,"status":"approval","works":false,"newest":null},"b of-step-over":{"asks":null,"status":"approval","works":false,"newest":null},"b of-settled":{"asks":null,"status":"approval","works":false,"newest":null}}},
+{"name":"a task has a step for the user",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]}]}},
+"rows":{"a rests":{"asks":"user_input","status":"input","works":false,"newest":["b","of-rests","Title of of-rests"]},"a works":{"asks":"user_input","status":"input","works":false,"newest":["b","of-works","Title of of-works"]},"a waits":{"asks":"user_input","status":"input","works":false,"newest":["b","of-waits","Title of of-waits"]},"a failed":{"asks":"user_input","status":"input","works":false,"newest":["b","of-failed","Title of of-failed"]},"a guest":{"asks":"user_input","status":"input","works":false,"newest":["b","of-guest","Title of of-guest"]},"a asks":{"asks":"user_input","status":"approval","works":false,"newest":["b","of-asks","Title of of-asks"]},"a question":{"asks":"user_input","status":"input","works":false,"newest":["b","of-question","Title of of-question"]},"a step":{"asks":"user_input","status":"input","works":false,"newest":["b","of-step","Title of of-step"]},"a step-over":{"asks":"user_input","status":"input","works":false,"newest":["b","of-step-over","Title of of-step-over"]},"a settled":{"asks":"user_input","status":"input","works":false,"newest":["b","of-settled","Title of of-settled"]},"b of-rests":{"asks":null,"status":"action","works":false,"newest":null},"b of-works":{"asks":null,"status":"action","works":false,"newest":null},"b of-waits":{"asks":null,"status":"action","works":false,"newest":null},"b of-failed":{"asks":null,"status":"action","works":false,"newest":null},"b of-guest":{"asks":null,"status":"action","works":false,"newest":null},"b of-asks":{"asks":null,"status":"action","works":false,"newest":null},"b of-question":{"asks":null,"status":"action","works":false,"newest":null},"b of-step":{"asks":null,"status":"action","works":false,"newest":null},"b of-step-over":{"asks":null,"status":"action","works":false,"newest":null},"b of-settled":{"asks":null,"status":"action","works":false,"newest":null}}},
+{"name":"a task wants a sign-in",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"rests","title":"Title of rests"},
+{"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
+{"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
+{"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"step","title":"Title of step","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"2026-12-23T11:55:00.000Z"}]},
+{"id":"step-over","title":"Title of step-over","latestRunId":null},
+{"id":"settled","title":"Title of settled","settledOverride":"settled","settledAt":"2026-12-23T10:40:00.000Z"}]},"b":{"phase":"connected","threads":[
+{"id":"of-rests","title":"Title of of-rests","delegatedFrom":{"environmentId":"a","threadId":"rests","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-works","title":"Title of of-works","delegatedFrom":{"environmentId":"a","threadId":"works","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-waits","title":"Title of of-waits","delegatedFrom":{"environmentId":"a","threadId":"waits","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-failed","title":"Title of of-failed","delegatedFrom":{"environmentId":"a","threadId":"failed","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-guest","title":"Title of of-guest","delegatedFrom":{"environmentId":"a","threadId":"guest","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-asks","title":"Title of of-asks","delegatedFrom":{"environmentId":"a","threadId":"asks","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-question","title":"Title of of-question","delegatedFrom":{"environmentId":"a","threadId":"question","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step","title":"Title of of-step","delegatedFrom":{"environmentId":"a","threadId":"step","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-step-over","title":"Title of of-step-over","delegatedFrom":{"environmentId":"a","threadId":"step-over","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"of-settled","title":"Title of of-settled","delegatedFrom":{"environmentId":"a","threadId":"settled","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"auth_refresh","createdAt":"2026-12-23T11:53:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a rests":{"asks":null,"status":"working","works":true,"newest":null},"a works":{"asks":null,"status":"working","works":true,"newest":null},"a waits":{"asks":null,"status":"waiting","works":true,"newest":null},"a failed":{"asks":null,"status":"failed","works":false,"newest":null},"a guest":{"asks":null,"status":"request","works":true,"newest":null},"a asks":{"asks":null,"status":"approval","works":false,"newest":null},"a question":{"asks":null,"status":"input","works":false,"newest":null},"a step":{"asks":null,"status":"action","works":false,"newest":null},"a step-over":{"asks":null,"status":"working","works":true,"newest":null},"a settled":{"asks":null,"status":"working","works":true,"newest":null},"b of-rests":{"asks":null,"status":"working","works":true,"newest":null},"b of-works":{"asks":null,"status":"working","works":true,"newest":null},"b of-waits":{"asks":null,"status":"working","works":true,"newest":null},"b of-failed":{"asks":null,"status":"working","works":true,"newest":null},"b of-guest":{"asks":null,"status":"working","works":true,"newest":null},"b of-asks":{"asks":null,"status":"working","works":true,"newest":null},"b of-question":{"asks":null,"status":"working","works":true,"newest":null},"b of-step":{"asks":null,"status":"working","works":true,"newest":null},"b of-step-over":{"asks":null,"status":"working","works":true,"newest":null},"b of-settled":{"asks":null,"status":"working","works":true,"newest":null}}},
+{"name":"a subagent of a task asks",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"one","title":"Title of one"},
+{"id":"two","title":"Title of two"},
+{"id":"three","title":"Title of three","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"four","title":"Title of four"}]},"b":{"phase":"connected","threads":[
+{"id":"task","title":"Title of task","delegatedFrom":{"environmentId":"a","threadId":"one","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"sub","title":"Title of sub","lineage":{"parentThreadId":"task","relationshipToParent":"subagent","rootThreadId":"task"},"creationSource":"mcp","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:52:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"quiet","title":"Title of quiet","delegatedFrom":{"environmentId":"a","threadId":"two","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"sub-question","title":"Title of sub-question","lineage":{"parentThreadId":"quiet","relationshipToParent":"subagent","rootThreadId":"quiet"},"creationSource":"mcp","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:52:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"both","title":"Title of both","delegatedFrom":{"environmentId":"a","threadId":"three","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"sub-later","title":"Title of sub-later","lineage":{"parentThreadId":"both","relationshipToParent":"subagent","rootThreadId":"both"},"creationSource":"mcp","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:54:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"idle","title":"Title of idle","delegatedFrom":{"environmentId":"a","threadId":"four","title":"There"}},
+{"id":"side","title":"Title of side","lineage":{"parentThreadId":"idle","relationshipToParent":null,"rootThreadId":"idle","sideChat":true},"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:56:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a one":{"asks":"approval","status":"approval","works":false,"newest":["b","sub","Title of sub"]},"a two":{"asks":null,"status":"working","works":true,"newest":null},"a three":{"asks":"approval","status":"approval","works":false,"newest":["b","sub-later","Title of sub-later"]},"a four":{"asks":"user_input","status":"input","works":false,"newest":["b","side","Title of side"]},"b task":{"asks":"approval","status":"approval","works":false,"newest":["b","sub","Title of sub"]},"b sub":{"asks":null,"status":"approval","works":false,"newest":null},"b quiet":{"asks":null,"status":"working","works":true,"newest":null},"b sub-question":{"asks":null,"status":"input","works":false,"newest":null},"b both":{"asks":null,"status":"approval","works":false,"newest":null},"b sub-later":{"asks":null,"status":"input","works":false,"newest":null},"b idle":{"asks":"user_input","status":"input","works":false,"newest":["b","side","Title of side"]},"b side":{"asks":null,"status":"input","works":false,"newest":null}}},
+{"name":"the parent is a subagent or a side chat",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"top","title":"Title of top"},
+{"id":"middle","title":"Title of middle","lineage":{"parentThreadId":"top","relationshipToParent":"subagent","rootThreadId":"top"},"creationSource":"mcp","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"host","title":"Title of host"},
+{"id":"side","title":"Title of side","lineage":{"parentThreadId":"host","relationshipToParent":null,"rootThreadId":"host","sideChat":true}},
+{"id":"idle-top","title":"Title of idle-top"},
+{"id":"idle-middle","title":"Title of idle-middle","lineage":{"parentThreadId":"idle-top","relationshipToParent":"subagent","rootThreadId":"idle-top"},"creationSource":"mcp"},
+{"id":"busy-top","title":"Title of busy-top","status":"running","activeRunId":"r","latestRunCompletedAt":null},
+{"id":"idle-under-busy","title":"Title of idle-under-busy","lineage":{"parentThreadId":"busy-top","relationshipToParent":"subagent","rootThreadId":"busy-top"},"creationSource":"mcp"}]},"b":{"phase":"connected","threads":[
+{"id":"task","title":"Title of task","delegatedFrom":{"environmentId":"a","threadId":"middle","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:55:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"beside","title":"Title of beside","delegatedFrom":{"environmentId":"a","threadId":"side","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:55:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"question","title":"Title of question","delegatedFrom":{"environmentId":"a","threadId":"idle-middle","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:55:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"answered","title":"Title of answered","delegatedFrom":{"environmentId":"a","threadId":"idle-under-busy","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:55:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a top":{"asks":"approval","status":"approval","works":false,"newest":["b","task","Title of task"]},"a middle":{"asks":"approval","status":"approval","works":false,"newest":["b","task","Title of task"]},"a host":{"asks":"user_input","status":"input","works":false,"newest":["b","beside","Title of beside"]},"a side":{"asks":"user_input","status":"input","works":false,"newest":["b","beside","Title of beside"]},"a idle-top":{"asks":"user_input","status":"input","works":false,"newest":["b","question","Title of question"]},"a idle-middle":{"asks":"user_input","status":"input","works":false,"newest":["b","question","Title of question"]},"a busy-top":{"asks":null,"status":"working","works":true,"newest":null},"a idle-under-busy":{"asks":"user_input","status":"input","works":false,"newest":["b","answered","Title of answered"]},"b task":{"asks":null,"status":"approval","works":false,"newest":null},"b beside":{"asks":null,"status":"input","works":false,"newest":null},"b question":{"asks":null,"status":"input","works":false,"newest":null},"b answered":{"asks":null,"status":"input","works":false,"newest":null}}},
+{"name":"one parent, several tasks and a subagent",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"parent","title":"Title of parent"},
+{"id":"local","title":"Title of local","lineage":{"parentThreadId":"parent","relationshipToParent":"subagent","rootThreadId":"parent"},"creationSource":"mcp","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"weak","title":"Title of weak","latestRunRequestedAt":"2026-12-23T11:59:00.000Z","latestRunCompletedAt":"2026-12-23T12:00:00.000Z"},
+{"id":"weak-local","title":"Title of weak-local","lineage":{"parentThreadId":"weak","relationshipToParent":"subagent","rootThreadId":"weak"},"creationSource":"mcp","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}}]},"b":{"phase":"connected","threads":[
+{"id":"first","title":"Title of first","delegatedFrom":{"environmentId":"a","threadId":"parent","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"user_input","createdAt":"2026-12-23T11:52:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"second","title":"Title of second","delegatedFrom":{"environmentId":"a","threadId":"parent","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:48:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"strong","title":"Title of strong","delegatedFrom":{"environmentId":"a","threadId":"weak","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:48:00.000Z","responseCapability":{"type":"live"}}}]}},
+"rows":{"a parent":{"asks":"approval","status":"approval","works":false,"newest":["b","first","Title of first"]},"a local":{"asks":null,"status":"approval","works":false,"newest":null},"a weak":{"asks":"approval","status":"approval","works":false,"newest":["a","weak-local","Title of weak-local"]},"a weak-local":{"asks":null,"status":"input","works":false,"newest":null},"b first":{"asks":null,"status":"input","works":false,"newest":null},"b second":{"asks":null,"status":"approval","works":false,"newest":null},"b strong":{"asks":null,"status":"approval","works":false,"newest":null}}},
+{"name":"a task gave its work on, to a third server and back",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"start","title":"Title of start"},
+{"id":"back","title":"Title of back","delegatedFrom":{"environmentId":"c","threadId":"third","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:57:00.000Z","responseCapability":{"type":"live"}}}]},"b":{"phase":"connected","threads":[
+{"id":"second","title":"Title of second","delegatedFrom":{"environmentId":"a","threadId":"start","title":"There"}}]},"c":{"phase":"connected","threads":[
+{"id":"third","title":"Title of third","delegatedFrom":{"environmentId":"b","threadId":"second","title":"There"}}]}},
+"rows":{"a start":{"asks":"approval","status":"approval","works":false,"newest":["a","back","Title of back"]},"a back":{"asks":null,"status":"approval","works":false,"newest":null},"b second":{"asks":"approval","status":"approval","works":false,"newest":["a","back","Title of back"]},"c third":{"asks":"approval","status":"approval","works":false,"newest":["a","back","Title of back"]}}},
+{"name":"two threads that gave each other work",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"one","title":"Title of one","delegatedFrom":{"environmentId":"b","threadId":"two","title":"There"},"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:57:00.000Z","responseCapability":{"type":"live"}},"status":"running","activeRunId":"r","latestRunCompletedAt":null}]},"b":{"phase":"connected","threads":[
+{"id":"two","title":"Title of two","delegatedFrom":{"environmentId":"a","threadId":"one","title":"There"}}]}},
+"rows":{"a one":{"asks":"approval","status":"approval","works":false,"newest":null},"b two":{"asks":"approval","status":"approval","works":false,"newest":["a","one","Title of one"]}}},
+{"name":"a parent that is not known, and one of the same server",
+"servers":{"a":{"phase":"connected","threads":[
+{"id":"here","title":"Title of here"},
+{"id":"task-here","title":"Title of task-here","delegatedFrom":{"environmentId":"a","threadId":"here","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:57:00.000Z","responseCapability":{"type":"live"}}}]},"b":{"phase":"connected","threads":[
+{"id":"lost","title":"Title of lost","delegatedFrom":{"environmentId":"a","threadId":"gone","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
+{"id":"q","kind":"command","createdAt":"2026-12-23T11:57:00.000Z","responseCapability":{"type":"live"}}},
+{"id":"far","title":"Title of far","delegatedFrom":{"environmentId":"z","threadId":"gone","title":"There"},"status":"running","activeRunId":"r","latestRunCompletedAt":null}]}},
+"rows":{"a here":{"asks":null,"status":"ready","works":false,"newest":null},"a task-here":{"asks":null,"status":"approval","works":false,"newest":null},"b lost":{"asks":null,"status":"approval","works":false,"newest":null},"b far":{"asks":null,"status":"working","works":true,"newest":null}}}]}

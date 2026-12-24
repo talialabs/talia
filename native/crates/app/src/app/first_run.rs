@@ -840,7 +840,8 @@ impl App {
         main.first_run.welcome = None;
         main.first_run.land = run.with_history.or(run.complete);
         if let Some(warning) = run.outcome.warning() {
-            let notice = Notice::error(warning);
+            // Until it is closed, as there ("Some history was not imported").
+            let notice = Notice::error(warning).stays();
             main.notify(if failed {
                 notice.text("Settings, Projects has \"Import projects and their threads\".")
             } else {
@@ -1259,6 +1260,33 @@ mod review {
         let welcome = app.main().and_then(|main| main.first_run.welcome.as_ref());
         assert!(welcome.is_some_and(|one| one.importing));
         app
+    }
+
+    /// `WelcomePage.tsx`: what of a history did not come is said until it is closed.
+    #[test]
+    fn a_history_that_did_not_all_come_is_said_until_it_is_closed() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = importing(Store::in_home(home.path()));
+        let outcome = Outcome {
+            imported: 1,
+            skipped: 1,
+            done: 1,
+            asked: 2,
+        };
+        let run = Run {
+            outcome,
+            answered: 2,
+            ..Run::default()
+        };
+        let main = app.main_mut().unwrap();
+        main.first_run.welcome.as_mut().unwrap().ended = Some(run);
+        app.tend_welcome();
+        let main = app.main_mut().unwrap();
+        main.notices.stack.tick(0, |_| true);
+        main.notices.stack.tick(3_600_000, |_| true);
+        let said = main.notices_said();
+        let words = "Imported 1 thread. 1 thread could not be imported.";
+        assert!(said.iter().any(|one| one.1 == words), "{said:?}");
     }
 
     /// What the server has after the first of the two folders was imported.

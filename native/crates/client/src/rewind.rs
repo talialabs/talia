@@ -538,14 +538,16 @@ pub fn loses_context(context: &Value) -> bool {
     })
 }
 
-/// The records of a message that go back into the field with its words: comments on lines and
-/// excerpts of a terminal.
+/// The records of a message that go back into the field with its words: comments on lines,
+/// excerpts of a terminal, and its own pictures and files, which come back with it.
 #[must_use]
 pub fn carried_context(context: &Value) -> Vec<Value> {
     let records = context["records"].as_array().into_iter().flatten();
     records
         .filter(|record| {
-            matches!(record["kind"].as_str(), Some("review-comment" | "terminal"))
+            let kind = record["kind"].as_str();
+            let own = matches!(kind, Some("image" | "file"));
+            (own || matches!(kind, Some("review-comment" | "terminal")))
                 && record["contextId"].is_string()
         })
         .cloned()
