@@ -7,7 +7,6 @@ use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 
 use crate::app::scheduled::Listed;
-use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::glance_view;
 use crate::icons;
@@ -287,13 +286,6 @@ impl On {
             act(main);
         }
     }
-
-    /// Shows that machine first: what follows opens a dialog about it.
-    fn shown(&self, app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
-        if let Some(main) = app.show_task_machine(self.elsewhere.as_deref(), tx) {
-            act(main);
-        }
-    }
 }
 
 fn badge(look: &Look, run: Run, label: &str) -> El {
@@ -324,17 +316,12 @@ fn thread_link(look: &Look, on: &On, thread: String, title: String) -> El {
         .hover_fill(look.hover)
         .child(text(title).font(TINY_MEDIUM).color(look.text).truncate())
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(there) = &elsewhere {
-                // The page is left on this machine too: it would cover what is opened here next.
-                app.settings_of_machine(there, Page::Scheduled, tx);
-                if app.fronted() != there {
-                    return;
-                }
-            }
             if let Some(main) = app.main_mut() {
                 main.close_settings();
-                main.open_thread(&thread);
             }
+            let server = elsewhere.clone();
+            let server = server.unwrap_or_else(|| app.fronted().to_owned());
+            app.open_there(&server, tx, |main| main.open_thread(&thread));
         })
 }
 
@@ -382,8 +369,8 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
         MenuItem::new("Edit")
             .key("task-edit")
             .icon(&icons::PENCIL)
-            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                at_edit.shown(app, tx, |main| main.edit_task(&edit));
+            .on_select_tx(move |app: &mut App, _: &mut Tx| {
+                at_edit.there(app, |main| main.edit_task(&edit));
             }),
     );
     if task.schedule == Schedule::Webhook {
@@ -393,8 +380,8 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, bus
             MenuItem::new("Deliveries")
                 .key("task-deliveries")
                 .icon(&icons::INBOX)
-                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                    at.shown(app, tx, |main| main.open_deliveries(&deliveries));
+                .on_select_tx(move |app: &mut App, _: &mut Tx| {
+                    at.there(app, |main| main.open_deliveries(&deliveries));
                 }),
         );
     } else {
