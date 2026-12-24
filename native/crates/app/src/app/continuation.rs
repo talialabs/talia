@@ -33,7 +33,8 @@ impl Main {
         let written = !self.draft.text.trim().is_empty()
             || !self.pictures().is_empty()
             || !self.files().is_empty()
-            || self.is_awaited(&row.id);
+            || self.is_awaited(&row.id)
+            || self.dictation_can_send();
         if written || self.editing_queued().is_some() {
             return None;
         }

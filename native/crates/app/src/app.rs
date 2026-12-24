@@ -977,6 +977,12 @@ impl App {
         }
     }
 
+    /// Reads the time from `clock`, for scenes that show something under way.
+    pub(crate) fn hold_clock(&mut self, clock: fn() -> Millis) {
+        self.clock = clock;
+        self.now = clock();
+    }
+
     /// Stops the clock at `now`, for pictures of a real server.
     #[cfg(feature = "tooling")]
     pub(crate) fn stop_time(&mut self, now: Millis) {

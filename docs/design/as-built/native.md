@@ -1427,6 +1427,10 @@ ended.
 - The provider's suggested next prompt stands as the field's placeholder
   (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
   that run's away.
+  It is not offered while a dictation for that field runs, as in the web app.
+- While a dictation for what the field holds runs, the round button is Send, never Stop or "Resume
+  thread": a press stops the recording and sends once the words are there. Words for something else than
+  the field holds now (a question came meanwhile) are shown in the box over it.
 
 ## What is written in the message field
 
@@ -1899,10 +1903,21 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 `app/src/dictation_view.rs` (the button, the live words, Settings → Voice).
 `client/tests/upstream/dictation.mjs` records the web app's own code.
 
-- The microphone is open exactly while the button says "Finish voice input".
+- The microphone is open exactly while the button says "Stop voice input".
   Stopping, sending, another thread or server, a settings page and a closed window
   close it, and the tick closes it for anything else the open screen does not show.
   On macOS the system's question comes first; nothing is open until it is allowed.
+- The button is 32 wide in every state, because Send stands beside it.
+- The words so far stand in the message field while its draft is empty
+  (`app/dictation/live_words.rs`, `dictation_view::in_field`), else in a box over
+  it; comments always have the box. They are a drawing in the field's place: the
+  draft does not have them, and what is sent is read from the draft, which gets
+  the final transcript. The field is pinned over their height and has no
+  placeholder and no caret meanwhile. Rune plays no entrance for what no key or
+  press caused, so the fade is reckoned from the clock and drawn at 30 pictures a
+  second, only while a word fades. One text with coloured ranges, not a box a word:
+  lines break as in the field and right-to-left words keep their order. With
+  reduced motion the words are there at once (refurnish shows none).
 - Words stay with what they were said for. If an agent has asked or a question
   has gone meanwhile, they are kept there or with the message, and not sent. A
   send that waits for them is dropped if an approval has appeared since. Return
@@ -4489,7 +4504,7 @@ of a thread's pull requests and the card over the one in the details.
 - A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
 - A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
 - A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
-- The microphone while it works: "Finish voice input", "Cancel voice input".
+- The microphone while it works: "Stop voice input", "Cancel voice input".
 - A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
 - A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 
@@ -4598,6 +4613,34 @@ is taken down by itself does not send a secret typed in it, which was not finish
 secret typed in "Add provider" is named by the question before a quit. A quit the system forces
 (`quit` in `app.rs` without the request) waits for nothing.
 
+## One line per finished turn
+
+`timeline::Folds` says how work is folded, from two switches of this device:
+
+- `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
+  has one line above its last answer, however often it was steered. The answers before each steer stay
+  in sight.
+- With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
+  app has it by default.
+- `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
+
+`rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
+use too): one that runs, is held, or is the latest and was stopped, had something in it stopped, or
+failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+turn has the same rows with the setting and without (a test compares the running ones over the web
+app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
+cut off, until a newer turn begins. A turn that was cancelled before it started counts as held only while
+no later one has started. Refurnish keeps only a stopped turn open so; a failed one it folds
+at once, except its error and last answer.
+
+What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
+every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
+that failed; the line of a turn that failed only says so, and starts closed; "Run interrupted" is under the
+opened line; a turn that a
+subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
+is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
+went on to its end; more than three subagents are cut to three with the rest behind a press.
+
 ## Fold each turn's work
 
 The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
@@ -4615,8 +4658,13 @@ says "Limited at" with no words under it; the strip says them.
 
 Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
 by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
-rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
-failed setup or a waiting request.
+rows by estimated height, not a box that scrolls.
+
+At its end the "Working" line of a folded turn says one thing, the first of these: an approval that
+waits (a press goes to its card and answers nothing), a question that waits (a press opens it and gives
+the message field the keyboard), "Reconnecting", failed tests, a failed setup of the worktree, else the
+lines changed. The warnings stand before it. As in the web app, a request inside a subagent's own
+thread is not said there.
 
 ## Skipped runs kept
 

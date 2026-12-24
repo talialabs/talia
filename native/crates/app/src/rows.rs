@@ -211,18 +211,14 @@ fn working(
                     .min_w(0.0)
             }))
             .child(el().grow(1.0))
-            .children(
-                history
-                    .and_then(|history| history.diff)
-                    .map(|(added, removed)| diff_stat::view(look, added, removed)),
-            )
             .children(warnings_view::chip(
                 look,
                 shown.links,
                 shown.beside,
                 warnings,
                 open,
-            )),
+            ))
+            .children(history.and_then(|history| turn_fold_view::status(look, history))),
     );
     line.children(list)
 }

@@ -100,6 +100,7 @@ pub type Scene = fn(&mut App);
 const PARTS: &[&[(&str, Scene)]] = &[
     FIRST,
     crate::glance_scenes::ALL,
+    dictation_scenes::SCENES,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
@@ -977,10 +978,7 @@ const FIRST: &[(&str, Scene)] = &[
             false,
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
-        open(
-            app,
-            &["fold:first-words", "group:thought", "run-tests", "edit"],
-        );
+        open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
@@ -2257,7 +2255,7 @@ fn run_failed_elsewhere(app: &mut App, dark: bool) {
     );
 }
 
-fn waiting(reply: Reply) -> Waiting {
+pub(crate) fn waiting(reply: Reply) -> Waiting {
     Waiting {
         pending: true,
         reply,
@@ -2266,7 +2264,7 @@ fn waiting(reply: Reply) -> Waiting {
     }
 }
 
-fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
+pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
     Kind::Approval(Approval {
         request: request.into(),
         what: what.into(),
