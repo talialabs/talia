@@ -25,6 +25,17 @@ pub const CORNER_DIALOG: f32 = 16.0;
 pub const CONTROL: f32 = 28.0;
 pub const ROW: f32 = 32.0;
 
+/// A switch: its track and knob, the small and the tiny one's, and how far the knob keeps from the edge.
+pub const SWITCH: [f32; 2] = [30.0, 18.0];
+pub const SWITCH_KNOB: f32 = 14.0;
+pub const SWITCH_SMALL: [f32; 2] = [26.0, 16.0];
+pub const SWITCH_SMALL_KNOB: f32 = 12.0;
+pub const SWITCH_TINY: [f32; 2] = [22.0, 14.0];
+pub const SWITCH_TINY_KNOB: f32 = 10.0;
+pub const SWITCH_EDGE: f32 = 2.0;
+/// How much is seen of a control that cannot be used.
+pub const DIMMED: f32 = 0.64;
+
 /// `ease-out`, as the browser has it.
 #[must_use]
 pub fn out(time: f32) -> Curve {

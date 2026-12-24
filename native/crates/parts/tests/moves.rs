@@ -2,11 +2,15 @@
 
 use rune::{App as Host, AppSpec, Color, Cx, El, Env, Runtime, col};
 use rune_kit::{Kit, PaletteSeed};
-use talia_native_parts::{Paint, list, news, switch};
+use talia_native_parts::switch::{Size, Switch};
+use talia_native_parts::{Paint, list, news};
 
 struct Page {
     kit: Kit,
     on: bool,
+    size: Size,
+    mixed: bool,
+    disabled: bool,
     rows: Vec<&'static str>,
     moves: bool,
 }
@@ -14,7 +18,7 @@ struct Page {
 fn paint(kit: &Kit) -> Paint<'_> {
     Paint {
         kit,
-        ground: color("#f5f5f5"),
+        ground: Color::WHITE,
         raised: Color::WHITE,
         words: Color::BLACK,
         muted: color("#636363"),
@@ -36,24 +40,28 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             move |_: &Page, at| rows[at].into(),
             move |_: &Page, at| list::row(col().h(50.0).label(names[at]).role("listitem")),
         );
-    let window = col()
-        .w_full()
-        .h_full()
-        .child(
-            switch::switch(paint(&page.kit), page.on)
-                .key("switch")
-                .label("Tide"),
-        )
-        .child(news::moves(
-            col()
-                .key("scroll")
-                .h(400.0)
-                .scroll(rune::ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(rune::el().key("top").h(0.0))
-                .child(list),
-        ));
+    let turn = Switch::new(page.on)
+        .size(page.size)
+        .mixed(page.mixed)
+        .disabled(page.disabled)
+        .build(paint(&page.kit))
+        .key("switch")
+        .label("Tide");
+    let turn = if page.disabled {
+        turn
+    } else {
+        turn.on_press(|page: &mut Page| page.on = !page.on)
+    };
+    let window = col().w_full().h_full().child(turn).child(news::moves(
+        col()
+            .key("scroll")
+            .h(400.0)
+            .scroll(rune::ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(rune::el().key("top").h(0.0))
+            .child(list),
+    ));
     if page.moves {
         news::still(window)
     } else {
@@ -71,6 +79,9 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
             accent: color("#1b4ed8"),
         }),
         on: false,
+        size: Size::Usual,
+        mixed: false,
+        disabled: false,
         rows,
         moves: false,
     });
@@ -140,7 +151,7 @@ fn rest(runtime: &mut Runtime<Page>) {
 #[test]
 fn the_knob_takes_its_time_without_a_press() {
     let mut runtime = window(&[]);
-    let [off, on] = [2.0, 16.0];
+    let [off, on] = [2.0, 14.0];
     assert_eq!(knob(&runtime), off);
     told(&mut runtime, |page| page.on = true);
     frames(&mut runtime, 1);
@@ -148,7 +159,7 @@ fn the_knob_takes_its_time_without_a_press() {
     assert!(first > off && first < 6.0, "{first}");
     frames(&mut runtime, 4);
     let half = knob(&runtime);
-    assert!(half > 10.0 && half < on, "{half}");
+    assert!(half > 9.0 && half < on, "{half}");
     frames(&mut runtime, 5);
     assert_eq!(knob(&runtime), on);
     rest(&mut runtime);
@@ -160,7 +171,7 @@ fn with_reduced_motion_the_knob_is_there_at_once() {
     runtime.set_system_reduced_motion(true);
     told(&mut runtime, |page| page.on = true);
     frames(&mut runtime, 1);
-    assert_eq!(knob(&runtime), 16.0);
+    assert_eq!(knob(&runtime), 14.0);
     rest(&mut runtime);
 }
 
@@ -206,4 +217,84 @@ fn news_that_do_not_ask_to_move_land_at_once() {
 
 fn color(name: &str) -> Color {
     rune::hex(name).expect("a colour")
+}
+
+/// An element's size, corner, how much of it is seen, and what it is filled with.
+fn found(runtime: &Runtime<Page>, key: &str) -> rune::ElementInfo {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("{key}"))
+}
+
+/// The switch's knob, the last element in its track.
+fn knob_of(runtime: &Runtime<Page>) -> rune::ElementInfo {
+    let all = runtime.elements();
+    let track = all
+        .iter()
+        .position(|one| one.key.as_deref() == Some("switch"));
+    let track = track.expect("the switch");
+    let knob = all.into_iter().rfind(|one| one.parent == Some(track));
+    knob.expect("the knob")
+}
+
+fn size(one: &rune::ElementInfo) -> [f32; 2] {
+    [one.rect[2], one.rect[3]]
+}
+
+#[test]
+fn a_switch_has_three_sizes() {
+    let mut runtime = window(&[]);
+    for (form, track, side, way) in [
+        (Size::Usual, [30.0, 18.0], 14.0, 14.0),
+        (Size::Small, [26.0, 16.0], 12.0, 12.0),
+        (Size::Tiny, [22.0, 14.0], 10.0, 10.0),
+    ] {
+        told(&mut runtime, |page| {
+            page.size = form;
+            page.on = false;
+        });
+        rest(&mut runtime);
+        assert_eq!(size(&found(&runtime, "switch")), track, "{form:?}");
+        assert_eq!(size(&knob_of(&runtime)), [side, side], "{form:?}");
+        assert_eq!(knob(&runtime), 2.0);
+        told(&mut runtime, |page| page.on = true);
+        rest(&mut runtime);
+        assert_eq!(knob(&runtime), way, "{form:?}");
+    }
+}
+
+#[test]
+fn a_mixed_switch_has_its_knob_in_the_middle() {
+    let mut runtime = window(&[]);
+    let off = found(&runtime, "switch").fill;
+    told(&mut runtime, |page| {
+        page.on = true;
+        page.mixed = true;
+    });
+    rest(&mut runtime);
+    assert_eq!(knob(&runtime), 8.0);
+    assert!((knob_of(&runtime).opacity - 0.7).abs() < 0.01);
+    assert_eq!(found(&runtime, "switch").fill, off);
+}
+
+#[test]
+fn a_switch_is_turned_by_the_pointer_and_the_keys_unless_it_is_disabled() {
+    let mut runtime = window(&[]);
+    runtime.click("switch");
+    rest(&mut runtime);
+    assert!(runtime.state.on);
+    assert!(found(&runtime, "switch").focusable);
+    // In a window of its own: after the click the switch has the focus already, and Tab leaves it.
+    let mut runtime = window(&[]);
+    runtime.key(rune::KeyEvent::from(rune::Key::Tab));
+    rest(&mut runtime);
+    assert!(found(&runtime, "switch").focus_visible);
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    rest(&mut runtime);
+    assert!(runtime.state.on, "Enter turns it");
+    told(&mut runtime, |page| page.disabled = true);
+    rest(&mut runtime);
+    let turn = found(&runtime, "switch");
+    assert!(turn.disabled && !turn.focusable);
+    assert!((turn.opacity - 0.64).abs() < 0.01, "{}", turn.opacity);
 }
