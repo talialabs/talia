@@ -80,26 +80,68 @@ fn layered(shown: &[ElementInfo], beside: &[&[&str]]) -> bool {
 /// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
 /// window, or in another pane.
 pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
-    unless_covered(tx, &[&BESIDE], act);
+    unless_covered(tx, &[&BESIDE], |app, _, tx| act(app, tx));
 }
 
 /// The same for the digits of a question, which answer under a card that came up under the pointer
 /// too.
 pub(crate) fn uncovered_digit(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
-    unless_covered(tx, &[&BESIDE, &HOVERS], act);
+    unless_covered(tx, &[&BESIDE, &HOVERS], |app, _, tx| act(app, tx));
+}
+
+/// What takes the keyboard from a press in the web app, whose browser gives it to the control that
+/// was pressed (`TYPE_TO_FOCUS_INTERACTIVE_SELECTOR`). Here the press leaves the keyboard nowhere.
+const CONTROLS: [&str; 11] = [
+    "application",
+    "button",
+    "checkbox",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "switch",
+    "tab",
+];
+
+/// Notes the control under a press at `place`.
+pub(crate) fn notes_control(place: [f32; 2], tx: &mut Tx) {
+    tx.read_elements(move |app: &mut App, shown, tx| {
+        let hit = |one: &&ElementInfo| {
+            let [x, y, width, height] = one.visible;
+            !one.exiting
+                && CONTROLS.contains(&one.role)
+                && (x..x + width).contains(&place[0])
+                && (y..y + height).contains(&place[1])
+        };
+        app.pressed_control = shown.iter().rfind(hit).map(|one| one.path.clone());
+        tx.live_only();
+    });
+}
+
+/// The same as [`uncovered`] for what is typed beside the message field: nothing after a press on a
+/// control that is still there.
+pub(crate) fn uncovered_beside(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
+    unless_covered(tx, &[&BESIDE], |app, shown, tx| {
+        let held = app.pressed_control.as_ref();
+        if !held.is_some_and(|held| shown.iter().any(|one| !one.exiting && one.path == *held)) {
+            act(app, tx);
+        }
+    });
 }
 
 fn unless_covered(
     tx: &mut Tx,
     beside: &'static [&'static [&'static str]],
-    act: impl FnOnce(&mut App, &mut Tx) + 'static,
+    act: impl FnOnce(&mut App, &[ElementInfo], &mut Tx) + 'static,
 ) {
     tx.read_elements(move |app: &mut App, shown, tx| {
         let Some(pane) = app.main().map(Main::keyboard_key) else {
             return;
         };
         if !is_covered(shown, &pane, beside) {
-            act(app, tx);
+            act(app, shown, tx);
         }
     });
 }

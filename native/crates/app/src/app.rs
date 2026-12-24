@@ -278,6 +278,8 @@ pub struct App {
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
+    /// The control that the last press of the pointer was on ([`crate::keys::notes_control`]).
+    pub(crate) pressed_control: Option<String>,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
@@ -771,6 +773,7 @@ impl App {
             nowhere: TextEdit::new(""),
             caret_left: None,
             presses: crate::steady::Presses::default(),
+            pressed_control: None,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),

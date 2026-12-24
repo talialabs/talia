@@ -109,6 +109,28 @@ fn a_second_word_of_the_line_is_double_clicked_as_the_first() {
 }
 
 /// Above all that is selected, at the message's own left edge.
+/// By hand on 2026-12-24: the letters went nowhere (row 388). The web app writes them into the
+/// message and lets the selection go.
+#[test]
+fn what_is_typed_over_a_selection_goes_into_the_message() {
+    for clicks in [2, 3] {
+        let mut runtime = scene("cite");
+        let first = text(&runtime, FIRST);
+        for _ in 0..clicks {
+            click(&mut runtime, [first[0] + 60.0, first[1] + 10.0]);
+        }
+        assert!(!selected(&runtime).is_empty() && bar(&runtime).is_some());
+        for letter in ["n", "o", "t", "e"] {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+            frames(&mut runtime, 1);
+        }
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).draft_words(), "note", "{clicks} clicks");
+        assert_eq!(selected(&runtime), "", "{clicks} clicks");
+        assert_eq!(bar(&runtime), None, "{clicks} clicks");
+    }
+}
+
 #[test]
 fn after_a_double_click_the_bar_stands_above_the_selection() {
     let mut runtime = scene("cite");

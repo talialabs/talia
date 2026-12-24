@@ -817,6 +817,7 @@ fn hears_every_press() -> El {
             let place = [at.window_x, at.window_y];
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
+            keys::notes_control(place, tx);
         })
 }
 

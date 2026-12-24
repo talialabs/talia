@@ -88,7 +88,8 @@ fn projects_opens_by_return_and_space_and_escape_brings_the_keyboard_back() {
 }
 
 /// A press of the mouse takes the caret from the message field there, as it did before the keys
-/// reached these: the half-written words stay, and what is typed next goes nowhere.
+/// reached these: the half-written words stay, and what is typed next goes nowhere, as in the web
+/// app, where the button has the keyboard then (`composerFocusRedirect.ts`).
 #[test]
 fn a_mouse_press_on_them_does_with_the_caret_what_it_did_before() {
     for (name, key) in [
