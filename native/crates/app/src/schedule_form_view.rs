@@ -12,7 +12,7 @@ use crate::app::webhook::Hook;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
-use crate::settings_page::{model_id, model_sign, models, picked, switch};
+use crate::settings_page::{model_id, model_sign, models, of_account, picked, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
@@ -303,9 +303,12 @@ fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
             &selection.instance_id,
         ));
     }
-    let mut all = row()
-        .gap(8.0)
-        .child(picker.placeholder("Select a model").build(&look.kit, layer));
+    let picker = picker.placeholder("Select a model").build(&look.kit, layer);
+    let picker = match &selection {
+        Some(selection) => of_account(main, picker, selection),
+        None => picker,
+    };
+    let mut all = row().gap(8.0).child(picker);
     let effort = selection.and_then(|selection| {
         let model = catalog.model(&selection)?;
         let one = (model.traits.iter()).find(|one| one.id.to_lowercase().contains("effort"))?;
