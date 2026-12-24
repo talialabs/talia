@@ -28,6 +28,8 @@ fn timed(name: &str) -> Runtime<App> {
 
 fn pass(runtime: &mut Runtime<App>, time: i64) {
     LATER.set(LATER.get() + time);
+    // For the pointer too: what comes sooner than a double click at one place is not heard.
+    crate::double_press::wait(runtime, time.min(2_000) as f64 / 1_000.0);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });

@@ -1,10 +1,10 @@
-# After every push to `rewrite`: its build folders, compiled, for all runs that build something close to it (scripts/ci-warm).
+# After every push to `main`: its build folders, compiled, for all runs that build something close to it (scripts/ci-warm).
 # Nobody waits for it, and nothing is tested here: that is task.yml.
 name: Warm
 
 on:
   push:
-    branches: [rewrite, "ci-warm/**"]
+    branches: [main, "ci-warm/**"]
 
 concurrency:
   group: warm-${{ github.ref }}
@@ -28,25 +28,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [native, server]
+        area: [native, native-check, server, server-check]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       # From the last one, so that this takes a minute or two; each leaves something behind, so the twelfth starts from nothing.
       - run: |
-          dir=$([ ${{ matrix.area }} = native ] && echo native/target || echo target)
+          dir=$([[ ${{ matrix.area }} = native* ]] && echo native/target || echo target)
           if scripts/ci-warm get ${{ matrix.area }} && [ "$(cat $dir/.age)" -ge 12 ]; then rm -rf "$dir"; fi
       - if: matrix.area == 'native'
         working-directory: native
         run: |
+          # Not --workspace: cargo turns on other features of the dependencies for each choice of crates, and then compiles
+          # the dependencies and all of ours anew. So the very choices that people make.
           cargo build --locked -p talia-native --bin talia-native
-          cargo test --locked --no-run --workspace
+          cargo test --locked --no-run -p talia-native
+          cargo test --locked --no-run -p talia-native-client
+          if [ -d crates/parts ]; then cargo test --locked --no-run -p talia-native-parts; fi
+      - if: matrix.area == 'native-check'
+        working-directory: native
+        run: |
           cargo clippy --locked --all-targets
+          cargo clippy --locked --all-targets -p talia-native
+          cargo clippy --locked --all-targets -p talia-native -p talia-native-client
+          cargo check --locked --all-targets -p talia-native
       - if: matrix.area == 'server'
         run: |
           cargo build --locked -p talia-server --bins
           cargo test --locked --no-run --workspace -q
+      - if: matrix.area == 'server-check'
+        run: |
           cargo clippy --locked --workspace --all-targets -q
+          cargo check --locked --workspace --all-targets -q
       - run: |
           scripts/ci-warm pack ${{ matrix.area }} "$RUNNER_TEMP/out"
           echo "NAME=$(scripts/ci-warm name ${{ matrix.area }})" >> "$GITHUB_ENV"

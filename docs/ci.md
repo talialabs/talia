@@ -6,27 +6,32 @@ The machine on which talia is written does only quick checks; all others run on 
 | who | how | what |
 | --- | --- | ---- |
 | somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
-| a finished task | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
-| the newest commit of `rewrite` | by itself, four hours after the last one started, as soon as there is something new | everything; only such a green run counts for a version |
-| a change of this pipeline | `ci-task --all` | everything |
+| a finished change of high risk (AGENTS.md) | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
+| the newest commit of `main` | by itself, every four hours, counted from the start of the last one, when there is something new | everything; only such a green run counts for a version |
 
 `ci-task` returns at once. `ci-task result` reads the answer: exit code 0 green, 1 red, 3 still at work.
-`ci-task last-green` prints the last commit of `rewrite` whose complete run is green.
+`ci-task last-green` prints the last commit of `main` whose complete run is green.
 
-A push to `rewrite` makes the run of that commit and leaves it empty: all jobs are skipped, and GitHub calls the run `skipped`, not
-green. The complete run is the second attempt of that same run (`ci-task --complete`, or "Re-run all jobs" on its page), so it is still "a push
-to `rewrite`" of exactly that commit. What starts it is the shared machine (`bin/ci-news`, once a minute): GitHub's own `schedule` works only from the
+A push to `main` makes the run of that commit and leaves it empty: all jobs are skipped, and GitHub calls the run `skipped`, not
+green. The complete run is the second attempt of that same run (`ci-task complete`, or "Re-run all jobs" on its page), so it is still "a push
+to `main`" of exactly that commit. What starts it is the shared machine (`bin/ci-news`, once a minute): GitHub's own `schedule` works only from the
 default branch, may come late or not at all, and its runs carry the default branch's name and not the commit's push.
+
+A merge starts `task.yml` (that empty run) and `warm.yml`, nothing else, and no Mac (`scripts/ci-test` tries it).
+
+**The line was `rewrite` until December 24, 2026.** The first commit of `main` as the line has the tree of the last one of `rewrite`, which is its
+first parent, so `git log --first-parent main` goes on through the older merges. A green complete run of `rewrite` counts until `main` has
+finished its first. `rewrite` stays as it is and takes nothing more.
 
 ## The pipeline
 
 `scripts/ci-plan` decides what runs; `.github/task.json`, which `ci-task` puts into the commit it pushes, says what was
-asked for. Without that file it is everything. On `rewrite` and `main` the file must not exist: there the plan fails, and `result`
+asked for. Without that file it is everything. On `main` the file must not exist: there the plan fails, and `result`
 is red unless each part that `scripts/ci-result` names was there and ran. A new job of `task.yml` needs its name there too (`scripts/ci-test`, the first step of every run, tries these rules).
 
 | job | a task | everything |
 | --- | ------ | ---------- |
-| `lint` | format and clippy of the changed crates; of `native/`, with the tests of its contract and of its signing scripts | all |
+| `lint` | format and clippy of the changed crates; of `native/`, with the tests of its small crates and of its signing scripts | all |
 | `crates` | tests of up to six crates, on one machine | |
 | `archive`, `test` | of more crates: built once, run on four machines | the whole workspace |
 | `server` | the server and the stand-in agent, when something below needs them | yes |
@@ -36,7 +41,7 @@ is red unless each part that `scripts/ci-result` names was there and ran. A new 
 | `result` | green when nothing failed | green only when every part ran |
 
 A change of the app does not run all 2,700 of its tests for a task: `ci-task --tests "<words>"` names more, and the
-four-hourly run of `rewrite` runs them all. `result` prints what failed on any machine, and nothing else. A test, scenario or walk step that
+four-hourly run of `main` runs them all. `result` prints what failed on any machine, and nothing else. A test, scenario or walk step that
 passes only the second time is named as `FLAKY`.
 
 Macs are not part of it: `native.yml` (its `mac` job), `macos.yml` and `release.yml`.
@@ -44,14 +49,14 @@ Not on GitHub: the walk of the redesigned web app (not public), whatever needs a
 
 ## What is not compiled again
 
-- `warm.yml` compiles `rewrite` after each push and keeps both build folders, with our own crates and the compiler's
+- `warm.yml` compiles `main` after each push and keeps the build folders (for builds and tests, and a smaller one for check and clippy), with our own crates and the compiler's
   incremental state, as artifacts for three days (`scripts/ci-warm`). Every other run starts from the newest, and compiles what
   differs. Files whose text did not change get an old time, or cargo would compile them all.
 - The server program is kept under the name of its sources (`scripts/ci-kept`): the same sources are built once, on whatever branch.
-- Without either, the older way: `rust-cache`, dependencies only, saved on `main` only.
+- Without either, the older way: `rust-cache`, dependencies only. Nothing fills those caches since `main` is the line; GitHub drops one that nobody read for a week.
 
 Artifacts and not caches: a cache is seen by its own branch and `main` only, and all of them together have 10 GB. Artifacts
-of forks are never used. A run of `rewrite` or `main`, whose green decides what is signed, takes only what earlier runs of the same branch left, of
+of forks are never used. A run of `main`, whose green decides what is signed, takes only what earlier runs of the same branch left, of
 commits that GitHub's list of pushes names as its head (`scripts/ci-kept`).
 
 All of it runs on Ubuntu 24.04, as the shared machine: a program built on a newer one does not start there.
@@ -62,3 +67,9 @@ All of it runs on Ubuntu 24.04, as the shared machine: a program built on a newe
 of parity are artifacts for three days: `gh run download <id> -R talialabs/talia -n walk-1` (`parity-1`, `walk`).
 One test again: `scripts/heavy cargo nextest run -p <crate> <name>`.
 `parity/known.tsv` lists the steps let through because talia does not serve that yet.
+
+## A red complete run
+
+On the shared machine, each a command of its own (`bin/red --help`): `red-again <run>` asks the red tests alone once more, `red-since <run>`
+finds the merge that made them red by asking them on each merge since the last green run, `take-out <run>` reverts that merge, and
+`red-run <run>` does all of it with the solver between them. They push commits to `ci-again/**`; `again.yml` and `scripts/ci-again` run there.

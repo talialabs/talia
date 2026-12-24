@@ -10,6 +10,7 @@ use talia_native_client::workflows::list::{self, Choice};
 use crate::app::pages::Page;
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main};
+use crate::front::Front;
 use crate::{keys, pane_view};
 
 const REASON: &str = "workflow-reason";
@@ -37,7 +38,7 @@ fn listening(main: &Main) -> bool {
         && main.settings_page().is_none()
         && main.workflows_on()
         && !main.definitions_shown()
-        && main.cancelling_run().is_none()
+        && main.front.get() == Front::Nothing
 }
 
 pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {

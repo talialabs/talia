@@ -93,6 +93,7 @@ mod message;
 pub mod missing_folder;
 pub mod model_editor;
 pub mod model_picker;
+mod moving;
 pub mod navigate;
 pub(crate) mod news;
 pub mod notices;
@@ -250,6 +251,7 @@ use talia_native_client::{
 
 use crate::events_view;
 use crate::field::Field;
+use crate::front::Front;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::speaker::Speaker;
@@ -389,6 +391,10 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The window is covered or put away.
+    pub(crate) unseen: bool,
+    /// Pictures that move stand still.
+    pictures_held: bool,
     /// Whether the last key pressed was Tab.
     pub(crate) tabbed: bool,
     /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
@@ -494,6 +500,8 @@ pub struct Main {
     pub(crate) aside: bool,
     /// Whether other servers are on the window beside it.
     pub(crate) beside: beside::Beside,
+    /// A link gave another thread the keyboard: [`crate::pane_view::note_link`] has not looked yet.
+    pub(crate) left_by_link: bool,
     /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
     pub(crate) alternate_held: bool,
     /// ⌘ (Ctrl off macOS) is down, which turns queue and steer round for a click on Send.
@@ -534,6 +542,10 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) card_corner: std::cell::Cell<bool>,
+    /// As last drawn: the dialog in front of the window.
+    pub(crate) front: std::cell::Cell<Front>,
+    /// As last drawn: a menu or a list lies over the window.
+    pub(crate) listed_over: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -874,6 +886,8 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            unseen: false,
+            pictures_held: false,
             tabbed: false,
             bare_keys_approve: false,
             pressed_at: [None, None],
@@ -963,6 +977,12 @@ impl App {
             Screen::Main(main) => Some(main),
             Screen::Pairing(_) => None,
         }
+    }
+
+    /// Reads the time from `clock`, for scenes that show something under way.
+    pub(crate) fn hold_clock(&mut self, clock: fn() -> Millis) {
+        self.clock = clock;
+        self.now = clock();
     }
 
     /// Stops the clock at `now`, for pictures of a real server.
@@ -1504,6 +1524,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);
     changed |= app.go_on_from_parted(tx);
     changed |= app.settle_profile_deletions();
@@ -1551,6 +1572,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    app.hold_pictures(tx);
     let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
@@ -1589,6 +1611,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
     crate::pane_view::note_front(app, tx);
+    crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
@@ -1732,7 +1755,9 @@ impl Main {
                 changed = true;
             }
         });
-        self.each_pane(|main| changed |= main.answer_pictures_arrived());
+        // A file's page and a pull request's have pictures too.
+        self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
         changed |= self.registry_tick(now);
@@ -1786,6 +1811,7 @@ impl Main {
             sidebar_hidden: false,
             aside: false,
             beside: beside::Beside::default(),
+            left_by_link: false,
             alternate_held: false,
             command_held: false,
             working_open: None,
@@ -1804,6 +1830,8 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),
+            front: std::cell::Cell::default(),
+            listed_over: std::cell::Cell::default(),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1950,7 +1978,7 @@ impl Main {
         for (key, by) in self.take_page_scrolls() {
             tx.scroll_by_f64(key, None, Some(by));
         }
-        for url in self.open_page_links() {
+        for url in crate::composer::follow(self, tx, Self::open_page_links) {
             if tx.open_url(&url).is_err() {
                 self.notify(notices::Notice::error("Unable to open link").text(url));
             }
@@ -2186,6 +2214,7 @@ impl Main {
         });
         self.find_target();
         self.reveal_thread();
+        self.take_in_terminals();
         self.every_pane(|main| {
             main.load_shown_file();
             main.start_drawn_terminals();

@@ -222,7 +222,7 @@ fn terminal_output_added_while_a_queued_message_is_edited_goes_to_the_message() 
             run: "queued".into(),
             message: String::new(),
             text: "Later.".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         }]
         .into();

@@ -704,6 +704,8 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
     two.until("the new threads", |two| {
         { more.iter() }.all(|thread| two.runtime.find(&format!("{thread}/card")).is_some())
     });
+    // The rows still move to their places, and a press takes the one that is drawn there.
+    settle(&mut two.runtime);
     let middle = |two: &Two, path: &str, across: f32| {
         let all = two.runtime.elements();
         let found = all.iter().find(|one| one.path.ends_with(path));

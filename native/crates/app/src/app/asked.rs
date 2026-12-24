@@ -446,6 +446,13 @@ impl Main {
         self.act(Action::Dismiss { thread, request });
     }
 
+    /// Shows the question and its choices.
+    pub(crate) fn show_question(&mut self) {
+        if let Some(ask) = self.ask_mut() {
+            ask.collapsed = false;
+        }
+    }
+
     /// Hides or shows the question and its choices.
     pub fn collapse(&mut self) {
         if let Some(ask) = self.ask_mut() {

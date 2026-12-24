@@ -1,0 +1,91 @@
+{
+  "name": "threads",
+  "width": 272,
+  "height": 432,
+  "rowHeight": 78,
+  "pitch": 83,
+  "cardTop": 4,
+  "until": 200,
+  "rows": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e"
+  ],
+  "titles": {
+    "a": [
+      "garden-app",
+      "Fix the login redirect",
+      "This machine"
+    ],
+    "b": [
+      "weather-cli",
+      "Tidy the release notes",
+      "This machine"
+    ],
+    "c": [
+      "garden-app",
+      "Add a dark icon set",
+      "Build box"
+    ],
+    "d": [
+      "recipe-box",
+      "Speed up the search page",
+      "This machine"
+    ],
+    "e": [
+      "weather-cli",
+      "Write the import test",
+      "Build box"
+    ],
+    "x": [
+      "recipe-box",
+      "Rename the export button",
+      "This machine"
+    ]
+  },
+  "steps": [
+    {
+      "id": "settle",
+      "what": "one thread is settled: it leaves",
+      "rows": [
+        "a",
+        "c",
+        "d",
+        "e"
+      ]
+    },
+    {
+      "id": "unsettle",
+      "what": "one thread is unsettled: it comes",
+      "rows": [
+        "a",
+        "c",
+        "x",
+        "d",
+        "e"
+      ]
+    },
+    {
+      "id": "top",
+      "what": "new activity: a thread goes to the top",
+      "rows": [
+        "e",
+        "a",
+        "c",
+        "x",
+        "d"
+      ]
+    },
+    {
+      "id": "two",
+      "what": "two threads leave at once",
+      "rows": [
+        "e",
+        "c",
+        "d"
+      ]
+    }
+  ]
+}
