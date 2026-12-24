@@ -60,7 +60,8 @@ pub fn focus(main: &Main, tx: &mut Tx) {
 
 /// Follows a link. One to a thread gives that thread the keyboard, as the web app does when it opens
 /// a thread, also where it is open in another pane: Rune leaves the caret where it was when a link
-/// is pressed, and the next key would be for the thread that was left.
+/// is pressed, and the next key would be for the thread that was left. Where that thread has no
+/// field to write in, the caret is nowhere ([`pane_view::note_link`]).
 pub(crate) fn follow<T>(main: &mut Main, tx: &mut Tx, link: impl FnOnce(&mut Main) -> T) -> T {
     // The conversation there. What else is open beside one, as a pull request, is none.
     let shown = |main: &Main| match main.surface() {
@@ -74,6 +75,7 @@ pub(crate) fn follow<T>(main: &mut Main, tx: &mut Tx, link: impl FnOnce(&mut Mai
     let now = at(main);
     if now.is_some() && now != before {
         focus(main, tx);
+        main.left_by_link = true;
     }
     done
 }

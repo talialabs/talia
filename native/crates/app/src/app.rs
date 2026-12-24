@@ -495,6 +495,8 @@ pub struct Main {
     pub(crate) aside: bool,
     /// Whether other servers are on the window beside it.
     pub(crate) beside: beside::Beside,
+    /// A link gave another thread the keyboard: [`crate::pane_view::note_link`] has not looked yet.
+    pub(crate) left_by_link: bool,
     /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
     pub(crate) alternate_held: bool,
     /// ⌘ (Ctrl off macOS) is down, which turns queue and steer round for a click on Send.
@@ -1608,6 +1610,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
     crate::pane_view::note_front(app, tx);
+    crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
@@ -1805,6 +1808,7 @@ impl Main {
             sidebar_hidden: false,
             aside: false,
             beside: beside::Beside::default(),
+            left_by_link: false,
             alternate_held: false,
             command_held: false,
             working_open: None,

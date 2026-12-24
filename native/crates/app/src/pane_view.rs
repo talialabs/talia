@@ -241,6 +241,16 @@ pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
     app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, pressed });
 }
 
+/// After a link to a thread in another pane, as after a press there: the field of that thread can
+/// be missing or take no words, and what waits for it leaves the caret where it was. For every
+/// `poll`.
+pub(crate) fn note_link(app: &mut App, tx: &Tx) {
+    let followed = app.main_mut().map(|main| &mut main.left_by_link);
+    if followed.is_some_and(std::mem::take) {
+        pressed_beside(app, tx);
+    }
+}
+
 /// Another pane got the keyboard without a press, such as from a notification, while the caret was
 /// over the panes. A dialog that goes away then gives the caret back to the pane that had the
 /// keyboard, which would take it along: that is looked at as after a menu. A caret that is in a pane

@@ -2255,7 +2255,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   test that opens one by a call presses in it before it types.
   A link to a thread (`composer::follow`) gives the message field of that thread the caret, also
   where it is open in another pane, as the web app does when it opens a thread. Without it the
-  caret stayed in the thread that was left, and Escape stopped its run (finding 603).
+  caret stayed in the thread that was left, and Escape stopped its run (finding 603). Where that
+  thread has no field to write in, `note_link` leaves the caret nowhere.
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave

@@ -13,10 +13,10 @@ use talia_native::app::workflows::Scope;
 use talia_native::app::{App, Main, PaneId};
 use talia_native::issues_scenes;
 use talia_native::workflows_scenes;
-use talia_native_client::Action;
 use talia_native_client::events::Author;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Kind, RunStatus};
+use talia_native_client::{Action, View};
 
 use crate::panes::{both, main_mut, path_in, press};
 use crate::requests::resolve;
@@ -645,15 +645,19 @@ fn second_choice(runtime: &mut Runtime<App>) {
 /// An answer in each thread names the other one: "beside-streaming" has t1 left and t3 right. A
 /// run works in the ones of `running`.
 fn with_links_to_each_other(running: [bool; 2]) -> Runtime<App> {
-    each_with(running, |other| Kind::Assistant {
-        text: format!("It is in [the other](t3-thread://v1/{other})."),
-        streaming: false,
-    })
+    each_with("beside-streaming", running, link_to)
 }
 
-/// The same with this, which names the thread it is given.
-fn each_with(running: [bool; 2], names: impl Fn(&str) -> Kind) -> Runtime<App> {
-    let mut runtime = scene("beside-streaming");
+fn link_to(other: &str) -> Kind {
+    Kind::Assistant {
+        text: format!("It is in [the other](t3-thread://v1/{other})."),
+        streaming: false,
+    }
+}
+
+/// The same in this scene and with this, which names the thread it is given.
+fn each_with(name: &str, running: [bool; 2], names: impl Fn(&str) -> Kind) -> Runtime<App> {
+    let mut runtime = scene(name);
     let main = main_mut(&mut runtime);
     let mut view = main.view.clone();
     let mut beside = (*view.beside).clone();
@@ -744,8 +748,7 @@ fn a_link_to_the_thread_beside_takes_the_caret_there_and_no_key_reaches_the_one_
                 write(&mut runtime, words);
                 assert!(has_caret(&mut runtime, from), "{said}");
 
-                let path = path_in(&runtime, from, link).expect("the link");
-                runtime.click(&path);
+                runtime.click(link);
                 settle(&mut runtime);
                 assert_eq!(main_of(&runtime).keyboard_pane(), to, "{said}");
                 assert!(has_caret(&mut runtime, to), "{said}");
@@ -778,9 +781,65 @@ fn a_link_to_the_thread_beside_takes_the_caret_there_and_no_key_reaches_the_one_
     }
 }
 
+/// A question with only its own choices, and a subagent that takes no messages.
+#[test]
+fn a_link_to_a_thread_without_a_field_takes_the_caret_away_all_the_same() {
+    for (name, question) in [("beside-question", true), ("beside-streaming", false)] {
+        for words in ["", "half"] {
+            let said = format!("{name}, words {words:?}");
+            let mut runtime = each_with(name, [true, true], link_to);
+            let main = main_mut(&mut runtime);
+            let mut view = main.view.clone();
+            if question {
+                only_its_choices(&mut view);
+            } else {
+                let mut shell = (*view.shell).clone();
+                let row = shell.threads.iter_mut().find(|row| row.id == "t3");
+                Arc::make_mut(row.expect("its line")).runs_under = Some("t2".to_owned());
+                view.shell = Arc::new(shell);
+            }
+            main.show_at_once(view);
+            settle(&mut runtime);
+            let (left, right) = both(&runtime);
+            press(&mut runtime, left, "message");
+            write(&mut runtime, words);
+            assert!(has_caret(&mut runtime, left), "{said}");
+
+            runtime.click(TO_RIGHT);
+            settle(&mut runtime);
+            assert_eq!(main_of(&runtime).keyboard_pane(), right, "{said}");
+            assert!(!has_caret(&mut runtime, left), "{said}");
+            write(&mut runtime, "x");
+            key(&mut runtime, Key::Enter);
+            key(&mut runtime, Key::Escape);
+            assert_eq!(sent(&runtime), [""; 0], "{said}");
+            assert_eq!(stops_of(&runtime, "t1").len(), 0, "{said}");
+            assert_eq!(written(&runtime, (left, right)).0, words, "{said}");
+            assert_eq!(main_of(&runtime).keyboard_pane(), right, "{said}");
+        }
+    }
+}
+
+/// The questions of t3 take no answer in one's own words.
+fn only_its_choices(view: &mut View) {
+    let mut beside = (*view.beside).clone();
+    let one = beside.get_mut("t3").expect("the right thread");
+    let thread = Arc::make_mut(&mut one.thread);
+    let mut items = thread.items.to_vec();
+    for item in &mut items {
+        if let Kind::Question(asked) = &mut Arc::make_mut(item).kind {
+            for question in &mut asked.questions {
+                question.allow_custom_answer = Some(false);
+            }
+        }
+    }
+    thread.items = items.into();
+    view.beside = beside.into();
+}
+
 #[test]
 fn a_thread_named_in_a_sent_message_takes_the_caret_too() {
-    let mut runtime = each_with([true, true], |other| Kind::User {
+    let mut runtime = each_with("beside-streaming", [true, true], |other| Kind::User {
         steer: None,
         text: "As in [the other](t3-context://v1/thread/a).".to_owned(),
         attachments: Vec::new(),
@@ -791,16 +850,16 @@ fn a_thread_named_in_a_sent_message_takes_the_caret_too() {
         script: None,
     });
     let (left, right) = both(&runtime);
-    press(&mut runtime, right, "message");
-    let path = path_in(&runtime, right, "t3-context://v1/thread/a").expect("the chip");
-    runtime.click(&path);
+    press(&mut runtime, left, "message");
+    // The first in the window, which is the left thread's.
+    runtime.click("t3-context://v1/thread/a");
     settle(&mut runtime);
-    assert!(has_caret(&mut runtime, left));
+    assert!(has_caret(&mut runtime, right));
     write(&mut runtime, "x");
     key(&mut runtime, Key::Escape);
-    let (there, here) = written(&runtime, (left, right));
+    let (here, there) = written(&runtime, (left, right));
     assert_eq!((there.as_str(), here.as_str()), ("x", ""));
-    assert_eq!(stops_of(&runtime, "t3").len(), 0);
+    assert_eq!(stops_of(&runtime, "t1").len(), 0);
 }
 
 /// A thread that is open nowhere takes the place of the one with the link, and has the caret.
@@ -814,8 +873,7 @@ fn a_link_to_a_thread_that_is_not_open_gives_its_field_the_caret() {
     settle(&mut runtime);
     press(&mut runtime, right, "message");
     assert_eq!(main_of(&runtime).pane_of("t1"), None);
-    let path = path_in(&runtime, right, TO_LEFT).expect("the link");
-    runtime.click(&path);
+    runtime.click(TO_LEFT);
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
     let here = main_of(&runtime).keyboard_pane();
