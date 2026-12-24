@@ -137,12 +137,15 @@ fn a_picture_is_saved_where_the_dialog_says() {
     assert_eq!(options.file_name.as_deref(), Some("curves.png"));
     choose_one(&mut runtime, &folder.path().join("mine.png"));
     let saved = { actions(&runtime).iter() }.find_map(|action| match action {
-        Action::Save { folder, name, .. } => Some((folder.clone(), name.clone())),
+        // In place of a file of that name: the dialog has asked.
+        Action::Save {
+            folder, name, over, ..
+        } => Some((folder.clone(), name.clone(), *over)),
         _ => None,
     });
     assert_eq!(
         saved,
-        Some((folder.path().to_path_buf(), "mine.png".to_owned()))
+        Some((folder.path().to_path_buf(), "mine.png".to_owned(), true))
     );
     // Last: the notice lies over the button.
     cancelled_and_refused(&mut runtime, &open);
