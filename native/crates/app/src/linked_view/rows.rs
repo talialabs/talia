@@ -418,6 +418,12 @@ fn user(shown: &Shown, item: &Item) -> El {
             }
         }))
         .children(copy);
+    // A steer with no words has no bubble: its dots have a line of their own, under what was sent.
+    let dots = events_view::pending(look, item, shown.links);
+    let (bubble, bare) = match bubble {
+        Some(bubble) => (Some(events_view::beside(bubble, dots, 44.0)), None),
+        None => (None, dots.map(|dots| row().justify_end().child(dots))),
+    };
     col()
         .hover_group()
         .pt(24.0)
@@ -425,10 +431,8 @@ fn user(shown: &Shown, item: &Item) -> El {
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
         .children(files)
-        .children(bubble.map(|bubble| {
-            let dots = events_view::pending(look, item, shown.links);
-            events_view::beside(bubble, dots, 44.0)
-        }))
+        .children(bubble)
+        .children(bare)
         .children(events_view::ended(look, item))
         .child(meta)
 }
