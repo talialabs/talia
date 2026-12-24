@@ -312,12 +312,16 @@ impl Real {
                     && (top..top + high).contains(&y)
             });
             let Some(over) = over else { return };
-            let cross = format!("{}/close", over.path);
+            // One that only peeks out from under another has no cross: that one goes first.
+            let cross = { all.iter() }
+                .filter(|one| one.key.as_deref() == Some("close") && !one.exiting)
+                .filter(|one| one.path.starts_with("#0/notices/"))
+                .max_by_key(|one| one.path.starts_with(&over.path));
+            let cross = cross.expect("a cross on the message in front").path.clone();
             self.runtime.click(&cross);
             settle(&mut self.runtime);
             assert!(
-                { self.runtime.elements().into_iter() }
-                    .all(|one| one.path != over.path || one.exiting),
+                { self.runtime.elements().into_iter() }.all(|one| one.path != cross || one.exiting),
                 "{cross} closes it"
             );
         }
