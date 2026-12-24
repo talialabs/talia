@@ -9,6 +9,7 @@
 set -euo pipefail
 find "$1" -path '*/drafts/*.json' -print | while IFS= read -r draft; do
   # The app may take a draft away just now: that is none. One that is there and cannot be read is an error.
-  text=$(sed -E 's,!?\[[^]]*\]\(t3-context://[^)]*\),,g' "$draft") || { [ ! -e "$draft" ] || exit 1; continue; }
+  # `cat` reads it, because the Mac's `sed` says nothing about one it cannot read.
+  text=$(cat "$draft" | sed -E 's,!?\[[^]]*\]\(t3-context://[^)]*\),,g') || { [ ! -e "$draft" ] || exit 1; continue; }
   if grep -qE '"text": ?"[^"]*('"$2"')' <<<"$text"; then echo "$draft"; fi
 done
