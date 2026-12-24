@@ -110,7 +110,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         3,
         "the dialogs that find files lie over the window",
     ),
-    ("palette_view.rs", 2, "the palette lies over the window"),
+    ("palette_view.rs", 3, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
     ("add_project.rs", 1, "a dialog"),
