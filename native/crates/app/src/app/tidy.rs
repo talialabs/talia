@@ -374,9 +374,7 @@ fn targets(app: &App, action: Several) -> Vec<Pick> {
 /// An entry of the menu of several threads, but the times of "Snooze".
 pub fn several(app: &mut App, action: Several) {
     let picks = targets(app, action);
-    if let Some(main) = app.main_mut() {
-        main.close_row_menu();
-    }
+    app.close_row_menus();
     let what = match action {
         Several::Unpin if app.main().is_some_and(asks_to_unpin) => return ask_unpin(app, picks),
         Several::Unpin => RowAction::Unpin,
@@ -417,8 +415,8 @@ pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
 }
 
 pub(in crate::app) fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
+    app.close_row_menus();
     let Some(main) = app.main_mut() else { return };
-    main.close_row_menu();
     if preset.until(now).is_none() {
         let notice = Notice::error("Could not snooze thread");
         main.notify(notice.text("That snooze time has passed. Choose another time."));
@@ -438,6 +436,7 @@ pub(in crate::app) fn snooze_custom_of(app: &mut App, picks: Vec<Pick>, now: Mil
     let Some(first) = picks.first().cloned() else {
         return;
     };
+    app.close_row_menus();
     if let Some(main) = app.server_mut(&first.server) {
         main.open_snooze_form(&first.thread, now);
         main.snooze_form_for_several();

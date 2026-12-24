@@ -234,6 +234,19 @@ impl App {
         }
     }
 
+    /// Closes the menu of a row on whichever server's screen it is: the menu of several selected
+    /// threads is on that of the row that was right-clicked.
+    pub(super) fn close_row_menus(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.close_row_menu();
+        }
+        for main in self.machines.every_parked() {
+            if main.row_menu().is_some() {
+                main.close_row_menu();
+            }
+        }
+    }
+
     /// Whether the list is narrowed to projects chosen on any server.
     pub(crate) fn narrowed(&self, main: &Main) -> bool {
         self.every_screen(main)
