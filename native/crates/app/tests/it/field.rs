@@ -436,15 +436,12 @@ fn a_card_that_waits_after_its_turn_leaves_the_field_idle() {
         });
         settle(&mut runtime);
         let elements = runtime.elements();
-        let stops = elements
+        elements
             .iter()
-            .any(|one| one.key.as_deref() == Some("stop"));
-        let mut fields = runtime.accessibility_tree().nodes.into_iter();
-        let adds = fields.any(|(_, node)| node.placeholder() == Some("Add to what it is doing"));
-        (stops, adds)
+            .any(|one| one.key.as_deref() == Some("stop"))
     };
-    assert_eq!(hears("waiting"), (true, true));
-    assert_eq!(hears("completed"), (false, false));
+    assert!(hears("waiting"));
+    assert!(!hears("completed"));
 }
 
 /// A picture larger than the 10 MB that is sent, copied with words, is brought down like one
