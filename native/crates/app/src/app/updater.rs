@@ -632,6 +632,8 @@ impl App {
         match prepared {
             // Between the press and now an agent has begun to work.
             Ok(_) if self.stops_agents_unasked() => {}
+            // Or it can no longer be installed; the notice says why.
+            Ok(_) if { self.updater.update.as_ref() }.is_some_and(|one| one.refused.is_some()) => {}
             Ok(watcher) => {
                 self.updater.watcher = Some(watcher);
                 // Everything a quit asks about is asked now. `Tx::quit` asks nobody.
