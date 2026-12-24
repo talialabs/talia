@@ -1,9 +1,11 @@
 //! Quoting an answer: "Cite" over a selection, the popover for the comment on a quote, and the
 //! cards of a sent message.
 
+mod place;
+
 use rune::{
-    Align, Color, Cx, El, Key, KeyEvent, SelectionChange, Side, Span, TextSelection, Tx, col, el,
-    icon, row, text,
+    Align, Color, Cx, El, Key, KeyEvent, PointerEvent, SelectionChange, Side, Span, TextSelection,
+    Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::quotes::{self, Part, Quote};
@@ -12,7 +14,7 @@ use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, find_view, forks_view, icons, pane_view};
+use crate::{composer, find_view, forks_view, icons, keys, pane_view};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -30,6 +32,15 @@ const SEND: &str = if cfg!(target_os = "macos") {
 
 /// The selection in the conversation changed.
 pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
+    // When the texts are drawn again the window first tells of no selection.
+    let release = if change.dragging {
+        app.pointer.selects();
+        None
+    } else if change.selection().is_some() {
+        app.pointer.let_go()
+    } else {
+        None
+    };
     let Some(main) = app.main_mut() else {
         return;
     };
@@ -49,27 +60,57 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
         })
         .collect();
     main.quotes.backward = selection.is_some_and(TextSelection::backward);
-    main.selected(&parts);
+    main.selected(&parts, change.dragging, release);
 }
 
-/// "Cite" over the selection, at the end the pointer let go of.
+/// The box around all that is selected: left, top, right and bottom.
+fn around(rects: &[[f32; 4]]) -> Option<[f32; 4]> {
+    let boxes = { rects.iter() }.map(|[x, y, w, h]| [*x, *y, x + w, y + h]);
+    boxes.reduce(|a, b| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    })
+}
+
+/// "Cite" and "Ask in side chat" over the selection (`AssistantSelectionToolbar.tsx`).
 pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
     let long = main.citable()?.too_long();
+    let window = cx.window_size();
+    if !main.quotes.shows(window) {
+        return None;
+    }
     let rects = cx.selection_rects();
-    let [x, y] = if main.quotes.backward {
-        let first = rects.first()?;
-        [first[0], first[1] + first[3] / 2.0]
-    } else {
-        let last = rects.last()?;
-        [last[0] + last[2], last[1] + last[3] / 2.0]
-    };
-    let (wide, high) = cx.window_size();
+    let selection = around(&rects)?;
     let side = main.side_chats_offered() && main.side_chat_unavailable().is_none();
     let beside = if side { 148.0 } else { 0.0 };
     let (width, height) = (beside + if long { 160.0 } else { 68.0 }, 28.0);
-    let at = |point: f32, size: f32, most: f32| point.min(most - size - 8.0).max(8.0);
-    let (left, top) = (at(x - 16.0, width, wide), at(y - 14.0, height, high));
-    main.quotes.at.set([x, y]);
+    let pane = main.pane_key();
+    let timeline = cx.window_layout_in(&pane, crate::thread::SCROLL);
+    let [x, y, wide, high] = timeline.unwrap_or([0.0, 0.0, window.0, window.1]);
+    let left = cx.window_layout_in(&pane, main.quotes.text());
+    let [left, top] = place::place(&place::Space {
+        bounds: [
+            x.max(0.0),
+            y.max(0.0),
+            (x + wide).min(window.0),
+            (y + high).min(window.1),
+        ],
+        selection,
+        left: left.map_or(selection[0], |[x, ..]| x),
+        release: main.quotes.release(),
+        size: [width, height],
+    })?;
+    // For the shortcut: the comment opens at the end that was selected last.
+    let end = if main.quotes.backward {
+        rects.first().map(|[x, y, _, h]| [*x, y + h / 2.0])
+    } else {
+        rects.last().map(|[x, y, w, h]| [x + w, y + h / 2.0])
+    };
+    main.quotes.at.set(end?);
     let (name, words) = if long {
         ("Selection is too long to cite", "Shorten selection")
     } else {
@@ -97,11 +138,16 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
     } else {
         button.on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
+                let pressed = tx.press_point().map(|at| [at.window_x, at.window_y]);
+                if let Some(at) = pressed {
+                    main.quotes.at.set(at);
+                }
                 cite(main, tx);
             }
         })
     };
     let side = side.then(|| ask_in_side_chat(look, long, height));
+    let pane = main.pane();
     Some(
         row()
             .key("cite-toolbar")
@@ -110,6 +156,19 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             .keeps_text_selection()
             // The gap, and a button that takes no press: a press there ends here.
             .surface("group")
+            // A press anywhere else, with any button.
+            .on_any_press(move |app: &mut App, _, at: PointerEvent, _: &mut Tx| {
+                let inside = (0.0..=at.w).contains(&at.x) && (0.0..=at.h).contains(&at.y);
+                if !inside && let Some(main) = app.main_with_mut(pane) {
+                    main.leave_selection();
+                }
+            })
+            .on_escape(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
+            })
+            .escape_band(keys::SELECTION)
             .child(button)
             .children(side),
     )

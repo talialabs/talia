@@ -23,6 +23,7 @@ use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::{Millis, age, millis};
+use talia_native_client::updater::states::Action as Update;
 
 use super::find::{Empty, Searcher};
 use super::forwards::PortAct;
@@ -111,6 +112,8 @@ pub enum Command {
     AddProject,
     /// A picture of a window for the message ([`super::snapshot`]).
     TakeSnapShot,
+    /// The next step of the update of the app.
+    UpdateTalia,
     ChooseAppearance,
     Appearance(Appearance),
     BlackChrome,
@@ -201,6 +204,8 @@ pub enum GroupWay {
 struct Around<'a> {
     /// A picture of another window can be taken.
     snaps: bool,
+    /// A newer version of the app can be fetched or installed.
+    updates: bool,
     /// The groups the thread in front can join.
     groups: &'a [ThreadGroup],
 }
@@ -938,6 +943,16 @@ impl Main {
                 "window",
             ];
             offers.push(action(Command::TakeSnapShot, "Take snapshot", &terms));
+        }
+        if around.updates {
+            let terms = [
+                "update talia",
+                "update",
+                "restart",
+                "new version",
+                "install",
+            ];
+            offers.push(action(Command::UpdateTalia, "Update talia", &terms));
         }
         offers.push(
             action(
@@ -1703,6 +1718,8 @@ impl App {
         let around = Around {
             snaps: self.snapshots.is_some()
                 && self.snapshot_device().on(super::snapshot_settings::ENABLED),
+            updates: { self.updater.update() }
+                .is_some_and(|update| update.action() != Update::None),
             groups: &groups,
         };
         main.listed_over(over.as_ref(), self.appearance(), now, around)

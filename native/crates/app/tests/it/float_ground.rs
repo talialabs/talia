@@ -49,6 +49,13 @@ const MAY: [(&str, &str); 6] = [
 /// What a press may always reach: it only ends there, or closes what is open.
 const ENDS: [&str; 2] = ["scrim", "surface-shield"];
 
+/// The card beside a thread lies over the round corner of its own pane, 12 points wide. The pane only
+/// hears the press, as one in it does (`App::pressed_in`); a control of it there would be a fault.
+fn own_pane_hears(over: &str, hit: &str) -> bool {
+    let last = hit.rsplit('/').next().unwrap_or_default();
+    over.ends_with("/details-column/details") && last.starts_with("pane:")
+}
+
 /// Every surface with a colour of its own over something that a press there reaches.
 fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
     let filled: BTreeMap<String, bool> = { runtime.elements().into_iter() }
@@ -74,7 +81,9 @@ fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
                     break;
                 }
                 let plain = over.path().replace(|one: char| one.is_ascii_digit(), "");
-                if MAY.iter().any(|(part, _)| plain.contains(part)) {
+                if MAY.iter().any(|(part, _)| plain.contains(part))
+                    || own_pane_hears(over.path(), hit.path())
+                {
                     continue;
                 }
                 if filled.get(over.path()).copied().unwrap_or_default() {

@@ -51,6 +51,8 @@ pub struct Update {
     pub can_retry: bool,
     /// The version whose installation did not hold: it is not fetched again unasked.
     pub not_applied: Option<String>,
+    /// Why what lies ready is not installed: something that the app cannot find out by trying.
+    pub refused: Option<String>,
 }
 
 impl Update {
@@ -72,6 +74,7 @@ impl Update {
             failed: None,
             can_retry: false,
             not_applied: None,
+            refused: None,
         }
     }
 
@@ -175,6 +178,16 @@ impl Update {
         self.can_retry = false;
     }
 
+    /// The version that was found or fetched is not to be installed any more.
+    pub fn withdrawn(&mut self) {
+        self.available = None;
+        self.downloaded = None;
+        self.refused = None;
+        self.percent = None;
+        self.can_retry = false;
+        self.settle(Status::UpToDate, None, None);
+    }
+
     pub fn install_failed(&mut self, message: &str) {
         self.settle(Status::Downloaded, Some(message), Some(Failed::Install));
         self.can_retry = true;
@@ -185,6 +198,7 @@ impl Update {
     pub fn action(&self) -> Action {
         let is_ready = self.downloaded.is_some();
         match self.status {
+            _ if is_ready && self.refused.is_some() => Action::None,
             Status::Downloaded if is_ready => Action::Install,
             Status::Error if is_ready && matches!(self.failed, None | Some(Failed::Install)) => {
                 Action::Install
@@ -228,6 +242,9 @@ impl Update {
         let install_failed = || format!("Install failed for {version}. Click to retry.");
         let ready = || format!("Update {version} downloaded. Click to restart and install.");
         match self.status {
+            Status::Downloaded if let Some(why) = &self.refused => {
+                format!("Update {version} cannot be installed. {why}")
+            }
             Status::Available | Status::Downloaded
                 if self.not_applied.is_some() && self.not_applied.as_deref() == self.version() =>
             {
