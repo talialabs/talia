@@ -250,7 +250,9 @@ impl Order {
     fn crossing(&self, old: &[Row]) -> Option<Vec<Rc<str>>> {
         let names =
             |rows: &[Row]| -> Vec<Rc<str>> { rows.iter().map(|row| Rc::clone(&row.of)).collect() };
+        println!("L from {:?} to {:?} scrolled {} free {}", names(old), names(&self.rows), self.scrolled, self.free);
         let mut change = change(&names(old), &names(&self.rows))?;
+        println!("L crossing {:?}", change.crossing);
         let before: HashMap<&str, &Row> = old.iter().map(|row| (&*row.of, row)).collect();
         let across: HashSet<Rc<str>> = change.crossing.iter().cloned().collect();
         let held = self.held(old);
@@ -263,6 +265,7 @@ impl Order {
             };
             let by = was.top + self.remaining(&was.name) + held - row.top;
             let far = by.abs() > row.height * FAR || was.block != row.block;
+            println!("L {} was {}/{} h {} now {}/{} h {} rem {} held {held} by {by} far {far}", row.name, was.top, was.block, was.height, row.top, row.block, row.height, self.remaining(&was.name));
             if far && !across.contains(&row.of) {
                 change.crossing.push(Rc::clone(&row.of));
                 change.fading += 2;

@@ -1,0 +1,19 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "nextest",
+  "run",
+  "--locked",
+  "--no-fail-fast",
+  "-p",
+  "talia-native",
+  "-p",
+  "talia-native-parts",
+  "-E",
+  "package(talia-native-parts) or test(every_kind_of_row)"
+ ],
+ "env": {},
+ "build": false
+}

@@ -184,6 +184,7 @@ fn every_kind_of_row_starts_from_where_it_stood() {
         let mut runtime = scene(name);
         settle(&mut runtime);
         let stood = lines(&runtime);
+        println!("L stood {stood:?}");
         assert!(stood.len() > 2, "{name}: {stood:?}");
         let gone = {
             let main = runtime.state.main().expect("the main screen");
