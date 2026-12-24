@@ -273,3 +273,74 @@ fn return_takes_no_branch_while_none_is_lit() {
     assert_eq!(actions(&runtime).len(), before, "nobody chose a branch");
     assert!(runtime.find("ref-search").is_some(), "the list stays");
 }
+
+/// The line that Return takes is lit, and no other line of its list.
+fn marked(runtime: &Runtime<App>, key: &str) {
+    on(runtime, key);
+    let elements = runtime.elements();
+    let lit = elements
+        .iter()
+        .filter(|one| one.role.starts_with("menuitem") && one.hover > 0.5);
+    let lit: Vec<_> = lit.filter_map(|one| one.key.as_deref()).collect();
+    assert_eq!(lit, [key]);
+}
+
+/// The sentence under the access list.
+fn says(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements();
+    let at = elements
+        .iter()
+        .position(|one| one.key.as_deref() == Some("access-says"));
+    let at = at.expect("a sentence under the list");
+    let words = elements[at + 1..].iter().find_map(|one| one.text.clone());
+    words.unwrap_or_default()
+}
+
+/// The lists that a press opens show no ring; the arrows then have to show where they are.
+#[test]
+fn the_line_the_arrows_are_on_is_marked_in_a_list_a_press_opened() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Home);
+    marked(&runtime, "access:approval-required");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "access:auto-accept-edits");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "access:auto");
+
+    let mut runtime = scene("model-provider-missing");
+    click(&mut runtime, "effort");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "option:effort:High");
+
+    let mut runtime = scene("start-modes");
+    // The scene has the list open: closed, and opened by a press.
+    click(&mut runtime, "env-mode");
+    click(&mut runtime, "env-mode");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "mode:New worktree");
+}
+
+#[test]
+fn the_access_list_says_what_the_line_the_keyboard_is_on_allows() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Home);
+    assert_eq!(says(&runtime), "Ask before commands and file changes.");
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(
+        says(&runtime),
+        "Auto-approve edits, ask before other actions."
+    );
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(
+        says(&runtime),
+        "Supported providers approve routine actions; others still ask."
+    );
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(says(&runtime), "Allow commands and edits without prompts.");
+    stroke(&mut runtime, Key::Enter);
+    // Opened again, it says what the chosen one allows.
+    click(&mut runtime, "access");
+    assert_eq!(says(&runtime), "Allow commands and edits without prompts.");
+}

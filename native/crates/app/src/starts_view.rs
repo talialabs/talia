@@ -322,7 +322,9 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
         .gap(8.0)
         .radius(7.0)
         .items_center()
-        .hover_fill(look.hover);
+        .hover_fill(look.hover)
+        // The arrows go from line to line: which one Return takes has to be seen.
+        .focus_fill(look.hover);
     match on {
         Some(on) => line.checked(on),
         None => line,

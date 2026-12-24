@@ -263,6 +263,20 @@ impl Main {
         }
     }
 
+    /// The access mode the keyboard or the pointer is on in the open list.
+    pub(crate) fn access_previewed(&self) -> Option<&'static str> {
+        self.access_previewed
+    }
+
+    /// The keyboard or the pointer came to the line of `mode`, or left it.
+    pub(crate) fn preview_access(&mut self, mode: &'static str, on: bool) {
+        if on {
+            self.access_previewed = Some(mode);
+        } else if self.access_previewed == Some(mode) {
+            self.access_previewed = None;
+        }
+    }
+
     /// Opens a list, or closes it if it is the one that is open.
     pub fn open_menu(&mut self, menu: Menu) {
         self.open_menu_of(None, menu);
@@ -273,6 +287,7 @@ impl Main {
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
+        self.access_previewed = None;
         if self.menu == Some(Menu::Model) {
             self.start_model_list();
         }

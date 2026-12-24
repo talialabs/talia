@@ -18,6 +18,16 @@ fn access_words(mode: &str) -> &'static str {
     found.map_or("Supervised", |(_, words)| words)
 }
 
+/// What an access mode allows, in the web app's words.
+fn access_says(mode: &str) -> &'static str {
+    match mode {
+        "full-access" => "Allow commands and edits without prompts.",
+        "auto" => "Supported providers approve routine actions; others still ask.",
+        "auto-accept-edits" => "Auto-approve edits, ask before other actions.",
+        _ => "Ask before commands and file changes.",
+    }
+}
+
 /// The sign of an access mode, as the web app's.
 pub(crate) fn access_sign(mode: &str) -> &'static Icon {
     match mode {
@@ -260,6 +270,8 @@ fn item(
         .focusable(true)
         .label(words.to_owned())
         .checked(on)
+        // The arrows go from line to line: which one Return takes has to be seen.
+        .focus_fill(look.hover)
         .h(28.0)
         .px(8.0)
         .gap(8.0)
@@ -282,6 +294,29 @@ fn item(
                 }
             }
         })
+}
+
+/// A line of the access list, which says what it allows while the keyboard or the pointer is
+/// on it.
+fn previews(line: El, mode: &'static str) -> El {
+    let preview = move |app: &mut App, on: bool, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.preview_access(mode, on);
+        }
+    };
+    line.on_focus_change(preview).on_hover_change(preview)
+}
+
+/// The sentence under the access list.
+fn says(look: &Look, words: &str) -> El {
+    // Room for two lines, so that the list does not move while the arrows go through it.
+    col().key("access-says").px(8.0).pt(4.0).min_h(36.0).child(
+        text(words.to_owned())
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+            .min_w(0.0),
+    )
 }
 
 fn heading(look: &Look, words: &str) -> El {
@@ -333,15 +368,14 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     continue;
                 }
                 let on = access == Some(mode);
-                rows.push(item(
-                    look,
-                    format!("access:{mode}"),
-                    words,
-                    on,
-                    move |main| {
-                        main.choose_access(mode);
-                    },
-                ));
+                let line = item(look, format!("access:{mode}"), words, on, move |main| {
+                    main.choose_access(mode);
+                });
+                rows.push(previews(line.description(access_says(mode)), mode));
+            }
+            // Of the line the keyboard or the pointer is on, else of the chosen one.
+            if let Some(mode) = main.access_previewed().or(access) {
+                rows.push(says(look, access_says(mode)));
             }
             "Access"
         }

@@ -134,6 +134,7 @@ fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
+        .focus_fill(look.hover)
         .h(28.0)
         .px(8.0)
         .gap(8.0)
