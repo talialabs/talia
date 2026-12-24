@@ -823,3 +823,39 @@ fn a_thread_under_a_heading_has_a_short_row() {
     // Its buttons are still there for the pointer and the keyboard.
     assert!(runtime.find("t2/card/folded/corner/row-settle").is_some());
 }
+
+/// At rest the heading has its count, and the menu's button is there for the pointer alone.
+#[test]
+fn the_count_of_a_heading_gives_its_place_to_the_menu_under_the_pointer() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let [x, y, w, h] = heading(&runtime, "Lamps, 2").expect("the heading");
+    let shown = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let count = elements.iter().find(|one| {
+            one.path.contains("group-active-g-lamps/") && one.key.as_deref() == Some("group-count")
+        });
+        let dots = elements
+            .iter()
+            .find(|one| one.accessible_name.as_deref() == Some("Group actions for Lamps"));
+        let seen = |one: Option<&ElementInfo>| one.is_some_and(|one| one.opacity > 0.5);
+        (seen(count), seen(dots))
+    };
+    assert_eq!(shown(&runtime), (true, false));
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (false, true));
+    // The button is over the end of the heading, and is pressed there.
+    runtime.pointer_move(x + w - 16.0, y + h / 2.0);
+    runtime.pointer_down(x + w - 16.0, y + h / 2.0);
+    runtime.pointer_up(x + w - 16.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(
+        entries(&runtime).iter().any(|one| one == "Edit group"),
+        "its menu"
+    );
+    assert_eq!(headings(&runtime)[0], "Lamps, 2", "it did not close");
+    // Open, the button stays wherever the pointer is.
+    runtime.pointer_move(900.0, 600.0);
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (false, true));
+}

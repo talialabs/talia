@@ -98,6 +98,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     let part = head.part;
     let turned = Arc::clone(head);
     let group = head.group.clone();
+    let menu_open = app.group_menu_open(head.part, &head.group.id);
     let toggle = row()
         .key(key(head.part, &head.group.id))
         .grow(1.0)
@@ -153,9 +154,17 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
                 .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
                 .child(text(pulls.to_string()).font(TINY).color(look.muted))
         }))
-        .child(match status {
-            Some(mark) => glance_view::sign_of(look, mark),
-            None => text(count.to_string()).font(TINY).color(look.muted),
+        .child({
+            let end = el().key("group-count").min_w(12.0).center();
+            let end = end.child(match status {
+                Some(mark) => glance_view::sign_of(look, mark),
+                None => text(count.to_string()).font(TINY).color(look.muted),
+            });
+            if menu_open {
+                end.opacity(0.0)
+            } else {
+                end.group_opacity(1.0, 0.0)
+            }
         });
     let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
     let icon = head.group.icon.as_ref().filter(|_| tinted);
@@ -181,9 +190,24 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         None => line,
     };
     let line = if lifted { line.opacity(0.5) } else { line };
+    // The menu's button lies over the count, and shows under the pointer or with the keyboard.
+    let dots = menu(app, look, head.part, &head.group).build_trigger(&look.kit);
+    let over = row()
+        .absolute(0.0, 4.0)
+        .w_full()
+        .h(HEADING - 4.0)
+        .pr(4.0)
+        .items_center()
+        .justify_end()
+        .child(if menu_open {
+            dots
+        } else {
+            dots.group_opacity(0.0, 1.0)
+        });
     let line = line
+        .hover_group()
         .child(toggle)
-        .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
+        .child(over)
         .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
     if arranged {
         takes_group_row(line, head)
