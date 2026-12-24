@@ -201,6 +201,12 @@ pub fn view(look: &Look, main: &Main, can_save: bool) -> Option<El> {
         .clip_rounded(radius)
         .fill(look.panel)
         .border(1.0, look.edge)
+        // While it connects or has failed nothing inside takes a press, which would go on to what
+        // lies under the preview.
+        .hit()
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
+        .role("group")
         .child(inside);
     let name = if device.is_some() {
         "Floating device preview"
