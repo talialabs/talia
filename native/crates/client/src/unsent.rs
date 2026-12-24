@@ -16,6 +16,7 @@ use std::sync::Arc;
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
+use crate::browser_draw::drawn;
 use crate::places::files::{File, Upload};
 use crate::requests::Answer;
 use crate::review::Record;
@@ -504,7 +505,7 @@ impl Shelf {
         let mut pictures = Vec::new();
         for picture in &message.pictures {
             if let Some(blob) = self.blob(&picture.bytes, referred, taken)? {
-                let mut one = json!({"name": picture.name, "blob": blob});
+                let mut one = json!({"tag": picture.id, "name": picture.name, "blob": blob});
                 if let Some(source) = &picture.source {
                     one["source"] = source.as_ref().clone();
                 }
@@ -524,7 +525,9 @@ impl Shelf {
             };
             if blob.is_some() || id.is_some() {
                 let stored = file.stored;
-                files.push(json!({"name": file.name, "blob": blob, "id": id, "stored": stored}));
+                let mut one = json!({"name": file.name, "blob": blob, "id": id, "stored": stored});
+                one["tag"] = file.id.clone().into();
+                files.push(one);
             }
         }
         if !files.is_empty() {
@@ -618,6 +621,9 @@ impl Shelf {
             };
             let source = picture.get("source").filter(|source| source.is_object());
             read.source = source.map(|source| Arc::new(source.clone()));
+            // Drafts of an app that had no such ids still name a drawing's picture.
+            let id = picture["tag"].as_str().or_else(|| drawn(name));
+            read.id = id.unwrap_or_default().to_owned();
             // The same bytes under the name they have on disk.
             if let Some(slot) = self
                 .named
@@ -644,6 +650,7 @@ impl Shelf {
                 None => Upload::UnderWay,
             };
             read.stored = file["stored"].as_i64();
+            read.id = file["tag"].as_str().unwrap_or_default().to_owned();
             files.push(read);
         }
         Message {

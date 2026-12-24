@@ -28,6 +28,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
@@ -169,6 +170,30 @@ source (`Main::draft_words`). What counts as one is the web app's rule, ported i
 - Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
   are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
 
+## Pictures and files in the words of a message
+
+A picture or a file that is attached stands in the words at the caret as a chip with its name, its
+size and a small picture or the file's sign (`app/src/app/attached_words.rs`). The words carry the web
+app's link (`![shot.png](t3-context://v1/image/image_…)`, `[a.txt](t3-context://v1/file/file_…)`), and
+the message's `context` a record for every attachment, named in the words or not
+(`client/src/attached/words.rs`, compared with the web app's code by
+`tests/upstream/attached_words.mjs`).
+
+- As in the web app a picture has a chip only where the message says something; without words it is
+  a tile over the field. A file always has one. The tile of a picture stays beside its chip; a file has
+  a row over the field only when it did not arrive, or is a voice message.
+- What is read or made smaller beside the window comes to the place it was given at: the words that
+  stood before the caret then. Several of one paste come one behind the other.
+- The chip and the attachment are one thing: Backspace, Delete, a cut, the tile's cross and a failed file's row
+  take both, an undo or a paste brings both back (`Main::follow_chips`, the last 20 are kept). The
+  server's copy goes at once; what comes back is sent up again. In the web app the tile stays when the
+  chip is deleted. A link in a block of code is no chip and keeps its attachment. A chip of something
+  this app does not have (copied from a sent message, or out of a queued one) becomes its plain name.
+- Labels are not kept with the words. `chip_label` knows them from the attachments the app has read
+  (`note_all`), so those are said before the words are shown.
+- A press opens the picture or the file, or sends one that did not arrive up again.
+- A message being edited in the queue sends only words, as before.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
@@ -278,7 +303,7 @@ marks pages only in its desktop app, so the record is its own and the tools are
 the drawing part: no picking of elements, no style changes, no voice, one colour.
 The picture is the whole page as the panel showed it, not a crop. A drawing
 stays with its thread's tab until it is added or thrown away, and goes into
-the message of that thread's pane; a chip taken out of the
+the message of that thread's pane; the drawing's chip taken out of the
 words leaves the picture among the attachments.
 
 **Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,
@@ -719,10 +744,12 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 - Several threads: Ctrl or Shift and a press, Escape ends it. A selected thread
   is a server and an id, and the selection is the window's (`app/tidy.rs`,
   `Window`); what is done goes to each row's own screen and failures are told
-  together. Only rows that are drawn are counted, done to or deleted, and a
-  tab's menu is never the several-menu. The menu is the web app's: unpin,
-  snooze, settle, mark unread, regenerate titles, delete; no pin and no archive
-  there either. Unpin, titles and delete are off while a server of one of them
+  together. Only rows of the list are counted, done to or deleted: those that are
+  drawn, and those under a group's closed heading, as in the web app; not those of a
+  closed shelf or folder. A tab's menu is never the several-menu. The menu is the web
+  app's: unpin, snooze, settle, mark unread, regenerate titles, move to a group or out
+  of it, delete; no pin and no archive there either. After a partial failure the
+  group's window sends only what was refused. Unpin, titles and delete are off while a server of one of them
   is not reached. Deleting goes one thread after the other on each server,
   because each may ask about its worktree. The selection is recorded from the
   web app's own store (`client/tests/upstream/tidy.mjs`).
@@ -853,15 +880,24 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- The list of a started thread has the same refs: a remote one is checked out under
+  git's name with its upstream, and one of another worktree takes the thread there
+  (its agent's session is detached; not while a turn runs).
+  `tests/it/branch_remote.rs`.
+- What the session may do, for both lists (the web app's rules): the started
+  thread's list takes nothing without `orchestration:operate`, and nothing before
+  the server has said what the session has, so no checkout is made that the thread
+  could not record. Without `source-control:write` there is no new ref and no
+  checkout from a pull request, and only refs that a worktree has are taken.
 - From a pull request, in the list of refs: a typed number, address or checkout
   command, and the project's open requests. The dialog resolves it
   (`git.resolvePullRequest`) and checks it out in the folder or a worktree
   (`git.preparePullRequestThread`); the first send links the thread to it.
   `client/src/starts/pull.rs` (checked against the web app's code by
   `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
-  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
-  not switched off for a session without the right to write: the server's refusal
-  is shown. A worktree made this way runs the project's setup script, and the
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons are not switched
+  off for a session without the right to write: the server's refusal is shown. A
+  worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
 - "Add project…" under the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
@@ -3119,6 +3155,15 @@ Missing or not tried:
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
 - A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
+- Behind a locked or sleeping screen a Mac gives a window no frame, so there a good version goes back too. When nobody touched the
+  computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
+  version does not start. Nothing begins an update later for it yet: "When they are done" can still run into a locked screen.
+- **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
+  silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
+  `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
+- **What the trial on GitHub's Mac has shown** (Dec 24, macOS 15.8, `/Applications`): forward twice, back from a version that ends at once, the
+  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed, a
+  withdrawn one. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
 - **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
   (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
@@ -4439,6 +4484,22 @@ words. Our items have no node, so its filter for the root node is not there.
   keyboard at once, but not under a list, a dialog or the details card.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
+
+## A thread whose folder is gone
+
+Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
+the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
+once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
+its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
+
+- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
+- Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
+  the goal line and an embedded app's message are sent too.
+- Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
+  (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
+  "Check again".
+- Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
 
 ## The logo
 

@@ -31,6 +31,7 @@ pub fn picture() -> Option<Picture> {
     writer.finish().ok()?;
     // One larger than the server takes is brought down where it is attached.
     Some(Picture {
+        id: String::new(),
         name: "pasted.png".to_owned(),
         mime: "image/png",
         bytes: bytes.into(),

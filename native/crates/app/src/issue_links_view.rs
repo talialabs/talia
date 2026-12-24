@@ -5,6 +5,7 @@ use crate::app::notices::Notice;
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Placement, TextInput};
 use talia_native_client::issues::{Detail, Link, ago, provider_name};
+use talia_native_client::pull_ask;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
@@ -350,7 +351,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn choice(look: &Look, main: &Main, thread: &ThreadRow, lit: bool) -> El {
-    let linked = main.has_picked_issue(thread);
+    let linked = main.holds_picked(thread);
     let to = thread.id.clone();
     let line = row()
         .key(row_key(&thread.id))
@@ -399,9 +400,14 @@ fn choice(look: &Look, main: &Main, thread: &ThreadRow, lit: bool) -> El {
     }
 }
 
-/// The dialog that asks which thread an issue is linked to.
+/// The dialog that asks which thread an issue or a pull request is linked to.
 pub fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
-    main.picking_for()?;
+    let what = match main.picking_for_pull() {
+        Some(address) => format!("Link {} to a thread", pull_ask::terms(address).1),
+        None => main
+            .picking_for()
+            .map(|_| "Link issue to a thread".to_owned())?,
+    };
     let look = app.look(dark);
     let field = TextInput::new(&main.issue_links.query)
         .label("Search threads or projects")
@@ -435,7 +441,7 @@ pub fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
     let panel = col()
         .key("issue-link-picker")
         .role("dialog")
-        .label("Link issue to a thread")
+        .label(what)
         .w(448.0)
         .max_w_full()
         .radius(14.0)

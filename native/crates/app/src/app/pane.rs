@@ -67,6 +67,8 @@ pub struct Pane {
     pub(super) asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
     pub(super) advance_at: Option<Millis>,
+    /// The line that says the messages are still coming.
+    pub(super) sync_line: sync_line::SyncLine,
     /// The status of the thread's folder.
     pub(super) checkout: Option<commits::Checkout>,
     /// How far the thread's folder is, while a new worktree is made and set up.
@@ -148,6 +150,7 @@ impl Pane {
             link_cards: link::Links::default(),
             asking: None,
             advance_at: None,
+            sync_line: sync_line::SyncLine::default(),
             checkout: None,
             setup: None,
             visits: Visits::default(),

@@ -1,5 +1,7 @@
 //! The header of a pull request's page.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::comment_help::Field;
@@ -10,11 +12,12 @@ use talia_native::pull_head_scenes::{self, detail};
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
 use talia_native::{comment_help_scenes, issues_scenes, pull_checks_scenes};
+use talia_native_client::thread_pulls::Link;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, press, row, says};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{beside, scene, scene_timed, settle};
 
 thread_local! {
@@ -600,6 +603,76 @@ fn a_fix_on_the_page_is_offered_by_the_rights_of_the_chosen_machine() {
     reach(&mut runtime, "pull-fix:1");
     assert_eq!(shown_machine(&runtime), "env-tower");
     assert_eq!(asked(&runtime, PREPARE).len(), 1);
+}
+
+/// The commands of this kind that were sent, without their ids.
+fn dispatched(runtime: &Runtime<App>, kind: &str) -> Vec<Value> {
+    let sent = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == kind => Some(call.payload.clone()),
+        _ => None,
+    });
+    sent.map(|mut command| {
+        command["commandId"] = Value::Null;
+        command
+    })
+    .collect()
+}
+
+#[test]
+fn a_pull_request_is_linked_to_a_picked_thread_from_its_menu() {
+    let mut runtime = scene("pull-head");
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Link to thread"));
+    press(&mut runtime, "pull-link-thread");
+    assert!(says(&runtime, "Link pull request to a thread"));
+    let thread = { main_of(&runtime).view.shell.threads.iter() }
+        .find(|row| row.listed)
+        .map(|row| row.id.clone())
+        .expect("a thread");
+    press(&mut runtime, &format!("link:{thread}"));
+    assert!(runtime.find("issue-link-picker").is_none());
+    let sent = dispatched(&runtime, "thread.pull-request.link");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["threadId"], thread.as_str());
+    assert_eq!(sent[0]["number"], 44);
+    assert_eq!(sent[0]["source"], "manual");
+}
+
+#[test]
+fn beside_a_thread_the_menu_links_it_to_that_thread_and_takes_it_off_again() {
+    let mut runtime = scene("pull-fix");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull();
+    main.refresh_pull();
+    issues_scenes::answer(main, "pullRequests.detail", Ok(talk_detail()));
+    settle(&mut runtime);
+    let open = open_thread(&runtime);
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Link to this thread"));
+    press(&mut runtime, "pull-link-thread");
+    let sent = dispatched(&runtime, "thread.pull-request.link");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["threadId"], open.as_str());
+
+    // The thread has it now.
+    let link: Link = serde_json::from_value(json!({
+        "host": sent[0]["host"], "repository": sent[0]["repository"],
+        "number": sent[0]["number"], "url": sent[0]["url"], "source": "manual",
+    }))
+    .expect("a link");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a window");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == open) {
+            Arc::make_mut(row).pulls = Arc::new(vec![link.clone()]);
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Unlink from this thread"));
+    press(&mut runtime, "pull-unlink-thread");
+    assert_eq!(dispatched(&runtime, "thread.pull-request.unlink").len(), 1);
 }
 
 /// A review begun: "Finish review" stands in the head, over a composer that is below the fold.

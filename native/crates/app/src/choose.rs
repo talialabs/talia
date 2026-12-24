@@ -3,6 +3,7 @@
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
 
@@ -328,7 +329,7 @@ fn heading(look: &Look, words: &str) -> El {
 }
 
 /// The open list, if there is one.
-pub fn menu(look: &Look, main: &Main) -> Option<El> {
+pub fn menu(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let menu = main.menu()?;
     let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
@@ -380,7 +381,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             }
             "Access"
         }
-        Menu::Branch => return Some(branch_menu_view::view(look, main)),
+        Menu::Branch => return Some(branch_menu_view::view(look, main, now)),
     };
     Some(
         col()

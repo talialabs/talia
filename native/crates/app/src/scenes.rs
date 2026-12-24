@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::catalog::{Branch, Catalog};
+use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
@@ -19,6 +19,7 @@ use talia_native_client::thread::Queued;
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
+use talia_native_client::threads::Ref;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
@@ -139,6 +140,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
+    crate::fault_reports_scenes::ALL,
     crate::device_settings_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
@@ -591,6 +593,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("long-table", |app| {
         code_blocks_scenes::long_table(app, false)
+    }),
+    ("nested-tables", |app| {
+        code_blocks_scenes::nested_tables(app, false)
     }),
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
@@ -1135,6 +1140,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("run-failed-elsewhere-dark", |app| {
         run_failed_elsewhere(app, true)
     }),
+    ("folder-missing", |app| folder_missing(app, false)),
+    ("folder-missing-dark", |app| folder_missing(app, true)),
     ("run-failed-folded", |app| run_failed_folded(app, false)),
     ("run-failed-folded-dark", |app| run_failed_folded(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
@@ -1453,6 +1460,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
             .collect(),
         older: Older::None,
         loaded: true,
+        behind: false,
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
@@ -2205,6 +2213,29 @@ fn said_by_the_list(app: &mut App, error: &str) {
     }
 }
 
+/// A run that did not begin: the thread's folder is gone, and the server has looked for it.
+fn folder_missing(app: &mut App, dark: bool) {
+    let error = "This thread's workspace folder no longer exists or is not a directory: \
+                 /home/keeper/code/lighthouse";
+    failed_run(
+        app,
+        dark,
+        "Trim the lamp's log.",
+        "I'll start with the oldest lines.",
+        "Provider error",
+        error,
+    );
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).cwd = "/home/keeper/code/lighthouse".to_owned();
+    }
+    let view = main.view.clone();
+    main.show_at_once(view);
+    let gone = serde_json::json!({"entries": [null]});
+    answer_call(main, "filesystem.getMetadata", gone);
+}
+
 /// A failed run whose turn's work is folded into one line.
 fn run_failed_folded(app: &mut App, dark: bool) {
     run_failed(app, dark);
@@ -2513,15 +2544,16 @@ fn providers() -> serde_json::Value {
     ]})
 }
 
-fn branches() -> Vec<Branch> {
-    let branch = |name: &str, current, taken| Branch {
+fn branches() -> Vec<Ref> {
+    let branch = |name: &str, current, worktree: Option<&str>| Ref {
         name: name.into(),
         current,
-        taken,
+        worktree: worktree.map(str::to_owned),
+        ..Ref::default()
     };
     vec![
-        branch("feat/fog-signal", true, false),
-        branch("main", false, false),
-        branch("feat/tide-tables", false, true),
+        branch("feat/fog-signal", true, None),
+        branch("main", false, None),
+        branch("feat/tide-tables", false, Some("/work/tide-tables")),
     ]
 }

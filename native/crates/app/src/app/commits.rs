@@ -529,6 +529,8 @@ impl Main {
                 branch,
                 by_key: start.by_key,
             });
+            // Asked for by a message's button, perhaps: the question is on this server's screen.
+            self.goes_there(true);
             return;
         }
         let thread = self.thread_id().map(str::to_owned);
@@ -847,17 +849,19 @@ fn checkout_news(checkout: &mut Checkout, news: News) {
 /// The button of a result, as the web app's toast has it.
 fn offer(notice: Notice, next: Next, thread: Option<String>, cwd: String) -> Notice {
     match next {
-        Next::OpenRequest { label, url } => notice.action_tx(&label, move |main, tx| {
-            // Beside the thread where it can be read, else in the browser.
-            let opened = match main.follow_link(&url, false) {
-                Followed::Done => true,
-                Followed::Browser(url) => tx.open_url(&url).is_ok(),
-                Followed::Nothing => false,
-            };
-            if !opened {
-                main.notify(Notice::error("Unable to open pull request link").text(url));
-            }
-        }),
+        Next::OpenRequest { label, url } => notice
+            .action_tx(&label, move |main, tx| {
+                // Beside the thread where it can be read, else in the browser.
+                let opened = match main.follow_link(&url, false) {
+                    Followed::Done => true,
+                    Followed::Browser(url) => tx.open_url(&url).is_ok(),
+                    Followed::Nothing => false,
+                };
+                if !opened {
+                    main.notify(Notice::error("Unable to open pull request link").text(url));
+                }
+            })
+            .action_goes(),
         Next::Run { label, action } => notice.action(&label, move |main| {
             // In the pane that shows the thread, which may not be the one with the keyboard.
             match thread.and_then(|thread| main.pane_of(&thread)) {

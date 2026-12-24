@@ -4,12 +4,11 @@
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::opened::opened_in_pane;
+use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{
-    Button, ButtonVariant, ControlSize, Markdown, SegmentedControl, TextArea, TextInput,
-};
+use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
@@ -234,6 +233,11 @@ pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> 
         el().w(14.0)
             .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
     });
+    led_entry(look, key, words, on, tick)
+}
+
+/// A line of a list with `lead`, a tick's place or a sign, before its words.
+fn led_entry(look: &Look, key: String, words: &str, on: Option<bool>, lead: Option<El>) -> El {
     let line = row()
         .key(key)
         .role(match on {
@@ -248,7 +252,7 @@ pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> 
         .radius(7.0)
         .items_center()
         .hover_fill(look.hover)
-        .children(tick)
+        .children(lead)
         .child(
             text(words.to_owned())
                 .font(SMALL)
@@ -1228,22 +1232,42 @@ fn linked(look: &Look, main: &Main, opened: &Opened) -> [El; 2] {
 
 fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
     let of = id.to_owned();
-    let mut rows = vec![
-        entry(look, "issue-reload".to_owned(), "Refresh", None).on_press(move |app: &mut App| {
-            act(app, |main| {
-                main.close_issue_menu();
-                main.load_issue(&of, true);
-            });
-        }),
-    ];
+    let signed = |key: String, words: &str, sign: &'static Icon, color: Color| {
+        let sign = icon(sign, 14.0).color(color);
+        led_entry(look, key, words, None, Some(sign))
+    };
+    let rule = |key: &str| {
+        el().key(key.to_owned())
+            .h(1.0)
+            .mx(4.0)
+            .my(4.0)
+            .fill(look.line)
+    };
+    let refresh = signed(
+        "issue-reload".to_owned(),
+        "Refresh",
+        &icons::RESET,
+        look.muted,
+    );
+    let mut rows = vec![refresh.on_press(move |app: &mut App| {
+        act(app, |main| {
+            main.close_issue_menu();
+            main.load_issue(&of, true);
+        });
+    })];
     if let Some(detail) = &opened.detail {
-        for next in detail.moves() {
+        // Each state with its sign, set apart: one press moves the issue there.
+        let moves = detail.moves();
+        rows.extend((!moves.is_empty()).then(|| rule("issue-rule-moves")));
+        for next in moves {
             let (of, name) = (id.to_owned(), next.name.clone());
+            let (sign, color) = state_sign(look, next);
             rows.push(
-                entry(look, format!("move:{name}"), &next.name, None)
+                signed(format!("move:{name}"), &next.name, sign, color)
                     .on_press(move |app: &mut App| act(app, |main| main.move_issue(&of, &name))),
             );
         }
+        rows.push(rule("issue-rule-host"));
         let entry_words = format!(
             "Open {} on {}",
             detail.entry.display_key,
@@ -1251,17 +1275,21 @@ fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
         );
         let url = detail.entry.url.clone();
         rows.push(
-            entry(look, "issue-open-host".to_owned(), &entry_words, None).on_press(
-                move |app: &mut App, tx: &mut Tx| {
-                    let refused = tx.open_url(&url).is_err();
-                    act(app, |main| {
-                        main.close_issue_menu();
-                        if refused {
-                            main.notify(Notice::error("Unable to open link").text(url.to_string()));
-                        }
-                    });
-                },
-            ),
+            signed(
+                "issue-open-host".to_owned(),
+                &entry_words,
+                &icons::EXTERNAL,
+                look.muted,
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let refused = tx.open_url(&url).is_err();
+                act(app, |main| {
+                    main.close_issue_menu();
+                    if refused {
+                        main.notify(Notice::error("Unable to open link").text(url.to_string()));
+                    }
+                });
+            }),
         );
     }
     dropdown(look, main, "issue-actions", "Actions", rows)
@@ -1582,7 +1610,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
     let words = &*talia_native_client::pull_html::readable(words);
-    look.typeset(Markdown::new(words), words)
+    look.typeset(tables::markdown(words, false), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)

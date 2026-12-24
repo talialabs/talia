@@ -3,13 +3,14 @@
 //! (`AboutVersionSection` in `SettingsPanels.tsx`). Both open the release's page and do no more.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MissingImage};
+use rune_kit::{Button, ButtonVariant, ControlSize, MissingImage};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::tables;
 use crate::updater_view;
 
 pub(crate) const SIGN: &str = "release";
@@ -105,7 +106,7 @@ pub(crate) fn open_page_in(main: &mut Main, page: &str, tx: &mut Tx) {
 /// What the release's authors say of it. No picture is fetched and raw HTML is not drawn.
 pub(crate) fn notes(look: &Look, words: &str) -> El {
     let markdown = look
-        .typeset(Markdown::new(words), words)
+        .typeset(tables::markdown(words, false), words)
         .key("release-notes-text")
         .style(look.markdown.clone())
         .missing_image(MissingImage::AltText)
