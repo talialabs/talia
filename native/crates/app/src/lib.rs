@@ -1012,13 +1012,16 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());
             let point = [at.window_x, at.window_y];
             app.pointer.pressed(point, clock, interval, at.touch());
+            app.let_files_go();
             if let Some(main) = app.main() {
                 main.own_input();
             }
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            tx.live_only();
+            if !app.let_files_go() {
+                tx.live_only();
+            }
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
