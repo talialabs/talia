@@ -150,7 +150,7 @@ fn every_agent_talia_knows_has_its_own_logo() {
 
 #[test]
 fn a_text_generator_has_the_logo_of_the_service_it_reaches() {
-    let mut runtime = scene("generators");
+    let runtime = scene("generators");
     assert_eq!(drawn(&runtime, "generator-openai"), ["sign-openai"]);
     // A server of one's own at Ollama's port.
     assert_eq!(drawn(&runtime, "generator-custom"), ["sign-ollama"]);
