@@ -432,10 +432,7 @@ pub(crate) fn control(
 }
 
 fn typed<'a>(app: &'a mut App, id: &'static str) -> &'a mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.setting_field_mut(id),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.setting_field_mut(id)))
 }
 
 fn touched(app: &mut App, one: &'static Setting) {

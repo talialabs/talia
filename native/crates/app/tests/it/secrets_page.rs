@@ -3,8 +3,9 @@
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main, Server as Wire};
+use talia_native::scenes;
 use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, Server, ask};
@@ -228,6 +229,112 @@ fn a_server_without_secret_providers_neither_lists_the_page_nor_finds_it() {
     write(&mut runtime, "settings-search", "1password");
     assert!(!there(&runtime, "found-secret-providers"));
     assert!(main_of(&runtime).found_settings().is_empty());
+}
+
+// ---- another machine's page ----
+
+fn far(runtime: &mut Runtime<App>) -> &mut Main {
+    runtime.state.scripted_aside("env-far").expect("Far")
+}
+
+/// The changes of the settings that Far was asked for.
+fn far_sent(runtime: &mut Runtime<App>) -> Vec<(u64, Call)> {
+    let Wire::Scripted(actions) = &far(runtime).server else {
+        panic!("a scripted server");
+    };
+    (actions.iter())
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "server.updateSettings" => {
+                Some((*number, call.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// This machine has the keyboard and no providers, Far has some and is not on the window; its
+/// page is open.
+fn about_far() -> Runtime<App> {
+    let mut runtime = scene("settings-secrets");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-secrets-none")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env-here");
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| app.open_settings_of("env-far", Page::Secrets));
+    settle(&mut runtime);
+    far(&mut runtime).may_change_secrets(Some(true));
+    settle(&mut runtime);
+    runtime
+}
+
+/// What is half written for Far is asked about before anything takes the window.
+#[test]
+fn what_is_written_for_another_machine_is_not_left_unasked() {
+    let mut runtime = about_far();
+    click(&mut runtime, "secret-add");
+    write(&mut runtime, "secret-name", "Vault");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_told("t2");
+    });
+    settle(&mut runtime);
+    let words = said(&runtime);
+    assert!(
+        words.contains("Leave Settings to open a thread?"),
+        "{words}"
+    );
+    assert!(there(&runtime, "secret-name"), "the dialog stands");
+}
+
+/// What is pressed there changes Far alone.
+#[test]
+fn the_page_of_a_machine_that_is_not_on_the_window_changes_that_one_alone() {
+    let mut runtime = about_far();
+    let here = actions(&runtime).len();
+    assert!(there(&runtime, "secret-provider-work"), "Far's providers");
+
+    click(&mut runtime, "secret-remove-work");
+    click(&mut runtime, "secret-remove-yes");
+    let (_, removal) = far_sent(&mut runtime).pop().expect("Far was asked");
+    assert_eq!(
+        removal.payload["patch"]["secretProviders"],
+        json!({"work": null})
+    );
+
+    click(&mut runtime, "secret-add");
+    write(&mut runtime, "secret-name", "Vault");
+    write(&mut runtime, "secret-account", "example.1password.com");
+    click(&mut runtime, "secret-save");
+    let (number, saved) = far_sent(&mut runtime).pop().expect("Far was asked");
+    assert_eq!(
+        saved.payload["patch"]["secretProviders"]["vault"]["config"]["account"],
+        "example.1password.com"
+    );
+    let settings = far(&mut runtime).server_config().settings().clone();
+    let answer = Ok(settings);
+    far(&mut runtime).heard(Event::Answered { number, answer });
+    settle(&mut runtime);
+    assert!(!there(&runtime, "secret-name"), "the dialog is done");
+
+    // Settings lie over this server's thread, so the window stops following what the thread alone
+    // had it follow (the card's automations), as for this server's own settings.
+    let asked: Vec<&Action> = (actions(&runtime)[here..].iter())
+        .filter(|one| !matches!(one, Action::Unfollow { .. }))
+        .collect();
+    assert!(asked.is_empty(), "this server is asked nothing: {asked:?}");
+    assert!(main_of(&runtime).secret_providers().is_empty());
+    assert_eq!(main_of(&runtime).settings_about(), Some("env-far"));
+
+    click(&mut runtime, "close-settings");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(far(&mut runtime).settings_page(), None, "let go there too");
 }
 
 // ---- the real server ----

@@ -489,7 +489,7 @@ impl Main {
     /// Asks which machines are linked. Every time the page is shown: asking probes them.
     pub(super) fn links_opened(&mut self) {
         self.links_left();
-        if self.settings_page() != Some(Page::Links) {
+        if self.own_settings_page() != Some(Page::Links) {
             return;
         }
         self.handoff.listed += 1;

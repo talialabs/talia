@@ -287,7 +287,7 @@ impl App {
         }
     }
 
-    fn has_screen(&self, environment_id: &str) -> bool {
+    pub(crate) fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
     }
@@ -412,20 +412,7 @@ impl App {
         self.show_parked(&id, Some(tx));
     }
 
-    /// The picker of the maintenance pages: shows that machine, with the same page open.
-    pub fn settings_of_machine(&mut self, environment_id: &str, page: Page, tx: &mut Tx) {
-        if self.machines.current.as_deref() != Some(environment_id) {
-            self.switch_showing(environment_id, Some(page), tx);
-        }
-    }
-
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
-        self.switch_showing(environment_id, None, tx);
-    }
-
-    /// Switches, and opens this page of the settings there; the page is then closed on the server
-    /// that is left.
-    fn switch_showing(&mut self, environment_id: &str, page: Option<Page>, tx: &mut Tx) {
         self.machines.return_to = None;
         self.machines.open = false;
         self.machines.removing = None;
@@ -447,22 +434,16 @@ impl App {
             && matches!(self.screen, Screen::Main(_))
         {
             // It is on the window already.
-            self.leave_settings_for(page);
             self.front_server(environment_id, Some(&mut *tx));
-            self.open_settings_for(page);
-            if page.is_none()
-                && let Some(main) = self.main()
-            {
+            if let Some(main) = self.main() {
                 crate::composer::focus(main, tx);
             }
             return;
         }
         if self.machines.parked(environment_id).is_some() {
             self.carry_view(environment_id);
-            self.leave_settings_for(page);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
-            self.open_settings_for(page);
             self.seen_as_it_was();
             // Which one is shown is remembered for the next start.
             self.keep(
@@ -486,10 +467,8 @@ impl App {
                 }
                 match opened {
                     Ok(Some(opened)) => {
-                        app.leave_settings_for(page);
                         app.park();
                         app.show_opened(opened, tx);
-                        app.open_settings_for(page);
                         app.read_machines();
                     }
                     Ok(None) => app.read_machines(),
@@ -497,14 +476,6 @@ impl App {
                 }
             },
         );
-    }
-
-    fn leave_settings_for(&mut self, page: Option<Page>) {
-        if page.is_some()
-            && let Some(main) = self.main_mut()
-        {
-            main.close_settings();
-        }
     }
 
     fn open_settings_for(&mut self, page: Option<Page>) {

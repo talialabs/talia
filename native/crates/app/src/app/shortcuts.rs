@@ -894,7 +894,7 @@ impl Main {
 
     /// Whether the settings are waiting for the keys of a binding.
     fn records(&self, tx: &Tx) -> bool {
-        self.settings_page() == Some(SettingsPage::Keybindings)
+        self.own_settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)
     }

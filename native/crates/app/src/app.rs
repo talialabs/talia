@@ -158,6 +158,7 @@ pub mod secrets_page;
 pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
+pub mod settings_machine;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -289,6 +290,9 @@ pub struct App {
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
+    /// The machine that was opened for a settings page about it, and the page
+    /// (`app/settings_machine.rs`).
+    pub(super) page_machine: Option<(String, settings::Page)>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -781,6 +785,7 @@ impl App {
             rename_next: None,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
+            page_machine: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1330,6 +1335,7 @@ impl App {
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
+    app.commit_page_machine();
     app.each_on_window(|app| {
         app.end_recordings();
         if let Some(main) = app.main_mut() {
@@ -1401,6 +1407,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     app.look_past_parting();
     changed |= app.hear_parked();
+    changed |= app.follow_page_machine(tx);
+    changed |= app.tend_page_machine();
     changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();

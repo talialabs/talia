@@ -1716,3 +1716,42 @@ fn retry_on_a_row_sends_again_to_the_server_of_its_pane() {
     assert_eq!(runs(&two, A), 0);
     two.end();
 }
+
+/// The same against real servers: the page's session is asked, and its changes are made, on the
+/// machine that is not on the window, and its answers are heard there.
+#[test]
+fn a_settings_page_of_the_server_that_is_not_shown_saves_on_that_one() {
+    let mut two = Two::with(|home| {
+        std::fs::write(home.path().join("feature-flags"), "secret_providers").expect("the flag");
+    });
+    let here = two.front();
+    let there = 1 - here;
+    let id = two.ids[there].clone();
+    two.runtime
+        .update(|app, _| app.open_settings_of(&id, talia_native::app::settings::Page::Secrets));
+    two.until("leave to change", |two| {
+        two.runtime.find("secret-add").is_some()
+    });
+    two.runtime.click("secret-add");
+    two.runtime.frame(FRAME);
+    for (field, words) in [
+        ("secret-name", "Vault"),
+        ("secret-account", "example.1password.com"),
+    ] {
+        two.runtime.click(field);
+        two.runtime.frame(FRAME);
+        two.types(words);
+    }
+    two.runtime.click("secret-save");
+    two.until("the new row", |two| {
+        two.runtime.find("secret-provider-vault").is_some()
+    });
+    let saved = |at: usize| {
+        let file = two.homes[at].path().join("base/userdata/settings.json");
+        std::fs::read_to_string(file).unwrap_or_default()
+    };
+    assert!(saved(there).contains("example.1password.com"));
+    assert!(!saved(here).contains("example.1password.com"));
+    assert_eq!(two.front(), here);
+    two.end();
+}
