@@ -51,6 +51,7 @@ mod dictation;
 mod dictation_two_servers;
 mod diff_comments;
 mod drag;
+mod environments_page;
 mod escape;
 mod events;
 mod favicons;

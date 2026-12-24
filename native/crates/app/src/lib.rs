@@ -101,6 +101,7 @@ mod drag_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
+mod environments_page;
 mod events_scenes;
 mod events_view;
 pub mod failed;
