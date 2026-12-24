@@ -1,7 +1,9 @@
 //! A thread that is being written: the projects it can be in, the message field, and where it will
 //! work. The web app's `DraftHeroHeadline` above its composer.
 
+use rune::text::MiddleTruncate;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::middle;
 use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
@@ -113,6 +115,20 @@ fn short(root: &str) -> String {
     }
 }
 
+/// Where a project is, cut in the middle, so that its folder's name stays.
+pub(crate) fn folder(look: &Look, root: &str) -> El {
+    let path = short(root);
+    let words = text(path.clone()).font(TINY).color(look.muted);
+    match middle::tail(&path) {
+        Some(tail) => words.truncate_middle_with(MiddleTruncate {
+            tail_graphemes: Some(tail),
+            ..MiddleTruncate::default()
+        }),
+        None => words.truncate(),
+    }
+    .help_when_truncated(path)
+}
+
 fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
     let rows = starts_view::listed(main).map(|project| {
         let chosen = project.id == draft.row.project_id;
@@ -142,12 +158,11 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
                     .truncate(),
             )
             .child(
-                row().grow(1.0).min_w(0.0).justify_end().child(
-                    text(short(&project.workspace_root))
-                        .font(TINY)
-                        .color(look.muted)
-                        .truncate(),
-                ),
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .justify_end()
+                    .child(folder(look, &project.workspace_root)),
             )
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -199,7 +214,13 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .radius(6.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(text(words).font(TINY_MEDIUM).color(look.muted))
+            .child(
+                text(words.clone())
+                    .font(TINY_MEDIUM)
+                    .color(look.muted)
+                    .truncate()
+                    .help_when_truncated(words),
+            )
             .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -270,6 +291,9 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             Mode::Checkout => button("branch", Menu::Base, name, draft.branch_words()),
         }
         .on_secondary_press(copies)
+        // Of all that stands here only a branch can be long, so it gives way.
+        .shrink()
+        .min_w(0.0)
     });
     let line = row()
         .key("strip-line")
@@ -289,4 +313,23 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .children(starts_view::menu(app, look, main, draft))
             .child(line),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Look, folder};
+
+    /// How many letters of the end stay in sight.
+    fn stays(root: &str) -> Option<usize> {
+        let path = folder(&Look::new(false), root);
+        let cold = path.text.as_ref().expect("a text").cold.get()?;
+        cold.middle_truncate.as_ref()?.tail_graphemes
+    }
+
+    #[test]
+    fn a_projects_folder_keeps_its_name() {
+        let root = "/home/keeper/work/checkouts/september/harbour-map";
+        assert_eq!(stays(root), Some("harbour-map".len()));
+        assert_eq!(stays("/home/keeper/work"), None);
+    }
 }

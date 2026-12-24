@@ -818,6 +818,14 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projects.ensureScratch`; the draft moves once the list has that project, and
   not if another thread or project was chosen since. The row is not there when the
   server has no `scratchWorkspaceRoot`.
+- The machine stands in the strip as soon as a second one is known: a button where
+  the project is on several, else only its name, also without a project
+  (`spread_view::chip`). The web app leaves the name out for the machine it is
+  served from; here nothing else on the page says where the first message starts an
+  agent.
+- A project's folder, on this page and on a new tab, is cut in the middle by the web
+  app's rule (`client/src/middle.rs`, checked against `ui/middle-truncate.tsx` by
+  `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
 - From a pull request, in the list of refs: a typed number, address or checkout
