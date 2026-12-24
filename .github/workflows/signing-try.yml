@@ -26,6 +26,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: native/scripts/cut/release-key-trial
       - name: The newest package that a run made
         run: |
           set -euo pipefail
