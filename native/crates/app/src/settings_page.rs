@@ -1,7 +1,7 @@
 //! The settings page: a sheet over the window, as the web app's, with the sections this app has, and
 //! the row at the sidebar's bottom that opens it.
 
-use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
@@ -133,10 +133,41 @@ pub fn footer(look: &Look, attention: bool) -> El {
             )
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::Appearance);
+                    main.open_settings(Page::General);
                 }
             }),
     )
+}
+
+/// `mod+f` and "/" go to the search (`SettingsSidebarNav.tsx`). Nothing happens over a list or a
+/// dialog that lies over the page, and a "/" in a field is a "/".
+pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let held = event.mods;
+    let command = held.cmd || held.ctrl;
+    let find = command && !held.alt && !held.shift && crate::keys::letter(event) == Some('f');
+    let slash = !command && !held.alt && !held.logo && event.key == Key::Text("/".into());
+    if !find && !slash {
+        return false;
+    }
+    let narrow = app.laid_out_width().is_some_and(|width| width < STRIPPED);
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let elsewhere = tx.focused().is_some() && !tx.focus_within("settings");
+    if main.settings_page().is_none()
+        || main.shows_shortcut_sheet()
+        || main.records(tx)
+        || slash && tx.text_focused()
+        || elsewhere
+    {
+        return false;
+    }
+    // The strip of signs opens to the sidebar, which has the field.
+    main.preferences.search_wide |= narrow;
+    let all = main.preferences.search.text.len();
+    main.preferences.search.set_selection(0, all);
+    tx.focus("settings-search", false);
+    true
 }
 
 /// The page, if it is open, over everything.
