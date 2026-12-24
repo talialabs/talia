@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The tests of the native app's own, from programs that another machine built (task.yml):
 #   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n | named> [words...]
-# i/n: part i of all tests of `it`; the first part has the walk through every control, which alone takes as long as the others.
+# i/n: part i of all tests of `it`, the slow ones (scripts/ci-slow-tests) dealt out by their time.
 # named: everything but `it`, a trial of the program itself, and the tests of `it` whose names contain one of the words.
 set -uo pipefail
 programs=$(cd "$1" && pwd); part=$2; shift 2
@@ -14,8 +14,11 @@ app() { (cd "$root/native/crates/app" && CARGO_MANIFEST_DIR="$PWD" "$@"); }
 if [ "$part" != named ]; then
   i=${part%/*} n=${part#*/}
   app "$programs/it" --list --format terse | sed -n 's/: test$//p' > "$programs/all"
-  if [ "$i" = 1 ]; then grep '^walk::' "$programs/all" > "$programs/mine"
-  else grep -v '^walk::' "$programs/all" | awk -v i="$i" -v n="$n" 'NR % (n - 1) == i - 2' > "$programs/mine"; fi
+  # The slow ones go one by one to the machine that has the least so far, the others in turn.
+  awk -v i="$i" -v n="$n" '
+    NR == FNR { if ($1 + 0) { least = 1; for (m = 2; m <= n; m++) if (load[m] < load[least]) least = m; load[least] += $1; at[$2] = least }; next }
+    $1 in at { if (at[$1] == i) print $1; next }
+    ++count % n == i - 1' "$root/scripts/ci-slow-tests" "$programs/all" > "$programs/mine"
   echo "$(wc -l < "$programs/mine") of $(wc -l < "$programs/all") tests"
   [ -s "$programs/mine" ] || { echo "error: no tests in this part"; exit 1; }
   mapfile -t names < "$programs/mine"

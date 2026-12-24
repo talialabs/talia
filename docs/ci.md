@@ -26,7 +26,7 @@ asked for. Without that file it is everything.
 | `server` | the server and the stand-in agent, when something below needs them | yes |
 | `chosen` | the walk's steps and the scenarios that were named | |
 | `walk`, `parity` | | all, on four and three machines |
-| `native-build`, `native` | the libraries' tests, a trial (the program draws three scenes, the tests with a real server) and the tests of the app that belong to the changed files or were named | all tests of the app on six machines; the walk through every control has one of its own |
+| `native-build`, `native` | the libraries' tests, a trial (the program draws three scenes, the tests with a real server) and the tests of the app that belong to the changed files or were named | all tests of the app on six machines, the slow ones (`scripts/ci-slow-tests`) dealt out by their time |
 | `result` | green when nothing failed | green only when every part ran |
 
 A change of the app does not run all 2,700 of its tests for a task: `ci-task --tests "<words>"` names more, and the push to
