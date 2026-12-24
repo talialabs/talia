@@ -317,6 +317,16 @@ fn settle(runtime: &mut Runtime<App>) {
     panic!("the window never comes to rest");
 }
 
+/// After "New thread": with several projects a list of them comes up, the one in use first, which
+/// Return takes.
+fn take_the_current(runtime: &mut Runtime<App>) {
+    settle(runtime);
+    if runtime.find("palette").is_some() {
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    }
+}
+
 /// Types `text`.
 fn enter_text(runtime: &mut Runtime<App>, text: &str) {
     for letter in text.chars() {

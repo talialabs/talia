@@ -3,7 +3,7 @@
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
@@ -16,6 +16,7 @@ use crate::machines::{draft, open, write};
 use crate::palette::chord;
 use crate::server::{now, until};
 use crate::threads::{choose, git, right_click, wait_out_a_double_click};
+use crate::window::main_of;
 use crate::{FRAME, enter, settle};
 
 pub(crate) fn started(store: &Store) -> Runtime<App> {
@@ -549,7 +550,8 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
                 runtime.key(KeyEvent::from(Key::Backspace));
             }
         } else {
-            let named = listed.iter().filter(|one| *one == "Lighthouse").count();
+            let here = |one: &&String| *one == "Lighthouse" || one.starts_with("Lighthouse, ");
+            let named = listed.iter().filter(here).count();
             assert_eq!(named, 1, "{listed:?}");
         }
     }
@@ -765,6 +767,7 @@ fn draft_menu(runtime: &mut Runtime<App>, words: &str) {
 /// A new thread of the shown server with these words in its field.
 fn draft_with(runtime: &mut Runtime<App>, words: &str) {
     press_once_live(runtime, "new-thread");
+    crate::take_the_current(runtime);
     until(runtime, "the new thread", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.new_draft().is_some()) && runtime.find("message").is_some()
@@ -856,6 +859,102 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
     });
     let there = runtime.state.machines.parked(&id_a).expect("beside");
     assert_eq!(there.listed_drafts()[0].preview, both[0]);
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// The Shift key goes down, or comes up.
+fn shift(runtime: &mut Runtime<App>, down: bool) {
+    let mods = Mods {
+        shift: down,
+        ..Mods::NONE
+    };
+    runtime.physical_input(PhysicalInput::Key {
+        key: PhysicalKeyCode::ShiftLeft,
+        mods,
+        pressed: down,
+        repeat: false,
+        text: None,
+        consumed_mods: Mods::NONE,
+    });
+    settle(runtime);
+}
+
+/// The rows of the open palette that say all of `words`: their key and what else stands in them.
+fn rows_saying(runtime: &Runtime<App>, words: &[&str]) -> Vec<(String, String)> {
+    let elements = runtime.elements();
+    { elements.iter() }
+        .filter(|row| row.role == "option" && !row.exiting)
+        .filter_map(|row| {
+            let within = elements
+                .iter()
+                .filter(|one| one.path.starts_with(&row.path));
+            let says: String = within.map(|one| format!("{one:?}")).collect();
+            let all = words.iter().all(|word| says.contains(word));
+            all.then(|| (row.key.clone().unwrap_or_default(), says))
+        })
+        .collect()
+}
+
+/// "New thread" asks where: the projects of every server, each with where it is, the one in use
+/// first. A thread of another server's is begun and sent there, and this one gets nothing.
+#[test]
+fn new_thread_offers_the_projects_of_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let folder = |home: &Home| {
+        let name = home.path().file_name().expect("a name");
+        name.to_string_lossy().into_owned()
+    };
+    let (here, there) = (folder(&second), folder(&first));
+
+    // With Shift it is begun at once where the open one is.
+    shift(&mut runtime, true);
+    press_once_live(&mut runtime, "new-thread");
+    shift(&mut runtime, false);
+    settle(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    assert!(main_of(&runtime).new_draft().is_some());
+    press_once_live(&mut runtime, "new-thread");
+    settle(&mut runtime);
+    let current = rows_saying(&runtime, &["Current \u{b7} ", &here]);
+    assert_eq!(current.len(), 1, "{:?}", options(&runtime));
+    assert!(rows_saying(&runtime, &["Current \u{b7} ", &there]).is_empty());
+    let theirs = rows_saying(&runtime, &[&there]);
+    assert_eq!(theirs.len(), 1, "{:?}", options(&runtime));
+
+    runtime.click(&theirs[0].0);
+    until(&mut runtime, "a new thread there", |runtime| {
+        let main = runtime.state.main();
+        runtime.state.machines.current.as_ref() == Some(&id_a)
+            && main.is_some_and(|main| main.new_draft().is_some())
+            && runtime.find("message").is_some()
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    let id = main_of(&runtime).thread_id().expect("a new thread");
+    let id = id.to_owned();
+    enter(&mut runtime, "Trim the wick");
+    until(&mut runtime, "the thread on that server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.new_draft().is_none() && main.view.shell.thread(&id).is_some())
+    });
+    let other = runtime.state.machines.parked(&id_b).expect("beside");
+    assert!(other.view.shell.thread(&id).is_none());
+    assert!(other.listed_drafts().is_empty());
 
     drop(runtime);
     tokio.block_on(async {

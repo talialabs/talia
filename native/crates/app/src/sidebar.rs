@@ -28,7 +28,6 @@ use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
 use crate::app::one_list::{Listed, RowHints};
-use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -378,17 +377,12 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         "New thread",
         true,
         |app, tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                // With a machine filtered out, the open thread may be one of its own: the
-                // project is asked for.
-                if main.hidden_servers().is_empty() {
-                    main.new_thread();
-                    composer::focus(main, tx);
-                } else {
-                    main.open_palette(now);
-                    main.palette_enter(Page::NewThreadIn);
-                }
+            // With Shift it is begun where the open one is, and nothing is asked.
+            if !tx.mods().shift {
+                app.new_thread_asked(tx);
+            } else if let Some(main) = app.main_mut() {
+                main.new_thread();
+                composer::focus(main, tx);
             }
         },
     );
