@@ -4,6 +4,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::{Action, Event};
 
+use crate::app::browse::head::Shows;
 use crate::app::{App, Main, Server};
 use crate::scenes::{NOW, Scene, tools};
 
@@ -18,6 +19,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-find-dark", |app| find(app, true)),
     ("file-comment", |app| comment(app, false)),
     ("file-comment-dark", |app| comment(app, true)),
+    ("file-steps", |app| steps(app, false)),
 ];
 
 /// Answers every request of this method that waits, with what `answer` makes of its payload.
@@ -130,6 +132,18 @@ fn contents(app: &mut App, dark: bool) {
             line("src/signal/horn.rs", 41, "// The horn starts with the first reading."),
         ]})
     });
+}
+
+/// The list of a step of the open file's path.
+fn steps(app: &mut App, dark: bool) {
+    lamp(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let src = || "src".to_owned();
+    let shows = Shows::Folder {
+        root: src(),
+        at: src(),
+    };
+    main.toggle_file_head("src/lamp.rs", shows);
 }
 
 /// A file of the tree.
