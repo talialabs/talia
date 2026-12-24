@@ -610,3 +610,30 @@ fn the_search_opens_in_the_first_row() {
     press(&mut runtime, "recent-menu-clear");
     assert!(there(&runtime, "search") && !there(&runtime, "recent-menu-trigger"));
 }
+
+/// The menu of the last searches is gone when its row is: it does not come up over the cards.
+#[test]
+fn the_last_searches_close_with_the_sidebar() {
+    let (mut runtime, _folder) = listed("short-list");
+    runtime.click("open-search");
+    settle(&mut runtime);
+    crate::enter_text(&mut runtime, "tide");
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    for cards in [false, true] {
+        runtime.click("open-search");
+        settle(&mut runtime);
+        runtime.click("recent-menu-trigger");
+        settle(&mut runtime);
+        assert!(runtime.find("recent-menu-0").is_some(), "it is open");
+        runtime.state.main_mut().expect("main").sidebar_hidden = true;
+        settle(&mut runtime);
+        if cards {
+            choose_list(&mut runtime, "cards");
+        }
+        runtime.state.main_mut().expect("main").sidebar_hidden = false;
+        settle(&mut runtime);
+        assert_eq!(runtime.find("short-list").is_none(), cards);
+        assert!(runtime.find("recent-menu-0").is_none(), "cards: {cards}");
+    }
+}

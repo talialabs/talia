@@ -106,6 +106,13 @@ impl App {
         self.searches.menu = open;
     }
 
+    /// Closes it with the field it hangs on. True when it was open.
+    pub(super) fn close_search_menu(&mut self) -> bool {
+        let was = std::mem::take(&mut self.searches.menu);
+        self.searches.open &= !was;
+        was
+    }
+
     fn searches_focus(&mut self, had: bool) {
         let has = self.searches.field || self.searches.list;
         if !has {
