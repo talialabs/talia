@@ -1,0 +1,12 @@
+#!/bin/bash
+# sudo native/scripts/cut/signer/remove: takes away all that `install` made, the keychain with its copy of the key too.
+# What was signed stays in ~/talia-signed.
+set -u
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+[ "$(id -u)" = 0 ] || { echo "with sudo"; exit 2; }
+label=dev.talialabs.talia.signer
+launchctl bootout system/$label 2>/dev/null
+rm -rf /Library/LaunchDaemons/$label.plist /Library/TaliaSigner /var/db/talia-signer
+for kind in Users Groups; do dscl . -delete /$kind/_taliasign 2>/dev/null; done
+for left in /Library/LaunchDaemons/$label.plist /Library/TaliaSigner /var/db/talia-signer; do [ ! -e "$left" ] || { echo "still there: $left"; exit 1; }; done
+echo "The signer is gone."

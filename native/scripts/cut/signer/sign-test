@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Tries the signer's `sign` with stand-ins for GitHub, Apple's programs and the ownership of files: that it signs
+# what it should, and every refusal. No Mac, key or network needed.
+#
+#   native/scripts/cut/signer/sign-test
+#
+# What the stand-ins cannot show is tried on GitHub's Mac by .github/workflows/signer.yml.
+set -euo pipefail
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d)
+trap 'rm -rf "$top"' EXIT
+mkdir "$top/bin" "$top/base"
+sed -e "s#^PATH=.*#PATH=$top/bin:\$PATH#" -e "s#^base=.*#base=$top/base#" -e "s#^home=.*#home=\$HOMES#" \
+  -e "s#/Library/LaunchDaemons/#$top/base/#" "$here/sign" >"$top/base/sign"
+[ "$(diff "$here/sign" "$top/base/sign" | grep -c '^>')" = 4 ] || { echo "sign-test: the copy is not as meant"; exit 1; }
+printf '#!/bin/sh\necho "notarize" >>"$STATE/calls"; echo "the reason"; [ ! -f "$STATE/notary refuses" ]\n' >"$top/base/notarize"
+echo ABC >"$top/base/identity"; echo ABCDE12345 >"$top/base/team"; touch "$top/base/entitlements" "$top/base/dev.talialabs.talia.signer.plist"
+chmod +x "$top/base/sign" "$top/base/notarize"
+stand_in() { cat >"$top/bin/$1"; chmod +x "$top/bin/$1"; }
+# $STATE/not roots: the name of a file, and what `stat` says of it.
+stand_in stat <<'S2'
+#!/usr/bin/env bash
+if [ "$2" = %z ]; then exec wc -c <"$3"; fi
+[ -e "$3" ] || exit 1
+if [ -f "$STATE/not roots" ] && [ "${3##*/}" = "$(head -1 "$STATE/not roots")" ]; then tail -1 "$STATE/not roots"; else echo "0 -rwxr-xr-x"; fi
+S2
+# The answers are files of $STATE/github, by the path without what follows `?`; one that is missing is no answer.
+stand_in curl <<'S2'
+#!/usr/bin/env bash
+while [ $# -gt 1 ]; do [ "$1" != -o ] || to=$2; shift; done
+path=${1#https://api.github.com/repos/talialabs/talia/}
+echo "ask $path" >>"$STATE/calls"
+file=$STATE/github/$(tr / _ <<<"${path%%\?*}")
+[ -f "$file" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+cp "$file" "$to"
+S2
+stand_in ditto <<'S2'
+#!/usr/bin/env bash
+case $1 in -x) mkdir -p "$4"; tar -xf "$3" -C "$4" 2>/dev/null ;; -c) tar -cf "$5" -C "$(dirname "$4")" "$(basename "$4")" ;; esac
+S2
+stand_in codesign <<'S2'
+#!/usr/bin/env bash
+echo "codesign $1" >>"$STATE/calls"
+[ "$1" != --display ] || echo "TeamIdentifier=$(cat "$STATE/team" 2>/dev/null || echo ABCDE12345)" >&2
+[ ! -f "$STATE/codesign refuses" ] || { echo "errSecInternalComponent" >&2; exit 1; }
+S2
+stand_in security <<<$'#!/bin/sh\necho "security $1" >>"$STATE/calls"; [ "$1" != -i ] || cat >/dev/null'
+stand_in PlistBuddy <<<$'#!/bin/sh\nsed -n "s/^${2#Print :} //p" "$3"'
+
+sha=1111111111111111111111111111111111111111 before=2222222222222222222222222222222222222222 other=3333333333333333333333333333333333333333
+count=0
+wrong() { echo "sign-test: $test: $*" >&2; cat "$HOMES/out/log" "$STATE/calls" >&2; exit 1; }
+package() { # <version> <commit> <bundle version>: as the run made it
+  local x=$STATE/made/talia-mac-app-arm64
+  rm -rf "$STATE/made"; mkdir -p "$x/talia.app/Contents/MacOS"
+  echo program >"$x/talia.app/Contents/MacOS/talia"
+  printf 'talia %s\nrelease %s\nserver %s\n' "$2" "$1" "$before" >"$x/VERSION"
+  printf 'CFBundleIdentifier dev.talialabs.talia.native\nCFBundleShortVersionString %s\n' "${3:-$1}" >"$x/talia.app/Contents/Info.plist"
+  echo "2 changes: one; two" >"$x/NEW"
+  tar -cf "$STATE/talia-mac-app-arm64.zip" -C "$STATE/made" talia-mac-app-arm64
+  tar -cf "$STATE/artifact" -C "$STATE" talia-mac-app-arm64.zip
+  sum=$(sha256sum "$STATE/artifact" | cut -d' ' -f1)
+  answer actions_runs_7_artifacts "{\"artifacts\":[{\"name\":\"talia-mac-app-arm64\",\"expired\":false,\"digest\":\"sha256:$sum\"}]}"
+}
+answer() { printf '%s\n' "$2" >"$STATE/github/$1"; }
+change() { local file=$STATE/github/$1; shift; jq "$@" "$file" >"$file.new"; mv "$file.new" "$file"; }
+begin() {
+  test=$1; count=$((count + 1))
+  export STATE=$top/$count HOMES=$top/$count/home
+  mkdir -p "$STATE/github" "$HOMES/own" "$HOMES/in" "$HOMES/out"
+  : >"$STATE/calls"; : >"$HOMES/out/log"
+  echo "0.1.0-rehearsal.9 $before" >"$HOMES/own/last"; echo word >"$HOMES/own/word"
+  answer actions_runs_7 "{\"id\":7,\"path\":\".github/workflows/cut.yml\",\"event\":\"push\",\"head_branch\":\"cut\",\"head_sha\":\"$sha\",\"conclusion\":null,
+    \"repository\":{\"full_name\":\"talialabs/talia\"},\"head_repository\":{\"full_name\":\"talialabs/talia\"}}"
+  answer actions_runs_7_jobs '{"jobs":[{"name":"app","status":"completed","conclusion":"success"},{"name":"long","status":"in_progress","conclusion":null}]}'
+  answer "compare_rewrite...$sha" '{"status":"behind"}'
+  answer "compare_$before...$sha" '{"status":"ahead"}'
+  answer actions_workflows_task.yml_runs "{\"workflow_runs\":[{\"id\":8,\"path\":\".github/workflows/task.yml\",\"event\":\"push\",\"head_branch\":\"rewrite\",
+    \"head_sha\":\"$sha\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_repository\":{\"full_name\":\"talialabs/talia\"}}]}"
+  answer actions_runs_8_jobs '{"jobs":[{"name":"result","status":"completed","conclusion":"success"}]}'
+  package 0.1.0-rehearsal.10 $sha
+}
+run() { [ ! -f "$STATE/artifact" ] || cp "$STATE/artifact" "$HOMES/in/7.zip"; "$BASH" "$top/base/sign" 2>"$STATE/errors" || true; [ ! -s "$STATE/errors" ] || { cat "$STATE/errors" >&2; wrong "it complains"; }; }
+ends() { # <refused|failed> <words>
+  run
+  local said; said=$(cat "$HOMES/out/7.said" 2>/dev/null) || wrong "it says nothing"
+  [[ $said == "$1: "*"$2"* ]] || wrong "it says '$said', not '$1: $2'"
+  [ -z "$(find "$HOMES/out" -name '*.zip')" ] || wrong "something was signed"
+  [ "$(cat "$HOMES/own/last")" = "0.1.0-rehearsal.9 $before" ] || wrong "it takes it for signed"
+  [ ! -e "$HOMES/own/work" ] || wrong "the work is left over"
+  [ -n "${late:-}" ] || ! grep -q 'codesign\|security -i' "$STATE/calls" || wrong "the key was asked for"
+}
+
+begin "what it should sign"
+run
+[ "$(cat "$HOMES/out/7.said")" = "signed 0.1.0-rehearsal.10" ] || wrong "not signed: $(cat "$HOMES/out/7.said")"
+to=$HOMES/out/0.1.0-rehearsal.10
+[ "$(ls -A "$to" | xargs)" = "SHA256SUMS new.txt talia-mac-app-arm64.zip" ] && (cd "$to" && sha256sum -c --quiet SHA256SUMS) || wrong "the folder is not as it should be"
+[ "$(cat "$to/new.txt")" = "2 changes: one; two" ] || wrong "what is new is lost"
+[ "$(cat "$HOMES/own/last")" = "0.1.0-rehearsal.10 $sha" ] || wrong "it does not remember it"
+[ ! -e "$HOMES/own/work" ] && grep -q '^security lock-keychain' "$STATE/calls" || wrong "it leaves the keychain open"
+"$BASH" "$top/base/sign"; [ "$(grep -c notarize "$STATE/calls")" = 1 ] || wrong "it does it twice without being asked"
+sleep 1; run; [[ $(cat "$HOMES/out/7.said") == "refused: 0.1.0-rehearsal.10 is not newer"* ]] || wrong "the same version is signed again"
+[ -f "$to/talia-mac-app-arm64.zip" ] || wrong "what was signed is gone"
+
+begin "identical to next"; answer "compare_rewrite...$sha" '{"status":"identical"}'; run; grep -q '^signed' "$HOMES/out/7.said" || wrong "refused"
+
+while IFS='~' read -r what file filter; do
+  begin "$what"; change "$file" "$filter"; ends refused "$(cut -d: -f2 <<<"$what")"
+done <<S2
+another branch:is no cut~actions_runs_7~.head_branch = "cut-try/1"
+another workflow:is no cut~actions_runs_7~.path = ".github/workflows/quick.yml"
+started by hand:is no cut~actions_runs_7~.event = "workflow_dispatch"
+a fork:is no cut~actions_runs_7~.head_repository.full_name = "somebody/talia"
+the answer of another run:is no cut~actions_runs_7~.id = 6
+the job app is red:the job app~actions_runs_7_jobs~.jobs[0].conclusion = "failure"
+the job app still runs:the job app~actions_runs_7_jobs~.jobs[0] |= (.status = "in_progress" | .conclusion = null)
+no job app:the job app~actions_runs_7_jobs~.jobs[0].name = "long"
+two jobs app:the job app~actions_runs_7_jobs~.jobs += [.jobs[0]]
+a commit beside next, with a workflow changed there:is not in rewrite~compare_rewrite...$sha~.status = "diverged"
+a commit that is not merged:is not in rewrite~compare_rewrite...$sha~.status = "ahead"
+complete run missing:has no complete run~actions_workflows_task.yml_runs~.workflow_runs = []
+complete run of another commit:has no complete run~actions_workflows_task.yml_runs~.workflow_runs[0].head_sha = "$other"
+complete run of a branch:has no complete run~actions_workflows_task.yml_runs~.workflow_runs[0].head_branch = "ci-task/1"
+complete run of a fork:has no complete run~actions_workflows_task.yml_runs~.workflow_runs[0].head_repository.full_name = "somebody/talia"
+complete run red:is red~actions_workflows_task.yml_runs~.workflow_runs[0].conclusion = "failure"
+complete run cancelled:is red~actions_workflows_task.yml_runs~.workflow_runs[0].conclusion = "cancelled"
+complete run still going:is not done~actions_workflows_task.yml_runs~.workflow_runs[0] |= (.status = "in_progress" | .conclusion = null)
+the newest complete run counts:is red~actions_workflows_task.yml_runs~.workflow_runs += [.workflow_runs[0] | .id = 9 | .conclusion = "failure"]
+its job result skipped:its job result~actions_runs_8_jobs~.jobs[0].conclusion = "skipped"
+its job result missing:its job result~actions_runs_8_jobs~.jobs = []
+wrong sum:is not the one that~actions_runs_7_artifacts~.artifacts[0].digest = "sha256:$(printf '0%.0s' {1..64})"
+no sum:no one sum~actions_runs_7_artifacts~.artifacts[0].digest = null
+package expired:no one sum~actions_runs_7_artifacts~.artifacts[0].expired = true
+two packages:no one sum~actions_runs_7_artifacts~.artifacts += [.artifacts[0]]
+an older commit:does not come after~compare_$before...$sha~.status = "behind"
+S2
+
+begin "another file"; echo more >>"$STATE/artifact"; ends refused "is not the one that"
+begin "an older version"; package 0.1.0-rehearsal.8 $sha; ends refused "is not newer"
+begin "the version signed last"; package 0.1.0-rehearsal.9 $sha; ends refused "is not newer"
+begin "a version that is none"; package "1.0 && x" $sha; ends refused "does not say its version"
+begin "made of another commit"; package 0.1.0-rehearsal.10 $other; ends refused "is not made of"
+begin "the app says another version"; package 0.1.0-rehearsal.10 $sha 0.1.0-rehearsal.11; ends refused "is not talia.app"
+
+for file in $(ls "$top/1/github"); do
+  begin "GitHub does not answer: $file"; rm "$STATE/github/$file"; ends failed "GitHub did not answer"
+  begin "GitHub answers something else: $file"; echo "<html>" >"$STATE/github/$file"; ends failed "GitHub's answer cannot be read"
+  begin "GitHub answers without what is asked: $file"; echo "{}" >"$STATE/github/$file"; run
+  [[ $(cat "$HOMES/out/7.said") =~ ^(refused|failed) ]] && [ -z "$(find "$HOMES/out" -name '*.zip')" ] || wrong "it signs"
+done
+begin "asked again after a failure"; mv "$STATE/github/actions_runs_7" "$STATE/kept"; ends failed "GitHub did not answer"
+mv "$STATE/kept" "$STATE/github/actions_runs_7"; sleep 1; run; grep -q '^signed' "$HOMES/out/7.said" || wrong "it does not try again"
+
+late=yes
+begin "the notary refuses"; touch "$STATE/notary refuses"; ends failed "Apple's check: the reason"
+begin "the key cannot be used"; touch "$STATE/codesign refuses"; ends failed "codesign: errSecInternalComponent"
+begin "another team"; echo ZZZZZ12345 >"$STATE/team"; ends failed "signed for the team 'ZZZZZ12345'"
+late=
+
+for who in "501 -rwxr-xr-x" "0 -rwxrwxr-x" "0 -rwxr-xrwx"; do for file in base sign notarize entitlements identity team dev.talialabs.talia.signer.plist; do
+  begin "$file can be changed: $who"; printf '%s\n%s\n' "$file" "$who" >"$STATE/not roots"; run
+  [ ! -e "$HOMES/out/7.said" ] && grep -q "does not run" "$HOMES/out/log" && [ ! -s "$STATE/calls" ] || wrong "it runs"
+done; done
+
+begin "names that are no run, and a link"
+cp "$STATE/artifact" "$HOMES/in/7;id.zip"; cp "$STATE/artifact" "$HOMES/in/07.zip"; ln -s "$STATE/artifact" "$HOMES/in/9.zip"; rm "$STATE/artifact"; run
+[ -z "$(find "$HOMES/out" -name '*.said')" ] && [ ! -s "$STATE/calls" ] || wrong "it takes them"
+
+echo "sign-test: $count passed"

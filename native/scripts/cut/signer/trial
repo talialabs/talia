@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Tries the signer for real on a Mac that nobody uses (GitHub's; it needs sudo without a password): installed by
+# `install`, started by launchd as its hidden user, with a keychain of its own and a certificate made here.
+#
+#   native/scripts/cut/signer/trial <artifact.zip: the package of a cut, as GitHub gives it out> <a folder to work in>
+#
+# Three things are not the real ones: the certificate (nobody trusts it, so it has no team), Apple's check, and
+# GitHub, whose answers come from this Mac; one request goes to the real one.
+set -euo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "only on GitHub's Mac: it makes a user and trusts a certificate"; exit 2; }
+artifact=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); mkdir -p "$2"; work=$(cd "$2" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+home=/var/db/talia-signer
+step() { echo "== $*"; }
+wrong() { echo "trial: $*" >&2; sudo cat $home/out/log $home/out/errors $home/out/*.said 2>/dev/null >&2 || true; exit 1; }
+
+step "a certificate"
+cd "$work"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem -subj "/CN=Developer ID Application: Trial (TRIAL12345)/OU=TRIAL12345" \
+  -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" -addext "basicConstraints=critical,CA:false" 2>/dev/null
+openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out trial.p12 -passout pass:trial 2>/dev/null ||
+  openssl pkcs12 -export -inkey key.pem -in cert.pem -out trial.p12 -passout pass:trial
+sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
+
+step "the copy to install"
+mkdir -p copy/a/b; cp -R "$here" copy/a/b/signer; cp "$here/../../mac-app.entitlements" copy/
+signer=$work/copy/a/b/signer
+sed -i '' -e 's#^as .*notarytool store-credentials.*#true#' -e 's#grep -qx "TeamIdentifier=$team"#grep -q "Authority=Developer ID Application: Trial"#' "$signer/install"
+sed -i '' -e 's#^api=.*#api=http://127.0.0.1:8123/repos#' -e 's#--proto =https#--proto =http#' -e 's#^  \[ "$is" = "$team" \].*#  true#' "$signer/sign"
+printf '#!/bin/bash\necho "the trial asks nobody"\n' >"$signer/notarize"
+for file in install sign; do diff "$here/$file" "$signer/$file" || true; done
+
+step "what GitHub would answer"
+mkdir -p answers inner
+ditto -x -k "$artifact" inner/outer; ditto -x -k inner/outer/talia-mac-app-arm64.zip inner
+version=$(sed -n 's/^release //p' inner/talia-mac-app-arm64/VERSION) sha=$(sed -n 's/^talia //p' inner/talia-mac-app-arm64/VERSION)
+before=2222222222222222222222222222222222222222
+answer() { printf '%s\n' "$2" >"answers/$1"; }
+answer actions_runs_7 "{\"id\":7,\"path\":\".github/workflows/cut.yml\",\"event\":\"push\",\"head_branch\":\"cut\",\"head_sha\":\"$sha\",\"repository\":{\"full_name\":\"talialabs/talia\"},\"head_repository\":{\"full_name\":\"talialabs/talia\"}}"
+answer actions_runs_7_jobs '{"jobs":[{"name":"app","status":"completed","conclusion":"success"}]}'
+answer "compare_rewrite...$sha" '{"status":"identical"}'
+answer "compare_$before...$sha" '{"status":"ahead"}'
+answer actions_workflows_task.yml_runs "{\"workflow_runs\":[{\"id\":8,\"path\":\".github/workflows/task.yml\",\"event\":\"push\",\"head_branch\":\"rewrite\",\"head_sha\":\"$sha\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_repository\":{\"full_name\":\"talialabs/talia\"}}]}"
+answer actions_runs_8_jobs '{"jobs":[{"name":"result","status":"completed","conclusion":"failure"}]}'
+answer actions_runs_7_artifacts "{\"artifacts\":[{\"name\":\"talia-mac-app-arm64\",\"expired\":false,\"digest\":\"sha256:$(shasum -a 256 "$artifact" | cut -d' ' -f1)\"}]}"
+cat >serve.py <<'P'
+import http.server, os, urllib.parse
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path.removeprefix("/repos/talialabs/talia/").replace("/", "_")
+        try: body = open(os.path.join("answers", os.path.basename(path)), "rb").read()
+        except OSError: return self.send_error(404)
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+http.server.HTTPServer(("127.0.0.1", 8123), H).serve_forever()
+P
+python3 serve.py 2>served.log & server=$!
+trap 'kill $server' EXIT
+
+step "installed"
+printf 'trial\n' | sudo "$signer/install" "$work/trial.p12" nobody@example.invalid 0.1.0-rehearsal.1 $before
+sudo launchctl print system/dev.talialabs.talia.signer | grep -E 'state|username|program =' || true
+
+step "what whoever is this user can do: nothing to it"
+for file in /Library/TaliaSigner/sign /Library/LaunchDaemons/dev.talialabs.talia.signer.plist; do ! (: >>"$file") 2>/dev/null || wrong "$file can be written"; done
+! mv /Library/TaliaSigner /Library/TaliaSigner.x 2>/dev/null || wrong "it can be moved away"
+! mv $home/out $home/x 2>/dev/null || wrong "its folder can be moved"
+! ls $home/own >/dev/null 2>&1 || wrong "its keychain can be read"
+! security find-identity -p codesigning | grep -q Trial || wrong "the key is in this user's keychain"
+
+ask() { # puts the file there as the sender does, and waits for the answer
+  local run=$1 file=$2 _
+  sleep 1; cp "$file" "$home/in/$run.new"; touch "$work/asked"; mv "$home/in/$run.new" "$home/in/$run.zip"
+  for _ in $(seq 120); do [ ! "$home/out/$run.said" -nt "$work/asked" ] || { cat "$home/out/$run.said"; return; }; sleep 1; done
+  wrong "no answer in two minutes"
+}
+step "refused, and then signed when GitHub says something else"
+said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: the complete run 8 "* ]] || wrong "not refused"
+answer actions_runs_8_jobs '{"jobs":[{"name":"result","status":"completed","conclusion":"success"}]}'
+SECONDS=0; said=$(ask 7 "$artifact"); echo "$said ($SECONDS s)"; [ "$said" = "signed $version" ] || wrong "not signed"
+(cd "$home/out/$version" && ls -l && shasum -a 256 -c SHA256SUMS && cat new.txt)
+ditto -x -k "$home/out/$version/talia-mac-app-arm64.zip" signed
+app=signed/talia-mac-app-arm64/talia.app
+codesign --verify --strict --deep --verbose=2 "$app"
+for made in "$app" "$app/Contents/MacOS/talia"; do
+  codesign --display --verbose=4 "$made" >shown 2>&1; grep -E '^(Authority|Timestamp|CodeDirectory)' shown
+  grep -q '^Authority=Developer ID Application: Trial' shown && grep -q '^Timestamp=' shown && grep -q 'flags=0x10000(runtime)' shown || wrong "$made is not signed as it should be"
+done
+codesign --display --entitlements - "$app" 2>/dev/null | grep -q audio-input || wrong "the microphone is lost"
+said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: $version is not newer"* ]] || wrong "signed twice"
+
+step "the real GitHub"
+sudo sed -i '' -e 's#^api=.*#api=https://api.github.com/repos#' -e 's#--proto =http #--proto =https #' /Library/TaliaSigner/sign
+said=$(ask "$REAL_RUN" "$artifact"); echo "$said"
+[[ $said == "refused: run $REAL_RUN is no cut of talialabs/talia, but: $REAL_RUN .github/workflows/cut.yml push talialabs/talia talialabs/talia cut-try/"* ]] || wrong "it does not understand GitHub"
+
+step "its files are not root's: it does not run"
+sudo chown "$USER" /Library/TaliaSigner/entitlements
+cp "$artifact" "$home/in/11.zip"; sleep 15
+[ ! -e "$home/out/11.said" ] && grep -q 'does not run: /Library/TaliaSigner/entitlements' "$home/out/log" || wrong "it runs"
+
+step "removed"
+sudo "$signer/remove"
+! dscl . -read /Users/_taliasign >/dev/null 2>&1 || wrong "its user is still there"
+! sudo launchctl print system/dev.talialabs.talia.signer >/dev/null 2>&1 || wrong "launchd still has it"
+echo "trial: all as it should be"

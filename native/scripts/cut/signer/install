@@ -1,0 +1,88 @@
+#!/bin/bash
+# Installs the signer (`sign` beside this says what it does and what it refuses) on the Mac of whoever owns the key:
+#
+#   sudo native/scripts/cut/signer/install <key.p12> <Apple ID> <version signed last> <its commit, 40 digits>
+#
+# By hand, in Terminal. It asks for the password of the .p12 (made in Keychain Access: the certificate "Developer ID
+# Application", Export) and for an app-specific password of the Apple ID (account.apple.com), for Apple's check.
+# It makes: the hidden user _taliasign, /Library/TaliaSigner (root's), /var/db/talia-signer (the keychain, what is
+# asked and what is signed) and /Library/LaunchDaemons/dev.talialabs.talia.signer.plist. `remove` takes all away.
+# Nothing in the login keychain is changed, and the .p12 stays where it is: delete it afterwards.
+set -eu -o pipefail
+umask 022
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/libexec
+[ $# = 4 ] && [[ $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] && [[ $4 =~ ^[0-9a-f]{40}$ ]] || { sed -n 2,11p "$0"; exit 2; }
+[ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || { echo "with sudo, as the user whose app takes the updates"; exit 2; }
+[ -x /usr/bin/jq ] || { echo "this needs macOS 15 or later"; exit 1; }
+p12=$1 apple=$2 version=$3 commit=$4
+here=$(cd "$(dirname "$0")" && pwd)
+base=/Library/TaliaSigner home=/var/db/talia-signer user=_taliasign label=dev.talialabs.talia.signer
+own=$home/own chain=$home/own/signer.keychain-db
+[ ! -e "$base" ] && [ ! -e "$home" ] || { echo "it is there already: first $here/remove"; exit 1; }
+[ -f "$p12" ] || { echo "there is no $p12"; exit 1; }
+for tool in notarytool stapler; do
+  [ -x /Library/Developer/CommandLineTools/usr/bin/$tool ] || { echo "first, without sudo: xcode-select --install"; exit 1; }
+done
+printf 'Password of %s: ' "$p12"; IFS= read -rs secret; echo
+case $secret in *[\"\\]*) echo 'choose one without " and \'; exit 1 ;; esac
+trap '[ $? = 0 ] || echo "NOT installed. Take away what was made: sudo $here/remove"' EXIT
+
+# A user nobody logs in as.
+if ! dscl . -read /Users/$user >/dev/null 2>&1; then
+  id=300
+  while dscl . -list /Users UniqueID | awk '{ print $2 }' | grep -qx $id || dscl . -list /Groups PrimaryGroupID | awk '{ print $2 }' | grep -qx $id; do id=$((id + 1)); done
+  dscl . -create /Groups/$user; dscl . -create /Groups/$user PrimaryGroupID $id
+  dscl . -create /Users/$user; dscl . -create /Users/$user UniqueID $id; dscl . -create /Users/$user PrimaryGroupID $id
+  dscl . -create /Users/$user UserShell /usr/bin/false; dscl . -create /Users/$user NFSHomeDirectory $own
+  dscl . -create /Users/$user RealName "talia signer"; dscl . -create /Users/$user IsHidden 1; dscl . -create /Users/$user Password '*'
+fi
+mkdir "$home" "$own" "$home/in" "$home/out" "$own/Library" "$own/Library/Preferences"
+chmod 700 "$own"
+chown -R $user:$user "$own" "$home/out"
+chown "$SUDO_USER" "$home/in"
+as() { sudo -u $user -H env HOME="$own" "$@"; }
+
+# The key, in a keychain that only this user and root can read. Passwords go in by a pipe: `ps` shows arguments.
+word=$(openssl rand -hex 32)
+printf '%s' "$word" >"$own/word"; chmod 600 "$own/word"; chown $user "$own/word"
+cp "$p12" "$own/key.p12"; chown $user "$own/key.p12"; chmod 600 "$own/key.p12"
+{
+  printf 'create-keychain -p "%s" "%s"\n' "$word" "$chain"
+  printf 'set-keychain-settings -t 7200 "%s"\n' "$chain"
+  printf 'unlock-keychain -p "%s" "%s"\n' "$word" "$chain"
+  printf 'import "%s" -k "%s" -f pkcs12 -P "%s" -T /usr/bin/codesign\n' "$own/key.p12" "$chain" "$secret"
+  printf 'set-key-partition-list -S apple-tool:,apple: -s -k "%s" "%s"\n' "$word" "$chain"
+  printf 'list-keychains -d user -s "%s" /Library/Keychains/System.keychain\n' "$chain"
+} | as security -i >/dev/null
+rm -f "$own/key.p12"; secret=
+# Apple's certificates between the key's and the root, from where they are on this Mac.
+sudo -u "$SUDO_USER" -H security find-certificate -a -c "Developer ID Certification Authority" -p >"$own/between.pem" 2>/dev/null || true
+[ ! -s "$own/between.pem" ] || as security import "$own/between.pem" -k "$chain" >/dev/null 2>&1 || true
+rm -f "$own/between.pem"
+found=$(as security find-identity -v -p codesigning "$chain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "\(.*\)"$/\1 \2/p')
+[ "$(grep -c . <<<"$found")" = 1 ] || { echo "the .p12 must hold exactly one key for signing, and the right password: ${found:-none}"; exit 1; }
+team=$(sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p' <<<"$found")
+[ -n "$team" ] || { echo "no team in: $found"; exit 1; }
+
+mkdir "$base"
+install -o root -g wheel -m 755 "$here/sign" "$here/notarize" "$base/"
+install -o root -g wheel -m 644 "$here/../../mac-app.entitlements" "$base/entitlements"
+printf '%s\n' "${found%% *}" >"$base/identity"
+printf '%s\n' "$team" >"$base/team"
+chown root:wheel "$base" "$base"/*
+printf '%s %s\n' "$version" "$commit" >"$own/last"; chown $user "$own/last"
+
+# One signature, by this user, before anything is said to work.
+cp /usr/bin/true "$own/tried"; chown $user "$own/tried"
+as codesign --force --options runtime --timestamp --keychain "$chain" --sign "${found%% *}" "$own/tried"
+as codesign --display --verbose=2 "$own/tried" 2>&1 | grep -qx "TeamIdentifier=$team" || { echo "the signature is not of $team"; exit 1; }
+rm -f "$own/tried"
+echo "Now the app-specific password of $apple, for Apple's check:"
+as /Library/Developer/CommandLineTools/usr/bin/notarytool store-credentials talia --apple-id "$apple" --team-id "$team" --keychain "$chain"
+as security lock-keychain "$chain"
+
+install -o root -g wheel -m 644 "$here/signer.plist" /Library/LaunchDaemons/$label.plist
+launchctl bootstrap system /Library/LaunchDaemons/$label.plist
+echo "Installed, as ${found#* }. It signs what comes after $version."
+(cd "$base" && shasum -a 256 sign notarize entitlements)
+echo "Now delete $p12."

@@ -1,0 +1,151 @@
+#!/bin/bash
+# The signer of a Mac with a key: a program of macOS (launchd) under a hidden user of its own, `_taliasign`, whose
+# keychain holds the key. `install` puts it into /Library/TaliaSigner, where only root can change it.
+#
+# Asked for with one file, in/<run>.zip: the artifact of a run of cut.yml, as GitHub gives it out. The number in its
+# name is all that is taken from whoever asks. What may be signed is asked of GitHub here, each time:
+#   - the run is of cut.yml, started by a push to the branch `cut` of our repository, and its job `app` passed;
+#   - its commit is in `rewrite` (the public name of next) now, so the workflow and the scripts were next's own;
+#   - the complete run of exactly this commit (task.yml, a push to `rewrite`, the job `result`) passed;
+#   - the file is the one that run made (GitHub's own sum of it);
+#   - it is newer, by its number and by its commit, than what was signed last.
+# The version and what is new are read from the checked file. No answer from GitHub: no signature.
+#
+# out/<version>/ then has talia-mac-app-arm64.zip, SHA256SUMS and new.txt, as the app's updater reads them, and
+# out/<run>.said one line: "signed <version>", "refused: ..." (asking again changes nothing until GitHub says
+# something else) or "failed: ..." (something went wrong; ask again). To ask again, put the file there again.
+#
+# macOS runs it with bash 3.2. sign-test tries every refusal with stand-ins.
+set -u -o pipefail
+umask 022
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/libexec
+base=/Library/TaliaSigner
+home=/var/db/talia-signer
+api=https://api.github.com/repos
+repository=talialabs/talia
+line=rewrite
+name=talia-mac-app-arm64
+own=$home/own
+export HOME=$own
+
+log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >>"$home/out/log"; }
+# In a subshell for each request: these end the request, not the program.
+end() {
+  log "$run: $*"
+  printf '%s\n' "$*" >"$home/out/.said.new" && mv -f "$home/out/.said.new" "$home/out/$run.said"
+  exit 9
+}
+refuse() { end "refused: $*"; }
+fail() { end "failed: $*"; }
+
+# What runs here can only be changed by root: else whoever changed it signs what they like.
+for file in "$base" "$base/sign" "$base/notarize" "$base/entitlements" "$base/identity" "$base/team" /Library/LaunchDaemons/dev.talialabs.talia.signer.plist; do
+  is=$(stat -f '%u %Sp' "$file" 2>/dev/null) || is=missing
+  case $is in
+    "0 "?????"-"??"-"*) [ ! -L "$file" ] || is=link ;;
+    *) is="not root's alone: $is" ;;
+  esac
+  case $is in "0 "*) ;; *) log "does not run: $file is $is"; exit 1 ;; esac
+done
+# No lock: launchd starts no second one beside this.
+
+ask() { # <path below the repository>: into $work/answer
+  curl -q -sS --fail --proto =https --max-time 60 --retry 2 -H 'Accept: application/vnd.github+json' -A talia-signer \
+    -o "$work/answer" "$api/$repository/$1" 2>"$work/curl" || fail "GitHub did not answer ($1): $(tail -1 "$work/curl")"
+  jq -e 'type == "object"' "$work/answer" >/dev/null 2>&1 || fail "GitHub's answer cannot be read ($1)"
+}
+said() { jq -r "$@" "$work/answer" 2>/dev/null || fail "GitHub's answer is not as it was ($*)"; }
+passed() { # <run> <job>: exactly one job of that name, and it passed
+  ask "actions/runs/$1/jobs?per_page=100"
+  local how
+  how=$(said --arg job "$2" '[.jobs[] | select(.name == $job) | "\(.status) \(.conclusion)"] | join(",")') || exit 9
+  [ "$how" = "completed success" ]
+}
+
+request() {
+  work=$own/work
+  rm -rf "$work"; mkdir -m 700 "$work" || exit 1
+  # However this ends, the keychain is locked again.
+  trap 'security lock-keychain "$own/signer.keychain-db" 2>/dev/null; rm -rf "$own/work"' EXIT
+  local about sha where all is app folder version last new size to
+  # A copy of our own: what is looked at below is what gets signed.
+  size=$(stat -f %z "$home/in/$run.zip") || fail "the file cannot be read"
+  [ "$size" -lt 1000000000 ] || refuse "the file is too large"
+  cp "$home/in/$run.zip" "$work/artifact.zip" 2>/dev/null || fail "the file cannot be read"
+
+  ask "actions/runs/$run"
+  about=$(said '[.id, .path, .event, .repository.full_name, .head_repository.full_name, .head_branch] | map(tostring) | join(" ")') || exit 9
+  [ "$about" = "$run .github/workflows/cut.yml push $repository $repository cut" ] || refuse "run $run is no cut of $repository, but: $about"
+  sha=$(said .head_sha) || exit 9
+  [[ $sha =~ ^[0-9a-f]{40}$ ]] || refuse "run $run names no commit"
+  passed "$run" app || refuse "the job app of run $run did not pass"
+
+  ask "compare/$line...$sha?per_page=1"
+  where=$(said .status) || exit 9
+  [ "$where" = identical ] || [ "$where" = behind ] || refuse "$sha is not in $line now ($where)"
+
+  ask "actions/workflows/task.yml/runs?head_sha=$sha&event=push&branch=$line&per_page=100"
+  all=$(said --arg sha "$sha" --arg line "$line" --arg r "$repository" '[.workflow_runs[] | select(.path == ".github/workflows/task.yml"
+    and .event == "push" and .head_branch == $line and .head_sha == $sha and .head_repository.full_name == $r)] | max_by(.id) // {}
+    | "\(.id) \(.status) \(.conclusion)"') || exit 9
+  case $all in
+    "null "*) refuse "$sha has no complete run" ;;
+    *" completed success") passed "${all%% *}" result || refuse "the complete run ${all%% *} of $sha did not pass (its job result)" ;;
+    *" completed "*) refuse "the complete run of $sha is red ($all)" ;;
+    *) refuse "the complete run of $sha is not done ($all)" ;;
+  esac
+
+  ask "actions/runs/$run/artifacts?name=$name&per_page=100"
+  is=$(said --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false) | .digest] | join(",")') || exit 9
+  [[ $is =~ ^sha256:[0-9a-f]{64}$ ]] || refuse "GitHub has no one sum for the package of run $run"
+  [ "$is" = "sha256:$(shasum -a 256 "$work/artifact.zip" | awk '{ print $1 }')" ] || refuse "the file is not the one that run $run made"
+
+  ditto -x -k "$work/artifact.zip" "$work/outer" && [ "$(ls -A "$work/outer")" = $name.zip ] || fail "the artifact does not hold $name.zip"
+  ditto -x -k "$work/outer/$name.zip" "$work/inner" && [ "$(ls -A "$work/inner")" = $name ] || fail "the package cannot be unpacked"
+  folder=$work/inner/$name app=$work/inner/$name/talia.app
+  version=$(sed -n 's/^release //p' "$folder/VERSION")
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] || refuse "it does not say its version"
+  [ "$(sed -n 's/^talia //p' "$folder/VERSION")" = "$sha" ] || refuse "it is not made of $sha"
+  [ "$(PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.talialabs.talia.native ] &&
+    [ "$(PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version" ] || refuse "it is not talia.app $version"
+  new=$(head -1 "$folder/NEW" | cut -c 1-300)
+
+  last=$(cat "$own/last") || fail "what was signed last is not known"
+  [ "$version" != "${last% *}" ] && [ "$(printf '%s\n' "$version" "${last% *}" | sort -V | tail -1)" = "$version" ] ||
+    refuse "$version is not newer than ${last% *}, which was signed last"
+  ask "compare/${last#* }...$sha?per_page=1"
+  where=$(said .status) || exit 9
+  [ "$where" = ahead ] || refuse "$sha does not come after ${last#* }, which was signed last ($where)"
+
+  printf 'unlock-keychain -p "%s" "%s"\n' "$(cat "$own/word")" "$own/signer.keychain-db" | security -i >/dev/null 2>"$work/err" ||
+    fail "the keychain does not open: $(tail -1 "$work/err")"
+  local identity team; identity=$(cat "$base/identity") team=$(cat "$base/team")
+  {
+    codesign --force --options runtime --timestamp --keychain "$own/signer.keychain-db" --sign "$identity" "$app/Contents/MacOS/talia" &&
+      codesign --force --options runtime --timestamp --entitlements "$base/entitlements" --keychain "$own/signer.keychain-db" --sign "$identity" "$app" &&
+      codesign --verify --strict --deep "$app"
+  } 2>"$work/err" || fail "codesign: $(tail -1 "$work/err")"
+  is=$(codesign --display --verbose=2 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+  [ "$is" = "$team" ] || fail "signed for the team '$is', not $team"
+  "$base/notarize" "$app" "$own/signer.keychain-db" "$work" >"$work/err" 2>&1 || { cp "$work/err" "$home/out/$run.notary"; fail "Apple's check: $(tail -1 "$work/err")"; }
+
+  to=$home/out/.$version.new
+  rm -rf "$to"; mkdir "$to" && ditto -c -k --keepParent "$folder" "$to/$name.zip" &&
+    (cd "$to" && shasum -a 256 $name.zip >SHA256SUMS) && printf '%s\n' "$new" >"$to/new.txt" || fail "it could not be packed"
+  # First what is remembered: nothing is ever signed twice for the outside.
+  printf '%s %s\n' "$version" "$sha" >"$own/last.new" && mv -f "$own/last.new" "$own/last" || fail "it could not be written down"
+  rm -rf "${home:?}/out/$version"; mv "$to" "$home/out/$version" || fail "it could not be put out"
+  end "signed $version"
+}
+
+# What comes while it works is seen in the next round; not without end, whatever the times of the files say.
+for round in 1 2 3 4 5; do
+  for file in "$home"/in/*.zip; do
+    run=$(basename "$file" .zip)
+    [[ $run =~ ^[1-9][0-9]{0,19}$ ]] && [ -f "$file" ] && [ ! -L "$file" ] || continue
+    [ ! -e "$home/out/$run.said" ] || [ "$file" -nt "$home/out/$run.said" ] || continue
+    (request)
+    [ -e "$home/out/$run.said" ] && [ ! "$file" -nt "$home/out/$run.said" ] || (fail "it broke off")
+  done
+done
+exit 0

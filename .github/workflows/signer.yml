@@ -1,0 +1,33 @@
+# Tries the signer of a Mac with a key (native/scripts/cut/signer) on a Mac that nobody uses: a push to signer-try/**.
+# It takes the package of the newest cut that was a trial; its certificate is made there, and nothing is published.
+name: Signer
+
+on:
+  push:
+    branches: ["signer-try/**"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  signer:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: native/scripts/cut/signer/sign-test
+      - name: The package of a cut
+        run: |
+          set -euo pipefail
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cut.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.head_branch | startswith("cut-try/")) | .id'); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name == "talia-mac-app-arm64" and .expired == false) | .id')
+            [ -n "$id" ] || continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$RUNNER_TEMP/artifact.zip"
+            echo "REAL_RUN=$run" >>"$GITHUB_ENV"
+            exit 0
+          done
+          echo "no cut has a package" >&2; exit 1
+      - run: native/scripts/cut/signer/trial "$RUNNER_TEMP/artifact.zip" "$RUNNER_TEMP/signer"
