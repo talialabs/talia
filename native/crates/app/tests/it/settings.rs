@@ -171,7 +171,7 @@ fn the_command_is_in_the_list_and_a_button_puts_the_limits_away() {
     let mut runtime = scene("limits");
     runtime.click("message");
     crate::enter_text(&mut runtime, "/usage");
-    runtime.click("suggestion:slash:usage-limits");
+    runtime.click("suggestion:command:usage-limits");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).draft_words(), "");
     let (dismiss, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
