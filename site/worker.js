@@ -1,5 +1,5 @@
 // The page itself is the static files in public/. The worker keeps two addresses that existed before them, hands on
-// the live count (a small file on the branch `status` of this repository), and knows where the newest Mac app is.
+// the live count (a small file on the branch `status` of this repository), and knows where the newest Mac app and its pictures are.
 const COUNT = "https://raw.githubusercontent.com/talialabs/talia/status/status.json";
 
 const RELEASES = "https://github.com/talialabs/talia/releases";
@@ -23,6 +23,14 @@ async function mac() {
   return new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
 }
 
+// The app as its newest version draws it (site-pictures.yml), or the pictures that came with the page.
+const PICTURES = "https://raw.githubusercontent.com/talialabs/talia/site-pictures";
+async function picture(name, request, env) {
+  const got = await fetch(`${PICTURES}/${name}.webp`, { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "400-599": 60 } } }).catch(() => null);
+  if (!got?.ok) return env.ASSETS.fetch(request);
+  return new Response(got.body, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
+}
+
 async function count() {
   const minute = Math.floor(Date.now() / 60000);
   const got = await fetch(`${COUNT}?m=${minute}`, { cf: { cacheEverything: true, cacheTtl: 60 } }).catch(() => null);
@@ -39,6 +47,8 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname === "/github") return Response.redirect("https://github.com/talialabs/talia", 302);
+    const drawn = url.pathname.match(/^\/app\/((?:light|dark)(?:-narrow)?)\.webp$/);
+    if (drawn) return picture(drawn[1], request, env);
     if (url.pathname === "/status.json") return count();
     if (url.pathname === "/download/mac") return mac();
     return env.ASSETS.fetch(request);

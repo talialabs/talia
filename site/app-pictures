@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The pictures of the app on the page: the real app draws them, with the invented threads of its scenes `light` and `dark`.
+#   site/app-pictures draw <talia-native> <folder>     the app's own drawings, without a window or a server
+#   site/app-pictures finish <folder> <folder>         light, dark, light-narrow and dark-narrow .webp for the page
+# `finish` needs ImageMagick. site-pictures.yml runs both for each published version.
+set -euo pipefail
+fail() { echo "app-pictures: $*" >&2; exit 1; }
+[ $# = 3 ] || { sed -n 2,5p "$0" >&2; exit 2; }
+mkdir -p "$3"
+case $1 in
+draw)
+  home=$(mktemp -d)
+  for look in light dark; do
+    HOME=$home "$2" --snap "$3/$look.png" --scene "$look" --settle --size 1360x860 --scale 4
+    [ -s "$3/$look.png" ] || fail "$look was not drawn"
+  done
+  rm -rf "$home"
+  ;;
+finish)
+  # The app leaves room for the window's three buttons, which macOS draws and a drawing without a window lacks.
+  # Their places are those of a real window: 23, 43 and 63 points from the left, 23 from the top, 12 wide.
+  buttons=(-stroke none -fill '#ff5f57' -draw 'circle 92,92 92,68' -fill '#febc2e' -draw 'circle 172,92 172,68'
+    -fill '#28c840' -draw 'circle 252,92 252,68')
+  for look in light dark; do
+    [ "$(identify -format '%wx%h' "$2/$look.png")" = 5440x3440 ] || fail "$look.png has another size"
+    # One colour all over is no picture of an app.
+    [ "$(convert "$2/$look.png" -resize 340x -unique-colors -format '%w' info:)" -gt 200 ] || fail "$look.png is empty"
+    convert "$2/$look.png" "${buttons[@]}" -strip "$3/whole.png"
+    convert "$3/whole.png" -resize '2000x1264!' -quality 88 "$3/$look.webp"
+    # On a phone only the list, as large as the app has it on a computer.
+    convert "$3/whole.png" -crop 1024x1840+0+0 +repage -quality 88 "$3/$look-narrow.webp"
+    rm "$3/whole.png"
+  done
+  ;;
+*) fail "draw or finish, not $1" ;;
+esac
