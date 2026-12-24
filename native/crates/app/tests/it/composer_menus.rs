@@ -183,6 +183,8 @@ fn the_app_knows_of_each_list_that_floats_and_closes_no_tab_behind_it() {
             runtime.update(|app, _| app.main_mut().expect("a screen").close_menu());
             settle(&mut runtime);
             assert!(!main_of(&runtime).is_listed_over(), "{of:?}: {name} closed");
+            // Without those of the model list itself.
+            let before = tabs(&runtime);
             runtime.key(close.clone());
             settle(&mut runtime);
             assert_ne!(tabs(&runtime), before, "{of:?}: with nothing open");
