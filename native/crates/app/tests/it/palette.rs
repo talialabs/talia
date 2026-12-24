@@ -191,6 +191,33 @@ fn a_list_of_choices_is_entered_and_left() {
 }
 
 #[test]
+fn going_back_from_a_list_keeps_what_was_typed() {
+    let words = |runtime: &Runtime<App>| -> String {
+        let palette = main_of(runtime).palette().expect("the palette");
+        palette.input.text.clone()
+    };
+    let mut runtime = opened();
+    assert!(runtime.find("palette-back").is_none());
+    typed(&mut runtime, "appear");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(words(&runtime), "");
+
+    // The arrow stands where the sign of searching did, and the field takes the keys again.
+    runtime.click("palette-back");
+    settle(&mut runtime);
+    assert!(runtime.find("palette-back").is_none());
+    assert_eq!(words(&runtime), "appear");
+    typed(&mut runtime, "ance");
+    assert_eq!(words(&runtime), "appearance");
+
+    // Escape goes the same way back.
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Escape);
+    assert_eq!(words(&runtime), "appearance");
+    assert_eq!(first(&runtime), "Change appearance");
+}
+
+#[test]
 fn a_new_thread_is_started_in_the_picked_project() {
     let mut runtime = opened();
     pick(&mut runtime, "New thread in...");

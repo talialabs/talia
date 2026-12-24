@@ -94,6 +94,8 @@ pub struct Palette {
     /// and Return must not act on another port.
     held: Option<PortAct>,
     pub page: Page,
+    /// What was typed in each list above this one, for Back to put there again.
+    typed_above: Vec<String>,
     /// Ranking is relative to this, so that rows do not move as time passes.
     opened: Millis,
 }
@@ -472,6 +474,7 @@ impl Main {
             highlighted: 0,
             held: None,
             page: Page::Root,
+            typed_above: Vec::new(),
             opened: now,
         });
         // For "Forwarded ports".
@@ -539,6 +542,13 @@ impl Main {
 
     /// Goes into a list of choices, or back to the first page.
     pub fn palette_enter(&mut self, page: Page) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.typed_above.push(palette.input.text.clone());
+        }
+        self.palette_show(page, String::new());
+    }
+
+    fn palette_show(&mut self, page: Page, typed: String) {
         // The first row of a list of ports is lit from the start.
         let held = match page {
             Page::Forwards => self.port_rows(None, ""),
@@ -550,7 +560,8 @@ impl Main {
             palette.page = page;
             palette.held = held;
             palette.highlighted = 0;
-            palette.input.replace_text(String::new());
+            palette.input.replace_text(typed);
+            // The messages found go with the list; words put back ask again, as typed ones do.
             palette.search.changed(String::new(), 0);
         }
     }
@@ -560,10 +571,16 @@ impl Main {
         let deeper = self.palette().is_some_and(|one| one.page != Page::Root);
         if deeper {
             let one = self.palette().map(|one| one.page);
-            self.palette_enter(match one {
+            let page = match one {
                 Some(Page::Forwarded(_)) => Page::Forwards,
                 _ => Page::Root,
-            });
+            };
+            let typed = self
+                .palette
+                .open
+                .as_mut()
+                .and_then(|one| one.typed_above.pop());
+            self.palette_show(page, typed.unwrap_or_default());
         }
         deeper
     }

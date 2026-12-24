@@ -77,6 +77,32 @@ fn changed(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Back to the list above, with what was typed there; false on the first page.
+fn back(app: &mut App, tx: &mut Tx) -> bool {
+    let went = app.main_mut().is_some_and(Main::palette_back);
+    if went {
+        changed(app, tx);
+    }
+    went
+}
+
+/// The button that stands where the sign of searching does, in a list inside another.
+fn back_button(look: &Look) -> El {
+    el().key("palette-back")
+        .size(22.0, 22.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .label("Back")
+        .child(icon(&icons::ARROW_LEFT, 16.0).color(look.muted))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if back(app, tx) {
+                // The press took the keyboard from the field.
+                tx.focus_when_shown(FIELD, false);
+            }
+        })
+}
+
 /// The rows' commands, in the order shown.
 fn commands(app: &App) -> Vec<Command> {
     let Some(main) = app.main() else {
@@ -341,8 +367,8 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Escape => {
-            if let Some(main) = app.main_mut()
-                && !main.palette_back()
+            if !back(app, tx)
+                && let Some(main) = app.main_mut()
             {
                 close(main, tx);
             }
@@ -350,10 +376,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Backspace if !tx.key_repeat() => {
             let main = app.main_mut();
-            main.is_some_and(|main| {
-                let empty = main.palette().is_some_and(|one| one.input.text.is_empty());
-                empty && main.palette_back()
-            })
+            let empty = main
+                .and_then(|main| main.palette())
+                .is_some_and(|one| one.input.text.is_empty());
+            empty && back(app, tx)
         }
         _ => false,
     }
@@ -743,11 +769,15 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         .width(None)
         .height(36.0)
         .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
         .leading_icon_size(16.0)
         .plain()
         .on_change(changed)
-        .on_edit(input)
+        .on_edit(input);
+    let field = match deeper {
+        true => field.leading(back_button(look)),
+        false => field.leading_icon(&icons::SEARCH),
+    };
+    let field = field
         .build(&look.kit)
         .key(FIELD)
         .autofocus()
