@@ -13,6 +13,7 @@ use crate::app::notices::Notice;
 use crate::app::viewer::{Open, Origin};
 use crate::app::{App, Main};
 use crate::attachments;
+use crate::dialogs;
 use crate::look::{Look, SMALL, TINY};
 use crate::{draw_view, file_tools_view, icons, pane_view};
 
@@ -300,10 +301,8 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
         file_name: Some(name),
         ..FileDialogOptions::default()
     };
-    tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-        if let Ok(Some(path)) = chosen {
-            asked.there(app, |main| main.save_picture_to(&path, bytes));
-        }
+    dialogs::save(tx, options, move |app, path| {
+        asked.there(app, |main| main.save_picture_to(&path, bytes));
     });
 }
 

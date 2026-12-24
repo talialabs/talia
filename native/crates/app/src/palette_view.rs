@@ -497,16 +497,14 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 /// The provider's mark, as on the sidebar's rows.
 pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     let drawn = el().size(16.0, 16.0).center();
-    if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
-        return drawn.child(own);
-    }
-    let entry = main.catalog().list.provider(provider);
-    let (sign, ink) = if entry.map_or(provider, |one| one.driver.as_str()) == "claudeAgent" {
-        (&icons::CLAUDE, look.claude)
-    } else {
-        (&icons::AGENT, look.muted)
-    };
-    drawn.child(icon(sign, 14.0).color(ink))
+    let driver = agent_sign::driver(main, provider);
+    drawn.child(agent_sign::of_agent(
+        look,
+        main,
+        Some(provider),
+        driver,
+        14.0,
+    ))
 }
 
 fn title(look: &Look, entry: &Entry) -> El {
@@ -552,8 +550,17 @@ pub(crate) fn keycap(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
 }
 
-fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
-    let name = entry.name();
+fn line(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    entry: &Entry,
+    query: &str,
+    index: usize,
+    lit: bool,
+) -> El {
+    let look = app.look(dark);
+    let name = entry.spoken();
     let mut line = row()
         .key(row_key(index, &entry.command))
         .role("option")
@@ -575,6 +582,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             keys,
             more,
         } => {
+            let under = match &entry.machine {
+                Some(machine) if under.is_empty() => machine,
+                _ => under,
+            };
             let words = grow()
                 .child(title(look, entry))
                 .children((!under.is_empty()).then(|| dim(look, under)));
@@ -588,12 +599,21 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 )
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
-        Shape::Project { root } => line
-            .child(match &entry.command {
-                Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
+        Shape::Project { root } => {
+            // A project of another server has its icon there.
+            let (of, command) = match &entry.command {
+                Command::There(server, command) => (app.server_screen(server), &**command),
+                command => (Some(main), command),
+            };
+            let mark = match (of, command) {
+                (Some(of), Command::Project(id) | Command::NewThread(id)) => {
+                    icon::of(look, of, id, 16.0)
+                }
                 _ => el(),
-            })
-            .child(grow().child(title(look, entry)).child(dim(look, root))),
+            };
+            line.child(mark)
+                .child(grow().child(title(look, entry)).child(dim(look, root)))
+        }
         Shape::Recent {
             provider,
             branch,
@@ -720,7 +740,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
         for entry in &group.entries {
             let lit = at == highlighted;
-            list.push(line(look, main, entry, &listed.hit_query, at, lit));
+            list.push(line(app, main, dark, entry, &listed.hit_query, at, lit));
             at += 1;
         }
     }

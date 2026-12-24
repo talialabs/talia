@@ -93,6 +93,11 @@ What `native/` does with a thread. The layout of the workspace is in
   without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
+The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at each card before the card's own Snooze and
+Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
+button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
+act there. A test counts the stops: a new button in a card belongs after the card.
+
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
 the themes' two (their builder wires them), a thread's own window, and the web app's scrolling workspaces (a Labs feature
@@ -531,6 +536,18 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
+- The open thread's shelf, group and folder are open (`app/selected_place.rs`): opening a
+  thread opens what it lies in, however it is opened and also what was closed by hand, and so
+  does its move to another section while it is open. What a person closes while the thread is
+  open stays closed and shows that one row, also when the thread leaves it and comes back (a
+  message in a closed Working); opening another thread, or this one again from outside the
+  list, ends that. How a person left a place holds again once the thread is left. The web app
+  keeps only the row. How the places were left is kept over a start, but the thread that is open
+  then opens its own.
+- The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
+  thread when it is opened or moves to another section, unless the pointer is on the list
+  (`App::reveal_row`, `App::show_shelf`).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
@@ -1482,7 +1499,9 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
+  row of places (`Trail`) is the window's and each place has its server: one of another server
+  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
 - Each server has its own tabs. Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
@@ -2298,6 +2317,25 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## The system's file dialogs
+
+`dialogs.rs` is the only place that opens one: `open_one`, `open_several`, `save`. They hand on what was
+chosen; cancelled they say nothing; a dialog that cannot be shown is told as "Unable to open the file
+dialog" with the reason (on Linux: no desktop portal). Seven places use it: a message's files, a side
+chat's, a page's file picker in the browser, a project's icon (one picture, in the project's folder), a
+theme brought in (`.json`, several, from VS Code's extensions where they are) and written out, a picture
+saved. What a file cannot be used for is said by the place that takes it.
+
+- Until Dec 24 no dialog ever opened: Rune was compiled without its feature `native-file-dialog`, answers
+  every request with an error then, and six of the seven places dropped the error. `dialogs.rs` names
+  something that exists only with the feature, so the app does not compile without it.
+- The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
+- Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
+  keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
+- Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
+  folders itself.
 
 ## Two servers on the window
 
@@ -4349,3 +4387,25 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## A failed run is said once
+
+The row of the failed run says it, with its time and "Retry"; "Run failed" over
+the field (`failed.rs`) is drawn only while no row of the pane says the words of
+the thread list (`Main::error_row`). Which row that is follows the redesigned
+web app (`retry::source`, recorded by `tests/upstream/thread_error.mjs`): an
+error item of the latest run, or of the run that ended last, with the same raw
+words. Our items have no node, so its filter for the root node is not there.
+
+- "Retry" stands at the latest run's error row whatever the list says, and at
+  the line of a folded turn ("Fold each turn's work"), which says the words
+  itself. A thread that takes no messages (a provider's subagent) has none: the
+  server would refuse it. A workspace that failed keeps its own button.
+- Nothing is drawn over the field until the pane's rows are loaded and are not
+  behind the list (`notices::behind`), or the strip would flash.
+- "Retry" comes up by itself, so the pointer is heard only after a double
+  click's time, and then through `keys::meant_for` (`failed::presses`); the
+  keyboard at once, but not under a list, a dialog or the details card.
+- "Scroll to end" names the error: the row may be out of sight and nothing else
+  says it.
+

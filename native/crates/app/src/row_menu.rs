@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use rune::{El, Tx};
 use rune_kit::{Menu, MenuEntry, MenuItem};
-use talia_native_client::glance;
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread_menu::{self, Item};
 use talia_native_client::threads::actions::{self, RowAction};
 use talia_native_client::threads::snooze::Preset;
+use talia_native_client::{glance, shortcuts};
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
@@ -115,12 +116,26 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
             .key(format!("{KEY}-{action:?}"))
             // Once is enough.
             .aria_disabled(!enabled || action == RowAction::Delete && main.is_deleting(&row.id));
-        if main.session_denies_operate()
-            && talia_native_client::thread_menu::row_requires_operate(action)
-        {
+        if main.session_denies_operate() && thread_menu::row_requires_operate(action) {
             menu = menu.item(crate::thread_menu_view::denied(item));
             continue;
         }
+        // The keys act on the open thread only, so they stand in its menu alone.
+        let opened = std::ptr::eq(main, shown) && main.thread_id() == Some(row.id.as_str());
+        let named = match action {
+            RowAction::Pin | RowAction::Unpin => Some(Item::Pin),
+            RowAction::Settle | RowAction::Unsettle => Some(Item::Settle),
+            RowAction::RegenerateTitle => Some(Item::Retitle),
+            _ => None,
+        };
+        let keys = named.filter(|_| opened).and_then(|named| {
+            let all = shortcuts::rules(main.keybindings());
+            thread_menu::keys(named, &all, cfg!(target_os = "macos"))
+        });
+        let item = match keys {
+            Some(keys) => item.shortcut(keys),
+            None => item,
+        };
         let list = match action {
             RowAction::Snooze => {
                 let times = { open.presets.iter() }

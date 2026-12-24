@@ -8,6 +8,7 @@ use talia_native::app::settings::Page;
 use talia_native::scheduled_scenes::list;
 use talia_native_client::{Action, Event, News};
 
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -101,6 +102,10 @@ fn commands(runtime: &Runtime<App>, kind: &str) -> Vec<Value> {
 #[test]
 fn a_run_that_could_not_prepare_is_tried_again_once() {
     let mut runtime = scene("events-running");
+    // It has just come up, maybe under a resting pointer.
+    press(&mut runtime, "prepare-again");
+    assert!(commands(&runtime, "prepared-run.retry").is_empty());
+    wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "prepare-again");
     press(&mut runtime, "prepare-again");
     let [sent] = &commands(&runtime, "prepared-run.retry")[..] else {

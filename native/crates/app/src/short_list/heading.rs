@@ -168,6 +168,7 @@ pub(super) fn group(
         None => format!("{name}, {count}"),
     };
     let (part, id, menu) = (head.part, head.group.id.clone(), head.group.clone());
+    let turned = Arc::clone(head);
     let (size, gap, font) = if alone {
         (GROUP_ICON, GROUP_GAP, WORD)
     } else {
@@ -210,7 +211,7 @@ pub(super) fn group(
         .keyboard_focus_only()
         .label(label)
         .expanded(!head.closed)
-        .on_press(move |app: &mut App| app.toggle_group(part, &id))
+        .on_press(move |app: &mut App| app.turn_group(&turned))
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, menu.clone())));
         })

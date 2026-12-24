@@ -90,6 +90,7 @@ pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
 mod devices_view;
+mod dialogs;
 pub mod dictation_scenes;
 mod dictation_view;
 mod diff_base;
@@ -817,6 +818,7 @@ fn hears_every_press() -> El {
             let place = [at.window_x, at.window_y];
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
+            app.rename_next = None;
         })
 }
 

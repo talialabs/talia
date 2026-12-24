@@ -123,6 +123,7 @@ pub mod pull_guide;
 pub mod pull_guide_lines;
 pub mod pull_head;
 pub mod pull_lines;
+pub(crate) mod pull_machines;
 pub mod pull_media;
 pub mod pull_more;
 pub mod pull_review;
@@ -154,6 +155,7 @@ mod search_history;
 pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
+pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod shortcuts;
@@ -220,7 +222,7 @@ use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
-use talia_native_client::http::pair_blocking;
+use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
@@ -229,7 +231,7 @@ use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
-use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
+use talia_native_client::time::{Millis, age_changes_in, millis, working_changes_in};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
     Action, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
@@ -282,6 +284,9 @@ pub struct App {
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
+    /// The open thread whose row was pressed again, with its server: F2 as the next thing that
+    /// is pressed renames it, though the keyboard has gone on to the message field.
+    pub(crate) rename_next: Option<(Arc<str>, String)>,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
@@ -395,7 +400,10 @@ pub struct Pairing {
     pub phase: Phase,
     /// The link that was opened from outside into the field, and when.
     pub filled: Option<(String, Millis)>,
-    answer: Latest<Result<Session, String>>,
+    /// The only machine this page pairs with, and its name: a code asked for one thread's machine.
+    pub expected: Option<(String, String)>,
+    /// The request this page waits for, by its number in `machines.asking`.
+    asked: Option<u64>,
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
@@ -452,9 +460,10 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads and pages left behind, and those gone back from.
-    past: Vec<going::Place>,
-    ahead: Vec<going::Place>,
+    /// Threads and pages left behind, and those gone back from: of every server, the window's.
+    trail: going::Trail,
+    /// The environment of this screen's server, which its places carry.
+    machine: String,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have
@@ -775,6 +784,7 @@ impl App {
             nowhere: TextEdit::new(""),
             caret_left: None,
             presses: crate::steady::Presses::default(),
+            rename_next: None,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
@@ -1019,6 +1029,8 @@ impl App {
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);
         main.quotes.environment.clone_from(&environment_id);
+        main.trail = self.window.trail.clone();
+        main.machine.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
         main.load_tabs(self.store.clone(), environment_id.clone());
@@ -1105,12 +1117,19 @@ impl App {
             talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
         pairing.phase = match read {
             Ok(link) => {
+                let answer = Latest::default();
                 if let Some(waker) = waker {
-                    pairing.answer.set_waker(waker);
+                    answer.set_waker(waker);
                 }
-                pairing.answer.request(link, |link| {
-                    pair_blocking(&link).map_err(|error| error.to_string())
+                let expected = { pairing.expected.as_ref() }.map(|(machine, _)| machine.clone());
+                answer.request(link, move |link| {
+                    let paired = match &expected {
+                        Some(machine) => pair_blocking_expecting(&link, machine),
+                        None => pair_blocking(&link),
+                    };
+                    paired.map_err(|error| error.to_string())
                 });
+                pairing.asked = Some(self.machines.ask(answer));
                 Phase::Asking
             }
             Err(error) => Phase::Refused(error.to_string()),
@@ -1153,6 +1172,7 @@ impl App {
                 .chain(main.turn_stop_due(self.now))
                 .chain(main.resume_due(self.now))
                 .chain(background)
+                .chain(main.put_away_ages_at(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .chain(main.lineage_changes_at(self.now))
@@ -1178,27 +1198,35 @@ impl App {
     }
 
     fn take_pairing(&mut self) -> bool {
-        let Screen::Pairing(pairing) = &mut self.screen else {
-            return false;
-        };
-        match pairing.answer.take() {
-            None => return false,
-            Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
-            // Whoever answers can claim to be a saved server: it gets no place unasked.
-            Some(Ok(session)) => match self.store.elsewhere(&session) {
-                Some(was) => {
-                    let session = Box::new(session);
-                    let asked = (self.clock)();
-                    pairing.phase = Phase::Replace {
-                        was,
-                        session,
-                        asked,
-                    };
+        let mut any = false;
+        while let Some((number, answer)) = self.machines.answered_pairing() {
+            any = true;
+            let pairing = match &mut self.screen {
+                Screen::Pairing(pairing) if pairing.asked == Some(number) => pairing,
+                _ => {
+                    self.keep_left_pairing(answer);
+                    continue;
                 }
-                None => self.take_session(session),
-            },
+            };
+            pairing.asked = None;
+            match answer {
+                Err(reason) => pairing.phase = Phase::Refused(reason),
+                // Whoever answers can claim to be a saved server: it gets no place unasked.
+                Ok(session) => match self.store.elsewhere(&session) {
+                    Some(was) => {
+                        let session = Box::new(session);
+                        let asked = (self.clock)();
+                        pairing.phase = Phase::Replace {
+                            was,
+                            session,
+                            asked,
+                        };
+                    }
+                    None => self.take_session(session),
+                },
+            }
         }
-        true
+        any
     }
 }
 
@@ -1377,6 +1405,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
+    app.look_past_parting();
     changed |= app.hear_parked();
     changed |= app.icons_tick(app.time());
     app.sync_forwards();
@@ -1396,6 +1425,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.relay_sought(tx);
+    changed |= app.go_on_from_parted(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
@@ -1423,6 +1453,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
+    app.follow_selected();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1668,8 +1699,8 @@ impl Main {
             working_open: None,
             snoozed_open: None,
             settled_open: None,
-            past: Vec::new(),
-            ahead: Vec::new(),
+            trail: going::Trail::default(),
+            machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
             came_back: HashMap::new(),
@@ -2176,6 +2207,14 @@ impl Main {
             Some(row) => Some(row),
             None => self.threads.row(id),
         }
+    }
+
+    /// When the line under a settled thread reads differently. A snoozed one is woken for by its
+    /// row.
+    fn put_away_ages_at(&self, now: Millis) -> Option<Millis> {
+        let row = self.thread_row().filter(|row| row.settled)?;
+        let at = millis(row.settled_at.as_deref()?)?;
+        Some(now + age_changes_in(at, now))
     }
 
     /// When the open thread's running turn began, unless it waits for the user.

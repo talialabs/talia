@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rune::{Mods, PointerPress};
 use serde_json::json;
-use talia_native_client::shell::ShellFold;
+use talia_native_client::shell::{Section, ShellFold};
 use talia_native_client::short_list::{CHOICE, SHORT};
 use talia_native_client::thread::RunStatus;
 use talia_native_client::thread_groups::{Group, Member, Part};
@@ -80,9 +80,9 @@ pub(crate) fn listed(app: &mut App, dark: bool) {
     main.new_thread_in("p1");
     main.set_draft_words("Paint the lantern room before the inspection");
     main.open_thread("t12");
-    main.snoozed_open = Some(true);
-    main.settled_open = Some(true);
     main.keep_preference(CHOICE, SHORT.into());
+    main.turn_low_in_short(Section::Snoozed);
+    main.turn_low_in_short(Section::Settled);
 }
 
 /// Rows of several sections selected, and their menu.

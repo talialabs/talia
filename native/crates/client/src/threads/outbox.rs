@@ -137,7 +137,7 @@ impl Shelf {
         if let Ok(queue) = serde_json::from_slice(&bytes) {
             return Ok((queue, false));
         }
-        std::fs::rename(&self.file, aside(&self.file))?;
+        std::fs::rename(&self.file, aside(&self.file)?)?;
         Ok((Vec::new(), true))
     }
 

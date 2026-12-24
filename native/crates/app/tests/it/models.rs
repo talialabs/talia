@@ -503,3 +503,98 @@ fn a_session_that_may_not_manage_the_providers_is_offered_none_to_add() {
     assert!(runtime.find("model-tabs").is_some());
     assert!(runtime.find("models-add-provider").is_none());
 }
+
+/// The account's tab inside the element keyed `of`: the name a screen reader hears, and the
+/// letters drawn on it.
+fn account_tab(runtime: &Runtime<App>, of: &str) -> Option<(String, String)> {
+    let elements = runtime.elements();
+    let badge = elements.iter().find(|one| {
+        one.key.as_deref() == Some("provider-badge") && one.path.split('/').any(|part| part == of)
+    })?;
+    let inside = format!("{}/", badge.path);
+    let mut within = elements.iter().filter(|one| one.path.starts_with(&inside));
+    let letters = within.find_map(|one| one.text.clone())?;
+    Some((badge.accessible_name.clone()?, letters))
+}
+
+/// Made-up accounts of Claude, the first without a name of its own.
+fn accounts(runtime: &mut Runtime<App>, more: &[&str]) {
+    runtime.update(|app, _| {
+        let model = json!({"slug": "claude-opus-5-5", "name": "Claude Opus 5.5"});
+        let one = |id: &str, name: Option<&str>| {
+            let mut one = json!({"instanceId": id, "driver": "claudeAgent", "enabled": true,
+                "installed": true, "status": "ready", "models": [model]});
+            if let Some(name) = name {
+                one["displayName"] = json!(name);
+            }
+            one
+        };
+        let others = more.iter().enumerate();
+        let others = others.map(|(at, name)| one(&format!("claude_{at}"), Some(name)));
+        let all: Vec<Value> = [one("claudeAgent", None)]
+            .into_iter()
+            .chain(others)
+            .collect();
+        let main = app.main_mut().expect("a screen");
+        main.set_config(&json!({ "providers": all }));
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_model_button_and_the_rail_say_which_of_two_accounts_it_is() {
+    let mut runtime = scene("two-accounts");
+    let says = |name: &str, letters: &str| Some((name.to_owned(), letters.to_owned()));
+    assert_eq!(account_tab(&runtime, "model"), says("Claude", "CL"));
+    let button = label(&runtime, "model").expect("the model button");
+    assert_eq!(button, "Model: Opus 5.5, Claude");
+    press(&mut runtime, "model");
+    let tab = |runtime: &Runtime<App>, id: &str| account_tab(runtime, &format!("models-tab:{id}"));
+    assert_eq!(tab(&runtime, "claudeAgent"), says("Claude", "CL"));
+    assert_eq!(tab(&runtime, "claude_work"), says("Claude Work", "CW"));
+    // The only account of its kind has none.
+    assert_eq!(tab(&runtime, "codex"), None);
+    // With one account of Claude there is none either.
+    accounts(&mut runtime, &[]);
+    assert_eq!(tab(&runtime, "claudeAgent"), None);
+    assert_eq!(account_tab(&runtime, "model"), None);
+    let button = label(&runtime, "model").expect("the model button");
+    assert_eq!(button, "Model: Opus 5.5");
+}
+
+#[test]
+fn the_rail_of_many_accounts_shows_no_half_of_a_sign() {
+    let mut runtime = scene("two-accounts");
+    accounts(
+        &mut runtime,
+        &[
+            "Ash", "Birch", "Cedar", "Elm", "Fir", "Larch", "Oak", "Pine",
+        ],
+    );
+    press(&mut runtime, "model");
+    let elements = runtime.elements();
+    let [_, top, _, height] = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("model-tabs"))
+        .expect("the rail")
+        .rect;
+    let end = top + height;
+    let tabs: Vec<[f32; 4]> = elements
+        .iter()
+        .filter(|one| {
+            let key = one.key.as_deref();
+            key.is_some_and(|key| key.starts_with("models-tab:"))
+        })
+        .map(|one| one.rect)
+        .collect();
+    assert!(
+        tabs.iter().any(|one| one[1] >= end),
+        "more than fit: {tabs:?}"
+    );
+    for [_, y, _, h] in &tabs {
+        assert!(
+            y + h <= end + 0.5 || *y >= end - 0.5,
+            "half a sign at the end {end}: {tabs:?}"
+        );
+    }
+}

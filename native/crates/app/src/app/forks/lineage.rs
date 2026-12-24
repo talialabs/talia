@@ -15,6 +15,7 @@ use talia_native_client::wire::{ModelSelection, Thread};
 
 use rune::Tx;
 
+use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
 
 mod agents;
@@ -102,6 +103,8 @@ pub struct Line {
     pub status: &'static str,
     /// The program that runs the agent, its model and the effort that is set; of a listed thread.
     pub agent: Option<(String, String, Option<String>)>,
+    /// Which account that is, where the logo alone does not say.
+    pub account: Option<Kept>,
 }
 
 /// The thread on a linked machine whose agent delegated this one.
@@ -235,14 +238,19 @@ impl Main {
             let known = self.view.catalog.model(&row.selection);
             let model = known.map_or_else(|| row.model.clone(), |model| model.short.clone());
             let effort = self.set_effort(&row.selection);
-            let driver = crate::agent_sign::driver(self, &row.provider);
+            let driver = agent_sign::driver(self, &row.provider);
             (driver.to_owned(), model, effort)
         });
         let title = match relative.relation {
             Relation::ParentAgent => lineage::agent_title(&title),
             _ => title,
         };
+        let account = row.and_then(|row| {
+            let account = agent_sign::plain(&self.catalog().list, &row.provider);
+            account.map(Account::keep)
+        });
         Some(Line {
+            account,
             status: lineage::status_label(&relative.status),
             thread: relative.thread,
             title,

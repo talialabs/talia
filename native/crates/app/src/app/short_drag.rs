@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rune::Tx;
+use talia_native_client::shell::Section as Shelf;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::shell::short_drag::{
@@ -447,7 +448,7 @@ impl App {
             lines.push(Line::Section {
                 kind: Kind::Settled,
                 count: 0,
-                open: main.settled_open == Some(true),
+                open: main.low_open_in_short(Shelf::Settled),
                 fixed: false,
             });
             short.lines = lines.into();

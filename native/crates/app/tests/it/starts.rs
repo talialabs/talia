@@ -72,6 +72,7 @@ fn says(runtime: &mut Runtime<App>, key: &str, words: &str) {
 
 fn new_thread(runtime: &mut Runtime<App>) -> String {
     press(runtime, "new-thread");
+    crate::take_the_current(runtime);
     until(runtime, "what to run it with", |runtime| {
         let main = main_of(runtime);
         main.new_draft().is_some() && main.selection().is_some_and(|one| !one.model.is_empty())
@@ -766,6 +767,7 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
 fn a_look_at_the_branches_that_git_refuses_says_why() {
     let mut runtime = scene("new-thread");
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     let no = Refusal {
         tag: "GitCommandError".to_owned(),
         text: json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.listRefs",
@@ -791,6 +793,7 @@ fn a_second_start_does_not_drop_the_first_one_that_waits() {
     let first = open(&runtime);
     // Another new thread is written and sent while the first one's commands are being read.
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     assert_ne!(open(&runtime), first);
     let refs = json!({"isRepo": true, "refs": [{"name": "main", "current": true}]});
     heard(&mut runtime, "vcs.listRefs", Ok(refs));

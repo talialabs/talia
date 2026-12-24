@@ -604,6 +604,8 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     right_click(&mut runtime, "one");
     choose(&mut runtime, "Settle (2)");
+    // The menu is on the screen of the other server, and goes all the same.
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     until(
         &mut runtime,
         "both are settled and offered back",
@@ -626,7 +628,14 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     pick(&mut runtime, "two");
     right_click(&mut runtime, "one");
+    choose(&mut runtime, "Snooze (2)");
+    choose(&mut runtime, "Custom…");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    right_click(&mut runtime, "one");
     choose(&mut runtime, "Delete (2)");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     let asked = |runtime: &Runtime<App>| {
         runtime.elements().into_iter().any(|one| {
             let said = [one.text, one.label, one.accessible_name];
@@ -779,7 +788,7 @@ fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
     settle(runtime);
 }
 
-fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
+pub(crate) fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.load_tidy(Store::new(folder), Default::default());
     settle(runtime);
@@ -830,10 +839,7 @@ fn settled_threads_come_a_page_at_a_time() {
     runtime.click("Settled");
     settle(&mut runtime);
     assert!(said(&runtime, "Settled, 35"));
-    // The row is at the end of the shelf.
-    let [x, y, w, h] = place(&runtime, "shelves");
-    runtime.wheel(x + w / 2.0, y + h - 20.0, -4000.0);
-    settle(&mut runtime);
+    // The list goes to the end of what was opened.
     assert!(said(&runtime, "Show 25 more"));
     runtime.click("settled-more");
     settle(&mut runtime);
@@ -877,7 +883,7 @@ fn files_settle(runtime: &mut Runtime<App>) {
 }
 
 /// The scene's server, made to have its data in `folder`, so that its paths are this machine's.
-fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
+pub fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
     std::fs::write(folder.join("environment-id"), "here").expect("written");
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_config(&json!({
@@ -959,7 +965,7 @@ fn many_folders_dropped_together_are_all_taken() {
 }
 
 /// Twenty threads more than fit the sidebar, none pinned, and those of `new`, which are newer.
-fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
+pub(crate) fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
     let thread = |id: &str, title: &str, minute: usize| {
         let at = format!("2026-12-21T{:02}:{:02}:00Z", 9 + minute / 60, minute % 60);
         json!({
@@ -991,7 +997,7 @@ fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
     settle(runtime);
 }
 
-fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
+pub(crate) fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let list = all.find(|one| one.key.as_deref() == Some("thread-list"));
     list.expect("the list").rect
@@ -1062,7 +1068,7 @@ fn a_row_that_a_server_just_moved_takes_no_press() {
 }
 
 /// The list's card with this title, and where it is.
-fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
+pub(crate) fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let card = all.find(|one| {
         let name = one.accessible_name.as_deref().unwrap_or_default();
@@ -1071,7 +1077,7 @@ fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
     card.expect("the card is drawn").rect
 }
 
-fn in_sight(runtime: &Runtime<App>, title: &str) {
+pub(crate) fn in_sight(runtime: &Runtime<App>, title: &str) {
     let ([_, top, _, height], [_, list, _, room]) = (card_rect(runtime, title), list_rect(runtime));
     assert!(
         top >= list - 0.5 && top + height <= list + room + 0.5,

@@ -47,6 +47,7 @@ mod device_settings;
 mod devices;
 mod devices_tools;
 mod dialog_errors;
+mod dialogs;
 mod dictation;
 mod dictation_two_servers;
 mod diff_comments;
@@ -87,9 +88,11 @@ mod keyboard;
 mod keychain;
 mod keys;
 mod layout_page;
+mod lined_pictures;
 mod link;
 mod linked;
 mod links;
+mod list_keys;
 mod live_html;
 mod local_env;
 mod machines;
@@ -162,6 +165,7 @@ mod pulls;
 mod pulls_empty;
 mod pulls_reconnect;
 mod pullwork;
+mod put_away;
 mod quote_bar;
 mod quotes;
 mod raw_audio;
@@ -182,15 +186,18 @@ mod rewind;
 mod scheduled;
 mod secrets;
 mod secrets_page;
+mod selected_place;
 mod served;
 mod server;
 mod server_themes;
 mod settings;
 mod settings_chat;
+mod shelves;
 mod short_drag;
 mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
+mod signs;
 mod small_menus;
 mod snapshot;
 mod snapshot_desktops;
@@ -313,6 +320,16 @@ fn settle(runtime: &mut Runtime<App>) {
         }
     }
     panic!("the window never comes to rest");
+}
+
+/// After "New thread": with several projects a list of them comes up, the one in use first, which
+/// Return takes.
+fn take_the_current(runtime: &mut Runtime<App>) {
+    settle(runtime);
+    if runtime.find("palette").is_some() {
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    }
 }
 
 /// Types `text`.

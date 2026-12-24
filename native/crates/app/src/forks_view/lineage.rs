@@ -9,6 +9,7 @@ use talia_native_client::thread::agent_model::Speed;
 use talia_native_client::thread::panel::Target;
 use talia_native_client::time::Millis;
 
+use crate::agent_sign::{self, Kept};
 use crate::app::forks::{Agent, Agents, Card, Group, Line, Merge, Parent, Section};
 use crate::app::glance::card::Part;
 use crate::app::{App, Main};
@@ -207,7 +208,12 @@ fn agent(look: &Look, app: &App, agents: &Agents, one: &Agent, now: Millis) -> E
         .gap(10.0)
         .items_center()
         .radius(7.0)
-        .child(crate::subagent::sign(look, &one.driver, 14.0))
+        .child(agent_sign::beside(
+            look,
+            agent_sign::logo(look, &one.driver, 14.0),
+            one.account.as_ref().map(Kept::lend),
+            look.raised,
+        ))
         .child(
             col()
                 .grow(1.0)
@@ -349,7 +355,7 @@ fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
     let model = row()
         .gap(8.0)
         .items_center()
-        .child(crate::subagent::sign(look, &one.driver, 12.0))
+        .child(agent_sign::logo(look, &one.driver, 12.0))
         .child(
             text(card.model)
                 .font(TINY)
@@ -357,6 +363,11 @@ fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        // The account's name in full, after the model (`SubagentTooltipContent`).
+        .children(one.account.as_ref().map(|account| {
+            let name = text(account.name.clone()).font(TINY).color(look.muted);
+            name.key("agent-account").min_w(0.0).truncate()
+        }))
         .children(speed)
         .children(card.effort.map(|effort| {
             let effort = text(effort).font(TINY).color(look.muted);
@@ -535,10 +546,12 @@ fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
     let thread = line.thread.clone();
     // The menu and other relatives come and go before it.
     let key = format!("kin-{}", line.thread);
-    let claude = { line.agent.as_ref() }.is_some_and(|(provider, ..)| provider == "claudeAgent");
     let sign = match (&line.agent, line.relation) {
-        (Some(_), _) if claude => icon(&icons::CLAUDE, 14.0).color(look.claude),
-        (Some(_), _) => icon(&icons::AGENT, 14.0).color(look.muted),
+        (Some((driver, ..)), _) => {
+            let account = line.account.as_ref().map(Kept::lend);
+            let logo = agent_sign::logo(look, driver, 14.0);
+            agent_sign::beside(look, logo, account, look.raised)
+        }
         (None, Relation::ParentThread | Relation::ParentAgent) => {
             icon(&icons::PARENT, 14.0).color(look.muted)
         }

@@ -11,6 +11,7 @@ use talia_native_client::thread::{Item, Kind, Older, Status};
 use talia_native_client::timeline::Row;
 use talia_native_client::{attached, linked};
 
+use crate::agent_sign;
 use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
@@ -56,6 +57,7 @@ pub(super) fn view(
         machines: &app.machines.known,
         links: main,
         beside: Some(""),
+        error: Default::default(),
     };
     match line {
         Row::Older(older) => earlier(look, read, *older),
@@ -113,7 +115,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
                 elsewhere.unwrap_or_default(),
                 agent.state.label()
             );
-            plain(look, &icons::AGENT, words)
+            signed(look, agent_sign::logo(look, &agent.driver, 14.0), words)
         }
         Kind::Approval(approval) if approval.waiting.pending => {
             let what = talia_native_client::approval_text::line(&approval.prompt, 300);
@@ -181,13 +183,18 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
 
 /// A quiet line: a sign and words.
 fn plain(look: &Look, sign: &'static rune::Icon, words: String) -> El {
+    signed(look, icon(sign, 14.0).color(look.muted), words)
+}
+
+/// A line of one sentence behind its sign.
+fn signed(look: &Look, sign: El, words: String) -> El {
     row()
         .key("linked-line")
         .min_h(24.0)
         .gap(10.0)
         .items_center()
         .radius(6.0)
-        .child(icon(sign, 14.0).color(look.muted))
+        .child(sign)
         .child(
             text(words)
                 .font(SMALL)

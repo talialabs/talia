@@ -6,10 +6,10 @@ use std::cell::OnceCell;
 use std::sync::Arc;
 
 use talia_native_client::glance::Link;
-use talia_native_client::shell::ThreadRow;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::inbox::{self, Gathered, How, Kind, List, Section};
 use talia_native_client::shell::remote::{self, Server};
+use talia_native_client::shell::{Section as Shelf, ThreadRow};
 use talia_native_client::short_list::{CHOICE, Kept, SHORT};
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::tidy::Pick;
@@ -234,10 +234,9 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let turned = |asked: Option<bool>| Some(asked != Some(true));
         match kind {
-            Kind::Snoozed => main.snoozed_open = turned(main.snoozed_open),
-            Kind::Settled => main.settled_open = turned(main.settled_open),
+            Kind::Snoozed => main.turn_low_in_short(Shelf::Snoozed),
+            Kind::Settled => main.turn_low_in_short(Shelf::Settled),
             _ => self.keep_short(|kept| kept.set_closed(kind, !kept.is_closed(kind))),
         }
     }
@@ -447,8 +446,8 @@ impl Lines<'_> {
             };
         let open = fixed
             || match kind {
-                Kind::Snoozed => self.main.snoozed_open == Some(true),
-                Kind::Settled => self.main.settled_open == Some(true),
+                Kind::Snoozed => self.main.low_open_in_short(Shelf::Snoozed),
+                Kind::Settled => self.main.low_open_in_short(Shelf::Settled),
                 _ => !self.app.short_kept().is_closed(kind),
             };
         if kind != Kind::Folders {
