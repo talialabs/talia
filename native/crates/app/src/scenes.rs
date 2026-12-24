@@ -1134,6 +1134,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("run-failed-elsewhere-dark", |app| {
         run_failed_elsewhere(app, true)
     }),
+    ("run-failed-folded", |app| run_failed_folded(app, false)),
+    ("run-failed-folded-dark", |app| run_failed_folded(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
     ("file-open", |app| file_open(app, false)),
@@ -2198,6 +2200,14 @@ fn said_by_the_list(app: &mut App, error: &str) {
         if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
             Arc::make_mut(row).error = Some(error.into());
         }
+    }
+}
+
+/// A failed run whose turn's work is folded into one line.
+fn run_failed_folded(app: &mut App, dark: bool) {
+    run_failed(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.keep_preference("turnWorkFoldEnabled", serde_json::json!(true));
     }
 }
 

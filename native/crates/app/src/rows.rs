@@ -969,7 +969,7 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         .gap(10.0)
         .items_center()
         .child(icon(&icons::ERROR, 16.0).color(ink))
-        .child(text(words).font(TITLE).color(ink).min_w(0.0).wrap())
+        .child(text(words).font(TITLE).color(ink).min_w(0.0).shrink().wrap())
         .children(time);
     let detail = (!failed.limit).then(|| {
         col().pl(26.0).child(
