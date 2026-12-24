@@ -36,9 +36,9 @@ use crate::media;
 use crate::read_aloud_view;
 use crate::turn_fold_view;
 use crate::{
-    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
-    handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
-    quotes_view, secret_card, subagent, tables, warnings_view,
+    answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
+    events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
+    navigate_view, plan, printed, quotes_view, secret_card, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -408,6 +408,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             compaction::line(look, words, failure.as_deref())
         }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
+        Kind::ContextHandoff(_) => {
+            let failed = item.status == Status::Failed;
+            context_handoff_view::view(look, &shown.aside.events.ends, failed)
+        }
     }
 }
 
