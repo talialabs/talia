@@ -122,7 +122,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
     let short = (listing && !none && short_rules::on(main))
-        .then(|| news::moves(short_list::view(app, main, &hints, dark)));
+        .then(|| short_list::view(app, main, &hints, dark));
     let list = if searching {
         find_view::results(app, main, dark).key("found")
     } else if let Some(words) = recent {

@@ -15,6 +15,7 @@ use talia_native_client::time::Millis;
 
 use super::folders;
 use super::settings::Page;
+use super::short_list;
 use super::thread_groups::{Entry, Grouped};
 use super::threads::drafts::DraftRow;
 use super::tidy::working_shelf;

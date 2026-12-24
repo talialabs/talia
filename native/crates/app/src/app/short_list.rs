@@ -346,7 +346,8 @@ impl Lines<'_> {
             rows
         };
         if !open {
-            for it in rows.iter().filter(|it| self.is_open(it)) {
+            let shown: Vec<_> = rows.iter().filter(|it| self.is_open(it)).collect();
+            for it in shown {
                 self.row(it, kind, None, false);
             }
             return;
