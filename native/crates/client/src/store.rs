@@ -854,6 +854,14 @@ fn bytes_of(file: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
+/// Writes beside the file and then takes its place, so that a write that is cut off leaves the
+/// old one.
+pub(crate) fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = beside(file, "new");
+    std::fs::write(&new, bytes)?;
+    std::fs::rename(new, file)
+}
+
 /// `sessions.json.new` for `sessions.json` and `new`.
 fn beside(file: &Path, what: &str) -> PathBuf {
     let mut name = file.as_os_str().to_owned();

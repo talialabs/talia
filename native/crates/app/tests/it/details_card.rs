@@ -665,6 +665,33 @@ fn a_part_is_dragged_by_its_grip_to_another_place() {
 }
 
 #[test]
+fn a_part_is_dragged_over_the_context_window_onto_the_rows_above_it() {
+    let mut runtime = scene("details-context");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.move_card_block("context", "workspace");
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        order(&runtime)[..3],
+        ["environment", "context", "workspace"]
+    );
+    let (from_x, from_y) = runtime.find("block-workspace/grip").expect("the grip");
+    let [_, context, _, _] = drawn_at(&runtime, "context-parts");
+    let [_, top, _, _] = drawn_at(&runtime, "block-environment");
+    runtime.pointer_down(from_x, from_y);
+    runtime.pointer_move(from_x, from_y - 8.0);
+    runtime.pointer_move(from_x, context + 5.0);
+    settle(&mut runtime);
+    runtime.pointer_move(from_x, top + 5.0);
+    settle(&mut runtime);
+    assert!(drawn_at(&runtime, "drop-line")[1] <= top + 1.0);
+    runtime.pointer_up(from_x, top + 5.0);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime)[..2], ["workspace", "environment"]);
+}
+
+#[test]
 fn a_part_is_moved_by_the_keys_and_put_back_by_escape() {
     let mut runtime = scene("details-context");
     let before = order(&runtime);

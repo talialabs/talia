@@ -691,6 +691,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("events-answer", |app| events_scenes::answered(app, false)),
+    ("events-answer-dark", |app| {
+        events_scenes::answered(app, true)
+    }),
     ("events-markdown", |app| events_scenes::markdown(app, false)),
     ("events-markdown-dark", |app| {
         events_scenes::markdown(app, true)

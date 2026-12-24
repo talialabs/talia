@@ -146,6 +146,22 @@ pub(crate) fn markdown(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &runs));
 }
 
+/// An answer that names a skill, quotes an answer and links a workflow run.
+pub(crate) fn answered(app: &mut App, dark: bool) {
+    let said = "Run $tide-tables first, not $nope.\n\n\
+                [Assistant quote](t3-citation://v1/environment/t1/message-source?text=low%20water\
+                &start=0&end=9&prefix=&suffix=)\n\n\
+                See [the tide run](/workflows?env=environment&run=run-7).";
+    let items = vec![
+        sent("first", "r1", "Which tables?", Author::You, Value::Null),
+        answer("answer", "r1", said),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    if let Some(main) = app.main_mut() {
+        main.quotes.environment = "environment".to_owned();
+    }
+}
+
 /// A run whose workspace could not be made, and after it a turn that runs with two warnings.
 pub(crate) fn running(app: &mut App, dark: bool) {
     let unprepared = Failure {

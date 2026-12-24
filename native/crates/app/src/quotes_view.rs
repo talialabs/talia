@@ -424,9 +424,16 @@ fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
 /// for a message that quotes nothing.
 pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> {
     let found = quotes::collect(words);
-    if found.is_empty() {
-        return None;
-    }
+    (!found.is_empty()).then(|| carded(look, words, found, drawn))
+}
+
+/// The words with a card where each of these links stands.
+pub(crate) fn carded(
+    look: &Look,
+    words: &str,
+    found: Vec<quotes::Found>,
+    drawn: &dyn Fn(&str) -> El,
+) -> El {
     let part = |part: &str| {
         let part = part.trim_matches(['\n', ' ']);
         (!part.is_empty()).then(|| drawn(part))
@@ -439,5 +446,5 @@ pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> 
             .child(card(look, index, one.quote));
         at = one.range.end;
     }
-    Some(out.children(part(&words[at..])))
+    out.children(part(&words[at..]))
 }

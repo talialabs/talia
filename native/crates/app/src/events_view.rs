@@ -2,6 +2,7 @@
 //! `TimelineWakeRow`, `V2LifecycleRow`): who sent a message and what it took along, what woke
 //! the agent, the threads it made, a new session and a move.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -73,22 +74,8 @@ impl Main {
                         .collect();
                     let held = events::held(context).into_iter();
                     let names = held.filter_map(|held| held.skill);
-                    told.skills = names
-                        .chain(told.named.iter().map(|(_, name)| name.clone()))
-                        .filter_map(|name| self.skill_named(&name))
-                        .map(|skill| {
-                            let about = [&skill.description, &skill.short].into_iter().flatten();
-                            let about =
-                                { about.map(|about| about.trim()) }.find(|about| !about.is_empty());
-                            // `providerSkillHasFile`: not an address of something else.
-                            let file = !skill.path.is_empty() && !skill.path.contains("://");
-                            (
-                                skill.name.clone(),
-                                about.map(str::to_owned),
-                                file.then(|| skill.path.clone()),
-                            )
-                        })
-                        .collect();
+                    let named = told.named.iter().map(|(_, name)| name.clone());
+                    told.skills = self.skill_abouts(names.chain(named));
                 }
                 match author {
                     Author::Agent(sender) => {
@@ -109,6 +96,18 @@ impl Main {
                     _ => {}
                 }
             }
+            Kind::Assistant { text, .. } => {
+                let skill = |name: &str| self.called(name);
+                let (_, names) = sent::answered(text, &skill);
+                told.named = (names.into_iter())
+                    .filter_map(|name| Some((self.called(&name)?, name)))
+                    .collect();
+                if !told.named.is_empty() && self.open.contains(&held_key(&item.id)) {
+                    told.held = true;
+                    told.skills =
+                        self.skill_abouts(told.named.iter().map(|(_, name)| name.clone()));
+                }
+            }
             Kind::Created { thread, .. } => told.opens = known(thread).is_some(),
             Kind::Error(_) | Kind::Stopped(_) => {
                 let run = item.run.as_deref();
@@ -119,6 +118,27 @@ impl Main {
             _ => {}
         }
         told
+    }
+
+    /// Of each of these skills the provider has: its name, what it is for, and its file.
+    fn skill_abouts(
+        &self,
+        names: impl Iterator<Item = String>,
+    ) -> Vec<(String, Option<String>, Option<String>)> {
+        names
+            .filter_map(|name| self.skill_named(&name))
+            .map(|skill| {
+                let about = [&skill.description, &skill.short].into_iter().flatten();
+                let about = { about.map(|about| about.trim()) }.find(|about| !about.is_empty());
+                // `providerSkillHasFile`: not an address of something else.
+                let file = !skill.path.is_empty() && !skill.path.contains("://");
+                (
+                    skill.name.clone(),
+                    about.map(str::to_owned),
+                    file.then(|| skill.path.clone()),
+                )
+            })
+            .collect()
     }
 
     /// What the skill of this name is called, if the thread's provider has it.
@@ -590,7 +610,7 @@ fn target(
 }
 
 /// A press on a chip of a sent message.
-fn opened(app: &mut App, target: &str, tx: &mut Tx) {
+pub(crate) fn opened(app: &mut App, target: &str, tx: &mut Tx) {
     let Some(main) = app.main_mut() else {
         return;
     };
@@ -618,6 +638,54 @@ fn opened(app: &mut App, target: &str, tx: &mut Tx) {
         }
         _ => {}
     }
+}
+
+/// An answer's words with the names of skills as chips, and what a press on one needs.
+pub(crate) fn chipped<'a>(
+    shown: &Shown,
+    words: &'a str,
+) -> (Cow<'a, str>, BTreeMap<String, &'static rune::Icon>) {
+    let named = &shown.aside.events.named;
+    let title = |wanted: &str| {
+        let one = named.iter().find(|(_, name)| name == wanted);
+        one.map(|(title, _)| title.clone())
+    };
+    if named.is_empty() {
+        return (Cow::Borrowed(words), BTreeMap::new());
+    }
+    let (words, names) = sent::answered(words, &title);
+    let signs = names
+        .into_iter()
+        .map(|name| (format!("{}{name}", sent::SKILL), &icons::TOOL))
+        .collect();
+    (words, signs)
+}
+
+/// A press on a skill's chip of this item's words shows what the skills are for.
+pub(crate) fn chips_of(
+    item: &str,
+    signs: &BTreeMap<String, &'static rune::Icon>,
+) -> Rc<BTreeMap<String, String>> {
+    let target = format!("held {item}");
+    let chips = signs.keys().map(|url| (url.clone(), target.clone()));
+    Rc::new(chips.collect())
+}
+
+/// An answer, and under it the skills it names once one of their chips is pressed.
+pub(crate) fn answered(shown: &Shown, item: &str, words: &str, answer: El) -> El {
+    // The skills of the folder are asked for where words may name one.
+    if !words.contains('$') {
+        return answer;
+    }
+    col()
+        .child(answer)
+        .children(held(shown, item, &Value::Null))
+        .on_mount(|app: &mut App, _| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.want_skills(now);
+            }
+        })
 }
 
 /// The terminal's lines and the parts of pages a message took along, once its chip is pressed.

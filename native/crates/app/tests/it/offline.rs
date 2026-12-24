@@ -203,6 +203,38 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
 }
 
 #[test]
+fn waiting_changes_that_cannot_be_read_are_set_aside_and_said() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        (server, session)
+    });
+    let folder = own.path().join("app");
+    let store = Store::new(&folder);
+    store.save(&session).expect("a session file");
+    let kept = folder.join("servers").join(&session.environment_id);
+    std::fs::create_dir_all(&kept).expect("a folder");
+    let half = r#"[{"thread":"one","command":"settle-1","chan"#;
+    std::fs::write(kept.join("queued.json"), half).expect("a file");
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the words", |runtime| {
+        runtime.elements().iter().any(|one| {
+            let said = [&one.label, &one.text];
+            said.into_iter()
+                .flatten()
+                .any(|said| said.contains("that waited to be sent could not be read"))
+        })
+    });
+    let bad = std::fs::read_to_string(kept.join("queued.json.bad"));
+    assert_eq!(bad.expect("what stood there"), half);
+    assert!(!kept.join("queued.json").exists());
+    tokio.block_on(server.kill());
+}
+
+#[test]
 fn a_thread_chosen_from_the_kept_list_gives_way_to_the_servers() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let (home, own) = (Home::new(), Home::new());
