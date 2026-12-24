@@ -11,7 +11,7 @@ use rune::Tx;
 use talia_native_parts::list;
 
 use super::news::Place;
-use super::{App, tidy};
+use super::{App, short_list, tidy};
 
 /// Whether anything moves in this window's list now.
 pub(crate) fn may_move(app: &App) -> bool {
@@ -23,7 +23,9 @@ pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    if !may_move(app) || main.sidebar_hidden || !main.list_is_told() {
+    // The short list still lands at once.
+    let short = short_list::on(main);
+    if short || !may_move(app) || main.sidebar_hidden || !main.list_is_told() {
         return false;
     }
     let order = tidy::drawn(app);

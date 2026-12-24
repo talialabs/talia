@@ -141,6 +141,7 @@ fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
         id: id.to_owned(),
         run: None,
         status: Status::Done,
+        ending: None,
         started: None,
         completed: None,
         kind,
@@ -831,6 +832,7 @@ fn a_side_chats_second_message_stays_in_its_field_until_the_first_is_there() {
 /// The new-thread button, a message and Return.
 fn start_thread(runtime: &mut Runtime<App>, words: &str) -> String {
     runtime.click("new-thread");
+    crate::take_the_current(runtime);
     settle(runtime);
     let id = main_of(runtime).thread_id().expect("a new thread");
     let id = id.to_owned();

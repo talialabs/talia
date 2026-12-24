@@ -177,7 +177,7 @@ fn a_row_says_what_gitlab_and_the_accounts_of_its_thread_say() {
     let model = sonnet(&runtime).expect("its models");
     runtime.click(&model.path);
     until(&mut runtime, "the model of the other account", |runtime| {
-        labelled(runtime, "Model: Sonnet 5.5") && !labelled(runtime, "Search models")
+        labelled(runtime, "Model: Sonnet 5.5, Night shift") && !labelled(runtime, "Search models")
     });
     ask(&mut runtime, "And now?");
 

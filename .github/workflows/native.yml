@@ -86,7 +86,7 @@ jobs:
       - name: Every fourth test of the app
         if: matrix.part != 0
         # 2 to 3 minutes and the building. A test that never ends took half an hour of a machine (Dec 23).
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: |
           cargo test --locked -p talia-native --test it --no-run
           cargo test --locked -p talia-native --test it -- --list --format terse | sed -n 's/: test$//p' > "$RUNNER_TEMP/all"

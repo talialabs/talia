@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::glance;
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
@@ -22,6 +23,7 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
+use crate::app::short_list;
 use crate::app::thread_groups::Entry as Line;
 use crate::app::{App, Main};
 use crate::app::{selected_place, shift_guard};
@@ -42,8 +44,35 @@ pub struct Window {
     folders: folders::Window,
     /// Which rows have just moved under the pointer.
     guard: shift_guard::Guard,
+    /// Where the short list has drawn its rows since a question about deleting several was
+    /// answered, until the last of them is gone. It closes other sections than the cards do.
+    drawn_in_short: Vec<(Pick, Place)>,
+    /// The short list is chosen, as the last screen that read the choices said.
+    short: bool,
+    /// Which of its two lower sections, Snoozed and Settled, are open.
+    low_open_in_short: Vec<Section>,
     /// Where the open thread is, and what was closed over it.
     pub(super) selected: selected_place::Window,
+}
+
+/// What the section of the short list goes by that a row is in.
+#[derive(PartialEq)]
+struct Place {
+    section: Section,
+    mark: Option<glance::Mark>,
+    pinned: bool,
+    group: Option<String>,
+}
+
+impl Place {
+    fn of(row: &ThreadRow) -> Self {
+        Self {
+            section: row.section,
+            mark: glance::shown(row, None).mark,
+            pinned: row.pinned,
+            group: row.group.as_deref().map(|member| member.group.id.clone()),
+        }
+    }
 }
 
 /// One [`Window`] for the screens of every server.
@@ -223,8 +252,28 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
     due
 }
 
-/// Which shelves are open and have something in them.
+/// The lines of the list by which a row counts as moved: in the short one its headings too.
+pub(crate) fn placed(app: &App) -> Vec<Pick> {
+    match app.main() {
+        Some(main) if short_list::on(main) && main.thread_query().is_empty() => {
+            app.short_list(main).places()
+        }
+        _ => drawn(app),
+    }
+}
+
+/// Which shelves are open and have something in them. In the short list the last says only that
+/// one of the others was opened or closed.
 pub(crate) fn open_shelves(app: &App) -> [bool; 3] {
+    if let Some(main) = app.main().filter(|main| short_list::on(main)) {
+        let turned = app.short_kept().closed_count() + app.toggled_groups().len();
+        let open = |asked: Option<bool>| asked == Some(true);
+        return [
+            open(main.snoozed_open),
+            open(main.settled_open),
+            turned % 2 == 1,
+        ];
+    }
     app.main().map_or([false; 3], |main| {
         shelves(main, &app.one_list(main)).map(|(_, open, rows)| open && !rows.is_empty())
     })
@@ -238,6 +287,9 @@ pub fn drawn(app: &App) -> Vec<Pick> {
     };
     if !main.thread_query().is_empty() {
         return Vec::new();
+    }
+    if short_list::on(main) {
+        return app.short_list(main).picks();
     }
     let all = app.one_list(main);
     let of = |rows: Vec<Listed>, section| match app.group_lines(main, &rows, section) {
@@ -297,12 +349,46 @@ fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {
     shell.threads.iter().find(|row| row.id == pick.thread)
 }
 
+/// Notes where the rows of the short list are, while several threads are deleted one by one.
+fn note_drawn_in_short(app: &App, main: &Main) {
+    let rows: Vec<(Pick, Place)> = { app.short_list(main).picks().into_iter() }
+        .filter_map(|pick| {
+            let place = Place::of(row(app, &pick)?);
+            Some((pick, place))
+        })
+        .collect();
+    let mut window = locked(&main.tidy.window);
+    for one in rows {
+        if !window.drawn_in_short.contains(&one) {
+            window.drawn_in_short.push(one);
+        }
+    }
+}
+
+/// The same at each turn of the app, and forgets it once the last is gone.
+pub(super) fn follow_deletion_in_short(app: &App) {
+    let Some(main) = app.main() else { return };
+    let deletes = |(_, screen): (&str, &Main)| screen.tidy.deletion.is_some();
+    if app.every_screen(main).any(deletes) {
+        if short_list::on(main) {
+            note_drawn_in_short(app, main);
+        }
+    } else {
+        locked(&main.tidy.window).drawn_in_short.clear();
+    }
+}
+
 /// The shelves stay as they are, also when the thread that held one open is gone: on the screens
-/// of the servers of `picks` too.
+/// of the servers of `picks` too. The short list has none of them, and its rows are noted.
 fn keep_shelves(app: &mut App, picks: &[Pick]) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
+    if short_list::on(main) {
+        note_drawn_in_short(app, main);
+        return app.narrowed(main);
+    }
+    locked(&main.tidy.window).drawn_in_short.clear();
     let all = app.one_list(main);
     let [working, snoozed, settled] = shelves(main, &all).map(|(_, open, _)| Some(open));
     let narrowed = app.narrowed(main);
@@ -381,9 +467,7 @@ fn targets(app: &App, action: Several) -> Vec<Pick> {
 /// An entry of the menu of several threads, but the times of "Snooze".
 pub fn several(app: &mut App, action: Several) {
     let picks = targets(app, action);
-    if let Some(main) = app.main_mut() {
-        main.close_row_menu();
-    }
+    app.close_row_menus();
     let what = match action {
         Several::Unpin if app.main().is_some_and(asks_to_unpin) => return ask_unpin(app, picks),
         Several::Unpin => RowAction::Unpin,
@@ -413,6 +497,9 @@ fn together(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
             main.send_together(ids, &told, &one);
         }
     }
+    if let Some(main) = app.main_mut() {
+        main.part_with(picks);
+    }
 }
 
 pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
@@ -421,8 +508,8 @@ pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
 }
 
 pub(in crate::app) fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
+    app.close_row_menus();
     let Some(main) = app.main_mut() else { return };
-    main.close_row_menu();
     if preset.until(now).is_none() {
         let notice = Notice::error("Could not snooze thread");
         main.notify(notice.text("That snooze time has passed. Choose another time."));
@@ -442,6 +529,7 @@ pub(in crate::app) fn snooze_custom_of(app: &mut App, picks: Vec<Pick>, now: Mil
     let Some(first) = picks.first().cloned() else {
         return;
     };
+    app.close_row_menus();
     if let Some(main) = app.server_mut(&first.server) {
         main.open_snooze_form(&first.thread, now);
         main.snooze_form_for_several();
@@ -463,6 +551,12 @@ pub fn snooze_asked(app: &mut App, now: Millis) {
 
 fn asks_to_unpin(main: &Main) -> bool {
     main.device().on("confirmThreadUnpin")
+}
+
+impl App {
+    pub(crate) fn asks_before_unpinning(&self) -> bool {
+        self.main().is_some_and(asks_to_unpin)
+    }
 }
 
 /// One question for all that are to be unpinned.
@@ -585,6 +679,21 @@ impl Main {
         locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
         self.tidy.window = window;
+        self.list_chosen();
+    }
+
+    /// The choices were read: with the other list a selection made in this one is over, as it may
+    /// hold rows that the other does not show.
+    pub(in crate::app) fn list_chosen(&mut self) {
+        let short = short_list::on(self);
+        let before = std::mem::replace(&mut locked(&self.tidy.window).short, short);
+        if before != short {
+            self.clear_picks();
+        }
+    }
+
+    pub(in crate::app) fn lists_short(&self) -> bool {
+        locked(&self.tidy.window).short
     }
 
     /// What the shift guard is told (`Sidebar.shiftGuard.ts`).
@@ -752,8 +861,13 @@ impl Main {
     #[must_use]
     pub(crate) fn settled_listed(&self, all: Vec<Listed>) -> Vec<Listed> {
         let open = |it: &Listed| !it.there && self.thread_id() == Some(it.row.id.as_str());
+        self.settled_page(&all, open)
+    }
+
+    /// The same of rows in any order; `open` finds the open thread's.
+    pub(crate) fn settled_page<T: Clone>(&self, all: &[T], open: impl Fn(&T) -> bool) -> Vec<T> {
         let limit = tidy::SETTLED_FIRST + self.tidy.settled_more;
-        tidy::page(&all, open, limit)
+        tidy::page(all, open, limit)
     }
 
     /// The selected threads, of every server.
@@ -787,12 +901,45 @@ impl Main {
     /// Whether the list still draws the row of this thread, as far as its screen knows.
     fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
         self.lists(&row.project_id, narrowed)
-            && match row.section {
-                Section::Active => true,
-                Section::Working if !working_shelf(self) => true,
-                Section::Unlisted => false,
-                section => self.shelf_open_here(section),
+            && if let Some(drawn) = self.drawn_in_short(row) {
+                drawn
+            } else {
+                match row.section {
+                    Section::Active => true,
+                    Section::Working if !working_shelf(self) => true,
+                    Section::Unlisted => false,
+                    section => self.shelf_open_here(section),
+                }
             }
+    }
+
+    /// The same by the rows noted of the short list, while several of them are being deleted.
+    fn drawn_in_short(&self, row: &ThreadRow) -> Option<bool> {
+        let window = locked(&self.tidy.window);
+        let mut drawn = window.drawn_in_short.iter();
+        let place = Place::of(row);
+        (!window.drawn_in_short.is_empty()).then(|| {
+            drawn.any(|(pick, at)| {
+                pick.thread == row.id && *pick.server == *self.quotes.environment && *at == place
+            })
+        })
+    }
+
+    /// Whether the Snoozed or the Settled section of the short list is open. Both are closed at
+    /// every start, and the shelves of the cards are others.
+    pub(crate) fn low_open_in_short(&self, section: Section) -> bool {
+        let window = locked(&self.tidy.window);
+        window.low_open_in_short.contains(&section)
+    }
+
+    pub(crate) fn turn_low_in_short(&mut self, section: Section) {
+        let mut window = locked(&self.tidy.window);
+        let open = &mut window.low_open_in_short;
+        if open.contains(&section) {
+            open.retain(|one| *one != section);
+        } else {
+            open.push(section);
+        }
     }
 
     /// Whether this one leaves the list with those being moved or deleted.

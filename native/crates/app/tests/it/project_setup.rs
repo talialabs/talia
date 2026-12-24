@@ -51,7 +51,7 @@ fn wait() {
     LATER.set(LATER.get() + 600);
 }
 
-fn page_of_p1() -> Runtime<App> {
+pub fn page_of_p1() -> Runtime<App> {
     let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
@@ -853,6 +853,7 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
         runtime.find("new-thread").is_some()
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "its model and access", |runtime| {
         let main = main_of(runtime);
         main.selection()

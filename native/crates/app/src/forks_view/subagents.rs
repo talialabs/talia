@@ -8,10 +8,11 @@ use talia_native_client::thread::agent_model;
 use talia_native_client::thread::panel::{self, Line, Plan, Target};
 use talia_native_client::workflows::tool::{Member, Phase};
 
+use crate::agent_sign::{self, Account};
 use crate::app::fold::place;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::{agent_sign, icons, subagent};
+use crate::{icons, subagent};
 
 /// The deepest indent there is room for.
 const DEPTH: usize = 3;
@@ -233,7 +234,7 @@ fn member_line(
     });
     let of = workflow.record.as_deref().unwrap_or_default();
     let instance = subagent::workflow_instance(main, of);
-    let driver = instance.map_or("", |instance| agent_sign::driver(main, instance));
+    let avatar = avatar(look, main, instance, None, state);
     let key = format!("subagent-member:{}:{}", workflow.key, member.index);
     // The time or "Cached" is not how it is doing, which the name says.
     let name = format!("{}, {}", member.label, panel::status_label(state));
@@ -274,8 +275,29 @@ fn member_line(
         .items_center()
         .hover_fill(look.hover)
         .child(rail(look))
-        .child(subagent::avatar(look, driver, state))
+        .child(avatar)
         .child(words)
+}
+
+/// The sign of the account `instance` of the machine `main` with how one of its agents is doing.
+/// `driver`: what to go by where that machine does not list the account.
+fn avatar(
+    look: &Look,
+    main: &Main,
+    instance: Option<&str>,
+    driver: Option<&str>,
+    state: State,
+) -> El {
+    let list = &main.catalog().list;
+    let entry = instance.and_then(|instance| list.provider(instance));
+    let driver = (entry.map(|one| one.driver.as_str()))
+        .or(driver)
+        .or(instance)
+        .unwrap_or_default();
+    let sign = agent_sign::of_agent(look, main, instance, driver, 14.0);
+    let account = instance.and_then(|instance| agent_sign::plain(list, instance));
+    let tabbed = list.providers().any(|one| one.initials.is_some());
+    subagent::avatar(look, sign, account, tabbed, state)
 }
 
 /// One subagent: a press opens its thread. `open` is of a workflow's row.
@@ -309,14 +331,6 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         Some(_) => None,
         None => agent_model::row_model(provider, ran.unwrap_or_default(), chosen),
     };
-    let driver = match one.remote {
-        Some(_) => {
-            let theirs = there.zip(instance);
-            let theirs = theirs.and_then(|(there, id)| there.catalog().provider(id));
-            theirs.map_or("", |provider| provider.driver.as_str())
-        }
-        None => instance.map_or("", |instance| agent_sign::driver(main, instance)),
-    };
     let attention = child.and_then(|child| match child.state {
         ThreadState::NeedsApproval => Some("Needs approval"),
         ThreadState::NeedsInput => Some("Needs input"),
@@ -325,6 +339,21 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
     let until = one.completed.or_else(|| one.active.then_some(app.now));
     let took = one.started.zip(until).map(|(from, to)| to - from);
     let shown = one.shown();
+    // Its sign and account are those of the machine it is on; of one that this app does not
+    // have, only what its record says.
+    let avatar = match one.remote {
+        Some(_) => {
+            let driver = record.map_or("", |record| record.driver.as_str());
+            match there {
+                Some(there) => avatar(look, there, instance, Some(driver), shown),
+                None => {
+                    let logo = agent_sign::logo(look, driver, 14.0);
+                    subagent::avatar(look, logo, None, false, shown)
+                }
+            }
+        }
+        None => avatar(look, main, instance, None, shown),
+    };
     let said = attention.unwrap_or_else(|| panel::status_label(shown));
     let spent = took.map(elapsed);
     // Beside a time, the words are only for what the time does not say.
@@ -401,6 +430,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         let told = subagent::Told {
             title: one.title.clone(),
             about: agent_model::hover_model(provider, instance, model, chosen),
+            account: agent_sign::plain(&main.catalog().list, instance).map(Account::keep),
             places,
             ..subagent::Told::default()
         };
@@ -533,7 +563,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         .radius(8.0)
         .items_center()
         .hover_fill(look.hover)
-        .child(subagent::avatar(look, driver, shown))
+        .child(avatar)
         .child(words)
         .children(stop)
         .children(away)

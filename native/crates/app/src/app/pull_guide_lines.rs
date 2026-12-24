@@ -597,9 +597,10 @@ impl Main {
             (spot(from), spot(to)),
             &draft.text.text,
         );
-        if self.ask_from_guide(&at.0, &prompt, records) {
-            self.cancel_guide_comment(at);
-        }
+        let written = at.clone();
+        self.ask_from_guide(&at.0, &prompt, records, move |main| {
+            main.cancel_guide_comment(&written);
+        });
     }
 }
 

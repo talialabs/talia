@@ -1,9 +1,15 @@
-//! From one thread or page to another, back and forward.
+//! From one thread or page to another, back and forward. The places are of every server: the web
+//! app has one history for its page, whatever server a thread is of.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use rune::Tx;
 use serde_json::json;
 use talia_native_client::Call;
 use talia_native_client::tabs::Content;
 
+use super::beside::Ask;
 use super::notices::Notice;
 use super::pages::Page;
 use super::*;
@@ -14,6 +20,73 @@ pub(super) enum Place {
     Thread(String),
     /// With what was chosen on it.
     Page(Page, Content),
+}
+
+/// Where the user has been, in one row for the window: each place with its server. The window and
+/// every server's screen hold the same one.
+#[derive(Clone, Default)]
+pub(super) struct Trail(Rc<RefCell<Visited>>);
+
+#[derive(Default)]
+struct Visited {
+    past: Vec<(String, Place)>,
+    ahead: Vec<(String, Place)>,
+}
+
+impl Visited {
+    fn side(&mut self, back: bool) -> &mut Vec<(String, Place)> {
+        if back {
+            &mut self.past
+        } else {
+            &mut self.ahead
+        }
+    }
+}
+
+impl Trail {
+    /// The user has gone on from this place: there is no way forward any more.
+    fn left(&self, server: &str, place: Place) {
+        let mut visited = self.0.borrow_mut();
+        visited.past.push((server.to_owned(), place));
+        visited.ahead.clear();
+    }
+
+    /// Keeps a place to go to, back or forward.
+    fn keep(&self, back: bool, server: &str, place: Place) {
+        let mut visited = self.0.borrow_mut();
+        visited.side(back).push((server.to_owned(), place));
+    }
+
+    /// The next place that way, which stays there.
+    fn next(&self, back: bool) -> Option<(String, Place)> {
+        self.0.borrow_mut().side(back).last().cloned()
+    }
+
+    fn drop_next(&self, back: bool) {
+        self.0.borrow_mut().side(back).pop();
+    }
+
+    fn any(&self, back: bool, run: impl FnMut((&str, &Place)) -> bool) -> bool {
+        let mut visited = self.0.borrow_mut();
+        let places = visited.side(back).iter();
+        places.map(|(server, place)| (&**server, place)).any(run)
+    }
+
+    /// The last thread of this server that was left and is still there.
+    pub(super) fn last_thread(&self, server: &str, there: impl Fn(&str) -> bool) -> Option<String> {
+        let visited = self.0.borrow();
+        visited.past.iter().rev().find_map(|one| match one {
+            (of, Place::Thread(id)) if of == server && there(id) => Some(id.clone()),
+            _ => None,
+        })
+    }
+
+    /// The server was removed: none of its places is gone to again.
+    pub(super) fn forget(&self, server: &str) {
+        let mut visited = self.0.borrow_mut();
+        visited.past.retain(|(of, _)| of != server);
+        visited.ahead.retain(|(of, _)| of != server);
+    }
 }
 
 impl Place {
@@ -102,11 +175,13 @@ impl Main {
         let left = self.front_place();
         run(self);
         self.pages.moving = false;
-        if let Some(left) = left
+        // What changes on a server without the keyboard is not where the user was.
+        if !self.aside
+            && !self.beside.behind
+            && let Some(left) = left
             && !self.front_place().is_some_and(|now| now.is(&left))
         {
-            self.past.push(left);
-            self.ahead.clear();
+            self.trail.left(&self.machine, left);
         }
     }
 
@@ -124,58 +199,67 @@ impl Main {
 
     /// It is there to go to, and is not where the user is.
     fn leads(&self, to: &Place) -> bool {
-        !self.pane_place().is_some_and(|here| here.is(to))
-            && match to {
-                // Threads can have been removed since.
-                Place::Thread(id) => self.has_thread(id),
-                Place::Page(page, _) => *page != Page::Workflows || self.workflows_on(),
-            }
+        !self.pane_place().is_some_and(|here| here.is(to)) && self.has_place(to)
     }
 
-    /// Whether there is something to go back to, or forward again.
+    /// Threads can have been removed since.
+    fn has_place(&self, place: &Place) -> bool {
+        match place {
+            Place::Thread(id) => self.has_thread(id),
+            Place::Page(page, _) => *page != Page::Workflows || self.workflows_on(),
+        }
+    }
+
+    /// Whether there is something to go back to, or forward again. A place of another server is
+    /// looked for when that server is shown.
     #[must_use]
     pub fn can_go(&self, back: bool) -> bool {
-        let there = if back { &self.past } else { &self.ahead };
-        there.iter().any(|place| self.leads(place))
+        self.trail.any(back, |(server, place)| {
+            server != self.machine || self.leads(place)
+        })
     }
 
-    /// To the thread or the page that was open before, or the one gone back from.
+    /// To the thread or the page that was open before, or the one gone back from. For one of
+    /// another server the window is asked.
     pub fn go(&mut self, back: bool) {
         if let Some(pane) = self.other_talk() {
             self.in_pane(pane, |main| main.go(back));
             return;
         }
-        loop {
-            let from = if back {
-                &mut self.past
-            } else {
-                &mut self.ahead
-            };
-            let Some(place) = from.pop() else { return };
+        while let Some((server, place)) = self.trail.next(back) {
+            if server != self.machine {
+                self.ask_window(Ask::Travel { back });
+                return;
+            }
+            self.trail.drop_next(back);
             if !self.leads(&place) {
                 continue;
             }
             if let Some(left) = self.pane_place() {
-                let to = if back {
-                    &mut self.ahead
-                } else {
-                    &mut self.past
-                };
-                to.push(left);
+                self.trail.keep(!back, &self.machine, left);
             }
-            self.close_page();
-            let before = std::mem::replace(&mut self.pages.moving, true);
-            match place {
-                Place::Thread(id) => {
-                    if !self.go_to_other_pane(&id) {
-                        self.switch(&id);
-                    }
-                }
-                Place::Page(page, chosen) => self.show_page_tab(page, Some(chosen)),
-            }
-            self.pages.moving = before;
+            self.come_to(place);
             return;
         }
+    }
+
+    /// Shows a place gone back or forward to, which leaves none behind.
+    fn come_to(&mut self, place: Place) {
+        if let Some(pane) = self.other_talk() {
+            self.in_pane(pane, |main| main.come_to(place));
+            return;
+        }
+        self.close_page();
+        let before = std::mem::replace(&mut self.pages.moving, true);
+        match place {
+            Place::Thread(id) => {
+                if !self.go_to_other_pane(&id) {
+                    self.switch(&id);
+                }
+            }
+            Place::Page(page, chosen) => self.show_page_tab(page, Some(chosen)),
+        }
+        self.pages.moving = before;
     }
 
     /// Listed, or being written.
@@ -267,5 +351,54 @@ impl Main {
         self.tell_followed();
         self.watch_setup();
         self.load_shown_pull();
+    }
+}
+
+impl App {
+    /// Shows another server because the user goes to something there.
+    pub(crate) fn go_to_machine(&mut self, server: &str, tx: &mut Tx) {
+        self.leave_for(server);
+        self.switch_machine(server, tx);
+    }
+
+    /// The user goes on to another server: what was on the screen here is where they were.
+    pub(crate) fn leave_for(&mut self, server: &str) {
+        if self.machines.current.as_deref() != Some(server)
+            && let Some(main) = self.main()
+            && let Some(left) = main.front_place()
+        {
+            main.trail.left(&main.machine, left);
+        }
+    }
+
+    /// Back or forward to a place of another server: that server is shown, and then the place.
+    pub(super) fn travel(&mut self, back: bool, tx: &mut Tx) {
+        let trail = self.window.trail.clone();
+        let Some(main) = self.main() else {
+            return;
+        };
+        let (from, here) = (main.machine.clone(), main.front_place());
+        while let Some((server, place)) = trail.next(back) {
+            if server == from {
+                // The ones of other servers before it led nowhere.
+                if let Some(main) = self.main_mut() {
+                    main.go(back);
+                }
+                return;
+            }
+            trail.drop_next(back);
+            let there = self.machines.parked(&server);
+            if !there.is_some_and(|there| there.has_place(&place)) {
+                continue;
+            }
+            if let Some(here) = here {
+                trail.keep(!back, &from, here);
+            }
+            self.switch_machine(&server, tx);
+            if let Some(main) = self.main_mut().filter(|main| main.machine == server) {
+                main.come_to(place);
+            }
+            return;
+        }
     }
 }

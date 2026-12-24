@@ -231,6 +231,7 @@ fn stored() -> Result<Value, Refusal> {
 fn a_new_thread_s_first_message_says_what_the_picture_is_of() {
     let mut runtime = with(Stood::default());
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     choose(&mut runtime);
     answered(&mut runtime);

@@ -1,0 +1,541 @@
+[
+ {
+  "name": "the failed run's own row",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": "e1"
+ },
+ {
+  "name": "the session says the same words",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": "e1"
+ },
+ {
+  "name": "the session says other words",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "the sandbox could not be started",
+  "row": null
+ },
+ {
+  "name": "words that differ by one letter",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion.",
+  "row": null
+ },
+ {
+  "name": "JSON is compared as it came",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "{\"error\":{\"message\":\"Overloaded\"}}"
+    }
+   }
+  ],
+  "error": "Overloaded",
+  "row": null
+ },
+ {
+  "name": "the latest error of the run",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "the sandbox could not be started"
+    }
+   },
+   {
+    "id": "e2",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 9,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:09.000Z",
+    "updatedAt": "2026-12-21T09:00:09.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": "e2"
+ },
+ {
+  "name": "an earlier error of the run does not count",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "the sandbox could not be started"
+    }
+   },
+   {
+    "id": "e2",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 9,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:09.000Z",
+    "updatedAt": "2026-12-21T09:00:09.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "the sandbox could not be started",
+  "row": null
+ },
+ {
+  "name": "a retry that is over is no failed row",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 5,
+    "status": "completed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:00:05.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": null
+ },
+ {
+  "name": "a failed run without an error row",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   }
+  ],
+  "items": [],
+  "error": "stream disconnected before completion",
+  "row": null
+ },
+ {
+  "name": "the same words of an older turn do not count",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "failed",
+    "rootNodeId": "root:r2",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:03:20.000Z",
+    "startedAt": "2026-12-21T09:03:20.000Z",
+    "completedAt": "2026-12-21T09:04:00.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 105,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:01:45.000Z",
+    "completedAt": "2026-12-21T09:01:45.000Z",
+    "updatedAt": "2026-12-21T09:01:45.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": null
+ },
+ {
+  "name": "the session's error of the run that ended last",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "running",
+    "rootNodeId": "root:r2",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:03:20.000Z",
+    "startedAt": "2026-12-21T09:03:20.000Z",
+    "completedAt": null
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 105,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:01:45.000Z",
+    "completedAt": "2026-12-21T09:01:45.000Z",
+    "updatedAt": "2026-12-21T09:01:45.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": "e1"
+ },
+ {
+  "name": "a later completed run ended since",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "rootNodeId": "root:r2",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:03:20.000Z",
+    "startedAt": "2026-12-21T09:03:20.000Z",
+    "completedAt": "2026-12-21T09:04:00.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 105,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:01:45.000Z",
+    "completedAt": "2026-12-21T09:01:45.000Z",
+    "updatedAt": "2026-12-21T09:01:45.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": null
+ },
+ {
+  "name": "a held message does not end the failed run's turn",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "rootNodeId": "root:r1",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:20.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "queued",
+    "rootNodeId": "root:r2",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:03:20.000Z",
+    "startedAt": null,
+    "completedAt": null,
+    "queueHeld": true
+   }
+  ],
+  "items": [
+   {
+    "id": "e1",
+    "type": "error",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": "root:r1",
+    "ordinal": 105,
+    "status": "failed",
+    "title": null,
+    "parentItemId": null,
+    "startedAt": "2026-12-21T09:01:45.000Z",
+    "completedAt": "2026-12-21T09:01:45.000Z",
+    "updatedAt": "2026-12-21T09:01:45.000Z",
+    "failure": {
+     "class": "provider",
+     "message": "stream disconnected before completion"
+    }
+   }
+  ],
+  "error": "stream disconnected before completion",
+  "row": "e1"
+ }
+]

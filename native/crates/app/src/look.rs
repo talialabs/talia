@@ -97,6 +97,8 @@ pub const TINY_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0);
 pub const PARAGRAPH: f32 = 10.4;
 pub const HEADING: TextStyle = TextStyle::new(18.0, 600.0);
 pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
+/// The letters on an account's tab: the web app keeps them at 9 px or more.
+pub const ACCOUNT: TextStyle = TextStyle::new(9.0, 700.0);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;

@@ -26,7 +26,7 @@ const CTRL: Mods = Mods {
     alt: false,
     logo: false,
 };
-const SHIFT: Mods = Mods {
+pub(crate) const SHIFT: Mods = Mods {
     cmd: false,
     shift: true,
     ctrl: false,
@@ -34,18 +34,18 @@ const SHIFT: Mods = Mods {
     logo: false,
 };
 
-fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
+pub(crate) fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
     runtime.physical_input(PhysicalInput::Modifiers(mods));
     runtime.click(key);
     runtime.physical_input(PhysicalInput::Modifiers(Mods::default()));
     settle(runtime);
 }
 
-fn pick(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn pick(runtime: &mut Runtime<App>, thread: &str) {
     click_holding(runtime, &format!("{thread}/card"), CTRL);
 }
 
-fn picked(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn picked(runtime: &Runtime<App>) -> Vec<String> {
     let all = main_of(runtime).picked().into_iter();
     let mut all: Vec<String> = all.map(|one| one.thread).collect();
     all.sort();
@@ -53,7 +53,7 @@ fn picked(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// The commands sent so far, with the numbers their answers go by.
-fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     let mut all = Vec::new();
     for action in actions(runtime) {
         if let Action::Call { number, call } = action
@@ -70,16 +70,16 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     all
 }
 
-fn commands(runtime: &Runtime<App>) -> Vec<Value> {
+pub(crate) fn commands(runtime: &Runtime<App>) -> Vec<Value> {
     sent(runtime).into_iter().map(|(_, value)| value).collect()
 }
 
-fn command(kind: &str, thread: &str) -> Value {
+pub(crate) fn command(kind: &str, thread: &str) -> Value {
     json!({"type": kind, "threadId": thread})
 }
 
 /// Answers the command for `thread`: well, or with these words.
-fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
+pub(crate) fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     let all = sent(runtime);
     let found = all
         .iter()
@@ -98,7 +98,7 @@ fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     settle(runtime);
 }
 
-fn entries(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn entries(runtime: &Runtime<App>) -> Vec<String> {
     let mut all = Vec::new();
     for one in runtime.elements() {
         if one.role == "menuitem"
@@ -110,7 +110,7 @@ fn entries(runtime: &Runtime<App>) -> Vec<String> {
     all
 }
 
-fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+pub(crate) fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let all = main_of(runtime).notices_said().into_iter();
     all.map(|(_, title, text)| (title, text.unwrap_or_default()))
         .collect()
@@ -604,6 +604,8 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     right_click(&mut runtime, "one");
     choose(&mut runtime, "Settle (2)");
+    // The menu is on the screen of the other server, and goes all the same.
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     until(
         &mut runtime,
         "both are settled and offered back",
@@ -626,7 +628,14 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     pick(&mut runtime, "one");
     pick(&mut runtime, "two");
     right_click(&mut runtime, "one");
+    choose(&mut runtime, "Snooze (2)");
+    choose(&mut runtime, "Custom…");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    right_click(&mut runtime, "one");
     choose(&mut runtime, "Delete (2)");
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     let asked = |runtime: &Runtime<App>| {
         runtime.elements().into_iter().any(|one| {
             let said = [one.text, one.label, one.accessible_name];
@@ -874,7 +883,7 @@ fn files_settle(runtime: &mut Runtime<App>) {
 }
 
 /// The scene's server, made to have its data in `folder`, so that its paths are this machine's.
-fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
+pub fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
     std::fs::write(folder.join("environment-id"), "here").expect("written");
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_config(&json!({

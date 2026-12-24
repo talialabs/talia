@@ -10,7 +10,7 @@ pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::Tx;
@@ -56,6 +56,14 @@ pub struct State {
     deleting: HashSet<String>,
     /// And those whose archiving is.
     archiving: HashSet<String>,
+    /// Those a command that takes them out of the list is not answered for.
+    parking: HashSet<String>,
+    /// The open thread that was told to leave the list.
+    parting: Option<menu::Parting>,
+    /// The presses of the line under a put-away conversation that are under way.
+    bringing_back: Vec<(String, actions::RowAction)>,
+    /// The wakes that were dismissed: the thread, and the time the server is told as seen.
+    dismissed: HashMap<String, String>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
 }

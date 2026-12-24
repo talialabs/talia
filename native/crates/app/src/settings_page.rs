@@ -582,7 +582,8 @@ pub(crate) fn setting_noted(
                     text(about.to_owned())
                         .font(SMALL.lh(18.0))
                         .color(look.muted)
-                        .wrap(),
+                        // A file's path is one long word.
+                        .wrap_anywhere(),
                 )
                 .children(note),
         )
@@ -732,14 +733,6 @@ fn close_list(app: &mut App) {
     }
 }
 
-fn sign(driver: &str) -> &'static Icon {
-    if driver == "claudeAgent" {
-        &icons::CLAUDE
-    } else {
-        &icons::AGENT
-    }
-}
-
 fn dot(look: &Look, one: &Provider) -> Option<El> {
     let color = match one.tone {
         Tone::Plain => return None,
@@ -747,6 +740,14 @@ fn dot(look: &Look, one: &Provider) -> Option<El> {
         Tone::Error => look.failed,
     };
     Some(el().size(6.0, 6.0).radius(3.0).fill(color))
+}
+
+/// The sign of a provider on its page, with its account's tab only where a colour was given to it
+/// (`ProviderInstanceCard`).
+fn marked(look: &Look, main: &Main, one: &Provider, sign: El) -> El {
+    let account = agent_sign::plain(&main.catalog().list, &one.instance);
+    let account = account.filter(|account| account.accent.is_some());
+    agent_sign::cornered(look, sign, 16.0, account, look.window)
 }
 
 fn status(look: &Look, one: &Provider) -> El {
@@ -778,15 +779,12 @@ fn providers(look: &Look, main: &Main, beside: bool, layer: &mut Vec<El>) -> El 
             .min_w(0.0)
             .gap(10.0)
             .items_center()
-            .child(
-                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
-                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                        look.claude
-                    } else {
-                        look.muted
-                    })
-                }),
-            )
+            .child(marked(
+                look,
+                main,
+                one,
+                agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0),
+            ))
             .child(
                 col()
                     .gap(2.0)
@@ -969,10 +967,13 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .h(24.0)
                 .gap(8.0)
                 .items_center()
-                .child(
-                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
-                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
-                )
+                .child(marked(
+                    look,
+                    main,
+                    one,
+                    agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0)
+                        .color(look.muted),
+                ))
                 .child(
                     text(one.name.clone())
                         .font(TITLE)
@@ -1080,18 +1081,20 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
-    if let Some(own) = agent_sign::of(look, main, instance, 14.0, look.muted) {
-        return own;
+    let driver = agent_sign::driver(main, instance);
+    let logo = agent_sign::of_agent(look, main, Some(instance), driver, 14.0);
+    let account = agent_sign::account(main, instance);
+    agent_sign::beside(look, logo, account, look.window)
+}
+
+/// `control`, a select of a model, with the account said where its sign has a tab of letters: the
+/// select hides its sign from a screen reader.
+pub(crate) fn of_account(main: &Main, control: El, selection: &ModelSelection) -> El {
+    match agent_sign::account(main, &selection.instance_id) {
+        Some(account) => {
+            let said = format!("{}, {}", main.model_name(selection), account.name);
+            control.help(account.name).a11y_value(said)
+        }
+        None => control,
     }
-    let all = settings::providers(main.server_config());
-    let driver = all
-        .iter()
-        .find(|one| one.instance == instance)
-        .map_or("", |one| one.driver.as_str());
-    let color = if driver == "claudeAgent" {
-        look.claude
-    } else {
-        look.muted
-    };
-    icon(sign(driver), 14.0).color(color)
 }

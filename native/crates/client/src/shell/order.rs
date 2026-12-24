@@ -418,15 +418,20 @@ pub fn drop_at<'a>(
     }
 }
 
-fn pin_to<'a>(
+/// The pinned threads that hold a place a write could be next to, in the order in which `moved`
+/// stands at `to`, and the keys to write, each with its place among them (`arrange`). Nothing when
+/// that cannot be written.
+type PinWrites<'a> = (Vec<Placed<'a>>, Vec<(usize, String)>);
+
+fn pin_writes<'a>(
     pinned: &[Placed<'a>],
     every: impl IntoIterator<Item = (&'a str, &'a [Arc<ThreadRow>])>,
     moved: Placed<'a>,
     to: usize,
     writable: impl Fn(&str) -> bool,
-) -> Option<Vec<Step>> {
+) -> Option<PinWrites<'a>> {
     let name = |it: &Placed<'a>| (it.server, it.row.id.as_str());
-    if !writable(moved.server) || moved.row.section == Section::Working {
+    if !writable(moved.server) {
         return None;
     }
     let from = pinned.iter().position(|it| name(it) == name(&moved));
@@ -471,12 +476,28 @@ fn pin_to<'a>(
         }
         frozen |= !writable(it.server) && it.row.pin_key.is_none();
     }
+    Some((placed, writes))
+}
+
+fn pin_to<'a>(
+    pinned: &[Placed<'a>],
+    every: impl IntoIterator<Item = (&'a str, &'a [Arc<ThreadRow>])>,
+    moved: Placed<'a>,
+    to: usize,
+    writable: impl Fn(&str) -> bool,
+) -> Option<Vec<Step>> {
+    if moved.row.section == Section::Working {
+        return None;
+    }
+    let name = |it: &Placed<'a>| (it.server, it.row.id.as_str());
+    let joins = !pinned.iter().any(|it| name(it) == name(&moved));
+    let (placed, writes) = pin_writes(pinned, every, moved, to, writable)?;
+    let at = placed.iter().position(|it| name(it) == name(&moved))?;
     let step = |it: &Placed<'a>, told| Step {
         server: it.server.to_owned(),
         thread: it.row.id.clone(),
         told,
     };
-    let joins = from.is_none();
     if !joins {
         let keys = writes.into_iter();
         let steps: Vec<Step> = keys
@@ -495,6 +516,40 @@ fn pin_to<'a>(
             .chain(others)
             .collect(),
     )
+}
+
+/// What tells the servers that `moved` stands at `to` among the single pinned threads. One that
+/// `keeps` its pin is only given its place.
+pub(super) fn pin_among<'a>(
+    pinned: &[Placed<'a>],
+    every: impl IntoIterator<Item = (&'a str, &'a [Arc<ThreadRow>])>,
+    moved: Placed<'a>,
+    to: usize,
+    keeps: bool,
+    writable: impl Fn(&str) -> bool,
+) -> Option<Vec<Step>> {
+    let (placed, writes) = pin_writes(pinned, every, moved, to, writable)?;
+    let own = |it: &Placed<'a>| it.server == moved.server && it.row.id == moved.row.id;
+    let mut steps = Vec::new();
+    if !keeps {
+        let key = writes.iter().find(|(index, _)| own(&placed[*index]));
+        let told = key.map_or(Told::PinTop, |(_, key)| Told::Pin(key.clone()));
+        steps.push(Step {
+            server: moved.server.to_owned(),
+            thread: moved.row.id.clone(),
+            told,
+        });
+    }
+    let others = { writes.into_iter() }.filter_map(|(index, key)| {
+        let it = &placed[index];
+        (moved.row.pinned || !own(it)).then(|| Step {
+            server: it.server.to_owned(),
+            thread: it.row.id.clone(),
+            told: Told::PinnedKey(key),
+        })
+    });
+    steps.extend(others);
+    Some(steps)
 }
 
 /// A thread of one server. Two servers may both have a thread of one id.

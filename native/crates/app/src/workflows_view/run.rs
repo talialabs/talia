@@ -15,8 +15,8 @@ use talia_native_client::workflows::{
 
 use super::{ago, asks, chip, prose, small_button, tone};
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::{agent_sign, icons};
 
 /// An agent that wrote a page gets a few lines of it.
 const SAID_SHOWN: usize = 320;
@@ -100,6 +100,8 @@ fn mark(look: &Look, state: Mark) -> El {
 struct Line {
     key: String,
     mark: Mark,
+    /// The logo before an agent's name.
+    lead: Option<El>,
     name: String,
     note: Option<String>,
     note_color: Color,
@@ -125,6 +127,7 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
         .radius(8.0)
         .items_center()
         .child(mark(look, line.mark))
+        .children(line.lead)
         .child(
             row()
                 .grow(1.0)
@@ -186,6 +189,22 @@ fn model(main: &Main, thread: Option<&ThreadPlace>) -> Option<String> {
     let thread = thread.filter(|place| place.environment.is_none())?;
     let row = main.view.shell.thread(&thread.thread)?;
     Some(row.model.clone())
+}
+
+/// The logo of the account that runs a step's agent, where its thread is here to say.
+fn agent_logo(look: &Look, main: &Main, thread: Option<&ThreadPlace>) -> Option<El> {
+    let thread = thread.filter(|place| place.environment.is_none())?;
+    let row = main.view.shell.thread(&thread.thread)?;
+    let instance = row.selection.instance_id.as_str();
+    main.catalog().list.provider(instance)?;
+    let driver = agent_sign::driver(main, instance);
+    Some(agent_sign::of_agent(
+        look,
+        main,
+        Some(instance),
+        driver,
+        14.0,
+    ))
 }
 
 fn queued(beat: &Beat) -> String {
@@ -308,6 +327,9 @@ fn beat_line(
     Line {
         key: feed::step_key(&beat.name),
         mark,
+        lead: (beat.kind == StepKind::Agent)
+            .then(|| agent_logo(look, main, beat.thread.as_ref()))
+            .flatten(),
         name: beat.title().to_owned(),
         note,
         note_color: if failed { look.failed } else { look.muted },
@@ -658,6 +680,7 @@ fn steps(
             feed::Row::Quick { steps, start, end } => items.push(put(Line {
                 key: feed::quick_key(steps),
                 mark: Mark::Done,
+                lead: None,
                 name: quick_name(steps),
                 note: None,
                 note_color: look.muted,
@@ -713,6 +736,7 @@ fn steps(
         items.push(put(Line {
             key: format!("question:{}", question.name),
             mark: Mark::Input,
+            lead: None,
             name: question.name.clone(),
             note: None,
             note_color: look.muted,
@@ -725,6 +749,7 @@ fn steps(
         items.push(put(Line {
             key: feed::PAUSE_KEY.to_owned(),
             mark: Mark::Failed,
+            lead: None,
             name: "Paused".to_owned(),
             note: None,
             note_color: look.muted,
@@ -738,6 +763,7 @@ fn steps(
         items.push(put(Line {
             key: feed::END_KEY.to_owned(),
             mark: Mark::Ended,
+            lead: None,
             name: end_word(run.status).to_owned(),
             note: run.detail.clone(),
             note_color: look.muted,
@@ -1132,11 +1158,12 @@ fn agent_card(app: &App, main: &Main, dark: bool, beat: &Beat) -> El {
             row()
                 .gap(8.0)
                 .items_start()
-                .child(icon(&icons::AGENT, 16.0).color(if under {
-                    look.working
-                } else {
-                    look.muted
-                }))
+                .child(
+                    agent_logo(look, main, beat.thread.as_ref()).unwrap_or_else(|| {
+                        let color = if under { look.working } else { look.muted };
+                        icon(&icons::AGENT, 16.0).color(color)
+                    }),
+                )
                 .child(card_head(look, &beat.name, sub, open).grow(1.0).min_w(0.0)),
         )
         .children(failure)

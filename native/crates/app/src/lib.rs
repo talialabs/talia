@@ -90,6 +90,7 @@ pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
 mod devices_view;
+mod dialogs;
 pub mod dictation_scenes;
 mod dictation_view;
 mod diff_base;
@@ -158,6 +159,7 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod live_html_view;
+mod logo;
 pub mod look;
 mod many_scenes;
 mod many_view;
@@ -288,6 +290,8 @@ mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod short_list;
+mod short_list_scenes;
 mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
@@ -405,6 +409,8 @@ pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
+    #[cfg(target_os = "linux")]
+    logo::window_icon();
     let home = home();
     let downloads = Some(home.join("Downloads"));
     let here = local_server(&home);
@@ -815,6 +821,7 @@ fn hears_every_press() -> El {
             let place = [at.window_x, at.window_y];
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
+            app.rename_next = None;
         })
 }
 
@@ -1012,7 +1019,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
-        .children(add_project::overlay(look, main))
+        .children(add_project::overlay(app, look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))

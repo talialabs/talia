@@ -166,7 +166,8 @@ fn lines(runtime: &Runtime<App>) -> Vec<(String, f32)> {
         .filter(|one| !one.exiting)
         .filter_map(|one| {
             let (list, name) = one.path.rsplit_once('/')?;
-            let row = list.ends_with("/threads") && !name.contains('/');
+            let list = list.ends_with("/threads") || list.ends_with("/shelves");
+            let row = list && !name.contains('/');
             row.then(|| (name.to_owned(), one.rect[1]))
         })
         .collect();
@@ -248,12 +249,17 @@ fn a_whole_list_and_a_shelf_that_opens_do_not_move() {
     frames(&mut runtime, 1);
     at(top(&runtime, "t28"), first + PITCH);
     settle(&mut runtime);
+
     // The open thread settles, and its shelf opens with it.
-    runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread("t28"));
+    let mut runtime = scene("several");
     settle(&mut runtime);
-    told(&mut runtime, |shell| put(shell, "t28", Section::Settled));
+    let stood = lines(&runtime);
+    told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
     frames(&mut runtime, 1);
-    at(top(&runtime, "t27"), first + PITCH);
+    let first = lines(&runtime);
+    settle(&mut runtime);
+    assert_eq!(first, lines(&runtime));
+    assert_ne!(first, stood);
 }
 
 #[test]
@@ -267,6 +273,53 @@ fn with_reduced_motion_the_list_changes_at_once() {
     at(top(&runtime, "t28"), first + PITCH);
     let [stays, leaves] = cards(&runtime, "t29");
     assert!(stays.is_none() && leaves.is_none());
+}
+
+/// Nobody looks: the list is where it goes with the first picture, and no other is asked for.
+#[test]
+fn a_window_without_the_eyes_draws_no_movement() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    let first = top(&runtime, "t30");
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
+    frames(&mut runtime, 1);
+    at(top(&runtime, "t28"), first + PITCH);
+    let [stays, leaves] = cards(&runtime, "t29");
+    assert!(stays.is_none() && leaves.is_none());
+    assert!(!runtime.frame(FRAME), "it asks for more pictures");
+}
+
+/// Of a list of thousands only what is seen is built, also while it moves.
+#[test]
+fn a_list_of_thousands_moves_as_a_short_one_does() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    told(&mut runtime, |shell| {
+        let one = shell.threads.last().expect("a thread").clone();
+        shell.threads.extend((0..4_000).map(|at| {
+            let mut one = one.clone();
+            Arc::make_mut(&mut one).id = format!("more{at}");
+            one
+        }));
+        shell.lists += 1;
+    });
+    settle(&mut runtime);
+    let first = top(&runtime, "t30");
+    told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
+    for frame in 0..14 {
+        runtime.frame(FRAME);
+        let rows = { runtime.elements().iter() }
+            .filter(|one| one.role == "listitem")
+            .count();
+        assert!(rows < 60, "{rows} rows in picture {frame}");
+        if frame == 2 {
+            between(top(&runtime, "t28"), first + 2.0 * PITCH, first + PITCH);
+        }
+    }
+    settle(&mut runtime);
+    at(top(&runtime, "t28"), first + PITCH);
 }
 
 /// What the person is about to press stands still while the list beside it moves, also where the

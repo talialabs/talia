@@ -5,8 +5,9 @@
 use std::io;
 use std::sync::Arc;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
+use crate::device::{is_a, set_aside_unless};
 use crate::shell::ThreadRow;
 use crate::store::Store;
 use crate::time::Millis;
@@ -120,14 +121,14 @@ impl Store {
         }
         let file = self.folder().join(FILE);
         if kept.is_empty() {
-            crate::device::before_replacing(&file)?;
+            set_aside_unless(&file, is_a::<Map<String, Value>>)?;
             return match std::fs::remove_file(file) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
                 _ => Ok(()),
             };
         }
         let kept = talia_json::stringify(&Value::Object(kept));
-        self.put_private(FILE, kept.as_bytes())
+        self.put_private_as::<Map<String, Value>>(FILE, kept.as_bytes())
     }
 }
 

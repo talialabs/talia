@@ -1,6 +1,6 @@
 //! Groups of threads: their entries in a row's menu and the window about a group.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::app::App;
@@ -183,6 +183,30 @@ fn a_group_gets_an_icon_in_a_colour_and_loses_it() {
     );
 }
 
+#[test]
+fn the_dialog_of_a_group_names_its_field_and_closes_in_the_corner() {
+    let (mut runtime, _folder) = apart("thread-group-edit");
+    let elements = runtime.elements();
+    let rect = |what: &dyn Fn(&ElementInfo) -> bool| {
+        let found = elements.iter().find(|one| what(one));
+        found.expect("it is drawn").rect
+    };
+    let word = |word: &'static str| rect(&|one| one.text.as_deref() == Some(word));
+    let key = |key: &'static str| rect(&|one| one.key.as_deref() == Some(key));
+    let name = word("Name");
+    assert!(name[1] < word("Preview")[1]);
+    // The kinds of icon have the width of the dialog.
+    let [_, _, wide, _] = key("group-icon-kind");
+    assert_eq!(wide.to_bits(), key("group-icon-preview")[2].to_bits());
+    let [x, y, w, _] = key("thread-group-dialog");
+    let [left, top, size, _] = key("thread-group-close");
+    assert!((x + w - left - size - 8.0).abs() < 1.5 && (top - y - 8.0).abs() < 1.5);
+    runtime.click("thread-group-close");
+    settle(&mut runtime);
+    assert!(!dialog_open(&runtime));
+    assert!(sent(&runtime).is_empty());
+}
+
 /// The headings of the list, as they are said.
 fn headings(runtime: &Runtime<App>) -> Vec<String> {
     (runtime.elements().iter())
@@ -350,6 +374,29 @@ fn a_new_thread_from_a_heading_starts_in_its_group() {
     settle(&mut runtime);
     let (_, launch) = asked(&runtime, "orchestration.launchThread").expect("a launch");
     assert_eq!(launch.payload["group"]["id"], "g-lamps");
+}
+
+/// The machine's switch is off by now: the thread starts in no group, and the page names none.
+#[test]
+fn a_new_thread_names_no_group_where_the_groups_are_off() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    heading_menu(&mut runtime, "Lamps, 2");
+    choose(&mut runtime, "New thread in group");
+    settle(&mut runtime);
+    let named = |runtime: &Runtime<App>| {
+        let elements = runtime.elements().into_iter();
+        let mut texts = elements.filter_map(|one| one.text.clone());
+        texts.any(|text| text == "In group Lamps")
+    };
+    assert!(named(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["threadGroupsEnabled"] = json!(false);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(!named(&runtime));
 }
 
 #[test]
@@ -777,4 +824,40 @@ fn a_thread_under_a_heading_has_a_short_row() {
     assert!(!inside("t2").any(|one| one.text.as_deref() == Some("Approval")));
     // Its buttons are still there for the pointer and the keyboard.
     assert!(runtime.find("t2/card/folded/corner/row-settle").is_some());
+}
+
+/// At rest the heading has its count, and the menu's button is there for the pointer alone.
+#[test]
+fn the_count_of_a_heading_gives_its_place_to_the_menu_under_the_pointer() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let [x, y, w, h] = heading(&runtime, "Lamps, 2").expect("the heading");
+    let shown = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let count = elements.iter().find(|one| {
+            one.path.contains("group-active-g-lamps/") && one.key.as_deref() == Some("group-count")
+        });
+        let dots = elements
+            .iter()
+            .find(|one| one.accessible_name.as_deref() == Some("Group actions for Lamps"));
+        let seen = |one: Option<&ElementInfo>| one.is_some_and(|one| one.opacity > 0.5);
+        (seen(count), seen(dots))
+    };
+    assert_eq!(shown(&runtime), (true, false));
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (false, true));
+    // The button is over the end of the heading, and is pressed there.
+    runtime.pointer_move(x + w - 16.0, y + h / 2.0);
+    runtime.pointer_down(x + w - 16.0, y + h / 2.0);
+    runtime.pointer_up(x + w - 16.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(
+        entries(&runtime).iter().any(|one| one == "Edit group"),
+        "its menu"
+    );
+    assert_eq!(headings(&runtime)[0], "Lamps, 2", "it did not close");
+    // Open, the button stays wherever the pointer is.
+    runtime.pointer_move(900.0, 600.0);
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (false, true));
 }

@@ -277,8 +277,9 @@ impl Shelf {
                             .as_deref()
                             .is_some_and(|text| serde_json::from_str::<Value>(text).is_err());
                         if damaged {
-                            let aside = aside(&shelf.folder.join(&name));
-                            let _ = std::fs::rename(shelf.folder.join(&name), aside);
+                            // With no name free it stays where it is.
+                            let file = shelf.folder.join(&name);
+                            let _ = aside(&file).and_then(|aside| std::fs::rename(&file, aside));
                         }
                     }
                 }
@@ -314,7 +315,7 @@ impl Shelf {
         if std::fs::read_to_string(last).is_ok_and(|kept| kept == text) {
             return Ok(());
         }
-        let aside = aside(&self.folder.join(name));
+        let aside = aside(&self.folder.join(name))?;
         let aside = aside.file_name().and_then(|name| name.to_str());
         write_private(&self.folder, aside.unwrap_or(name), text.as_bytes())
     }
@@ -378,7 +379,7 @@ impl Shelf {
             // What stands there and was never read, as a half-written file or one of a later
             // version, is set aside for the person and not written over.
             if !self.written.contains_key(&name) && file.is_file() {
-                std::fs::rename(&file, aside(&file))?;
+                std::fs::rename(&file, aside(&file)?)?;
             }
             write_private(&self.folder, &name, text.as_bytes())?;
             self.written.insert(name, text);
@@ -678,19 +679,25 @@ fn remove(file: &Path) -> io::Result<()> {
     }
 }
 
-/// Where `file` goes when it is set aside: one set aside before stays.
-pub(crate) fn aside(file: &Path) -> PathBuf {
+/// The names a copy of `file` may be set aside under.
+pub(crate) fn asides(file: &Path) -> impl Iterator<Item = PathBuf> {
     let ending = |end: &str| {
         let mut name = file.as_os_str().to_owned();
         name.push(end);
         PathBuf::from(name)
     };
     let first = ending(".bad");
-    let later = (2..100).map(|n| ending(&format!(".{n}.bad")));
-    let free = std::iter::once(first.clone()).chain(later);
-    { free.into_iter() }
-        .find(|path| !path.exists())
-        .unwrap_or(first)
+    let later: Vec<PathBuf> = (2..100).map(|n| ending(&format!(".{n}.bad"))).collect();
+    std::iter::once(first).chain(later)
+}
+
+/// Where `file` goes when it is set aside: one set aside before stays.
+///
+/// # Errors
+/// When every name is taken.
+pub(crate) fn aside(file: &Path) -> io::Result<PathBuf> {
+    let free = asides(file).find(|path| !path.exists());
+    free.ok_or_else(|| io::Error::other("No name is free to set the file aside under."))
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.
