@@ -63,6 +63,35 @@ done
 is "only a part was asked for, a task" "$(result $task "$(needs '.plan.outputs.everything = "false" | .walk.result = "skipped" | .chosen.result = "success"')")" green
 is "a task's test failed" "$(result $task "$(needs '.plan.outputs.everything = "false" | .crates.result = "failure"')")" red
 
+# A push to a line runs nothing by itself, and nothing that ran nothing may look green: only a further attempt runs.
+runs() { # <job> <attempt> <ref>
+  python3 - "$top/.github/workflows/task.yml" "$@" <<'X'
+import re, sys
+path, job, attempt, ref = sys.argv[1:]
+text = open(path).read()
+asked = re.search(rf"(?ms)^  {job}:\n(?:(?!^  \w).)*?^    if: ([^\n]*)", text)[1]
+said = asked.replace("github.run_attempt", attempt).replace("github.ref", repr(ref)).replace("always()", "True").replace("&&", " and ").replace("||", " or ")
+print("runs" if eval(said) else "skipped")
+X
+}
+for job in plan result; do
+  for name in rewrite main; do
+    is "a push to $name, $job" "$(runs $job 1 refs/heads/$name)" skipped
+    is "started again on $name, $job" "$(runs $job 2 refs/heads/$name)" runs
+  done
+  is "a task, $job" "$(runs $job 1 $task)" runs
+  is "a task started again, $job" "$(runs $job 2 $task)" runs
+done
+# All others wait for `plan`, and none says that it runs when what it waits for did not.
+is "jobs that need plan" "$(python3 - "$top/.github/workflows/task.yml" <<'X'
+import re, sys
+jobs = re.split(r"(?m)^  (?=[a-z-]+:\n)", open(sys.argv[1]).read().split("\njobs:\n")[1])[1:]
+bad = [j.split(":")[0] for j in jobs if not re.match("(plan|result):", j)
+       and (not re.search(r"(?m)^    needs: (plan|\[plan\b.*)$", j) or re.search(r"(?m)^    if:.*(always|cancelled|failure)\(", j))]
+print(" ".join(bad) or "all")
+X
+)" all
+
 # The app's test program and the others, with stand-ins: twelve tests, and what $LIST says of the listing.
 mkdir "$work/programs"
 printf '#!/bin/sh\nexit 0\n' | tee "$work/programs/"{lib,client-lib,client-it,talia-native} > /dev/null

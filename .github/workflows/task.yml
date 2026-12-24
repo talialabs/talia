@@ -3,15 +3,20 @@
 # at once; `ci-task result` reads the answer. A push starts it, so it needs neither a request to the API nor this file on `main`.
 # What runs is decided in scripts/ci-plan. What is needed twice is built once: the server and all test programs go to the
 # machines that run them as artifacts. The last job, `result`, is green only when all is, and prints nothing but the failures.
+#
+# A push to `rewrite` (or main) only makes the run of that commit and leaves it empty: every job is skipped, which counts as no answer.
+# Every four hours the run of the newest commit is started again, and that second attempt is the complete run. So whatever asks
+# GitHub for "a push to `rewrite`, this commit, job `result`" finds the complete run or nothing green. By hand: "Re-run all jobs".
 name: Task
 
 on:
   push:
-    # `rewrite` is where every commit lands: each push there is a complete run of the commit itself.
+    # `rewrite` is where every commit lands.
     branches: [rewrite, "ci-task/**"]
 
 concurrency:
-  group: task-${{ github.ref }}
+  # The empty first attempts take turns with nobody.
+  group: task-${{ github.ref }}${{ github.run_attempt == 1 && (github.ref == 'refs/heads/rewrite' || github.ref == 'refs/heads/main') && format('-{0}', github.sha) || '' }}
   # A commit of `rewrite` or main: the run that has begun is finished, and of those that wait only the newest stays.
   cancel-in-progress: ${{ github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/ci-task/next' }}
 
@@ -28,6 +33,8 @@ env:
 
 jobs:
   plan:
+    # Every other job needs this one, and is skipped with it.
+    if: github.run_attempt > 1 || (github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -419,7 +426,7 @@ jobs:
   # One name for all of it, which bin/ci-task reads: green when nothing failed, and the failures of all jobs in one log.
   result:
     needs: [plan, lint, crates, server, archive, test, walk, parity, chosen, native-build, native]
-    if: always()
+    if: always() && (github.run_attempt > 1 || (github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

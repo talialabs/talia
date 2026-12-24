@@ -7,11 +7,16 @@ The machine on which talia is written does only quick checks; all others run on 
 | --- | --- | ---- |
 | somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
 | a finished task | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
-| every push to `rewrite` | by itself | everything; only such a green run counts for a version |
-| a lead, before a join | `ci-task --all` | everything |
+| the newest commit of `rewrite` | every four hours (0, 4, 8, 12, 16, 20 o'clock in Barcelona), if it is another than last time | everything; only such a green run counts for a version |
+| a change of this pipeline | `ci-task --all` | everything |
 
 `ci-task` returns at once. `ci-task result` reads the answer: exit code 0 green, 1 red, 3 still at work.
 `ci-task last-green` prints the last commit of `rewrite` whose complete run is green.
+
+A push to `rewrite` makes the run of that commit and leaves it empty: all jobs are skipped, and GitHub calls the run `skipped`, not
+green. The complete run is the second attempt of that same run (`ci-task --complete`, or "Re-run all jobs" on its page), so it is still "a push
+to `rewrite`" of exactly that commit. The clock is the shared machine's (`bin/ci-news`): GitHub's own `schedule` works only from the
+default branch, may come late or not at all, and its runs carry the default branch's name and not the commit's push.
 
 ## The pipeline
 
@@ -30,8 +35,8 @@ is red unless each part that `scripts/ci-result` names was there and ran. A new 
 | `native-build`, `native` | the libraries' tests, a trial (the program draws three scenes, the tests with a real server) and the tests of the app that belong to the changed files or were named (`--tests all`: every one), on one to eight machines by the time they take | the same with all tests of the app on eight machines, the slow ones (`scripts/ci-slow-tests`) dealt out by their time |
 | `result` | green when nothing failed | green only when every part ran |
 
-A change of the app does not run all 2,700 of its tests for a task: `ci-task --tests "<words>"` names more, and the push to
-`rewrite` runs them all. `result` prints what failed on any machine, and nothing else. A test, scenario or walk step that
+A change of the app does not run all 2,700 of its tests for a task: `ci-task --tests "<words>"` names more, and the
+four-hourly run of `rewrite` runs them all. `result` prints what failed on any machine, and nothing else. A test, scenario or walk step that
 passes only the second time is named as `FLAKY`.
 
 Macs are not part of it: `native.yml` (its `mac` job), `macos.yml` and `release.yml`.
