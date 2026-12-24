@@ -34,10 +34,14 @@ pub enum Page {
     Projects,
     SourceControl,
     Worktrees,
+    /// The saved servers, and this app's own.
+    Environments,
     Access,
     Secrets,
     Maintenance,
     Diagnostics,
+    /// Faults in talia itself; the web app has no such page.
+    Reports,
     /// What is still tried out.
     Labs,
     About,
@@ -72,10 +76,12 @@ impl Page {
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
+            Self::Environments => "environments",
             Self::Access => "access",
             Self::Secrets => "secrets",
             Self::Maintenance => "maintenance",
             Self::Diagnostics => "diagnostics",
+            Self::Reports => "reports",
             Self::About => "about",
             Self::Archived => "archived",
             Self::Links => "links",
@@ -103,10 +109,12 @@ impl Page {
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
+            Self::Environments => "Environments",
             Self::Access => "Sharing & access",
             Self::Secrets => "Secrets",
             Self::Maintenance => "Maintenance",
             Self::Diagnostics => "Diagnostics",
+            Self::Reports => "Reports",
             Self::About => "About",
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
@@ -303,6 +311,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_fault_reports();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
@@ -328,6 +337,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_fault_reports();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();

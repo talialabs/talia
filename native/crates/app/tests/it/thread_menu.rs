@@ -16,7 +16,9 @@ use talia_native_client::{Action, Call, Event, Refusal};
 use talia_native_testing::{Home, call};
 
 use crate::server::until;
-use crate::threads::{asked, choose, on_a_real_server, right_click};
+use crate::threads::{
+    asked, choose, on_a_real_server, right_click, row_of, wait_out_a_double_click,
+};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
@@ -597,6 +599,7 @@ fn the_menu_under_the_title_works_on_the_real_server() {
         call(&session, "projects.mutate", &project).await;
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "what to run it with", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
@@ -637,4 +640,68 @@ fn the_menu_under_the_title_works_on_the_real_server() {
 
 fn row(runtime: &Runtime<App>) -> Option<&ThreadRow> {
     runtime.state.main().and_then(Main::thread_row)
+}
+
+/// Presses the row of a thread, without waiting for anything.
+fn press_row(runtime: &mut Runtime<App>, thread: &str) {
+    let [x, y, w, h] = row_of(runtime, thread);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_up(x + w / 2.0, y + h / 2.0);
+    runtime.frame(FRAME);
+}
+
+#[test]
+fn a_row_is_renamed_by_a_double_press_and_by_f2() {
+    let mut runtime = offered();
+    let renames = |runtime: &Runtime<App>| runtime.find("rename").is_some();
+    let f2 = |runtime: &mut Runtime<App>| {
+        runtime.key(KeyEvent::from(Key::Function(2)));
+        settle(runtime);
+    };
+    let drop_it = |runtime: &mut Runtime<App>| {
+        runtime.key(KeyEvent::from(Key::Escape));
+        wait_out_a_double_click(runtime);
+    };
+    let sent = |thread: &str, title: &str| json!({"type": "thread.metadata.update", "threadId": thread, "title": title});
+
+    // Two presses open the thread and make its title a field, which has the keyboard.
+    wait_out_a_double_click(&mut runtime);
+    press_row(&mut runtime, "t4");
+    assert!(!renames(&runtime));
+    press_row(&mut runtime, "t4");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert!(renames(&runtime));
+    enter(&mut runtime, "Winter lamps");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime), [sent("t4", "Winter lamps")]);
+    assert!(!renames(&runtime));
+
+    // F2 on the row that has the keyboard, of a thread that stays closed.
+    runtime.update(|_, tx| tx.focus_when_shown_in("t5", "card", true));
+    settle(&mut runtime);
+    f2(&mut runtime);
+    assert!(renames(&runtime));
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    drop_it(&mut runtime);
+    assert!(!renames(&runtime));
+
+    // A press opens a thread and leaves the keyboard in the message field: F2 is nothing there.
+    press_row(&mut runtime, "t5");
+    wait_out_a_double_click(&mut runtime);
+    f2(&mut runtime);
+    assert!(!renames(&runtime));
+    // Pressed once more, the open row takes F2 as the next key.
+    press_row(&mut runtime, "t5");
+    wait_out_a_double_click(&mut runtime);
+    f2(&mut runtime);
+    assert!(renames(&runtime));
+    drop_it(&mut runtime);
+    // Not after another key.
+    press_row(&mut runtime, "t5");
+    wait_out_a_double_click(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Text("a".into())));
+    f2(&mut runtime);
+    assert!(!renames(&runtime));
+    assert_eq!(commands(&runtime), [sent("t4", "Winter lamps")]);
 }

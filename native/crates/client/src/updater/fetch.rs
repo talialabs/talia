@@ -10,7 +10,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -22,25 +22,28 @@ use url::Url;
 
 use super::place::{Folder, failed};
 use super::unpack::{self, LIMITS, Limits, Sum};
-use super::{Failure, Package, Ready};
+use super::{Failure, Package, Ready, versions};
 use crate::releases;
 use crate::transport::{self, Trust};
 
 /// A release's files are below this and its tag.
 const DOWNLOADS: &str = "https://github.com/talialabs/talia/releases/download/";
-const CHECKSUMS: &str = "SHA256SUMS";
-const LARGEST_SUMS: u64 = 64 << 10;
+pub(super) const CHECKSUMS: &str = "SHA256SUMS";
+pub(super) const LARGEST_SUMS: u64 = 64 << 10;
 /// Several times what a download has.
 const LARGEST_DOWNLOAD: u64 = 512 << 20;
 const MOST_HOPS: usize = 5;
 /// For a connection with the head of its answer, and then for every piece of it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Where releases are fetched from: [`Source::github`] in every build for a person.
+/// Where releases are fetched from: [`Source::github`] in every build for a person, and
+/// [`Source::folder`] for what lies in a folder of versions.
 #[derive(Clone)]
 pub struct Source {
     base: Url,
     trust: Trust,
+    /// Nothing is asked of the network then.
+    folder: Option<PathBuf>,
     /// A test's own host beside none of GitHub's.
     #[cfg(any(test, feature = "testing"))]
     host: Option<String>,
@@ -58,11 +61,21 @@ impl Source {
             base: Url::parse(DOWNLOADS).expect("an address"),
             // Nothing in the environment names other certificates for it.
             trust: Trust::of_the_system(),
+            folder: None,
             #[cfg(any(test, feature = "testing"))]
             host: None,
             largest: LARGEST_DOWNLOAD,
             limits: LIMITS,
             patience: PATIENCE,
+        }
+    }
+
+    /// A folder of versions on this computer.
+    #[must_use]
+    pub fn folder(folder: PathBuf) -> Self {
+        Self {
+            folder: Some(folder),
+            ..Self::github()
         }
     }
 
@@ -74,6 +87,7 @@ impl Source {
             host: base.host_str().map(str::to_owned),
             base,
             trust,
+            folder: None,
             largest,
             limits: LIMITS,
             patience: Duration::from_secs(5),
@@ -179,7 +193,7 @@ async fn download(
 }
 
 /// The digest of the one line for `name`.
-fn expected(sums: &[u8], name: &'static str) -> Result<Sum, Failure> {
+pub(super) fn expected(sums: &[u8], name: &'static str) -> Result<Sum, Failure> {
     let wrong = || Failure::Sums(name);
     let sums = std::str::from_utf8(sums).map_err(|_| wrong())?;
     let mut named = sums.lines().filter_map(|line| {
@@ -195,7 +209,7 @@ fn expected(sums: &[u8], name: &'static str) -> Result<Sum, Failure> {
 }
 
 /// A download that was finished before, if it is there and is the one of `SHA256SUMS`.
-fn kept(path: &Path, wanted: &Sum) -> Option<File> {
+pub(super) fn kept(path: &Path, wanted: &Sum) -> Option<File> {
     let no_link = rustix::fs::OFlags::NOFOLLOW.bits().cast_signed();
     let file = OpenOptions::new()
         .read(true)
@@ -297,14 +311,19 @@ fn fetch_into(
     if !releases::offered(this, version) {
         return Err(Failure::NotNewer(version.to_owned()));
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(unreachable)?;
-    let file = runtime.block_on(archive(source, package, folder, version, given_up, heard));
-    // Dropping the runtime would wait for a name lookup that is still under way.
-    runtime.shutdown_background();
-    let mut file = file?;
+    let mut file = if let Some(from) = &source.folder {
+        let largest = source.largest;
+        versions::archive(from, largest, package, folder, version, given_up, heard)?
+    } else {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(unreachable)?;
+        let file = runtime.block_on(archive(source, package, folder, version, given_up, heard));
+        // Dropping the runtime would wait for a name lookup that is still under way.
+        runtime.shutdown_background();
+        file?
+    };
 
     let next = folder.next();
     super::place::remove(&next).map_err(|error| failed(&error))?;

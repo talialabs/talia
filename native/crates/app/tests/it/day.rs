@@ -429,20 +429,27 @@ fn a_thread_works_from_start_to_end() {
 
     // A run that fails says so; Retry sends the message again, which is shown once.
     day.say("fail once please");
-    day.sees("Run failed");
+    day.sees("Provider error");
+    // The run's end can be heard after its error, and Retry takes no press as it comes up.
+    day.until("Retry", |day| day.shows("button", "Retry"));
+    wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Retry");
     day.sees("You said: fail once please");
-    day.gone("Run failed");
+    day.until("Retry going", |day| day.count("button", "Retry") == 0);
     day.rests();
     day.end();
 }
 
 #[test]
-#[ignore = "with the server of a25b091cf the retry's message still has no `retryOfRunId`, so it stands twice"]
+#[ignore = "one press on Retry makes one run, but its message is stored without `retryOfRunId` and stands twice"]
 fn a_retried_message_is_shown_once() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
     day.say("fail once please");
+    day.sees("Provider error");
+    // The run's end can be heard after its error, and Retry takes no press as it comes up.
+    day.until("Retry", |day| day.shows("button", "Retry"));
+    wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Retry");
     day.sees("You said: fail once please");
     day.rests();
@@ -964,8 +971,12 @@ fn a_kill_loses_nothing_that_was_not_sent() {
 
     day.killed();
     for (title, text, picture) in [
-        ("First thread", "about the lamp", "lamp.png"),
-        ("Second thread", "about the tide", "tide.png"),
+        ("First thread", "about the lamp lamp.png · 8 B ", "lamp.png"),
+        (
+            "Second thread",
+            "about the tide tide.png · 8 B ",
+            "tide.png",
+        ),
     ] {
         day.open(title);
         assert_eq!(day.written(), text);
@@ -976,7 +987,7 @@ fn a_kill_loses_nothing_that_was_not_sent() {
     // "New thread" takes only an empty one: the written one is gone back to by its row.
     day.press("listitem", "count the boats");
     day.until("the new thread's draft", |day| {
-        day.written() == "count the boats"
+        day.written().starts_with("count the boats boats.png · ")
     });
     assert_eq!(day.attached(), ["boats.png"]);
 
@@ -1073,7 +1084,8 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.until("both on disk", |day| {
         let saved = day.saved();
         saved.contains("\"sending\":[{\"text\":\"ring the bell\"")
-            && saved.contains("\"asked\":{\"text\":\"count the boats\"")
+            // The picture stands in the words.
+            && saved.contains("\"asked\":{\"text\":\"count the boats ![boats.png](t3-context://")
     });
     day.killed();
     day.restart();
@@ -1087,7 +1099,7 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     // "New thread" takes only an empty one: the written one is gone back to by its row.
     day.press("listitem", "count the boats");
     day.until("the new thread's draft", |day| {
-        day.written() == "count the boats"
+        day.written().starts_with("count the boats boats.png · ")
     });
     assert_eq!(day.attached(), ["boats.png"]);
     day.end();
@@ -1232,7 +1244,7 @@ fn drafts_stay_through_a_new_pairing_and_go_with_their_server() {
     day.press("button", "Connect");
     day.until("the thread list", |day| day.shows("navigation", "Threads"));
     day.open("First thread");
-    assert_eq!(day.written(), "about the lamp");
+    assert_eq!(day.written(), "about the lamp lamp.png · 8 B ");
     assert_eq!(day.attached(), ["lamp.png"]);
     day.until("the draft on disk", |day| day.saved().contains("lamp.png"));
 
@@ -1289,7 +1301,7 @@ fn every_control_of_the_main_path_does_something() {
     day.rests();
 
     day.say("break down");
-    day.sees("Run failed");
+    day.sees("Provider error");
     day.every_control("a failed run", "First thread", &[], &mut dead);
     assert!(dead.is_empty(), "dead: {dead:#?}");
     day.end();

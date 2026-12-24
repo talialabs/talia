@@ -17,11 +17,13 @@ use crate::{composer, icons, pane_view};
 const NOTE: &str = "New threads in shared projects start on the machine with the most free CPU and \
                     memory, weighted by each machine's preference.";
 
-/// The button of the strip, where the project is on more than one machine.
+/// The machine in the strip: a button where the project is on more than one, else its name, as
+/// soon as another machine is known.
 pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
     let facts = app.spread_facts()?;
     if facts.machines.len() < 2 {
-        return None;
+        let (name, connected) = app.only_machine(main)?;
+        return Some(only(look, name, connected));
     }
     let label = facts.label();
     let offline = { facts.machines.iter() }.any(|one| one.current && !one.connected);
@@ -57,6 +59,28 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
                 app.spread_tick(tx);
             }),
     )
+}
+
+/// The widest a machine's name may be where it is only said. It does not give way to a long branch
+/// in a narrow pane: the branch does.
+const NAME: f32 = 160.0;
+
+/// The one machine a new thread can start on: there is nothing to choose.
+fn only(look: &Look, name: String, connected: bool) -> El {
+    let (said, ink) = if connected {
+        (format!("Run on: {name}"), look.muted)
+    } else {
+        (format!("Run on: {name} (offline)"), look.waiting)
+    };
+    row()
+        .key("run-on-only")
+        .label(said.clone())
+        .help(said)
+        .h(22.0)
+        .px(5.0)
+        .items_center()
+        .max_w(NAME)
+        .child(text(name).font(TINY_MEDIUM).color(ink).truncate())
 }
 
 /// Gives the keyboard to the chosen line of the open list of machines.
@@ -96,10 +120,10 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
             list = list.child(divider(look).key("run-on-pinned"));
         }
         let chosen = !facts.auto && one.current;
-        list = list.child(machine(look, one, chosen, pinned[at]));
+        list = list.child(machine(look, main, one, chosen, pinned[at]));
     }
     if facts.offered {
-        list = list.child(automatic(look, &facts));
+        list = list.child(automatic(look, main, &facts));
     }
     list.focus_group()
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -120,11 +144,12 @@ fn divider(look: &Look) -> El {
         .role("separator")
 }
 
-fn machine(look: &Look, one: &Choice, chosen: bool, pinned: bool) -> El {
+fn machine(look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -> El {
     let status = if one.connected { "Online" } else { "Offline" };
     let environment = one.environment.clone();
     line(
         look,
+        main,
         format!("run-on:{}", one.environment),
         format!("{}, {status}", one.label),
         Some(chosen),
@@ -146,7 +171,7 @@ fn machine(look: &Look, one: &Choice, chosen: bool, pinned: bool) -> El {
     .on_press(move |app: &mut App, tx: &mut Tx| app.choose_machine(&environment, tx))
 }
 
-fn automatic(look: &Look, facts: &Facts) -> El {
+fn automatic(look: &Look, main: &Main, facts: &Facts) -> El {
     let label = if facts.auto {
         facts.label()
     } else {
@@ -154,6 +179,7 @@ fn automatic(look: &Look, facts: &Facts) -> El {
     };
     line(
         look,
+        main,
         "run-on:auto".into(),
         format!("{label}, Least busy machine"),
         Some(facts.auto),

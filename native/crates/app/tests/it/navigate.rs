@@ -16,7 +16,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a letter.
-fn command(letter: char) -> KeyEvent {
+pub(crate) fn command(letter: char) -> KeyEvent {
     let mac = cfg!(target_os = "macos");
     KeyEvent {
         key: Key::Text(letter.to_string()),

@@ -17,7 +17,7 @@ use crate::app::drag::Over;
 use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
 use crate::app::thread_groups::Beside;
-use crate::app::thread_groups::{Asks, Head};
+use crate::app::thread_groups::{Asks, Grouping, Head};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sidebar::{ThreadDrag, draggable, drop_line, takes_place};
@@ -51,7 +51,7 @@ pub(crate) fn member(look: &Look, line: El, member: bool, tint: Option<Color>) -
 }
 
 /// Lower is more urgent; a status left out leaves the heading its count (`HEADING_STATUS_RANK`).
-fn rank(mark: Mark) -> Option<u8> {
+pub(crate) fn rank(mark: Mark) -> Option<u8> {
     match mark {
         Mark::Input => Some(0),
         Mark::Approval | Mark::NeedsYou => Some(1),
@@ -91,8 +91,10 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         Some(mark) => format!("{name}, {count}, {}", mark.words()),
         None => format!("{name}, {count}"),
     };
-    let (part, id) = (head.part, head.group.id.clone());
+    let part = head.part;
+    let turned = Arc::clone(head);
     let group = head.group.clone();
+    let menu_open = app.group_menu_open(head.part, &head.group.id);
     let toggle = row()
         .key(key(head.part, &head.group.id))
         .grow(1.0)
@@ -104,10 +106,11 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .radius(8.0)
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(said)
         .expanded(!head.closed)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_group(part, &id))
+        .on_press(move |app: &mut App| app.turn_group(&turned))
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, group.clone())));
         })
@@ -152,9 +155,17 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
                 .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
                 .child(text(pulls.to_string()).font(TINY).color(look.muted))
         }))
-        .child(match status {
-            Some(mark) => glance_view::sign_of(look, mark),
-            None => text(count.to_string()).font(TINY).color(look.muted),
+        .child({
+            let end = el().key("group-count").min_w(12.0).center();
+            let end = end.child(match status {
+                Some(mark) => glance_view::sign_of(look, mark),
+                None => text(count.to_string()).font(TINY).color(look.muted),
+            });
+            if menu_open {
+                end.opacity(0.0)
+            } else {
+                end.group_opacity(1.0, 0.0)
+            }
         });
     let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
     let icon = head.group.icon.as_ref().filter(|_| tinted);
@@ -180,9 +191,24 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         None => line,
     };
     let line = if lifted { line.opacity(0.5) } else { line };
+    // The menu's button lies over the count, and shows under the pointer or with the keyboard.
+    let dots = menu(app, look, head.part, &head.group).build_trigger(&look.kit);
+    let over = row()
+        .absolute(0.0, 4.0)
+        .w_full()
+        .h(HEADING - 4.0)
+        .pr(4.0)
+        .items_center()
+        .justify_end()
+        .child(if menu_open {
+            dots
+        } else {
+            dots.group_opacity(0.0, 1.0)
+        });
     let line = line
+        .hover_group()
         .child(toggle)
-        .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
+        .child(over)
         .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
     if arranged {
         takes_group_row(line, head)
@@ -193,7 +219,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     }
 }
 
-fn carried(head: &Head) -> ThreadDrag {
+pub(crate) fn carried(head: &Head) -> ThreadDrag {
     ThreadDrag {
         server: "".into(),
         thread: String::new(),
@@ -263,7 +289,30 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
             .key(key)
             .on_select(move |app: &mut App| app.act_on_group(part, &id, action))
     };
+    let whole = app.pins_group_in_short();
     menu = match part {
+        Part::Pinned if whole => {
+            let group = group.clone();
+            menu.item(MenuItem::new("Unpin group").key("group-pin").on_select(
+                move |app: &mut App| {
+                    app.set_group_menu(None);
+                    if app.asks_before_unpinning() {
+                        app.ask_group(Asks::Unpin(group.clone()));
+                    } else {
+                        app.unpin_group_in_short(&group.id);
+                    }
+                },
+            ))
+        }
+        Part::Active if whole => {
+            let id = group.id.clone();
+            menu.item(MenuItem::new("Pin group").key("group-pin").on_select(
+                move |app: &mut App| {
+                    app.set_group_menu(None);
+                    app.pin_group_in_short(&id);
+                },
+            ))
+        }
         Part::Pinned => menu.item(act("Unpin group", "group-pin", RowAction::Unpin)),
         Part::Active => menu.item(act("Pin group", "group-pin", RowAction::Pin)),
         Part::Snoozed | Part::Settled => menu,
@@ -308,7 +357,7 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
     menu.item(snooze).separator()
 }
 
-fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
+pub(crate) fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
     let label = format!("Group actions for {}", group.name);
     let trigger = el()
         .size(24.0, 24.0)
@@ -387,11 +436,11 @@ pub fn menu_items(main: &Main, server: &Arc<str>, row: &ThreadRow, key: &str) ->
         .key(format!("{key}-AddToGroup"))
         .on_select_tx(move |app: &mut App, _: &mut Tx| {
             close_menu(app, &server);
-            app.ask_group(Asks::Add {
+            app.ask_group(Asks::Add(vec![Grouping {
                 server: Arc::clone(&server),
                 thread: thread.clone(),
                 was: was.clone(),
-            });
+            }]));
         });
     std::iter::once(add).chain(remove).collect()
 }
@@ -419,17 +468,29 @@ fn button(
         .press_on_return()
 }
 
+/// What the window needs besides the list of icons for the whole dialog of a group to stand in it.
+const BESIDE_ICONS: f32 = 530.0;
+
 /// The window, while one is open.
-pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<El>) {
     let Some(dialog) = app.group_dialog() else {
         return;
     };
     let look = &app.look(dark);
     let busy = dialog.busy();
     let (offered, named) = app.offered_groups(main);
+    let of_group;
     let (title, said, yes) = match &dialog.asks {
-        Asks::Add { .. } if named.is_some() => ("Add to group", None, "Add to group"),
-        Asks::Add { .. } => ("Add to group", None, "Create group"),
+        Asks::Unpin(group) => {
+            of_group = format!("Unpin group \"{}\"?", group.name);
+            (
+                &*of_group,
+                Some("This will move the group's threads out of your pinned section."),
+                "Unpin group",
+            )
+        }
+        Asks::Add(_) if named.is_some() => ("Add to group", None, "Add to group"),
+        Asks::Add(_) => ("Add to group", None, "Create group"),
         Asks::Rename(_) => (
             "Edit group",
             Some("Change the group's name, icon, and color."),
@@ -441,16 +502,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             "Ungroup threads",
         ),
     };
-    let writes = !matches!(dialog.asks, Asks::Dissolve(_));
+    let writes = !matches!(dialog.asks, Asks::Dissolve(_) | Asks::Unpin(_));
     let picked = dialog
         .icon
         .as_ref()
         .is_none_or(|edit| edit.chosen().is_some());
     let usable = !busy && (!writes || picked && thread_groups::name(&dialog.name.text).is_some());
     let number = dialog.number;
+    let edits = matches!(dialog.asks, Asks::Rename(_));
     let field = writes.then(|| {
         let field = TextInput::new(&dialog.name)
-            .label("Group name")
+            .label(if edits { "Name" } else { "Group name" })
             .placeholder("Group name")
             .width(None)
             .height(30.0)
@@ -459,8 +521,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .on_submit(|app: &mut App, _: &mut Tx| app.submit_group())
             .build(&look.kit)
             // Another window's field is another: it takes the keyboard when it opens.
-            .key(format!("thread-group-name-{number}"));
-        field.autofocus()
+            .key(format!("thread-group-name-{number}"))
+            .autofocus();
+        if !edits {
+            return field;
+        }
+        let name = text("Name").font(TINY).color(look.muted);
+        col().gap(6.0).child(name).child(field)
     });
     let editor = match (&dialog.asks, &dialog.icon) {
         (Asks::Rename(of), Some(edit)) => {
@@ -470,7 +537,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             });
             let typed = thread_groups::name(&dialog.name.text);
             let name = typed.as_deref().unwrap_or(&of.name);
-            Some(group_icon_view::editor(look, edit, name, members.count()))
+            Some(group_icon_view::editor(
+                look,
+                edit,
+                name,
+                members.count(),
+                height - BESIDE_ICONS,
+            ))
         }
         _ => None,
     };
@@ -508,6 +581,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         usable,
         App::submit_group,
     );
+    let close = el()
+        .key("thread-group-close")
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label("Close")
+        .hover_fill(look.hover)
+        .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+        .on_press(App::close_group_dialog);
     let card = col()
         .key("thread-group-dialog")
         .role("dialog")
@@ -541,6 +625,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 // Without a field the keyboard starts on the button that says no.
                 .child(if writes { cancel } else { cancel.autofocus() })
                 .child(confirm),
+        )
+        // In the corner, and last for the keyboard.
+        .child(
+            row()
+                .key("thread-group-corner")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .justify_end()
+                .pt(8.0)
+                .pr(8.0)
+                .child(close),
         );
     layer.push(
         col()

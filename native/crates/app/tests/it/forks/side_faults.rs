@@ -97,7 +97,7 @@ pub(crate) fn item(id: &str, kind: &str, more: Value) -> Value {
     item
 }
 
-fn request(id: &str, kind: &str, status: &str) -> Value {
+pub(crate) fn request(id: &str, kind: &str, status: &str) -> Value {
     json!({"id": id, "kind": kind, "status": status, "responseCapability": {"type": "live"},
         "createdAt": "2026-12-21T10:00:00.000Z"})
 }
@@ -313,6 +313,8 @@ fn a_side_chat_keeps_the_card_of_its_approval() {
     said_again(&mut runtime);
     assert!(says(&runtime, "The server said no."));
 
+    // Whoever reads that presses later than a double press (row 459).
+    runtime.frame(1.0);
     press(&mut runtime, "approve");
     assert_eq!(decided(&runtime), 2);
     heard(&mut runtime, refused("The connection broke.", true));

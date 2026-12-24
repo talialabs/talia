@@ -142,17 +142,40 @@ fn typed_moment_in(date: &str, time: &str, now: Millis, zone: &TimeZone) -> Opti
     (at > now).then_some(at)
 }
 
-/// What the day and time fields of "Custom snooze" hold when it opens: an hour from `now`.
+/// A day of the calendar: the year, the month and the day of it.
+pub type Day = (i32, u8, u8);
+
+/// What "Custom snooze" holds when it opens, an hour from `now`: the day, and the hour and minute.
 #[must_use]
-pub fn typed_start(now: Millis) -> (String, String) {
-    let Ok(at) = Timestamp::from_millisecond(now.saturating_add(60 * MINUTE)) else {
-        return Default::default();
-    };
-    let at = at.to_zoned_datetime(TimeZone::system());
-    (
-        at.strftime("%Y-%m-%d").to_string(),
-        at.strftime("%H:%M").to_string(),
-    )
+pub fn typed_start(now: Millis) -> Option<(Day, (u8, u8))> {
+    let at = local(now.saturating_add(60 * MINUTE))?;
+    let small = |part: i8| u8::try_from(part).ok();
+    Some((
+        (i32::from(at.year()), small(at.month())?, small(at.day())?),
+        (small(at.hour())?, small(at.minute())?),
+    ))
+}
+
+/// The day of `now`, before which "Custom snooze" offers none.
+#[must_use]
+pub fn today(now: Millis) -> Option<Day> {
+    let at = local(now)?;
+    let small = |part: i8| u8::try_from(part).ok();
+    Some((i32::from(at.year()), small(at.month())?, small(at.day())?))
+}
+
+/// "Dec 24, 2026".
+#[must_use]
+pub fn day_words((year, month, day): Day) -> String {
+    let date = i16::try_from(year).ok().zip(i8::try_from(month).ok());
+    let date = date.zip(i8::try_from(day).ok());
+    let date = date.and_then(|((year, month), day)| jiff::civil::Date::new(year, month, day).ok());
+    date.map_or_else(String::new, |date| date.strftime("%b %-d, %Y").to_string())
+}
+
+fn local(at: Millis) -> Option<ZonedDateTime> {
+    let at = Timestamp::from_millisecond(at).ok()?;
+    Some(at.to_zoned_datetime(TimeZone::system()))
 }
 
 /// "Returns today at 6:12 PM", "… tomorrow at 9:00 AM", or "… on Mon, Sep 29 at 9:00 AM".

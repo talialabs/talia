@@ -70,6 +70,7 @@ fn a_thread_is_begun_with_n_and_with_shift_o() {
         let mut runtime = scene("tools");
         let open = main_of(&runtime).thread_id().map(str::to_owned);
         press(&mut runtime, key);
+        crate::take_the_current(&mut runtime);
         assert!(main_of(&runtime).new_draft().is_some());
         assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
     }
@@ -282,6 +283,7 @@ fn every_entry_of_the_menu_bar_does_something() {
 
     let open = main_of(&runtime).thread_id().map(str::to_owned);
     pick(&mut runtime, "New Thread");
+    crate::take_the_current(&mut runtime);
     assert!(main_of(&runtime).new_draft().is_some());
     assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
 }

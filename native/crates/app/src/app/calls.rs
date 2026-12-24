@@ -151,7 +151,7 @@ impl Main {
         });
     }
 
-    /// Writes a new file into `folder`, beside this thread. The answer is its path.
+    /// Writes a new file into `folder`, beside this thread, never over one. The answer is its path.
     pub fn save_file(
         &mut self,
         folder: std::path::PathBuf,
@@ -159,15 +159,33 @@ impl Main {
         bytes: std::sync::Arc<[u8]>,
         then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
     ) {
-        let number = self.waiting.next();
-        let asker = self.asker();
-        self.waiting.calls.insert(number, (asker, Box::new(then)));
-        self.act(Action::Save {
+        let save = |number| Action::Save {
             number,
             folder,
             name,
             bytes,
-        });
+            over: false,
+        };
+        self.ask_client(save, then);
+    }
+
+    /// Writes the file where the system's dialog said, in place of one that is there: the dialog
+    /// has asked about it. Not for a path from anywhere else.
+    pub(crate) fn save_as_answered(
+        &mut self,
+        folder: std::path::PathBuf,
+        name: String,
+        bytes: std::sync::Arc<[u8]>,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let save = |number| Action::Save {
+            number,
+            folder,
+            name,
+            bytes,
+            over: true,
+        };
+        self.ask_client(save, then);
     }
 
     /// Asks the client for work that answers with an [`Event::Answered`], as [`Main::call`] does.

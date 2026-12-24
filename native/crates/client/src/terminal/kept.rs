@@ -7,6 +7,7 @@ use std::io;
 use serde_json::{Map, Value, json};
 
 use crate::Store;
+use crate::device::set_aside_unless;
 
 const FILE: &str = "terminals.json";
 
@@ -86,6 +87,9 @@ impl Store {
         }
         let mut all = self.all_splits();
         all.insert(environment.to_owned(), Value::Object(threads));
+        set_aside_unless(&self.folder().join(FILE), |old| {
+            serde_json::from_slice::<Map<String, Value>>(old).is_ok()
+        })?;
         // In one step: a write that is cut off must not cost the user the splits.
         let new = self.folder().join("terminals.json.new");
         std::fs::write(&new, talia_json::stringify(&Value::Object(all)))?;
@@ -96,6 +100,17 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_that_cannot_be_read_are_set_aside_before_the_next_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path().to_path_buf());
+        let half = r#"{"here":{"a":{"term-1""#;
+        std::fs::write(folder.path().join(FILE), half).unwrap();
+        store.keep_terminal_splits("there", &[]).unwrap();
+        let aside = folder.path().join(format!("{FILE}.bad"));
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+    }
 
     #[test]
     fn splits_are_kept_for_each_server_and_thread() {
