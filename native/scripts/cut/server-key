@@ -3,11 +3,24 @@
 #
 #   native/scripts/cut/server-key [commit]
 #
-# All of crates/, with the tests, the lock file, the toolchain and cargo's settings: rather a server that
-# is built once too often than one that does not match. Needs git's trees and no file.
+# All of crates/, the lock file, the toolchain and cargo's settings, but not the Rust files in the folder of a crate's
+# tests, crates/<name>/tests: cargo builds them for tests only. What else lies there counts, because sources name it
+# (include_str!). When a source outside names a Rust file in such a folder, those of its crate count, and those of a
+# crate that is named in the path. In doubt a server is built once too often. (`server-key-test`)
 set -euo pipefail
+export LC_ALL=C
 commit=${1:-HEAD}
 parts=(Cargo.lock Cargo.toml crates rust-toolchain.toml .cargo)
-listed=$(git ls-tree "$commit" "${parts[@]}")
-[ "$(wc -l <<<"$listed")" -eq "${#parts[@]}" ] || { echo "server-key: $commit lacks one of ${parts[*]}" >&2; exit 1; }
-printf '%s\n' "$listed" | LC_ALL=C sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64
+there=$(git ls-tree --full-tree "$commit" "${parts[@]}")
+[ "$(wc -l <<<"$there")" -eq "${#parts[@]}" ] || { echo "server-key: $commit lacks one of ${parts[*]}" >&2; exit 1; }
+listed=$(git ls-tree -r --full-tree "$commit" "${parts[@]}")
+# A line: crates/<name>/src/x.rs:<the words with the path>. 1 is git's word for: none.
+code=0
+named=$(git grep --full-name -oE '"[^"]*tests/[^"]*\.rs"' "$commit" -- ':(top,glob)crates/**/*.rs' ':(top,exclude,glob)crates/*/tests/**') || code=$?
+[ "$code" -le 1 ] || { echo "server-key: the sources of $commit cannot be read" >&2; exit 1; }
+crates=$(grep -oE '(crates|\.\.)/[A-Za-z0-9_-]+/' <<<"$named" | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
+printf '%s\n' "$listed" | awk -v named="$crates" '
+  BEGIN { n = split(named, all, " "); for (i = 1; i <= n; i++) keep[all[i]] = 1 }
+  { split($0, half, "\t"); split(half[2], at, "/") }
+  at[1] == "crates" && at[3] == "tests" && half[2] ~ /\.rs$/ && !(at[2] in keep) { next }
+  { print }' | sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64

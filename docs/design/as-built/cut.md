@@ -40,8 +40,9 @@ mac-dmg, release.yml or the signer: a change there only makes it run once more.
     click, it connects to the server inside it and shows a thread. A cut is good when this passed.
   - Job `long`, beside the signing: `mac-run` and the measuring. Red is told and takes nothing back.
 - **The server inside** is taken from the last cut while `server-key` gives the same hash for both commits: all
-  of `crates/`, the lock file, the toolchain and cargo's settings, tests included (rather built once too
-  often). Else it is built in the same job, which then takes about 25 minutes longer.
+  of `crates/`, the lock file, the toolchain and cargo's settings, without the Rust files in `crates/<name>/tests`
+  (they count when a source names one; `server-key-test`). Else it is built in the same job, which then takes
+  about 40 minutes longer.
 - **`warm`** carries cargo's build folder from cut to cut, as an artifact: the repository's 10 GB of caches are
   full. It holds the compiler's incremental state. Cargo goes by the time of a file, so files that are the
   same as then get an old time.

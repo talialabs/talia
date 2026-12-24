@@ -35,6 +35,9 @@ make 0.1.0-rehearsal.11
 echo 'Notarized Developer ID' >"$top/source"
 bad "one line" "$kept" "  "
 bad "one line" "$kept" $'a\nb'
+bad "the app shows 300" "$kept" "$(printf '%0301d' 0)"
+bad "no signed app" "$top" "$(printf '%0300d' 0)"
+grep -q '^const LONGEST_LINE: usize = 300;' "$here/../crates/client/src/updater/versions.rs" || { echo "the app shows another length now"; exit 1; }
 bad "no signed app" "$top" "Lists"
 touch "$top/broken"; bad "is broken" "$kept" "Lists"; rm "$top/broken"
 echo 'Developer ID' >"$top/source"; bad "not notarized" "$kept" "Lists"

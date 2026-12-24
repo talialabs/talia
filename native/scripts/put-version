@@ -21,6 +21,8 @@ kept=$1 new=$2 to=${3:-$HOME/talia-signed}
 umask 022
 [ -n "${new//[[:space:]]/}" ] || fail "say in one line what is new"
 case $new in *$'\n'*) fail "what is new is one line" ;; esac
+# What the app shows of it (LONGEST_LINE in native/crates/client/src/updater/versions.rs).
+[ ${#new} -le 300 ] || fail "what is new has ${#new} characters, and the app shows 300"
 app=$kept/$name/talia.app zip=$kept/$name.zip
 [ -d "$app" ] && [ -f "$zip" ] || fail "$kept has no signed app and zip: did sign-mac end with 'done'?"
 
