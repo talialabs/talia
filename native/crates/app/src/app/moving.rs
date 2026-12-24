@@ -15,9 +15,10 @@ use super::{App, Main};
 /// Frames that take more than this together are read while they play, two at a time.
 const TOGETHER: u64 = 4 * 1024 * 1024;
 
-/// The dots of the largest picture that plays, as on a pull request's page. Reading frames takes
-/// several times a picture's own size, however small the file is.
-const LARGEST_MOVING: u64 = 32_000_000;
+/// The dots of the largest picture that plays. Rune keeps what the open files are drawn on up to
+/// 64 MiB, at eight bytes a dot, and where two together need more neither gets on: the tile over
+/// the message field and the viewer it opens are two.
+const LARGEST_MOVING: u64 = 4_000_000;
 
 /// How a picture that may move is read: a very large one stands still.
 pub(super) fn limits(file: &[u8]) -> ImageLimits {
@@ -148,8 +149,8 @@ mod tests {
             let side = side.to_le_bytes();
             [&b"GIF89a"[..], &side, &side, &[0, 0, 0, 0x3b]].concat()
         };
-        assert!(moves_cheaply(&gif(5000)));
-        assert!(!moves_cheaply(&gif(8000)));
+        assert!(moves_cheaply(&gif(2000)));
+        assert!(!moves_cheaply(&gif(2001)));
     }
 
     #[test]

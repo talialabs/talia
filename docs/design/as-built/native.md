@@ -3021,7 +3021,10 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   the settings and the usage page. (The web app plays them under reduced motion too.) Once reduced motion is switched
   off they go on with the next thing that draws the window.
 - Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file, two more frames and the canvas they
-  are drawn on. One of more than 32 million dots stands still: a small file would take over a gigabyte.
+  are drawn on. One of more than 4 million dots stands still (2560 x 1440 plays): Rune keeps at most 64 MiB of
+  canvases, eight bytes a dot, and reads neither to its end when two in view need more. The same can still happen
+  to three of 2560 x 1440 or five of 1920 x 1080 that are seen at once.
+- One that comes back into the message field because it could not be sent stands still in its tile.
 - Measured on GitHub's Mac with a GIF of 800 x 600 dots, 20 frames a second, 20 s, 6.2 MB: 28 % of a core in the
   tile, 46 % in the viewer (the tile plays on beside it), nothing under the settings or minimised; 110 MB before
   it, 193 MB at the end. That Mac has reduced motion switched on: `accessibilityDisplayShouldReduceMotion`.
