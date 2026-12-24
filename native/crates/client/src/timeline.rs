@@ -595,9 +595,15 @@ fn is_over(run: &RunTimes, latest: Option<&RunTimes>) -> bool {
 
 /// Where in `shown` the first turn begins that is not over, or waits for the one before it.
 fn not_over(thread: &ThreadView, latest: Option<&RunTimes>, shown: &[Arc<Item>]) -> usize {
-    let open: HashSet<&str> = { thread.runs.iter() }
-        .filter(|run| !is_over(run, latest))
-        .map(|run| run.id.as_str())
+    let latest_at = { thread.runs.iter() }.rposition(|run| run.status != RunStatus::Held);
+    let open: HashSet<&str> = { thread.runs.iter().enumerate() }
+        .filter(|(at, run)| {
+            // One that was cancelled before it started waits for nothing.
+            let gone =
+                run.status == RunStatus::Held && latest_at.is_some_and(|latest| *at < latest);
+            !gone && !is_over(run, latest)
+        })
+        .map(|(_, run)| run.id.as_str())
         .collect();
     { shown.iter() }
         .position(|item| { item.run.as_deref() }.is_some_and(|run| open.contains(run)))
@@ -1483,6 +1489,26 @@ mod tests {
             // "Fold each turn's work" goes by its own rule, the web app's.
             assert_eq!(folded(&last, Folds::TurnsAndRunning).0, 1, "{status:?}");
         }
+    }
+
+    /// Its message stays in the thread (`run_status` calls it held too), and no turn after it is to
+    /// lose its one line for that.
+    #[test]
+    fn a_turn_cancelled_before_it_started_does_not_end_the_folding() {
+        let items = vec![
+            user("never", "a"),
+            user("ask", "b"),
+            tool("tool", "b"),
+            answer("so far", "b"),
+            user("also", "b"),
+            tool("more", "b"),
+            answer("answer", "b"),
+        ];
+        let runs = [("a", RunStatus::Held), ("b", RunStatus::Completed)];
+        let rows = by_turn(&thread(items, &runs), &[]);
+        assert_eq!(rows[..4], ["never", "ask", "so far", "also"]);
+        assert!(rows[4].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows[5..], ["answer"]);
     }
 
     #[test]
