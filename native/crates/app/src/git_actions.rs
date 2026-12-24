@@ -134,12 +134,10 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
                     .child(text("Open in…").font(TINY).color(look.muted)),
             )
             .children(all)
-            .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
-                    return false;
-                };
-                main.commits.editors_open = false;
-                true
+            .on_escape(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.commits.editors_open = false;
+                }
             }),
     )
 }
@@ -471,12 +469,10 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             main.git_error_in(cwd)
                 .map(|words| warning(words.to_owned(), look.failed)),
         )
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
-                return false;
-            };
-            main.close_git_menus();
-            true
+        .on_escape(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_git_menus();
+            }
         })
 }
 
@@ -565,6 +561,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .radius(8.0)
             .items_center()
             .focusable(true)
+            .press_on_return()
             .hover_fill(look.hover)
             .label(words.clone())
             .child(icon(sign, 14.0).color(look.muted))
@@ -598,6 +595,9 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .child(
             target("commit-branch", sign, words, badge)
                 .role("combobox")
+                // The keyboard starts here, as the web app's does: on the dialog's "×" a space
+                // typed before the message field is pressed would close it.
+                .autofocus()
                 .expanded(dialog.choosing)
                 .border(1.0, look.line)
                 .child(el().grow(1.0))

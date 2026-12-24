@@ -9,11 +9,11 @@ use talia_native::app::{App, close_requested, quit_requested};
 use talia_native::workflows_scenes::{files, list, release, ship};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store, settings};
-use talia_native_testing::{Home, Server, call};
+use talia_native_testing::{Home, PATIENCE, Server, call};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::one_list::{pair_both, started};
-use crate::server::{now, until};
+use crate::server::{now, until, until_within};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
@@ -509,7 +509,7 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
     let mut token = None;
     let start = std::time::Instant::now();
     while token.is_none() {
-        assert!(start.elapsed() < talia_native_testing::PATIENCE, "no hook");
+        assert!(start.elapsed() < PATIENCE, "no hook");
         token = hook_token(&home, "wf-ship.go");
         runtime.frame(FRAME);
     }
@@ -675,9 +675,16 @@ fn a_real_agents_workflow_is_seen_and_stopped() {
         let thread = runtime.state.main()?.thread()?;
         thread.workflows.first().cloned()
     };
-    until(&mut runtime, "the workflow with its agents", |runtime| {
-        workflow(runtime).is_some_and(|one| one.stoppable() && one.members().count() == 2)
-    });
+    // The server starts the agent in this wait, which takes the longer the busier the machine
+    // is: a third of a second alone, 24 seconds beside 256 busy threads.
+    until_within(
+        &mut runtime,
+        PATIENCE * 4,
+        "the workflow with its agents",
+        |runtime| {
+            workflow(runtime).is_some_and(|one| one.stoppable() && one.members().count() == 2)
+        },
+    );
     let id = workflow(&runtime).expect("just seen").id.clone();
     let fold = format!("thread-workflow-fold-{id}");
     until(&mut runtime, "its row", |runtime| {

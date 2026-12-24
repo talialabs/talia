@@ -44,7 +44,7 @@ fn command_enter() -> KeyEvent {
 }
 
 /// "+" beside the line that ends with `words`.
-fn plus(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn plus(runtime: &mut Runtime<App>, words: &str) {
     let row = { runtime.elements().into_iter() }
         .find(|one| one.label.as_deref().is_some_and(|l| l.ends_with(words)))
         .unwrap_or_else(|| panic!("{words}"))

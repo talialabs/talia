@@ -829,13 +829,36 @@ fn method_picker(
     )
 }
 
-/// A dialog in the middle of the window, over a shade.
+/// A dialog in the middle of the window, over a shade. Escape and a press beside it close it.
 pub(crate) fn over_window(
     look: &Look,
     name: &str,
     width: f32,
     close: fn(&mut Main),
     content: El,
+) -> El {
+    dialog_over_window(look, name, width, close, content, true)
+}
+
+/// The same for a form in which more is written than one would want to write again: a press beside
+/// it does nothing, as in the web app.
+pub(crate) fn form_over_window(
+    look: &Look,
+    name: &str,
+    width: f32,
+    close: fn(&mut Main),
+    content: El,
+) -> El {
+    dialog_over_window(look, name, width, close, content, false)
+}
+
+fn dialog_over_window(
+    look: &Look,
+    name: &str,
+    width: f32,
+    close: fn(&mut Main),
+    content: El,
+    press_beside_closes: bool,
 ) -> El {
     let card = col()
         .key(name.to_owned())
@@ -848,7 +871,7 @@ pub(crate) fn over_window(
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, move |app: &mut App| {
+        .modal(press_beside_closes, move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 close(main);
             }

@@ -13,6 +13,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
+| Resume thread | the button beside an empty field, and Return in it, after a stop, a failure or with a held queue; not in the side chat's field | `client/src/thread/continuation.rs`, `app/src/app/continuation.rs` |
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
@@ -31,6 +32,11 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## What surprised
 
+- A page of older turns leaves the reader where they were only if the list holds the first
+  message in sight: never the row that loads the page, nor a heading above the oldest message
+  (`rows::heads` with `El::no_scroll_anchor`, in the thread and in a linked one). Rune's
+  `scroll_anchor_off_top` holds nothing at the very top, so the view stays there and asks for
+  every page in turn; the lists do not use it.
 - What the server sends may hold a row newer than the app, or a `null` where
   upstream writes `undefined`. The lists of the thread list and of a
   conversation are read row by row (`client/src/wire.rs`): a row that cannot
@@ -1646,6 +1652,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   over a new connection, another failure after 2, 4, 8, 16 and 32 s and then no
   more. Before (finding 284) a login that may only read sent it some sixty times
   a second.
+- The same elsewhere: the streams of terminals, preview events and devices are
+  `Follow::retrying` (a server's failure waits longer each time, up to 30 s), and
+  one that is refused is not followed again over this connection
+  (`Main::after_reconnect`). A refused list of preview tabs, machine load or
+  session check is not asked for again with every change of the view. What never reached the
+  server was not refused (`Main::ended_with`): it is asked for again as before.
 
 ## One list for all servers
 
@@ -3950,6 +3962,23 @@ the record. In a low pane the looks scroll and the buttons stay. The marking's
 panel is 400 wide, not upstream's 360: at 360 the count of elements ran under the
 button that unfolds the looks; in a narrower pane the count is cut with an ellipsis.
 
+A marked page that is left ends the marking and is put back, as in the web app, so
+that the agent is not held up by a marking nobody sees. Left is: another thread, a
+tab in front of it, a pane that is not drawn (another fills the window, or the
+window is narrow) and a server put aside. Its socket is closed, which also ends the
+person's control, and it is watched again when it is seen again. A page that is
+recorded keeps its socket for the movie and is sent `releaseControl`, since our
+server never ends control by itself. The typed comment stays with its thread and
+tab, and one sentence says that what was marked is gone, for a server put aside on
+the one that is shown. The web app drops all of it without a word. Settings or Usage
+over the window leave the page as it is. Words still being spoken into the comment
+are cancelled with it, and that is said; those of a server that lost the keyboard or
+was put aside are written down all the same, and come in a message that holds them
+once the field is gone.
+What is half typed into a page's prompt, or into a sign-in's name, waits in memory
+for the same question of the same tab (kind, the server's id for the dialog, words,
+default and page address) and comes back with it; a password is never kept.
+
 
 ## The review guide of a pull request
 
@@ -4007,6 +4036,28 @@ The PDF password field is read-only while it is checked, not disabled, and has t
 after Unlock, as after a wrong password in the web app.
 
 ## What is asked before the server is reached
+
+While the first connection to a server is being made, the client library keeps what only asks
+(`Call::read`, a fetched file, the session, a folder's branches) and does it once when the
+connection opens (`client/src/client/early.rs`). The page stays at loading. At the first failure or
+refusal of that connection all of it is answered "Not connected.", so that the page says what is
+wrong. A change is refused at once, as ever. A stream that stays (`Follow::always`: the terminal
+list, preview events and the like) is never refused: it is kept until a connection opens, also
+after failed attempts. For later breaks, every "not reached" answer (a call, the session
+question, a fetched file, an ended stream) that arrives in the same turn as the view that connects
+is heard before that view (`Main::hear_refused`), or it would count as lost on the new
+connection. A terminal that a pane
+draws is opened only once its server is connected, and one that was not reached is opened again;
+a command that waits for its shell is still refused at once and is not run later by itself.
+
+Not covered: after a later break or a failed first attempt, only the pages with their own reading
+again on reconnect do so
+(the pages beside the sidebar with their panel, a pull request with its diff and guide, linked
+issues, relatives' titles). A page closed while its read was held still gets it sent, and the
+answer changes nothing. A "not reached" end of a stream is heard before the values of that stream
+that came in the same turn as the new connection, which are then dropped (that takes a connection,
+values and a break between two turns).
+
 
 After a start the list and the opened threads come from the copy on this computer, and every request
 made then fails at once. So a new thread's folder (its branches, and the folders of a project of
@@ -4190,3 +4241,16 @@ Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
 is for several environments chosen at once, which this app's settings do not do.
 
 A settings row lets its control go under the words when they would get less than 160 points (the web app stacks a row under 26rem); before, the words were squeezed to a sliver and drawn over.
+
+## The stack a screen needs
+
+Drawing a screen and doing what a press says is deep. "Connect" on the pairing screen needs between
+2.25 and 2.5 MB without optimisations. In a release build every control of every scene was pressed
+with 2 MB and none overflowed; with 1 MB "Connect" and the scene `html-page` do.
+
+The app draws and answers on its main thread, which has 8 MB on macOS (from Apple's documentation, not
+measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread of its own, which Rust gives 2 MB: so
+`native/.cargo/config.toml` gives the threads of tests 8 MB (`RUST_MIN_STACK`), and the walk its own
+the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
+while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
+above says nothing about them, as a scene starts none that talk to a server.

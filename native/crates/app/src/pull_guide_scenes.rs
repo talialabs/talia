@@ -77,7 +77,7 @@ pub fn open(app: &mut App, dark: bool, detail: &Value) {
     main.choose_pull_tab(Tab::Guide);
 }
 
-fn enable(main: &mut Main) {
+pub(crate) fn enable(main: &mut Main) {
     let mut config = main.settings.config().value().clone();
     if !config.is_object() {
         config = json!({});

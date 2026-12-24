@@ -529,15 +529,19 @@ impl Main {
     }
 
     pub(super) fn pulls_opened(&mut self) {
+        self.forget_failed_pull_session();
         self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
         self.pulls.row_menu = None;
         // A drag over "Close" whose release never came closes nothing.
         self.drop_pull_sweep();
-        // What was read is read again when the page is come back to.
+        // What was read is read again when the page is come back to. One under way answers by
+        // itself, also over a new connection.
         for read in &mut self.pulls.reads {
-            read.request = Value::Null;
+            if !read.loading {
+                read.request = Value::Null;
+            }
         }
         self.sync_pulls();
         self.load_shown_pull();

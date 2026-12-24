@@ -3,13 +3,13 @@
 //!
 //! A pane has one socket, so the player is shown while the panel shows no page of its own.
 
-use talia_native_client::Action;
 use talia_native_client::browser_float::{Composer, Edge, Frame, Room, SOURCE};
 use talia_native_client::browser_settings;
 use talia_native_client::devices::{Platform, Service};
 
 use super::Main;
 use super::devices::DeviceTab;
+use super::notices::Notice;
 use super::right::Surface;
 use crate::look::COLUMN_PAD;
 
@@ -150,8 +150,11 @@ impl Main {
     }
 
     /// The tab whose page is on the screen, in the panel or floating.
+    /// None where nobody sees it, of a server put aside or a pane that is not drawn: with its
+    /// socket closed, the server ends a marking and the person's control.
     pub(super) fn watched_tab(&self) -> Option<&str> {
-        self.shown_browser_tab().or_else(|| self.floating_tab())
+        { self.shown_browser_tab().or_else(|| self.floating_tab()) }
+            .filter(|_| !self.aside && self.is_drawn())
     }
 
     /// The player's frame over the chat, once the chat has been laid out.
@@ -260,11 +263,11 @@ impl Main {
             return;
         };
         self.in_pane(to, |main| {
-            if let Some(before) = main.page.live.replace(live) {
-                main.act(Action::Unwatch {
-                    number: before.number(),
-                });
+            // What floats there already is left as any page is.
+            if let Some(said) = main.leave_watched_page() {
+                main.notify(Notice::error(said));
             }
+            main.page.live = Some(live);
         });
     }
 

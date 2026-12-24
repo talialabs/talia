@@ -400,8 +400,11 @@ impl Repositories {
         let Some(locator) = locator else {
             return Err(Some("Repositories are named owner/name.".to_owned()));
         };
-        let request = RestRequest::get(format!("repos/{}/{}", locator.owner, locator.name));
-        let context = Context::new(&locator.host, "getRepository").interactive(true);
+        let name = locator.name_with_owner();
+        let request = RestRequest::get(format!("repos/{name}"));
+        let context = Context::new(&locator.host, "getRepository")
+            .repository(&name)
+            .interactive(true);
         let response = self
             .github
             .rest(&context, request)

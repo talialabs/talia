@@ -243,7 +243,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| closes(app, event))
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_menu))
         .children(rows)
 }
 

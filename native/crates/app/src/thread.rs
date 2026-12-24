@@ -158,7 +158,6 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .min_h(0.0)
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
-        .scroll_anchor_off_top()
         .on_layout(navigate_view::laid_out)
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
         .child(rows)
@@ -254,8 +253,9 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let at = find
         .filter(|find| find.row.as_deref() == Some(entry.row.key()))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
+    let heads = rows::heads(main.rows.iter().take(index + 1).map(|entry| &entry.row));
     let deps = (
-        app.place(),
+        (app.place(), heads),
         deps,
         card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
         found,
@@ -284,7 +284,8 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
                 None => row,
             };
             // It is built when it is scrolled to, so the walk over the pane misses it.
-            broadcast_view::shown(app, pane_view::own(main.pane(), row))
+            let row = broadcast_view::shown(app, pane_view::own(main.pane(), row));
+            if heads { row.no_scroll_anchor() } else { row }
         })
     })
 }

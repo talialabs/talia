@@ -373,7 +373,7 @@ impl Service {
 /// The state of all devices, whole each time.
 #[must_use]
 pub fn follow_state() -> Follow {
-    Follow::always("subscribeDeviceState", json!({}))
+    Follow::retrying("subscribeDeviceState", json!({}))
 }
 
 /// Looks for devices again.

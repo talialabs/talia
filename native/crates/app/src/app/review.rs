@@ -180,6 +180,18 @@ impl Main {
         let Some(contents) = self.file_as_shown(path) else {
             return;
         };
+        self.comment_on_file(thread, path, &contents, first, last);
+    }
+
+    /// [`Main::start_file_comment`] with the file's text at hand.
+    pub(crate) fn comment_on_file(
+        &mut self,
+        thread: String,
+        path: &str,
+        contents: &str,
+        first: u32,
+        last: u32,
+    ) {
         let section = review::file_section(path);
         let place = (thread, section.id.clone());
         if self.review.writing.contains_key(&place) {
@@ -188,7 +200,7 @@ impl Main {
         let writing = Writing {
             section,
             path: path.to_owned(),
-            excerpt: review::file_excerpt(&contents, first, last),
+            excerpt: review::file_excerpt(contents, first, last),
             text: TextEdit::new(""),
         };
         self.review.writing.insert(place, writing);
@@ -310,7 +322,7 @@ impl Main {
     }
 
     /// Takes back the comments that were kept with a thread's draft.
-    pub(super) fn restore_line_comments(&mut self, thread: &str, comments: Vec<Record>) {
+    pub(crate) fn restore_line_comments(&mut self, thread: &str, comments: Vec<Record>) {
         if comments.is_empty() {
             return;
         }
@@ -366,6 +378,12 @@ impl Main {
         let mut open: Vec<String> = of_diffs.chain(self.open_pull_comments()).collect();
         open.sort();
         open
+    }
+
+    /// Words are in the field of a comment of the thread that is not added yet.
+    pub(super) fn writes_line_comment(&self, thread: &str) -> bool {
+        let mut writing = self.review.writing.iter();
+        writing.any(|((of, _), one)| of == thread && !one.text.text.trim().is_empty())
     }
 
     /// Those of a thread that is gone.
