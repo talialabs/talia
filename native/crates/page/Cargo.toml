@@ -12,10 +12,6 @@ publish = false
 [lints]
 workspace = true
 
-[[bin]]
-name = "page-shot"
-path = "src/shot.rs"
-
 [dependencies]
 anyrender.workspace = true
 anyrender_vello_cpu.workspace = true
@@ -24,6 +20,14 @@ blitz-html.workspace = true
 blitz-paint.workspace = true
 blitz-traits.workspace = true
 blitz-vibey-script.workspace = true
+cursor-icon.workspace = true
+data-url.workspace = true
 fontique.workspace = true
-png.workspace = true
+keyboard-types.workspace = true
+kurbo.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+png.workspace = true

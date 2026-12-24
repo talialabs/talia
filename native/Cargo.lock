@@ -5063,9 +5063,15 @@ dependencies = [
  "blitz-paint",
  "blitz-traits",
  "blitz-vibey-script",
+ "cursor-icon",
+ "data-url",
  "fontique",
+ "keyboard-types",
+ "kurbo",
  "png",
+ "serde",
  "serde_json",
+ "thiserror",
 ]
 
 [[package]]

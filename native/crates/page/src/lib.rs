@@ -1,0 +1,533 @@
+//! A page an agent showed (`html_render`, `html_preview`), laid out, run and painted here instead
+//! of by a browser on the server. Blitz does the work; this crate fits it to the app: the app's
+//! look and fonts, what a person does with mouse and keys, and what the page wants of the app.
+//!
+//! A page this cannot show as a browser would is refused ([`Unsupported`]), and the app shows
+//! the server's picture of it. Nothing is ever fetched for a page.
+
+mod fonts;
+mod host;
+mod input;
+mod source;
+
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyrender::{ImageRenderer as _, Scene};
+use anyrender_vello_cpu::VelloCpuImageRenderer;
+use blitz_dom::{BaseDocument, Document, DocumentConfig, Node, PlainDocument, local_name};
+use blitz_html::{DocumentHtmlParser, HtmlProvider};
+use blitz_traits::events::UiEvent;
+use blitz_traits::shell::{ColorScheme, Viewport};
+use blitz_traits::time::Timestamp;
+use blitz_vibey_script::ScriptDocument;
+use serde::{Deserialize, Serialize};
+
+pub use fonts::Fonts;
+pub use host::Told;
+pub use input::{Held, Input, Mouse};
+pub use source::Look;
+
+use host::{Host, Scripts};
+
+/// Browser functions Blitz's scripts lack.
+const PRELUDE: &str = include_str!("prelude.js");
+
+/// The height a page is told of until its own is known, as on the server (`crates/talia-preview`).
+const FIRST_HEIGHT: f32 = 600.0;
+
+/// How long a page's scripts may still draw its first picture (`requestAnimationFrame`, short
+/// timers), in the page's own time.
+const FIRST_DRAWING: Duration = Duration::from_millis(100);
+
+/// What a loop may do before it is taken for endless and its script is stopped.
+const LOOPS: u64 = 20_000_000;
+
+/// Why a page is not shown by this crate.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unsupported {
+    #[error("it has a <{0}>")]
+    Element(String),
+    #[error("it needs {0}")]
+    Outside(String),
+    #[error("a script failed: {0}")]
+    Script(String),
+    #[error("it is empty")]
+    Empty,
+}
+
+/// How wide a page is, in CSS pixels, and how many of the screen's make one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Size {
+    pub width: f32,
+    pub scale: f32,
+}
+
+impl Size {
+    fn physical(self, css: f32) -> u32 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped first"
+        )]
+        let pixels = (css * self.scale).ceil().clamp(1.0, 65_535.0) as u32;
+        pixels
+    }
+}
+
+/// A part of the page that scrolls by itself, in CSS pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scroller {
+    /// Left, top, width and height.
+    pub place: [f32; 4],
+    /// How far it can still go: left, right, up and down.
+    pub room: [f32; 4],
+}
+
+enum Kind {
+    Still(PlainDocument),
+    Run(Box<ScriptDocument>),
+}
+
+impl Kind {
+    fn document(&mut self) -> &mut dyn Document {
+        match self {
+            Self::Still(doc) => doc,
+            Self::Run(doc) => &mut **doc,
+        }
+    }
+}
+
+/// A page that is open. All times are on one clock of the caller's that never goes back.
+pub struct Page {
+    kind: Kind,
+    host: Arc<Host>,
+    size: Size,
+    height: f32,
+    /// Whether the page is told its own height as the window's. Not when it then grows again,
+    /// as with an element of `height: 50vh` beside others.
+    follows: bool,
+    scene: Option<Scene>,
+    hint: Option<String>,
+}
+
+impl Page {
+    /// Reads, lays out and runs a page.
+    ///
+    /// # Errors
+    ///
+    /// When it has something this crate cannot show as a browser does.
+    pub fn open(
+        html: &str,
+        look: &Look,
+        fonts: &Fonts,
+        size: Size,
+        now: Duration,
+    ) -> Result<Self, Unsupported> {
+        let host = Arc::new(Host::default());
+        let scheme = if look.dark {
+            ColorScheme::Dark
+        } else {
+            ColorScheme::Light
+        };
+        let mut base = BaseDocument::new(DocumentConfig {
+            viewport: Some(Viewport::new(
+                size.physical(size.width),
+                size.physical(FIRST_HEIGHT),
+                size.scale,
+                scheme,
+            )),
+            net_provider: Some(host.clone()),
+            navigation_provider: Some(host.clone()),
+            shell_provider: Some(host.clone()),
+            html_parser_provider: Some(Arc::new(HtmlProvider)),
+            font_ctx: Some(fonts.context()),
+            time_origin: Timestamp::from_duration(now),
+            ..DocumentConfig::default()
+        });
+        DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
+        let runs = runs(&base)?;
+        let kind = if runs {
+            let mut doc = ScriptDocument::from_base_document(base)
+                .without_timer_thread()
+                .with_virtual_time()
+                .with_fetcher(Scripts(host.clone()));
+            doc.runtime_limits_mut().set_loop_iteration_limit(LOOPS);
+            Kind::Run(Box::new(doc))
+        } else {
+            Kind::Still(PlainDocument(base))
+        };
+        let mut page = Self {
+            kind,
+            host,
+            size,
+            height: FIRST_HEIGHT,
+            follows: true,
+            scene: None,
+            hint: None,
+        };
+        page.start(look, now)?;
+        Ok(page)
+    }
+
+    fn start(&mut self, look: &Look, now: Duration) -> Result<(), Unsupported> {
+        if let Kind::Run(doc) = &mut self.kind {
+            doc.eval(PRELUDE);
+            let scheme = if look.dark { "dark" } else { "light" };
+            doc.eval(&format!("__page.scheme=\"{scheme}\""));
+            doc.execute_scripts();
+            let until = Timestamp::from_duration(now + FIRST_DRAWING);
+            // Each round is a timer or a frame; a page that never rests is drawn as it then is.
+            for _ in 0..12 {
+                doc.poll(None);
+                match doc.next_deadline().filter(|next| *next <= until) {
+                    Some(next) => doc.advance_clock_to(next),
+                    None => break,
+                }
+            }
+            if let Some(error) = doc.take_js_errors().into_iter().next() {
+                return Err(Unsupported::Script(error));
+            }
+        }
+        self.settle(now);
+        if let Some(address) = self.host.outside() {
+            return Err(Unsupported::Outside(address));
+        }
+        if self.document().try_root_element().is_none() {
+            return Err(Unsupported::Empty);
+        }
+        Ok(())
+    }
+
+    fn document(&mut self) -> blitz_dom::DocGuardMut<'_> {
+        self.kind.document().inner_mut()
+    }
+
+    /// Lays out what has changed, and tells the page its new height.
+    fn settle(&mut self, now: Duration) {
+        let at = Timestamp::from_duration(now);
+        if let Kind::Run(doc) = &mut self.kind {
+            doc.advance_clock_to(at);
+        }
+        self.kind.document().resolve_and_settle(at, None);
+        let height = self.measure();
+        if self.follows && self.told_height() != self.size.physical(height) {
+            self.tell_height(height);
+            self.kind.document().resolve_and_settle(at, None);
+            if (self.measure() - height).abs() > 1.0 {
+                self.follows = false;
+                self.tell_height(FIRST_HEIGHT);
+                self.kind.document().resolve_and_settle(at, None);
+            }
+        }
+        self.height = self.measure();
+        let mut doc = self.document();
+        if doc.viewport_scroll().y != 0.0 {
+            doc.set_viewport_scroll(blitz_dom::Point { x: 0.0, y: 0.0 });
+        }
+        drop(doc);
+        self.scene = None;
+    }
+
+    fn told_height(&mut self) -> u32 {
+        self.document().viewport().window_size.1
+    }
+
+    fn tell_height(&mut self, height: f32) {
+        let height = self.size.physical(height);
+        self.document().viewport_mut().window_size.1 = height;
+    }
+
+    /// As the server measures it: what can be scrolled to, or the root element when that is
+    /// less than the window.
+    fn measure(&mut self) -> f32 {
+        let doc = self.document();
+        let Some(root) = doc.try_root_element() else {
+            return 0.0;
+        };
+        let layout = root.final_layout();
+        layout.size.height.max(root.scroll_height())
+    }
+
+    /// The page's height in CSS pixels.
+    #[must_use]
+    pub fn height(&self) -> f32 {
+        self.height
+    }
+
+    /// The size of the whole page on the screen, in its pixels.
+    #[must_use]
+    pub fn pixels(&self) -> (u32, u32) {
+        (self.size.physical(self.size.width), self.size.physical(self.height))
+    }
+
+    /// Gives the page another width or another sharpness.
+    pub fn resize(&mut self, size: Size, now: Duration) {
+        if size == self.size {
+            return;
+        }
+        self.size = size;
+        self.follows = true;
+        let height = size.physical(self.height);
+        let mut doc = self.document();
+        let mut viewport = doc.viewport_mut();
+        viewport.window_size = (size.physical(size.width), height);
+        viewport.hidpi_scale = size.scale;
+        drop(viewport);
+        drop(doc);
+        if let Kind::Run(doc) = &mut self.kind {
+            doc.resolve_and_settle(Timestamp::from_duration(now), None);
+            doc.eval("__page.resized()");
+        }
+        self.settle(now);
+    }
+
+    /// Something a person did. Says whether the page may look different now.
+    pub fn input(&mut self, input: Input, now: Duration) -> bool {
+        let at = Timestamp::from_duration(now);
+        if let Kind::Run(doc) = &mut self.kind {
+            doc.advance_clock_to(at);
+        }
+        let mouse = input.mouse();
+        let is_leaving = matches!(input, Input::Leave(_));
+        self.host.redraws();
+        let event = UiEvent::new(input.event(), at);
+        self.kind.document().handle_ui_event(event);
+        // A page with scripts asks for a redraw after every event, whether or not it changed.
+        let asked = self.host.redraws();
+        let changed = match &mut self.kind {
+            Kind::Still(_) => asked > 0,
+            Kind::Run(doc) => asked > 1 || doc.next_frame_deadline().is_some(),
+        };
+        if changed {
+            self.settle(now);
+        }
+        self.messages();
+        if mouse.is_some() || is_leaving {
+            self.find_hint();
+        }
+        changed
+    }
+
+    /// When the page next does something by itself: a timer, or the next frame of an animation.
+    pub fn next(&mut self) -> Option<Duration> {
+        match &mut self.kind {
+            Kind::Still(PlainDocument(doc)) => doc
+                .is_animating()
+                .then(|| doc.frame_time() + FRAME)
+                .or_else(|| doc.needs_wakeup_at()),
+            Kind::Run(doc) => doc.next_deadline(),
+        }
+        .map(Timestamp::since_origin)
+    }
+
+    /// Lets the page do what is due by itself. Says whether it may look different now.
+    pub fn tick(&mut self, now: Duration) -> bool {
+        let at = Timestamp::from_duration(now);
+        self.host.redraws();
+        let ran = match &mut self.kind {
+            Kind::Still(PlainDocument(doc)) => doc.is_animating(),
+            Kind::Run(doc) => {
+                let animates = doc.inner().is_animating();
+                doc.advance_clock_to(at);
+                doc.poll(None) | animates
+            }
+        };
+        let changed = ran || self.host.redraws() > 0;
+        if changed {
+            self.settle(now);
+        }
+        self.messages();
+        changed
+    }
+
+    /// What the page's scripts said with `__blitz_send_message` (`prelude.js`).
+    fn messages(&mut self) {
+        let Kind::Run(doc) = &mut self.kind else {
+            return;
+        };
+        // An error after the page was opened leaves it as it is, as in a browser.
+        doc.take_js_errors();
+        for message in doc.take_messages() {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            enum Message {
+                Link(String),
+                Copy(String),
+            }
+            match serde_json::from_str(&message) {
+                Ok(Message::Link(address)) => self.host.tell(Told::Link(address)),
+                Ok(Message::Copy(text)) => self.host.tell(Told::Copy(text)),
+                Err(_) => {}
+            }
+        }
+    }
+
+    fn find_hint(&mut self) {
+        let doc = self.document();
+        let mut node = doc.get_hover_node_id().and_then(|id| doc.get_node(id));
+        let mut hint = None;
+        while let Some(at) = node {
+            hint = own_hint(&doc, at);
+            if hint.is_some() {
+                break;
+            }
+            node = at.parent.and_then(|id| doc.get_node(id));
+        }
+        drop(doc);
+        let hint = hint.filter(|text| !text.is_empty());
+        if hint != self.hint {
+            self.hint.clone_from(&hint);
+            self.host.tell(Told::Hint(hint));
+        }
+    }
+
+    /// What the page wants of the app since the last question.
+    pub fn told(&mut self) -> Vec<Told> {
+        self.host.told()
+    }
+
+    /// The text that is marked, if any is.
+    pub fn marked(&mut self) -> Option<String> {
+        self.document().get_selected_text()
+    }
+
+    /// The parts that scroll by themselves and have somewhere to go.
+    pub fn scrollers(&mut self) -> Vec<Scroller> {
+        let doc = self.document();
+        let mut found = Vec::new();
+        for (id, node) in doc.tree().iter() {
+            if !node.is_scroll_container() {
+                continue;
+            }
+            let layout = node.final_layout();
+            let (wide, tall) = (layout.scroll_width(), layout.scroll_height());
+            if wide < 1.0 && tall < 1.0 {
+                continue;
+            }
+            let Some(rect) = doc.get_client_bounding_rect(id) else {
+                continue;
+            };
+            let at = node.scroll_offset();
+            #[expect(clippy::cast_possible_truncation, reason = "far below what f32 holds")]
+            let scroller = Scroller {
+                place: [
+                    rect.x as f32,
+                    rect.y as f32,
+                    rect.width as f32,
+                    rect.height as f32,
+                ],
+                room: [
+                    at.x as f32,
+                    wide - at.x as f32,
+                    at.y as f32,
+                    tall - at.y as f32,
+                ],
+            };
+            found.push(scroller);
+        }
+        found
+    }
+
+    /// Every element from `<body>` down with its box (left, top, width and height in CSS pixels),
+    /// in the order of the text: what `querySelectorAll('body, body *')` finds in a browser.
+    pub fn places(&mut self) -> Vec<(String, [f64; 4])> {
+        fn walk(doc: &BaseDocument, node: &Node, found: &mut Vec<(String, [f64; 4])>) {
+            if let Some(element) = node.element_data() {
+                let rect = doc.get_client_bounding_rect(node.id);
+                let place = rect.map_or([0.0; 4], |r| [r.x, r.y, r.width, r.height]);
+                found.push((element.name.local.to_string(), place));
+            }
+            for child in node.children.iter().filter_map(|id| doc.get_node(*id)) {
+                walk(doc, child, found);
+            }
+        }
+        let doc = self.document();
+        let mut found = Vec::new();
+        if let Some(body) = doc.find_body_node() {
+            walk(&doc, body, &mut found);
+        }
+        found
+    }
+
+    /// Paints some of the page's rows, counted in the screen's pixels from its top, as RGBA with
+    /// four bytes each.
+    pub fn paint(&mut self, painter: &mut Painter, rows: Range<u32>, into: &mut Vec<u8>) {
+        let (width, height) = self.pixels();
+        let scene = self.scene.take().unwrap_or_else(|| {
+            let mut scene = Scene::new();
+            blitz_paint::paint_scene(&mut scene, &mut self.document(), 1.0, width, height, 0, 0);
+            scene
+        });
+        let top = f64::from(rows.start);
+        painter.paint(width, rows.end.saturating_sub(rows.start).max(1), into, |to| {
+            scene.replay(to, kurbo::Affine::translate((0.0, -top)));
+        });
+        self.scene = Some(scene);
+    }
+}
+
+/// The interval between the frames of an animation.
+const FRAME: Duration = Duration::from_millis(16);
+
+/// Turns pages into pixels. It keeps pictures it has unpacked, so one serves all pages.
+#[derive(Default)]
+pub struct Painter(Option<((u32, u32), VelloCpuImageRenderer)>);
+
+impl Painter {
+    fn paint(
+        &mut self,
+        width: u32,
+        height: u32,
+        into: &mut Vec<u8>,
+        draw: impl FnOnce(&mut <VelloCpuImageRenderer as anyrender::ImageRenderer>::ScenePainter<'_>),
+    ) {
+        let (size, renderer) = self.0.get_or_insert_with(|| {
+            ((width, height), VelloCpuImageRenderer::new(width, height))
+        });
+        if *size == (width, height) {
+            renderer.reset();
+        } else {
+            renderer.resize(width, height);
+            *size = (width, height);
+        }
+        renderer.render_to_vec(draw, into);
+    }
+}
+
+/// What the `title` of an element says, or the `<title>` in a drawing's shape.
+fn own_hint(doc: &BaseDocument, node: &Node) -> Option<String> {
+    let element = node.element_data()?;
+    if let Some(title) = element.attr(local_name!("title")) {
+        return Some(title.trim().to_owned());
+    }
+    if element.name.ns != blitz_dom::ns!(svg) {
+        return None;
+    }
+    let mut children = node.children.iter().filter_map(|id| doc.get_node(*id));
+    children
+        .find(|child| child.data.is_element_with_tag_name(&local_name!("title")))
+        .map(|title| title.text_content().trim().to_owned())
+}
+
+/// Elements Blitz has no picture for.
+const UNKNOWN: [&str; 9] = [
+    "audio", "canvas", "embed", "frameset", "iframe", "math", "object", "select", "video",
+];
+
+/// Whether the page has scripts, or what in it cannot be shown.
+fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
+    let mut runs = false;
+    for (_, node) in doc.tree().iter() {
+        let Some(element) = node.element_data() else {
+            continue;
+        };
+        let name: &str = &element.name.local;
+        if UNKNOWN.contains(&name) {
+            return Err(Unsupported::Element(name.to_owned()));
+        }
+        runs |= name == "script" || element.attrs().iter().any(|attr| attr.name.local.starts_with("on"));
+    }
+    Ok(runs)
+}
