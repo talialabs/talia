@@ -92,6 +92,7 @@ pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
 pub(crate) mod one_list;
+pub mod open_in;
 pub mod outbox;
 pub mod outside;
 pub mod pages;
@@ -330,6 +331,8 @@ pub struct App {
     pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
+    /// What opens a folder of another computer here; a picture or a test has nothing.
+    editors_here: Option<Rc<open_in::EditorsHere>>,
     store: Store,
     /// [`Store::choices_kept`] when the screens last took up the choices.
     choices_seen: u64,
@@ -558,6 +561,7 @@ pub struct Main {
     pub changes: changes::State,
     pub(crate) review: review::State,
     pub commits: commits::State,
+    pub(crate) open_in: open_in::State,
     pub places: places::State,
     pub right: right::State,
     scheduled: scheduled::State,
@@ -768,6 +772,7 @@ impl App {
             microphones: None,
             shift_guard: false,
             speaker: None,
+            editors_here: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
             restyles: 0,
@@ -1051,6 +1056,10 @@ impl App {
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
+        main.open_in.here = self.editors_here.clone();
+        if talia_native_client::ssh::over_ssh(&saved.origin) {
+            main.open_in.ssh = self.ssh.target(&environment_id);
+        }
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.load_outbox(&self.store, &environment_id, self.clock);
@@ -1764,6 +1773,7 @@ impl Main {
             changes: changes::State::default(),
             review: review::State::default(),
             commits: commits::State::default(),
+            open_in: open_in::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             scheduled: scheduled::State::default(),

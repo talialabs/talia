@@ -19,6 +19,7 @@ mod merged;
 mod order;
 mod pull_sharing;
 mod raw_audio;
+mod remote_open;
 mod returns;
 #[cfg(unix)]
 mod snapshot;

@@ -305,7 +305,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.commit_push_by_key()
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
-        let there = main.preferred_editor().is_some();
+        let there = main.folder_preferred().is_some();
         if there {
             main.open_folder(None);
         }

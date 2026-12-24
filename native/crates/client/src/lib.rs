@@ -161,6 +161,7 @@ pub mod read_aloud;
 pub mod recent_threads;
 pub(crate) mod refusals;
 pub mod releases;
+pub mod remote_open;
 pub mod requests;
 pub mod restore;
 pub mod restoring;
