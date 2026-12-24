@@ -151,9 +151,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 .children(label.map(|label| text(label).font(TINY).color(look.muted)))
                 .children((one.archived).then(|| text("Archived").font(TINY).color(look.muted)))
                 .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    app.open_project_page_on(&server, &project, tx);
-                })
+                .on_press(move |app: &mut App| app.open_project_page_on(&server, &project))
         });
     col()
         .key("projects-chooser")
@@ -191,11 +189,7 @@ fn detail(
             .hover_fill(look.hover)
             .child(icon(&icons::CHEVRON_LEFT, 12.0).color(look.muted))
             .child(text("All projects").font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.leave_project_page();
-                }
-            }),
+            .on_press(App::leave_project_page_on),
     );
     // The folder without a project has no folders or commands of its own.
     // Each part by its key: the commands come later than the page.

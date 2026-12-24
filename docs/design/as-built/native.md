@@ -2618,6 +2618,12 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
   `App::front_main()` is the one with the keyboard also then. `composer::focus`,
   `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
   the keyboard by itself.
+- Settings and dialogs about another server do not bring it to the window: a project's page and "Link a
+  machine" open the settings about that server (`open_settings_of`); the editor and the deliveries of a
+  task (`task_dialog_there`, `settings_page::task_dialogs`), "Continue on another machine…" and "Add to
+  another machine" (`handoff_view::dialog`) stay on the screen of their server and are drawn from there with
+  `drawn_in` and `own_machine`. Only opening a thread goes to its server (`open_there`).
+- The width of the list is one for the window (`tidy::Window`).
 - Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
   A server that loses it closes what was only up (`leave_front`): a new menu or a new card under
   the pointer goes into `put_away_what_hangs`, or it is there again when the keyboard comes back. Its messages (toasts)

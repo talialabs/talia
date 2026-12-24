@@ -221,12 +221,14 @@ fn a_new_task_is_made_on_the_chosen_machine_and_the_one_shown_before_hears_nothi
     write(&mut runtime, "task-form-prompt", "Run the tests.");
     click(&mut runtime, "task-form-machine-trigger");
     click(&mut runtime, "task-form-machine-option-env-tower");
-    assert_eq!(main_of(&runtime).environment, "Tower");
+    // Only the dialog goes there: the window stays.
+    assert_eq!(main_of(&runtime).environment, "Desk");
     // What was typed stays; the project is the chosen machine's.
     click(&mut runtime, "task-form-checkout");
     click(&mut runtime, "task-form-save");
-    let [(_, method, payload)] = &asked(&runtime)[..] else {
-        panic!("one call: {:?}", asked(&runtime));
+    let tower = calls_of(aside(&mut runtime, "env-tower"));
+    let [(_, method, payload)] = &tower[..] else {
+        panic!("one call: {tower:?}");
     };
     assert_eq!(*method, "scheduledTasks.upsert");
     assert_eq!(
@@ -237,8 +239,7 @@ fn a_new_task_is_made_on_the_chosen_machine_and_the_one_shown_before_hears_nothi
             &json!("far-p1")
         )
     );
-    let desk = calls_of(aside(&mut runtime, "env-desk"));
-    assert!(desk.is_empty(), "{desk:?}");
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
 }
 
 /// Answers the last call of the scheduled tasks that Tower, not shown, was told.
@@ -313,20 +314,22 @@ fn the_page_lists_every_machine_and_each_row_reaches_its_own() {
     assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
     assert_eq!(main_of(&runtime).environment, "Desk");
 
-    // Its dialog is of Tower, which the save then reaches.
-    click(&mut runtime, "task-menu-backup@env-tower-trigger");
-    click(&mut runtime, "task-edit");
-    assert_eq!(main_of(&runtime).environment, "Tower");
-    click(&mut runtime, "task-form-checkout");
-    click(&mut runtime, "task-form-save");
-    let (_, method, payload) = asked(&runtime).pop().expect("saved");
+    // Its dialog is of Tower, which the save then reaches. The window stays, also after Cancel.
+    for button in ["task-form-cancel", "task-form-save"] {
+        click(&mut runtime, "task-menu-backup@env-tower-trigger");
+        click(&mut runtime, "task-edit");
+        assert!(said(&runtime).contains("Triage new issues"));
+        click(&mut runtime, "task-form-checkout");
+        click(&mut runtime, button);
+        assert_eq!(main_of(&runtime).environment, "Desk");
+    }
+    let (method, payload) = last(&mut runtime).expect("saved");
     assert_eq!(method, "scheduledTasks.upsert");
     assert_eq!(
         (&payload["id"], &payload["title"]),
         (&json!("backup"), &json!("Back up the tower"))
     );
-    let desk = calls_of(aside(&mut runtime, "env-desk"));
-    assert!(desk.is_empty(), "{desk:?}");
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
 }
 
 #[test]

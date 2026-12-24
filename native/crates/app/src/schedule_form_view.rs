@@ -281,15 +281,15 @@ fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec
         editor,
         (List::Machine, "task-form-machine", "Runs on"),
         options,
-        Some(app.fronted().to_owned()),
+        Some(app.shown_server().to_owned()),
         |_, _| (),
     )
     .leading(sign)
-    .on_choose(|app: &mut App, id, tx| {
+    .on_choose(|app: &mut App, id, _| {
         if let Some(main) = app.main_mut() {
             main.close_task_list();
         }
-        app.move_new_task(id, tx);
+        app.move_new_task(id);
     });
     row().child(picker.build(&look.kit, layer))
 }

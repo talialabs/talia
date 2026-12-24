@@ -268,14 +268,19 @@ impl App {
         self.window.lender = lent.before;
     }
 
-    /// Gives a server on the window the keyboard. The one that had it stays beside it.
-    pub(crate) fn front_server(&mut self, id: &str, tx: Option<&mut Tx>) -> bool {
-        // Something is done in its pane: first all is as it was.
+    /// Something is done in a pane, or on a page, of another server: all is as it was before. For
+    /// what is about the window from here on.
+    pub(crate) fn stop_lending(&mut self) {
         if let Some(lender) = self.window.lender.take()
             && self.machines.current.as_deref() != Some(&lender)
         {
             self.swap_to(&lender);
         }
+    }
+
+    /// Gives a server on the window the keyboard. The one that had it stays beside it.
+    pub(crate) fn front_server(&mut self, id: &str, tx: Option<&mut Tx>) -> bool {
+        self.stop_lending();
         if self.machines.current.as_deref() == Some(id) {
             return true;
         }

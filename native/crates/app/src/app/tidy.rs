@@ -39,6 +39,8 @@ pub struct Window {
     titles: Vec<String>,
     /// The time that dialog was given for them.
     snoozed: Option<Preset>,
+    /// How wide the user made the list.
+    width: Option<f32>,
     /// The servers whose threads the list leaves out, by environment.
     hidden: Vec<String>,
     /// The list by project folders.
@@ -97,8 +99,7 @@ pub struct State {
     open: Vec<Open>,
     /// Threads this screen has deleted: their rows may stand a moment longer.
     deleted: Vec<String>,
-    /// The width the list was dragged to, and where it is kept.
-    width: Option<f32>,
+    /// Where what the list was like is kept.
     store: Option<Store>,
     /// Settled threads shown besides the first ten.
     settled_more: usize,
@@ -740,8 +741,8 @@ fn delete_these(app: &mut App, picks: &[Pick], titles: &[String]) {
 impl Main {
     /// Takes up what the list was like last time, and the window's selection.
     pub fn load_tidy(&mut self, store: Store, window: Shared) {
-        self.tidy.width = store.list_width();
         [self.working_open, self.snoozed_open, self.settled_open] = store.shelves_open();
+        locked(&window).width = store.list_width();
         locked(&window).hidden = store.hidden_servers();
         locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
@@ -843,7 +844,8 @@ impl Main {
     /// The width the user wants the list to have; a small window gives it less.
     #[must_use]
     pub fn list_wanted(&self) -> f32 {
-        self.tidy.width.unwrap_or(tidy::LIST_WIDTH)
+        let width = locked(&self.tidy.window).width;
+        width.unwrap_or(tidy::LIST_WIDTH)
     }
 
     /// The list's edge is dragged: `to` is where the pointer asks for it, in a window of this
@@ -851,7 +853,7 @@ impl Main {
     pub fn resize_list(&mut self, to: f32, window: f32) {
         self.sidebar_hidden = to < tidy::HIDES_UNDER;
         if !self.sidebar_hidden {
-            self.tidy.width = Some(tidy::list_width(to, window));
+            locked(&self.tidy.window).width = Some(tidy::list_width(to, window));
         }
     }
 
@@ -860,7 +862,8 @@ impl Main {
         let Some(store) = &self.tidy.store else {
             return;
         };
-        if let Err(error) = store.keep_list_width(self.tidy.width) {
+        let width = locked(&self.tidy.window).width;
+        if let Err(error) = store.keep_list_width(width) {
             let notice = Notice::error("The list's width was not saved");
             self.notify(notice.text(error.to_string()));
         }
@@ -880,7 +883,7 @@ impl Main {
     /// A double click on the edge: as wide as it was before it was ever dragged.
     pub fn reset_list_width(&mut self) {
         self.sidebar_hidden = false;
-        self.tidy.width = None;
+        locked(&self.tidy.window).width = None;
         self.keep_list_width();
     }
 

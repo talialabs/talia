@@ -141,17 +141,39 @@ impl App {
         found.map(|(server, screen)| (Arc::from(server), screen))
     }
 
-    /// Opens the settings page of a project of any server, and shows that server.
-    pub(crate) fn open_project_page_on(&mut self, server: &str, project: &str, tx: &mut Tx) {
-        if server != self.shown_server()
-            && let Some(main) = self.main_mut()
-        {
-            main.close_settings();
+    /// Opens the settings page of a project of any server. The server that is shown stays.
+    pub(crate) fn open_project_page_on(&mut self, server: &str, project: &str) {
+        self.stop_lending();
+        if self.is_front_machine(server) {
+            if let Some(main) = self.main_mut() {
+                main.set_up_project(project);
+            }
+            return;
         }
-        self.open_there(server, tx, |main| {
-            main.open_settings(Page::Projects);
-            main.open_project_page(project);
-        });
+        if self.machines.parked(server).is_none() {
+            return;
+        }
+        if let Some(main) = self.main_mut() {
+            main.places.menu = false;
+        }
+        self.open_settings_of(server, Page::Projects);
+        if let Some(there) = self.machines.parked_main(server) {
+            there.open_project_page(project);
+        }
+    }
+
+    /// "All projects" of such a page: the list is again that of the shown server's settings.
+    pub(crate) fn leave_project_page_on(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.leave_project_page();
+        }
+        self.stop_lending();
+        if self
+            .main()
+            .is_some_and(|main| main.settings_about().is_some())
+        {
+            self.open_settings_everywhere(Page::Projects);
+        }
     }
 
     /// What a field on a server's screen holds, to write in it.
