@@ -30,7 +30,7 @@ def run(args, cwd):
 
 
 cwd = os.path.join(top, ask["cwd"])
-print("::command-begins::", " ".join(args), flush=True)
+print("=== command begins", " ".join(args), flush=True)
 if ask["build"]:
     # Cargo names the finished programs itself; the messages for people go to the output as always.
     p = subprocess.run([*args, "--message-format=json-render-diagnostics"], cwd=cwd, env=env, stdout=subprocess.PIPE)
@@ -50,7 +50,7 @@ else:
         print("the tests need the server: it is built, then they run again", flush=True)
         built, _ = run(["cargo", "build", "-p", "talia-server", "--bins", "--locked"], top)
         code = run(args, cwd)[0] if built == 0 else built
-print(f"::command-ended:: {code}", flush=True)
+print(f"=== command ended {code}", flush=True)
 
 patch = subprocess.run("git add -A -N . && git diff --binary -- . ':!*.log'", shell=True, cwd=top, stdout=subprocess.PIPE).stdout
 if patch:
