@@ -8,7 +8,7 @@ use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 
-use crate::attached_words::words;
+use crate::attached_words::told;
 use crate::window::main_of;
 use crate::{scene, scene_timed, settle};
 
@@ -119,7 +119,15 @@ fn a_page_is_recorded_into_the_downloads_and_offered_to_the_chat() {
         .file_name()
         .and_then(|name| name.to_str())
         .expect("a name");
-    assert_eq!(words(&runtime), "");
+    // The page has the keyboard: the message is in the pane of its conversation, beside it.
+    let message = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let talk = main.pane_of("t1").expect("the conversation's pane");
+        assert!(main.held().is_some());
+        let words = main.with_pane(talk, |main| main.draft_words());
+        told(&words.expect("its words"))
+    };
+    assert_eq!(message(&runtime), "");
     let button = runtime
         .elements()
         .into_iter()
@@ -131,7 +139,10 @@ fn a_page_is_recorded_into_the_downloads_and_offered_to_the_chat() {
     runtime.pointer_up(x, y);
     settle(&mut runtime);
     // It stands in the words as its chip, once, and goes with them.
-    assert_eq!(words(&runtime), format!("<{name}> "));
+    assert_eq!(message(&runtime), format!("<{name}> "));
+    // The person sees it in the field, and no row says it again.
+    assert!(shows(&runtime, name));
+    assert!(!shows(&runtime, "Attached files"));
     let files = main_of(&runtime).files();
     let files: Vec<_> = files.iter().map(|one| &*one.name).collect();
     assert_eq!(files, [name]);
