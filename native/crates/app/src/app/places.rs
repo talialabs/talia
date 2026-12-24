@@ -558,6 +558,7 @@ impl Main {
                 && self.question().is_none()
                 && self.editing_queued().is_none(),
             fork: alone && self.latest_fork().is_some(),
+            limits: self.limits_offered(),
             side: self.side_commands(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             secret: self.can_store_keys(),
@@ -768,6 +769,9 @@ impl Main {
         }
         if pick == Pick::Clear {
             self.arm_fresh();
+        }
+        if pick == Pick::Limits {
+            self.open_limits_panel();
         }
         if pick == Pick::Model {
             if self.menu() != Some(Menu::Model) {

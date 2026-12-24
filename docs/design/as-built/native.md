@@ -1704,6 +1704,16 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - The Limits tab (the one it opens on) pools every login of a provider:
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
+  A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
+  under a resting pointer a hover card, after a press a popover that takes the keyboard.
+- `/usage-limits` is the app's own command where something is known of the provider's
+  limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
+  `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
+  the limits open over the message field and nothing is sent. The share in the
+  low-usage notice opens the same list. A reset credit is used on the Usage page
+  only: its button there goes to that page, which asks.
+- Which account counts is `Main::usage_account`: another provider chosen for a
+  started thread counts only once a message has handed the thread over.
 - The access question needs the session's scopes,
   which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
   settings has the switch that changes the answer. Both give access, so: the
