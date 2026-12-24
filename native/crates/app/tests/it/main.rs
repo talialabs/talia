@@ -212,6 +212,7 @@ mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod sync_line;
 mod tab_strip;
 mod tabs;
 mod task_line;
