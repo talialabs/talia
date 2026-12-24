@@ -182,6 +182,9 @@ fn queued_messages_are_edited_and_sent_from_the_keyboard() {
     // Escape leaves the edit alone, as in the web app.
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(main_of(&runtime).editing_queued().is_some());
+    // The last of a long queue is folded away, there too.
+    runtime.click("queue-more");
+    settle(&mut runtime);
     runtime.click("cancel-edit");
     settle(&mut runtime);
     assert!(main_of(&runtime).editing_queued().is_none());

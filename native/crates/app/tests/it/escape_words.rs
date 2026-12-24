@@ -120,7 +120,8 @@ fn escape_with_words_in_one_pane_stops_neither_turn() {
     for pane in [left, right] {
         press(&mut runtime, pane, "message");
         assert!(run_a_turn(&mut runtime));
-        write(&mut runtime, "ab");
+        // The press has put the caret into this pane's field: both have the same name.
+        enter_text(&mut runtime, "ab");
         let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
         escape(&mut runtime, 2);
         enter_text(&mut runtime, "c");
