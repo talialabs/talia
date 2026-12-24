@@ -844,7 +844,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Nor from a button of a question or an approval that is switched off: Rune would go to Skip or
     // to the next card's Approve, and a second press would throw away the answers given so far or
     // approve what nobody chose.
-    if pane_view::loses_focus(app) || main.is_asked() {
+    // Nor when the last of them has just gone, answered here or on another device.
+    let asked = main.is_asked();
+    let just_asked = app.asked.replace(asked);
+    if pane_view::loses_focus(app) || asked || just_asked {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.
