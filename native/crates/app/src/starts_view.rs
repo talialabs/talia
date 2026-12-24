@@ -76,6 +76,7 @@ use talia_native_client::wire::Project;
 use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::palette_view::{keycap, keys_of};
 use crate::settings_page::switch;
 use crate::{composer, icons, pane_view};
 
@@ -83,10 +84,17 @@ use crate::{composer, icons, pane_view};
 pub(crate) const NO_PROJECT: &str = "no-project";
 pub(crate) const ADD_PROJECT: &str = "draft-add-project";
 
+/// The ground of the project the first message goes to. The page names it nowhere else, so it has to
+/// be seen on the panel, which the ground of a sidebar card is not.
+pub(crate) fn chosen_fill(look: &Look, chosen: bool) -> Color {
+    look.text.alpha(if chosen { 0.08 } else { 0.0 })
+}
+
 /// The row of the list of projects that starts a thread without one.
 pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
     main.scratch_root()?;
     let chosen = main.draft_is_scratch();
+    let keys = keys_of(main, "chat.newWithoutProject");
     let line = row()
         .key(NO_PROJECT)
         .role("listitem")
@@ -100,14 +108,14 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
         .gap(10.0)
         .items_center()
         .radius(8.0)
-        .fill(if chosen {
-            look.card
-        } else {
-            look.card.alpha(0.0)
-        })
+        .fill(chosen_fill(look, chosen))
         .hover_fill(look.hover)
         .child(icon(&icons::FOLDER, 16.0).color(look.muted))
-        .child(text(starts::NO_PROJECT).font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text(starts::NO_PROJECT)
+                .font(SMALL_MEDIUM)
+                .color(if chosen { look.title } else { look.text }),
+        )
         .child(
             row().grow(1.0).min_w(0.0).justify_end().child(
                 text("Its own folder, no git")
@@ -116,6 +124,7 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
                     .truncate(),
             ),
         )
+        .children(keys.map(|keys| keycap(look, &keys)))
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.start_without_project();
