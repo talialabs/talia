@@ -133,16 +133,7 @@ fn holding(runtime: &mut Runtime<App>, scene: &str, size: (f32, f32)) {
 /// The thread is scrolled until an empty place of `card` lies over the button `under`.
 fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option<(f32, f32)> {
     let [x, y, _, high] = found(runtime, "float-chat")?.rect;
-    rolled_under(runtime, card, under, (x + 10.0, y + high / 2.0))
-}
-
-/// The same, with the wheel turned over this place of the thread.
-fn rolled_under(
-    runtime: &mut Runtime<App>,
-    card: &str,
-    under: &str,
-    (x, y): (f32, f32),
-) -> Option<(f32, f32)> {
+    let (x, y) = (x + 10.0, y + high / 2.0);
     for _ in 0..3 {
         runtime.wheel(x, y, -100_000.0);
         settle(runtime);
@@ -408,39 +399,4 @@ fn the_list_of_what_a_diff_is_against_keeps_a_press_from_approve() {
         asking(&mut runtime, size);
         found(&runtime, "diff-menu").is_some().then_some(runtime)
     });
-}
-
-/// The card of a message in the rail at the thread's left edge, with a tab open beside the thread.
-#[test]
-fn a_message_s_card_in_the_rail_keeps_a_press_from_approve() {
-    let (mut lines, mut sent, mut made) = (String::new(), false, 0);
-    for size in SIZES {
-        let mut runtime = scene_in("turns-away", size, clock);
-        rest(&mut runtime);
-        asking(&mut runtime, size);
-        runtime.update(|app, _| {
-            if let Some(main) = app.main_mut() {
-                main.open_diff();
-            }
-        });
-        rest(&mut runtime);
-        let chat = found(&runtime, "float-chat").expect("the chat").rect;
-        let card = "overview-card";
-        if found(&runtime, card).is_none() {
-            lines += &format!("\n{size:?}: no card, the thread at {chat:?}");
-            continue;
-        }
-        let wheel = (chat[0] + chat[2] - 20.0, chat[1] + 20.0);
-        let Some((x, y)) = rolled_under(&mut runtime, card, "approve", wheel) else {
-            let at = places(&runtime, card, "approve");
-            lines += &format!("\n{size:?}: no Approve under it: {at}");
-            continue;
-        };
-        made += 1;
-        let (asks, _) = press(&mut runtime, x, y);
-        sent |= asks.iter().any(|one| one.starts_with("Decide"));
-        lines += &format!("\n{size:?} at {x},{y}: {}", asks.join("; "));
-    }
-    println!("{lines}");
-    assert!(!sent && made > 0, "{lines}");
 }

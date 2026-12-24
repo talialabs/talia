@@ -398,9 +398,6 @@ fn card(look: &Look, main: &Main, at: usize, mark: usize) -> El {
     });
     col()
         .key("overview-card")
-        // It lies over the thread: a press on it goes to nothing under it.
-        .preserve_focus_on_press(true)
-        .on_press(|_: &mut App| {})
         .role("tooltip")
         .w(320.0)
         .padding(12.0)
