@@ -10,7 +10,8 @@ use talia_native_client::time::Millis;
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
 use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::glance_view;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 use crate::settings_page::{model_id, model_sign, models, of_account, picked, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
@@ -55,6 +56,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
             "Project",
             project(look, main, editor, &mut layer),
         ))
+        .child(labelled(look, "Runs on", runs_on(look, main)))
         .child(workspace(look, editor))
         .child(labelled(
             look,
@@ -249,6 +251,18 @@ pub(crate) fn select(
                 then(main, id);
             }
         })
+}
+
+/// The machine the task is made on and then runs on, unattended.
+fn runs_on(look: &Look, main: &Main) -> El {
+    let name = main.environment.clone();
+    row()
+        .key("task-form-machine")
+        .label(format!("Runs on: {name}"))
+        .gap(8.0)
+        .items_center()
+        .child(glance_view::machine(look, main.server_config().machine()))
+        .child(text(name).font(SMALL).color(look.text).truncate())
 }
 
 fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
