@@ -563,3 +563,26 @@ fn the_words_on_agent_updates_wrap_in_the_sidebar() {
         button.rect
     );
 }
+
+/// Where no card stands beside the conversation its button lies in the window's corner, and a full
+/// strip leaves it that: "+" is not under it.
+#[test]
+fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
+    // Narrow, the smallest window, and wide with the card put away.
+    for width in [800.0, 640.0, 1200.0] {
+        let mut runtime = crate::scene_in("many-tabs", (width, 640.0), || scenes::NOW);
+        if width > 1000.0 {
+            runtime.update(|app, _| {
+                app.main_mut().expect("main").toggle_card();
+            });
+        }
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let rect = |key: &str| {
+            let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+            found.unwrap_or_else(|| panic!("no {key} at {width}")).rect
+        };
+        let [add, card] = [rect("new-tab"), rect("details-toggle")];
+        assert!(!over(add, card), "{width}: {add:?} is under {card:?}");
+    }
+}

@@ -900,7 +900,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             each.drawn_in(width);
             each.drawn_still(cx.is_reduced_motion());
             each.card_inline.set(inline);
-            let corner = !one && talk.is_some() && at + 1 == blocks.len();
+            // Where the card has no column of its own, its button lies over the last strip's end.
+            let column = inline && !main.details_hidden;
+            let corner = !column && talk.is_some() && at + 1 == blocks.len();
             each.card_corner.set(corner);
         }
     }
