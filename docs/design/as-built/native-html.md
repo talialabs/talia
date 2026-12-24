@@ -40,6 +40,11 @@ pictures were compared for 180 of them.
 `tests/pages` has six made-up pages with the places Chromium gives their elements at two widths
 (`record.mjs` makes them anew); `tests/it` holds the crate to them.
 
+From the page's text to its pixels at two per point: 12 ms in the median of the 350, 84 ms at the 95th
+percentile, 242 ms at most. On 57 of them: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms
+with a new one for each picture, as the server does it. A mouse move costs 0.01 ms, painting what it
+changed 20 ms at worst on the median page. The process has 30 to 50 MB with a page open.
+
 Starting the script engine takes some 45 ms, all else of a usual page a few, so the worker has an
 engine ready before the next page comes (`engine.rs`), and starts when a page's text is asked for.
 
