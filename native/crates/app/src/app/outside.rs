@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{AppHandle, TextEdit, Tx, WakeKey};
+use serde_json::json;
 use talia_native_client::composer_tokens;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::outside::control::{self, Answer, Code};
@@ -1048,14 +1049,30 @@ impl Main {
     }
 
     fn open_linked(&mut self, link: &ThreadLink, prompt: Option<Prompt>) {
-        let mut named = link.threads.iter();
-        let Some(thread) = named.find(|id| self.view.shell.thread(id).is_some()) else {
-            let why = "This thread is not in the list of threads.";
-            self.notify(Notice::error("Could not open the link").text(why));
+        let linked = prompt.map(Linked::of);
+        let here = |id: &&String| self.view.shell.thread(id).is_some() || self.may_be_left_out(id);
+        if let Some(thread) = link.threads.iter().find(here) {
+            self.show_thread(thread.clone(), linked);
             return;
-        };
-        let thread = thread.clone();
-        self.show_thread(thread, prompt.map(Linked::of));
+        }
+        // An archived thread is in no list and opens all the same; a deleted one is said to be gone.
+        let named = link.threads.clone();
+        let asked = json!({"threadIds": named});
+        let call = Call::read("orchestration.getThreadLinkMetadata", asked);
+        self.call(call, move |main, answer| {
+            let thread = match answer {
+                Ok(found) => named.into_iter().find(|id| found.get(id).is_some()),
+                // The thread itself says what is wrong.
+                Err(_) => named.into_iter().next(),
+            };
+            match thread {
+                Some(thread) => main.show_thread(thread, linked),
+                None => {
+                    let why = "This thread is no longer available.";
+                    main.notify(Notice::error("Could not open the link").text(why));
+                }
+            }
+        });
     }
 
     fn show_thread(&mut self, thread: String, prompt: Option<Linked>) {
@@ -1156,7 +1173,12 @@ impl Main {
                 .or_else(|| self.new_draft().map(|draft| &draft.row.title));
             let whose = title
                 .filter(|title| !title.is_empty())
-                .map_or_else(|| "A new thread".to_owned(), |title| format!("“{title}”"));
+                .map(|title| format!("“{title}”"))
+                .unwrap_or_else(|| {
+                    // One that is archived has no title here.
+                    let new = self.new_draft().is_some();
+                    if new { "A new thread" } else { "This thread" }.to_owned()
+                });
             let words = format!("{whose} already has a draft. Replace it with the linked prompt?");
             self.ask_first(
                 "Linked prompt ready",
