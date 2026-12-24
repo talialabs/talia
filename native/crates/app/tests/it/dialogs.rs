@@ -300,7 +300,7 @@ fn the_themes_that_are_found_stay_inside_the_dialog() {
 #[test]
 fn a_long_path_of_an_icon_takes_several_lines() {
     let mut runtime = crate::project_setup::page_of_p1();
-    let path = "a".repeat(300);
+    let path = format!("{}.png", "a".repeat(300));
     let view = runtime.state.main_mut().expect("the main screen");
     let shell = Arc::make_mut(&mut view.view.shell);
     for project in &mut shell.projects {
