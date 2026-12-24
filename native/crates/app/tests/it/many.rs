@@ -326,6 +326,35 @@ fn a_newer_message_stays_and_the_failed_one_is_restored_when_the_field_is_empty(
 }
 
 #[test]
+fn a_held_prompt_keeps_its_button_when_the_server_is_paired_again() {
+    let mut runtime = writing();
+    type_in(&mut runtime, "Trim the wick");
+    press(&mut runtime, "send");
+    type_in(&mut runtime, "Next");
+    let lost = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    });
+    for (number, _) in calls(&runtime, LAUNCH) {
+        answer(&mut runtime, number, lost.clone());
+    }
+    runtime.update(|app, _| app.replace_scripted());
+    settle(&mut runtime);
+
+    let held = "A background prompt could not be sent";
+    let said = titles(&runtime);
+    assert_eq!(
+        said.iter().filter(|one| *one == held).count(),
+        1,
+        "{said:?}"
+    );
+    main_mut(&mut runtime).draft.replace_text("");
+    settle(&mut runtime);
+    press_in_notice(&mut runtime, held, "Restore prompt");
+    assert_eq!(main_of(&runtime).draft.text, "Trim the wick");
+}
+
+#[test]
 fn the_words_come_back_in_the_pane_they_were_sent_from() {
     let mut runtime = scene("beside-streaming");
     let left = main_of(&runtime).pane_of("t1").expect("a pane");

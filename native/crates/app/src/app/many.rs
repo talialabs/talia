@@ -480,7 +480,11 @@ impl Main {
         }
         let number = round.number;
         self.many.held.push(round);
-        let notice = Notice::error("A background prompt could not be sent")
+        self.say_held(number);
+    }
+
+    fn say_held(&mut self, number: u64) {
+        let notice = Notice::error(HELD)
             .text("Your newer draft is unchanged. Restore the failed prompt when this composer is empty.")
             .stays()
             .keeping("Restore prompt", move |main, notice| {
@@ -593,6 +597,14 @@ impl Main {
     /// The presses under way on a screen this one takes the place of: their answers go with it,
     /// and nothing is sent again by itself.
     pub(super) fn return_rounds(&mut self) {
+        // What was held for the field came over as words only: said again, with its button.
+        let held: Vec<u64> = self.many.held.iter().map(|one| one.number).collect();
+        if !held.is_empty() {
+            self.dismiss_titled(HELD);
+        }
+        for number in held {
+            self.say_held(number);
+        }
         let waiting: Vec<(u64, String, bool)> = { self.many.rounds.iter() }
             .flat_map(|round| {
                 let each = round.waiting.iter();
@@ -621,6 +633,8 @@ impl State {
         self.asking = None;
     }
 }
+
+const HELD: &str = "A background prompt could not be sent";
 
 /// The title of a new thread until the server has written one.
 fn title(written: &str, pictures: &[Picture], files: &[File]) -> String {

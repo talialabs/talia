@@ -418,6 +418,15 @@ impl Main {
         self.notices.stack.remove(id);
     }
 
+    pub(super) fn dismiss_titled(&mut self, title: &str) {
+        let entries = self.notices.stack.entries().iter();
+        let titled = entries.filter(|entry| entry.item.title == title);
+        let titled: Vec<u64> = titled.map(|entry| entry.id).collect();
+        for id in titled {
+            self.dismiss_notice(id);
+        }
+    }
+
     /// A button of a message was pressed: the second one when `other`.
     pub(crate) fn press_notice(&mut self, id: u64, other: bool, tx: &mut Tx) {
         if self.just_asked(id) {
