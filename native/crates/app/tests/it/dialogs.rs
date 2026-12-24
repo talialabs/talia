@@ -268,10 +268,9 @@ fn a_page_of_the_browser_is_told_nothing_when_no_dialog_opens() {
 }
 
 fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
-    { runtime.elements().iter() }
-        .find(|one| !one.exiting && one.key.as_deref() == Some(key))
-        .unwrap_or_else(|| panic!("no {key}"))
-        .rect
+    let all = runtime.elements();
+    let found = { all.iter() }.find(|one| !one.exiting && one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}")).rect
 }
 
 /// What does not fit scrolls inside the dialog. On a real Mac the themes that were found ran over
