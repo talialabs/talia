@@ -95,6 +95,7 @@ mod links;
 mod list_keys;
 mod live_html;
 mod local_env;
+mod logo;
 mod machines;
 mod made_up_people;
 mod many;

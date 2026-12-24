@@ -4390,3 +4390,17 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+## The logo
+
+`app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
+
+- **Where:** the top of the list (mark and drawn name, one picture called "talia"), the first pairing screen and the
+  welcome (the mark), About (both). In a list narrower than 255 the mark stands alone; the web app keeps its name in
+  sight too, by not letting the list get narrower than it.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list. It is one drawing
+  in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced motion to stop. The opening and
+  the blink of `mark-opens.gif` are not built.
+- **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
+- **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
+  and `assets/icon.svg` beside it. Tried without a window only.
+- Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.

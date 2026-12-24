@@ -159,6 +159,7 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod live_html_view;
+mod logo;
 pub mod look;
 mod many_scenes;
 mod many_view;
@@ -406,6 +407,8 @@ pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
+    #[cfg(target_os = "linux")]
+    logo::window_icon();
     let home = home();
     let downloads = Some(home.join("Downloads"));
     let here = local_server(&home);
