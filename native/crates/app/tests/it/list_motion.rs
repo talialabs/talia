@@ -324,10 +324,13 @@ fn the_open_thread_is_found_where_it_goes() {
     full_list(&mut runtime, &[]);
     told(&mut runtime, |shell| put(shell, "t9", Section::Settled));
     settle(&mut runtime);
+    let list = list_rect(&runtime);
+    let (x, y) = (list[0] + list[2] / 2.0, list[1] + 200.0);
+    runtime.wheel(x, y, -9_000.0);
+    settle(&mut runtime);
     runtime.click("Settled");
     settle(&mut runtime);
-    let list = list_rect(&runtime);
-    runtime.wheel(list[0] + list[2] / 2.0, list[1] + 200.0, 9_000.0);
+    runtime.wheel(x, y, 9_000.0);
     settle(&mut runtime);
     runtime.pointer_move(list[0] + list[2] + 200.0, list[1] + 200.0);
     settle(&mut runtime);

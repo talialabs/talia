@@ -831,7 +831,8 @@ fn cards(
             }
         };
         match renaming {
-            Some(_) => place(Some(title)),
+            // By the name it has as a memo, or all in it would be new when the field comes and goes.
+            Some(_) => place(Some(title)).key(it.key.clone()),
             None => memo(
                 &it.key,
                 (version, broadcast_view::on(app), look.stamp),
