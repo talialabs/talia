@@ -476,11 +476,5 @@ fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
         assert!(stops.len() < 100, "{stops:?}");
     }
     stops.retain(|key| key.starts_with("start"));
-    assert_eq!(
-        stops,
-        stands
-            .iter()
-            .map(|key| key.replace(' ', "%20"))
-            .collect::<Vec<_>>()
-    );
+    assert_eq!(stops, stands);
 }
