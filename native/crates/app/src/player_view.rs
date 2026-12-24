@@ -303,7 +303,7 @@ fn framed(of: &Of, shown: &Shown) -> El {
 fn stage(of: &Of, shown: &Shown, place: El) -> El {
     let face = &shown.face;
     let (hovered, moved, focused) = (of.key.clone(), of.key.clone(), of.key.clone());
-    let picture = shown.draw(el().absolute(0.0, 0.0).w_full().h_full());
+    let picture = shown.draw(el().key("picture").absolute(0.0, 0.0).w_full().h_full());
     let start = (face.fresh && !face.playing).then(|| {
         let start = button(
             "start",
@@ -313,27 +313,34 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
         )
         .fill(Color::BLACK.alpha(0.55))
         .on_press(act(&of.key, Main::press_player));
-        el().absolute(0.0, 0.0)
+        el().key("start-place")
+            .absolute(0.0, 0.0)
             .w_full()
             .h_full()
             .center()
             .child(signed(start, &icons::RESUME, 24.0, OVER))
     });
     let waits = face.loading.then(|| {
-        el().absolute(0.0, 0.0).w_full().h_full().center().child(
-            text("Loading…")
-                .font(TINY)
-                .color(OVER)
-                .px(8.0)
-                .py(4.0)
-                .radius(6.0)
-                .fill(Color::BLACK.alpha(0.55)),
-        )
+        el().key("waits")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center()
+            .child(
+                text("Loading…")
+                    .font(TINY)
+                    .color(OVER)
+                    .px(8.0)
+                    .py(4.0)
+                    .radius(6.0)
+                    .fill(Color::BLACK.alpha(0.55)),
+            )
     });
     let bar = bar(of, face);
     // Not to be seen they stay in the tree: the keyboard and screen readers find them.
     let bar = if face.controls { bar } else { bar.opacity(0.0) };
     let over = col()
+        .key("over")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

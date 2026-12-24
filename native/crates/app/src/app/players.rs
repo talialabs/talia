@@ -587,6 +587,7 @@ impl Main {
         if self.seen.players.held.is_empty() {
             return (false, None);
         }
+        let left = self.own_thread().is_none();
         let clips = self.players.clips.clone();
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
@@ -613,7 +614,8 @@ impl Main {
                     }
                 }
             }
-            if held.wanted && !clips::is_heard(held.turn) {
+            // Another thread was opened, and is not here yet.
+            if held.wanted && (left || !clips::is_heard(held.turn)) {
                 held.pause();
             }
             held.note();

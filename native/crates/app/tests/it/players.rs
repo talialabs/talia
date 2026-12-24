@@ -1,6 +1,7 @@
 //! Videos and sounds in a conversation. What plays them is made up and stands where it is put.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
 use rune::{Env, Key, KeyEvent, Runtime};
@@ -9,11 +10,14 @@ use talia_native::app::players::{Face, Lost};
 use talia_native::clips::{State, begin};
 use talia_native::player_scenes::{HORN, Made, QUAY, RUN, set_up};
 use talia_native::viewer_scenes::serve;
-use talia_native::{SIZE, host_with, scenes};
+use talia_native::{host_with, scenes};
 use talia_native_client::Store;
 
 use crate::window::{actions, main_of, toasted};
 use crate::{scene_folder, settle};
+
+/// All players of the thread are to be seen in it.
+const SIZE: (f32, f32) = (1100.0, 1300.0);
 
 fn ready(clock: fn() -> i64) -> (Runtime<App>, Rc<Made>) {
     let host = host_with(Store::new(scene_folder()), clock);
@@ -21,6 +25,14 @@ fn ready(clock: fn() -> i64) -> (Runtime<App>, Rc<Made>) {
     let made = set_up(&mut runtime.state, false);
     settle(&mut runtime);
     (runtime, made)
+}
+
+/// As after what wakes the app: a time that came, or a word from the player.
+fn woken(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
 }
 
 fn face(runtime: &Runtime<App>, key: &str) -> Face {
@@ -35,6 +47,7 @@ fn press(runtime: &mut Runtime<App>, at: usize, key: &str) {
     runtime.pointer_down(x + w / 2.0, y + h / 2.0);
     runtime.pointer_up(x + w / 2.0, y + h / 2.0);
     settle(runtime);
+    woken(runtime);
 }
 
 fn rect(runtime: &Runtime<App>, at: usize, key: &str) -> [f32; 4] {
@@ -54,7 +67,7 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
 
 fn key(runtime: &mut Runtime<App>, key: Key) {
     runtime.key(KeyEvent::from(key));
-    settle(runtime);
+    woken(runtime);
 }
 
 #[test]
@@ -73,8 +86,7 @@ fn none_starts_by_itself_and_only_one_is_heard() {
     assert!(!face(&runtime, HORN).playing);
     // As a voice message or an answer that is read would.
     begin();
-    runtime.update(|_, _| ());
-    settle(&mut runtime);
+    woken(&mut runtime);
     assert_eq!(made.clip("run.mp4").state.get(), State::Ready);
 }
 
@@ -122,14 +134,12 @@ fn the_controls_of_a_video_go_while_it_plays_and_nothing_is_drawn_then() {
     press(&mut runtime, 1, "start");
     assert!(face(&runtime, RUN).controls, "the pointer is over it");
     CLOCK.fetch_add(3_000, SeqCst);
-    runtime.update(|_, _| ());
-    settle(&mut runtime);
+    woken(&mut runtime);
     assert!(!face(&runtime, RUN).controls);
     let version = main_of(&runtime).seen().player(RUN).expect("one").face;
     made.clip("run.mp4").time.set(9.0);
     CLOCK.fetch_add(3_000, SeqCst);
-    runtime.update(|_, _| ());
-    settle(&mut runtime);
+    woken(&mut runtime);
     assert_eq!(face(&runtime, RUN), version, "its rows are left alone");
     let [x, y, ..] = rect(&runtime, 1, "controls");
     runtime.pointer_move(x + 30.0, y + 5.0);
@@ -144,9 +154,9 @@ fn what_the_system_cannot_play_is_read_here_or_says_so() {
     for name in ["horn.mp3", "run.mp4"] {
         made.clip(name).state.set(State::Failed);
     }
-    runtime.update(|_, _| ());
+    woken(&mut runtime);
     serve(runtime.state.main_mut().expect("the main screen"));
-    settle(&mut runtime);
+    woken(&mut runtime);
     // The sound is small: it was fetched and read by the app.
     assert_eq!(face(&runtime, HORN).lost, None);
     press(&mut runtime, 0, "play");
@@ -171,11 +181,10 @@ fn an_address_that_has_run_out_is_asked_for_again_and_it_goes_on_where_it_was() 
     press(&mut runtime, 1, "start");
     made.clip("run.mp4").time.set(20.0);
     CLOCK.fetch_add(3_700_000, SeqCst);
-    runtime.update(|_, _| ());
-    settle(&mut runtime);
+    woken(&mut runtime);
     made.clip("run.mp4").state.set(State::Failed);
     made.clip("run.mp4").time.set(0.0);
-    runtime.update(|_, _| ());
+    woken(&mut runtime);
     serve(runtime.state.main_mut().expect("the main screen"));
     settle(&mut runtime);
     let run = made.clip("run.mp4");
@@ -195,7 +204,18 @@ fn the_settings_pause_it_and_another_thread_ends_it() {
     let quay = made.clip("quay.mp4");
     assert_eq!(Rc::strong_count(&quay), 3, "the player holds it");
     let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let mut other = (**view.thread.as_ref().expect("a thread")).clone();
+    main.close_settings();
+    main.press_player(HORN);
     main.open_thread("another");
+    settle(&mut runtime);
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Ready);
+    other.id = "another".into();
+    other.items = Vec::new().into();
+    view.thread = Some(Arc::new(other));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_at_once(view);
     settle(&mut runtime);
     assert!(main_of(&runtime).seen().player(QUAY).is_none());
     assert_eq!(Rc::strong_count(&quay), 2, "it is gone with its thread");
