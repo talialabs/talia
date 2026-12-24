@@ -8,6 +8,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::spread::Balancing;
 use talia_native_client::thread_pulls::identity::Identity;
 
+use crate::app::adding::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::{self, Scene};
@@ -22,6 +23,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         spread(app, false);
         app.lay_out_scripted(&["env-desk", "env-tower"]);
     }),
+    ("add-project-machines", |app| adding(app, false)),
+    ("add-project-machines-dark", |app| adding(app, true)),
+    ("add-project-on", |app| adding_there(app, false)),
+    ("add-project-on-dark", |app| adding_there(app, true)),
     ("spread-settings", |app| settings(app, false)),
     ("spread-settings-dark", |app| settings(app, true)),
     ("spread-settings-away", |app| away(app, false)),
@@ -102,6 +107,21 @@ pub(crate) fn spread(app: &mut App, dark: bool) {
         enabled: true,
         ..Balancing::default()
     });
+}
+
+/// "Add project" while it asks which of the two machines gets it.
+fn adding(app: &mut App, dark: bool) {
+    spread(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.view.connection = Connection::Connected { failures: 0 };
+    }
+    app.add_project();
+}
+
+/// "Tower" was chosen, while the window shows "Desk".
+fn adding_there(app: &mut App, dark: bool) {
+    adding(app, dark);
+    app.add_on("env-tower", Then::Sources);
 }
 
 /// "Desk" is overloaded, and its heaviest agents are one of a thread and one that several share.

@@ -883,7 +883,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   app access.
 - Once a second machine is known, every step of "Add project" and its two forms say
   which machine they work on ("On Desk"), and say so when it is not connected
-  (`app/src/app/adding.rs`, `add_project::machine`).
+  (`add_project::machine`). It starts with the choice of that machine, from those
+  that are connected and may add one (for a new project, also have a folder for
+  them); if only one can, it is taken without asking, and named. The dialog and the
+  forms then are the chosen server's own, while the window goes on showing its
+  server, so no step can ask or tell another machine; the window goes to the
+  machine when the project is there. A machine that left in between is said to be
+  away, and none takes its place (`app/src/app/adding.rs`). Not as the web app has
+  it: a row has no environment id and no pin button (the shown machine is marked
+  "Shown now", pinned ones come first), "New project" of the palette asks for the
+  machine first instead of in its form, and with no machine left a sentence says so
+  instead of an offer to connect one. A session whose rights are not known yet
+  counts as one that may; the server then refuses. A part that has only one
+  server's screen opens it with `Main::ask_add_project`, and the app asks for the
+  machine at its next step.
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list
