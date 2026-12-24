@@ -87,6 +87,20 @@ impl Short {
         })
     }
 
+    /// The first row that is whole below this height and `stays`.
+    pub(crate) fn row_below(&self, top: f32, stays: impl Fn(&Listed) -> bool) -> Option<String> {
+        let mut y = 0.0;
+        let shown = self.lines[..self.low].iter().find_map(|line| {
+            let whole = y >= top;
+            y += crate::short_list::height(self, line);
+            let Line::Thread { at, .. } = line else {
+                return None;
+            };
+            self.threads.get(*at).filter(|it| whole && stays(it))
+        });
+        shown.map(|it| it.row.id.clone())
+    }
+
     /// The pinned groups, as they are listed.
     pub(crate) fn pinned_groups(&self) -> Vec<String> {
         let of = self.lines.iter().filter_map(|line| match line {

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Anim, Curve, Easing, El, PointerPress, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Anim, El, PointerPress, TextStyle, Tx, col, el, icon, row, text};
 use talia_native_client::glance::{self, Link, Mark as Word};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::shell::inbox::{self, Clock, Kind, Line, Mark};
@@ -11,6 +11,7 @@ use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{age, working};
+use talia_native_parts::values::even;
 
 use super::heading::COUNT;
 use super::values::{
@@ -32,11 +33,6 @@ use crate::look::Look;
 use crate::project_setup_view::icon as project_icon;
 use crate::sidebar::{self, DELETING, counts, jump_hint, presses, title_field};
 use crate::{composer, folders_view, glance_card_view, glance_view, tidy_view};
-
-/// Tailwind's own curve, which a transition without another has.
-fn even(time: f32) -> Curve {
-    Curve::tween(time, Easing::cubic(0.4, 0.0, 0.2, 1.0))
-}
 
 const TITLE: TextStyle = TextStyle::new(TITLE_SIZE, 500.0).lh(TITLE_LINE);
 const RESTING: TextStyle = TextStyle::new(TITLE_SIZE, 400.0).lh(TITLE_LINE);

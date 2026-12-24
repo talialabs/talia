@@ -9,6 +9,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
+use talia_native_parts::Paint;
 
 use crate::app::theme_previews;
 use crate::forge_signs;
@@ -299,6 +300,20 @@ fn color(text: &str) -> Color {
 }
 
 impl Look {
+    /// What the shared parts draw with.
+    #[must_use]
+    pub fn paint(&self) -> Paint<'_> {
+        Paint {
+            kit: &self.kit,
+            ground: self.panel,
+            raised: self.raised,
+            words: self.text,
+            muted: self.muted,
+            line: self.line,
+            hover: self.hover,
+        }
+    }
+
     /// `version` of something drawn with this look, as another one after every change of the
     /// colours. A `memo` and a long list keep what they built while their version stays, so
     /// without this they would go on showing the old colours.

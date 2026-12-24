@@ -19,6 +19,7 @@ use rune::{DragAutoScroll, El, GrowthSpec, PayloadHover, ScrollSpec, Tx, col, el
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
+use talia_native_parts::list;
 
 use crate::app::one_list::RowHints;
 use crate::app::short_drag::Place;
@@ -41,8 +42,8 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
     let short = Arc::new(app.short_drawn(main));
     let low = short.low;
     let end = short.lines.len();
-    col()
-        .key("thread-list")
+    (app.list_scrolled)
+        .heard(crate::sidebar::LIST_TOP, col().key("thread-list"))
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
@@ -99,7 +100,7 @@ fn lines(
         .virtual_rows(
             range.len(),
             ROW + BETWEEN,
-            move |_: &App, at| line_key(&keyed, start + at).into(),
+            move |app: &App, at| line_key(app, &keyed, start + at).into(),
             broadcast_view::rows(move |app: &App, at| {
                 let Some(line) = drawn.lines.get(start + at) else {
                     return el();
@@ -110,12 +111,12 @@ fn lines(
                 let look = app.look(dark);
                 let body = one(app, look, main, &drawn, line, &hints);
                 let room = col().h(room(&drawn, start + at));
-                room.child(match &drawn.lifted {
+                list::row(room.child(match &drawn.lifted {
                     Some(lifted) if lifted.lines.contains(&(start + at)) => {
                         body.opacity(if lifted.away { 0.5 } else { 0.0 })
                     }
                     _ => body,
-                })
+                }))
             }),
         )
         .virtual_row_estimates(move |_: &App, at| {
@@ -150,13 +151,14 @@ pub(crate) fn height(short: &Short, line: &Line) -> f32 {
     }
 }
 
-fn line_key(short: &Short, at: usize) -> String {
+fn line_key(app: &App, short: &Short, at: usize) -> String {
     match short.lines.get(at) {
         Some(Line::Section { kind, .. }) => heading::key(*kind),
         Some(Line::Group { head, .. }) => thread_groups_view::key(head.part, &head.group.id),
         Some(Line::Thread { at, .. }) => {
-            let known = short.threads.get(*at);
-            known.map(|it| it.key.clone()).unwrap_or_default()
+            let known = short.threads.get(*at).zip(app.main());
+            let key = known.map(|(it, main)| main.row_key(&it.server, &it.row.id, &it.key));
+            key.unwrap_or_default()
         }
         Some(Line::Draft(at)) => {
             let draft = short.drafts.get(*at);

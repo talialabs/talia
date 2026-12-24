@@ -207,6 +207,11 @@ impl App {
         (lifted, line.cloned())
     }
 
+    /// Something of the list is being dragged.
+    pub(crate) fn is_dragging_row(&self) -> bool {
+        self.dragging.moving.is_some() || self.drags_in_short()
+    }
+
     /// The line a place with no thread of its own draws.
     pub(crate) fn dragged_to(&self, marker: Marker) -> Option<Line> {
         let line = self.dragging.moving.as_ref()?.line.as_ref();

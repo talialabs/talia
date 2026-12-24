@@ -976,7 +976,14 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
-    drag_view::takes_rows(row())
+    let window = drag_view::takes_rows(row());
+    // News of the threads move their list, and nothing the pointer may be over.
+    let window = if app.list_moves.take() {
+        talia_native_parts::news::still(window)
+    } else {
+        window
+    };
+    window
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
         .on_any_press(|app: &mut App, _, at: PointerEvent, tx: &mut Tx| {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());

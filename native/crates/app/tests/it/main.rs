@@ -94,6 +94,7 @@ mod link;
 mod linked;
 mod links;
 mod list_keys;
+mod list_motion;
 mod live_html;
 mod local_env;
 mod logo;
