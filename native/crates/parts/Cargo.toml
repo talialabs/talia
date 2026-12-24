@@ -15,3 +15,13 @@ workspace = true
 [dependencies]
 rune.workspace = true
 rune-kit.workspace = true
+serde_json = { workspace = true, optional = true }
+
+[features]
+# The gallery and what records the videos (`tools/parts-video`). No build for a person has it.
+tooling = ["dep:serde_json", "rune/devtools", "rune/tooling"]
+
+[[bin]]
+name = "parts-gallery"
+path = "src/bin/gallery.rs"
+required-features = ["tooling"]

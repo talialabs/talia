@@ -12,6 +12,7 @@ use crate::issues::{GitHub, scripted_gh};
 use crate::pull_review::{reach, typed};
 use crate::pulls::says;
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::{FRAME, enter, settle};
 
@@ -358,13 +359,19 @@ impl Real {
         github.sent(name).expect("just seen")
     }
 
+    /// Lets the moment a double click takes pass, for the question and for the pointer.
+    pub(crate) fn a_moment(&mut self) {
+        let asked = std::time::Instant::now();
+        until(&mut self.runtime, "a moment", |_| {
+            asked.elapsed() > std::time::Duration::from_millis(800)
+        });
+        wait_out_a_double_click(&mut self.runtime);
+    }
+
     /// A press that asks, and after the moment a double click takes, the one that means it.
     pub(crate) fn twice(&mut self, key: &str) {
         self.press(key);
-        let asked = std::time::Instant::now();
-        until(&mut self.runtime, "a moment", |_| {
-            asked.elapsed() > std::time::Duration::from_millis(600)
-        });
+        self.a_moment();
         self.press(key);
     }
 

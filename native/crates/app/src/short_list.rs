@@ -11,11 +11,14 @@ mod heading;
 mod icons;
 mod mark;
 mod row;
+pub(crate) mod top;
 mod values;
 
 use std::sync::Arc;
 
-use rune::{DragAutoScroll, El, GrowthSpec, PayloadHover, ScrollSpec, Tx, col, el, icon, text};
+use rune::{
+    DragAutoScroll, El, GrowthSpec, PayloadHover, ScrollFade, ScrollSpec, Tx, col, el, icon, text,
+};
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
@@ -48,6 +51,7 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        .scroll_fade(ScrollFade::feather(values::FADE))
         .scroll_drag_auto_scroll(DragAutoScroll::new(EDGE, EDGE_SPEED).max_zone_fraction(EDGE_PART))
         .child(
             takes_rows(col(), |y| Place::List(y - LIST_INSET))

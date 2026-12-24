@@ -4,6 +4,7 @@ use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, TITLE};
 
 const ASKED: &str = "The previous request may already be running. Check its thread first. Allow \
@@ -12,12 +13,12 @@ const ASKED: &str = "The previous request may already be running. Check its thre
 fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
     Button::new(label)
         .variant(variant)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+        .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
             let Some(main) = app.main_mut() else { return };
             if main.takes_retry_answer(tx.clock(), tx.double_click_interval()) {
                 press(main);
             }
-        })
+        }))
         .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()

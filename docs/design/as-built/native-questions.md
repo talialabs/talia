@@ -17,14 +17,14 @@ double click would be over.
 | Switch branch with changes | "Cancel" (tried) | waits 0.5 s (tried; it switched before) |
 | Remove a machine, a theme, a side chat | "Cancel" / "Keep" (tried) | asks again or misses |
 | Delete a thread; its worktree | "Cancel"; "Keep worktree" | waits 0.5 s |
-| Delete a project | "Cancel" | confirm is on the other side |
+| Delete a project | "Cancel" | confirm is on the other side; a quick second press at one place is not heard |
 | Clean up now, reclaim the database, end a process | "Cancel" | waits |
 | Clear or remove a browser profile | "Cancel" | waits |
 | Remove a provider, usage source, text generator, linked machine | "Cancel" | waits |
 | Delete an action, retry many, restore defaults | "Cancel" | waits |
 | Remove an MCP server or secrets provider, revoke access, rewind | "Cancel" | no wait |
 | Delete a scheduled task or workflow definition, cancel a run, rotate a webhook URL, forget a tracker account, sign out, close a terminal | "Cancel", the dialog's first stop (read in the code) | no wait |
-| Merge, auto-merge, rebase, close with a comment (same button twice) | stays on the button, so a second Space answers, as meant | waits 0.4 s |
+| Merge, auto-merge, rebase, close with a comment (same button twice) | stays on the button, so a second Space answers, as meant | waits 0.7 s |
 
 Without a question, one press does it: stop a turn, "Remove connection" of a sign-in, "Submit
 review".

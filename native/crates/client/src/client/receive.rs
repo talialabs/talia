@@ -222,15 +222,13 @@ impl Worker {
                         }
                         Ok(())
                     }
-                    Some(Followup::Opened { terminal }) => {
-                        let run = self.run.as_mut().filter(|run| run.terminal == terminal);
-                        let Some(run) = run else {
-                            return Ok(());
-                        };
-                        run.opened = true;
-                        run.attach(link).await?;
-                        let input = run.input();
-                        let origin = Origin::Typed { terminal };
+                    Some(Followup::Opened { tag, input }) => {
+                        // The card may show another action by now, or nothing.
+                        if let Some(run) = self.run.as_mut().filter(|run| run.tag() == tag) {
+                            run.opened = true;
+                            run.attach(link).await?;
+                        }
+                        let origin = Origin::Typed { tag };
                         self.call(link, "terminal.write", input, origin).await
                     }
                     Some(Followup::Message(sending)) => self.step(link, sending).await,
@@ -284,9 +282,9 @@ impl Worker {
                 None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
-            Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
-            Origin::Typed { terminal } => {
-                let run = self.run.as_mut().filter(|run| run.terminal == terminal);
+            Origin::Terminal { tag, input } => Some(Followup::Opened { tag, input }),
+            Origin::Typed { tag } => {
+                let run = self.run.as_mut().filter(|run| run.tag() == tag);
                 if let Some(run) = run {
                     run.typed();
                     self.publish_run();

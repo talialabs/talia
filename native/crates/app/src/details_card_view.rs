@@ -42,7 +42,7 @@ pub(crate) fn section_body() -> El {
 
 /// A section of the card: its heading, which closes it, what stands beside the heading, and
 /// what it holds.
-fn section(
+pub(crate) fn section(
     look: &Look,
     main: &Main,
     title: &'static str,
@@ -848,22 +848,19 @@ fn automation_row(look: &Look, main: &Main, task: &Task, zone: Option<&str>, now
         .child(toggle)
 }
 
-/// How long the bar of a full context is.
-const BAR: f32 = 76.0;
-
 /// How full the context is: a bar of what fills it and a percentage, the number of tokens when the
-/// agent does not say how many fit, or that it has said nothing. A press lists the parts.
+/// agent does not say how many fit, or that it has said nothing. A press lists the parts. The
+/// button that compacts stands beside the row.
 pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
     let max = usage
         .and_then(|usage| usage.max_tokens)
         .filter(|max| *max > 0);
     #[expect(clippy::cast_precision_loss, reason = "shares of a few pixels")]
-    let share = |part: u64, of: u64| (part as f32 / of as f32).min(1.0);
     let used = usage
         .zip(max)
-        .map(|(usage, max)| share(usage.used_tokens, max));
+        .map(|(usage, max)| (usage.used_tokens as f32 / max as f32).min(1.0));
     let words = match (used, usage) {
-        (Some(used), _) => format!("{:.0}%", used * 100.0),
+        (Some(used), _) => format!("{}%", (used * 100.0).round()),
         (None, Some(usage)) => tokens(usage.used_tokens),
         (None, None) => "N/A".to_owned(),
     };
@@ -878,48 +875,83 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             None => format!("Context: {words} tokens used"),
         },
     };
+    let mut help = vec![label.clone()];
+    if let Some(usage) = usage {
+        help.extend(max.map(|max| {
+            let used = grouped(usage.used_tokens);
+            format!("{used} of {} tokens", grouped(max))
+        }));
+        help.extend(usage.input_tokens.map(|input| {
+            let cached = usage.cached_input_tokens.filter(|cached| *cached > 0);
+            let cached = cached.map(|cached| format!(", {} cached", grouped(cached)));
+            format!("Input: {}{}", grouped(input), cached.unwrap_or_default())
+        }));
+        let output = usage.output_tokens;
+        help.extend(output.map(|output| format!("Output: {}", grouped(output))));
+    }
     let parts = usage.map(|usage| segments(&usage)).unwrap_or_default();
     let shown = usage.is_some() && main.breakdown_shown();
-    let bar = max.map(|max| {
-        let mut left = BAR;
+    // It takes the width the words leave it.
+    let bar = used.map(|used| {
+        #[expect(clippy::cast_precision_loss, reason = "shares of a few pixels")]
         let pieces = parts.iter().enumerate().map(|(index, (name, count))| {
-            let width = (BAR * share(*count, max)).max(2.0).min(left);
-            left -= width;
-            el().w(width)
+            el().grow(*count as f32)
+                .flex_basis(0.0)
+                .min_w(2.0)
                 .h(4.0)
                 .fill(look.text.alpha(tone(name, index)))
         });
+        let filled = (used > 0.0).then(|| {
+            row()
+                .grow(used)
+                .flex_basis(0.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .children(pieces.collect::<Vec<_>>())
+        });
         row()
-            .w(BAR)
+            .key("context-bar")
+            .grow(1.0)
+            .min_w(24.0)
             .h(4.0)
             .clip_rounded(2.0)
             .fill(look.text.alpha(0.1))
-            .children(pieces.collect::<Vec<_>>())
+            .children(filled)
+            .child(el().grow(1.0 - used).flex_basis(0.0))
     });
+    let ink = match used {
+        Some(used) if used >= 0.9 => look.failed,
+        Some(used) if used >= 0.8 => look.waiting,
+        _ => look.muted,
+    };
+    let rest = bar.is_none().then(|| el().grow(1.0));
+    let measure = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center()
+        .children(bar)
+        .children(rest)
+        .child(text(words).font(SMALL_MEDIUM).color(ink));
     let mut head = row()
         .key("context-parts")
         .grow(1.0)
+        .min_w(0.0)
         .h(28.0)
-        .pl(10.0)
-        .pr(6.0)
+        .px(10.0)
         .gap(10.0)
         .items_center()
+        .radius(8.0)
         .label(label)
+        .help(help.join("\n"))
         .child(icon(&icons::GAUGE, 16.0).color(look.muted))
-        .child(
-            text("Context")
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .grow(1.0),
-        )
-        .children(bar)
-        .child(text(words).font(SMALL_MEDIUM).color(look.muted));
+        .child(text("Context").font(SMALL_MEDIUM).color(look.title))
+        .child(measure);
     if usage.is_some() {
         head = head
             .role("button")
             .focusable(true)
             .expanded(shown)
-            .radius(8.0)
             .hover_fill(look.hover)
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -930,13 +962,17 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
     let list = usage.filter(|_| shown).map(|usage| {
         let line = |name: &str, color: Color, value: String| {
             row()
-                .h(20.0)
-                .gap(8.0)
+                .h(32.0)
+                .gap(10.0)
                 .items_center()
                 .label(format!("{name}: {value}"))
-                .child(el().w(8.0).h(8.0).radius(2.0).fill(color))
-                .child(text(name).font(TINY).color(look.muted).grow(1.0))
-                .child(text(value).font(TINY.mono()).color(look.title))
+                .child(
+                    el().size(16.0, 16.0)
+                        .center()
+                        .child(el().w(8.0).h(8.0).radius(2.0).fill(color)),
+                )
+                .child(text(name).font(TINY).color(look.title).grow(1.0))
+                .child(text(value).font(TINY.mono()).color(look.muted))
         };
         let parts = parts.iter().enumerate().map(|(index, (name, count))| {
             line(name, look.text.alpha(tone(name, index)), grouped(*count))
@@ -952,9 +988,8 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             .key("context-breakdown")
             .role("group")
             .label("Context breakdown")
-            .pl(36.0)
-            .pr(10.0)
-            .pb(6.0)
+            .pl(10.0)
+            .pr(4.0)
             .children(parts.collect::<Vec<_>>())
             .child(line(name, Color::BLACK.alpha(0.0), total))
     });
@@ -963,8 +998,9 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
         .child(
             row()
                 .items_center()
+                .gap(4.0)
                 .child(head)
-                .child(crate::panel::compacts(look, main)),
+                .children(usage.map(|_| crate::panel::compacts(look, main))),
         )
         .children(list)
 }

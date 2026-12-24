@@ -327,6 +327,65 @@ fn the_list_is_chosen_in_the_settings_and_kept() {
     assert!(runtime.find("short-list").is_none());
 }
 
+/// The app is closed and opened again on the same files.
+#[test]
+fn the_chosen_list_is_there_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let start = || {
+        let store = Store::new(folder.path());
+        let mut runtime = scene("several");
+        // As the app does it for every server it shows. A scene keeps nothing.
+        runtime.update(move |app, _| {
+            app.main_mut().expect("main").load_preferences(store);
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let mut runtime = start();
+    assert!(runtime.find("short-list").is_none());
+    for (at, value, short) in [(1, "short", true), (0, "cards", false)] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::General);
+        settle(&mut runtime);
+        crate::appearance::click(&mut runtime, "set-thread-list-trigger");
+        settle(&mut runtime);
+        runtime.click(&format!("set-thread-list-option-{at}"));
+        settle(&mut runtime);
+        drop(runtime);
+
+        runtime = start();
+        assert_eq!(runtime.find("short-list").is_some(), short, "{value}");
+        assert_eq!(main_of(&runtime).device().value("sidebarThreadList"), value);
+    }
+}
+
+/// In the dark the open row stands out among the selected ones, in the light both are alike.
+#[test]
+fn a_selected_row_is_fainter_than_the_open_one_in_the_dark() {
+    for (name, alike) in [
+        ("short-list-picked", true),
+        ("short-list-picked-dark", false),
+    ] {
+        let (runtime, _folder) = listed(name);
+        let fill = |thread: &str| {
+            let card = format!("{thread}/card");
+            let mut all = runtime.elements().into_iter();
+            let row = all.find(|one| one.path.ends_with(&card)).expect("a row");
+            row.fill.a
+        };
+        let open = main_of(&runtime).thread_id().expect("a thread").to_owned();
+        let selected = picked(&runtime);
+        let other = selected.iter().find(|one| **one != open);
+        let other = other.expect("a selected row that is not open");
+        assert!(fill(other) > 0.0, "{name}");
+        assert_eq!(
+            fill(other).to_bits() == fill(&open).to_bits(),
+            alike,
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn the_palette_changes_the_list() {
     let mut runtime = scene("several");
@@ -519,4 +578,76 @@ fn a_double_press_renames_the_thread_and_does_no_more() {
     assert_eq!(main.thread_id(), Some("t6"));
     assert!(main.renaming().is_some_and(|it| it.thread == "t6"));
     assert!(commands(&runtime).is_empty());
+}
+
+/// The search is a button in the first row, and a field there while it is used.
+#[test]
+fn the_search_opens_in_the_first_row() {
+    let (mut runtime, _folder) = listed("short-list");
+    let there = |runtime: &Runtime<App>, key: &str| runtime.find(key).is_some();
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        settle(runtime);
+    };
+    let escape = |runtime: &mut Runtime<App>| {
+        runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+        settle(runtime);
+    };
+    assert!(there(&runtime, "new-thread") && !there(&runtime, "search"));
+    press(&mut runtime, "open-search");
+    assert!(there(&runtime, "search") && !there(&runtime, "new-thread"));
+    assert!(there(&runtime, "short-list"), "the threads stay");
+    escape(&mut runtime);
+    assert!(there(&runtime, "new-thread") && !there(&runtime, "search"));
+
+    // One Escape empties the field, keeps the words and closes it.
+    press(&mut runtime, "open-search");
+    crate::enter_text(&mut runtime, "tide");
+    assert!(there(&runtime, "found"));
+    escape(&mut runtime);
+    assert!(there(&runtime, "short-list") && !there(&runtime, "search"));
+
+    press(&mut runtime, "open-search");
+    press(&mut runtime, "recent-menu-trigger");
+    press(&mut runtime, "recent-menu-0");
+    assert_eq!(main_of(&runtime).search.text, "tide");
+    assert!(there(&runtime, "found"));
+    // A result was opened, and the keyboard is in the message.
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    press(&mut runtime, "clear-search");
+    crate::enter_text(&mut runtime, "n");
+    assert_eq!(main_of(&runtime).search.text, "n");
+    press(&mut runtime, "clear-search");
+    assert!(there(&runtime, "search"), "the cross leaves it open");
+    press(&mut runtime, "recent-menu-trigger");
+    press(&mut runtime, "recent-menu-clear");
+    assert!(there(&runtime, "search") && !there(&runtime, "recent-menu-trigger"));
+}
+
+/// The menu of the last searches is gone when its row is: it does not come up over the cards.
+#[test]
+fn the_last_searches_close_with_the_sidebar() {
+    let (mut runtime, _folder) = listed("short-list");
+    runtime.click("open-search");
+    settle(&mut runtime);
+    crate::enter_text(&mut runtime, "tide");
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    for cards in [false, true] {
+        runtime.click("open-search");
+        settle(&mut runtime);
+        runtime.click("recent-menu-trigger");
+        settle(&mut runtime);
+        assert!(runtime.find("recent-menu-0").is_some(), "it is open");
+        runtime.state.main_mut().expect("main").sidebar_hidden = true;
+        settle(&mut runtime);
+        if cards {
+            choose_list(&mut runtime, "cards");
+        }
+        runtime.state.main_mut().expect("main").sidebar_hidden = false;
+        settle(&mut runtime);
+        assert_eq!(runtime.find("short-list").is_none(), cards);
+        assert!(runtime.find("recent-menu-0").is_none(), "cards: {cards}");
+    }
 }

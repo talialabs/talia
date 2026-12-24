@@ -62,6 +62,10 @@ impl Main {
         if watch.thread != thread {
             return;
         }
+        let failed = self.setup_failed();
+        let Some(watch) = &mut self.setup else {
+            return;
+        };
         match news {
             News::Again => watch.setup = None,
             News::Values(values) => {
@@ -78,6 +82,10 @@ impl Main {
         }
         watch.revision += 1;
         self.revision += 1;
+        // The "Working" line says it too.
+        if failed != self.setup_failed() {
+            self.refold();
+        }
     }
 
     /// The setup to draw under the first message of the open thread
@@ -110,6 +118,12 @@ impl Main {
             .iter()
             .any(|item| !matches!(item.kind, Kind::User { .. }));
         setup.shown(worked).then_some((setup, watch))
+    }
+
+    /// A stage of the setup shown has failed.
+    pub(in crate::app) fn setup_failed(&self) -> bool {
+        self.setup_card()
+            .is_some_and(|(setup, _)| setup.failed_stage())
     }
 
     /// Since when a stage is counting seconds.

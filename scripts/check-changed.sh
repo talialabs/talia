@@ -6,7 +6,7 @@
 #   scripts/check-changed.sh [--base <rev>] [--dependents] [--only lint|tests] [--list] [-- <nextest args>]
 #
 # --base        what the branch is compared with. Default: the merge base with
-#               $TALIA_BASE, or with rewrite, or with origin/main.
+#               $TALIA_BASE, or with origin/main.
 # --dependents  also test the workspace crates that depend on a changed crate.
 #               Use it when you changed a type or function other crates call.
 # --only        one half: format and clippy, or the tests. For two machines side by side.
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$base" ]; then
-  for candidate in "${TALIA_BASE:-}" rewrite origin/main; do
+  for candidate in "${TALIA_BASE:-}" origin/main; do
     [ -n "$candidate" ] || continue
     if base=$(git merge-base HEAD "$candidate" 2>/dev/null); then break; fi
     base=""

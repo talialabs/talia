@@ -11,6 +11,7 @@ use rune::{Color, El, TextHighlight, el, memo};
 use rune_kit::syntax::Highlighter;
 use rune_kit::{InlineDecorations, Markdown};
 use talia_native_client::broadcast::Found;
+use talia_native_parts::popover;
 
 use crate::app::{App, Main};
 
@@ -201,5 +202,8 @@ fn walk(drawn: &mut El, above: Option<Mask>) {
     }
     for child in &mut drawn.children {
         walk(child, kind);
+    }
+    for floating in popover::floated(drawn) {
+        walk(floating, kind);
     }
 }
