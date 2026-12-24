@@ -22,10 +22,15 @@ const LARGEST_MOVING: u64 = 4_000_000;
 
 /// How a picture that may move is read: a very large one stands still.
 pub(super) fn limits(file: &[u8]) -> ImageLimits {
-    if may_move(file) && !moves_cheaply(file) {
+    if stands_still(file) {
         return first_frame();
     }
     ImageLimits::new().with_stream_animations_over(TOGETHER)
+}
+
+/// Whether it could move but is too large to.
+pub(super) fn stands_still(file: &[u8]) -> bool {
+    may_move(file) && !moves_cheaply(file)
 }
 
 fn moves_cheaply(file: &[u8]) -> bool {
