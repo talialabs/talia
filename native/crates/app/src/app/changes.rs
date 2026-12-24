@@ -360,7 +360,12 @@ impl Main {
     #[must_use]
     pub fn diff_scope(&self) -> Scope {
         let scope = self.thread_id().and_then(|id| self.changes.scopes.get(id));
-        scope.copied().unwrap_or_default()
+        let scope = scope.copied().unwrap_or_default();
+        // A new thread has no turns and no calls: what was chosen of them shows the branch.
+        if matches!(scope, Scope::Turn(_) | Scope::Call) && self.new_draft().is_some() {
+            return Scope::Branch;
+        }
+        scope
     }
 
     /// The turns that changes can be shown of, the latest first. Of a turn with several

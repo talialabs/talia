@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
+use talia_native::app::changes::Scope;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, diff_scenes, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::threads::{Mode, Ref};
@@ -1285,4 +1286,164 @@ fn a_request_that_may_not_be_linked_says_why() {
     });
     heard(&mut runtime, "orchestration.dispatchCommand", answer);
     assert_eq!(said(&runtime, "Could not link the pull request"), 1);
+}
+
+const PREVIEW: &str = "review.getDiffPreview";
+
+/// The New tab menu of the side panel offers Diff, or does not.
+fn offers_diff(runtime: &mut Runtime<App>) -> bool {
+    crate::beside::new_tab(runtime);
+    settle(runtime);
+    runtime.find("open:d").is_some()
+}
+
+fn folder_of_draft(runtime: &Runtime<App>) -> String {
+    let draft = main_of(runtime).new_draft().expect("a new thread");
+    draft.folder().to_owned()
+}
+
+/// The server says that the folder is a repository, and then lists what changed in it.
+fn repository_listed(runtime: &mut Runtime<App>, folder: &str) {
+    runtime.update(|app, _| diff_scenes::status(app.main_mut().expect("main"), folder));
+    settle(runtime);
+    let payload = sent(runtime, PREVIEW).pop().expect("the changes").1;
+    // A new thread has no base of its own: the server picks it.
+    let wanted = json!({"cwd": folder, "ignoreWhitespace": true, "metadataOnly": true,
+        "sourceKind": "branch-range"});
+    assert_eq!(payload, wanted);
+    assert!(crate::pulls::says(runtime, "Loading changes..."));
+    heard(runtime, PREVIEW, Ok(diff_scenes::listed()));
+    assert_eq!(main_of(runtime).diff_files().len(), 3);
+}
+
+#[test]
+fn a_new_threads_diff_asks_for_the_changes_of_its_checkout() {
+    let mut runtime = scene("new-thread");
+    let folder = folder_of_draft(&runtime);
+    assert!(offers_diff(&mut runtime));
+    // Turns were looked at last: a new thread has none, and shows its branch.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.choose_scope(Scope::Turn(None));
+    });
+    runtime.click("open:d");
+    settle(&mut runtime);
+    repository_listed(&mut runtime, &folder);
+
+    // Another project: its checkout is read.
+    let other = {
+        let main = main_of(&runtime);
+        let own = &main.thread_row().expect("its row").project_id;
+        let mut projects = main.view.shell.projects.iter();
+        let other = projects.find(|one| one.id != *own).expect("a second");
+        other.id.clone()
+    };
+    runtime.update(|app, _| app.main_mut().expect("main").choose_project(&other));
+    settle(&mut runtime);
+    let moved = folder_of_draft(&runtime);
+    assert_ne!(moved, folder);
+    assert!(runtime.find("open:d").is_none());
+    if main_of(&runtime).diff_files().is_empty() {
+        repository_listed(&mut runtime, &moved);
+    } else {
+        panic!("the files of the project it left are still shown");
+    }
+
+    // The worktree of an earlier thread: that folder is read.
+    let worktree = "/home/keeper/code/oil-worktree";
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut shell = (*main.view.shell).clone();
+        let project = shell.projects.iter().find(|one| one.id == other);
+        let root = project.expect("it").workspace_root.clone();
+        let row = Arc::make_mut(shell.threads.first_mut().expect("a thread"));
+        row.project_id.clone_from(&other);
+        row.root = root;
+        row.cwd = worktree.to_owned();
+        row.worktree = true;
+        row.marks.updated = "2026-12-21T12:00:00.000Z".into();
+        main.view.shell = Arc::new(shell);
+        main.use_previous_worktree();
+    });
+    settle(&mut runtime);
+    assert_eq!(folder_of_draft(&runtime), worktree);
+    repository_listed(&mut runtime, worktree);
+}
+
+#[test]
+fn a_new_thread_outside_a_repository_is_told_so_and_offered_no_diff() {
+    let mut runtime = scene("new-thread");
+    let own = main_of(&runtime)
+        .thread_row()
+        .expect("its row")
+        .project_id
+        .clone();
+    let mut projects = main_of(&runtime).view.shell.projects.iter();
+    let other = projects.find(|one| one.id != own).expect("a second");
+    let other = other.id.clone();
+    runtime.update(|app, _| app.main_mut().expect("main").choose_project(&other));
+    settle(&mut runtime);
+    heard(
+        &mut runtime,
+        "vcs.listRefs",
+        Ok(json!({"isRepo": false, "refs": []})),
+    );
+    assert!(!offers_diff(&mut runtime));
+    // The key opens it all the same.
+    runtime.update(|app, _| app.main_mut().expect("main").open_diff());
+    settle(&mut runtime);
+    assert!(crate::pulls::says(&runtime, "Not a git repository"));
+}
+
+#[test]
+fn a_new_threads_diff_lists_the_changes_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let project = home.path().join("project");
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&project, &["switch", "-q", "-c", "lamp"]);
+    std::fs::write(project.join("lamp.txt"), "trim the wick\n").expect("a file");
+    git(&project, &["add", "lamp.txt"]);
+    git(&project, &["commit", "-q", "-m", "lamp"]);
+    let (mut runtime, server, _session) = on_a_real_server(&tokio, &home);
+    new_thread(&mut runtime);
+    until(&mut runtime, "Diff on offer", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.new_draft().is_some_and(|one| one.refs.is_some()))
+    });
+    assert!(offers_diff(&mut runtime));
+    runtime.click("open:d");
+    let lists = |name: &'static str| {
+        move |runtime: &Runtime<App>| {
+            runtime.state.main().is_some_and(|main| {
+                let mut files = main.diff_files().iter();
+                files.any(|file| file.entry.path == name)
+            })
+        }
+    };
+    until(&mut runtime, "the changed file", lists("lamp.txt"));
+    // Sent, its changes are followed as any thread's are.
+    let thread = main_of(&runtime).thread_id().expect("it").to_owned();
+    for one in runtime.elements() {
+        let key = one.key.as_deref().unwrap_or("");
+        if key.contains("message") || one.role == "textbox" || one.role == "tab" {
+            eprintln!(
+                "DBG {key} {} {:?} {:?}",
+                one.role, one.accessible_name, one.rect
+            );
+        }
+    }
+    // The launcher put the tab over the conversation.
+    crate::beside::open_conversation(&mut runtime);
+    send(&mut runtime, &thread);
+    let tab = crate::beside::tab(&runtime, "diff").expect("the tab");
+    runtime.click(&tab);
+    settle(&mut runtime);
+    std::fs::write(project.join("oil.txt"), "fill the oil\n").expect("a file");
+    git(&project, &["add", "oil.txt"]);
+    git(&project, &["commit", "-q", "-m", "oil"]);
+    until(&mut runtime, "the later file", lists("oil.txt"));
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

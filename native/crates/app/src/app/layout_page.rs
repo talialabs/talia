@@ -90,7 +90,7 @@ impl Main {
     pub(crate) fn open_side_pane(&mut self) {
         let on = self.layout_prefs().side_pane_opens_on;
         let last = on == OpensOn::LastUsed;
-        if (last || on == OpensOn::Diff) && self.own_changes().is_some() {
+        if (last || on == OpensOn::Diff) && self.diff_offered() {
             self.open_diff();
         } else if (last || on == OpensOn::Files) && self.project_folder().is_some() {
             self.open_surface(Surface::Files);
