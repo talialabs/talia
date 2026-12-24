@@ -51,6 +51,14 @@ impl Drop for Guard {
 }
 
 impl Mic {
+    pub(crate) fn lose(&self) {
+        self.lost.set(true);
+    }
+
+    pub(crate) fn open_now(&self) -> u32 {
+        self.open.get()
+    }
+
     pub(crate) fn microphone(&self) -> Microphone {
         let mic = self.clone();
         Rc::new(move |device, mut hear, _| {
