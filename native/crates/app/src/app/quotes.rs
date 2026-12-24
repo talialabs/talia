@@ -357,7 +357,13 @@ impl Main {
         if dragging {
             state.last = None;
         }
-        let again = release.is_none() && quote == state.last;
+        // An answer that is still written changes what stands around the selection.
+        let place = |quote: &Quote| {
+            let at = &quote.selector;
+            (quote.message.clone(), at.start, at.end, at.text.clone())
+        };
+        let same = quote.as_ref().map(place) == state.last.as_ref().map(place);
+        let again = release.is_none() && same;
         if quote.is_some() && !again {
             let path = parts.first().map_or("", |(path, _)| path);
             let step = path.split('/').find(|step| step.starts_with("text:"));
