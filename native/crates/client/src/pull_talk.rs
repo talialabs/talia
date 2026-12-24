@@ -485,6 +485,9 @@ pub struct Draft {
     /// The same of replies, by thread.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub replies_unsure: BTreeSet<String>,
+    /// The same of a review that the host takes in one step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review_unsure: bool,
     /// Replies being written, by thread.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replies: BTreeMap<String, String>,
