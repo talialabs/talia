@@ -193,7 +193,12 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
 /// the list.
 #[must_use]
 pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, Vec<Listed>) {
-    let chosen = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
+    // While the open thread is being settled or snoozed away no resting shelf lists it or opens
+    // for it (`parkedRouteThreadKey`).
+    let chosen = |it: &Listed| {
+        let departs = section != Section::Working && main.departs(&it.row.id);
+        !it.there && main.thread_id() == Some(it.row.id.as_str()) && !departs
+    };
     let open = main.shelf_open(section, rows.iter().any(chosen));
     let rows = if !open {
         rows.into_iter().filter(chosen).collect()
