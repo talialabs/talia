@@ -760,10 +760,20 @@ fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
     assert_eq!(first.len(), 1);
     assert_eq!(first[0]["threadId"], id);
     assert_eq!(first[0]["cwd"], folder);
-    // The caret is in it, as `setTerminalOpen(true)` leaves it in the web app.
+    // The caret is in it, as `setTerminalOpen(true)` leaves it in the web app. A server answers
+    // the call, and the screen is built again with what it said.
+    crate::terminal::answer(&mut runtime);
     let screen = format!("screen:{}", first[0]["terminalId"].as_str().expect("an id"));
     let held = runtime.elements().into_iter().find(|one| one.focused);
-    assert_eq!(held.and_then(|one| one.key), Some(screen));
+    let drawn = runtime.elements().into_iter();
+    let there = { drawn.filter(|one| one.key.as_deref() == Some(screen.as_str())) }
+        .map(|one| (one.rect, one.opacity, one.focusable))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        held.and_then(|one| one.key),
+        Some(screen),
+        "the screen: {there:?}"
+    );
     // Pressed again it is the same one.
     click(&mut runtime, "provider-terminal");
     assert_eq!(opened(&runtime).len(), 1);

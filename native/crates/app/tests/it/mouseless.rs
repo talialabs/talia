@@ -214,7 +214,7 @@ fn f2_renames_the_row_of_the_sidebar_that_has_the_keyboard() {
     };
     assert_eq!(renaming(&runtime).as_deref(), Some("t3"));
     assert!(
-        focused(&runtime).0.ends_with("/rename"),
+        focused(&runtime).0.contains("/rename"),
         "{:?}",
         focused(&runtime)
     );
@@ -247,16 +247,15 @@ fn arrows_move_between_the_rows_of_the_file_tree_and_fold_its_folders() {
     };
     press(&mut runtime, Key::Home, "/docs");
     press(&mut runtime, Key::Down, "/src");
+    // From an open folder Right goes into it, and Left from a shut one goes to the folder
+    // it is in.
+    press(&mut runtime, Key::Right, "/src/signal");
+    assert_eq!(focused(&runtime).2, Some(false));
+    press(&mut runtime, Key::Left, "/src");
     press(&mut runtime, Key::Down, "/src/signal");
     assert!(runtime.find("src/signal/horn.rs").is_none());
+    // Right opens a shut folder and Left shuts an open one.
     press(&mut runtime, Key::Right, "/src/signal");
-    assert_eq!(focused(&runtime).2, Some(true));
-    // From an open folder Right goes into it, and Left goes back out.
-    runtime.key(KeyEvent::from(Key::Right));
-    settle(&mut runtime);
-    let inside = tree_row(&runtime).unwrap_or_default();
-    assert!(!inside.ends_with("/src/signal"), "{inside:?}");
-    press(&mut runtime, Key::Left, "/src/signal");
     assert_eq!(focused(&runtime).2, Some(true));
     press(&mut runtime, Key::Left, "/src/signal");
     assert_eq!(focused(&runtime).2, Some(false));

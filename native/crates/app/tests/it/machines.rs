@@ -107,6 +107,7 @@ fn two_servers_are_switched_between_and_removed() {
     runtime.click("add-environment");
     runtime.click("link");
     runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
     assert_eq!(open(&runtime), Some("one"));
     runtime.click("environments");
     runtime.click("add-environment");

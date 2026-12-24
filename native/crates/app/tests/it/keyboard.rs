@@ -602,7 +602,7 @@ fn return_and_escape_answer_no_approval_out_of_sight() {
     settle(&mut runtime);
     let (x, y) = (SIZE.0 / 2.0, SIZE.1 / 2.0);
     for _ in 0..3 {
-        runtime.wheel(x, y, -100_000.0);
+        runtime.wheel(x, y, 100_000.0);
         settle(&mut runtime);
     }
     runtime.frame(1.0);
@@ -610,7 +610,7 @@ fn return_and_escape_answer_no_approval_out_of_sight() {
     press(&mut runtime, Key::Escape, Mods::default());
     assert_eq!(answers(&runtime), []);
     for _ in 0..3 {
-        runtime.wheel(x, y, 100_000.0);
+        runtime.wheel(x, y, -100_000.0);
         settle(&mut runtime);
     }
     runtime.frame(1.0);
