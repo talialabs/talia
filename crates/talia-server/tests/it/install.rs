@@ -466,8 +466,8 @@ fn only_a_commit_is_packed_and_never_over_what_is_installed() {
 
     let (code, said) = pack(&out);
     assert_eq!(code, Some(7), "{said}");
-    assert!(said.contains("is not on origin/rewrite"), "{said}");
-    git(&["update-ref", "refs/remotes/origin/rewrite", "HEAD"]);
+    assert!(said.contains("is not on origin/main"), "{said}");
+    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
     let (code, said) = pack(&out);
     assert_eq!((code, said.as_str()), (Some(7), ""));
 
