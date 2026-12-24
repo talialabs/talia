@@ -7,12 +7,11 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use rune::{Runtime, Shell};
-use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native_client::store::Store;
+use talia_native_client::dictation::{Failure, Heard};
+use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::LINUX;
-use talia_native_client::voice::Heard;
 
 use crate::updater::restart::{Copy, WATCHES, prepared, program};
 use crate::updater::says;
@@ -49,9 +48,7 @@ impl Folder {
             versions: versions.clone(),
         };
         let installed = one.copy.installed("0.1.0");
-        let store = Store::new(one.copy.home.path().join("own"));
         one.runtime.update(|app, _| {
-            app.store = store;
             // Nothing is asked of a network.
             app.releases.list = "http://127.0.0.1:1/".to_owned();
             app.releases.this = Some("0.1.0".to_owned());
@@ -157,14 +154,10 @@ fn a_version_put_there_while_the_app_runs_is_said_and_one_press_restarts_into_it
         toast("Update 0.2.0 is ready", "Lists scroll again")
     );
     // Once.
-    folder.runtime.update(|app, _| {
-        let main = app.main_mut().expect("a window");
-        while let Some((number, ..)) = main.notices_said().into_iter().next() {
-            main.dismiss_notice(number);
-        }
-    });
+    let said = |folder: &Folder| main_of(&folder.runtime).notices_said().len();
+    let before = said(&folder);
     folder.pass(60_000);
-    assert_eq!(toasted(&folder.runtime), None);
+    assert_eq!(said(&folder), before);
     // Threads run in the scene, but on a server that stays.
     assert!(folder.runtime.state.threads_running().1 > 0);
     folder.click("release");
@@ -198,11 +191,7 @@ fn the_message_the_about_page_and_the_palette_restart_too() {
                 folder.click("release-update");
             }
             _ => {
-                folder.runtime.update(|app, tx| {
-                    let main = app.main_mut().expect("a window");
-                    main.run_command("commandPalette.toggle", 0, tx);
-                });
-                settle(&mut folder.runtime);
+                crate::palette::chord(&mut folder.runtime);
                 crate::enter(&mut folder.runtime, "update talia");
             }
         }
@@ -269,7 +258,16 @@ fn what_others_can_write_to_or_what_is_not_its_sum_is_refused_aloud() {
         spoil(&folder.versions.join("0.2.0"));
         folder.until(words, |runtime| says(runtime, "Could not download update"));
         assert!(says(&folder.runtime, words), "{words}");
-        assert!(folder.runtime.state.updater.update().expect("it").downloaded.is_none());
+        assert!(
+            folder
+                .runtime
+                .state
+                .updater
+                .update()
+                .expect("it")
+                .downloaded
+                .is_none()
+        );
     }
 }
 
@@ -291,8 +289,14 @@ fn agents_work(folder: &mut Folder, work: bool) {
         let mut view = main.view.clone();
         let shell = Arc::make_mut(&mut view.shell);
         for (at, thread) in shell.threads.iter_mut().enumerate() {
-            let status = if work && at == 0 { "running" } else { "completed" };
-            Arc::make_mut(thread).show_run(status);
+            let works = work && at == 0;
+            let thread = Arc::make_mut(thread);
+            thread.turn_over = !works;
+            thread.state = if works {
+                ThreadState::Working
+            } else {
+                ThreadState::Idle
+            };
         }
         main.show_at_once(view);
     });
@@ -306,7 +310,10 @@ fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     assert!(says(&folder.runtime, "will be interrupted"));
     folder.click("update-when-done");
     assert!(folder.runtime.find("update-question").is_none());
-    assert!(says(&folder.runtime, "is installed when no agent is working"));
+    assert!(says(
+        &folder.runtime,
+        "is installed when no agent is working"
+    ));
     folder.pass(600_000);
     assert_eq!(folder.runtime.take_shell_request(), None);
     // One stops, and goes on with a message that waited.
@@ -316,9 +323,9 @@ fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     folder.pass(6_000);
     assert!(!folder.runtime.state.updater.preparing());
     agents_work(&mut folder, false);
-    folder.pass(10_000);
+    folder.pass(4_000);
     assert!(!folder.runtime.state.updater.preparing());
-    folder.pass(16_000);
+    folder.pass(5_000);
     folder.is_restarting();
 }
 
@@ -363,7 +370,16 @@ fn a_version_for_other_servers_is_not_installed_and_says_why() {
         // The next one fits.
         folder.put("0.2.1", "Lists", FITS);
         folder.is_ready("0.2.1");
-        assert!(folder.runtime.state.updater.update().expect("it").refused.is_none());
+        assert!(
+            folder
+                .runtime
+                .state
+                .updater
+                .update()
+                .expect("it")
+                .refused
+                .is_none()
+        );
     }
 }
 
@@ -380,7 +396,11 @@ fn words_that_are_still_dictated_are_written_down_before_the_restart() {
     crate::dictation::written(&mut folder.runtime, "and the horn");
     folder.pass(1_000);
     folder.is_restarting();
-    assert!(main_of(&folder.runtime).draft_words().contains("and the horn"));
+    assert!(
+        main_of(&folder.runtime)
+            .draft_words()
+            .contains("and the horn")
+    );
 }
 
 #[test]
@@ -393,8 +413,11 @@ fn words_that_could_not_be_written_down_hold_the_restart_back() {
         crate::dictation::click(&mut folder.runtime, "dictate");
         folder.click("release");
         if !silent {
-            let why = talia_native_client::Refusal::new(json!("no")).text;
-            crate::dictation::heard(&mut folder.runtime, Heard::Failed(why));
+            let failure = Failure {
+                message: "Could not transcribe this recording.".to_owned(),
+                again: true,
+            };
+            crate::dictation::heard(&mut folder.runtime, Heard::Failed(failure));
         }
         folder.pass(if silent { 21_000 } else { 0 });
         assert!(says(&folder.runtime, "talia was not restarted"), "{silent}");
