@@ -66,7 +66,9 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut 
     approval::dialog(app, main, dark, high, layer);
 }
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};
 use talia_native_client::threads::{Mode, Ref};
@@ -77,7 +79,7 @@ use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::settings_page::switch;
-use crate::{composer, icons, pane_view};
+use crate::{choose, composer, icons, pane_view};
 
 /// The keys of the last two rows of the list of projects.
 pub(crate) const NO_PROJECT: &str = "no-project";
@@ -312,9 +314,11 @@ pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
 }
 
 /// A line of one of the lists; `on` is whether it has a check.
-pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
-    let line = row()
-        .key(key)
+pub(crate) fn line(look: &Look, main: &Main, key: String, label: String, on: Option<bool>) -> El {
+    // By which line has the keyboard, not by its ring: a list a press opened shows none.
+    let lit = main.starts.lit.as_deref() == Some(key.as_str());
+    let line = row().key(key.clone());
+    let line = marked_by_pointer(line, key)
         .role(if on.is_some() {
             "menuitemradio"
         } else {
@@ -327,13 +331,52 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
         .px(8.0)
         .gap(8.0)
         .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover);
+        .items_center();
+    let line = mark(line, look, lit);
     match on {
         Some(on) => line.checked(on),
         None => line,
     }
 }
+
+/// A pointer that moves over a line takes the mark along (`choose::keyboard_follows`). The list of
+/// refs keeps the keyboard in its search, so there the lit line moves instead; "Load more" is not
+/// a line Return takes, and leaves it where it was.
+fn marked_by_pointer(line: El, key: String) -> El {
+    let focused = key.clone();
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if main.threads.menu == Some(Menu::Base) {
+            light(main, &key);
+        } else {
+            choose::give_keyboard(main, tx, &key);
+        }
+    })
+    // The line the keyboard is on is the lit one, however it came there.
+    .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        if on {
+            light(main, &focused);
+        } else if main.threads.menu != Some(Menu::Base)
+            && main.starts.lit.as_deref() == Some(focused.as_str())
+        {
+            main.starts.lit = None;
+        }
+    })
+}
+
+fn light(main: &mut Main, key: &str) {
+    if key != MORE_REFS && main.starts.lit.as_deref() != Some(key) {
+        main.starts.lit = Some(key.to_owned());
+    }
+}
+
+/// The line that asks for the next page of refs.
+const MORE_REFS: &str = "more-refs";
 
 pub(crate) fn words(look: &Look, words: &str) -> El {
     text(words.to_owned())
@@ -389,6 +432,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         let on = draft.mode() == mode;
         line(
             look,
+            main,
             format!("mode:{}", mode.words()),
             name.into(),
             Some(on),
@@ -415,7 +459,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .key("previous")
             .child(heading(look, "heading".into(), "Previous worktree"))
             .child(
-                line(look, "previous-worktree".into(), label, None)
+                line(look, main, "previous-worktree".into(), label, None)
                     .child(icon(&icons::BRANCH, 12.0).color(look.muted))
                     .child(words(look, &name))
                     .child(dim(look, &meta))
@@ -459,7 +503,7 @@ fn ref_line(
     let busy = main.starts.busy;
     let key = format!("ref:{name}");
     let lit = lit == Some(key.as_str());
-    let line = line(look, key, label, Some(chosen));
+    let line = line(look, main, key, label, Some(chosen));
     mark(line, look, lit)
         .disabled(busy)
         .on_secondary_press(crate::small_menu_view::branch(&name))
@@ -515,7 +559,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
     if let Some(name) = offered_ref(main, draft) {
         let words_of = format!("Create new ref \"{name}\"");
         let typed = typed.clone();
-        let made = line(look, "create-ref".into(), words_of.clone(), None);
+        let made = line(look, main, "create-ref".into(), words_of.clone(), None);
         lines.push(
             mark(made, look, lit == Some("create-ref"))
                 .child(words(look, &words_of))
@@ -552,10 +596,13 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             lines.push(
                 line(
                     look,
-                    "more-refs".into(),
+                    main,
+                    MORE_REFS.into(),
                     format!("{shown}. Load more"),
                     None,
                 )
+                // No line Return takes, so the lit mark never comes here: its own, when Tab does.
+                .focus_fill(look.hover)
                 .child(dim(look, &shown))
                 .child(el().grow(1.0))
                 .child(dim(look, "Load more"))
@@ -580,7 +627,6 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             .gap(8.0)
             .radius(7.0)
             .items_center()
-            .hover_fill(look.hover)
             // The row is the switch that a reader is told of.
             .child(
                 switch(look, draft.from_origin())

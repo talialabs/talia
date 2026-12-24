@@ -263,6 +263,20 @@ impl Main {
         }
     }
 
+    /// The line of the open list the keyboard is on.
+    pub(crate) fn line_focused(&self) -> Option<&str> {
+        self.line_focused.as_deref()
+    }
+
+    /// The keyboard came to the line `key` of the open list, or left it.
+    pub(crate) fn line_focus(&mut self, key: &str, on: bool) {
+        if on {
+            self.line_focused = Some(key.to_owned());
+        } else if self.line_focused() == Some(key) {
+            self.line_focused = None;
+        }
+    }
+
     /// Opens a list, or closes it if it is the one that is open.
     pub fn open_menu(&mut self, menu: Menu) {
         self.open_menu_of(None, menu);
@@ -273,6 +287,7 @@ impl Main {
         let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
         self.menu = (!same).then_some(menu);
         self.menu_of = side.map(str::to_owned);
+        self.line_focused = None;
         if self.menu == Some(Menu::Model) {
             self.start_model_list();
         }

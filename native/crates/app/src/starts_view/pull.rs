@@ -59,7 +59,7 @@ pub(super) fn typed_line(look: &Look, main: &Main, root: &str, lit: Option<&str>
     let (_, term) = presentation(main, root, typed);
     let name = format!("Checkout {}", term.long());
     let label = format!("{name} {reference}");
-    let checkout = line(look, "checkout-pull".into(), label, None);
+    let checkout = line(look, main, "checkout-pull".into(), label, None);
     Some(
         mark(checkout, look, lit == Some("checkout-pull"))
             .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
@@ -108,7 +108,7 @@ pub(super) fn open_lines(look: &Look, main: &Main, root: &str, lit: Option<&str>
             });
         let key = format!("pull:{}", one.number);
         let lit = lit == Some(key.as_str());
-        mark(line(look, key, name.clone(), None), look, lit)
+        mark(line(look, main, key, name.clone(), None), look, lit)
             .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
             .child(words(look, &name))
             .child(button)
