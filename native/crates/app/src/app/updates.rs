@@ -103,6 +103,10 @@ pub struct State {
     asking: HashSet<String>,
     /// "Update all": how many are still to answer, and how the others went.
     all: Option<(usize, Vec<Ran>)>,
+    /// What went wrong in the last "Update all", until a run of everything has taken it.
+    pub(super) all_failed: Option<String>,
+    /// The server was asked to look for newer programs and has not answered.
+    pub(super) looks: bool,
     /// What finished before this is not told (when this app first looked).
     after: Option<String>,
     dismissed: HashSet<String>,
@@ -353,11 +357,17 @@ impl Main {
         }
     }
 
+    /// Whether an agent's program is being installed there.
+    pub(super) fn is_installing(&self) -> bool {
+        self.installing().next().is_some()
+    }
+
     pub(crate) fn server_updating(&self) -> bool {
         self.updates.run().is_some_and(|run| run.failed.is_none())
     }
 
-    fn start_server_update(&mut self) {
+    /// Without the question that a press asks first for a desktop app.
+    pub(super) fn start_server_update(&mut self) {
         let Some(offer) = self.server_offer() else {
             return;
         };
@@ -721,6 +731,7 @@ impl Main {
             return;
         }
         self.updates.all = Some((candidates.len(), Vec::new()));
+        self.updates.all_failed = None;
         for (instance, driver) in candidates {
             let (of, asked) = (driver.clone(), instance.clone());
             self.ask_update(&instance, &driver, None, move |main, answer| {
@@ -741,6 +752,9 @@ impl Main {
                         Told::Warning => Notice::warning(title),
                         Told::Error => Notice::error(title),
                     };
+                    if !matches!(told, Told::Success) {
+                        main.updates.all_failed = Some(words.clone());
+                    }
                     main.notify(notice.text(words));
                 }
             });

@@ -118,6 +118,13 @@ impl App {
         }
     }
 
+    /// The restart after everything else was updated, which the updates window asked about.
+    pub(in crate::app) fn restart_now(&mut self) {
+        self.updater.versions.wait_no_more();
+        self.updater.asking = self.updater.ready.is_some();
+        self.restart_to_update();
+    }
+
     /// "When they are done" of the question.
     pub fn update_when_done(&mut self) {
         if self.updater.asking && !self.updater.preparing {

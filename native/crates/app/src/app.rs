@@ -47,6 +47,7 @@ pub mod devices_fold;
 pub mod devices_rename;
 pub mod devices_tools;
 pub mod dictation;
+pub mod everything;
 pub(crate) mod drag;
 pub mod drawing;
 mod families;
@@ -353,6 +354,8 @@ pub struct App {
     pub releases: releases::State,
     /// The update of this app itself.
     pub updater: updater::State,
+    /// The window that updates every machine at once.
+    pub everything: everything::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -764,6 +767,7 @@ impl App {
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
+            everything: everything::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
@@ -1354,6 +1358,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= told;
     if let Some(due) = due {
         tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
+    let (due, told) = app.everything_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(everything::WAKE, due);
     }
     changed |= app.theme_search_tick();
     if let Some(due) = again {
