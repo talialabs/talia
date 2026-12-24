@@ -250,6 +250,29 @@ fn each_row_keeps_its_own_token_and_sends_only_that() {
 }
 
 #[test]
+fn a_hosts_row_that_is_closed_forgets_its_token() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "host:github");
+    assert_eq!(typed(&runtime), "", "the row was closed");
+}
+
+#[test]
+fn a_hosts_token_is_not_saved_for_another_host() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "token-host");
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(typed(&runtime), "", "the host is another");
+    press(&mut runtime, "save-token");
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+}
+
+#[test]
 fn without_a_connection_the_press_fails_beside_the_field() {
     let mut runtime = scene("source-control-token");
     type_token(&mut runtime, SECRET);

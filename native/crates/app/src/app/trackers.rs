@@ -107,6 +107,8 @@ pub struct Form {
     serial: u64,
     pub of: Target,
     pub host: TextEdit,
+    /// The host the token was typed for: another one starts with an empty field.
+    host_of: String,
     pub token: TextEdit,
     /// The secret provider a host's token can be read from instead.
     pub source: SourceDraft,
@@ -337,12 +339,13 @@ impl Main {
     }
 
     /// Opens the form of `target`, or closes it when it is the open one. A row finds its form as
-    /// it left it; closing that of a new account is its Cancel, which drops it.
+    /// it left it when another was opened. Closing that of a new account is its Cancel, which drops
+    /// it, and a host's row forgets what was typed when it is closed, as the web app's does.
     pub fn toggle_tracker_form(&mut self, target: Target) {
         self.trackers.chooser = None;
         if let Some(shown) = self.trackers.form.take() {
             let same = shown.of == target;
-            if !(same && matches!(target, Target::Add(_))) {
+            if !(same && matches!(target, Target::Add(_) | Target::Host(_))) {
                 self.trackers.kept.push(shown);
             }
             if same {
@@ -400,6 +403,7 @@ impl Main {
         self.trackers.form = Some(Form {
             serial: self.trackers.serial,
             host: TextEdit::new(host),
+            host_of: trackers::host_name(host),
             of: target,
             token: hidden(),
             source: SourceDraft::new(None),
@@ -444,6 +448,12 @@ impl Main {
             form.source = SourceDraft::new(None);
             form.picked = None;
             form.seen = None;
+            // A token is not saved for a host it was not typed for.
+            let host = trackers::host_name(&form.host.text);
+            if host != form.host_of {
+                form.host_of = host;
+                form.token = hidden();
+            }
         }
         self.reseed_forge_source();
     }
