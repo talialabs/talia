@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, find_view, forks_view, icons, pane_view};
+use crate::{composer, find_view, forks_view, icons, keys, pane_view};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -110,6 +110,12 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             .keeps_text_selection()
             // The gap, and a button that takes no press: a press there ends here.
             .surface("group")
+            .on_escape(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
+            })
+            .escape_band(keys::SELECTION)
             .child(button)
             .children(side),
     )

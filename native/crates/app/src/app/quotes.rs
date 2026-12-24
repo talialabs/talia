@@ -357,6 +357,11 @@ impl Main {
         (Some(quote.thread.as_str()) == self.thread_id()).then_some(quote)
     }
 
+    /// The buttons over the selection go; the words stay selected.
+    pub(crate) fn leave_selection(&mut self) {
+        self.quotes.cited = None;
+    }
+
     /// "Cite selection in composer": the quote goes into the field at the caret, and its comment
     /// opens at `at`.
     pub fn cite(&mut self, at: [f32; 2]) {
