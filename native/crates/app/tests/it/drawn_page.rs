@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::html::{Place, Spot};
 use talia_native::app::{App, Main, Server};
 use talia_native::html_scenes::ATTACHMENT;
@@ -182,6 +182,46 @@ fn a_page_that_needs_a_browser_is_the_servers_picture() {
     });
     settle(&mut runtime);
     assert!(is_picture(&runtime));
+}
+
+/// A square that the arrow keys turn blue or red. Each picture is drawn in a frame of its own.
+const GAME: &str = "<body style='margin:0'><canvas id=c width=400 height=200></canvas><script>\
+    const g = c.getContext('2d');\
+    const show = (ink) => requestAnimationFrame(() => {\
+        g.fillStyle = ink; g.fillRect(0, 0, 400, 200) });\
+    addEventListener('keydown', (e) => {\
+        if (e.key === 'ArrowRight') show('blue'); if (e.key === 'ArrowLeft') show('red') });\
+    show('lime')</script>";
+
+#[test]
+fn a_game_on_a_canvas_gets_the_arrow_keys() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(ATTACHMENT, Some(GAME.to_owned()));
+    let shows = |ink: [u8; 4]| {
+        move |runtime: &Runtime<App>| {
+            let main = runtime.state.main().expect("the main screen");
+            let shown = main.html.own.get(spot(runtime), ATTACHMENT);
+            shown.is_some_and(|shown| !shown.strips.is_empty())
+                && painted(runtime).as_chunks::<4>().0.contains(&ink)
+        }
+    };
+    until(&mut runtime, "the first picture", shows([0, 255, 0, 255]));
+    let (x, y) = at(&runtime, 0.1, 40.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    // Whether the page wants keys is known once it has answered.
+    until(&mut runtime, "that it asks for keys", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(spot(runtime), ATTACHMENT);
+        shown.is_some_and(|shown| shown.takes_keys)
+    });
+    runtime.key(KeyEvent::from(Key::Right));
+    until(&mut runtime, "the right one", shows([0, 0, 255, 255]));
+    runtime.key(KeyEvent::from(Key::Left));
+    until(&mut runtime, "the left one", shows([255, 0, 0, 255]));
 }
 
 #[test]

@@ -95,7 +95,7 @@ pub struct Shown {
     pub cursor: String,
     typing: bool,
     /// Whether it has a use for keys elsewhere too.
-    takes_keys: bool,
+    pub takes_keys: bool,
     hint: Option<Hint>,
     /// The mouse in the page's CSS pixels, and the buttons that are down.
     mouse: Mouse,
