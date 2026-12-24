@@ -118,7 +118,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut
             look,
             main,
             "surface-style",
-            style_view::section(look, main),
+            style_view::section(look, main, column),
         ))
         .child(interface)
         .child(motion)
