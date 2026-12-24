@@ -605,9 +605,14 @@ impl Main {
             return;
         };
         own.texts.insert(attachment.to_owned(), text.into());
-        let same = |key: &&Key| key.1 == attachment;
-        let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
-        for key in keys {
+        let spots = own.pages.iter().filter(|(key, _)| key.1 == attachment);
+        let mut spots: Vec<(u64, Key)> = spots.map(|(key, one)| (one.used, key.clone())).collect();
+        spots.sort_unstable_by_key(|(used, _)| std::cmp::Reverse(*used));
+        for (_, key) in spots {
+            // Dropped again already: too many pages were opened since any spot had it.
+            if !self.html.own.texts.contains_key(attachment) {
+                break;
+            }
             // One that is open with other words.
             self.html.own.close(&key);
             self.tend_own_page(&key);
@@ -798,10 +803,10 @@ impl Main {
         for name in given_up {
             self.refuse_own_page(&name, Refused::Unfit);
         }
-        let seen = |one: &Shown| !one.visible.is_empty();
+        let waits = |one: &Shown| !one.visible.is_empty() || one.wanted.is_some();
         let pages = self.html.own.pages.iter();
         let keys: Vec<Key> = pages
-            .filter(|(_, one)| seen(one))
+            .filter(|(_, one)| waits(one))
             .map(|(key, _)| key.clone())
             .collect();
         for key in keys {

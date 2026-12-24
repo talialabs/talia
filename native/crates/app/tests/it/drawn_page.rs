@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rune::Runtime;
 use talia_native::app::html::{Place, Spot};
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Main, Server};
 use talia_native::html_scenes::ATTACHMENT;
 use talia_native::page::host::{Lost, Worker};
 use talia_native::page::wire::Ask;
@@ -79,6 +79,16 @@ fn pictures(runtime: &mut Runtime<App>) -> usize {
             if path.starts_with("/api/talia/"))
     };
     actions.iter().filter(is_picture).count()
+}
+
+/// How often the server was asked for something of this page since this was last read.
+fn asked_for(main: &mut Main, attachment: &str) -> usize {
+    let Server::Scripted(actions) = &mut main.server else {
+        panic!("a scene has no server");
+    };
+    let actions = std::mem::take(actions);
+    let is_of = |action: &&Action| format!("{action:?}").contains(attachment);
+    actions.iter().filter(is_of).count()
 }
 
 /// Where the page's element is.
@@ -257,6 +267,41 @@ fn a_page_that_is_not_on_the_screen_yet_is_painted_after_a_long_rest() {
         let shown = main.html.own.get(spot, "scene-other-html");
         shown.is_some_and(|shown| !shown.strips.is_empty())
     });
+}
+
+#[test]
+fn a_page_that_was_let_go_is_not_asked_for_again_and_again() {
+    let mut runtime = open();
+    let spot = spot(&runtime);
+    let aside = Spot {
+        place: Place::Side,
+        ..spot
+    };
+    let size = Size {
+        width: 400.0,
+        scale: 1.0,
+    };
+    let look = Look::default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let late = "scene-late-html";
+    main.own_page_sized(&(spot, late.to_owned()), size, 1.0, &look, NOW.get());
+    for page in 0..30 {
+        let page = (spot, format!("scene-{page}-html"));
+        main.own_page_sized(&page, size, 1.0, &look, NOW.get());
+        main.own_text(&page.1, Some("<p>x</p>".to_owned()));
+    }
+    // Now it is in another spot too, and its words come only then.
+    main.own_page_sized(&(aside, late.to_owned()), size, 1.0, &look, NOW.get());
+    asked_for(main, late);
+    main.own_text(late, Some("<p>late</p>".to_owned()));
+    assert_eq!(asked_for(main, late), 0);
+    until(&mut runtime, "the late page", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(aside, late);
+        shown.is_some_and(|shown| !shown.strips.is_empty())
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(asked_for(main, late), 0);
 }
 
 #[test]
