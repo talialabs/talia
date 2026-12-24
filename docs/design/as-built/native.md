@@ -2510,6 +2510,30 @@ app does not update itself).
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
 
+## At rest
+
+What the app costs while nobody touches it is decided in four places.
+
+- **Signs that something runs** (`glance_view::pulsing`, `short_list/mark.rs`). Rune can step one
+  alone, without a frame, only if it is a leaf that screen readers skip (`a11y_hidden`), takes no
+  press and lies in no faded, blurred or turned layer; a rotation has to be on the icon itself.
+  Anything else is a whole frame at each step. They rest while another app has the keyboard. A sign
+  that rests has another key: an element that only loses its movement goes on asking for frames.
+- **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty.
+- **Times on the rows** (`app/label_times.rs`) change together: seconds at each whole second, all
+  others at each tenth second, so an age is up to ten seconds late. Rows in a closed shelf ask for
+  nothing, but a snooze still ends to the moment.
+- **Messages of a server** (`Main::draws_as`, `client/src/shell/unseen.rs`). Of 227 messages of ten
+  busy threads 221 changed only when the thread was written last, which nothing shows. The window is
+  built anew only if something drawn differs. Both comparisons name every field, so a new one does
+  not compile until somebody has thought of it.
+
+`tests/it/at_rest.rs` steps every scene and fails where a sign needs whole frames.
+
+Missing: a window behind an ordinary window of the same size still counts as visible for macOS
+(seen on macOS 15: 8.6 frames a second), so what changes in it is still drawn. Behind a borderless
+cover it draws nothing.
+
 ## Spell check
 
 A field gets it with `.prose()` after its `build` (`prose.rs`), and only so: the message field and a side
