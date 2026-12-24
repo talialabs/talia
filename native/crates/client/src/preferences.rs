@@ -1935,6 +1935,13 @@ mod tests {
         assert!(found.contains(&"diff-layout"));
         assert!(found.iter().all(|id| BUILT.contains(id)));
         assert!(search("").is_empty());
+        for words in ["one line per finished turn", "worked for", "continued"] {
+            let found = search(words);
+            assert!(
+                found.iter().any(|item| item.id == ONE_FOLD_PER_TURN),
+                "{words}"
+            );
+        }
     }
 
     #[test]

@@ -967,6 +967,7 @@ mod tests {
     use crate::events::Author;
     use crate::pictures::written_mark;
     use crate::requests::{Approval, Waiting};
+    use crate::store::Store;
     use crate::thread::{Status, ToolKind};
 
     fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
@@ -1425,10 +1426,14 @@ mod tests {
 
     #[test]
     fn the_two_switches_choose_how_work_is_folded() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
         let stored = |words: &str| {
-            let device: Device = serde_json::from_str(words).unwrap();
-            Folds::of(&device)
+            std::fs::create_dir_all(store.folder()).unwrap();
+            std::fs::write(store.folder().join("preferences.json"), words).unwrap();
+            Folds::of(&store.device())
         };
+        assert_eq!(Folds::of(&store.device()), Folds::Turns, "no file");
         let labs = Folds::TurnsAndRunning;
         for (words, folds) in [
             (r"{}", Folds::Turns),

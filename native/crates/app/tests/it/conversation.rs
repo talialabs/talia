@@ -195,19 +195,28 @@ fn nothing_flashes_over_the_field_before_the_rows_are_here() {
 
 #[test]
 fn a_turn_folded_into_one_line_keeps_retry_there() {
-    let mut runtime = scene("run-failed");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.keep_preference("turnWorkFoldEnabled", json!(true));
-    });
-    settle(&mut runtime);
-    assert!(runtime.find("turn-fold:r1").is_some(), "folded");
-    assert!(runtime.find("failed-run").is_none());
-    assert_eq!(saying(&runtime, ERROR), 1);
-    let sent = actions(&runtime).len();
-    wait_out_a_double_click(&mut runtime);
-    click(&mut runtime, "retry");
-    assert_eq!(called(&runtime, sent).len(), 1);
+    // One line per finished turn, and "Fold each turn's work" in Labs with and without it.
+    for (one, labs, folded) in [
+        (true, false, true),
+        (true, true, true),
+        (false, true, true),
+        (false, false, false),
+    ] {
+        let mut runtime = scene("run-failed");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference("oneFoldPerTurn", json!(one));
+            main.keep_preference("turnWorkFoldEnabled", json!(labs));
+        });
+        settle(&mut runtime);
+        assert_eq!(runtime.find("turn-fold:r1").is_some(), folded);
+        assert!(runtime.find("failed-run").is_none());
+        assert_eq!(saying(&runtime, ERROR), 1);
+        let sent = actions(&runtime).len();
+        wait_out_a_double_click(&mut runtime);
+        click(&mut runtime, "retry");
+        assert_eq!(called(&runtime, sent).len(), 1);
+    }
 }
 
 #[test]

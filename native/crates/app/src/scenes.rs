@@ -968,10 +968,7 @@ const FIRST: &[(&str, Scene)] = &[
             false,
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
-        open(
-            app,
-            &["fold:first-words", "group:thought", "run-tests", "edit"],
-        );
+        open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),

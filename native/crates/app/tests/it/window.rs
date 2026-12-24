@@ -195,11 +195,11 @@ fn a_fold_opens_and_leaves_the_other_rows_as_they_are() {
     runtime.update(|app, _| {
         app.main_mut()
             .expect("the main screen")
-            .toggle("fold:first-words")
+            .toggle("turn-fold:r1")
     });
     let closed = versions(&runtime);
     assert_eq!(closed.len(), 3, "{closed:?}");
-    runtime.click("fold:first-words/fold");
+    runtime.click("turn-fold:r1/fold");
     settle(&mut runtime);
     let open = versions(&runtime);
     assert!(open.len() > 8, "{open:?}");
