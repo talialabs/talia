@@ -2,15 +2,15 @@
 
 How it works: `docs/ci.md`. This page is what exists, what is missing and what surprised.
 
-**Exists.** `task.yml` (a finished task, and every push to `rewrite` in full), `command.yml` (one cargo command of somebody who is
+**Exists.** `task.yml` (a finished task, and every four hours the newest commit of `rewrite` in full), `command.yml` (one cargo command of somebody who is
 writing), `warm.yml` (the compiled build folders), and the scripts `scripts/ci-*`. Outside the repository, on the shared
 machine: `bin/ci-task`, `bin/on-github`, `bin/elsewhere`.
 
 **Not proven.**
 
 - A run of `rewrite` takes builds only from earlier runs of `rewrite` (`scripts/ci-kept`). That it refuses those of other
-  branches was tried by hand. That it accepts its own is untried until the second push to `rewrite`: before that there is
-  nothing it could take, and everything is compiled from nothing.
+  branches was tried by hand. That it accepts its own is untried until the first complete run after a push that
+  `warm.yml` has compiled: before that there is nothing it could take, and everything is compiled from nothing.
 - `ci.yml`, `slice.yml` and the parts and named tests of `native.yml` still exist beside it. `rust-cache`, the way out when
   there is no compiled folder, is filled only by their runs on `main`.
 
