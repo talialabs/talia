@@ -11,6 +11,7 @@ use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main};
+use crate::diff_comments::send_keys;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_once_in_pane;
 use crate::{comment_help_view, icons};
@@ -261,7 +262,14 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                 .key("foot")
                 .gap(6.0)
                 .items_center()
-                .child(el().key("room").grow(1.0))
+                .flex_wrap()
+                .justify_end()
+                .child(
+                    col()
+                        .key("keys")
+                        .grow(1.0)
+                        .child(text(send_keys()).font(TINY).color(look.muted)),
+                )
                 .children(comment_help_view::microphone(
                     look,
                     main,

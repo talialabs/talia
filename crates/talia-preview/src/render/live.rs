@@ -490,7 +490,10 @@ impl Viewer<'_> {
                         self.to_ack = None;
                         let answered = json!({ "sessionId": ack });
                         let acked = self.page.call("Page.screencastFrameAck", answered);
-                        if timeout(&*clock, ANSWER, acked).await.is_none() {
+                        if matches!(
+                            timeout(&*clock, ANSWER, acked).await,
+                            None | Some(Err(PageError::Crashed))
+                        ) {
                             return End::Over("The page stopped answering.".to_owned());
                         }
                     }
@@ -615,8 +618,11 @@ impl Viewer<'_> {
         let input = self.input(&message);
         match timeout(&*clock, ANSWER, input).await {
             Some(Err(PageError::Gone)) => Some(End::Over("The browser stopped.".to_owned())),
+            // A crashed tab answers nothing, as before it ran into the time limit.
+            Some(Err(PageError::Crashed)) | None => {
+                Some(End::Over("The page stopped answering.".to_owned()))
+            }
             Some(_) => None,
-            None => Some(End::Over("The page stopped answering.".to_owned())),
         }
     }
 

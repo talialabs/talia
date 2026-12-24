@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Markdown, MissingImage};
+use rune_kit::MissingImage;
 use talia_native_client::events::{self, Author};
 use talia_native_client::thread::{Item, Kind, Older, Status};
 use talia_native_client::timeline::Row;
@@ -18,6 +18,7 @@ use crate::app::{App, Aside, Main};
 use crate::events_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
+use crate::tables;
 use crate::{approval, ask, broadcast_view, code_blocks_view, icons};
 
 #[allow(clippy::too_many_arguments)]
@@ -249,7 +250,7 @@ fn earlier(look: &Look, read: &Read, older: Older) -> El {
 /// Markdown as the thread's own answers have it, without what reads or opens files.
 fn markdown(shown: &Shown, key: String, words: &str, streaming: bool) -> El {
     let look = shown.look;
-    let markdown = Markdown::new(words)
+    let markdown = tables::markdown(words, false)
         .key(key.clone())
         .style(look.markdown.clone())
         .streaming(streaming)

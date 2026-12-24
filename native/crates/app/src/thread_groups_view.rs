@@ -17,7 +17,7 @@ use crate::app::drag::Over;
 use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
 use crate::app::thread_groups::Beside;
-use crate::app::thread_groups::{Asks, Head};
+use crate::app::thread_groups::{Asks, Grouping, Head};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sidebar::{ThreadDrag, draggable, drop_line, takes_place};
@@ -436,11 +436,11 @@ pub fn menu_items(main: &Main, server: &Arc<str>, row: &ThreadRow, key: &str) ->
         .key(format!("{key}-AddToGroup"))
         .on_select_tx(move |app: &mut App, _: &mut Tx| {
             close_menu(app, &server);
-            app.ask_group(Asks::Add {
+            app.ask_group(Asks::Add(vec![Grouping {
                 server: Arc::clone(&server),
                 thread: thread.clone(),
                 was: was.clone(),
-            });
+            }]));
         });
     std::iter::once(add).chain(remove).collect()
 }
@@ -489,8 +489,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
                 "Unpin group",
             )
         }
-        Asks::Add { .. } if named.is_some() => ("Add to group", None, "Add to group"),
-        Asks::Add { .. } => ("Add to group", None, "Create group"),
+        Asks::Add(_) if named.is_some() => ("Add to group", None, "Add to group"),
+        Asks::Add(_) => ("Add to group", None, "Create group"),
         Asks::Rename(_) => (
             "Edit group",
             Some("Change the group's name, icon, and color."),

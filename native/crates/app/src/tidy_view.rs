@@ -8,6 +8,7 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
 use talia_native_parts::list;
 
@@ -230,23 +231,34 @@ fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {
 
 /// Under the words of a list that the filter by machine has emptied.
 pub(crate) fn show_all(look: &Look) -> El {
+    offer(
+        look,
+        "show-all-environments",
+        "Show all environments",
+        |app, tx| show(app, Vec::new(), tx),
+    )
+}
+
+/// The button under the words that say why no thread is listed.
+pub(crate) fn offer(
+    look: &Look,
+    key: &'static str,
+    words: &'static str,
+    then: fn(&mut App, &mut Tx),
+) -> El {
     row().child(
         row()
-            .key("show-all-environments")
+            .key(key)
             .h(24.0)
             .px(8.0)
             .items_center()
             .radius(6.0)
             .role("button")
             .focusable(true)
-            .label("Show all environments")
+            .label(words)
             .fill(look.hover)
-            .on_press(|app: &mut App, tx: &mut Tx| show(app, Vec::new(), tx))
-            .child(
-                text("Show all environments")
-                    .font(TINY_MEDIUM)
-                    .color(look.text),
-            ),
+            .on_press(then)
+            .child(text(words).font(TINY_MEDIUM).color(look.text)),
     )
 }
 
@@ -410,6 +422,27 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
             .is_some_and(|main| main.settings_page().is_none() && main.clear_picks())
 }
 
+/// The groups that the selected threads can join, and a new one (`buildGroupMenuItems`).
+fn join_list(groups: Vec<Group>) -> Vec<MenuEntry> {
+    let mut list: Vec<MenuEntry> = { groups.into_iter() }
+        .map(|group| {
+            let item = MenuItem::new(group.name.clone())
+                .key(format!("{}-several-group-{}", row_menu::KEY, group.id))
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    tidy_state::join(app, &group);
+                    composer::focus_shown(app, tx);
+                });
+            MenuEntry::item(item)
+        })
+        .collect();
+    list.push(MenuEntry::Separator);
+    let new = MenuItem::new("New group…")
+        .key(format!("{}-several-group-new", row_menu::KEY))
+        .on_select(|app: &mut App| tidy_state::several(app, Several::Group));
+    list.push(MenuEntry::item(new));
+    list
+}
+
 /// The menu of the selected threads, at the point that was right-clicked.
 pub fn menu(
     app: &App,
@@ -485,10 +518,23 @@ pub fn menu(
             );
             continue;
         }
+        let joins = { (action == Several::Group).then(|| tidy_state::groups(app)) }.flatten();
+        if let Some(groups) = joins.filter(|groups| !groups.is_empty()) {
+            let shown = open.open == Some(Submenu::Group);
+            let server = Arc::clone(server);
+            menu = menu.item(item.submenu(join_list(groups), shown).on_submenu(
+                move |app: &mut App, open| {
+                    if let Some(main) = app.server_mut(&server) {
+                        main.show_submenu(Submenu::Group, open);
+                    }
+                },
+            ));
+            continue;
+        }
         menu = menu.item(item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             tidy_state::several(app, action);
-            // The question takes the keyboard itself.
-            if action != Several::Delete
+            // The question and the window take the keyboard themselves.
+            if !matches!(action, Several::Delete | Several::Group)
                 && let Some(main) = app.main_mut()
             {
                 composer::focus(main, tx);

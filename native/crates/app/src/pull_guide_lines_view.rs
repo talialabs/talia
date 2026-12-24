@@ -12,6 +12,7 @@ use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, PaneId};
+use crate::diff_comments::send_keys;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{broadcast_view, comment_help_view, icons, pane_view};
@@ -473,6 +474,8 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .key("foot")
         .gap(6.0)
         .flex_wrap()
+        .items_center()
+        .child(text(send_keys()).key("keys").font(TINY).color(look.muted))
         .children(comments.then(|| {
             let add = Main::hold_guide_comment;
             button("Add to review", ButtonVariant::Contrast, empty, add).key("pull-guide-add")
