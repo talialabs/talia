@@ -15,8 +15,8 @@ use crate::app::tabs::Name;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{
-    composer, drag_view, file_tools_view, icons, pages_view, pane_view, project_setup_view,
-    strip_view, surfaces,
+    composer, drag_view, file_tools_view, icons, new_thread, pages_view, pane_view,
+    project_setup_view, strip_view, surfaces,
 };
 
 /// The list of a new tab, which has the keyboard when it opens.
@@ -543,6 +543,13 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         button
             .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(words(look, &project.title))
+            .child(
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .justify_end()
+                    .child(new_thread::folder(look, &project.workspace_root)),
+            )
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.new_thread_in(&id));
             })
