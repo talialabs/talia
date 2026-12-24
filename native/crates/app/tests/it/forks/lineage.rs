@@ -171,12 +171,13 @@ fn the_menu_is_not_up_again_after_the_thread_was_left() {
     }
 }
 
-/// The thread is taken away elsewhere while the menu is up beside another conversation, and its
-/// pane closes with it: what was in that pane says nothing more.
+/// The thread is taken away elsewhere while the menu is up with another conversation under it, and
+/// its pane closes with it: what was in that pane says nothing more.
 #[test]
 fn the_menu_of_a_pane_that_closed_is_not_up_again() {
     let mut runtime = scene("lineage");
-    change(&mut runtime, |main| main.open_beside("t4", Direction::Right));
+    // One above the other, where the card keeps its place beside them.
+    change(&mut runtime, |main| main.open_beside("t4", Direction::Down));
     change(&mut runtime, |main| main.open_thread("t1"));
     let before = main_of(&runtime).view.clone();
     runtime.click("lineage-actions");
