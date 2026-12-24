@@ -814,6 +814,7 @@ fn hears_every_press() -> El {
             let place = [at.window_x, at.window_y];
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
+            app.rename_next = None;
         })
 }
 

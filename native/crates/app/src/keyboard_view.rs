@@ -8,6 +8,14 @@ use crate::{ask, composer, find_view, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    // The next key after a second press on the open row: F2 renames it, wherever the keyboard is.
+    if !matches!(event.key, Key::Modifier { .. })
+        && let Some((server, thread)) = app.rename_next.take()
+        && event.key == Key::Function(2)
+    {
+        app.rename_row(&server, &thread, tx);
+        return true;
+    }
     pane_view::walks(app, event);
     if tx.focused().is_some()
         && let Some(main) = app.main_mut()

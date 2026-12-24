@@ -4,7 +4,7 @@
 use crate::app::notices::{Notice, Undoable};
 use std::sync::Arc;
 
-use rune::{PointerPress, TextEdit};
+use rune::{PointerPress, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
@@ -14,7 +14,7 @@ use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::Millis;
 
-use crate::app::Main;
+use crate::app::{App, Main};
 
 /// The menu of a row while it is open.
 pub struct RowMenu {
@@ -352,6 +352,11 @@ impl Main {
         self.threads.leaving.clear();
     }
 
+    /// Whether this thread is the one a person looks at.
+    pub(crate) fn reads_thread(&self, id: &str) -> bool {
+        self.thread_id() == Some(id) && !self.covered()
+    }
+
     fn start_rename(&mut self, row: &ThreadRow) {
         self.threads.rename = Some(Rename {
             thread: row.id.clone(),
@@ -397,5 +402,26 @@ impl Main {
                 main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
         });
+    }
+}
+
+impl App {
+    /// Makes the title of a row a field, of whichever server (a double press on the row, F2), and
+    /// gives it the keyboard; not where the session may not change threads (`startThreadRename`).
+    pub(crate) fn rename_row(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        self.rename_next = None;
+        let Some(main) = self.server_mut(server) else {
+            return;
+        };
+        let renamed = main.renaming().is_some_and(|it| it.thread == thread);
+        if renamed || main.session_denies_operate() {
+            return;
+        }
+        let Some(row) = main.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        main.own_input();
+        main.start_rename(&row);
+        tx.focus_when_shown(crate::sidebar::RENAME, false);
     }
 }

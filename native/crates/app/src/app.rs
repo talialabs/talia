@@ -278,6 +278,9 @@ pub struct App {
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
+    /// The open thread whose row was pressed again, with its server: F2 as the next thing that
+    /// is pressed renames it, though the keyboard has gone on to the message field.
+    pub(crate) rename_next: Option<(Arc<str>, String)>,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
@@ -758,6 +761,7 @@ impl App {
             nowhere: TextEdit::new(""),
             caret_left: None,
             presses: crate::steady::Presses::default(),
+            rename_next: None,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
