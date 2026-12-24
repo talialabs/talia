@@ -28,6 +28,7 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
 
 [[test]]
