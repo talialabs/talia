@@ -527,9 +527,8 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             })
         });
     }
-    menu = menu.item(entry("settings", "Project settings", |app, folder, tx| {
-        let project = folder.project.clone();
-        app.open_there(&folder.server, tx, |main| main.open_project_page(&project));
+    menu = menu.item(entry("settings", "Project settings", |app, folder, _| {
+        app.open_project_page_on(&folder.server, &folder.project);
     }));
     menu.build_overlay(&look.kit, layer);
 }

@@ -20,7 +20,7 @@ use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
 
 use crate::app::settings::Choice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
@@ -151,9 +151,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 .children(label.map(|label| text(label).font(TINY).color(look.muted)))
                 .children((one.archived).then(|| text("Archived").font(TINY).color(look.muted)))
                 .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    app.open_project_page_on(&server, &project, tx);
-                })
+                .on_press(move |app: &mut App| app.open_project_page_on(&server, &project))
         });
     col()
         .key("projects-chooser")
@@ -191,11 +189,7 @@ fn detail(
             .hover_fill(look.hover)
             .child(icon(&icons::CHEVRON_LEFT, 12.0).color(look.muted))
             .child(text("All projects").font(SMALL).color(look.muted))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.leave_project_page();
-                }
-            }),
+            .on_press(App::leave_project_page_on),
     );
     // The folder without a project has no folders or commands of its own.
     // Each part by its key: the commands come later than the page.
@@ -248,13 +242,7 @@ fn also_changed(look: &Look, main: &Main) -> Option<El> {
 }
 
 fn title_lens(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.project_title_mut() {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(Main::project_title_mut)
 }
 
 fn name_row(
@@ -400,9 +388,9 @@ fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
 }
 
 /// The dialogs over the settings page.
-pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+pub(crate) fn dialogs(look: &Look, main: &Main, server: &str, window: (f32, f32)) -> Vec<El> {
     let picker = picker::dialog(look, main, window);
-    let files = files::dialog(look, main, window);
+    let files = files::dialog(look, main, server, window);
     let folder = places::dialog(look, main, window);
     picker.into_iter().chain(files).chain(folder).collect()
 }

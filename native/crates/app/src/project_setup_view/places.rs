@@ -9,7 +9,7 @@ use talia_native_client::starts::approval;
 use talia_native_client::wire;
 
 use crate::app::project_setup::folders::Adding;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::settings_page::{card, heading, setting};
@@ -267,13 +267,7 @@ pub(super) fn danger(look: &Look, main: &Main, project: &wire::Project) -> Vec<E
 }
 
 fn path_lens(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.adding_folder_mut() {
-            Some(adding) => &mut adding.path,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.adding_folder_mut().map(|adding| &mut adding.path))
 }
 
 /// A folder of the listing.
