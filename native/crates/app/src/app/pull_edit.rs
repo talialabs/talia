@@ -2,7 +2,7 @@
 //! of its reviewers, whose picks go only by the button that names them (the host sends each one
 //! asked a message), and the title and description rewritten in place.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use rune::{TextEdit, WakeKey};
@@ -406,6 +406,19 @@ impl Main {
             tick: false,
         };
         self.pull_edit.fields.insert((key, part), field);
+    }
+
+    /// On how many pull requests a title or a description of the person's own waits.
+    pub(super) fn pulls_rewritten(&self) -> usize {
+        let typed = |field: &Field| {
+            let words = field.typed.text.trim();
+            !field.tick && !words.is_empty() && field.typed.text != field.from
+        };
+        let pages: HashSet<&str> = { self.pull_edit.fields.iter() }
+            .filter(|(_, field)| typed(field))
+            .map(|((page, _), _)| page.as_str())
+            .collect();
+        pages.len()
     }
 
     pub fn cancel_pull_edit(&mut self, page: &str, part: Part) {

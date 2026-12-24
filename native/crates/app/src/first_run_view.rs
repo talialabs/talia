@@ -11,6 +11,7 @@ use talia_native_parts::checkbox::Checkbox;
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{notices_view, offline_view, rows, settings_page, sign_in_view, updates_view};
 
@@ -108,6 +109,7 @@ pub(crate) fn welcome(
         .child(
             col()
                 .gap(4.0)
+                .child(logo::large(look).mb(12.0))
                 .child(text(title).role("heading").font(HEADING).color(look.text))
                 .child(muted(look, words)),
         )

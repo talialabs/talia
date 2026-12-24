@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
+use rune::{
+    App as Host, AppSpec, ClockChangeKind, Cx, El, PointerEvent, PowerEvent, Titlebar, Tx, col, el,
+    row,
+};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
@@ -75,6 +78,7 @@ pub mod comment_help_scenes;
 mod comment_help_view;
 pub mod compaction;
 pub mod composer;
+mod context_handoff_view;
 mod delete_dialog;
 mod deliveries_view;
 mod details_card_scenes;
@@ -87,6 +91,7 @@ pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
 mod devices_view;
+mod dialogs;
 pub mod dictation_scenes;
 mod dictation_view;
 mod diff_base;
@@ -101,9 +106,12 @@ mod drag_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
+mod environments_page;
 mod events_scenes;
 mod events_view;
 pub mod failed;
+pub mod fault_reports_scenes;
+mod fault_reports_view;
 mod favicons_scenes;
 pub mod field;
 mod file_icons;
@@ -154,6 +162,7 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod live_html_view;
+mod logo;
 pub mod look;
 mod many_scenes;
 mod many_view;
@@ -166,6 +175,7 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+mod missing_folder_view;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
@@ -202,6 +212,7 @@ mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
+mod prose;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
@@ -284,6 +295,8 @@ mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod short_list;
+mod short_list_scenes;
 mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
@@ -305,6 +318,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod steady;
 mod strip_view;
 mod style_view;
 pub mod subagent;
@@ -400,6 +414,8 @@ pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
+    #[cfg(target_os = "linux")]
+    logo::window_icon();
     let home = home();
     let downloads = Some(home.join("Downloads"));
     let here = local_server(&home);
@@ -485,6 +501,7 @@ fn host_in(
                 main.dictation_modifiers(mods, now);
                 main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
                 main.alternate_held = mods.cmd || mods.ctrl;
+                main.command_held = mods.cmd;
             }
             false
         });
@@ -549,6 +566,7 @@ fn host_in(
         let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
         let keys = handle.clone();
+        let failed = notify.then(|| handle.clone());
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
@@ -563,6 +581,12 @@ fn host_in(
                     // Where the menu bar cannot be changed it stays as it is.
                     let released = app::releases::built_as().is_some();
                     let _ = menus.set_menu(menu::items(paired, released, rules));
+                }));
+            }
+            // Only the app itself starts another program: a test gives its own.
+            if let Some(failed) = failed {
+                app.give_editors_here(app::open_in::system(move || {
+                    failed.update(|app, _| app.link_not_opened());
                 }));
             }
             app.resume();
@@ -596,7 +620,13 @@ pub fn clock() -> Millis {
 /// The panes side by side, each with its tabs, in `room` points across: those of every server on
 /// the window, one server after the other. `beside`: the pane
 /// whose thread has the card right of it.
-fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room: f32) -> El {
+fn panes(
+    app: &App,
+    front: &Main,
+    dark: bool,
+    beside: Option<app::PaneId>,
+    (window, room): (f32, f32),
+) -> El {
     let blocks = app.blocks(front);
     let counts: Vec<usize> = { blocks.iter() }
         .map(|block| match block {
@@ -609,6 +639,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     for (block, count) in blocks.iter().zip(&counts) {
         let first = columns.len();
         let of = Columns {
+            window,
             first,
             last: all - 1,
             // Each column of the window is as wide as another, but for what its server says.
@@ -646,6 +677,8 @@ fn share(columns: usize) -> f32 {
 
 /// Where the columns of a server stand on the window.
 struct Columns {
+    /// How wide the window is.
+    window: f32,
     first: usize,
     /// The last column of the window.
     last: usize,
@@ -707,7 +740,8 @@ impl Columns {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
-                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                    } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
+                    {
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
@@ -800,6 +834,20 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
 }
 
+/// Behind an open dialog the window's outermost element hears no press; this one does, so that a
+/// press that closes a dialog counts as the first of a double press too ([`steady`]).
+fn hears_every_press() -> El {
+    el().key("presses")
+        .absolute(0.0, 0.0)
+        .modal_exempt(true)
+        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+            let place = [at.window_x, at.window_y];
+            app.presses
+                .down(place, tx.clock(), tx.double_click_interval());
+            app.rename_next = None;
+        })
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
     broadcast_view::shown(app, drawn(app, cx))
@@ -841,9 +889,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
         cx.set_titlebar(Titlebar::new(44.0).controls(shown));
     }
-    // Nor from a button of a question that is switched off: Rune would go to Skip, and the next
-    // press would throw away the answers given so far.
-    if pane_view::loses_focus(app) || main.is_asked() {
+    // Nor from a button of a question or an approval that is switched off: Rune would go to Skip or
+    // to the next card's Approve, and a second press would throw away the answers given so far or
+    // approve what nobody chose.
+    // Nor when the last of them has just gone, answered here or on another device.
+    let asked = main.is_asked();
+    let just_asked = app.asked.replace(asked);
+    if pane_view::loses_focus(app) || asked || just_asked {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.
@@ -880,7 +932,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             each.drawn_in(width);
             each.drawn_still(cx.is_reduced_motion());
             each.card_inline.set(inline);
-            let corner = !one && talk.is_some() && at + 1 == blocks.len();
+            // Where the card has no column of its own, its button lies over the last strip's end.
+            let column = inline && !main.details_hidden;
+            let corner = !column && talk.is_some() && at + 1 == blocks.len();
             each.card_corner.set(corner);
         }
     }
@@ -889,7 +943,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, beside, room);
+    let thread = panes(app, main, dark, beside, (width, room));
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
@@ -913,6 +967,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             browser_extras_more::menus(app, main, dark, &mut browser);
             pages_view::panel_menu(app, main, dark, &mut browser);
             pulls_stack_view::overlays(app, main, dark, &mut browser);
+            pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });
@@ -945,7 +1000,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
-    thread_groups_view::dialog(app, main, dark, &mut questions);
+    thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let window = drag_view::takes_rows(row());
@@ -953,13 +1008,23 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let window = app.news.places.window(window);
     window
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
-        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
+        .on_any_press(|app: &mut App, _, at: PointerEvent, tx: &mut Tx| {
+            let (clock, interval) = (tx.clock(), tx.double_click_interval());
+            let point = [at.window_x, at.window_y];
+            app.pointer.pressed(point, clock, interval, at.touch());
             if let Some(main) = app.main() {
                 main.own_input();
             }
         })
+        .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
+            app.pointer.moved([at.window_x, at.window_y]);
+            tx.live_only();
+        })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
+            if !focused && let Some(main) = app.main_mut() {
+                main.leave_selection();
+            }
             tx.wake_at_unix_key(terminal_view::WAKE, app.time());
         })
         .w_full()
@@ -980,7 +1045,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
-        .children(add_project::overlay(look, main))
+        .children(add_project::overlay(app, look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
@@ -995,10 +1060,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(pull_checks_view::overlay(look, main).into_iter().flatten())
+        .children(pull_head_view::review(look, main))
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(project_menu::dialog(look, app, main))

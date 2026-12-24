@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# The tests of the native app's own, from programs that another machine built (task.yml):
+#   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n> [words...]
+# Part i of the tests of `it` whose names contain one of the words (`all`: every test), the slow ones (scripts/ci-slow-tests)
+# dealt out by their time. Part 1 also runs all the other tests and a trial of the program itself.
+set -uo pipefail
+programs=$(cd "$1" && pwd); part=$2; shift 2
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+export RUST_MIN_STACK=8388608 TALIA_AGENT_SCOPES= RUST_BACKTRACE=1
+failed=0
+# Some tests start the app's own program, by the path it was built at.
+mkdir -p "$root/native/target/debug" && cp "$programs/talia-native" "$root/native/target/debug/"
+app() { (cd "$root/native/crates/app" && CARGO_MANIFEST_DIR="$PWD" "$@"); }
+i=${part%/*} n=${part#*/}
+if [ "$i" = 1 ]; then
+  (cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-lib") || failed=1
+  (cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-it") || failed=1
+  app "$programs/lib" || failed=1
+  # The trial: the program itself starts and draws, and works with a real server (the tests that are named so).
+  for scene in light dark settings; do
+    if ! app "$programs/talia-native" --snap "$programs/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 1; then
+      echo "error: the app did not draw the scene $scene"; failed=1
+    fi
+  done
+  [ "$*" = all ] || app "$programs/it" real_rows:: server:: || failed=1
+fi
+[ $# -gt 0 ] || exit $failed
+app "$programs/it" --list --format terse > "$programs/said" || { echo "error: no whole list of the app's tests"; exit 1; }
+sed -n 's/: test$//p' "$programs/said" > "$programs/every"
+if [ "$*" = all ]; then cp "$programs/every" "$programs/all"
+else
+  # `keys::` is that module and not also `bare_keys::`, whose longest test takes 13 minutes.
+  # One with a "!" was asked for by somebody: no test with such a name is an error then, and not a module that has none.
+  for word in "$@"; do
+    case $word in '!'*) awk -v w="${word#!}" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w) { found = 1; exit } END { exit !found }' "$programs/every" || { echo "error: no test of the app has a name with ${word#!}"; failed=1; } ;; esac
+  done
+  for word in "${@#!}"; do awk -v w="$word" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w)' "$programs/every"; done | sort -u > "$programs/all"
+  [ -s "$programs/all" ] || { echo "warning: no test of the app has a name with: $*"; exit $failed; }
+fi
+# The slow ones go one by one to the machine that has the least so far, the others in turn.
+grep -E '^[0-9]' "$root/scripts/ci-slow-tests" | awk 'NR == FNR { is[$1]; next } $2 in is' "$programs/all" - > "$programs/slow"
+awk -v i="$i" -v n="$n" -v slow="$programs/slow" '
+  BEGIN { while ((getline line < slow) > 0) { split(line, a, " "); least = 1; for (m = 2; m <= n; m++) if (load[m] + 0 < load[least] + 0) least = m; load[least] += a[1]; at[a[2]] = least } }
+  $1 in at { if (at[$1] == i) print $1; next }
+  ++count % n == i - 1' "$programs/all" > "$programs/mine"
+echo "$(wc -l < "$programs/mine") of $(wc -l < "$programs/all") tests"
+if [ -s "$programs/mine" ]; then
+  mapfile -t names < "$programs/mine"
+  app "$programs/it" --exact "${names[@]}" || failed=1
+elif [ "$*" = all ]; then echo "error: no tests in this part"; failed=1; fi
+exit $failed

@@ -27,6 +27,10 @@ use crate::{Form, ProjectChange, ReadError, Shell, ShellReader, Trims, missed};
 const BATCH_SIZE: usize = 512;
 /// How long a batch waits for more changes to the same rows.
 const BATCH_WINDOW: Duration = Duration::from_millis(50);
+const LOOKUP_BATCH_SIZE: usize = 64;
+/// Repository lookups wait beside the rows, not with them: upstream has a stream
+/// of their own for them, and what is ready first is sent first.
+const LOOKUP_WINDOW: Duration = Duration::from_millis(25);
 
 /// Changes a client has guessed ahead of and waits to see confirmed.
 const ACKNOWLEDGED: [&str; 11] = [
@@ -97,12 +101,9 @@ struct Batch {
 }
 
 impl Batch {
+    /// The rows that changed; lookups are not counted.
     fn len(&self) -> usize {
         self.threads.len() + self.projects.len()
-    }
-
-    fn is_empty(&self) -> bool {
-        self.len() == 0 && self.identified.is_empty()
     }
 }
 
@@ -145,6 +146,7 @@ impl Pending {
     /// can come back with the last of their sequences and misses nothing.
     fn take(&mut self) -> Batch {
         let mut all = std::mem::take(&mut self.batch);
+        self.batch.identified = std::mem::take(&mut all.identified);
         if all.len() > BATCH_SIZE {
             let threads = all.threads.values().map(|thread| thread.sequence);
             let projects = all.projects.values().map(|project| project.sequence);
@@ -160,6 +162,22 @@ impl Pending {
         }
         all
     }
+
+    /// The folders whose lookups came first.
+    fn take_lookups(&mut self) -> Batch {
+        let count = self.batch.identified.len().min(LOOKUP_BATCH_SIZE);
+        Batch {
+            identified: self.batch.identified.drain(..count).collect(),
+            ..Batch::default()
+        }
+    }
+}
+
+/// When what has gathered of each kind is to be sent.
+#[derive(Default)]
+struct Due {
+    rows: Option<Instant>,
+    lookups: Option<Instant>,
 }
 
 /// [`Pending`], and the bell for who waits for it.
@@ -188,22 +206,47 @@ impl Queue {
         std::future::pending().await
     }
 
-    async fn wait_until(&self, is_so: impl Fn(&Pending) -> bool) {
-        while !is_so(&self.lock()) {
-            self.changed.notified().await;
+    /// The rows or the lookups, whichever is ready first, each a window after the
+    /// first of its kind was seen. `None` once all is sent and nothing more comes.
+    async fn next(&self, due: &mut Due) -> Option<Batch> {
+        loop {
+            let wake = {
+                let mut pending = self.lock();
+                let now = Instant::now();
+                let rows = pending.batch.len();
+                let lookups = pending.batch.identified.len();
+                if rows > 0 {
+                    due.rows.get_or_insert(now + BATCH_WINDOW);
+                }
+                if lookups > 0 {
+                    due.lookups.get_or_insert(now + LOOKUP_WINDOW);
+                }
+                let ended = pending.ended;
+                let ready = |at: &Instant, full| ended || full || *at <= now;
+                let rows = due.rows.filter(|at| ready(at, rows >= BATCH_SIZE));
+                let lookups = due
+                    .lookups
+                    .filter(|at| ready(at, lookups >= LOOKUP_BATCH_SIZE));
+                if lookups.is_some_and(|at| rows.is_none_or(|rows| at <= rows)) {
+                    due.lookups = None;
+                    return Some(pending.take_lookups());
+                }
+                if rows.is_some() {
+                    due.rows = None;
+                    return Some(pending.take());
+                }
+                if ended {
+                    return None;
+                }
+                due.rows.into_iter().chain(due.lookups).min()
+            };
+            match wake {
+                Some(at) => {
+                    let _ = tokio::time::timeout_at(at, self.changed.notified()).await;
+                }
+                None => self.changed.notified().await,
+            }
         }
-    }
-
-    /// `None` once all is sent and nothing more comes.
-    async fn next(&self) -> Option<Batch> {
-        let ended = |pending: &Pending| pending.ended;
-        self.wait_until(|pending| ended(pending) || !pending.batch.is_empty())
-            .await;
-        let deadline = Instant::now() + BATCH_WINDOW;
-        let is_full = |pending: &Pending| ended(pending) || pending.batch.len() >= BATCH_SIZE;
-        let _ = tokio::time::timeout_at(deadline, self.wait_until(is_full)).await;
-        let batch = self.lock().take();
-        (!batch.is_empty()).then_some(batch)
     }
 }
 
@@ -296,10 +339,17 @@ impl Subscriber<'_> {
         for change in projects.into_values() {
             let sequence = change.sequence;
             let item = match change.project {
-                Some(project) => Item::ProjectUpdated {
-                    sequence,
-                    project: serde_json::to_value(project)?,
-                },
+                Some(mut project) => {
+                    // Its lookup may have ended since the change was read, and
+                    // its frame gone out before a client knew the project.
+                    if let Some(projects) = &self.service.reader.projects {
+                        projects.identify_known(&mut project);
+                    }
+                    Item::ProjectUpdated {
+                        sequence,
+                        project: serde_json::to_value(project)?,
+                    }
+                }
                 None => Item::ProjectRemoved {
                     sequence,
                     project_id: change.project_id,
@@ -406,7 +456,8 @@ impl Subscriber<'_> {
         let queue = Arc::clone(&self.queue);
         let changes = self.changes(after);
         let send = async {
-            while let Some(batch) = queue.next().await {
+            let mut due = Due::default();
+            while let Some(batch) = queue.next(&mut due).await {
                 let items = self.items(batch).await?;
                 self.send(items).await?;
             }
@@ -566,6 +617,6 @@ mod tests {
             taken.extend(chunk);
         }
         assert_eq!(taken, (2..=1_201).collect::<Vec<i64>>());
-        assert!(pending.batch.is_empty());
+        assert_eq!(pending.batch.len(), 0);
     }
 }

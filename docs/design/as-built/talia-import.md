@@ -112,7 +112,7 @@ goes on that the other server still does. For users: `docs/running.md`.
   database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).
 
 **talia's own service** under the lock: systemd does not restart after exit code 78
-(`RestartPreventExitStatus`), so the service stays stopped, also after the import, until `talia service start`.
+(`RestartPreventExitStatus`), so the service stays stopped, also after the import, until `talia service restart`.
 The launchd agent has `KeepAlive`: macOS starts it again every five seconds, each time refused, and then for
 good once the import has ended. Not tried on a Mac.
 

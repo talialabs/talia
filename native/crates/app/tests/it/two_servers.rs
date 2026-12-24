@@ -886,6 +886,40 @@ fn save_again_is_heard_on_a_server_beside() {
     assert!(!there.save_again);
 }
 
+/// A server that was left while its message stood says it from out of sight.
+#[test]
+fn save_again_is_heard_on_a_server_out_of_sight() {
+    let mut runtime = crate::scene("light");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "light")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::warning("Not saved").action("Save again", |main| {
+            main.save_again = true;
+        }));
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    // The window stays where it is.
+    assert_eq!(runtime.state.machines.current.as_deref(), Some("env"));
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    assert!(!far.save_again);
+    // Nothing waits there for when it is shown again.
+    runtime.update(|app, tx| {
+        app.switch_machine("env-far", tx);
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!runtime.state.main_mut().expect("Far").save_again);
+}
+
 /// Presses the secondary button on what stands in this server's pane.
 fn secondary(two: &mut Two, at: usize, path: &str) {
     let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));
@@ -1688,5 +1722,31 @@ fn a_folder_opened_on_one_server_comes_up_after_the_keyboard_went_to_the_other()
     two.until("the new thread of the folder", |two| {
         two.front() == A && added(two).is_some()
     });
+    two.end();
+}
+
+#[test]
+fn retry_on_a_row_sends_again_to_the_server_of_its_pane() {
+    let mut two = Two::side_by_side();
+    two.click(B, "message");
+    two.types("break down");
+    two.runtime.key(KeyEvent::from(Key::Enter));
+    two.until("the failure's row", |two| two.find(B, "retry").is_some());
+    assert!(two.find(B, "failed-run").is_none(), "no strip beside it");
+    assert!(two.find(A, "retry").is_none());
+    let runs = |two: &Two, at| {
+        let thread = two.of(at).and_then(|main| main.thread());
+        thread.map_or(0, |thread| thread.runs.len())
+    };
+    assert_eq!((runs(&two, A), runs(&two, B)), (0, 1));
+
+    // The other pane has the keyboard as Retry is pressed.
+    two.click(A, "message");
+    assert_eq!(two.front(), A);
+    wait_out_a_double_click(&mut two.runtime);
+    two.click(B, "retry");
+    two.until("the run sent again", |two| runs(two, B) == 2);
+    two.until("its failure", |two| two.find(B, "retry").is_some());
+    assert_eq!(runs(&two, A), 0);
     two.end();
 }

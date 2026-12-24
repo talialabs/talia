@@ -5,12 +5,14 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
+use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::tabs::Direction;
 
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 const RESOURCES: &str = "server.getHostResources";
 
@@ -272,8 +274,83 @@ fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
     settle(&mut runtime);
     for machine in ["env-desk", "env-tower"] {
         go_to(&mut runtime, machine);
-        assert_eq!(runs_on(&runtime), ["Run on: Desk"], "{machine}");
+        assert_eq!(
+            runs_on(&runtime),
+            ["Run on: Desk", "Run on: Tower"],
+            "{machine}"
+        );
+        assert_eq!(choices(&runtime), ["Run on: Desk"], "{machine}");
     }
+}
+
+/// Of what says the machine, only what can be pressed.
+fn choices(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    let buttons = elements.filter(|one| one.focusable && one.role == "button");
+    let labels = buttons.filter_map(|one| one.label);
+    labels
+        .filter(|label| label.starts_with("Run on: "))
+        .collect()
+}
+
+/// The first message starts an agent there, so the machine is named also where there is nothing
+/// to choose (list-20).
+#[test]
+fn the_machine_is_named_where_a_project_is_on_one_of_two() {
+    let mut runtime = scene("spread-one");
+    assert_eq!(runs_on(&runtime), ["Run on: Desk"]);
+    assert_eq!(choices(&runtime), [""; 0]);
+    assert!(read(&runtime).lines().any(|line| line == "Desk"));
+
+    runtime.update(|app, _| {
+        main_of(app, "env-desk").view.connection = Connection::Waiting {
+            failures: 2,
+            reason: String::new(),
+        };
+    });
+    settle(&mut runtime);
+    assert_eq!(runs_on(&runtime), ["Run on: Desk (offline)"]);
+}
+
+/// Of the line under the field the branch gives way, not the machine.
+#[test]
+fn in_a_narrow_pane_the_machine_keeps_its_name() {
+    let width = |runtime: &Runtime<App>, end: &str| {
+        let elements = runtime.elements().into_iter();
+        { elements.filter(|one| one.path.ends_with(end)) }
+            .map(|one| (one.rect[0], one.rect[2]))
+            .next()
+            .unwrap_or_else(|| panic!("no {end}"))
+    };
+    let wide = scene_in("spread-one", (1360.0, 860.0), || scenes::NOW);
+    let narrow = scene_in("spread-one", (520.0, 620.0), || scenes::NOW);
+    let name = width(&wide, "/run-on-only").1;
+    assert!(name > 20.0, "{name}");
+    assert_eq!(width(&narrow, "/run-on-only").1, name);
+    let (left, branch) = width(&narrow, "/base-branch");
+    assert!(branch < width(&wide, "/base-branch").1);
+    assert!(left + branch <= 520.0, "{left} {branch}");
+}
+
+#[test]
+fn a_thread_without_a_project_names_its_machine_too() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let folder = main.new_draft().expect("a new thread").row.root.clone();
+        let mut config = main.server_config().value().clone();
+        config["scratchWorkspaceRoot"] = json!(folder);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(runtime.state.main().expect("main").draft_is_scratch());
+    assert_eq!(runs_on(&runtime), ["Run on: Desk"]);
+    assert_eq!(choices(&runtime), [""; 0]);
+}
+
+#[test]
+fn with_one_machine_known_none_is_named() {
+    assert_eq!(runs_on(&scene("new-thread")), [""; 0]);
 }
 
 /// Everything the window says.

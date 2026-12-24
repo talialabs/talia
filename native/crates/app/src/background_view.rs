@@ -73,12 +73,12 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
         if off {
             button.aria_disabled(true).opacity(0.5)
         } else {
-            button.on_press(|app: &mut App| {
+            button.on_press(crate::keys::meant(|app, _| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
                     main.stop_background(now);
                 }
-            })
+            }))
         }
     });
     let head = row()

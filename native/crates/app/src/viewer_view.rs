@@ -13,6 +13,7 @@ use crate::app::notices::Notice;
 use crate::app::viewer::{Open, Origin};
 use crate::app::{App, Main};
 use crate::attachments;
+use crate::dialogs;
 use crate::look::{Look, SMALL, TINY};
 use crate::{draw_view, file_tools_view, icons, pane_view};
 
@@ -293,16 +294,15 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
     let Some((name, bytes)) = app.main().and_then(Main::saved_picture) else {
         return;
     };
-    // It was asked for on the server the picture is of, whichever has the keyboard by then.
-    let asked = pane_view::Asked::from(app.main());
     let options = FileDialogOptions {
         title: "Save image".to_owned(),
         file_name: Some(name),
         ..FileDialogOptions::default()
     };
-    tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-        if let Ok(Some(path)) = chosen {
-            asked.there(app, |main| main.save_picture_to(&path, bytes));
+    dialogs::save(tx, options, move |app, path| {
+        // The picture is here already: whatever its pane shows by now, it is saved and told.
+        if let Some(main) = app.main_mut() {
+            main.save_picture_to(&path, bytes);
         }
     });
 }

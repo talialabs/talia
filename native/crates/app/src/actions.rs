@@ -709,6 +709,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             col()
                 .key("actions-list")
                 .role("menu")
+                .focus_group()
                 .label("Choose project action")
                 .children(list)
                 .on_escape(|app: &mut App, _: &mut Tx| {

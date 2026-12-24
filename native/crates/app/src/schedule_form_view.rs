@@ -10,9 +10,11 @@ use talia_native_client::time::Millis;
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
 use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::glance_view;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
-use crate::settings_page::{model_id, model_sign, models, picked, switch};
+use crate::prose::Prose as _;
+use crate::settings_page::{model_id, model_sign, models, of_account, picked, switch};
 use crate::sign_in_view::{alert, button, form_over_window};
 use crate::webhook_view;
 
@@ -21,7 +23,8 @@ const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_ORDER: [usize; 7] = [1, 2, 3, 4, 5, 6, 0];
 
 /// The dialog, while it is open, with the lists that lie over it.
-pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<El> {
+pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let now = app.now;
     let Some(editor) = main.task_editor() else {
         return Vec::new();
     };
@@ -54,6 +57,11 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
             look,
             "Project",
             project(look, main, editor, &mut layer),
+        ))
+        .child(labelled(
+            look,
+            "Runs on",
+            runs_on(look, app, main, editor, &mut layer),
         ))
         .child(workspace(look, editor))
         .child(labelled(
@@ -171,7 +179,7 @@ pub(crate) fn input(
         .key(field_key(field));
     // The title is the first field of the form that a press opened.
     if field == Field::Title {
-        opened(made, field_key(field))
+        opened(made.prose(), field_key(field))
     } else {
         made
     }
@@ -205,7 +213,6 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         return el();
     };
     TextArea::new(typed)
-        .spellcheck(true)
         .label("Prompt")
         .placeholder("What should the agent do each time this runs?")
         .width(None)
@@ -218,6 +225,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
+        .prose()
         .key("task-form-prompt")
 }
 
@@ -249,6 +257,41 @@ pub(crate) fn select(
                 then(main, id);
             }
         })
+}
+
+/// The machine the task is made on and then runs on, unattended. A new task can be given to any
+/// machine that is connected.
+fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
+    let name = main.environment.clone();
+    let sign = glance_view::machine(look, main.server_config().machine());
+    let machines = app.task_machines(main);
+    if editor.form.editing().is_some() || editor.saving() || machines.len() < 2 {
+        return row()
+            .key("task-form-machine")
+            .label(format!("Runs on: {name}"))
+            .gap(8.0)
+            .items_center()
+            .child(sign)
+            .child(text(name).font(SMALL).color(look.text).truncate());
+    }
+    let options = (machines.into_iter())
+        .map(|one| SelectOption::new(one.environment, one.label))
+        .collect();
+    let picker = select(
+        editor,
+        (List::Machine, "task-form-machine", "Runs on"),
+        options,
+        Some(app.fronted().to_owned()),
+        |_, _| (),
+    )
+    .leading(sign)
+    .on_choose(|app: &mut App, id, tx| {
+        if let Some(main) = app.main_mut() {
+            main.close_task_list();
+        }
+        app.move_new_task(id, tx);
+    });
+    row().child(picker.build(&look.kit, layer))
 }
 
 fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
@@ -303,9 +346,12 @@ fn model(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
             &selection.instance_id,
         ));
     }
-    let mut all = row()
-        .gap(8.0)
-        .child(picker.placeholder("Select a model").build(&look.kit, layer));
+    let picker = picker.placeholder("Select a model").build(&look.kit, layer);
+    let picker = match &selection {
+        Some(selection) => of_account(main, picker, selection),
+        None => picker,
+    };
+    let mut all = row().gap(8.0).child(picker);
     let effort = selection.and_then(|selection| {
         let model = catalog.model(&selection)?;
         let one = (model.traits.iter()).find(|one| one.id.to_lowercase().contains("effort"))?;

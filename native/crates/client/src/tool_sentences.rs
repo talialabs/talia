@@ -705,6 +705,7 @@ mod tests {
                 "cancelled" | "interrupted" => Status::Cancelled,
                 _ => Status::Running,
             },
+            ending: None,
             started: None,
             completed: None,
             kind: Kind::Tool(tool),

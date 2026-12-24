@@ -13,7 +13,11 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
   the roots looked up since are sent as a marked snapshot of their projects
   alone, once per subscriber, and a resume sends those the client's
   `knownProjectIdentities` does not cover. `upstream/identities.mjs` records
-  upstream's functions, `tests/it/identities.rs` compares.
+  upstream's functions, `tests/it/identities.rs` compares. While a subscriber
+  follows, lookups gather for 25 ms and rows for 50 ms, each on their own, and
+  what is ready first is sent first, as `ws.ts` merges its two streams: the
+  lookup of a new project's repository comes before or after its
+  `project.updated` by how long it took.
 - `ShellReader` for other crates: `thread_shell(id)`, `thread_snapshot()`.
 - Rows are read with upstream's own SQL (`src/sql/`), which
   `upstream/make-fixtures.mjs` captures from upstream's projection store while it

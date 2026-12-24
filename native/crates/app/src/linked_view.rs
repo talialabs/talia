@@ -181,9 +181,13 @@ fn connect_notice(look: &Look, read: &Read) -> Option<El> {
     };
     let detail = detail.map(|detail| text(detail).font(SMALL).color(look.muted).wrap());
     let enter = host.map(|host| {
+        let (machine, name) = (read.at().0.to_owned(), read.label().to_owned());
         row().justify_end().child(
-            button(look, "linked-enter-code", "Enter code", false)
-                .on_press(move |app: &mut App| app.pair_by_hand(host.as_deref())),
+            button(look, "linked-enter-code", "Enter code", false).on_press(
+                move |app: &mut App| {
+                    app.pair_by_hand(host.as_deref(), &machine, &name);
+                },
+            ),
         )
     });
     let card = col()
