@@ -751,11 +751,15 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
     });
     assert!(two.draft(A).is_empty());
     assert!(two.of(A).is_some_and(|main| main.files().is_empty()));
+    // Its chip is all that the field of the second says, and stays so.
+    let chips = |two: &Two| two.of(B).map_or(0, |main| main.draft.pills().count());
+    let kept = two.draft(B);
+    assert_eq!(chips(&two), 1, "{kept}");
     let field = two.find(A, "composer").expect("a field");
     let to = middle(&two, &field, 0.5);
     drag(&mut two, from, to);
     assert!(!two.draft(A).is_empty());
-    assert!(two.draft(B).is_empty());
+    assert_eq!((two.draft(B), chips(&two)), (kept, 1));
     assert_eq!(columns(&two), [1, 2]);
 
     // The edge between the two columns of the second is moved while the first has the keyboard.
@@ -884,6 +888,40 @@ fn save_again_is_heard_on_a_server_beside() {
     });
     let there = runtime.state.main_with(pane).expect("it");
     assert!(!there.save_again);
+}
+
+/// A server that was left while its message stood says it from out of sight.
+#[test]
+fn save_again_is_heard_on_a_server_out_of_sight() {
+    let mut runtime = crate::scene("light");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "light")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::warning("Not saved").action("Save again", |main| {
+            main.save_again = true;
+        }));
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    // The window stays where it is.
+    assert_eq!(runtime.state.machines.current.as_deref(), Some("env"));
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    assert!(!far.save_again);
+    // Nothing waits there for when it is shown again.
+    runtime.update(|app, tx| {
+        app.switch_machine("env-far", tx);
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!runtime.state.main_mut().expect("Far").save_again);
 }
 
 /// Presses the secondary button on what stands in this server's pane.

@@ -133,9 +133,7 @@ fn worktree_around(folder: &Path) -> Option<Half> {
     let at = folder
         .ancestors()
         .find(|it| fs::symlink_metadata(it.join(".git")).is_ok())?;
-    let file = fs::read_to_string(at.join(".git")).ok()?;
-    let target = file.strip_prefix("gitdir: ")?;
-    let record = resolve_path(at, target.trim_end_matches(['\r', '\n']));
+    let record = record_of(at)?;
     let common = fs::read_to_string(record.join("commondir")).ok()?;
     let common = resolve_path(&record, common.trim_end());
     let repository = match common.parent() {
@@ -148,6 +146,27 @@ fn worktree_around(folder: &Path) -> Option<Half> {
         common,
         record,
     })
+}
+
+/// Git's record of the worktree whose top folder is `at`, as its `.git` names
+/// it. git-annex leaves a link to the record where git wrote a file, which
+/// counts if the record names `at` in turn, as for the removal in `talia-git`.
+fn record_of(at: &Path) -> Option<PathBuf> {
+    let git = at.join(".git");
+    match fs::read_link(&git) {
+        Ok(link) if git.is_dir() => {
+            let record = resolve_path(at, &link.to_string_lossy());
+            let back = fs::read_to_string(record.join("gitdir")).ok()?;
+            let back = resolve_path(&record, back.trim_end_matches(['\r', '\n']));
+            let back = fs::canonicalize(back.parent()?).ok()?;
+            (back == fs::canonicalize(at).ok()?).then_some(record)
+        }
+        _ => {
+            let file = fs::read_to_string(&git).ok()?;
+            let target = file.strip_prefix("gitdir: ")?;
+            Some(resolve_path(at, target.trim_end_matches(['\r', '\n'])))
+        }
+    }
 }
 
 /// The unfinished worktree that the git folder `common` has at `worktree`, where

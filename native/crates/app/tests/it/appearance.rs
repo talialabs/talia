@@ -404,21 +404,27 @@ fn theme_files_are_checked_before_they_are_taken() {
         installed[0]
     );
 
-    // A full disk, which a file beside it that leads to `/dev/full` stands for, leaves the file
-    // whole.
-    #[cfg(target_os = "linux")]
-    {
-        let beside = folder.path().join("out.json.talia-new");
-        std::os::unix::fs::symlink("/dev/full", &beside).expect("a link");
-        runtime.state.export_theme("other", &out);
-        assert_eq!(std::fs::read_to_string(&out).expect("the file"), written);
-        assert!(std::fs::symlink_metadata(beside).is_err());
-        let said = main_of(&runtime).notices_said();
-        assert!(
-            said.iter().any(|one| one.1 == "Theme not exported"),
-            "{said:?}"
-        );
-    }
+    // Over a file it is replaced, and what somebody has beside it stays.
+    let beside = folder.path().join("out.json.talia-new");
+    std::fs::write(&beside, "theirs").expect("made");
+    runtime.state.export_theme("other", &out);
+    let written = std::fs::read_to_string(&out).expect("the file");
+    assert_eq!(
+        themes::parse_import(&written).expect("a theme"),
+        installed[1]
+    );
+    assert_eq!(std::fs::read_to_string(&beside).expect("kept"), "theirs");
+
+    // One that cannot be written is told.
+    let blocked = folder.path().join("a-folder.json");
+    std::fs::create_dir(&blocked).expect("made");
+    runtime.state.export_theme("other", &blocked);
+    assert!(blocked.is_dir());
+    let said = main_of(&runtime).notices_said();
+    assert!(
+        said.iter().any(|one| one.1 == "Theme not exported"),
+        "{said:?}"
+    );
 }
 
 #[test]

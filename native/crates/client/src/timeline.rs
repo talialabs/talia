@@ -288,6 +288,7 @@ fn shown_items(thread: &ThreadView, calls: Calls, asking: &HashSet<String>) -> V
             | Kind::Secret(_)
             | Kind::McpSignIn(_)
             | Kind::Handoff(_)
+            | Kind::ContextHandoff(_)
             | Kind::Link(_) => true,
             Kind::Approval(approval) => approval.waiting.pending,
             Kind::Notice { sign_in, .. } => *sign_in,
@@ -1073,6 +1074,7 @@ mod tests {
                 .collect(),
             older: Older::None,
             loaded: true,
+            behind: false,
             problem: None,
             queued: std::sync::Arc::default(),
             rewind: Default::default(),

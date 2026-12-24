@@ -1,6 +1,7 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
+use crate::tables;
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Detail, PullRef};
@@ -117,7 +118,7 @@ pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
 }
 
 fn linked(look: &Look, key: String, words: &str) -> Markdown {
-    look.typeset(Markdown::new(words), words)
+    look.typeset(tables::markdown(words, false), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
@@ -240,7 +241,11 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
             page,
             detail,
         ))
-        .children(crate::pull_talk_view::composer(look, main, detail))
+        .children(
+            // Not twice: it is open at the button.
+            crate::pull_talk_view::composer(look, main, detail)
+                .filter(|_| !main.pull_review_at_button()),
+        )
 }
 
 /// The workflow runs about it (`WorkflowRunsAbout`).

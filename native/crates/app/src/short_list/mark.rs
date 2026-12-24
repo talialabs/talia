@@ -4,7 +4,7 @@ use rune::{El, LoopSpec, el, icon, row};
 use talia_native_client::shell::inbox::Mark;
 
 use super::icons;
-use super::values::{DOT, MARK, NO_WIFI, RING, RING_ARC, RING_INK, TITLE_LINE, TURN};
+use super::values::{DOT, MARK, NO_WIFI, RING, RING_ARC, RING_INK, TITLE_LINE, TURN, TURN_RATE};
 use crate::look::Look;
 
 /// The mark's column, as high as the title's line; empty without a mark.
@@ -31,7 +31,7 @@ pub(super) fn sign(look: &Look, mark: Mark) -> El {
                 .child(part(&icons::RING_REST, RING_INK))
                 .child(part(&icons::RING_TOP, top));
             if turns {
-                ring.looping(LoopSpec::rotation(f64::from(TURN)))
+                ring.looping(LoopSpec::rotation(f64::from(TURN)).fps(TURN_RATE))
             } else {
                 ring
             }

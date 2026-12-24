@@ -23,7 +23,11 @@ pub(crate) fn short_in(
     let folder = tempfile::tempdir().expect("a folder");
     let chosen = json!({"sidebarThreadList": "short"}).to_string();
     std::fs::write(folder.path().join("preferences.json"), chosen).expect("the choice");
-    let runtime = scene_with(folder.path().to_owned(), name, size, clock);
+    let mut runtime = scene_with(folder.path().to_owned(), name, size, clock);
+    // A scene's screen reads no file by itself.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_preferences(Store::new(folder.path().to_owned()));
+    settle(&mut runtime);
     assert!(runtime.find("short-list").is_some(), "the short list");
     (runtime, folder)
 }
@@ -113,7 +117,8 @@ fn a_row_dragged_onto_settled_is_settled_at_once() {
         told(&runtime),
         [("thread.settle".into(), thread.clone(), Value::Null)]
     );
-    assert!(!names(&runtime).contains(&thread), "{:?}", names(&runtime));
+    // It is the open thread, which a closed section shows under its heading.
+    assert_eq!(under(&runtime, "section-Settled"), thread);
 }
 
 #[test]

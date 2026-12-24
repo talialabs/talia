@@ -81,6 +81,9 @@ pub(super) const RING_ARC: f32 = 0.8;
 pub(super) const NO_WIFI: f32 = 12.0;
 /// One turn of the ring, in seconds (`animate-spin`). `SidebarThreadRow.tsx:1024`.
 pub(super) const TURN: f32 = 1.0;
+/// How often a second the ring is drawn while it turns. Without a rate the window would draw at the
+/// display's for as long as any agent works.
+pub(super) const TURN_RATE: f32 = 24.0;
 
 // The second line.
 
