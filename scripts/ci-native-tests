@@ -25,11 +25,16 @@ if [ "$i" = 1 ]; then
   [ "$*" = all ] || app "$programs/it" real_rows:: server:: || failed=1
 fi
 [ $# -gt 0 ] || exit $failed
-app "$programs/it" --list --format terse | sed -n 's/: test$//p' > "$programs/every"
+app "$programs/it" --list --format terse > "$programs/said" || { echo "error: no whole list of the app's tests"; exit 1; }
+sed -n 's/: test$//p' "$programs/said" > "$programs/every"
 if [ "$*" = all ]; then cp "$programs/every" "$programs/all"
 else
   # `keys::` is that module and not also `bare_keys::`, whose longest test takes 13 minutes.
-  for word in "$@"; do awk -v w="$word" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w)' "$programs/every"; done | sort -u > "$programs/all"
+  # One with a "!" was asked for by somebody: no test with such a name is an error then, and not a module that has none.
+  for word in "$@"; do
+    case $word in '!'*) awk -v w="${word#!}" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w) { found = 1; exit } END { exit !found }' "$programs/every" || { echo "error: no test of the app has a name with ${word#!}"; failed=1; } ;; esac
+  done
+  for word in "${@#!}"; do awk -v w="$word" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w)' "$programs/every"; done | sort -u > "$programs/all"
   [ -s "$programs/all" ] || { echo "warning: no test of the app has a name with: $*"; exit $failed; }
 fi
 # The slow ones go one by one to the machine that has the least so far, the others in turn.

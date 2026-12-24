@@ -37,7 +37,9 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// lists of a page, such as a pull request's labels or people and those of the Diff tab. A control
 /// whose middle lies under such a list ("Comment on this line", "Copy file path") is not in reach
 /// while it is open: a press between its rows ends at the list. The scenes without a list press it.
-const OVER_THE_PAGE: [&str; 9] = [
+/// So do the tools of a device, which lie over the buttons beside its screen where the pane is
+/// narrow, as in the web app (`DeviceWorkspace.tsx`).
+const OVER_THE_PAGE: [&str; 10] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
@@ -47,6 +49,7 @@ const OVER_THE_PAGE: [&str; 9] = [
     "pull-menu",
     "pull-submenu",
     "views-menu",
+    "device-tools",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
@@ -465,6 +468,61 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
 ];
 
+/// Controls that do nothing in one screen alone, each with why. Which screen presses a control that
+/// several have differs from run to run, so without these the walk is red only now and then.
+const EXPECTED_IN: &[(&str, &str, &str)] = &[(
+    "pull-rewrite",
+    "button \"Description\"",
+    "finding 520: the heading does not fold the description while it is being rewritten",
+)];
+
+fn is_expected_in(screen: &str, control: &str) -> bool {
+    { EXPECTED_IN.iter() }.any(|(one, expected, _)| *one == screen && *expected == control)
+}
+
+/// The control of this name, in its screen as it opens.
+fn control_in(runtime: &Runtime<App>, screen: &str, control: &str) -> ElementInfo {
+    { controls(runtime).into_iter() }
+        .find(|one| name(one) == control)
+        .unwrap_or_else(|| panic!("{screen}: no {control}"))
+}
+
+/// Pressed first, each of [`EXPECTED_IN`] does nothing: one that does something needs no reason.
+#[test]
+fn what_is_expected_of_one_screen_is_so() {
+    for &(screen, control, _) in EXPECTED_IN {
+        let mut runtime = Screens { screen }.open();
+        let here = control_in(&runtime, screen, control);
+        assert!(!here.disabled, "{screen}: {control}");
+        assert_eq!(
+            press(&mut runtime, &here),
+            Some(false),
+            "{screen}: {control}"
+        );
+    }
+}
+
+/// The tools of a device lie over its button for a screenshot, which works once they are closed.
+#[test]
+fn a_screenshot_is_saved_when_the_tools_over_its_button_are_closed() {
+    let mut runtime = Screens {
+        screen: "device-tools",
+    }
+    .open();
+    let save = "button \"Save screenshot\"";
+    let drawn = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }.any(|one| name(&one) == save && !one.disabled)
+    };
+    let in_reach =
+        |runtime: &Runtime<App>| { controls(runtime).into_iter() }.find(|one| name(one) == save);
+    assert!(drawn(&runtime));
+    assert!(in_reach(&runtime).is_none(), "the tools lie over it");
+    runtime.click("device-tools-close");
+    settle(&mut runtime);
+    let here = in_reach(&runtime).expect("nothing lies over it");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
 /// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few
 /// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
 pub(crate) const STACK: usize = 8 << 20;
@@ -534,6 +592,9 @@ fn every_control_of(part: usize) {
         pressed += presses;
         off.extend(disabled);
         for control in here {
+            if is_expected_in(screen, &control) {
+                continue;
+            }
             dead.entry(control).or_default().push(screen);
         }
     }
