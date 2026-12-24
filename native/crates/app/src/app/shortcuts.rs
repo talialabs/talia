@@ -765,6 +765,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
+    if command == "chat.new" && main.reaches(&command, Reach::List) {
+        if !tx.key_repeat() {
+            app.new_thread_asked(tx);
+        }
+        return true;
+    }
     if command == "themeEditor.toggle" {
         if !tx.key_repeat() {
             app.toggle_theme_editor();

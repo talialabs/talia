@@ -52,6 +52,7 @@ fn opened(runtime: &Runtime<App>) -> Option<Option<String>> {
 /// Presses the new-thread button, types a message and presses Return.
 fn write_and_send(runtime: &mut Runtime<App>, words: &str) -> String {
     runtime.click("new-thread");
+    crate::take_the_current(runtime);
     settle(runtime);
     let id = main_of(runtime)
         .thread_id()
@@ -211,6 +212,7 @@ fn a_launch_whose_answer_was_lost_is_done_when_the_list_has_it() {
 fn a_new_threads_message_stays_while_another_thread_is_open() {
     let mut runtime = scene("tools");
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     let id = main_of(&runtime)
         .thread_id()
@@ -236,7 +238,7 @@ fn a_new_threads_message_stays_while_another_thread_is_open() {
     assert_eq!(&*main_of(&runtime).draft.text, "Half");
     // "New thread" takes only an empty one (`useHandleNewThread`); the written one is listed.
     runtime.key(new);
-    settle(&mut runtime);
+    crate::take_the_current(&mut runtime);
     assert_ne!(main_of(&runtime).thread_id(), Some(id.as_str()));
     assert!(main_of(&runtime).draft.text.is_empty());
     let listed = main_of(&runtime).listed_drafts();
@@ -300,6 +302,7 @@ fn a_thread_is_started_on_the_real_server() {
     let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
 
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "what to run it with", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
@@ -367,6 +370,7 @@ fn in_a_new_worktree(
         &scripts,
     ));
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "the branches", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| {
@@ -891,6 +895,7 @@ fn the_menu_of_a_row_works_on_the_real_server() {
     let home = Home::new();
     let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "what to run it with", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))

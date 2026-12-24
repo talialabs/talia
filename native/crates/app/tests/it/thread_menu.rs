@@ -597,6 +597,7 @@ fn the_menu_under_the_title_works_on_the_real_server() {
         call(&session, "projects.mutate", &project).await;
     });
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     until(&mut runtime, "what to run it with", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
