@@ -476,6 +476,7 @@ impl Main {
         let of = group.as_ref().map(|group| group.id.as_str());
         let id = self.empty_draft(&project.id, of);
         let id = id.unwrap_or_else(|| self.new_id("thread"));
+        self.start_over(&project, &id);
         self.begin_thread(&project.id, id.clone(), |main, id| {
             let instead_of = main.gives_way(id);
             main.give_tab_to(id);
@@ -487,6 +488,33 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
         }
+    }
+
+    /// An empty new thread that is taken again starts with the model the settings say now, not with
+    /// the one that was picked in it before it was left. One on the screen keeps its pick
+    /// (`useHandleNewThread`). A picked access stays, as upstream's does: it may also be that of a
+    /// prompt that comes back from a send to several models.
+    fn start_over(&mut self, project: &Project, id: &str) {
+        // A server that is not on the window keeps its panes, which nobody sees.
+        let seen = self.pane_of(id).is_some() && !self.aside;
+        if self.threads.find(id).is_none() || seen {
+            return;
+        }
+        if let Some(chosen) = self.field.chosen.get_mut(id) {
+            chosen.model = None;
+        }
+        let from = self.thread_row().filter(|row| row.id != id);
+        let carried = from.map(|row| row.selection.clone());
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) else {
+            return;
+        };
+        draft.several = None;
+        if let Some(carried) = carried.filter(|selection| !selection.model.is_empty()) {
+            draft.carried = Some(carried);
+        }
+        draft.aim(project, config, has_threads);
     }
 
     /// Opens the new thread of this id, with what is written where it is one already.
