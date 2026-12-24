@@ -285,6 +285,12 @@ impl App {
         self.machines.parked_main(environment_id)
     }
 
+    /// For tests: the shown screen is server `id`'s.
+    #[doc(hidden)]
+    pub fn name_scripted(&mut self, environment_id: &str) {
+        self.machines.current = Some(environment_id.to_owned());
+    }
+
     /// For tests: another connection takes the place of the shown one, as after pairing again. It
     /// has said nothing yet.
     #[doc(hidden)]
