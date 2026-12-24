@@ -1,5 +1,9 @@
 //! Where the tables of a Markdown text end. Each table has a button under it, and the renderer has
-//! no place for one inside a text, so the text is cut there.
+//! no place for one inside a text, so the text is cut there. And what of a table is drawn.
+
+use std::borrow::Cow;
+
+use rune_kit::Markdown;
 
 use crate::callouts::{self, Callout};
 
@@ -30,29 +34,146 @@ const DRAWN_CELLS: usize = 4_096;
 /// Past this many columns the text is no table to the parser, and all of it is shown as words.
 const PARSED_COLUMNS: usize = 1024;
 
-/// How many columns and rows under its head the table written in `source` has.
-fn size(source: &str) -> (usize, usize) {
-    let mut lines = source.lines().skip(1);
-    let rule = lines.next().unwrap_or_default().trim();
-    let cells = rule.trim_start_matches('|').trim_end_matches('|');
-    (cells.split('|').count(), lines.count())
-}
-
 /// Whether the table has too many cells to be made all at once, so that it would end in "… more
 /// rows". The web app shows every row.
-pub fn long(source: &str) -> bool {
-    let (columns, rows) = size(source);
+fn long(columns: usize, rows: usize) -> bool {
     rows > (DRAWN_CELLS / columns.clamp(1, DRAWN_COLUMNS)).max(1)
 }
 
-/// What to say under a table whose last columns are not drawn: the toolkit says nothing of them.
+/// Whether the toolkit draws only the first columns of it, and says nothing of the rest.
+fn wide(columns: usize) -> bool {
+    (DRAWN_COLUMNS + 1..=PARSED_COLUMNS).contains(&columns)
+}
+
+/// What to say under a table with a button whose last columns are not drawn.
 pub fn left_out(source: &str) -> Option<String> {
-    let (columns, _) = size(source);
-    (DRAWN_COLUMNS + 1..=PARSED_COLUMNS)
-        .contains(&columns)
-        .then(|| {
-            format!("{DRAWN_COLUMNS} of {columns} columns are shown. “Copy table” has all of them.")
-        })
+    let columns = columns(source.lines().nth(1)?.trim())?;
+    wide(columns).then(|| {
+        format!("{DRAWN_COLUMNS} of {columns} columns are shown. “Copy table” has all of them.")
+    })
+}
+
+/// The Markdown of `words` with every row of a long table, made as it comes into sight, and, at
+/// its end, how many columns are shown of each table too wide to be drawn: in a list or a quote
+/// too. `labelled`: the table the words end with has that said under it.
+pub fn markdown(words: &str, labelled: bool) -> Markdown {
+    if !words.contains('|') {
+        return Markdown::new(words);
+    }
+    let (tables, open) = every(words);
+    let long = tables.iter().any(|table| long(table.columns, table.rows));
+    let markdown = Markdown::new(&*noted(words, &tables, open, labelled));
+    // Set only where it matters: it keeps the toolkit from remembering a document.
+    if long {
+        markdown.windowed(true)
+    } else {
+        markdown
+    }
+}
+
+/// The words with what is left out of their tables said after them, where it moves nothing that is
+/// counted in them.
+fn noted<'a>(words: &'a str, tables: &[Table], open: bool, labelled: bool) -> Cow<'a, str> {
+    let mut said = (tables.iter())
+        .filter(|table| wide(table.columns) && !(labelled && table.ends))
+        .peekable();
+    // Words after a fence that is still open would be code.
+    if open || said.peek().is_none() {
+        return words.into();
+    }
+    let mut all = words.trim_end().to_owned();
+    for table in said {
+        all.push_str(&format!(
+            "\n\n*Of a table above, {DRAWN_COLUMNS} of {} columns are shown.*",
+            table.columns
+        ));
+    }
+    all.into()
+}
+
+/// A table wherever it stands: at the top, in a list or in a quote.
+struct Table {
+    columns: usize,
+    /// Those under its head.
+    rows: usize,
+    /// The words end with it.
+    ends: bool,
+}
+
+/// A line without the marks of the quotes and the list items it stands in.
+struct Bare<'a> {
+    quotes: usize,
+    /// It begins a list item.
+    item: bool,
+    words: &'a str,
+}
+
+fn bare(line: &str) -> Bare<'_> {
+    let (mut quotes, mut item, mut words) = (0, false, line.trim());
+    loop {
+        if let Some(rest) = words.strip_prefix('>') {
+            (quotes, words) = (quotes + 1, rest.trim_start());
+        } else if let Some(rest) = after_marker(words) {
+            (item, words) = (true, rest.trim_start());
+        } else {
+            return Bare {
+                quotes,
+                item,
+                words,
+            };
+        }
+    }
+}
+
+fn after_marker(line: &str) -> Option<&str> {
+    if let Some(rest) = line.strip_prefix(['-', '*', '+']) {
+        return rest.strip_prefix(' ');
+    }
+    let rest = line.trim_start_matches(|next: char| next.is_ascii_digit());
+    if rest.len() == line.len() {
+        return None;
+    }
+    rest.strip_prefix(['.', ')'])?.strip_prefix(' ')
+}
+
+/// Every table of the text, and whether a fence outside any quote is open at its end.
+fn every(text: &str) -> (Vec<Table>, bool) {
+    let lines: Vec<_> = text.lines().map(bare).collect();
+    let end = lines.iter().rposition(|line| !line.words.is_empty());
+    let end = end.map_or(0, |last| last + 1);
+    let (mut tables, mut index) = (Vec::new(), 0);
+    // The fence that is open, and in how many quotes.
+    let mut fence: Option<((char, usize), usize)> = None;
+    while index < lines.len() {
+        let Bare { quotes, words, .. } = lines[index];
+        // A fence ends with its quote.
+        fence = fence.filter(|&(_, depth)| quotes >= depth);
+        let part = |line: &&Bare| line.quotes == quotes && !line.item;
+        if let Some((open, _)) = fence {
+            if closes(words, open) {
+                fence = None;
+            }
+        } else if let Some(open) = opens(words) {
+            fence = Some((open, quotes));
+        } else if words.contains('|')
+            && let Some(next) = lines.get(index + 1).filter(part)
+            && let Some(columns) = columns(next.words)
+        {
+            let mut after = index + 2;
+            while (lines.get(after).filter(part)).is_some_and(|line| goes_on(line.words)) {
+                after += 1;
+            }
+            tables.push(Table {
+                columns,
+                rows: after - index - 2,
+                ends: after >= end,
+            });
+            index = after;
+            continue;
+        }
+        index += 1;
+    }
+    (tables, fence.is_some_and(|(_, depth)| depth == 0))
 }
 
 /// Cuts after every table that stands by itself, and around every callout that does. A table
@@ -169,14 +290,17 @@ fn top(line: &str) -> bool {
 
 /// The line of dashes under a table's head.
 fn rule(&(_, line): &(usize, &str)) -> bool {
-    let line = line.trim();
+    top(line) && columns(line.trim()).is_some()
+}
+
+/// How many columns the line of dashes under a head gives its table.
+fn columns(line: &str) -> Option<usize> {
     let cells = line.trim_start_matches('|').trim_end_matches('|');
-    top(line)
-        && line.contains('|')
-        && cells.split('|').all(|cell| {
-            let dashes = cell.trim().trim_start_matches(':').trim_end_matches(':');
-            !dashes.is_empty() && dashes.bytes().all(|byte| byte == b'-')
-        })
+    let dashes = |cell: &str| {
+        let dashes = cell.trim().trim_start_matches(':').trim_end_matches(':');
+        !dashes.is_empty() && dashes.bytes().all(|byte| byte == b'-')
+    };
+    (line.contains('|') && cells.split('|').all(dashes)).then(|| cells.split('|').count())
 }
 
 fn goes_on(line: &str) -> bool {
