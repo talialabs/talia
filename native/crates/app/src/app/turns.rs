@@ -209,6 +209,8 @@ impl Main {
     /// What the edit of `thread` added goes with the edit that is thrown away.
     fn drop_edit_files(&mut self, thread: &str) {
         let key = edit_key(thread);
+        self.forget_coming(&key);
+        self.forget_foreign(&key);
         self.field.take(&key);
         let files = self.take_files(&key);
         self.release_uploads(&files);
@@ -221,6 +223,31 @@ impl Main {
         self.field.give_back(thread, pictures);
         let files = self.take_files(&key);
         self.give_files_back(thread, files);
+        // What is not here yet follows.
+        self.move_coming(&key, thread);
+        self.move_foreign(&key, thread);
+        let waiting = self.unsent.uploads.iter_mut();
+        for (of, _) in waiting.filter(|(of, _)| *of == key) {
+            thread.clone_into(of);
+        }
+    }
+
+    /// Something the open edit adds is not at the server yet.
+    #[must_use]
+    pub fn edit_is_adding(&self) -> bool {
+        self.edit_files().is_some_and(|key| self.adding_to(&key))
+    }
+
+    fn adding_to(&self, key: &str) -> bool {
+        self.pictures_coming(key) > 0 || self.files_coming(key) > 0 || !self.files_ready_of(key)
+    }
+
+    /// The message of `key` holds a file or a picture, or one is on its way to it.
+    fn has_attached(&self, key: &str) -> bool {
+        !self.pictures_for(key).is_empty()
+            || !self.files_for(key).is_empty()
+            || self.pictures_coming(key) > 0
+            || self.files_coming(key) > 0
     }
 
     /// The open thread's.
@@ -464,7 +491,7 @@ impl Main {
             self.cancel_queued_edit();
             return;
         }
-        if self.pictures_coming(&key) > 0 || !self.files_ready_of(&key) {
+        if self.adding_to(&key) {
             let why = "Wait for the uploads, or retry or remove the ones that failed.";
             self.notice = Some(why.to_owned());
             return;
@@ -566,7 +593,9 @@ impl Main {
         });
         let mut left_files = self.take_files(&key);
         left_files.retain(|one| !files.iter().any(|sent| sent.tag == one.tag));
+        // And what was added while it was saved is still to be saved, also before it is here.
         newer |= !left.is_empty() || !left_files.is_empty();
+        newer |= self.pictures_coming(&key) > 0 || self.files_coming(&key) > 0;
         self.field.give_back(&key, left);
         self.give_files_back(&key, left_files);
         let shown = self.thread_id() == Some(thread.as_str());
@@ -630,11 +659,16 @@ impl Main {
         let Some(edit) = self.take_queued_edit() else {
             return;
         };
-        let changed = self.message_words().trim() != edit.original.trim();
-        if changed && edit.aside.is_empty() {
+        // What was taken off or added is as much of the edit as its words are.
+        let changed = !edit.removed.is_empty()
+            || self.has_attached(&edit_key(&thread))
+            || self.message_words().trim() != edit.original.trim();
+        if changed && edit.aside.is_empty() && !self.has_attached(&thread) {
+            self.keep_edit_files(&thread);
             self.lost_queued_edit(&thread, true);
             return;
         }
+        self.drop_edit_files(&thread);
         self.set_message_words(edit.aside);
         if changed {
             self.lost_queued_edit(&thread, false);

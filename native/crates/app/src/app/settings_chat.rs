@@ -192,6 +192,14 @@ impl Main {
         self.field.coming.waiting.retain(|(_, of)| of != thread);
     }
 
+    /// What is still being made for `from` goes to `to` instead.
+    pub(super) fn move_coming(&mut self, from: &str, to: &str) {
+        let waiting = self.field.coming.waiting.iter_mut();
+        for (_, of) in waiting.filter(|(_, of)| of == from) {
+            to.clone_into(of);
+        }
+    }
+
     fn make_ready(
         &mut self,
         thread: &str,
@@ -230,9 +238,11 @@ impl Main {
         let Some(waker) = self.field.coming.waker.clone() else {
             return false;
         };
-        if self.room_for(thread) {
+        // Where it goes is settled now: an edit may open or close while the disk is read.
+        let into = self.attaching_to(thread);
+        if self.room_for(&into) {
             let from = Given::Path(path.to_owned(), kind);
-            self.make_ready(thread, name, from, None, waker);
+            self.make_ready(&into, name, from, None, waker);
         }
         true
     }

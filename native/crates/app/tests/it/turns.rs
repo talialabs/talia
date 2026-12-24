@@ -587,6 +587,34 @@ fn the_files_of_a_queued_message_go_with_its_edit() {
     );
 }
 
+/// A file added to the edit of a message that then starts is not lost with the edit.
+#[test]
+fn what_an_edit_added_stays_when_its_message_starts() {
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    let run = main.view.thread.as_ref().expect("a thread").queued[1]
+        .run
+        .clone();
+    main.edit_queued(&run);
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+    main.attach(Picture::new("rail.png", png).expect("a picture"));
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.pictures_for(&thread).is_empty());
+
+    // It starts: the words were not touched, and the picture alone is an edit.
+    let mut view = main.view.clone();
+    let shown = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+    let queued = shown.queued.iter().filter(|one| one.run != run);
+    shown.queued = queued.cloned().collect::<Vec<_>>().into();
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.editing_queued().is_none());
+    assert_eq!(main.pictures_for(&thread).len(), 1);
+}
+
 /// A waiting message of several lines is one line until it is opened.
 #[test]
 fn a_queued_message_of_several_lines_can_be_read_in_full() {

@@ -857,7 +857,8 @@ impl Main {
     }
 
     pub fn attach_file_to(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
-        self.attach_typed(thread, name, bytes, None);
+        let into = self.attaching_to(thread);
+        self.attach_typed(&into, name, bytes, None);
     }
 
     /// `attach_file_to` of a file whose type may not be the one its name would give. Its number,
@@ -869,8 +870,6 @@ impl Main {
         bytes: Vec<u8>,
         mime: Option<&'static str>,
     ) -> Option<u64> {
-        let thread = self.attaching_to(thread);
-        let thread = thread.as_str();
         if !self.room_for(thread) {
             return None;
         }
@@ -933,14 +932,29 @@ impl Main {
 
     /// What the server says of an upload it was asked about: when it took it stays as it was.
     pub(super) fn upload_is(&mut self, thread: &str, tag: u64, upload: Upload) {
-        if let Some(file) = self.places.attached.file(thread, tag) {
+        if let Some(file) = self.file_of_upload(thread, tag) {
             file.upload = upload;
         }
     }
 
+    /// The file an upload is about, also when it has gone from an edit to its thread's message.
+    fn file_of_upload(&mut self, thread: &str, tag: u64) -> Option<&mut File> {
+        let files = &mut self.places.attached.files;
+        let from = match files.get(thread) {
+            Some(files) if files.iter().any(|file| file.tag == tag) => thread.to_owned(),
+            _ => (files.iter())
+                .find(|(_, files)| files.iter().any(|file| file.tag == tag))
+                .map(|(of, _)| of.clone())?,
+        };
+        files
+            .get_mut(&from)?
+            .iter_mut()
+            .find(|file| file.tag == tag)
+    }
+
     fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
         let now = self.ways.now;
-        if let Some(file) = self.places.attached.file(thread, tag) {
+        if let Some(file) = self.file_of_upload(thread, tag) {
             file.stored = matches!(upload, Upload::Done(_)).then_some(now);
             file.upload = upload;
         }

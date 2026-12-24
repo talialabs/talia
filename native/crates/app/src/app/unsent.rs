@@ -34,7 +34,7 @@ pub struct State {
     /// New threads read from disk, whose project the list does not show yet.
     waiting: Vec<Unsent>,
     /// Files read from disk that the server does not have yet: thread and tag.
-    uploads: Vec<(String, u64)>,
+    pub(super) uploads: Vec<(String, u64)>,
     /// Prompts put aside, the newest first.
     stash: Vec<Unsent>,
     /// Queued messages that were being written anew when the app ended or was paired again, by

@@ -467,9 +467,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // An edit is saved once what it adds is at the server.
-    let adding = main
-        .edit_files()
-        .is_some_and(|key| !main.files_ready_of(&key) || main.pictures_coming(&key) > 0);
+    let adding = main.edit_is_adding();
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
