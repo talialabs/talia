@@ -45,9 +45,9 @@ right, anything else is red.
 `parts-gallery states` draws each part at rest, under the pointer, pressed, with the keyboard,
 switched off, light and dark, long and narrow, and each change at its start, middle and end.
 `pictures.mjs` compares them with the approved ones in `crates/parts/pictures/`, and counts the
-frames a part asks for at rest. CI does this on one kind of machine (`native.yml`): fonts and
-graphics differ between machines. Where it is red, the run has the pictures it drew
-(`parts-pictures`). Who changed a look on purpose takes those into the folder (`--update` does the
+frames a part asks for at rest. No CI job does this yet: run it on the kind of machine the approved
+pictures were drawn on (Linux, x86-64), since fonts and graphics differ between machines. What it
+drew is in the `--out` directory. Who changed a look on purpose takes those into the folder (`--update` does the
 same from a run here), and the commit with them is what gets approved: the lead who merges opens the
 pictures that changed and says so.
 

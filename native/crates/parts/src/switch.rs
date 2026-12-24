@@ -70,8 +70,8 @@ impl Switch {
             (false, false) => 0.0,
         };
         let filled = self.on && !self.mixed;
-        // On a dark ground a knob of the ground's colour would be lost on a track that is off.
-        let knob_fill = if paint.kit.dark && !self.on && !self.mixed {
+        // On a dark ground a knob of the ground's colour would be lost on a track that is not filled.
+        let knob_fill = if paint.kit.dark && !filled {
             paint.muted
         } else {
             paint.raised
@@ -86,13 +86,9 @@ impl Switch {
             .padding(edge)
             .radius(high / 2.0)
             .role("switch")
-            .focus_ring(values::RING, values::RING_OFFSET, paint.kit.c.border_focus)
+            .focus_ring(values::RING, -values::RING, paint.ring())
             .motion(Spring::new(values::HOVER, 0.0))
-            .fill(if filled {
-                paint.words
-            } else {
-                paint.muted.alpha(0.3)
-            })
+            .fill(if filled { paint.words } else { paint.input })
             .child(el().animated_width(at, ease(values::KNOB)))
             .child(turned);
         let track = if self.mixed {

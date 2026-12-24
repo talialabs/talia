@@ -16,6 +16,7 @@ use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, commands, commits};
 
 use super::{Archived, FIRST, Named, PAGE};
+use crate::agent_sign::{self, Account, Kept};
 use crate::app::Main;
 use crate::app::fold::place;
 use crate::app::notices::Notice;
@@ -31,6 +32,8 @@ pub struct Agent {
     pub remote: Option<Remote>,
     pub title: String,
     pub driver: String,
+    /// Which account that is, where the logo alone does not say; none of one that is elsewhere.
+    pub account: Option<Kept>,
     pub model: Option<String>,
     pub effort: Option<String>,
     /// How it is doing, in words.
@@ -150,7 +153,8 @@ impl Main {
                 thread: Some(row.id.clone()),
                 remote: None,
                 title: talia_native_client::thread::agent::title(&row.title),
-                driver: row.provider.clone(),
+                driver: agent_sign::driver(self, &row.provider).to_owned(),
+                account: self.kept_account(&row.provider),
                 model,
                 effort,
                 status: status_word,
@@ -190,7 +194,8 @@ impl Main {
                 thread: Some(one.id.clone()),
                 remote: None,
                 title: agent::title(&one.title),
-                driver: instance.to_owned(),
+                driver: agent_sign::driver(self, instance).to_owned(),
+                account: self.kept_account(instance),
                 model,
                 effort,
                 status: status_word,
@@ -211,6 +216,10 @@ impl Main {
                 .then_with(|| left.key.cmp(&right.key))
         });
         rows
+    }
+
+    fn kept_account(&self, instance: &str) -> Option<Kept> {
+        agent_sign::plain(&self.catalog().list, instance).map(Account::keep)
     }
 
     fn of_line(&self, line: &Line) -> Agent {
@@ -258,7 +267,10 @@ impl Main {
             thread: line.thread.clone(),
             remote: line.remote.clone(),
             title: line.title.clone(),
-            driver: row.map(|row| row.provider.clone()).unwrap_or_default(),
+            driver: provider.map_or_else(String::new, |instance| {
+                agent_sign::driver(self, instance).to_owned()
+            }),
+            account: provider.and_then(|instance| self.kept_account(instance)),
             model,
             effort,
             status: panel::status_label(shown),
@@ -305,6 +317,7 @@ impl Main {
             remote: None,
             title: title.map_or_else(|| child.to_owned(), agent::title),
             driver: record.driver.clone(),
+            account: instance.and_then(|instance| self.kept_account(instance)),
             model,
             effort,
             status: panel::status_label(shown),

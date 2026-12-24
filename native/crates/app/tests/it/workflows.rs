@@ -1351,3 +1351,34 @@ fn a_pull_requests_page_asks_for_its_runs_and_shows_nothing_while_there_are_none
     settle(&mut runtime);
     assert!(said(&runtime).contains("Workflow runs"));
 }
+
+#[test]
+fn an_agents_step_has_the_logo_of_the_program_that_ran_it_on_its_line_and_its_card() {
+    let mut runtime = scene("workflows");
+    let logos = |runtime: &Runtime<App>, place: &str| {
+        let elements = runtime.elements();
+        let inside =
+            { elements.iter() }.filter(|one| one.path.split('/').any(|part| part == place));
+        inside
+            .filter(|one| one.key.as_deref() == Some("sign-claude"))
+            .count()
+    };
+    // The step "fix-links" ran in a thread of this machine, which runs on Claude.
+    click(&mut runtime, "workflow-row-run:r-nightly");
+    let (number, _) = reads(&runtime).pop().expect("read");
+    answered(
+        &mut runtime,
+        number,
+        talia_native::workflows_scenes::nightly(),
+    );
+    click(&mut runtime, "workflow-row-run:r-ship");
+    let (number, _) = reads(&runtime).pop().expect("read");
+    let mut detail = ship();
+    detail["steps"][2]["threadId"] = "t1".into();
+    answered(&mut runtime, number, detail);
+    click(&mut runtime, "workflow-step:fix-links");
+    assert_eq!(logos(&runtime, "workflow-step:fix-links"), 1);
+    assert_eq!(logos(&runtime, "workflow-agent"), 1);
+    // Who ran a step without a thread is not known.
+    assert_eq!(logos(&runtime, "workflow-step:review"), 0);
+}

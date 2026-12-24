@@ -34,7 +34,7 @@ pub struct State {
 impl App {
     fn about_is_open(&mut self) -> bool {
         self.main_mut()
-            .is_some_and(|main| main.settings_page() == Some(Page::About))
+            .is_some_and(|main| main.own_settings_page() == Some(Page::About))
     }
 
     /// Reads how the command stands when the page comes up, and forgets what was looked at when

@@ -27,7 +27,7 @@ fn kept(folder: &Path) -> Runtime<App> {
 }
 
 /// The same, with the folders on.
-fn folders(folder: &Path) -> Runtime<App> {
+pub(crate) fn folders(folder: &Path) -> Runtime<App> {
     let mut runtime = kept(folder);
     keep(&mut runtime, "boringSidebarEnabled", true.into());
     runtime
@@ -188,8 +188,17 @@ fn a_folder_folds_by_a_press_and_by_the_arrows_and_stays_folded() {
     let closed = rows(&runtime);
     assert!(closed.contains(&"t2".to_owned()) && !closed.contains(&"t3".to_owned()));
 
-    let again = folders(folder.path());
-    assert_eq!(rows(&again), closed);
+    // The next start opens the thread, and so its folder. It was kept closed: it is again once a
+    // thread in another folder is open.
+    let mut again = folders(folder.path());
+    assert_eq!(rows(&again), all);
+    again.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("h1");
+    });
+    settle(&mut again);
+    let kept = rows(&again);
+    assert!(kept.contains(&"h1".to_owned()), "{kept:?}");
+    assert!(!kept.iter().any(|id| id == "t2" || id == "t3"), "{kept:?}");
 
     // The header that was pressed has the keyboard.
     runtime.key(KeyEvent::from(Key::Right));

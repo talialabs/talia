@@ -56,7 +56,7 @@ const fn mark(kind: &'static str, png: &'static [u8], painted: bool) -> Mark {
     Mark { kind, png, painted }
 }
 
-fn decoded(png: &[u8], paint: Option<[u8; 3]>) -> Option<Pixels> {
+pub(crate) fn decoded(png: &[u8], paint: Option<[u8; 3]>) -> Option<Pixels> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;

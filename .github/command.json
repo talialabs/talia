@@ -1,0 +1,19 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "clippy",
+  "--locked",
+  "-p",
+  "talia-native-parts",
+  "--features",
+  "tooling",
+  "--all-targets",
+  "--",
+  "-D",
+  "warnings"
+ ],
+ "env": {},
+ "build": false
+}

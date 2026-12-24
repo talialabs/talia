@@ -1,18 +1,23 @@
 //! What a person sees of each part's movement, on Rune's own clock.
 
-use rune::{App as Host, AppSpec, Color, Cx, El, Env, Runtime, col};
+use rune::{App as Host, AppSpec, Color, Cx, Easing, El, Env, Runtime, col};
 use rune_kit::{Kit, PaletteSeed};
+use talia_native_parts::list::{self, Line, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::switch::{Size, Switch};
-use talia_native_parts::{Paint, checkbox, list};
+use talia_native_parts::{Paint, checkbox};
 
 struct Page {
     kit: Kit,
     on: bool,
+    ticked: bool,
     size: Size,
     mixed: bool,
     disabled: bool,
     rows: Vec<&'static str>,
+    /// What stands at the foot of a short list.
+    foot: Vec<&'static str>,
+    list: Rows,
     news: News<()>,
 }
 
@@ -25,23 +30,12 @@ fn paint(kit: &Kit) -> Paint<'_> {
         muted: color("#636363"),
         line: color("#e2e2e2"),
         hover: Color::BLACK.alpha(0.06),
+        input: color("#d4d4d8"),
     }
 }
 
 fn view(page: &Page, _: &mut Cx<Page>) -> El {
     page.news.begin();
-    let rows = page.rows.clone();
-    let count = rows.len();
-    let names = rows.clone();
-    let list = col()
-        .key("list")
-        .growth(rune::GrowthSpec::default())
-        .virtual_rows(
-            count,
-            50.0,
-            move |_: &Page, at| rows[at].into(),
-            move |_: &Page, at| list::row(col().h(50.0).label(names[at]).role("listitem")),
-        );
     let turn = Switch::new(page.on)
         .size(page.size)
         .mixed(page.mixed)
@@ -55,33 +49,61 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         turn.on_press(|page: &mut Page| page.on = !page.on)
     };
     let tick = |key: &str, on: bool, mixed: bool| {
-        rune_kit::Checkbox::new(on)
-            .indeterminate(mixed)
-            .label(key.to_owned())
+        checkbox::Checkbox::new(on)
+            .mixed(mixed)
+            .label(key)
             .hide_label()
-            .build(&page.kit)
+            .disabled(page.disabled)
+            .build(paint(&page.kit))
             .key(key.to_owned())
+    };
+    let lines = page.rows.iter().map(|name| Line::new(*name, 50.0));
+    let foot = { page.foot.iter() }.map(|name| Line::new(*name, 50.0).block(1));
+    let moves = page.list.place(lines.chain(foot), page.news.asked(&()));
+    let list = |key: &'static str, first: usize, names: &[&'static str]| {
+        let names = names.to_vec();
+        let (keyed, drawn) = (page.list.from(first), page.list.from(first));
+        col()
+            .key(key)
+            .growth(rune::GrowthSpec::default())
+            .scroll_anchor_off_top()
+            .virtual_rows(
+                names.len(),
+                50.0,
+                move |_: &Page, at| keyed.key(at).into(),
+                move |_: &Page, at| drawn.row(at, col().h(50.0).label(names[at]).role("listitem")),
+            )
+    };
+    let foot = (!page.foot.is_empty()).then(|| {
+        let foot = list("foot", page.rows.len(), &page.foot);
+        [page.list.room().key("room"), foot]
+    });
+    let list = list("list", 0, &page.rows);
+    let scroll = col().key("scroll");
+    let scroll = if moves {
+        page.news.moves(&(), scroll)
+    } else {
+        scroll.instant_changes()
     };
     let window = col()
         .w_full()
         .h_full()
         .child(turn)
         .child(tick("unticked", false, false))
-        .child(tick("ticked", true, false))
+        .child(tick("ticked", page.ticked, false))
         .child(tick("some", false, true))
-        .child(checkbox::mark(paint(&page.kit), true).key("mark-ticked"))
+        .child(checkbox::mark(paint(&page.kit), page.ticked).key("mark-ticked"))
         .child(checkbox::mark(paint(&page.kit), false).key("mark-unticked"))
         .child(
-            page.news.moves(
-                &(),
-                col()
-                    .key("scroll")
+            page.list.viewport(
+                scroll
                     .h(400.0)
                     .scroll(rune::ScrollSpec {
                         stick_bottom: false,
                     })
                     .child(rune::el().key("top").h(0.0))
-                    .child(list),
+                    .child(list)
+                    .children(foot.into_iter().flatten()),
             ),
         );
     page.news.window(window)
@@ -93,10 +115,13 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
     let host = Host::new_with(spec, move || Page {
         kit: dressed(),
         on: false,
+        ticked: true,
         size: Size::Usual,
         mixed: false,
         disabled: false,
         rows,
+        foot: Vec::new(),
+        list: Rows::default(),
         news: News::default(),
     });
     let mut runtime = host.headless_runtime((400.0, 600.0), Env::new(false, 1.0));
@@ -138,7 +163,6 @@ fn moved(runtime: &mut Runtime<Page>, rows: &[&'static str]) {
     runtime.update(|page, tx| {
         page.rows = rows.to_vec();
         page.news.ask((), tx, list::curve());
-        tx.keep_on_screen("top");
     });
 }
 
@@ -159,9 +183,11 @@ fn frames(runtime: &mut Runtime<Page>, count: usize) {
     }
 }
 
+/// Rune sleeps while a row waits for its turn to be seen, and wakes for it.
 fn rest(runtime: &mut Runtime<Page>) {
     for _ in 0..60 {
-        if !runtime.frame(FRAME) {
+        // What waits for its delayed start sleeps: no frame, and a wake that is set.
+        if !runtime.frame(FRAME) && runtime.next_wake().is_none() {
             assert!(!runtime.animating());
             return;
         }
@@ -196,20 +222,76 @@ fn with_reduced_motion_the_knob_is_there_at_once() {
     rest(&mut runtime);
 }
 
+/// How many of the frames of a second ask for one more, at once or at a later time.
+fn asked(runtime: &mut Runtime<Page>) -> usize {
+    let more = |_: &usize| runtime.frame(FRAME) || runtime.next_wake().is_some();
+    (0..60).filter(more).count()
+}
+
+#[test]
+fn a_switch_and_a_box_that_have_turned_ask_for_no_more_frames() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| {
+        page.on = true;
+        page.ticked = false;
+    });
+    rest(&mut runtime);
+    assert_eq!(asked(&mut runtime), 0);
+}
+
+#[test]
+fn a_switch_and_a_box_that_turn_in_a_covered_window_ask_for_no_frame() {
+    let mut runtime = window(&[]);
+    runtime.set_live_visible(false);
+    told(&mut runtime, |page| {
+        page.on = true;
+        page.ticked = false;
+    });
+    assert_eq!(asked(&mut runtime), 0);
+}
+
+/// How much of a row is seen that leaves, or one that comes, in the picture where the others have
+/// so much of their way to go. Rune has every fade one picture ahead.
+fn seen_leaving(frame: usize) -> f32 {
+    // Gone at 40 % of the way, not of the time.
+    (0.4 - (1.0 - left(frame + 1))).max(0.0) / 0.4
+}
+
+fn seen_coming(frame: usize) -> f32 {
+    ((1.0 - left(frame + 1)) - 0.6).max(0.0) / 0.4
+}
+
+/// How much of 150 ms of the browser's `ease-out` is still to go after so many frames.
+fn left(frames: usize) -> f32 {
+    let after = frames as f32 / 60.0 / 0.15;
+    1.0 - Easing::cubic(0.0, 0.0, 0.58, 1.0).eval(after.min(1.0))
+}
+
+#[track_caller]
+fn near(is: f32, should: f32) {
+    assert!((is - should).abs() < 0.3, "{is} instead of {should}");
+}
+
 #[test]
 fn the_others_close_up_behind_a_row_that_leaves() {
-    let mut runtime = window(&["a", "b", "c"]);
+    let mut runtime = window(&["a", "b", "c", "d"]);
     let first = top(&runtime, "a");
-    moved(&mut runtime, &["a", "c"]);
-    frames(&mut runtime, 2);
-    let (_, leaving) = row(&runtime, "b").expect("it is seen leaving");
-    assert!(leaving);
-    let at = top(&runtime, "c");
-    assert!(at > first + 60.0 && at < first + 95.0, "{at}");
-    assert_eq!(top(&runtime, "a"), first);
-    frames(&mut runtime, 12);
+    moved(&mut runtime, &["a", "c", "d"]);
+    // The first picture is the one that stood; from there it is the web app's own way.
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "a"), first);
+        near(top(&runtime, "c"), first + 50.0 + 50.0 * left(frame));
+        near(top(&runtime, "d"), first + 100.0 + 50.0 * left(frame));
+        let seen = seen_leaving(frame);
+        let is = row(&runtime, "b").map_or(0.0, |(at, leaving)| {
+            assert!(leaving);
+            near(at[0], first + 50.0);
+            at[2]
+        });
+        assert!((is - seen).abs() < 0.06, "{frame}: {is} instead of {seen}");
+    }
     assert!(row(&runtime, "b").is_none());
-    assert!((top(&runtime, "c") - first - 50.0).abs() < 0.5);
     rest(&mut runtime);
 }
 
@@ -218,11 +300,197 @@ fn the_others_make_room_for_a_row_that_comes() {
     let mut runtime = window(&["a", "c"]);
     let first = top(&runtime, "a");
     moved(&mut runtime, &["a", "b", "c"]);
-    frames(&mut runtime, 2);
-    let at = top(&runtime, "c");
-    assert!(at > first + 55.0 && at < first + 90.0, "{at}");
-    frames(&mut runtime, 12);
-    assert!((top(&runtime, "c") - first - 100.0).abs() < 0.5);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "c"), first + 100.0 - 50.0 * left(frame));
+        let seen = seen_coming(frame);
+        let (at, _) = row(&runtime, "b").expect("the row");
+        assert!((at[2] - seen).abs() < 0.06, "{frame}: {at:?}, not {seen}");
+    }
+    rest(&mut runtime);
+}
+
+#[test]
+fn a_first_row_drops_in() {
+    let mut runtime = window(&["b", "c"]);
+    let first = top(&runtime, "b");
+    moved(&mut runtime, &["a", "b", "c"]);
+    // Seen from 60 % of the way, with 40 % of its 40 points to go.
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "b"), first + 50.0 - 50.0 * left(frame));
+        let (at, _) = row(&runtime, "a").expect("the row");
+        if at[2] > 0.0 {
+            assert!(
+                (at[0] - (first - 40.0 * left(frame + 1))).abs() < 1.0,
+                "{at:?}"
+            );
+        }
+    }
+    near(top(&runtime, "a"), first);
+    rest(&mut runtime);
+}
+
+/// The row that leaves, where another of its name comes.
+fn leaves(runtime: &Runtime<Page>, name: &str) -> Option<[f32; 3]> {
+    let mut all = runtime.elements().into_iter();
+    let row = all.find(|one| one.exiting && one.label.as_deref() == Some(name))?;
+    Some([row.rect[1], row.rect[3], row.opacity])
+}
+
+#[test]
+fn a_first_row_that_leaves_fades_where_it_stood() {
+    let mut runtime = window(&["a", "b", "c"]);
+    let first = top(&runtime, "a");
+    moved(&mut runtime, &["b", "c"]);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "b"), first + 50.0 * left(frame));
+        if let Some([at, _, seen]) = leaves(&runtime, "a") {
+            near(at, first);
+            near(seen, seen_leaving(frame));
+        }
+    }
+    assert!(leaves(&runtime, "a").is_none());
+    rest(&mut runtime);
+}
+
+#[test]
+fn what_stands_at_the_foot_of_a_short_list_does_not_move() {
+    let mut runtime = window(&["a", "b", "c"]);
+    let first = top(&runtime, "a");
+    told(&mut runtime, |page| page.foot = vec!["Settled", "s"]);
+    rest(&mut runtime);
+    near(top(&runtime, "Settled"), first + 300.0);
+    moved(&mut runtime, &["b", "c"]);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "b"), first + 50.0 * left(frame));
+        near(top(&runtime, "Settled"), first + 300.0);
+        near(top(&runtime, "s"), first + 350.0);
+    }
+    rest(&mut runtime);
+}
+
+#[test]
+fn a_row_from_the_foot_of_a_long_list_goes_to_its_top() {
+    let mut runtime = window(&["a", "b", "c", "d", "e", "f"]);
+    let first = top(&runtime, "a");
+    told(&mut runtime, |page| {
+        page.foot = vec!["Settled", "s", "t", "u"];
+    });
+    rest(&mut runtime);
+    near(top(&runtime, "s"), first + 350.0);
+    runtime.update(|page, tx| {
+        page.rows.insert(0, "s");
+        page.foot = vec!["Settled", "t", "u"];
+        page.news.ask((), tx, list::curve());
+    });
+    let mut pictures = 0;
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        let on = 50.0 * (1.0 - left(frame));
+        near(top(&runtime, "a"), first + on);
+        near(top(&runtime, "Settled"), first + 300.0 + on);
+        // Its own place is taken by the row that comes above.
+        near(top(&runtime, "t"), first + 400.0);
+        pictures += usize::from(leaves(&runtime, "s").is_some());
+    }
+    assert!((1..4).contains(&pictures), "{pictures}");
+    rest(&mut runtime);
+    near(top(&runtime, "s"), first);
+    // The other way it is in another part of the list: it fades, though it goes one place only.
+    runtime.update(|page, tx| {
+        page.rows = vec!["s", "a", "b", "c", "d", "e"];
+        page.foot = vec!["Settled", "f", "t", "u"];
+        page.news.ask((), tx, list::curve());
+    });
+    frames(&mut runtime, 1);
+    assert!(leaves(&runtime, "f").is_some());
+    rest(&mut runtime);
+}
+
+#[test]
+fn a_list_that_changes_again_goes_on_from_where_it_is_seen() {
+    let mut runtime = window(&["a", "b", "c"]);
+    let first = top(&runtime, "a");
+    moved(&mut runtime, &["a", "c"]);
+    frames(&mut runtime, 4);
+    let on_its_way = top(&runtime, "c");
+    assert!(on_its_way > first + 55.0 && on_its_way < first + 95.0);
+    moved(&mut runtime, &["a", "b", "c"]);
+    frames(&mut runtime, 1);
+    near(top(&runtime, "c"), on_its_way);
+    frames(&mut runtime, 9);
+    near(top(&runtime, "c"), first + 100.0);
+    rest(&mut runtime);
+}
+
+#[test]
+fn a_row_that_goes_across_the_others_or_far_fades() {
+    let mut runtime = window(&["a", "b", "c", "d"]);
+    let first = top(&runtime, "a");
+    moved(&mut runtime, &["d", "a", "b", "c"]);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        for (at, name) in ["a", "b", "c"].into_iter().enumerate() {
+            near(
+                top(&runtime, name),
+                first + 50.0 * (at as f32 + 1.0) - 50.0 * left(frame),
+            );
+        }
+        let all = runtime.elements().into_iter();
+        for one in all.filter(|one| one.label.as_deref() == Some("d")) {
+            let place = if one.exiting { first + 150.0 } else { first };
+            assert!(
+                one.opacity == 0.0 || (one.rect[1] - place).abs() < 41.0,
+                "{one:?}"
+            );
+        }
+    }
+    rest(&mut runtime);
+    // Two places up is too far for a slide.
+    moved(&mut runtime, &["b", "c"]);
+    frames(&mut runtime, 1);
+    let two = { runtime.elements().into_iter() }
+        .filter(|one| one.label.as_deref() == Some("b"))
+        .count();
+    assert_eq!(two, 2);
+    rest(&mut runtime);
+    near(top(&runtime, "b"), first);
+}
+
+#[test]
+fn a_list_that_is_scrolled_down_stays_under_the_eyes() {
+    const NAMES: [&str; 20] = [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+        "17", "18", "19",
+    ];
+    let mut runtime = window(&NAMES);
+    runtime.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, 220.0));
+    rest(&mut runtime);
+    let stands = top(&runtime, "6");
+    // Above what is seen: nothing seen moves, in any picture.
+    let without: Vec<_> = NAMES.into_iter().filter(|name| *name != "2").collect();
+    moved(&mut runtime, &without);
+    for _ in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "6"), stands);
+        near(top(&runtime, "9"), stands + 150.0);
+    }
+    // At its end the viewport gives way, and what is seen comes along instead of jumping.
+    runtime.update(|_, tx| tx.scroll_to_bottom_instant("scroll"));
+    rest(&mut runtime);
+    let stands = top(&runtime, "17");
+    let without: Vec<_> = without.into_iter().filter(|name| *name != "18").collect();
+    moved(&mut runtime, &without);
+    let mut before = stands;
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "17"), stands + 50.0 - 50.0 * left(frame));
+        assert!(top(&runtime, "17") >= before - 0.1);
+        before = top(&runtime, "17");
+    }
     rest(&mut runtime);
 }
 
@@ -320,26 +588,36 @@ fn a_switch_is_turned_by_the_pointer_and_the_keys_unless_it_is_disabled() {
     assert!((turn.opacity - 0.64).abs() < 0.01, "{}", turn.opacity);
 }
 
-#[test]
-fn a_checkbox_is_a_small_square_that_fills_when_ticked() {
-    let runtime = window(&[]);
+/// The box of the checkbox with that key, and the mark in it.
+fn boxed(runtime: &Runtime<Page>, name: &str) -> (rune::ElementInfo, rune::ElementInfo) {
     let all = runtime.elements();
-    let boxes = |name: &str| {
-        let row = all
-            .iter()
-            .position(|one| one.key.as_deref() == Some(name))
-            .unwrap_or_else(|| panic!("{name}"));
-        all.iter()
-            .find(|one| one.parent == Some(row) && one.key.as_deref() == Some("control"))
-            .expect("its box")
-    };
+    let row = all.iter().position(|one| one.key.as_deref() == Some(name));
+    let row = row.unwrap_or_else(|| panic!("{name}"));
+    let square = all
+        .iter()
+        .position(|one| one.parent == Some(row) && one.key.as_deref() == Some("control"))
+        .expect("its box");
+    let mark = all
+        .iter()
+        .find(|one| one.parent == Some(square))
+        .expect("its mark");
+    (all[square].clone(), mark.clone())
+}
+
+#[test]
+fn a_checkbox_fills_when_ticked_and_has_a_dash_inside_its_edge_when_mixed() {
+    let runtime = window(&[]);
     for name in ["unticked", "ticked", "some"] {
-        assert_eq!(size(boxes(name)), [16.0, 16.0], "{name}");
-        assert_eq!(boxes(name).radius, 4.0, "{name}");
+        let (square, mark) = boxed(&runtime, name);
+        assert_eq!(size(&square), [16.0, 16.0], "{name}");
+        assert_eq!(square.radius, 4.0, "{name}");
+        assert_eq!(size(&mark), [12.0, 12.0], "{name}");
     }
-    assert_eq!(boxes("unticked").fill, Color::WHITE);
-    assert_eq!(boxes("ticked").fill, Color::BLACK);
-    assert_eq!(boxes("some").fill, Color::BLACK);
+    assert_eq!(boxed(&runtime, "ticked").0.fill, Color::BLACK);
+    assert_eq!(boxed(&runtime, "unticked").0.fill, Color::WHITE);
+    assert_eq!(boxed(&runtime, "some").0.fill, Color::WHITE);
+    assert_eq!(boxed(&runtime, "unticked").1.opacity, 0.0);
+    assert_eq!(boxed(&runtime, "some").1.opacity, 1.0);
     for (name, fill) in [
         ("mark-ticked", Color::BLACK),
         ("mark-unticked", Color::WHITE),
@@ -348,4 +626,28 @@ fn a_checkbox_is_a_small_square_that_fills_when_ticked() {
         assert_eq!(size(&mark), [16.0, 16.0], "{name}");
         assert_eq!((mark.radius, mark.fill), (4.0, fill), "{name}");
     }
+}
+
+#[test]
+fn a_disabled_checkbox_keeps_its_fill_and_is_dimmed() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| page.disabled = true);
+    rest(&mut runtime);
+    let (square, mark) = boxed(&runtime, "ticked");
+    assert_eq!(square.fill, Color::BLACK);
+    assert!((square.opacity - 0.64).abs() < 0.01, "{}", square.opacity);
+    assert!(mark.opacity > 0.0);
+}
+
+#[test]
+fn in_dark_a_mixed_switch_has_the_knob_of_one_that_is_off() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| page.kit = Kit::neutral(true));
+    rest(&mut runtime);
+    let off = knob_of(&runtime).fill;
+    assert_eq!(found(&runtime, "switch").fill, color("#d4d4d8"));
+    told(&mut runtime, |page| page.mixed = true);
+    rest(&mut runtime);
+    assert_eq!(knob_of(&runtime).fill, off);
+    assert_ne!(off, Color::WHITE);
 }

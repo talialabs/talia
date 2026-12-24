@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
-use crate::{settings_page, usage_limits_view, usage_model_view};
+use crate::{agent_sign, settings_page, usage_limits_view, usage_model_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -634,7 +634,7 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
         let sign = if ask.driver == "claudeAgent" {
             mark(look, Provider::Claude, 18.0)
         } else {
-            icon(&icons::AGENT, 18.0).color(look.muted)
+            agent_sign::logo(look, &ask.driver, 18.0)
         };
         let switch = settings_page::switch(look, on)
             .key(format!("usage-allow-{}", ask.instance))
@@ -871,10 +871,12 @@ fn active(usage: &Usage) -> Vec<Provider> {
 }
 
 pub(crate) fn mark(look: &Look, provider: Provider, size: f32) -> El {
+    let sign = agent_sign::logo(look, provider.driver(), size);
     if provider == Provider::Claude {
-        icon(&icons::CLAUDE, size).color(hex("#d97757").unwrap_or(look.claude))
+        // The colour of the brand, on the charts and beside them.
+        sign.color(hex("#d97757").unwrap_or(look.claude))
     } else {
-        icon(&icons::AGENT, size).color(look.muted)
+        sign
     }
 }
 

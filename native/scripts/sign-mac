@@ -125,7 +125,7 @@ sign() {
     codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/talia"
   fi
   codesign --force --options runtime --timestamp --entitlements "$entitlements" --sign "$identity" "$app"
-  codesign --verify --strict --verbose=2 "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
   codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
 
   # The disk image holds the app as it is signed now: its ticket can only come after it.
@@ -157,7 +157,7 @@ fi
 told() { sed -n "s/^$1 //p" "$kept/about"; }
 version=$(told version) commit=$(told commit) profile=$(told profile)
 folder=$kept/$name app=$kept/$name/talia.app image=$kept/$name.dmg
-codesign --verify --strict "$app" || fail "the signature of $app is broken"
+codesign --verify --deep --strict "$app" || fail "the signature of $app is broken"
 codesign --verify --strict "$image" || fail "the signature of $image is broken"
 
 if [ "$notarize" = false ]; then

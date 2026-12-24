@@ -32,7 +32,11 @@ impl Worker {
             .iter_mut()
             .filter(|one| one.fold.is_untouched())
         {
-            if let Some(thread) = kept.read_thread(one.fold.id()).await {
+            if let Some(mut thread) = kept.read_thread(one.fold.id()).await {
+                // Already asked for: the copy may lack the latest until the server says.
+                if one.fold.is_behind() {
+                    thread.await_sync();
+                }
                 read.push(thread.id().to_owned());
                 one.fold = thread;
             }

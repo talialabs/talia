@@ -9,8 +9,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::client::Call;
+use crate::palette;
 use crate::shell::ThreadRow;
 use crate::store::Store;
+use crate::time::Millis;
 
 pub const METHOD: &str = "orchestration.searchThreads";
 /// How long the field rests before the server is asked (`THREAD_SEARCH_DEBOUNCE_MS`).
@@ -288,50 +290,15 @@ pub fn highlight(text: &str, query: &str) -> Vec<Range<usize>> {
     merged
 }
 
-/// The threads whose title, branch or project holds every word of the query, the best first. The
-/// web app ranks by a finer score; here a title that starts with the query stands before one that
-/// holds it, then one that holds all its words, then the rest, and the newest first among equals.
+/// The threads that the words find, the best first, ranked as the command palette ranks them (see
+/// [`palette::searched`]).
 #[must_use]
-pub fn titles(threads: &[Arc<ThreadRow>], query: &str) -> Vec<Arc<ThreadRow>> {
-    let (inner, exact) = unwrap_quotes(query);
-    let phrase = fold(inner);
-    if phrase.is_empty() {
-        return Vec::new();
-    }
-    let words: Vec<&str> = if exact {
-        vec![phrase.as_str()]
-    } else {
-        phrase.split(' ').collect()
-    };
-    let mut ranked: Vec<(u8, &Arc<ThreadRow>)> = threads
-        .iter()
-        .filter_map(|thread| {
-            let title = fold(&thread.title);
-            let rest = [
-                title.as_str(),
-                &fold(thread.branch.as_deref().unwrap_or_default()),
-                &fold(&thread.project),
-            ];
-            let found = words
-                .iter()
-                .all(|word| rest.iter().any(|field| field.contains(word)));
-            found.then(|| {
-                let place = if title.starts_with(&phrase) {
-                    0
-                } else if title.contains(&phrase) {
-                    1
-                } else if words.iter().all(|word| title.contains(word)) {
-                    2
-                } else {
-                    3
-                };
-                (place, thread)
-            })
-        })
-        .collect();
-    ranked.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.at.cmp(&a.1.at)));
-    let ranked = ranked.into_iter().take(TITLE_LIMIT);
-    ranked.map(|(_, thread)| Arc::clone(thread)).collect()
+pub fn titles(threads: &[Arc<ThreadRow>], query: &str, now: Millis) -> Vec<Arc<ThreadRow>> {
+    let ranked = palette::searched(threads, query, now).into_iter();
+    ranked
+        .take(TITLE_LIMIT)
+        .map(|at| Arc::clone(&threads[at]))
+        .collect()
 }
 
 #[cfg(test)]
@@ -426,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn titles_that_start_with_the_query_come_first() {
+    fn titles_are_ranked_as_the_palette_ranks_them() {
         let row = |id: &str, title: &str, at| {
             Arc::new(ThreadRow::sample(
                 id,
@@ -437,20 +404,23 @@ mod tests {
             ))
         };
         let threads = [
-            row("1", "Paint the lamp", 1),
-            row("2", "Lamp log", 2),
+            row("1", "Lamplighter notes", 4),
+            row("2", "Paint the lamp", 1),
             row("3", "Unrelated", 3),
-            row("4", "Lamp oil", 4),
+            row("4", "Lamp oil", 2),
         ];
         let found = |query: &str| -> Vec<String> {
-            titles(&threads, query)
+            titles(&threads, query, 100)
                 .iter()
                 .map(|thread| thread.id.clone())
                 .collect()
         };
-        assert_eq!(found("lamp"), ["4", "2", "1"]);
+        // A whole word before the beginning of one, then the order given.
+        assert_eq!(found("lamp"), ["2", "4", "1"]);
         // The project counts as well.
-        assert_eq!(found("harbour lamp"), ["4", "2", "1"]);
-        assert!(found("\"log lamp\"").is_empty());
+        assert_eq!(found("harbour lamp"), ["2", "4", "1"]);
+        // A letter short.
+        assert_eq!(found("unrelted"), ["3"]);
+        assert!(found("\"oil lamp\"").is_empty());
     }
 }

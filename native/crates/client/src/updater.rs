@@ -4,16 +4,19 @@
 //! 1. a later version than this one, by the list of releases ([`crate::releases::offered`]);
 //! 2. `SHA256SUMS` of that release and the download, over HTTPS from the one address built in, up
 //!    to a size ([`fetch`]);
+//!    or both out of a folder on this computer ([`versions`]);
 //! 3. the download's SHA-256 against its line there, through the handle it is then unpacked from;
 //! 4. unpacked into a private folder beside the app, files and folders only ([`unpack`]), and
 //!    asked for its version;
-//! 5. nothing more until a person presses;
+//! 5. nothing more until a person presses, but that one out of a folder is asked what it needs,
+//!    after 1 to 4 and the signature ([`versions::Needs`]);
 //! 6. then the app starts itself once more as the watcher ([`swap::finish`]) and quits. The watcher
 //!    looks at all of it again, swaps the two versions in one step, starts the new one and waits
 //!    until that has shown its window. If it does not, the watcher swaps them back.
 //!
 //! Whatever fails before the swap deletes what was fetched and leaves the app as it is. The version
-//! before stays in the folder beside the app until the next update.
+//! before lies in the folder beside the app until the new one has shown its window, and is deleted
+//! then.
 
 pub mod attempts;
 pub mod fetch;
@@ -22,6 +25,7 @@ pub mod signature;
 pub mod states;
 pub mod swap;
 pub mod unpack;
+pub mod versions;
 
 use std::path::{Path, PathBuf};
 
@@ -36,6 +40,8 @@ pub struct Package {
     pub app: &'static str,
     /// The program in it, or nothing where it is one itself.
     program: &'static str,
+    /// The server in it, or nothing where it has none.
+    server: &'static str,
 }
 
 impl Package {
@@ -56,6 +62,12 @@ impl Package {
         }
     }
 
+    /// The server that comes with the app, where it brings one.
+    #[must_use]
+    pub fn server(&self, app: &Path) -> Option<PathBuf> {
+        (!self.server.is_empty()).then(|| app.join(self.server))
+    }
+
     /// The app that `program` belongs to.
     #[must_use]
     pub fn app_of(&self, program: &Path) -> Option<PathBuf> {
@@ -72,12 +84,14 @@ pub const LINUX: Package = Package {
     top: "talia-desktop-linux-x64",
     app: "talia-desktop",
     program: "",
+    server: "",
 };
 pub const MAC: Package = Package {
     archive: "talia-mac-app-arm64.zip",
     top: "talia-mac-app-arm64",
     app: "talia.app",
     program: "Contents/MacOS/talia-native",
+    server: "Contents/MacOS/talia",
 };
 
 /// Why there is no update. Nothing was changed then. The words are for the person: they hold
@@ -108,6 +122,8 @@ pub enum Failure {
     NotNewer(String),
     #[error("This copy cannot be replaced by the app: {0}.")]
     Place(&'static str),
+    #[error("The folder of versions cannot be used: {0}.")]
+    Versions(String),
     #[error("Another update is under way.")]
     Busy,
     #[error("The folder of the app cannot be used: {0}.")]
@@ -118,6 +134,10 @@ pub enum Failure {
     Signature(String),
     #[error("Version {0} does not start on this computer. The version before is back.")]
     DoesNotStart(String),
+    #[error(
+        "Version {0} showed no window within a minute, and the version before is back. If the screen was locked or asleep meanwhile, that is why: install it again."
+    )]
+    Unseen(String),
     #[error("The update to {0} was cut off, and the version before stayed.")]
     CutOff(String),
     #[error("Stopped.")]

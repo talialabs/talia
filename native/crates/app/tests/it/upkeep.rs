@@ -7,7 +7,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::upkeep::Field;
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Main, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::threads::actions::archive;
@@ -26,7 +26,11 @@ const RECLAIM: &str = "server.reclaimDatabaseSpace";
 
 /// The calls that were made, oldest first: number, method, payload.
 fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
-    let Server::Scripted(actions) = &main_of(runtime).server else {
+    asked_of(main_of(runtime))
+}
+
+fn asked_of(main: &Main) -> Vec<(u64, &'static str, Value)> {
+    let Server::Scripted(actions) = &main.server else {
         panic!("a scene has no server");
     };
     actions
@@ -1238,32 +1242,123 @@ fn two_machines() -> Runtime<App> {
     runtime
 }
 
+/// The attic's screen, which is not shown.
+fn attic<T>(runtime: &mut Runtime<App>, look: impl FnOnce(&Main) -> T) -> T {
+    look(
+        runtime
+            .state
+            .scripted_aside("environment-attic")
+            .expect("attic"),
+    )
+}
+
+fn shown_and_about(runtime: &Runtime<App>) -> (Option<String>, Option<String>) {
+    (
+        runtime.state.machines.current.clone(),
+        main_of(runtime).settings_about().map(str::to_owned),
+    )
+}
+
 #[test]
-fn picking_another_machine_shows_the_page_there_and_drops_the_question() {
+fn picking_another_machine_shows_its_page_and_leaves_the_window_where_it_is() {
+    let workshop = Some("environment-workshop".to_owned());
     let mut runtime = two_machines();
     click(&mut runtime, "delete-now");
     assert!(said(&runtime).contains("Delete now on workshop?"));
-    runtime.update(|app, tx| app.settings_of_machine("environment-attic", Page::Maintenance, tx));
+    runtime.update(|app, _| app.open_settings_of("environment-attic", Page::Maintenance));
     settle(&mut runtime);
+    let about = Some("environment-attic".to_owned());
+    assert_eq!(shown_and_about(&runtime), (workshop.clone(), about));
     assert_eq!(
-        runtime.state.machines.current.as_deref(),
-        Some("environment-attic")
+        attic(&mut runtime, Main::settings_page),
+        Some(Page::Maintenance)
     );
-    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
     assert!(runtime.find("delete-now-question").is_none());
     assert!(asked(&runtime).is_empty());
 
-    // Back by the picker itself: nothing waits, and nothing was sent to either.
+    // What is pressed now is asked of the attic, and of nothing else.
+    click(&mut runtime, "delete-now");
+    // Both screens are filled alike, so both call their machine by the same name.
+    assert!(runtime.find("delete-now-question").is_some());
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-now-confirm");
+    let there: Vec<_> = attic(&mut runtime, asked_of);
+    assert_eq!(there.len(), 1, "{there:?}");
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+
+    // Back by the picker itself: the attic keeps no page.
     name_the_machines(&mut runtime);
     click(&mut runtime, "settings-machine-trigger");
     click(&mut runtime, "settings-machine-option-environment-workshop");
-    assert_eq!(
-        runtime.state.machines.current.as_deref(),
-        Some("environment-workshop")
-    );
+    assert_eq!(shown_and_about(&runtime), (workshop, None));
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
-    assert!(runtime.find("delete-now-question").is_none());
+    assert_eq!(attic(&mut runtime, Main::settings_page), None);
     assert!(asked(&runtime).is_empty());
+}
+
+/// A field's text is handed out rather than lent, so typing takes another way than pressing.
+#[test]
+fn what_is_typed_on_another_machines_page_is_that_machines() {
+    let mut runtime = two_machines();
+    runtime.update(|app, _| app.open_settings_of("environment-attic", Page::Worktrees));
+    settle(&mut runtime);
+    let prefix = |main: &Main| main.upkeep_field(Field::Prefix).text.clone();
+    let here = prefix(main_of(&runtime));
+    click(&mut runtime, "branch-prefix");
+    runtime.key(KeyEvent::from(Key::End));
+    type_in(&mut runtime, "x");
+    assert!(attic(&mut runtime, prefix).ends_with('x'));
+    assert_eq!(prefix(main_of(&runtime)), here);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let there = attic(&mut runtime, asked_of);
+    assert_eq!(there.len(), 1, "{there:?}");
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+}
+
+#[test]
+fn a_button_that_leads_on_from_another_machines_page_leads_there_about_that_machine() {
+    let mut runtime = two_machines();
+    runtime.update(|app, _| app.open_settings_of("environment-attic", Page::Maintenance));
+    settle(&mut runtime);
+    click(&mut runtime, "view-diagnostics");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diagnostics));
+    assert_eq!(
+        main_of(&runtime).settings_about(),
+        Some("environment-attic")
+    );
+    assert_eq!(
+        attic(&mut runtime, Main::settings_page),
+        Some(Page::Diagnostics)
+    );
+    click(&mut runtime, "close-settings");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(attic(&mut runtime, Main::settings_page), None);
+}
+
+#[test]
+fn a_page_without_a_picker_names_its_machine_when_there_are_several() {
+    let mut runtime = scene("archive");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Archived));
+    assert!(runtime.find("settings-machine-named").is_none());
+    runtime.update(|app, _| {
+        let known = |id: &str, label: &str| Machine {
+            environment_id: id.to_owned(),
+            label: label.to_owned(),
+            origin: format!("https://{label}.example.test"),
+            current: id == "environment-workshop",
+        };
+        app.machines.known = vec![
+            known("environment-workshop", "workshop"),
+            known("environment-attic", "attic"),
+        ];
+        app.main_mut().expect("the main screen").environment = "workshop".into();
+    });
+    settle(&mut runtime);
+    let named = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("settings-machine-named"))
+        .and_then(|one| one.text);
+    assert_eq!(named.as_deref(), Some("on workshop"));
 }
 
 #[test]

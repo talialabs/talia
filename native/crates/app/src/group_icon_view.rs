@@ -139,10 +139,11 @@ fn icon_grid(look: &Look, key: &str, names: &[&str], draft: &Draft) -> El {
     grid(key.to_owned(), cells.collect())
 }
 
-fn pane(key: &str, children: Vec<El>) -> El {
+/// What there is to pick, at most as high as `room`: the buttons under it are to stay in the window.
+fn pane(key: &str, room: f32, children: Vec<El>) -> El {
     col()
         .key(key.to_owned())
-        .h(232.0)
+        .h(room.clamp(96.0, 232.0))
         .gap(10.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -150,7 +151,7 @@ fn pane(key: &str, children: Vec<El>) -> El {
         .children(children)
 }
 
-fn lucide(look: &Look, edit: &IconEdit, draft: &Draft) -> Vec<El> {
+fn lucide(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
     let search = TextInput::new(&edit.search)
         .label("Search Lucide icons")
         .placeholder("Search all Lucide icons")
@@ -184,10 +185,10 @@ fn lucide(look: &Look, edit: &IconEdit, draft: &Draft) -> Vec<El> {
             }
         }
     }
-    vec![search, pane("group-icon-pane", inside)]
+    vec![search, pane("group-icon-pane", room, inside)]
 }
 
-fn emoji(look: &Look, edit: &IconEdit, draft: &Draft) -> Vec<El> {
+fn emoji(look: &Look, edit: &IconEdit, draft: &Draft, room: f32) -> Vec<El> {
     let mut inside = Vec::new();
     for (at, section) in picker().emojis.iter().enumerate() {
         inside.push(said(look, &section.label));
@@ -216,7 +217,7 @@ fn emoji(look: &Look, edit: &IconEdit, draft: &Draft) -> Vec<El> {
         .build(&look.kit)
         .key("group-icon-custom");
     vec![
-        pane("group-emoji-pane", inside),
+        pane("group-emoji-pane", room, inside),
         said(look, "Or paste any emoji"),
         custom,
     ]
@@ -279,7 +280,7 @@ fn colors(look: &Look, draft: &Draft) -> El {
 }
 
 /// How the heading will look, and the picker.
-pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize) -> El {
+pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, room: f32) -> El {
     let draft = edit.draft();
     // What would be saved; while that is not right yet, no icon.
     let chosen = edit.chosen().flatten();
@@ -316,12 +317,13 @@ pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize) -> 
     };
     let kinds = SegmentedControl::new(&["Icons", "Emoji", "Monogram"], Some(at))
         .label("Icon type")
+        .width(None)
         .on_pick(|app: &mut App, picked, _: &mut Tx| app.group_icon_kind(picked))
         .build(&look.kit)
         .key("group-icon-kind");
     let inside = match draft.kind {
-        Kind::Lucide => lucide(look, edit, &draft),
-        Kind::Emoji => emoji(look, edit, &draft),
+        Kind::Lucide => lucide(look, edit, &draft, room),
+        Kind::Emoji => emoji(look, edit, &draft, room),
         Kind::Monogram => monogram(look, edit),
     };
     col()

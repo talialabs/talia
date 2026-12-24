@@ -9,7 +9,7 @@ use talia_native_client::updater::states::Update;
 
 use crate::{scene, settle};
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     { runtime.elements().into_iter() }.any(|element| {
         [element.text, element.label, element.accessible_name]
             .into_iter()
@@ -148,6 +148,7 @@ fn after_a_download_or_an_install_that_failed_there_is_the_releases_page() {
                 version: "0.2.0".to_owned(),
                 page: page.to_owned(),
                 notes: String::new(),
+                folder: None,
             });
             app.main_mut().expect("a window").open_settings(Page::About);
         });
@@ -183,7 +184,7 @@ fn turned_off_nothing_is_looked_for_and_the_about_page_says_why() {
 }
 
 #[cfg(target_os = "linux")]
-mod restart {
+pub(crate) mod restart {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
@@ -204,16 +205,16 @@ mod restart {
     use crate::workflows::{editing, write_more};
 
     /// An app whose watcher writes down what it was told, and "gone" when the app let go of it.
-    const WATCHES: &str = "home=$(dirname \"$0\")\nread -r order\n\
+    pub(crate) const WATCHES: &str = "home=$(dirname \"$0\")\nread -r order\n\
                            printf '%s' \"${order:-gone}\" >\"$home/told.new\"\n\
                            mv \"$home/told.new\" \"$home/told\"\n";
 
-    struct Copy {
-        home: tempfile::TempDir,
-        app: PathBuf,
+    pub(crate) struct Copy {
+        pub(crate) home: tempfile::TempDir,
+        pub(crate) app: PathBuf,
     }
 
-    fn program(path: &Path, version: &str, then: &str) {
+    pub(crate) fn program(path: &Path, version: &str, then: &str) {
         let said = format!("[ \"$1\" = --release-version ] && echo 'talia {version}' && exit");
         std::fs::write(path, format!("#!/bin/sh\n{said}\n{then}")).expect("a program");
         let runs = std::fs::Permissions::from_mode(0o755);
@@ -252,7 +253,7 @@ mod restart {
 
     impl Copy {
         /// This app, as `this` version of it.
-        fn installed(&self, this: &str) -> Installed {
+        pub(crate) fn installed(&self, this: &str) -> Installed {
             Installed {
                 package: LINUX,
                 app: self.app.clone(),
@@ -269,7 +270,7 @@ mod restart {
             folder.join("left")
         }
 
-        fn told(&self) -> String {
+        pub(crate) fn told(&self) -> String {
             let start = Instant::now();
             loop {
                 if let Ok(told) = std::fs::read_to_string(self.home.path().join("told")) {
@@ -283,12 +284,17 @@ mod restart {
             }
         }
 
-        fn was_told(&self) -> bool {
+        pub(crate) fn was_told(&self) -> bool {
             self.home.path().join("told").exists()
         }
     }
 
-    fn prepared(runtime: &mut Runtime<App>) {
+    /// The press on the About page.
+    pub(crate) fn ask(runtime: &mut Runtime<App>) {
+        runtime.update(|app, _| app.press_update());
+    }
+
+    pub(crate) fn prepared(runtime: &mut Runtime<App>) {
         let start = Instant::now();
         while runtime.state.updater.preparing() {
             assert!(start.elapsed() < Duration::from_secs(20), "not prepared");
@@ -300,7 +306,7 @@ mod restart {
     #[test]
     fn only_a_yes_and_the_quit_after_it_hand_over_to_the_watcher() {
         let (mut runtime, copy) = ready();
-        runtime.click("release");
+        ask(&mut runtime);
         settle(&mut runtime);
         assert!(says(&runtime, "Install update 0.2.0 and restart talia?"));
         // The threads of a server that the app did not start go on.
@@ -315,7 +321,7 @@ mod restart {
             }
             settle(&mut runtime);
             assert!(runtime.find("update-question").is_none(), "{leave}");
-            runtime.click("release");
+            ask(&mut runtime);
             settle(&mut runtime);
         }
         assert_eq!(runtime.take_shell_request(), None);
@@ -367,7 +373,7 @@ mod restart {
             claim_in(&store, Request::default(), Some(&installed), by_update)
         };
         assert!(matches!(starts("0.1.0", false), Claimed::Runs(_)));
-        runtime.click("release");
+        ask(&mut runtime);
         settle(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);
@@ -450,7 +456,7 @@ mod restart {
         let folder = Folder::take(&copy.app).expect("the update's folder");
         program(&folder.staged(LINUX), "0.2.0", "exit 0\n");
         drop(folder);
-        runtime.click("release");
+        ask(&mut runtime);
         settle(&mut runtime);
         runtime.click("update-restart");
         prepared(&mut runtime);

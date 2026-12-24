@@ -1,6 +1,8 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
+use std::rc::Rc;
+
 use rune::{
     El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration, Tx,
     col, el, icon, row, text,
@@ -13,18 +15,22 @@ use talia_native_client::time::Millis;
 use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
+use talia_native_client::shortcuts::Context;
 use talia_native_client::turns::resume;
 
 use crate::app::continuation::Resume;
+use crate::app::missing_folder::MISSING;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
+use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
+use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
-    pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -71,6 +77,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
+    } else if link.contains("](t3-context://v1/image/") {
+        // Of one that is not here: what is has its own (`attached_words.rs`).
+        Some(&icons::PICTURE)
+    } else if link.contains("](t3-context://v1/file/") {
+        Some(&icons::FILE)
     } else if link.starts_with('$') {
         Some(&icons::ZAP)
     } else if link.starts_with('@') || link.starts_with('[') && !link.contains("](t3-") {
@@ -87,8 +98,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
+    let thread = main.thread_id().unwrap_or_default();
+    let signs = Rc::new(main.attached_signs(look, thread));
+    let pictures = Rc::clone(&signs);
     let field = TextArea::new(&main.draft)
-        .spellcheck(true)
         .label("Message")
         .placeholder(
             main.prompt_suggestion()
@@ -101,6 +114,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Delete takes out the chip behind the caret, which stays where it is.
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && let Some(thread) = main.thread_id().map(str::to_owned)
+            {
+                main.follow_chips(&thread);
+            }
+        })
         // Also a press that moves no caret is the person's.
         .on_input_press(|app: &mut App, _, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -111,13 +132,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
+        .pill_image(move |link| pictures.picture(link))
+        .pill_style(move |link| signs.style(link))
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(crate::app::quotes::copy_of)
         .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
             };
-            if main.open_mention(link) {
+            let thread = main.thread_id().map(str::to_owned);
+            if main.open_mention(link)
+                || thread.is_some_and(|thread| main.open_attached(&thread, link))
+            {
                 return true;
             }
             let opened = main.open_comment(link, [press.x, press.y]);
@@ -129,6 +155,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
+        .prose()
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
@@ -154,6 +181,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
@@ -214,7 +242,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .child(action(look, main, app.now)),
                 ),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
+        .children(
+            choose::menu(look, main, app.now).filter(|_| !elsewhere && main.menu_of().is_none()),
+        );
     let card = col()
         .key("composer")
         .w_full()
@@ -278,6 +308,9 @@ fn typed(app: &mut App, _: &mut Tx) {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.chips_for_links();
+        if let Some(thread) = main.thread_id().map(str::to_owned) {
+            main.follow_chips(&thread);
+        }
         main.typed(now);
     }
 }
@@ -286,7 +319,9 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
+        && (main.suggestion_key(event, tx)
+            || crate::ways_view::key(main, event)
+            || crate::new_thread::field_key(main, event, tx))
     {
         return true;
     }
@@ -398,21 +433,18 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
     let asked_from = app.place();
     let pane = app.main().map(Main::pane);
-    tx.open_files(
-        FileDialogOptions::default(),
-        move |app: &mut App, chosen, _: &mut Tx| {
-            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                return;
-            };
-            // The files were chosen for the thread the button was pressed on.
-            if app.place() == asked_from
-                && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
-            {
-                main.attach_files(&paths);
-            }
-            app.leave_pane(entered);
-        },
-    );
+    dialogs::open_several(tx, FileDialogOptions::default(), move |app, paths| {
+        let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+            return;
+        };
+        // The files were chosen for the thread the button was pressed on.
+        if app.place() == asked_from
+            && let Some(main) = app.main_mut()
+        {
+            main.attach_files(&paths);
+        }
+        app.leave_pane(entered);
+    });
 }
 
 /// What the empty field says.
@@ -431,7 +463,6 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None if main.is_running() => "Add to what it is doing",
         None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }
@@ -453,12 +484,13 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         if main.turn_stopping(now) {
             return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
         }
-        return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
+        let stop = keys::meant(|app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.stop(now);
             }
         });
+        return round(look, "stop", "Stop", &icons::STOP, true).on_press(stop);
     }
     if let Some(offer) = main.resume_offer() {
         return resume(look, &offer);
@@ -467,6 +499,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     // being rewound. While files are on their way it can be pressed all the same, and goes when
     // they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
+    // Nor into one whose folder is gone; a waiting message can be changed all the same.
+    let missing = (!editing && main.missing_folder().is_some()).then_some(MISSING);
+    let held = missing.or(held);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
@@ -477,7 +512,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
     let can = can && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
-    let queues = main.follow_up_queues(false);
+    let by_default = main.follow_up_queues(false);
+    // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
+    let queues = main.follow_up_queues(main.command_held);
     // While the history is offered for compaction, Send does that first.
     let offer = main
         .compaction_offer()
@@ -506,17 +543,40 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if queues => send.help(format!("{} with Return steers instead", keys::MOD)),
-        None if main.is_running() => {
-            send.help(format!("{} with Return queues it instead", keys::MOD))
-        }
+        None if main.is_running() => send.help(other_way(main, by_default)),
         None => send,
     };
     if can {
-        send.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
+        send.on_press(keys::meant(|app, tx| {
+            // With ⌘ (Ctrl) the other of queue and steer (`handleSubmitMessage`).
+            let other = tx.mods().cmd;
+            sends(app, tx, move |main, tx| {
+                main.send_as(tx, main.follow_up_queues(other));
+            });
+        }))
     } else {
         send
     }
+}
+
+/// `dispatchTooltip`: what a click does while a turn runs, and what does the other.
+fn other_way(main: &Main, by_default: bool) -> String {
+    let (click, other) = if by_default {
+        ("queue", "steer")
+    } else {
+        ("steer", "queue")
+    };
+    // As the keys are bound while the field has the keyboard and a turn runs.
+    let context = Context {
+        mac: cfg!(target_os = "macos"),
+        composer_focus: true,
+        turn_running: true,
+        composer_requires_modifier: matches!(main.return_does(false, false), Return::Line),
+        ..Context::default()
+    };
+    let keys = palette_view::keys_while(main, "composer.sendAlternate", context)
+        .map_or_else(String::new, |keys| format!(" or {keys}"));
+    format!("Click to {click}, {}-click{keys} to {other}", keys::MOD)
 }
 
 /// "Resume thread", in the place of the button that sends.
@@ -543,7 +603,9 @@ fn resume(look: &Look, offer: &Resume) -> El {
     };
     let button = button.help(offer.status.unwrap_or(name));
     if on {
-        button.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::resume_thread))
+        button.on_press(keys::meant(|app, tx| {
+            sends(app, tx, Main::resume_thread);
+        }))
     } else {
         button
     }

@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::shell::across::Placed;
 use crate::shell::{Section, ThreadRow, order};
-use crate::store::{Store, write_whole};
+use crate::store::Store;
 use crate::time::Millis;
 
 pub mod drag;
@@ -366,7 +366,10 @@ fn sort_active<'a>(
 
 /// `sortPinnedThreadsByOrderKey`: those with a key by it, then the others newest first, the
 /// threads of a group oldest first where its oldest is.
-fn sort_pinned<'a>(pinned: &mut [Placed<'a>], group: &impl Fn(&Placed<'a>) -> Option<&'a str>) {
+pub(crate) fn sort_pinned<'a>(
+    pinned: &mut [Placed<'a>],
+    group: &impl Fn(&Placed<'a>) -> Option<&'a str>,
+) {
     let keys = member_keys(pinned, &[], group, |it, member, _| Own {
         created: member.created,
         at: Millis::MIN,
@@ -403,7 +406,11 @@ fn sort_pinned<'a>(pinned: &mut [Placed<'a>], group: &impl Fn(&Placed<'a>) -> Op
 
 /// Each group's rows side by side (`adjacentGroupMembers`): where its first one is, or with
 /// `first`, the groups before every row without one.
-fn together<'a, T>(rows: Vec<T>, group: &impl Fn(&T) -> Option<&'a str>, first: bool) -> Vec<T> {
+pub(crate) fn together<'a, T>(
+    rows: Vec<T>,
+    group: &impl Fn(&T) -> Option<&'a str>,
+    first: bool,
+) -> Vec<T> {
     let mut blocks: Vec<(bool, Vec<T>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
     for row in rows {
@@ -507,6 +514,17 @@ pub fn outline(
     open: impl Fn(usize) -> bool,
     toggled: &[String],
 ) -> Vec<Line> {
+    outline_with(groups, open, |group, _| closed(part, group, toggled))
+}
+
+/// [`outline`] where `closed` says whether a group is, by its id and whether it holds the open
+/// thread.
+#[must_use]
+pub fn outline_with(
+    groups: &[Option<&str>],
+    open: impl Fn(usize) -> bool,
+    closed: impl Fn(&str, bool) -> bool,
+) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut members: HashMap<&str, Vec<usize>> = HashMap::new();
     for (at, group) in groups.iter().enumerate() {
@@ -521,13 +539,14 @@ pub fn outline(
             continue;
         };
         if let Some(rows) = members.remove(group) {
-            let closed = closed(part, group, toggled);
+            let open_here = rows.iter().any(|row| open(*row));
+            let closed = closed(group, open_here);
             if closed {
                 shut.insert(group);
             }
             lines.push(Line::Heading(Heading {
                 group: group.to_owned(),
-                open_here: rows.iter().any(|row| open(*row)),
+                open_here,
                 rows,
                 closed,
             }));
@@ -572,9 +591,9 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_toggled_groups(&self, toggled: &[String]) -> io::Result<()> {
-        self.make_folder()?;
+        let _held = self.hold_choices()?;
         let kept = talia_json::stringify(&json!(toggled));
-        write_whole(&self.folder().join(TOGGLED), kept.as_bytes())
+        self.put_private_as::<Vec<String>>(TOGGLED, kept.as_bytes())
     }
 }
 
@@ -593,6 +612,24 @@ mod tests {
         store.keep_toggled_groups(&["b".to_owned()]).expect("kept");
         assert_eq!(std::fs::read_to_string(held).expect("read"), r#"["a"]"#);
         assert_eq!(store.toggled_groups(), ["b"]);
+    }
+
+    #[test]
+    fn the_folded_headings_are_private_and_half_a_file_is_set_aside() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        let file = folder.path().join(TOGGLED);
+        let half = r#"["pinned:a"#;
+        std::fs::write(&file, half).expect("written");
+        store.keep_toggled_groups(&["b".to_owned()]).expect("kept");
+        let aside = folder.path().join("thread-groups.json.bad");
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(file).expect("there").permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
     }
 
     #[test]

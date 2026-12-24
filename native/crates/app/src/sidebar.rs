@@ -2,6 +2,7 @@
 //! the user or rests, and under them the shelves "Working" and "Settled". The web app's folder and
 //! new-thread buttons and its row of pages at the bottom are not here: this app has not got those.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -14,24 +15,24 @@ use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
-use talia_native_parts::list;
+use talia_native_parts::fold;
+use talia_native_parts::list::{self, Rows};
 
 use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
-use crate::app::list_motion::Scrolled;
 use crate::app::news::Place;
 use crate::app::one_list::{Listed, RowHints};
-use crate::app::palette::Page;
+use crate::app::short_list as short_rules;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -46,11 +47,14 @@ use crate::glance_view;
 use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
+use crate::logo;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
-use crate::palette_view::keycap;
+use crate::palette_view::{keycap, keys_of};
 use crate::project_setup_view::icon;
+use crate::prose::Prose as _;
 use crate::row_layout_view::{self, Pieces};
+use crate::short_list;
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
@@ -60,8 +64,8 @@ use crate::{pressure_view, release_view};
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
-/// So wide the list has room for the name beside the window's buttons and the arrows.
-const NAMED: f32 = 236.0;
+/// So wide the list has room for the drawn name beside the window's buttons, the mark and the arrows.
+const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -72,8 +76,6 @@ pub(crate) const CARD_TOP: f32 = 4.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
-/// An open shelf shows this much of itself and scrolls.
-const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 /// The lines of a block that has group headings.
@@ -92,6 +94,7 @@ pub fn width(main: &Main, window: f32) -> f32 {
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
+        app.rows.away();
         return rail(main, look);
     }
     let all = app.one_list(main);
@@ -106,13 +109,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
     let hints = app.row_hints();
-    if !searching {
-        main.list_seen(
-            app_tidy::drawn(app),
-            app_tidy::open_shelves(app),
-            app.time(),
-        );
-    }
+    // The short list draws its own rows.
+    let short_on = short_rules::on(main);
+    // How the rows get to where they are now, if any of them has to.
+    let may = !searching && {
+        let order = app_tidy::placed(app);
+        let shelves = app_tidy::open_shelves(main, &all);
+        // What the person opens, folds or lets go lands at once, and so does what a timer brings.
+        main.list_seen(order, shelves, app.time()) && app.news.places.asked(&Place::Threads)
+    };
     // What is written and not sent stands above the threads.
     let drafts = app.every_draft(main);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
@@ -120,30 +125,28 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && drafts.is_empty()
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
-    let list = if searching {
-        find_view::results(app, main, dark).key("found")
+    let short = (listing && !none && short_on).then(|| short_list::view(app, main, &hints, dark));
+    // Whether the cards are drawn: the rows are placed only then.
+    let cards_listed = listing && short.is_none();
+    if !cards_listed {
+        app.rows.away();
+    }
+    let top = if searching {
+        Top::Other(find_view::results(app, main, dark).key("found"))
     } else if let Some(words) = recent {
-        find_view::recents(app, words, dark)
+        Top::Other(find_view::recents(app, words, dark))
     } else {
         let tree = folders.then(|| app.folder_tree(main, &all));
         match tree {
             // A folder that is kept without threads is something to see.
             Some(tree) if !(none && tree.folders.is_empty()) => {
                 let (rows, lines) = folders_view::lines(app, main, &all, tree);
-                cards(
-                    "threads",
-                    rows,
-                    Some(lines),
-                    0,
-                    arranged(main),
-                    &hints,
-                    dark,
-                )
+                Top::Rows(cards(app, rows, Some(lines), 0, 0, &hints, dark))
             }
-            _ if none => find_view::no_threads(app, look, main),
+            _ if none => Top::Other(find_view::no_threads(app, look, main)),
             _ => {
                 let lines = app.group_lines(main, &listed, Section::Active);
-                cards("threads", listed, lines, 0, arranged(main), &hints, dark)
+                Top::Rows(cards(app, listed, lines, 0, 0, &hints, dark))
             }
         }
     };
@@ -156,27 +159,35 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let line = app.dragged_to(marker);
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
-    let shelves = listing.then(|| {
-        (app.news.places.moves(&Place::Threads, col().key("shelves")))
-            .px(8.0)
-            .children(
-                [
-                    (Shelf::Working, Section::Working),
-                    (Shelf::Snoozed, Section::Snoozed),
-                    (Shelf::Settled, Section::Settled),
-                ]
-                .into_iter()
-                .filter(|(_, section)| shelved || *section != Section::Working)
-                .filter_map(|(which, section)| {
-                    let threads = these(&|row| row.section == section);
-                    let settled = matches!(which, Shelf::Settled).then(|| {
-                        let line = app.dragged_to(Marker::SettledHeader);
-                        (places.contains(&Marker::SettledHeader), line)
-                    });
-                    shelf(app, main, which, threads, settled, &hints, dark)
-                })
-                .flatten(),
-            )
+    // After the last card, and scrolled with it. In a short list they stand at the foot.
+    let mut foot = Vec::new();
+    for section in [Section::Working, Section::Snoozed, Section::Settled] {
+        if !cards_listed || section == Section::Working && !shelved {
+            continue;
+        }
+        let threads = these(&|row| row.section == section);
+        let settled = (section == Section::Settled).then(|| {
+            let line = app.dragged_to(Marker::SettledHeader);
+            (places.contains(&Marker::SettledHeader), line)
+        });
+        foot.extend(shelf(app, main, section, threads, settled, &hints, dark));
+    }
+    let above = match &top {
+        Top::Rows(part) => std::slice::from_ref(part),
+        Top::Other(_) => &[],
+    };
+    let first = above.iter().map(Stretch::len).sum();
+    let moves = cards_listed && {
+        let lines = above.iter().chain(&foot).flat_map(Stretch::lines);
+        app.rows.place(lines, may)
+    };
+    let list = match top {
+        Top::Rows(part) => rows("threads", &app.rows, vec![part]),
+        Top::Other(what) => what,
+    };
+    let shelves = (!foot.is_empty()).then(|| {
+        let room = app.rows.room().key("above-shelves");
+        [room, rows("shelves", &app.rows.from(first), foot)]
     });
     let wide = width(main, window);
     col()
@@ -185,7 +196,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .h_full()
         .role("navigation")
         .label("Threads")
-        .child(header(look, main, width(main, window)))
+        .child(header(look, main, wide, agents_work(&all)))
         // The place to pin lies over the search field: nothing under the pointer moves.
         .child(
             col()
@@ -195,14 +206,16 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     over.fill(look.raised).radius(8.0).child(place)
                 })),
         )
-        .child(
-            (app.list_scrolled)
-                .heard(
-                    LIST_TOP,
-                    app.news
-                        .places
-                        .moves(&Place::Threads, col().key("thread-list")),
-                )
+        .child(short.unwrap_or_else(|| {
+            app.rows
+                .viewport({
+                    let list = col().key("thread-list");
+                    if moves {
+                        app.news.places.moves(&Place::Threads, list)
+                    } else {
+                        list.instant_changes()
+                    }
+                })
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -218,9 +231,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                         .flatten(),
                 )
                 .child(list)
-                .children(empty(Marker::ActivePlaceholder)),
-        )
-        .children(shelves)
+                .children(empty(Marker::ActivePlaceholder))
+                .children(shelves.into_iter().flatten())
+        }))
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(
@@ -236,13 +249,34 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .on_drop_files(tidy_view::dropped)
         .on_drop_hover(tidy_view::held_over)
         .children(tidy_view::drop_cover(look, main, wide))
-        .child(tidy_view::handle(wide, window))
+        .child(tidy_view::handle(look, main, wide, window))
+}
+
+/// A row of the list says "Working".
+fn agents_work(all: &[Listed]) -> bool {
+    let works = |row: &ThreadRow| {
+        matches!(
+            row.shown_state(),
+            ThreadState::Working | ThreadState::Starting
+        )
+    };
+    all.iter().any(|one| works(&one.row))
+}
+
+/// The mark and the drawn name. Where the list is at its narrowest the mark stands alone.
+fn brand(look: &Look, wide: f32, open: bool) -> El {
+    let name = (wide >= NAMED).then(|| logo::name(look, 15.0));
+    let both = row()
+        .key("brand")
+        .gap(6.0)
+        .items_center()
+        .child(logo::mark(look, 17.0, open))
+        .children(name);
+    logo::named(both)
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
-fn header(look: &Look, main: &Main, wide: f32) -> El {
-    // Not in the way of the arrows where the list is at its narrowest.
-    let name = (wide >= NAMED).then(|| text("talia").font(TITLE).color(look.text).px(4.0));
+fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
     let back = main.can_go(true);
     let forward = main.can_go(false);
     row()
@@ -263,16 +297,26 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                     main.sidebar_hidden = true;
                     main.move_panels(tx);
                 }
+                stays_on(tx, "show-sidebar");
             },
+            hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
-        .children(name)
-        .child(el().grow(1.0))
-        .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
-            if let Some(main) = app.main_mut() {
-                main.go(true);
-                composer::focus(main, tx);
-            }
-        }))
+        .child(row().grow(1.0).child(brand(look, wide, working)))
+        .child(tool(
+            look,
+            "back",
+            &icons::BACK,
+            "Back",
+            back,
+            |app, tx| {
+                if let Some(main) = app.main_mut() {
+                    main.go(true);
+                    composer::focus(main, tx);
+                }
+                app.window_asks(tx);
+            },
+            hint(main, "Back", "navigation.back"),
+        ))
         .child(tool(
             look,
             "forward",
@@ -284,7 +328,9 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                     main.go(false);
                     composer::focus(main, tx);
                 }
+                app.window_asks(tx);
             },
+            hint(main, "Forward", "navigation.forward"),
         ))
 }
 
@@ -312,12 +358,30 @@ fn rail(main: &Main, look: &Look) -> El {
                     main.sidebar_hidden = false;
                     main.move_panels(tx);
                 }
+                stays_on(tx, "hide-sidebar");
             },
+            hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
         .child(environments::sign(main, look))
 }
 
-/// A button that is only its icon.
+/// After a press of the keyboard it goes on from the button that stands in this one's place.
+fn stays_on(tx: &mut Tx, key: &str) {
+    if tx.press_point().is_none() {
+        tx.focus_when_shown(key, true);
+    }
+}
+
+/// What the pointer is told of a button that is only its icon: `words`, and the keys that do the
+/// same, if there are any.
+fn hint(main: &Main, words: &str, command: &str) -> String {
+    match keys_of(main, command) {
+        Some(keys) => format!("{words} ({keys})"),
+        None => words.to_owned(),
+    }
+}
+
+/// A button that is only its icon, with the [`hint`] the pointer is told of it.
 fn tool(
     look: &Look,
     key: &str,
@@ -325,9 +389,11 @@ fn tool(
     name: &str,
     usable: bool,
     press: fn(&mut App, &mut Tx),
+    help: String,
 ) -> El {
     let button = el()
         .key(key)
+        .help(help)
         .size(28.0, 28.0)
         .radius(7.0)
         .center()
@@ -339,7 +405,11 @@ fn tool(
             look.muted.alpha(0.4)
         }));
     if usable {
-        button.hover_fill(look.hover).on_press(press)
+        let button = button.hover_fill(look.hover).focusable(true);
+        button
+            .press_on_return()
+            .keyboard_focus_only()
+            .on_press(press)
     } else {
         button.aria_disabled(true)
     }
@@ -383,6 +453,10 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
+    let new_thread_keys = match keys_of(main, "chat.new") {
+        Some(_) => "chat.new",
+        None => "chat.newLocal",
+    };
     let new = tool(
         look,
         "new-thread",
@@ -390,19 +464,15 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         "New thread",
         true,
         |app, tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                // With a machine filtered out, the open thread may be one of its own: the
-                // project is asked for.
-                if main.hidden_servers().is_empty() {
-                    main.new_thread();
-                    composer::focus(main, tx);
-                } else {
-                    main.open_palette(now);
-                    main.palette_enter(Page::NewThreadIn);
-                }
+            // With Shift it is begun where the open one is, and nothing is asked.
+            if !tx.mods().shift {
+                app.new_thread_asked(tx);
+            } else if let Some(main) = app.main_mut() {
+                main.new_thread();
+                composer::focus(main, tx);
             }
         },
+        hint(main, "New thread", new_thread_keys),
     );
     let projects = find_view::scope_button(app, look, main);
     row()
@@ -420,17 +490,80 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .child(new)
 }
 
+/// What stands above the shelves.
+enum Top {
+    Rows(Stretch),
+    /// What was found, or why there is nothing.
+    Other(El),
+}
+
+/// Draws one of them, by its place among them.
+type Draw = Box<dyn Fn(&App, usize) -> El>;
+
+/// Some rows of the list that are drawn in one way.
+struct Stretch {
+    names: Vec<String>,
+    heights: Vec<f32>,
+    /// Between two of these a row does not slide ([`Line::block`]).
+    ///
+    /// [`Line::block`]: list::Line::block
+    block: u8,
+    draw: Draw,
+}
+
+impl Stretch {
+    fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    fn lines(&self) -> impl Iterator<Item = list::Line<'_>> {
+        { self.names.iter().zip(&self.heights) }
+            .map(|(name, height)| list::Line::new(name, *height).block(self.block))
+    }
+}
+
+/// An element of the window with all rows of these parts under each other; `placed` has its place
+/// in the list already.
+fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
+    let heights: Vec<f32> = { parts.iter() }
+        .flat_map(|part| part.heights.iter().copied())
+        .collect();
+    let (keyed, drawn) = (placed.clone(), placed.clone());
+    let build = move |app: &App, index: usize| {
+        let mut at = index;
+        for part in &parts {
+            if at < part.len() {
+                return drawn.row(index, (part.draw)(app, at));
+            }
+            at -= part.len();
+        }
+        el()
+    };
+    col()
+        .key(key)
+        .role("list")
+        .growth(GrowthSpec::default())
+        // As in a browser: a list that stands at its top shows what arrives above its first row.
+        .scroll_anchor_off_top()
+        .virtual_rows(
+            heights.len(),
+            PITCH,
+            move |_: &App, index| keyed.key(index).into(),
+            broadcast_view::rows(build),
+        )
+        .virtual_row_estimates(move |_: &App, index| heights.get(index).copied())
+}
+
 /// `hidden`: how many the list leaves out, which a last row offers to show.
-/// `arranged`: the row layout is not the stock one, so cards differ in height.
 fn cards(
-    key: &str,
+    app: &App,
     threads: Threads,
     lines: Lines,
     hidden: usize,
-    arranged: bool,
+    block: u8,
     hints: &RowHints,
     dark: bool,
-) -> El {
+) -> Stretch {
     let hints = hints.clone();
     // The shelves of those that rest have a line for each.
     let one_line = threads
@@ -446,321 +579,317 @@ fn cards(
         })
         .flat_map(|(head, icon)| head.rows.iter().map(|&at| (at, icon.clone())))
         .collect();
-    let keys = Arc::clone(&threads);
-    let heights = Arc::clone(&threads);
-    let (keyed, estimated) = (lines.clone(), lines.clone());
     let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
-    let list = col()
-        .key(key)
-        .role("list")
-        .growth(GrowthSpec::default())
-        // As in a browser: a list that stands at its top shows what arrives above its first row.
-        .scroll_anchor_off_top()
-        .virtual_rows(
-            count + usize::from(hidden > 0),
-            pitch,
-            move |app: &App, index| {
-                if index >= count {
-                    return "settled-more".into();
-                }
-                let at = match keyed.as_ref().map(|lines| lines.get(index)) {
-                    Some(Some(Entry::Head(head))) => {
-                        return thread_groups_view::key(head.part, &head.group.id).into();
-                    }
-                    Some(Some(Entry::Folder(folder))) => {
-                        return format!("folder:{}", folder.key).into();
-                    }
-                    Some(Some(Entry::More(folder))) => {
-                        return format!("more:{}", folder.key).into();
-                    }
-                    Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
-                    Some(None) => usize::MAX,
-                    None => index,
-                };
-                let known = keys.get(at).zip(app.main());
-                let key = known.map(|(it, main)| main.row_key(&it.server, &it.row.id, &it.key));
-                key.unwrap_or_default().into()
-            },
-            broadcast_view::rows(move |app: &App, index| {
-                let entry = lines.as_ref().map(|lines| lines.get(index));
-                // Under headings, where a group's thread has a short row.
-                let headed = entry.is_some();
-                let folded = matches!(entry, Some(Some(Entry::Folded(_))));
-                let index = match entry {
-                    Some(Some(Entry::Head(head))) => {
-                        return list::row(thread_groups_view::heading(app, head, &threads, dark));
-                    }
-                    Some(Some(Entry::Folder(folder))) => {
-                        return list::row(folders_view::heading(app, folder, dark));
-                    }
-                    Some(Some(Entry::More(folder))) => {
-                        return list::row(folders_view::more(app.look(dark), folder));
-                    }
-                    Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
-                    // The last row, which shows more.
-                    Some(None) => usize::MAX,
-                    None => index,
-                };
-                let Some(it) = threads.get(index) else {
-                    let more = tidy_view::show_more(app.look(dark), hidden);
-                    return more.unwrap_or_else(el);
-                };
-                let Some(main) = app.server_screen(&it.server) else {
-                    return el();
-                };
-                let (thread, server) = (&it.row, &it.server);
-                let look = app.look(dark);
-                let chosen = !it.there && main.thread_id() == Some(&thread.id);
-                let shown = glance::shown(thread, Link::of(&main.view.connection));
-                // How long the word of the row has been so.
-                let counted = shown.since.map(|since| working(app.now - since));
-                let when = if main.is_deleting(&thread.id) {
-                    DELETING.to_owned()
-                } else {
-                    when(thread, app.now)
-                };
-                let snoozable = thread.can_snooze(app.now);
-                let marks = main.row_marks(thread);
-                let layout = app.main().map(Main::row_layout).unwrap_or_default();
-                // While the times are open from the row's clock, its buttons stay.
-                let held = { main.row_menu() }
-                    .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
-                let draft = main.unsent_mark(&thread.id);
-                // Without a Working section what runs is one of the active.
-                let active = match thread.section {
-                    Section::Active => true,
-                    Section::Working => !app.main().is_none_or(app_tidy::working_shelf),
-                    _ => false,
-                };
-                let settled = thread.section == Section::Settled;
-                let (lifted, line) = if active || settled || thread.section == Section::Snoozed {
-                    app.dragged(server, &thread.id)
-                } else {
-                    (false, None)
-                };
-                let hint = hints.of(server, &thread.id);
-                let tinted =
-                    (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
-                let two = folded && (app.main()).is_some_and(app_folders::multiline);
-                let version = (
-                    (
-                        &thread.title,
-                        &thread.project,
-                        (
-                            &thread.provider,
-                            agent_sign::row_version(look, main, thread),
-                        ),
-                        &when,
-                        &counted,
-                        (&main.environment, main.server_config().machine()),
-                        (&marks, thread.glance.subagents, &hint),
-                        icon::version(main, &thread.project_id),
-                    ),
-                    (
-                        (shown.mark.map(|mark| mark as u8), shown.recedes),
-                        thread.section as u8,
-                        thread.pinned,
-                        (
-                            thread.settled,
-                            thread.retitling,
-                            snoozable,
-                            held,
-                            glance::woke(thread),
-                        ),
-                        it.server.as_ref(),
-                        (one_line, draft),
-                        (
-                            main.is_picked(&it.server, &thread.id),
-                            main.files_over_row() == Some(&thread.id),
-                        ),
-                        chosen,
-                        dark,
-                    ),
-                    (lifted, line.as_ref().map(|line| (line.after, line.verb))),
-                    (
-                        it.group.is_some(),
-                        behind.get(&index).map(Value::to_string),
-                        tinted,
-                        &layout,
-                    ),
-                    (folded, two, headed),
-                );
-                let member = it.group.is_some();
-                // A card that is dragged away goes without its group's colour.
-                let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
-                    .and_then(|icon| group_icon_view::tint(look, icon));
-                // A title that is being written is drawn anew with each letter.
-                let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
-                let title = match renaming {
-                    Some(rename) => title_field(look, server, &rename.text),
-                    None => el(),
-                };
-                let place = |title: Option<El>| {
-                    let sign = icon::of(look, main, &thread.project_id, 16.0);
-                    let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
-                    if folded {
-                        let row = Row {
-                            thread,
-                            server,
-                            shown,
-                            chosen,
-                            hint: hint.as_deref(),
-                            draft,
-                        };
-                        let line = folders_view::Folded {
-                            layout: &layout,
-                            icon: None,
-                            when: &when,
-                            marks: &marks,
-                            now: app.now,
-                            title,
-                            snoozable,
-                            held,
-                            second: two.then(|| {
-                                folder_lines(look, &layout, main, (server, thread), &marks, false)
-                            }),
-                        };
-                        let body = marked(folders_view::thread(look, row, line));
-                        let height = if two {
-                            folders_view::TWO
-                        } else {
-                            folders_view::ROW
-                        };
-                        col().h(height).pb(1.0).child(body)
-                    } else if member && headed {
-                        let row = Row {
-                            thread,
-                            server,
-                            shown,
-                            chosen,
-                            hint: hint.as_deref(),
-                            draft,
-                        };
-                        let short = folders_view::Folded {
-                            layout: &layout,
-                            icon: Some(sign),
-                            when: &when,
-                            marks: &marks,
-                            now: app.now,
-                            title,
-                            snoozable,
-                            held,
-                            second: Some(folder_lines(
-                                look,
-                                &layout,
-                                main,
-                                (server, thread),
-                                &marks,
-                                true,
-                            )),
-                        };
-                        let body = marked(folders_view::thread(look, row, short));
-                        let body = if lifted { body.opacity(0.5) } else { body };
-                        let height = folders_view::OUTLINE;
-                        let place = col().h(height).pb(1.0).child(body).children(
-                            line.as_ref()
-                                .map(|line| drop_line(look, line, folders_view::OUTLINE)),
-                        );
-                        let place = thread_groups_view::member(look, place, member, tint);
-                        if active {
-                            takes_row(place, server, &thread.id)
-                        } else if settled {
-                            takes_place(place, Marker::SettledHeader)
-                        } else {
-                            place
-                        }
-                    } else if one_line {
-                        let row = Row {
-                            thread,
-                            server,
-                            shown,
-                            chosen,
-                            hint: hint.as_deref(),
-                            draft,
-                        };
-                        let slim = slim(look, sign, row, &when, &marks, title, &layout);
-                        let slim = marked(slim);
-                        let slim = if lifted { slim.opacity(0.5) } else { slim };
-                        let line = col().h(SLIM_PITCH).py(2.0).child(slim);
-                        let line = thread_groups_view::member(look, line, member, tint);
-                        if settled {
-                            takes_place(line, Marker::SettledHeader)
-                        } else {
-                            line
-                        }
-                    } else {
-                        let row = Row {
-                            thread,
-                            server,
-                            shown,
-                            chosen,
-                            hint: hint.as_deref(),
-                            draft,
-                        };
-                        let card = card(
-                            look,
-                            (&main.environment, main.server_config().machine()),
-                            (sign, agent_sign::row_signs(look, main, thread)),
-                            row,
-                            &when,
-                            &marks,
-                            app.now,
-                            title,
-                            &layout,
-                            Buttons { snoozable, held },
-                        );
-                        let card = marked(card);
-                        // The card being dragged is fainter where it was.
-                        let card = if lifted { card.opacity(0.5) } else { card };
-                        let place = col()
-                            .pb(PITCH - CARD - CARD_TOP)
-                            .pt(CARD_TOP)
-                            .child(card)
-                            .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
-                        let place = thread_groups_view::member(look, place, member, tint);
-                        if active {
-                            takes_row(place, server, &thread.id)
-                        } else {
-                            place
-                        }
-                    }
-                };
-                let draw = |title| list::row(place(title));
-                match renaming {
-                    Some(_) => draw(Some(title)),
-                    None => memo(
-                        &it.key,
-                        (version, broadcast_view::on(app), look.stamp),
-                        || broadcast_view::shown(app, draw(None)),
-                    ),
-                }
-            }),
-        );
-    // As they were where every card is as tall as the others.
-    if estimated.is_none() && !arranged {
-        return list;
+    let mut heights = heights(app, &threads, lines.as_ref(), pitch, one_line);
+    let mut names: Vec<String> = (0..count)
+        .map(|index| row_name(&threads, lines.as_ref(), index).into_owned())
+        .collect();
+    if hidden > 0 {
+        names.push("settled-more".to_owned());
+        heights.push(SLIM_PITCH);
     }
-    let measured = Arc::clone(&heights);
-    list.virtual_row_estimates(move |app: &App, index| {
-        let two = || (app.main()).is_some_and(app_folders::multiline);
-        let at = match estimated.as_ref().map(|lines| lines.get(index)) {
-            Some(Some(Entry::Head(_))) => return Some(thread_groups_view::HEADING),
-            Some(Some(Entry::Row(at))) => *at,
-            Some(Some(other)) => return Some(folders_view::height(other, two()).unwrap_or(pitch)),
+    let line_of = move |app: &App, index: usize| {
+        let entry = lines.as_ref().map(|lines| lines.get(index));
+        // Under headings, where a group's thread has a short row.
+        let headed = entry.is_some();
+        let folded = matches!(entry, Some(Some(Entry::Folded(_))));
+        let index = match entry {
+            Some(Some(Entry::Head(head))) => {
+                return thread_groups_view::heading(app, head, &threads, dark);
+            }
+            Some(Some(Entry::Folder(folder))) => {
+                return folders_view::heading(app, folder, dark);
+            }
+            Some(Some(Entry::More(folder))) => {
+                return folders_view::more(app.look(dark), folder);
+            }
+            Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
+            // The last row, which shows more.
             Some(None) => usize::MAX,
             None => index,
         };
-        let it = measured.get(at);
-        if estimated.is_some() && it.is_some_and(|it| it.group.is_some()) {
-            return Some(folders_view::OUTLINE);
+        let Some(it) = threads.get(index) else {
+            let more = tidy_view::show_more(app.look(dark), hidden);
+            return more.unwrap_or_else(el);
+        };
+        let Some(main) = app.server_screen(&it.server) else {
+            return el();
+        };
+        let (thread, server) = (&it.row, &it.server);
+        let look = app.look(dark);
+        let chosen = !it.there && main.thread_id() == Some(&thread.id);
+        let shown = glance::shown(thread, Link::of(&main.view.connection));
+        // How long the word of the row has been so.
+        let counted = shown.since.map(|since| working(app.now - since));
+        let when = if main.is_deleting(&thread.id) {
+            DELETING.to_owned()
+        } else {
+            when(thread, app.now)
+        };
+        let snoozable = thread.can_snooze(app.now);
+        let marks = main.row_marks(thread);
+        let layout = app.main().map(Main::row_layout).unwrap_or_default();
+        // While the times are open from the row's clock, its buttons stay.
+        let held = { main.row_menu() }
+            .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
+        let draft = main.unsent_mark(&thread.id);
+        // Without a Working section what runs is one of the active.
+        let active = match thread.section {
+            Section::Active => true,
+            Section::Working => !app.main().is_none_or(app_tidy::working_shelf),
+            _ => false,
+        };
+        let settled = thread.section == Section::Settled;
+        let (lifted, line) = if active || settled || thread.section == Section::Snoozed {
+            app.dragged(server, &thread.id)
+        } else {
+            (false, None)
+        };
+        let hint = hints.of(server, &thread.id);
+        let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+        let two = folded && (app.main()).is_some_and(app_folders::multiline);
+        let version = (
+            (
+                &thread.title,
+                &thread.project,
+                (
+                    &thread.provider,
+                    agent_sign::row_version(look, main, thread),
+                ),
+                &when,
+                &counted,
+                (&main.environment, main.server_config().machine()),
+                (&marks, thread.glance.subagents, &hint),
+                icon::version(main, &thread.project_id),
+            ),
+            (
+                (shown.mark.map(|mark| mark as u8), shown.recedes),
+                thread.section as u8,
+                thread.pinned,
+                (
+                    thread.settled,
+                    thread.retitling,
+                    snoozable,
+                    held,
+                    glance::woke(thread),
+                ),
+                it.server.as_ref(),
+                (one_line, draft),
+                (
+                    main.is_picked(&it.server, &thread.id),
+                    main.files_over_row() == Some(&thread.id),
+                ),
+                chosen,
+                dark,
+            ),
+            (lifted, line.as_ref().map(|line| (line.after, line.verb))),
+            (
+                it.group.is_some(),
+                behind.get(&index).map(Value::to_string),
+                tinted,
+                &layout,
+            ),
+            (folded, two, headed),
+        );
+        let member = it.group.is_some();
+        // A card that is dragged away goes without its group's colour.
+        let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
+            .and_then(|icon| group_icon_view::tint(look, icon));
+        // A title that is being written is drawn anew with each letter.
+        let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
+        let title = match renaming {
+            Some(rename) => title_field(look, server, &rename.text),
+            None => el(),
+        };
+        let place = |title: Option<El>| {
+            let sign = icon::of(look, main, &thread.project_id, 16.0);
+            let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
+            if folded {
+                let row = Row {
+                    thread,
+                    server,
+                    shown,
+                    chosen,
+                    hint: hint.as_deref(),
+                    draft,
+                };
+                let line = folders_view::Folded {
+                    layout: &layout,
+                    icon: None,
+                    when: &when,
+                    marks: &marks,
+                    now: app.now,
+                    title,
+                    snoozable,
+                    held,
+                    second: two.then(|| {
+                        folder_lines(look, &layout, main, (server, thread), &marks, false)
+                    }),
+                };
+                let body = marked(folders_view::thread(look, row, line));
+                let height = if two {
+                    folders_view::TWO
+                } else {
+                    folders_view::ROW
+                };
+                col().h(height).pb(1.0).child(body)
+            } else if member && headed {
+                let row = Row {
+                    thread,
+                    server,
+                    shown,
+                    chosen,
+                    hint: hint.as_deref(),
+                    draft,
+                };
+                let short = folders_view::Folded {
+                    layout: &layout,
+                    icon: Some(sign),
+                    when: &when,
+                    marks: &marks,
+                    now: app.now,
+                    title,
+                    snoozable,
+                    held,
+                    second: Some(folder_lines(
+                        look,
+                        &layout,
+                        main,
+                        (server, thread),
+                        &marks,
+                        true,
+                    )),
+                };
+                let body = marked(folders_view::thread(look, row, short));
+                let body = if lifted { body.opacity(0.5) } else { body };
+                let height = folders_view::OUTLINE;
+                let place = col().h(height).pb(1.0).child(body).children(
+                    line.as_ref()
+                        .map(|line| drop_line(look, line, folders_view::OUTLINE)),
+                );
+                let place = thread_groups_view::member(look, place, member, tint);
+                if active {
+                    takes_row(place, server, &thread.id)
+                } else if settled {
+                    takes_place(place, Marker::SettledHeader)
+                } else {
+                    place
+                }
+            } else if one_line {
+                let row = Row {
+                    thread,
+                    server,
+                    shown,
+                    chosen,
+                    hint: hint.as_deref(),
+                    draft,
+                };
+                let slim = slim(look, sign, row, &when, &marks, title, &layout);
+                let slim = marked(slim);
+                let slim = if lifted { slim.opacity(0.5) } else { slim };
+                let line = col().h(SLIM_PITCH).py(2.0).child(slim);
+                let line = thread_groups_view::member(look, line, member, tint);
+                if settled {
+                    takes_place(line, Marker::SettledHeader)
+                } else {
+                    line
+                }
+            } else {
+                let row = Row {
+                    thread,
+                    server,
+                    shown,
+                    chosen,
+                    hint: hint.as_deref(),
+                    draft,
+                };
+                let card = card(
+                    look,
+                    (&main.environment, main.server_config().machine()),
+                    (sign, agent_sign::row_signs(look, main, thread)),
+                    row,
+                    &when,
+                    &marks,
+                    app.now,
+                    title,
+                    &layout,
+                    Buttons { snoozable, held },
+                );
+                let card = marked(card);
+                // The card being dragged is fainter where it was.
+                let card = if lifted { card.opacity(0.5) } else { card };
+                let place = col()
+                    .pb(PITCH - CARD - CARD_TOP)
+                    .pt(CARD_TOP)
+                    .child(card)
+                    .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
+                let place = thread_groups_view::member(look, place, member, tint);
+                if active {
+                    takes_row(place, server, &thread.id)
+                } else {
+                    place
+                }
+            }
+        };
+        match renaming {
+            // By the name it has as a memo, or all in it would be new when the field comes and goes.
+            Some(_) => place(Some(title)).key(it.key.clone()),
+            None => memo(
+                &it.key,
+                (version, broadcast_view::on(app), look.stamp),
+                || broadcast_view::shown(app, place(None)),
+            ),
         }
-        let card = it.filter(|_| !one_line);
-        Some(card.map_or(pitch, |it| app.card_pitch(&it.server, &it.row)))
-    })
+    };
+    Stretch {
+        names,
+        heights,
+        block,
+        draw: Box::new(line_of),
+    }
 }
 
-fn arranged(main: &Main) -> bool {
-    !main.row_layout().is_default()
+/// What a row of the list is known by.
+fn row_name<'a>(threads: &'a [Listed], lines: Option<&Arc<[Entry]>>, index: usize) -> Cow<'a, str> {
+    let at = match lines.map(|lines| lines.get(index)) {
+        Some(Some(Entry::Head(head))) => {
+            return thread_groups_view::key(head.part, &head.group.id).into();
+        }
+        Some(Some(Entry::Folder(folder))) => return format!("folder:{}", folder.key).into(),
+        Some(Some(Entry::More(folder))) => return format!("more:{}", folder.key).into(),
+        Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
+        Some(None) => usize::MAX,
+        None => index,
+    };
+    { threads.get(at) }.map_or(Cow::Borrowed(""), |it| Cow::Borrowed(it.key.as_str()))
+}
+
+/// How tall each row of the list is.
+fn heights(
+    app: &App,
+    threads: &[Listed],
+    lines: Option<&Arc<[Entry]>>,
+    pitch: f32,
+    one_line: bool,
+) -> Vec<f32> {
+    let card = |at: usize| {
+        let it = threads.get(at).filter(|_| !one_line);
+        it.map_or(pitch, |it| app.card_pitch(&it.server, &it.row))
+    };
+    let Some(lines) = lines else {
+        return (0..threads.len()).map(card).collect();
+    };
+    let two = app.main().is_some_and(app_folders::multiline);
+    { lines.iter() }
+        .map(|line| match line {
+            Entry::Head(_) => thread_groups_view::HEADING,
+            Entry::Row(at) if threads.get(*at).is_some_and(|it| it.group.is_some()) => {
+                folders_view::OUTLINE
+            }
+            Entry::Row(at) => card(*at),
+            other => folders_view::height(other, two).unwrap_or(pitch),
+        })
+        .collect()
 }
 
 /// A card's place in the list, where a dragged row can be let go.
@@ -854,66 +983,86 @@ pub(crate) const DELETING: &str = "Deleting…";
 
 /// How long a snoozed thread sleeps, or how old the newest thing of a row is, which stands in the
 /// corner where no word does.
-fn when(thread: &ThreadRow, now: Millis) -> String {
+pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
     match &thread.snooze {
         Some(snooze) => wake_label(snooze.until, now),
         None => age(thread.at, now),
     }
 }
 
-#[derive(Clone, Copy)]
-enum Shelf {
-    Working,
-    Snoozed,
-    Settled,
-}
-
-/// A heading with the number of threads under it, and them when it is open. It is open as the user
-/// left it, else when the open thread is in it.
+/// The heading of a section with the number of its threads, and them when it is open. It is open as
+/// the user left it, else when the open thread is in it.
 fn shelf(
     app: &App,
     main: &Main,
-    which: Shelf,
+    section: Section,
     threads: Threads,
     // Where a row is dragged to settle it: whether the shelf shows with none, and its line.
     settled: Option<(bool, Option<Line>)>,
     hints: &RowHints,
     dark: bool,
-) -> Option<[El; 2]> {
-    let look = app.look(dark);
+) -> Vec<Stretch> {
     if threads.is_empty() && !settled.as_ref().is_some_and(|it| it.0) {
-        return None;
+        return Vec::new();
     }
-    let (name, asked) = match which {
-        Shelf::Working => ("Working", main.working_open),
-        Shelf::Snoozed => ("Snoozed", main.snoozed_open),
-        Shelf::Settled => ("Settled", main.settled_open),
+    // What starts or finishes fades (`crossesWorking`).
+    let (name, block) = match section {
+        Section::Working => ("Working", 1),
+        Section::Snoozed => ("Snoozed", 2),
+        _ => ("Settled", 2),
     };
-    let open = app_tidy::shelf_open(main, &threads, asked);
     let count = threads.len();
-    // The settled ones come a page at a time.
-    let threads = match which {
-        Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
-        Shelf::Working | Shelf::Snoozed => threads,
+    let (open, threads) = app_tidy::shelf(main, section, threads.to_vec());
+    // A closed one says with its number how many there are.
+    let hidden = if open { count - threads.len() } else { 0 };
+    let threads: Threads = threads.into();
+    let lines = { open.then(|| app.group_lines(main, &threads, section)) }.flatten();
+    let heading = Stretch {
+        // The heading itself goes by the section's name.
+        names: vec![format!("{name}-line")],
+        heights: vec![SHELF_HEAD],
+        block,
+        draw: Box::new(move |app, _| {
+            let heading = shelf_heading(app.look(dark), section, name, count, open);
+            match &settled {
+                Some((_, line)) => {
+                    let line = line.as_ref();
+                    let line = line.map(|line| drop_line(app.look(dark), line, SHELF_HEAD));
+                    takes_place(heading.children(line), Marker::SettledHeader)
+                }
+                None => heading,
+            }
+        }),
     };
-    let hidden = count - threads.len();
-    let section = match which {
-        Shelf::Working => Section::Working,
-        Shelf::Snoozed => Section::Snoozed,
-        Shelf::Settled => Section::Settled,
+    // A closed one shows the open thread, as the web app does.
+    if threads.is_empty() {
+        vec![heading]
+    } else {
+        let rows = cards(app, threads, lines, hidden, block, hints, dark);
+        vec![heading, rows]
+    }
+}
+
+const SHELF_HEAD: f32 = 33.0;
+
+fn shelf_heading(
+    look: &Look,
+    section: Section,
+    name: &'static str,
+    count: usize,
+    open: bool,
+) -> El {
+    let press = move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.turn_shelf(section, !open);
+        }
+        if !open {
+            app.show_shelf(section, name, tx);
+        }
     };
-    let lines = app.group_lines(main, &threads, section);
-    let press: fn(&mut App, &mut Tx) = match (which, open) {
-        (Shelf::Working, true) => |app, tx| set_shelf(app, Shelf::Working, false, tx),
-        (Shelf::Working, false) => |app, tx| set_shelf(app, Shelf::Working, true, tx),
-        (Shelf::Snoozed, true) => |app, tx| set_shelf(app, Shelf::Snoozed, false, tx),
-        (Shelf::Snoozed, false) => |app, tx| set_shelf(app, Shelf::Snoozed, true, tx),
-        (Shelf::Settled, true) => |app, tx| set_shelf(app, Shelf::Settled, false, tx),
-        (Shelf::Settled, false) => |app, tx| set_shelf(app, Shelf::Settled, true, tx),
-    };
-    let heading = row()
+    row()
         .key(name)
-        .h(33.0)
+        .h(SHELF_HEAD)
         .px(10.0)
         .gap(8.0)
         .items_center()
@@ -932,68 +1081,7 @@ fn shelf(
                 .font(TINY_MEDIUM)
                 .color(look.section),
         )
-        .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
-    let heading = match settled {
-        Some((_, line)) => takes_place(
-            heading.children(line.map(|line| drop_line(look, &line, 33.0))),
-            Marker::SettledHeader,
-        ),
-        None => heading,
-    };
-    let body = if open {
-        let pitch = match which {
-            Shelf::Working => PITCH,
-            Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
-        };
-        #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let all: f32 = match &lines {
-            Some(lines) => { lines.iter() }
-                .map(|line| match line {
-                    Entry::Head(_) => thread_groups_view::HEADING,
-                    _ => pitch,
-                })
-                .sum(),
-            None => match which {
-                Shelf::Working => { threads.iter() }
-                    .map(|it| app.card_pitch(&it.server, &it.row))
-                    .sum(),
-                Shelf::Snoozed | Shelf::Settled => threads.len() as f32 * pitch,
-            },
-        };
-        let more = if hidden > 0 { SLIM_PITCH } else { 0.0 };
-        let height = (all + more).min(SHELF);
-        (app.list_scrolled)
-            .heard(name, col().key(format!("{name}-threads")))
-            .h(height)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .child(Scrolled::start(name))
-            .child(cards(
-                name,
-                threads,
-                lines,
-                hidden,
-                arranged(main),
-                hints,
-                dark,
-            ))
-    } else {
-        el()
-    };
-    Some([heading, body])
-}
-
-fn set_shelf(app: &mut App, which: Shelf, open: bool, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        match which {
-            Shelf::Working => main.working_open = Some(open),
-            Shelf::Snoozed => main.snoozed_open = Some(open),
-            Shelf::Settled => main.settled_open = Some(open),
-        }
-    }
-    // What it holds is there at once, as in the web app.
-    tx.instant();
+        .child(fold::chevron(&icons::CHEVRON, 12.0, look.section, open))
 }
 
 /// A thread as its row shows it.
@@ -1039,6 +1127,11 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
             shown.mark.map_or("idle", Mark::spoken)
         ))
         .focus_selected(chosen)
+        // A stop of Tab before its buttons: Return and Space open it.
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .hover_group()
         .radius(8.0)
         .fill(fill)
@@ -1058,7 +1151,7 @@ pub(crate) struct ThreadDrag {
 
 /// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
 /// row that the list has just moved (the web app's shift guard).
-fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
     !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
 }
@@ -1073,7 +1166,7 @@ fn close_details_card(app: &mut App) {
 }
 
 /// What a press does on a row, on the screen of its server.
-fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
+pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
     let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
@@ -1103,7 +1196,7 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let dark = look.kit.dark;
     let row = draggable(row, carried).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
     let (of, id) = one();
-    row.on_press(move |app: &mut App, tx: &mut Tx| {
+    let row = row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
         close_details_card(app);
         if !counts(app, &of, &id, tx) {
@@ -1112,8 +1205,33 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
             return;
         }
+        // A press on the row of the thread that is open already.
+        let again = tx.press_point().is_some()
+            && *of == *app.shown_server()
+            && app.main().is_some_and(|main| {
+                main.reads_thread(&id) && main.renaming().is_none_or(|it| it.thread != id)
+            });
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
+        app.rename_next = again.then(|| (Arc::clone(&of), id.clone()));
+    });
+    // Runs after the second press has done what a press does.
+    let (of, id) = one();
+    let row = row.on_double_press(move |app: &mut App, tx: &mut Tx| {
+        let mods = tx.mods();
+        if !(mods.shift || mods.cmd || mods.ctrl || mods.alt || mods.logo)
+            && counts(app, &of, &id, tx)
+        {
+            app.rename_row(&of, &id, tx);
+        }
+    });
+    let (of, id) = one();
+    row.on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let renames = event.key == Key::Function(2);
+        if renames {
+            app.rename_row(&of, &id, tx);
+        }
+        renames
     })
 }
 
@@ -1121,6 +1239,9 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
 /// is read over a conversation, and askew once it has left the list.
 fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     let main = app.server_screen(server);
+    if app.main().is_some_and(short_rules::on) {
+        return short_list::lifted(app, server, thread, dark);
+    }
     let Some((main, thread)) = main.and_then(|main| Some((main, main.view.shell.thread(thread)?)))
     else {
         return el();
@@ -1208,7 +1329,7 @@ pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
 /// Project and status, title, and where it runs with which agent.
 /// The title as a field, while the thread is being renamed: Return and leaving it keep the words,
 /// Escape drops them.
-fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
+pub(crate) fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
     let (edited, sent, dropped, left) = (
         Arc::clone(server),
         Arc::clone(server),
@@ -1243,6 +1364,7 @@ fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
             }
         })
         .build(&look.kit)
+        .prose()
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)
@@ -1362,7 +1484,7 @@ fn card(
 }
 
 /// The two lines of a row in a project folder, as the row layout has them.
-fn folder_lines(
+pub(crate) fn folder_lines(
     look: &Look,
     layout: &Layout,
     main: &Main,
@@ -1486,6 +1608,7 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(words)
         .center()
         .h(20.0)
@@ -1493,7 +1616,7 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(
+pub(crate) fn row_entry(
     server: &Arc<str>,
     thread: &str,
     action: RowAction,
@@ -1516,6 +1639,7 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .key("unpin")
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label("Unpin thread")
         .center()
         .w(16.0)
@@ -1524,6 +1648,28 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 12.0).color(look.muted))
         .on_press(entry)
+}
+
+/// The corner of one that rests: when it wakes, with an alarm clock, or how old it is.
+fn rests(look: &Look, thread: &ThreadRow, when: &str) -> El {
+    if thread.pending {
+        waits_to_sync(look)
+    } else if thread.section == Section::Snoozed && when != DELETING {
+        wakes(look, when)
+    } else {
+        text(when).font(TINY).color(look.faint)
+    }
+}
+
+/// When a snoozed thread wakes, which is no age: a clock says so.
+pub(crate) fn wakes(look: &Look, when: &str) -> El {
+    row()
+        .gap(4.0)
+        .items_center()
+        .role("img")
+        .label(format!("Snoozed until {when}"))
+        .child(icon(&icons::ALARM, 12.0).color(look.working))
+        .child(text(when).font(TINY).color(look.working))
 }
 
 fn slim(
@@ -1583,13 +1729,8 @@ fn slim(
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
-                        list::under(row().h(20.0).items_center().justify_end()).child(
-                            if thread.pending {
-                                waits_to_sync(look)
-                            } else {
-                                text(when).font(TINY).color(look.faint)
-                            },
-                        ),
+                        list::under(row().h(20.0).items_center().justify_end())
+                            .child(rests(look, thread, when)),
                     )
                     .child(
                         list::over(row().absolute(0.0, 0.0).w_full().justify_end())
@@ -1599,11 +1740,7 @@ fn slim(
                             .child(button),
                     ),
                 None => {
-                    let words = if thread.pending {
-                        waits_to_sync(look)
-                    } else {
-                        text(when).font(TINY).color(look.faint)
-                    };
+                    let words = rests(look, thread, when);
                     match hint {
                         Some(keys) => jump_hint(look, words, keys),
                         None => words,

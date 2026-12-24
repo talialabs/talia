@@ -24,6 +24,8 @@ pub fn built_as() -> Option<&'static str> {
 pub struct State {
     /// The version this program was released as. A build from source has none and asks nothing.
     pub this: Option<String>,
+    /// The commits of its two halves, when they are different ones.
+    pub halves: Option<String>,
     /// Where the releases are listed.
     pub list: String,
     /// The download of this computer. Without one nothing is asked.
@@ -32,6 +34,8 @@ pub struct State {
     retried: bool,
     answer: Latest<Result<Option<Newer>, LookError>>,
     newer: Option<Newer>,
+    /// The newest in a folder on this computer.
+    pub(super) in_folder: Option<Newer>,
     dismissed: Option<String>,
     /// The notice at the foot of the sidebar is open.
     pub open: bool,
@@ -47,12 +51,16 @@ impl State {
     pub(super) fn new(dismissed: Option<String>) -> Self {
         Self {
             this: built_as().map(str::to_owned),
+            halves: { built_as() }
+                .and_then(|_| std::env::current_exe().ok())
+                .and_then(|program| releases::halves(&program)),
             list: releases::LIST.to_owned(),
             download: releases::DOWNLOAD,
             due: None,
             retried: false,
             answer: Latest::default(),
             newer: None,
+            in_folder: None,
             dismissed,
             open: false,
             checking: false,
@@ -80,7 +88,12 @@ impl State {
     /// The newer release, whether or not its notice was put away.
     #[must_use]
     pub fn newer(&self) -> Option<&Newer> {
-        self.newer.as_ref()
+        match (&self.newer, &self.in_folder) {
+            (Some(newer), Some(own)) if releases::is_later(&newer.version, &own.version) => {
+                Some(newer)
+            }
+            (newer, own) => own.as_ref().or(newer.as_ref()),
+        }
     }
 
     /// The release to tell about unasked: a newer one that was not put away.
@@ -169,6 +182,7 @@ impl App {
             return;
         }
         self.updater.look_started();
+        self.updater.versions.look_now();
         self.releases.checking = true;
         self.releases.current = false;
         self.releases.ask();
