@@ -333,7 +333,7 @@ fn the_words_on_a_session_without_the_right_stand_with_the_rows_words() {
         });
         one.unwrap_or_else(|| panic!("no {start}")).rect[0]
     };
-    let note = left("Your session on this environment cannot");
+    let note = left("Your session on this environment cannot change its access");
     assert!(
         (note - left("Preview tunnel")).abs() < 0.5,
         "the note hangs over the card's edge"
