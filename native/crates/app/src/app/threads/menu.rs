@@ -391,6 +391,11 @@ impl Main {
         self.threads.leaving.clear();
     }
 
+    /// Whether this thread is the one a person looks at.
+    pub(crate) fn reads_thread(&self, id: &str) -> bool {
+        self.thread_id() == Some(id) && !self.covered()
+    }
+
     fn start_rename(&mut self, row: &ThreadRow) {
         self.threads.rename = Some(Rename {
             thread: row.id.clone(),
@@ -518,5 +523,26 @@ impl App {
             }
         }
         any
+    }
+}
+
+impl App {
+    /// Makes the title of a row a field, of whichever server (a double press on the row, F2), and
+    /// gives it the keyboard; not where the session may not change threads (`startThreadRename`).
+    pub(crate) fn rename_row(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        self.rename_next = None;
+        let Some(main) = self.server_mut(server) else {
+            return;
+        };
+        let renamed = main.renaming().is_some_and(|it| it.thread == thread);
+        if renamed || main.session_denies_operate() {
+            return;
+        }
+        let Some(row) = main.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        main.own_input();
+        main.start_rename(&row);
+        tx.focus_when_shown(crate::sidebar::RENAME, false);
     }
 }

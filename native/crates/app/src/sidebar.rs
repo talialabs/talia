@@ -1079,7 +1079,7 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let dark = look.kit.dark;
     let row = draggable(row, carried).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
     let (of, id) = one();
-    row.on_press(move |app: &mut App, tx: &mut Tx| {
+    let row = row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
         close_details_card(app);
         if !counts(app, &of, &id, tx) {
@@ -1088,8 +1088,33 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
             return;
         }
+        // A press on the row of the thread that is open already.
+        let again = tx.press_point().is_some()
+            && *of == *app.shown_server()
+            && app.main().is_some_and(|main| {
+                main.reads_thread(&id) && main.renaming().is_none_or(|it| it.thread != id)
+            });
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
+        app.rename_next = again.then(|| (Arc::clone(&of), id.clone()));
+    });
+    // Runs after the second press has done what a press does.
+    let (of, id) = one();
+    let row = row.on_double_press(move |app: &mut App, tx: &mut Tx| {
+        let mods = tx.mods();
+        if !(mods.shift || mods.cmd || mods.ctrl || mods.alt || mods.logo)
+            && counts(app, &of, &id, tx)
+        {
+            app.rename_row(&of, &id, tx);
+        }
+    });
+    let (of, id) = one();
+    row.on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let renames = event.key == Key::Function(2);
+        if renames {
+            app.rename_row(&of, &id, tx);
+        }
+        renames
     })
 }
 
