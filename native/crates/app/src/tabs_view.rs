@@ -14,6 +14,7 @@ use crate::app::right::Surface;
 use crate::app::tabs::Name;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::palette_view::keys_of;
 use crate::{
     composer, drag_view, file_tools_view, icons, pages_view, pane_view, project_setup_view,
     strip_view, surfaces,
@@ -525,14 +526,20 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let room = (wide - 2.0 * COLUMN_PAD).min(ROWS);
     let launcher = surfaces::launcher(look, main, room);
     let (launcher, cells) = launcher.unzip();
+    // The folder of the threads without a project is no project of its own: "No project" is.
+    let listed: Vec<_> = (main.pickable_projects().into_iter())
+        .filter(|project| !main.is_scratch(project))
+        .collect();
+    let offers_none = main.can_start_without_project();
     // Its rows as they stand, for the arrow keys.
-    let mut keys: Vec<Vec<String>> = (main.view.shell.projects.iter())
+    let mut keys: Vec<Vec<String>> = (listed.iter())
         .map(|project| vec![format!("start:{}", project.id)])
         .collect();
+    keys.extend(offers_none.then(|| vec!["start-none".to_owned()]));
     keys.extend(cells.into_iter().flatten());
     keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
-    let projects = main.pickable_projects().into_iter().map(|project| {
+    let projects = listed.into_iter().map(|project| {
         let id = project.id.clone();
         let button = line(look, format!("start:{}", project.id), &project.title);
         let button = if here.as_ref() == Some(&project.id) {
@@ -545,6 +552,32 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .child(words(look, &project.title))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.new_thread_in(&id));
+            })
+    });
+    let none = offers_none.then(|| {
+        let thread = main.thread_row().map(|row| row.project_id.as_str());
+        let mut projects = main.view.shell.projects.iter();
+        let scratch = projects.any(|one| Some(one.id.as_str()) == thread && main.is_scratch(one));
+        let button = line(look, "start-none".to_owned(), "No project");
+        let button = if scratch {
+            button.fill(look.card)
+        } else {
+            button
+        };
+        let hint = keys_of(main, "chat.newWithoutProject");
+        button
+            .child(
+                el().size(16.0, 16.0)
+                    .center()
+                    .child(icon(&icons::SQUARE_DASHED, 16.0).color(look.muted)),
+            )
+            .child(words(look, "No project"))
+            .child(el().grow(1.0))
+            .children(hint.map(|hint| text(hint).font(TINY).color(look.muted)))
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.new_without_project();
+                });
             })
     });
     let add = line(look, "start-add".to_owned(), "Add project")
@@ -600,6 +633,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(text("Start a thread in").font(TINY).color(look.muted)),
         )
         .children(projects)
+        .children(none)
         .children(launcher.map(|open| {
             col()
                 .gap(2.0)
