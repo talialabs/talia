@@ -122,6 +122,10 @@ What `native/` does with a thread. The layout of the workspace is in
   empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
   file, no question, no queued message being edited, nothing being dictated). The edit of a queued
   message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
