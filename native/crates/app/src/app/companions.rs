@@ -587,8 +587,12 @@ impl Main {
         });
     }
 
-    /// Terminals of the open thread that are all put away stand beside its conversation again.
+    /// Terminals of the open thread that are all put away stand beside its conversation again:
+    /// one that is opened among them would come up over it. In a new tab it has its place.
     pub(super) fn bring_terminals_back(&mut self) {
+        if { self.focused_tab() }.is_some_and(|tab| tab.content.is_launcher()) {
+            return;
+        }
         let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
             return;
         };

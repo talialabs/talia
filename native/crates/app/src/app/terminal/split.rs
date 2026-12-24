@@ -148,6 +148,7 @@ impl Main {
 
     /// Shows the tab of a terminal of the open thread, with that terminal in use.
     pub fn show_terminal(&mut self, terminal: &str) {
+        self.bring_terminals_back();
         let Some(thread) = self.thread_id() else {
             return;
         };

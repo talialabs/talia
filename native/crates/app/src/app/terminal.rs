@@ -688,6 +688,7 @@ impl Main {
     /// The id of the terminal that [`Main::new_terminal`] opens.
     fn add_terminal(&mut self) -> Option<String> {
         let id = self.free_terminal_id()?;
+        self.bring_terminals_back();
         self.open_surface(Surface::Terminal(id.clone()));
         Some(id)
     }
@@ -762,8 +763,6 @@ impl Main {
         {
             self.terminal.terms.remove(&id);
         }
-        // Behind the conversation it would come up over it.
-        self.bring_terminals_back();
         self.show_terminal(terminal);
     }
 
@@ -1400,6 +1399,7 @@ impl Main {
         });
         match id {
             Some(id) => {
+                self.bring_terminals_back();
                 self.open_surface(Surface::Terminal(id.clone()));
                 Some(id)
             }

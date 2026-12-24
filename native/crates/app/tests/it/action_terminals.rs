@@ -269,6 +269,18 @@ fn what_runs_unseen_is_among_the_terminals_and_is_ended_there() {
     assert_eq!(calls(&runtime, "terminal.close").len(), 1);
 }
 
+/// Another terminal is opened while all stand behind the conversation.
+#[test]
+fn a_new_terminal_does_not_cover_the_conversation() {
+    let mut runtime = scene("actions");
+    list_is(&mut runtime, &[listed("term-1", true)]);
+    assert_eq!(main_of(&runtime).panes().len(), 1);
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    assert_eq!(ids(&runtime).len(), 2);
+}
+
 #[cfg(target_os = "linux")]
 mod real {
     use std::path::Path;
