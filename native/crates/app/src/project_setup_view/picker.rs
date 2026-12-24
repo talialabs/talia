@@ -7,7 +7,7 @@ use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON
 
 use super::icon::{chosen, drawing, names, shade};
 use crate::app::project_setup::picker::{Picker, Tab};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{button, over_window};
 
@@ -221,13 +221,7 @@ fn custom_lens(app: &mut App) -> &mut rune::TextEdit {
 }
 
 fn lens(app: &mut App, field: fn(&mut Picker) -> &mut rune::TextEdit) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.icon_picker_mut() {
-            Some(picker) => field(picker),
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.icon_picker_mut().map(field))
 }
 
 fn input(

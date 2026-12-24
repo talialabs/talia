@@ -29,7 +29,7 @@ use super::{App, Main, PaneId, Screen};
 /// server at a time is on the window, as before; what was side by side stays in the file.
 pub static SEVERAL: AtomicBool = AtomicBool::new(true);
 
-fn several() -> bool {
+pub(super) fn several() -> bool {
     SEVERAL.load(Ordering::Relaxed)
 }
 
@@ -172,15 +172,7 @@ impl App {
     }
 
     fn server_with_mut(&mut self, pane: PaneId) -> Option<&mut Main> {
-        let shown = match &mut self.screen {
-            Screen::Main(main) => Some(&mut **main),
-            Screen::Pairing(_) => None,
-        };
-        let parked = self.machines.every_parked().filter(|main| !main.aside);
-        shown
-            .into_iter()
-            .chain(parked)
-            .find(|main| main.has_pane(pane))
+        self.each_on_window_mut().find(|main| main.has_pane(pane))
     }
 
     /// A text that a server has once, for the field in a pane that edits it.
@@ -242,6 +234,16 @@ impl App {
         self.machines.swap(id, main)
     }
 
+    /// The screens on the window, the one with the keyboard first.
+    pub(super) fn each_on_window_mut(&mut self) -> impl Iterator<Item = &mut Main> {
+        let shown = match &mut self.screen {
+            Screen::Main(main) => Some(&mut **main),
+            Screen::Pairing(_) => None,
+        };
+        let parked = self.machines.every_parked().filter(|main| !main.aside);
+        shown.into_iter().chain(parked)
+    }
+
     /// Lends the server of a pane the place of the one with the keyboard. [`App::give_back`] ends
     /// it.
     pub(super) fn lend(&mut self, pane: PaneId) -> Option<Lent> {
@@ -268,14 +270,19 @@ impl App {
         self.window.lender = lent.before;
     }
 
-    /// Gives a server on the window the keyboard. The one that had it stays beside it.
-    pub(crate) fn front_server(&mut self, id: &str, tx: Option<&mut Tx>) -> bool {
-        // Something is done in its pane: first all is as it was.
+    /// Something is done in a pane, or on a page, of another server: all is as it was before. For
+    /// what is about the window from here on.
+    pub(crate) fn stop_lending(&mut self) {
         if let Some(lender) = self.window.lender.take()
             && self.machines.current.as_deref() != Some(&lender)
         {
             self.swap_to(&lender);
         }
+    }
+
+    /// Gives a server on the window the keyboard. The one that had it stays beside it.
+    pub(crate) fn front_server(&mut self, id: &str, tx: Option<&mut Tx>) -> bool {
+        self.stop_lending();
         if self.machines.current.as_deref() == Some(id) {
             return true;
         }
@@ -348,6 +355,20 @@ impl App {
         let Some(home) = self.machines.current.clone() else {
             return;
         };
+        self.stand_beside(&home, Direction::Right, server, thread, tx);
+    }
+
+    /// Opens a thread of another server than `home`, which is on the window, and brings that
+    /// server's panes to this side of `home`'s. Where they are on the window already they stay in
+    /// their place.
+    pub(super) fn stand_beside(
+        &mut self,
+        home: &str,
+        side: Direction,
+        server: &str,
+        thread: &str,
+        tx: &mut Tx,
+    ) {
         let was_there = self.on_window(server);
         if self.machines.parked(server).is_none() {
             return;
@@ -365,11 +386,12 @@ impl App {
         }
         let servers = &mut self.window.servers;
         if servers.is_empty() {
-            servers.push(home.clone());
+            servers.push(home.to_owned());
         }
         if !servers.iter().any(|one| one == server) {
             let at = servers.iter().position(|one| *one == home);
-            servers.insert(at.map_or(servers.len(), |at| at + 1), server.to_owned());
+            let after = usize::from(side != Direction::Left);
+            servers.insert(at.map_or(servers.len(), |at| at + after), server.to_owned());
         }
         if let Some(main) = self.main_mut() {
             main.close_page();
