@@ -59,7 +59,9 @@ fn last(runtime: &Runtime<App>) -> (String, bool) {
 
 /// The terminals that have a tab in some pane, and the keys of their tabs.
 pub fn tabs(runtime: &Runtime<App>) -> Vec<(String, String)> {
-    let main = main_of(runtime);
+    let Some(main) = runtime.state.main() else {
+        return Vec::new();
+    };
     let panes = main.panes().into_iter();
     let of = panes.filter_map(|pane| {
         main.with_pane(pane, |main| {
@@ -171,6 +173,8 @@ fn an_action_uses_the_idle_terminal_and_a_new_one_when_all_are_busy() {
     press(&mut runtime, "run-action");
     assert_eq!(last(&runtime), ("term-2".to_owned(), true));
     assert_eq!(ids(&runtime), ["term-1", "term-2"]);
+    // It stands below the conversation again, not over it.
+    assert_eq!(main_of(&runtime).panes().len(), 2);
     // Nobody but the actions opened or ended a shell of these.
     assert!(calls(&runtime, "terminal.close").is_empty());
 }
@@ -209,27 +213,29 @@ fn an_action_that_ends_with_its_thread_has_a_terminal_of_its_own() {
 fn a_scripts_own_terminal_is_seen_but_not_used_by_an_action() {
     let mut runtime = scene("actions");
     list_is(&mut runtime, &[listed("setup-install", false)]);
-    assert_eq!(ids(&runtime), ["setup-install"]);
     press(&mut runtime, "run-action");
     assert_eq!(last(&runtime), ("term-1".to_owned(), false));
+    assert_eq!(ids(&runtime), ["setup-install", "term-1"]);
 }
 
 #[test]
-fn what_runs_unseen_gets_a_tab_that_shows_and_ends_it() {
+fn what_runs_unseen_is_among_the_terminals_and_is_ended_there() {
     let mut runtime = scene("actions");
     let conversation = main_of(&runtime).panes().len();
     list_is(
         &mut runtime,
         &[listed("term-2", true), listed("term-3", true)],
     );
+    // Their tabs stand behind the conversation, which stays as it is.
     assert_eq!(ids(&runtime), ["term-2", "term-3"]);
-    // They come without a word: the conversation stays as it is.
     assert_eq!(main_of(&runtime).panes().len(), conversation);
     assert_eq!(main_of(&runtime).held_terminal(), None);
     assert!(attached(&runtime).is_empty());
 
     // Looking at one takes what it prints and neither opens nor ends anything.
     toggle(&mut runtime);
+    assert_eq!(main_of(&runtime).panes().len(), conversation + 1);
+    assert_eq!(ids(&runtime), ["term-2", "term-3"]);
     let shown = main_of(&runtime).held_terminal().expect("one").to_owned();
     assert_eq!(attached(&runtime), std::slice::from_ref(&shown));
     assert!(calls(&runtime, "terminal.open").is_empty());
@@ -384,6 +390,10 @@ mod real {
         let mut runtime = start(&home);
         runtime.click("link");
         enter(&mut runtime, &link);
+        until(&mut runtime, "the thread", |runtime| {
+            let main = runtime.state.main();
+            main.is_some_and(|main| main.thread().is_some())
+        });
 
         // Three presses, one after the other, are one shell.
         for times in 1..=3 {

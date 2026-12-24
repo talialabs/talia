@@ -597,8 +597,8 @@ impl Main {
         self.take_in_terminals();
     }
 
-    /// Every terminal the server has of a thread on the screen is one of its tabs, or of those
-    /// that ⌘J brings back (`reconcileTerminalIds`): one that runs since the app was started
+    /// Every terminal the server has of a thread on the screen is one of its tabs
+    /// (`reconcileTerminalIds`): one that runs since the app was started
     /// again, or that another client opened, can be seen and ended.
     pub(super) fn take_in_terminals(&mut self) {
         if !self.terminal.known {
@@ -614,7 +614,7 @@ impl Main {
             let there = self.terminals_to_step(&thread);
             for id in listed {
                 if !there.contains(&id) {
-                    self.add_surface(&thread, &Surface::Terminal(id));
+                    self.add_terminal_tab(&thread, id);
                 }
             }
         }
@@ -762,6 +762,8 @@ impl Main {
         {
             self.terminal.terms.remove(&id);
         }
+        // Behind the conversation it would come up over it.
+        self.bring_terminals_back();
         self.show_terminal(terminal);
     }
 

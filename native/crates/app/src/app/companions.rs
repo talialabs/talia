@@ -567,6 +567,40 @@ impl Main {
         });
     }
 
+    /// Gives a thread a terminal that the server has: a tab after its other terminals, or behind
+    /// its conversation, where ⌘J puts them and takes them from.
+    pub(super) fn add_terminal_tab(&mut self, thread: &str, terminal: String) {
+        const KIND: Companion = Companion::Terminal;
+        let thread = self.thread_ref(thread);
+        let surface = Surface::Terminal(terminal);
+        self.arrange_companions(|companions, layout, ids| {
+            let away = !companions.hidden(&thread.thread, KIND).is_empty();
+            let chat = layout.chat_of(&thread, None);
+            match chat.filter(|_| !away && tabs_of(layout, &thread, KIND).is_empty()) {
+                Some(chat) => {
+                    let after = Placement::After(layout.tab_at(chat).id.clone());
+                    let tab = Tab::new(content(&thread, &surface.id()), &mut *ids);
+                    layout.place_tabs(vec![tab], &after, None, false, ids);
+                }
+                None => companions.add(layout, &thread, &surface.id(), ids),
+            }
+        });
+    }
+
+    /// Terminals of the open thread that are all put away stand beside its conversation again.
+    pub(super) fn bring_terminals_back(&mut self) {
+        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
+            return;
+        };
+        let shown = self.layout().is_some_and(|layout| {
+            let tabs = tabs_of(layout, &thread, Companion::Terminal);
+            tabs.into_iter().any(|at| is_shown(layout, at))
+        });
+        if !shown {
+            self.toggle_terminal_tabs();
+        }
+    }
+
     /// Shows a surface of a thread, without giving it the keyboard.
     pub(super) fn reveal_tab_of(&mut self, thread: &str, surface: &Surface) {
         let thread = self.thread_ref(thread);
