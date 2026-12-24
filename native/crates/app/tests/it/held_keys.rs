@@ -39,7 +39,8 @@ pub(crate) fn has_the_keyboard(runtime: &Runtime<App>, key: &str) -> bool {
     let focused = elements.iter().find(|element| element.focused);
     focused.is_some_and(|element| {
         let last = element.path.rsplit('/').next().unwrap_or_default();
-        last.starts_with(key)
+        // A key with a slash stands escaped in a path.
+        last.strip_prefix("#!").unwrap_or(last).starts_with(key)
     })
 }
 

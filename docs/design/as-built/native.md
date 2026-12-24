@@ -91,12 +91,12 @@ What `native/` does with a thread. The layout of the workspace is in
   Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
   subagent or side chat.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
-  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold);
+  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
+  into a folder or to the one above);
   a list of the Changes tab opened by the keyboard has it and gives it back to its button;
   Escape on "Add environment" does what "Cancel" does; Tab reaches the pin and the
   "Project settings" sign of a project's line; F2 renames the row that has the keyboard.
-  Missing: F2 right after a click on a row, and Left and Right in a tree do not go to the
-  folder above or the first entry.
+  Missing: F2 right after a click on a row.
 - With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
   shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
   keyboard sends (`app/tests/it/keys.rs`).

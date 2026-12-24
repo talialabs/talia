@@ -230,7 +230,8 @@ fn arrows_move_between_the_rows_of_the_file_tree_and_fold_its_folders() {
         let elements = runtime.elements();
         let one = elements.iter().find(|element| element.focused);
         one.filter(|element| element.role == "treeitem")
-            .map(|element| element.path.clone())
+            // A key with a slash stands escaped in a path.
+            .map(|element| element.path.replace("#!", "").replace("%2F", "/"))
     };
     for _ in 0..200 {
         stroke(&mut runtime, PhysicalKeyCode::Tab, false);
@@ -319,12 +320,11 @@ fn the_pin_and_the_settings_sign_of_a_project_line_are_reached_by_tab() {
             let pinned = crate::window::actions(&runtime).iter().any(
                 |one| matches!(one, Action::Call { call, .. } if call.method == "projects.mutate"),
             );
-            let main = crate::window::main_of(&runtime);
             assert_eq!(pinned, sign == "pin:p1", "{sign} {code:?}");
             assert_eq!(
-                main.places.editing.is_some(),
+                runtime.find("project-name").is_some(),
                 sign == "manage:p1",
-                "{code:?}"
+                "{sign} {code:?}"
             );
         }
     }

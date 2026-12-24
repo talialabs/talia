@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, Mods, PointerEvent, PointerPress, ScrollSpec, Span,
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, PointerPress, ScrollSpec, Span,
     TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
@@ -21,6 +21,7 @@ use crate::app::{App, Main, Screen};
 use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{hint, keycap};
+use crate::tree_keys;
 use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
 
 /// The filter field of the tree.
@@ -198,7 +199,42 @@ struct Rows {
     shown: Option<String>,
 }
 
-fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
+/// The arrows of the row on line `at`.
+fn arrows(
+    lines: Rc<[Line]>,
+    at: usize,
+    list: String,
+) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
+    move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let shape = |line: &Line| tree_keys::Shape {
+            depth: line.depth,
+            folder: line.folder,
+            open: line.folder && line.open,
+        };
+        match tree_keys::arrow(&lines, at, event, shape) {
+            Some(tree_keys::Arrow::Go(to)) => {
+                tree_keys::go(tx, &list, &to.path);
+                true
+            }
+            Some(tree_keys::Arrow::Turn(folder)) => {
+                let main = app.main_mut();
+                main.map(|main| main.toggle_folder_of_tree(&folder.path))
+                    .is_some()
+            }
+            None => false,
+        }
+    }
+}
+
+/// The list of the tree in the pane `pane`.
+fn list_key(pane: &str) -> String {
+    format!("files-list:{pane}")
+}
+
+fn line(look: &Look, tree: &Tree, rows: &Rows, at: usize, list: String) -> El {
+    let Some(one) = rows.lines.get(at) else {
+        return el();
+    };
     let mark = rows.marks.get(&one.path).map(|&mark| mark_of(look, mark));
     let ink = if one.ignored { look.faint } else { look.text };
     let mut label = one.name.clone();
@@ -221,6 +257,7 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
         .items_center()
         .radius(6.0)
         .hover_fill(look.hover)
+        .on_key(arrows(Rc::clone(&rows.lines), at, list))
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_entry_menu(&path, folder, at);
@@ -241,20 +278,8 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
             &icons::CHEVRON
         };
         let loading = one.open && tree.loading_folder(&one.path);
-        let (turned, open) = (path.clone(), one.open);
         return shown
             .expanded(one.open)
-            .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                // Right opens a closed folder, Left closes an open one.
-                let turns = match event.key {
-                    Key::Right => !open,
-                    Key::Left => open,
-                    _ => false,
-                };
-                let main = app.main_mut().filter(|_| turns && event.mods == Mods::NONE);
-                main.map(|main| main.toggle_folder_of_tree(&turned))
-                    .is_some()
-            })
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_folder_of_tree(&path);
@@ -409,15 +434,16 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
             },
             broadcast_view::rows(move |app: &App, index| {
                 pane_view::later(app, pane, |main| {
-                    match main.tree().zip(rows.lines.get(index)) {
-                        Some((tree, one)) => line(app.look(dark), tree, &rows, one),
+                    let list = list_key(&main.pane_key());
+                    match main.tree() {
+                        Some(tree) => line(app.look(dark), tree, &rows, index, list),
                         None => el(),
                     }
                 })
             }),
         );
     col()
-        .key("files-list")
+        .key(list_key(&main.pane_key()))
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {

@@ -68,6 +68,8 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "one device's tab is renamed at a time: leaving the field ends it",
     ),
     ("row_menu.rs", 1, "the list of threads is there once"),
+    ("sidebar.rs", 1, "the list of threads is there once"),
+    ("diff_panel.rs", 1, "the pane is in the key"),
     (
         "pressure_view.rs",
         2,

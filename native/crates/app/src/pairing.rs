@@ -11,12 +11,16 @@ use crate::opened::opened;
 pub const FIELD: &str = "link";
 
 /// Escape puts away "Add environment", as it closes the web app's dialog: what "Cancel" does,
-/// and only where that button is.
+/// and only where that button is. Not under a question that lies over the page.
 pub(crate) fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let offered = matches!(&app.screen, Screen::Pairing(pairing)
         if !matches!(pairing.phase, Phase::Unopened { .. } | Phase::Replace { .. }));
-    let leaves = offered && event.key == Key::Escape && event.mods == Mods::NONE;
-    let leaves = leaves && app.can_go_back();
+    let asked = app.ssh.asked().is_some()
+        || app.quit_question().is_some()
+        || app.parting().is_some()
+        || (app.updater.asking() && app.updater.update().is_some());
+    let leaves = offered && !asked && event.key == Key::Escape && event.mods == Mods::NONE;
+    let leaves = leaves && !tx.key_repeat() && app.can_go_back();
     if leaves {
         app.leave_pairing(tx);
     }
@@ -138,8 +142,6 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         .child(
             col()
                 .key("pairing")
-                // Ahead of the fields, whose Escape would only give up the keyboard.
-                .on_key_preview(escape)
                 .w(420.0)
                 .max_w_full()
                 .padding(24.0)

@@ -4,8 +4,7 @@
 use std::rc::Rc;
 
 use rune::{
-    Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Mods, Phase, ScrollSpec, Tx, col, el, icon, row,
-    text,
+    Cursor, Drag, El, GrowthSpec, KeyEvent, Phase, ScrollSpec, Tx, col, el, icon, row, text,
 };
 use talia_native_client::changes::tree::Line;
 
@@ -14,6 +13,7 @@ use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::pane_view;
+use crate::tree_keys;
 
 const NARROWEST: f32 = 160.0;
 const WIDEST: f32 = 560.0;
@@ -139,51 +139,36 @@ fn letter(look: &Look, change: Option<&str>) -> (&'static str, rune::Color) {
     }
 }
 
-/// What a row of the pane `pane` is keyed, for the arrows to find it again.
-fn row_key(pane: &str) -> String {
-    format!("line:{pane}")
-}
-
 /// The list of the tree in the pane `pane`.
 fn list_key(pane: &str) -> String {
     format!("diff-tree-list:{pane}")
 }
 
-/// The arrows of the row on line `at`, as the web's tree has them: Right opens a closed folder and
-/// from an open one goes to its first line, Left closes an open folder and from anything else goes
-/// to the folder it is in.
+/// The arrows of the row on line `at`.
 fn arrows(
     of: &'static Of,
     lines: Rc<Vec<Line>>,
     at: usize,
-    pane: String,
+    list: String,
 ) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
     move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-        let Some(here) = lines.get(at).filter(|_| event.mods == Mods::NONE) else {
-            return false;
+        let shape = |line: &Line| tree_keys::Shape {
+            depth: line.depth,
+            folder: line.file.is_none(),
+            open: line.open,
         };
-        let folder = here.file.is_none();
-        let to = match event.key {
-            Key::Right if here.open => lines.get(at + 1).filter(|one| one.depth > here.depth),
-            Key::Left if !here.open => {
-                let mut above = lines.iter().take(at).rev();
-                above.find(|one| one.depth < here.depth)
+        match tree_keys::arrow(&lines, at, event, shape) {
+            Some(tree_keys::Arrow::Go(to)) => {
+                tree_keys::go(tx, &list, &to.path);
+                true
             }
-            Key::Right | Key::Left if folder => {
+            Some(tree_keys::Arrow::Turn(folder)) => {
                 let main = app.main_mut();
-                return main
-                    .map(|main| (of.toggle_folder)(main, &here.path))
-                    .is_some();
+                main.map(|main| (of.toggle_folder)(main, &folder.path))
+                    .is_some()
             }
-            _ => None,
-        };
-        let Some(to) = to else {
-            return false;
-        };
-        // The list draws only the rows in view.
-        tx.scroll_into_view_in(list_key(&pane), to.path.clone());
-        tx.focus_when_shown_in(to.path.clone(), row_key(&pane), true);
-        true
+            None => false,
+        }
     }
 }
 
@@ -198,13 +183,13 @@ fn line(
     let Some(line) = lines.get(at) else {
         return el();
     };
-    let pane = main.pane_key();
+    let list = list_key(&main.pane_key());
     let file = line.file.and_then(|index| changes.get(index));
     let shown = row()
-        .key(row_key(&pane))
+        .key("line")
         .role("treeitem")
         .focusable(true)
-        .on_key(arrows(of, Rc::clone(lines), at, pane))
+        .on_key(arrows(of, Rc::clone(lines), at, list))
         .label(line.path.trim_end_matches('/').to_owned())
         .w_full()
         .h(ROW)
