@@ -3,9 +3,10 @@
 
 use rune::WakeKey;
 use talia_native_client::time::Millis;
+use talia_native_client::usage::pools::{self, Column};
 
-use super::Main;
 use super::rest::Rest;
+use super::{App, Main};
 
 pub const WAKE: WakeKey = WakeKey::new(261);
 
@@ -17,6 +18,37 @@ pub struct State {
     pressed: Option<String>,
     /// The part whose address is shown.
     revealed: Option<String>,
+}
+
+/// What a part is known by.
+#[must_use]
+pub fn part_of(driver: &str, window: &str, login: &str) -> String {
+    format!("{driver}\0{window}\0{login}")
+}
+
+impl App {
+    /// The pop-up goes with its part of the bar, so that it does not come back by itself.
+    pub(super) fn segment_settles(&mut self) {
+        let open = self.main().and_then(Main::usage_segment);
+        let Some(open) = open.map(|(part, _)| part.to_owned()) else {
+            return;
+        };
+        let drawn = self.of_limits(|places, hidden, now| {
+            pools::read(places, hidden, now).pools.iter().any(|pool| {
+                pool.windows.iter().any(|window| {
+                    window.columns.iter().any(|column| match column {
+                        Column::Segment(one) => {
+                            part_of(&pool.driver, &window.key, &one.login) == open
+                        }
+                        _ => false,
+                    })
+                })
+            })
+        });
+        if !drawn && let Some(main) = self.main_mut() {
+            main.close_segment();
+        }
+    }
 }
 
 impl Main {

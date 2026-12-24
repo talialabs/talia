@@ -58,12 +58,24 @@ impl Main {
         Some((own, model))
     }
 
-    /// What is known of the limits that count for the open thread.
+    /// What is known of the limits that count for the open thread: of the accounts that its model
+    /// may use up, or, in the notice's pop-up, of all.
     #[must_use]
-    pub fn limits_report(&self, now: Millis) -> Option<Report> {
+    pub fn limits_report(&self, place: Place, now: Millis) -> Option<Report> {
         let config = self.server_config();
         let (instance, model) = self.usage_account().filter(|_| config.loaded())?;
+        let model = model.filter(|_| place == Place::Panel);
         panel::read(config.value(), instance, model, now)
+    }
+
+    /// Whether there is anything to show of them.
+    #[must_use]
+    pub fn limits_known(&self) -> bool {
+        let Some((instance, _)) = self.usage_account() else {
+            return false;
+        };
+        let driver = (self.catalog().provider(instance)).map(|one| one.driver.as_str());
+        driver.is_some_and(|driver| panel::offered(self.server_config().value(), driver))
     }
 
     /// Whether `/usage-limits` is the app's here. With anything beside the words it is a message.
@@ -71,11 +83,7 @@ impl Main {
         let Some(thread) = self.thread_id() else {
             return false;
         };
-        let Some((instance, _)) = self.usage_account() else {
-            return false;
-        };
-        let driver = (self.catalog().provider(instance)).map(|one| one.driver.as_str());
-        driver.is_some_and(|driver| panel::offered(self.server_config().value(), driver))
+        self.limits_known()
             && self.editing_queued().is_none()
             && self.pictures().is_empty()
             && self.files().is_empty()
@@ -116,7 +124,7 @@ impl Main {
             return false;
         };
         // The time only counts down in it.
-        let key = { self.limits_report(0).and(self.limits_key()) };
+        let key = { self.limits_report(Place::Panel, 0).and(self.limits_key()) };
         let Some(key) = key else {
             self.limits_panel.open.remove(&thread);
             self.notify(Notice::info(
@@ -136,7 +144,7 @@ impl Main {
     pub fn limits_panel(&self, now: Millis) -> Option<Report> {
         let open = self.limits_panel.open.get(self.thread_id()?)?;
         (self.limits_key()? == open.key)
-            .then(|| self.limits_report(now))
+            .then(|| self.limits_report(Place::Panel, now))
             .flatten()
     }
 

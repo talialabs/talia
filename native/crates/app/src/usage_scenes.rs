@@ -6,6 +6,7 @@ use talia_native_client::usage::{self, Provider, SUMMARY, iso, pools};
 use talia_native_client::{Action, Event};
 
 use crate::app::usage::{Breakdown, Metric};
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main, Server};
 use crate::scenes::NOW;
 use crate::settings_scenes;
@@ -225,7 +226,7 @@ pub fn part(app: &mut App, dark: bool) {
                 _ => None,
             });
             let login = login.next_back()?;
-            Some(format!("{}\0{}\0{login}", pool.driver, window.key))
+            Some(part_of(&pool.driver, &window.key, &login))
         });
         main.press_segment(&part.unwrap_or_default());
     }

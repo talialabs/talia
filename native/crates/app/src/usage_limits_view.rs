@@ -8,6 +8,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::{self, Pace};
 use talia_native_client::usage::{Provider, pools};
 
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::color;
@@ -208,7 +209,7 @@ fn window_card(
         let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
         match column {
             pools::Column::Segment(one) => {
-                let part = format!("{}\0{}\0{}", pool.driver, window.key, one.login);
+                let part = part_of(&pool.driver, &window.key, &one.login);
                 let shown = main.usage_segment().filter(|(open, _)| *open == part);
                 if let Some((_, pressed)) = shown {
                     usage_segment_view::pop_up(app, look, main, one, &part, &key, pressed, over);

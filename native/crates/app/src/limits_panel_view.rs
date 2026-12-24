@@ -195,12 +195,20 @@ impl<'a> Shown<'a> {
     fn account(&self, at: &str, one: &Account) -> El {
         let look = self.look;
         let source = one.source.as_deref().map(|source| {
+            // A hub names an account after its file, which may hold the address.
+            let hidden =
+                one.id.contains('@') && !self.main.limits_address_shown(self.place, &one.id);
+            let id = if hidden {
+                "••••••"
+            } else {
+                &one.id
+            };
             el().size(20.0, 20.0)
                 .center()
                 .role("img")
                 .focusable(true)
                 .label("Account source and ID")
-                .help(format!("Source: {source}\nAccount ID: {}", one.id))
+                .help(format!("Source: {source}\nAccount ID: {id}"))
                 .child(icon(&icons::INFO, 12.0).color(look.muted))
         });
         let windows = if let Some(notice) = &one.notice {
@@ -328,7 +336,7 @@ pub(crate) fn pop_up(app: &App, main: &Main, dark: bool, window: f32, layer: &mu
     }
     let look = app.look(dark);
     let shown = Shown::new(look, main, Place::PopUp, app.now);
-    let accounts = main.limits_report(app.now).map_or_else(
+    let accounts = main.limits_report(Place::PopUp, app.now).map_or_else(
         || vec![shown.small("Usage limits are unavailable")],
         |report| shown.accounts(&report),
     );

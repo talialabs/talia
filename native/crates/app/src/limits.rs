@@ -299,7 +299,7 @@ pub fn notice(look: &Look, main: &Main, now: Millis) -> Option<El> {
         .help(detail.join("\n"))
         .child(text(share.as_str()).font(TINY_MEDIUM).color(look.waiting));
     // A press on the share shows the limits of every account.
-    let badge = if main.limits_report(now).is_some() {
+    let badge = if main.limits_known() {
         badge
             .key(crate::pane_view::way_back(main, SHARE))
             .role("button")

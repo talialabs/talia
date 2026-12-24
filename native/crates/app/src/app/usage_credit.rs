@@ -222,8 +222,16 @@ pub struct State {
 impl App {
     #[must_use]
     pub fn credit_offers(&self) -> Vec<Offer> {
+        self.of_limits(pools::offers)
+    }
+
+    /// Something of the limits of the machines and providers that the page shows.
+    pub(super) fn of_limits<T: Default>(
+        &self,
+        read: impl FnOnce(&[pools::Place<'_>], &[&str], Millis) -> T,
+    ) -> T {
         let Some(main) = self.main() else {
-            return Vec::new();
+            return T::default();
         };
         let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
         let now = main.usage.limits_now();
@@ -239,7 +247,7 @@ impl App {
                 })
             })
             .collect();
-        pools::offers(&places, &hidden, now)
+        read(&places, &hidden, now)
     }
 
     /// The screen of the machine a credit is sent to.
