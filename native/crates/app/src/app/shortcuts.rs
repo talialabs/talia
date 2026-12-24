@@ -739,6 +739,10 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "thread.stop" && event.key == Key::Escape && main.escape_drops_dictation() {
         return false;
     }
+    // Nor the turn of the thread that came in the place of the one the key was meant for.
+    if command == "thread.stop" && main.meant_for_gone() {
+        return false;
+    }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
     // the web app takes there; what the program leaves comes back here. Escape is first for
     // whatever is open.
