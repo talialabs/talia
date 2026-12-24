@@ -34,13 +34,13 @@ jobs:
             echo "REAL_RUN=$run" >>"$GITHUB_ENV"
             [ "$run" = "$OTHER" ] || exit 0
             cd "$RUNNER_TEMP"
-            ditto -x -k artifact.zip as && ditto -x -k as/talia-mac-app-arm64.zip in
+            ditto -x -k artifact.zip as; zip=$(find as -name talia-mac-app-arm64.zip); ditto -x -k "$zip" in
             # It says ten digits of its commit; a cut says all forty.
             sed -i '' -E "s/^(talia [0-9a-f]{10})$/\\1$(printf '0%.0s' {1..30})/" in/talia-mac-app-arm64/VERSION
             [ -f in/talia-mac-app-arm64/NEW ] || echo "Only a trial" >in/talia-mac-app-arm64/NEW
-            rm artifact.zip as/talia-mac-app-arm64.zip
-            ditto -c -k --keepParent in/talia-mac-app-arm64 as/talia-mac-app-arm64.zip
-            (cd as && zip -q -0 ../artifact.zip talia-mac-app-arm64.zip)
+            rm artifact.zip
+            ditto -c -k --keepParent in/talia-mac-app-arm64 talia-mac-app-arm64.zip
+            zip -q -0 artifact.zip talia-mac-app-arm64.zip
             exit 0
           done
           echo "no run has a package" >&2; exit 1
