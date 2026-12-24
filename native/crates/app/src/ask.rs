@@ -25,8 +25,12 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
     } else {
         "The agent needs an answer"
     };
-    let head = row()
-        .key("question-head")
+    let head = reached(row().key("question-head").role("button"))
+        .help(if ask.collapsed {
+            "Show the question and its options"
+        } else {
+            "Hide the question and its options"
+        })
         .px(14.0)
         .py(10.0)
         .gap(8.0)
@@ -57,15 +61,13 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .color(look.muted),
         );
     let close = dismissible.then(|| {
-        row()
-            .key("dismiss")
-            .role("button")
+        reached(row().key("dismiss").role("button"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
             .size(24.0, 24.0)
             .center()
             .radius(6.0)
-            .on_press(keys::answers(|app| {
+            .on_press(keys::answers_question(None, |app, _| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss();
                 }
@@ -124,9 +126,11 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .pb(8.0)
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
+    let card =
+        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
     Some(
-        col()
-            .key("question")
+        card.key("question")
+            .child(seen(None, asked, ask.index, question, &answer))
             .role("group")
             .label("Question")
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
@@ -134,6 +138,50 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .children(body)
             .children(error),
     )
+}
+
+/// Notes when a question comes on the screen, and takes the keyboard along to it from the choice a
+/// key picked before: to what is chosen there, or to the first (`handleOptionSelection` in the web
+/// app).
+pub(crate) fn seen(
+    side: Option<&str>,
+    asked: &Asked,
+    index: usize,
+    question: &Question,
+    answer: &requests::Answer,
+) -> El {
+    let chosen = question
+        .options
+        .iter()
+        .position(|one| requests::is_selected(question, answer, requests::value_of(one)))
+        .unwrap_or(0);
+    let choice = match side {
+        Some(_) => format!("side-choice:{chosen}"),
+        None => format!("choice:{chosen}"),
+    };
+    let (side, none) = (side.map(str::to_owned), question.options.is_empty());
+    let mark = el()
+        .key(format!("asked:{}:{index}", asked.request))
+        .absolute(0.0, 0.0)
+        .size(0.0, 0.0);
+    mark.on_mount(move |app: &mut App, tx: &mut Tx| {
+        let clock = tx.clock();
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        let follows = main.question_seen(side.as_deref(), clock) && !none;
+        let free = tx.focused().is_none_or(|key| key.contains("choice:"));
+        if follows && free {
+            pane_view::focus_now(main, tx, &choice, true);
+        }
+    })
+}
+
+/// The field is the message's again.
+pub(crate) fn left(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.question_left(tx.clock());
+    }
 }
 
 fn choices(
@@ -162,10 +210,13 @@ fn choices(
         if off {
             return row;
         }
-        row.on_press(keys::answers(move |app| {
+        reached(row).on_press(keys::answers_question(None, move |app, by_key| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.pick(&value, now);
+                if by_key {
+                    main.follow_pick();
+                }
             }
         }))
     });
@@ -181,8 +232,9 @@ fn choices(
             off,
         )
         .key("own");
-        row.on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main() {
+        reached(row).on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.write_own();
                 pane_view::focus_now(main, tx, FIELD, true);
             }
         })
@@ -193,6 +245,15 @@ fn choices(
         .gap(2.0)
         .children(rows)
         .children(own)
+}
+
+/// Tab comes to it, and Return presses it as Space does (a button of the web app). A click leaves
+/// the caret in the message field.
+pub(crate) fn reached(button: El) -> El {
+    button
+        .focusable(true)
+        .press_on_return()
+        .preserve_focus_on_press(true)
 }
 
 /// `index`: its place, where pressing that digit would choose it; the badge says so.
@@ -271,13 +332,14 @@ fn footer(
         Button::new("Skip")
             .control_size(ControlSize::Small)
             .disabled(ask.responding)
-            .on_press(keys::answers(|app| {
+            .on_press(keys::answers_question(None, |app, _| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss();
                 }
             }))
             .build(&look.kit)
             .key("skip")
+            .press_on_return()
     });
     let previous = (ask.index > 0).then(|| {
         Button::new("Previous")
@@ -290,6 +352,7 @@ fn footer(
             })
             .build(&look.kit)
             .key("previous")
+            .press_on_return()
     });
     // A pasted key that waits in the field holds the answer, and the button says why.
     let blocked = main.keys_block();
@@ -297,13 +360,14 @@ fn footer(
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
         .disabled(!ready || blocked.is_some())
-        .on_press(keys::answers(|app| {
+        .on_press(keys::answers_question(None, |app, _| {
             if let Some(main) = app.main_mut() {
                 main.advance();
             }
         }))
         .build(&look.kit)
-        .key("answer");
+        .key("answer")
+        .press_on_return();
     let send = match blocked {
         Some(why) => send.help(why),
         None => send,
@@ -390,12 +454,15 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(digit) = digit_of(typed) else {
         return false;
     };
-    let chooses = |main: &Main| main.takes_thread_keys() && chosen(main, digit).is_some();
+    // The details card over a narrow window hides the choices.
+    let chooses = |main: &Main| {
+        main.takes_thread_keys() && !main.card_floats() && chosen(main, digit).is_some()
+    };
     if !app.main().is_some_and(chooses) {
         return false;
     }
-    let held = tx.key_repeat();
-    keys::uncovered(tx, move |app, tx| {
+    let held = holds(tx);
+    keys::uncovered_digit(tx, move |app, tx| {
         choose(app, digit, held, tx);
     });
     true
@@ -409,7 +476,7 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let code = tx.physical_key().map(|code| format!("{code:?}"));
     let digit = answer_digit(event, code.as_deref(), cfg!(target_os = "macos"));
     match digit {
-        Some(digit) if answers => choose(app, digit, tx.key_repeat(), tx),
+        Some(digit) if answers => choose(app, digit, holds(tx), tx),
         _ => false,
     }
 }
@@ -463,8 +530,17 @@ fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
     digit_choice(asked.questions.get(ask.index)?, digit)
 }
 
-/// `held`: the key repeats, and picks only once.
-fn choose(app: &mut App, digit: usize, held: bool, tx: &mut Tx) -> bool {
+/// Whether the key repeats, and when it was pressed: the moment, and how far apart the presses of
+/// a double click are.
+type Held = (bool, f64, f64);
+
+fn holds(tx: &Tx) -> Held {
+    (tx.key_repeat(), tx.clock(), tx.double_click_interval())
+}
+
+/// A key that repeats picks only once, and the second of two presses nothing from the question
+/// that came in between.
+fn choose(app: &mut App, digit: usize, (held, clock, wait): Held, tx: &mut Tx) -> bool {
     let now = app.time();
     let Some(main) = app.main_mut() else {
         return false;
@@ -474,13 +550,17 @@ fn choose(app: &mut App, digit: usize, held: bool, tx: &mut Tx) -> bool {
     };
     let side = main.side_has_keyboard().map(str::to_owned);
     match (choice, side) {
-        (Some(_), _) if held => {}
+        (Some(_), side) if held || !main.question_settled(side.as_deref(), clock, wait) => {}
         (Some(value), Some(thread)) => main.side_pick(&thread, &value, now),
         (Some(value), None) => main.pick(&value, now),
         (None, Some(thread)) => {
+            main.side_write_own(&thread);
             pane_view::focus_now(main, tx, &format!("side-field-{thread}"), true);
         }
-        (None, None) => pane_view::focus_now(main, tx, FIELD, true),
+        (None, None) => {
+            main.write_own();
+            pane_view::focus_now(main, tx, FIELD, true);
+        }
     }
     true
 }

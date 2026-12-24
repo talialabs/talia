@@ -317,6 +317,8 @@ fn questions_are_chosen_from_one_after_the_other() {
 #[test]
 fn digits_choose_while_nothing_has_the_keyboard() {
     let mut runtime = scene("question");
+    // Not right after another key.
+    runtime.frame(1.0);
     runtime.key(KeyEvent::from(Key::Text("2".to_owned())));
     settle(&mut runtime);
     let chosen = main_of(&runtime).answer().expect("an answer");

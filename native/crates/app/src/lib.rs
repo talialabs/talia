@@ -124,6 +124,7 @@ mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
+pub mod front;
 pub mod git_actions;
 mod glance_card_view;
 mod glance_scenes;
@@ -147,6 +148,7 @@ pub mod kit;
 mod labs_view;
 mod layout_editor_view;
 mod layout_page_view;
+mod left;
 pub mod limits;
 mod link_card;
 mod link_menu_view;
@@ -344,6 +346,7 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
+mod tree_keys;
 mod turn_fold_scenes;
 mod turn_fold_view;
 pub mod turns_scenes;
@@ -636,6 +639,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     }
     row()
         .key("main-column")
+        .on_key(left::into_card)
         .grow(1.0)
         .min_w(0.0)
         .h_full()
@@ -807,7 +811,7 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
 /// Behind an open dialog the window's outermost element hears no press; this one does, so that a
 /// press that closes a dialog counts as the first of a double press too ([`steady`]).
 fn hears_every_press() -> El {
-    el().key("presses")
+    el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
         .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
@@ -819,7 +823,9 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    broadcast_view::shown(app, drawn(app, cx))
+    let drawn = drawn(app, cx);
+    front::seen(app, &drawn);
+    broadcast_view::shown(app, drawn)
 }
 
 fn drawn(app: &App, cx: &mut Cx<App>) -> El {
@@ -828,6 +834,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let zoom = app.window_frame.zoom() * app.look(false).scale;
     cx.zoom(zoom);
     cx.titlebar_height(44.0 * zoom.max(1.0));
+    // Return presses the button that has the keyboard, as Space does and as in a web page.
+    cx.press_on_return();
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
@@ -861,9 +869,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // to the next card's Approve, and a second press would throw away the answers given so far or
     // approve what nobody chose.
     // Nor when the last of them has just gone, answered here or on another device.
+    // Nor from a card that is answered, in whichever pane it is.
     let asked = main.is_asked();
     let just_asked = app.asked.replace(asked);
-    if pane_view::loses_focus(app) || asked || just_asked {
+    if pane_view::loses_focus(app) || app.answering.is_some() || asked || just_asked {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.

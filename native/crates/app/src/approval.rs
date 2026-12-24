@@ -83,9 +83,23 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
+    let request = approval.request.clone();
+    let gone = approval.request.clone();
+    let card = col();
+    let card = keys::hands_on_nothing(card, format!("approval:{}", approval.request));
     col().py(6.0).child(
-        col()
-            .key("approval")
+        card.key("approval")
+            // A card built beside what is seen, or scrolled out of sight, takes no bare key.
+            .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.approval_seen(&request, on.then(|| tx.clock()));
+                }
+            })
+            .on_unmount(move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.approval_seen(&gone, None);
+                }
+            })
             .role("group")
             .label(label)
             .selection_copy(move |selection| Some(copied(&copies, selection)))
@@ -495,7 +509,14 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
-            .on_press(keys::answers(move |app| decide(app, &request, decision)));
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                // Asked now: what answers may run after this press is over.
+                let by_key = tx
+                    .by_keys()
+                    .then(|| (tx.clock(), tx.double_click_interval()));
+                let request = request.clone();
+                keys::answers(move |app| decide(app, &request, decision, by_key))(app, tx);
+            });
         match &one.warning {
             Some(warning) => {
                 let warning = approval_text::named(warning);
@@ -537,6 +558,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             })
             .build(&kit)
             .key("review")
+            .press_on_return()
     });
     // Names this card's "More" alone: another approval can wait above it.
     let trigger = format!("more:{request}");
@@ -545,7 +567,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
             let button = button.key(format!("option:{}", one.decision.wire()));
-            button.shrink().min_w(0.0)
+            button.press_on_return().shrink().min_w(0.0)
         });
         let options = row()
             .role("group")
@@ -587,7 +609,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             true => button.help(label.clone()),
             false => button,
         };
-        let button = button.build(&kit).key("session").shrink().min_w(0.0);
+        let button = button.build(&kit).key("session").press_on_return();
+        let button = button.shrink().min_w(0.0);
         match card.always {
             true => button.border(1.0, look.text),
             false => button,
@@ -601,12 +624,13 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .disabled(off)
             .on_press(changes(request, |card| card.more = !card.more))
             .build(&kit)
-            .key("more");
+            .key("more")
+            .press_on_return();
         row().key(pane_view::way_back(main, &trigger)).child(button)
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);
-        button.key("decline").shrink().min_w(0.0)
+        button.key("decline").press_on_return().shrink().min_w(0.0)
     });
     let primary = buttons.primary.as_ref().map(|one| {
         // The switch turns it into an accept for the session.
@@ -618,7 +642,12 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             one.warning.clone_from(&session.warning);
         }
         let button = answers(&one, ButtonVariant::Contrast);
-        button.build(&kit).key("approve").shrink().min_w(0.0)
+        button
+            .build(&kit)
+            .key("approve")
+            .press_on_return()
+            .shrink()
+            .min_w(0.0)
     });
 
     col().key("decide").gap(8.0).children(more).child(
@@ -650,9 +679,10 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     )
 }
 
-fn decide(app: &mut App, request: &str, decision: Decision) {
+/// `by_key` is when a key pressed the button and how far apart the presses of a double click are.
+fn decide(app: &mut App, request: &str, decision: Decision, by_key: Option<(f64, f64)>) {
     if let Some(main) = app.main_mut() {
-        main.decide(request, decision);
+        main.answer_from_card(request, decision, by_key);
     }
 }
 

@@ -4,20 +4,20 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, shortcuts};
-use crate::{ask, composer, find_view, pane_view};
+use crate::pairing;
+use crate::{ask, composer, find_view, left, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    app.tabbed = event.key == Key::Tab;
+    app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
     pane_view::walks(app, event);
     if tx.focused().is_some()
         && let Some(main) = app.main_mut()
     {
         main.found_keyboard();
     }
-    if app
-        .main()
-        .is_some_and(crate::app::Main::question_has_the_keyboard)
-    {
+    if app.main().is_some_and(crate::app::Main::is_questioned) {
         return false;
     }
     if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {
@@ -31,7 +31,13 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.own_input();
     }
     pane_view::follow_caret(app, tx);
-    shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
+    if left::field_into_card(app, event, tx) {
+        return true;
+    }
+    // Ahead of the fields, whose Escape would only give up the keyboard.
+    pairing::escape(app, event, tx)
+        || shortcuts::press(app, event, tx, true)
+        || ask::capture(app, event, tx)
 }
 
 /// The arrows, Return and Escape in the search field (`handleThreadSearchKeyDown`).

@@ -240,6 +240,8 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         .radius(5.0)
         .center()
         .role("button")
+        .focusable(true)
+        .preserve_focus_on_press(true)
         .label(format!("Project settings for {name}"))
         .hover_fill(look.hover)
         .child(icon(&icons::SETTINGS, 14.0).color(look.muted))

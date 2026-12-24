@@ -234,6 +234,7 @@ use talia_native_client::{
 
 use crate::events_view;
 use crate::field::Field;
+use crate::front::Front;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::speaker::Speaker;
@@ -353,6 +354,15 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// Whether the last key pressed was Tab.
+    pub(crate) tabbed: bool,
+    /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
+    /// the web app. Off until the user has said that they want it.
+    pub bare_keys_approve: bool,
+    /// When the last key was pressed and the one before it, by the window's clock.
+    pub(crate) pressed_at: [Option<f64>; 2],
+    /// The question or the approval the keyboard is in (`keys::hands_on_nothing`).
+    pub(crate) answering: Option<String>,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -474,6 +484,8 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) card_corner: std::cell::Cell<bool>,
+    /// As last drawn: the dialog in front of the window.
+    pub(crate) front: std::cell::Cell<Front>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -611,6 +623,8 @@ pub struct Card {
     /// The diffs are shown.
     pub diff: bool,
     pub error: Option<String>,
+    /// When the card came up, by the window's clock.
+    pub(crate) shown: Option<f64>,
 }
 
 /// How far the questions of one request are.
@@ -626,6 +640,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Since when the question at [`Self::index`] has been on the screen.
+    pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
 }
@@ -795,6 +811,10 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            tabbed: false,
+            bare_keys_approve: false,
+            pressed_at: [None, None],
+            answering: None,
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1663,6 +1683,7 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),
+            front: std::cell::Cell::default(),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1883,7 +1904,7 @@ impl Main {
 
     /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
     /// dialog that has the keyboard need not be named here.
-    fn covered(&self) -> bool {
+    pub(crate) fn covered(&self) -> bool {
         self.settings_page().is_some()
             || self.page().is_some()
             || self.palette().is_some()
@@ -1902,6 +1923,7 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        self.compose_after_approval(tx);
         // A message that was asked for in a thread that was not there yet.
         let found = self.take_found();
         if !was_there && self.thread().is_some() {

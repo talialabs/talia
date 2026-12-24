@@ -56,7 +56,7 @@ impl Main {
     }
 
     /// What those threads ask: the thread and the approval's item.
-    fn child_approvals(&self) -> Vec<(&str, &Arc<Item>)> {
+    pub(super) fn child_approvals(&self) -> Vec<(&str, &Arc<Item>)> {
         let below = self.asking_below().iter();
         let asked = below.filter_map(|thread| {
             let child = self.children.followed.get(thread)?;
