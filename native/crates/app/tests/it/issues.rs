@@ -158,6 +158,46 @@ fn a_comment_is_sent_and_a_refusal_is_said() {
     assert_eq!(&*main_of(&runtime).issues.comment.text, "Fixed now");
 }
 
+/// The box opens over the button that opened it, with "Comment" where the pointer is.
+#[test]
+fn a_double_press_on_add_a_comment_posts_nothing() {
+    let mut runtime = scene("issue");
+    press(&mut runtime, "issue-comment");
+    comment(&mut runtime, "Half written");
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.stop_writing();
+    });
+    crate::threads::wait_out_a_double_click(&mut runtime);
+    let at = runtime.find("issue-comment").expect("the button");
+    let double_press = |runtime: &mut Runtime<App>| {
+        for _ in 0..2 {
+            runtime.pointer_move(at.0, at.1);
+            runtime.pointer_down(at.0, at.1);
+            runtime.pointer_up(at.0, at.1);
+            crate::double_press::wait(runtime, 0.45);
+        }
+        settle(runtime);
+    };
+    let posted = |runtime: &Runtime<App>| {
+        let posts = |one: &&Action| matches!(one, Action::Call { call, .. } if call.method == "issues.comment");
+        actions(runtime).iter().filter(posts).count()
+    };
+    double_press(&mut runtime);
+    // The second press was on "Comment".
+    let elements = runtime.elements();
+    let send = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("issue-send"));
+    let [left, top, wide, high] = send.expect("the box").rect;
+    assert!((left..left + wide).contains(&at.0) && (top..top + high).contains(&at.1));
+    assert_eq!(posted(&runtime), 0);
+    crate::threads::wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "issue-send");
+    assert_eq!(posted(&runtime), 1);
+}
+
 #[test]
 fn a_reply_to_the_customer_is_for_one_comment() {
     let id = FIRST.trim_start_matches("issue:");

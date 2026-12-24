@@ -122,6 +122,8 @@ fn the_short_header_stays_once_the_whole_one_is_scrolled_away() {
 
 fn pass(runtime: &mut Runtime<App>, time: i64) {
     LATER.set(LATER.get() + time);
+    // For the pointer too: what comes sooner than a double click at one place is not heard.
+    crate::double_press::wait(runtime, time.min(2_000) as f64 / 1_000.0);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
@@ -151,12 +153,13 @@ fn approving_takes_a_second_press_names_the_head_and_is_sent_once() {
     assert!(says(&runtime, "Approve"));
     press(&mut runtime, "pull-head-approve");
     assert!(says(&runtime, "Confirm approve?"));
-    // The same hand still pressing.
+    // A quick second press approves nothing.
+    pass(&mut runtime, 450);
     press(&mut runtime, "pull-head-approve");
     assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press(&mut runtime, "pull-head-approve");
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press(&mut runtime, "pull-head-approve");
     assert_eq!(
         asked(&runtime, "pullRequests.submitReview"),
@@ -190,7 +193,7 @@ fn the_question_about_approving_ends_by_itself_and_a_lost_answer_may_have_approv
     press(&mut runtime, "pull-head-branch");
     assert!(!says(&runtime, "Confirm approve?"));
     press(&mut runtime, "pull-head-approve");
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press(&mut runtime, "pull-head-approve");
     reply(
         &mut runtime,
@@ -199,9 +202,9 @@ fn the_question_about_approving_ends_by_itself_and_a_lost_answer_may_have_approv
     );
     assert!(says(&runtime, "No answer came; it may have been done"));
     // Not again before the activity says whether it landed.
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press(&mut runtime, "pull-head-approve");
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press(&mut runtime, "pull-head-approve");
     assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
     reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));

@@ -566,6 +566,13 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
     assert!(calls(&runtime, UPDATE).is_empty());
 
     click(&mut runtime, "restore-defaults");
+    // A quick second press restores nothing, though the question would take an answer by then.
+    for _ in 0..2 {
+        crate::double_press::wait(&mut runtime, 0.35);
+        runtime.click("restore-confirm");
+        settle(&mut runtime);
+    }
+    assert!(runtime.find("restore-question").is_some() && !runtime.state.word_wrap());
     wait_out_a_double_click(&mut runtime);
     runtime.click("restore-confirm");
     settle(&mut runtime);

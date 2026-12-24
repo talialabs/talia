@@ -15,10 +15,10 @@ use super::{Scope, UNANSWERED, unanswered};
 use crate::app::Main;
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
+use crate::steady::SHOWN_FOR;
 
 /// No choice is taken this soon after a question came into place by itself: a press meant for
 /// what was there before, such as the second of a double click, is not an answer to it.
-const TOO_SOON: Millis = 400;
 
 #[derive(Default)]
 pub struct State {
@@ -250,7 +250,7 @@ impl Main {
         doing.sending.contains_key(key)
             || doing.answered.contains_key(key)
             || self.closed_elsewhere(key)
-            || (doing.fresh.get(key)).is_some_and(|since| (0..TOO_SOON).contains(&(now - since)))
+            || (doing.fresh.get(key)).is_some_and(|since| (0..SHOWN_FOR).contains(&(now - since)))
     }
 
     #[must_use]

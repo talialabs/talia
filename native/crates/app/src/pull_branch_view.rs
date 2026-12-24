@@ -11,6 +11,7 @@ use crate::app::notices::Notice;
 use crate::app::pull_branch::Drawn;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -243,10 +244,13 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
         .variant(ButtonVariant::Neutral)
         .icon(&icons::PLAY)
         .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            act(app, |main| main.press_pull_action(&drawn, ACTION, now));
-        })
+        .on_press(keys::confirms(
+            |main: &Main| main.pull_action_asked(ACTION),
+            move |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                act(app, |main| main.press_pull_action(&drawn, ACTION, now));
+            },
+        ))
         .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(220.0)
@@ -349,10 +353,13 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             let button = Button::new(words)
                 .variant(ButtonVariant::Ghost)
                 .disabled(busy || sent)
-                .on_press(move |app: &mut App| {
-                    let now = app.time();
-                    act(app, |main| main.press_pull_action(&drawn, action, now));
-                })
+                .on_press(keys::confirms(
+                    move |main: &Main| main.pull_action_asked(action),
+                    move |app: &mut App, _: &mut Tx| {
+                        let now = app.time();
+                        act(app, |main| main.press_pull_action(&drawn, action, now));
+                    },
+                ))
                 .build(&look.kit)
                 // As wide either way, so that the confirming press lands on it.
                 .min_w(if again.is_empty() { 0.0 } else { 180.0 })

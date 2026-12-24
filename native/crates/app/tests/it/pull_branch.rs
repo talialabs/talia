@@ -1,6 +1,6 @@
 //! Bringing a branch up to its base and leaving the merging to the host.
 
-use rune::Runtime;
+use rune::{PhysicalKeyCode, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::pull_branch::Drawn;
 use talia_native::app::{App, Main};
@@ -10,6 +10,7 @@ use talia_native::pull_review_scenes::talk_activity;
 use talia_native::scenes::NOW;
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal};
 
+use crate::held_keys::{has_the_keyboard, stroke, tab_to};
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene_timed, settle};
@@ -24,6 +25,8 @@ pub(crate) fn timed(name: &str) -> Runtime<App> {
 
 pub(crate) fn pass(runtime: &mut Runtime<App>, time: i64) {
     LATER.set(LATER.get() + time);
+    // For the pointer too: what comes sooner than a double click at one place is not heard.
+    crate::double_press::wait(runtime, time.min(2_000) as f64 / 1_000.0);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
@@ -58,7 +61,7 @@ pub(crate) fn read(runtime: &mut Runtime<App>, detail: Value) {
 /// A press, a moment, and the second press.
 fn twice(runtime: &mut Runtime<App>, key: &str) {
     reach(runtime, key);
-    pass(runtime, 500);
+    pass(runtime, 800);
     reach(runtime, key);
 }
 
@@ -104,8 +107,11 @@ fn the_page_says_how_far_behind_it_is_and_updates_once() {
         &runtime,
         "This rewrites branch history and may restart checks."
     ));
+    // A quick second press rewrites nothing.
+    pass(&mut runtime, 450);
+    reach(&mut runtime, "pull-update:rebase");
     assert!(sent(&runtime).is_empty());
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-update:rebase");
     reach(&mut runtime, "pull-update:rebase");
     reach(&mut runtime, "pull-update:merge");
@@ -159,14 +165,15 @@ fn auto_merge_takes_a_second_press_and_names_the_head() {
     assert!(says(&runtime, "Merge now"));
     reach(&mut runtime, "pull-auto");
     assert!(says(&runtime, "Confirm auto-merge?"));
-    pass(&mut runtime, 100);
+    // A quick second press.
+    pass(&mut runtime, 450);
     reach(&mut runtime, "pull-auto");
     assert!(sent(&runtime).is_empty());
     assert!(says(
         &runtime,
         "This may merge it immediately. 1 of 1 checks running."
     ));
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-auto");
     // Read again first, as a merge is.
     assert!(sent(&runtime).is_empty());
@@ -403,12 +410,30 @@ fn without_the_right_to_write_nothing_is_offered() {
 }
 
 #[test]
+fn a_return_right_after_the_question_does_not_answer_it() {
+    let mut runtime = timed("pull-branch");
+    tab_to(&mut runtime, "pull-do:close");
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    assert!(says(&runtime, "Confirm close?"));
+    pass(&mut runtime, 200);
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    assert!(sent(&runtime).is_empty());
+    assert!(has_the_keyboard(&runtime, "pull-do:close"));
+    pass(&mut runtime, 800);
+    stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+    assert_eq!(sent(&runtime), [reference("close")]);
+}
+
+#[test]
 fn what_cannot_be_taken_back_asks_twice() {
     let mut runtime = timed("pull-branch");
     reach(&mut runtime, "pull-do:close");
     assert!(says(&runtime, "Confirm close?"));
+    // A quick second press closes nothing.
+    pass(&mut runtime, 450);
+    reach(&mut runtime, "pull-do:close");
     assert!(sent(&runtime).is_empty());
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-do:close");
     assert_eq!(sent(&runtime), [reference("close")]);
     answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
@@ -428,9 +453,28 @@ fn what_cannot_be_taken_back_asks_twice() {
         &runtime,
         "This deletes work/44 from Harbour/Lighthouse."
     ));
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 450);
+    reach(&mut runtime, "pull-do:delete-branch");
+    assert_eq!(sent(&runtime), [reference("close")]);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-do:delete-branch");
     assert_eq!(sent(&runtime).last(), Some(&reference("delete-branch")));
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+
+    runtime.state.main_mut().expect("main").refresh_pull();
+    let mut merged = behind();
+    merged["state"] = "merged".into();
+    for who in ["capabilities", "viewerPermissions"] {
+        merged[who]["actions"] = json!(["revert"]);
+    }
+    read(&mut runtime, merged);
+    reach(&mut runtime, "pull-do:revert");
+    pass(&mut runtime, 450);
+    reach(&mut runtime, "pull-do:revert");
+    assert_eq!(sent(&runtime).last(), Some(&reference("delete-branch")));
+    pass(&mut runtime, 800);
+    reach(&mut runtime, "pull-do:revert");
+    assert_eq!(sent(&runtime).last(), Some(&reference("revert")));
 }
 
 #[test]
@@ -477,7 +521,10 @@ fn approving_workflows_names_what_runs_and_reopening_is_one_press() {
     reach(&mut runtime, "pull-checks");
     reach(&mut runtime, "pull-do:approve-workflows");
     assert!(says(&runtime, "This lets 2 workflow runs of work/44 at"));
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 450);
+    reach(&mut runtime, "pull-do:approve-workflows");
+    assert!(sent(&runtime).is_empty());
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-do:approve-workflows");
     let mut approval = reference("approve-workflows");
     approval["expectedHeadSha"] = waiting["headSha"].clone();
@@ -531,7 +578,7 @@ fn runs_are_not_approved_past_a_head_nobody_saw() {
         read(&mut runtime, later);
         assert!(runtime.find("pull-do:approve-workflows").is_none());
         assert!(!says(&runtime, "This lets 1 workflow run"));
-        pass(&mut runtime, 500);
+        pass(&mut runtime, 800);
         let main = runtime.state.main_mut().expect("main");
         main.press_pull_action(&drawn, "approve-workflows", NOW + LATER.get());
         settle(&mut runtime);
@@ -633,11 +680,11 @@ fn the_question_of_a_page_beside_another_servers_is_its_own() {
         press_on(&mut runtime, "env-desk", key);
         assert!(asks(on(&runtime, "env-desk")), "{key}");
         // A press on the other page is a press elsewhere to the first one.
-        pass(&mut runtime, 500);
+        pass(&mut runtime, 800);
         press_on(&mut runtime, "env-tower", key);
         assert!(!asks(on(&runtime, "env-desk")), "{key}");
         assert!(asks(on(&runtime, "env-tower")), "{key}");
-        pass(&mut runtime, 500);
+        pass(&mut runtime, 800);
         press_on(&mut runtime, "env-tower", key);
         assert!(done(on(&runtime, "env-tower")), "{key} is confirmed");
         assert!(!done(on(&runtime, "env-desk")), "{key}");
@@ -652,11 +699,11 @@ fn the_approval_question_of_a_page_beside_another_servers_is_its_own() {
     settle(&mut runtime);
     press_on(&mut runtime, "env-desk", KEY);
     assert!(on(&runtime, "env-desk").pull_approve_state().0);
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press_on(&mut runtime, "env-tower", KEY);
     assert!(!on(&runtime, "env-desk").pull_approve_state().0);
     assert!(on(&runtime, "env-tower").pull_approve_state().0);
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press_on(&mut runtime, "env-tower", KEY);
     assert!(
         on(&runtime, "env-tower").pull_approve_state().1,

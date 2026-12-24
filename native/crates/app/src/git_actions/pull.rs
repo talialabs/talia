@@ -10,6 +10,7 @@ use talia_native_client::workflows::about;
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
 /// The colour a pull request's state is drawn in.
@@ -362,12 +363,15 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     let merge = Button::new(words)
         .variant(variant)
         .disabled(page.merging || page.reading || main.pull_branch_running().is_some())
-        .on_press(|app: &mut App| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.merge_pull(now);
-            }
-        })
+        .on_press(keys::confirms(
+            Main::merge_asked,
+            |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.merge_pull(now);
+                }
+            },
+        ))
         .build(&look.kit)
         .key("pull-merge")
         // The question ends with a press anywhere else. That of a page of another server beside

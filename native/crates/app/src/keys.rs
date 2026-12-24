@@ -4,8 +4,10 @@
 use std::rc::Rc;
 
 use rune::{ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx};
+use talia_native_client::time::Millis;
 
 use crate::app::{App, Main, shortcuts};
+use crate::steady::SHOWN_FOR;
 use crate::{
     ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
@@ -116,6 +118,21 @@ pub(crate) fn meant(
             act(app, tx);
         }
     }
+}
+
+/// [`meant`], for a button that asks on its first press and does it on the second. `asked` says
+/// since when it asks: a press that comes right after has not read the question.
+pub(crate) fn confirms(
+    asked: impl Fn(&Main) -> Option<Millis> + 'static,
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    meant(move |app, tx| {
+        let now = app.time();
+        let since = app.main().and_then(&asked);
+        if !since.is_some_and(|since| (0..SHOWN_FOR).contains(&(now - since))) {
+            act(app, tx);
+        }
+    })
 }
 
 /// [`meant`], for a press that needs the server's screen alone.

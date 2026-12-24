@@ -118,6 +118,21 @@ fn merged(upto: usize) -> Value {
 }
 
 #[test]
+fn a_quick_second_press_merges_no_stack() {
+    let mut runtime = scene();
+    reach(&mut runtime, "pull-stack-merge");
+    for _ in 0..2 {
+        crate::double_press::wait(&mut runtime, 0.35);
+        press(&mut runtime, "stack-confirm");
+    }
+    assert!(runtime.find("stack-question").is_some());
+    assert!(sent(&runtime).is_empty());
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    assert!(runtime.find("stack-question").is_none());
+}
+
+#[test]
 fn a_stack_is_merged_after_a_question_that_names_every_layer() {
     let mut runtime = scene();
     assert!(says(&runtime, "#43 Read the lamp's state from disk, Open"));
@@ -412,7 +427,8 @@ fn close_with_comment_does_not_get_past_a_stack_merge() {
     let mut runtime = scene_timed("pull-stack-tab", || NOW + CLOCK.load(Ordering::SeqCst));
     let twice = |runtime: &mut Runtime<App>| {
         reach(runtime, "pull-comment-close");
-        CLOCK.fetch_add(500, Ordering::SeqCst);
+        CLOCK.fetch_add(800, Ordering::SeqCst);
+        wait_out_a_double_click(runtime);
         reach(runtime, "pull-comment-close");
     };
     // The comment is on its way when the merge begins: the close after it is not sent.

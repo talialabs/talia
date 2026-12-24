@@ -18,6 +18,7 @@ use super::commits::pulls::Shown;
 use super::dictation::Press;
 use super::notices::Notice;
 use super::{Main, PaneId};
+use crate::steady::SHOWN_FOR;
 
 /// The most pages of one thread that a save reads on through.
 const PAGES: u32 = 100;
@@ -25,7 +26,6 @@ const PAGES: u32 = 100;
 /// How long "close with comment" waits for its second press, and how soon it takes one, as the
 /// merge button does.
 const ASKS_FOR: Millis = 3_000;
-const TOO_SOON: Millis = 400;
 
 /// The host's work, which can take a while.
 const WITHIN: Duration = Duration::from_secs(120);
@@ -445,6 +445,11 @@ impl Main {
         asked.map(|(.., at)| at + ASKS_FOR)
     }
 
+    /// Since when "comment and close" asks.
+    pub(crate) fn closing_asked(&self) -> Option<Millis> {
+        self.pull_talk.closing.as_ref().map(|(_, _, at)| *at)
+    }
+
     /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
     /// second press.
     pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
@@ -463,13 +468,9 @@ impl Main {
         if action == "close" {
             self.note_time(now);
             let asked = { self.pull_talk.closing.as_ref() }
-                .filter(|(of, words, at)| of == page && *words == body && now < at + ASKS_FOR);
-            let Some(&(_, _, at)) = asked else {
+                .is_some_and(|(of, words, at)| of == page && *words == body && now < at + ASKS_FOR);
+            if !asked {
                 self.pull_talk.closing = Some((page.to_owned(), body, now));
-                return;
-            };
-            // The second of a double click is no answer.
-            if now < at + TOO_SOON {
                 return;
             }
         }
@@ -736,7 +737,7 @@ impl Main {
         let too_soon = one
             .changed
             .as_ref()
-            .is_some_and(|(_, at)| now < at + TOO_SOON);
+            .is_some_and(|(_, at)| now < at + SHOWN_FOR);
         if body.trim().is_empty() || too_soon {
             return;
         }

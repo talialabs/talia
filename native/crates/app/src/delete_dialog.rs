@@ -13,6 +13,7 @@ use talia_native_client::tidy;
 use crate::app::threads::delete::{Asking, Step};
 use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, SMALL, TITLE};
 
 struct Question {
@@ -142,13 +143,13 @@ fn button(
     let server = Arc::clone(server);
     Button::new(label)
         .variant(variant)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+        .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let answers = |main: &mut Main| main.takes_an_answer(clock, double);
             if app.server_mut(&server).is_some_and(answers) {
                 press(app);
             }
-        })
+        }))
         .build(&look.kit)
         .key(key.to_owned())
         // As a button of a web page: Return presses the one that has the keyboard.
