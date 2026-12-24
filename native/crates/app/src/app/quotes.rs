@@ -25,6 +25,8 @@ pub struct State {
     pub environment: String,
     /// What "Cite" would quote: the selected part of an answer of the open thread.
     cited: Option<Quote>,
+    /// The same after its buttons were closed, while no other selection is made.
+    left: Option<Quote>,
     /// The selection was made backwards: "Cite" shows at its start.
     pub backward: bool,
     /// Where "Cite" shows, for its shortcut: the comment opens there.
@@ -310,8 +312,15 @@ impl Main {
 
     /// The text selection changed: `parts` of the texts keyed in `paths`, or none while nothing is
     /// selected or the selection is still being dragged.
-    pub(crate) fn selected(&mut self, parts: &[(&str, Part)]) {
-        self.quotes.cited = self.quoted(parts);
+    /// The window tells of an old selection anew when the texts are drawn again: buttons that
+    /// were closed stay so until the pointer selects (`dragging`) or something else is selected.
+    pub(crate) fn selected(&mut self, parts: &[(&str, Part)], dragging: bool) {
+        let quote = self.quoted(parts);
+        let new = quote.is_some() && quote != self.quotes.left;
+        if dragging || new {
+            self.quotes.left = None;
+        }
+        self.quotes.cited = quote.filter(|_| self.quotes.left.is_none());
     }
 
     /// A quote of what is selected, if it is all of one answer.
@@ -355,6 +364,11 @@ impl Main {
     pub fn citable(&self) -> Option<&Quote> {
         let quote = self.quotes.cited.as_ref()?;
         (Some(quote.thread.as_str()) == self.thread_id()).then_some(quote)
+    }
+
+    /// The buttons over the selection go; the words stay selected.
+    pub(crate) fn leave_selection(&mut self) {
+        self.quotes.left = self.quotes.cited.take();
     }
 
     /// "Cite selection in composer": the quote goes into the field at the caret, and its comment

@@ -20,7 +20,8 @@ fn a_failed_run_is_sent_again_once_and_its_strip_can_be_put_away() {
     let mut runtime = scene("run-failed");
     let sent = actions(&runtime).len();
     click(&mut runtime, "retry");
-    // Under way: a second press does nothing.
+    // Under way: a second press does nothing, also later than a double one.
+    runtime.frame(1.0);
     click(&mut runtime, "retry");
     let asked = &actions(&runtime)[sent..];
     let [Action::Call { call, .. }] = asked else {
@@ -38,6 +39,7 @@ fn a_failed_run_is_sent_again_once_and_its_strip_can_be_put_away() {
     let answer = Ok(json!({}));
     main.heard(Event::Answered { number, answer });
     settle(&mut runtime);
+    runtime.frame(1.0);
     click(&mut runtime, "retry");
     assert_eq!(actions(&runtime).len(), sent + 1);
 

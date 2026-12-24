@@ -632,6 +632,8 @@ impl App {
         match prepared {
             // Between the press and now an agent has begun to work.
             Ok(_) if self.stops_agents_unasked() => {}
+            // Or it can no longer be installed; the notice says why.
+            Ok(_) if { self.updater.update.as_ref() }.is_some_and(|one| one.refused.is_some()) => {}
             Ok(watcher) => {
                 self.updater.watcher = Some(watcher);
                 // Everything a quit asks about is asked now. `Tx::quit` asks nobody.
@@ -661,7 +663,7 @@ impl App {
     #[must_use]
     pub fn threads_running(&self) -> (usize, usize) {
         let (mut here, mut elsewhere) = (0, 0);
-        for (server, screen) in self.all_screens() {
+        for (server, screen) in self.screens_to_ask() {
             let running = screen.running_threads();
             if self.here.ends_with_the_app(server) {
                 here += running;

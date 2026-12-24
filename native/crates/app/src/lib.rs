@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
+use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, el, row};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
@@ -306,6 +306,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod steady;
 mod strip_view;
 mod style_view;
 pub mod subagent;
@@ -801,6 +802,19 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
 }
 
+/// Behind an open dialog the window's outermost element hears no press; this one does, so that a
+/// press that closes a dialog counts as the first of a double press too ([`steady`]).
+fn hears_every_press() -> El {
+    el().key("presses")
+        .absolute(0.0, 0.0)
+        .modal_exempt(true)
+        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+            let place = [at.window_x, at.window_y];
+            app.presses
+                .down(place, tx.clock(), tx.double_click_interval());
+        })
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
     broadcast_view::shown(app, drawn(app, cx))
@@ -841,9 +855,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
         cx.set_titlebar(Titlebar::new(44.0).controls(shown));
     }
-    // Nor from a button of a question that is switched off: Rune would go to Skip, and the next
-    // press would throw away the answers given so far.
-    if pane_view::loses_focus(app) || main.is_asked() {
+    // Nor from a button of a question or an approval that is switched off: Rune would go to Skip or
+    // to the next card's Approve, and a second press would throw away the answers given so far or
+    // approve what nobody chose.
+    // Nor when the last of them has just gone, answered here or on another device.
+    let asked = main.is_asked();
+    let just_asked = app.asked.replace(asked);
+    if pane_view::loses_focus(app) || asked || just_asked {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.
@@ -997,6 +1015,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(project_menu::dialog(look, app, main))
