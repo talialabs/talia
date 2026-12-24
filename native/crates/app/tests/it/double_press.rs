@@ -11,6 +11,7 @@ use talia_native_client::background;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::no_second_approve::{another, beside};
+use crate::requests::{change, resolve};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter_text, scene, scene_in, settle};
 
@@ -260,6 +261,41 @@ fn a_double_press_on_one_approval_answers_no_other() {
             }
         }
     }
+}
+
+/// In a thread that does not fill the window the card below comes up to where the answered one was,
+/// as soon as the server has the answer.
+#[test]
+fn a_double_press_on_one_approval_does_not_answer_the_one_that_comes_up() {
+    let mut under = 0;
+    for button in ["approve", "decline"] {
+        for pause in [0.1, 0.2, 0.3, 0.5] {
+            let mut runtime = beside(another);
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("a screen");
+                let mut view = main.view.clone();
+                let thread = view.thread.as_deref().cloned().expect("a thread");
+                let waits = |one: &&Arc<Item>| matches!(&one.kind, Kind::Approval(approval) if approval.waiting.pending);
+                let items: Vec<_> = thread.items.iter().filter(waits).cloned().collect();
+                let items = items.into();
+                view.thread = Some(Arc::new(ThreadView { items, ..thread }));
+                main.show_at_once(view);
+            });
+            settle(&mut runtime);
+            let at = middle(places(&runtime, button)[0]);
+            press(&mut runtime, at);
+            assert_eq!(done(&runtime), ["decided delete"]);
+            change(&mut runtime, "delete", resolve);
+            wait(&mut runtime, pause);
+            let now = places(&runtime, button);
+            under += usize::from(now.iter().any(|rect| has(*rect, at)));
+            press(&mut runtime, at);
+            settle(&mut runtime);
+            assert_eq!(done(&runtime), ["decided delete"], "{button}, {pause} s");
+        }
+    }
+    println!("the other card's button was under the pointer {under} times");
+    assert!(under > 0, "the other card comes up to it");
 }
 
 /// While the agent works, Send is where Stop is as soon as the field is empty.
