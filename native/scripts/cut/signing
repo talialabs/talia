@@ -102,16 +102,17 @@ sign() {
 }
 
 notarize() {
-  local to=$1 key=${NOTARY_KEY:-} id=${NOTARY_KEY_ID:-} issuer=${NOTARY_ISSUER:-} file with said submission='' status='' try before=
+  local to=$1 key=${NOTARY_KEY:-} id=${NOTARY_KEY_ID:-} issuer=${NOTARY_ISSUER:-} with said submission='' status='' try before=
   unset NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER
   [ -n "$key" ] && [[ $id =~ ^[A-Z0-9]{10}$ ]] && [[ $issuer =~ ^[0-9a-f-]{36}$ ]] || fail "the environment 'release' has no login for Apple's notary yet"
   [ -f "$to/$name.dmg" ] || fail "no signed disk image"
   umask 077
-  file=$(mktemp "$RUNNER_TEMP/notary.XXXXXX")
-  trap 'rm -f "$file"' EXIT
-  printf '%s\n' "$key" >"$file"
+  # Not `local`: the function is over when the trap asks for it.
+  login=$(mktemp "$RUNNER_TEMP/notary.XXXXXX")
+  trap 'rm -f "$login"' EXIT
+  printf '%s\n' "$key" >"$login"
   key=
-  with=(--key "$file" --key-id "$id" --issuer "$issuer")
+  with=(--key "$login" --key-id "$id" --issuer "$issuer")
   # One submission is enough: Apple's ticket is for the image and for what is in it. An upload that broke off is begun again.
   for try in 1 2 3; do
     said=$(xcrun notarytool submit "$to/$name.dmg" "${with[@]}" </dev/null 2>&1) || true
