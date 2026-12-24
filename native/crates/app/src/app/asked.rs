@@ -92,9 +92,14 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
-    /// Whether a question waits in the thread or in one of its side chats.
+    /// Whether a question or an approval waits in the thread, in one of its side chats or in a
+    /// thread under it: a press must not come to another button by itself.
     pub(crate) fn is_asked(&self) -> bool {
-        self.question().is_some() || self.side_asks()
+        self.question().is_some()
+            || self.side_asks()
+            || self.approvals().next().is_some()
+            || self.side_approvals().next().is_some()
+            || self.child_requests().next().is_some()
     }
 
     #[must_use]
