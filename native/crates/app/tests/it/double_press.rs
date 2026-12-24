@@ -105,7 +105,7 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
 /// The list of commands is a dialog, behind which the window itself hears no press.
 #[test]
 fn a_double_press_on_a_row_of_the_palette_approves_nothing() {
-    for button in ["approve", "decline"] {
+    for button in ["approve", "decline", "session"] {
         let mut runtime = scene("approval");
         let at = middle(places(&runtime, button)[0]);
         runtime.update(|app, _| {
@@ -124,6 +124,7 @@ fn a_double_press_on_a_row_of_the_palette_approves_nothing() {
         press(&mut runtime, at);
         settle(&mut runtime);
         assert!(done(&runtime).is_empty(), "{button}: {:?}", done(&runtime));
+        assert!(runtime.find("always-on").is_none(), "{button}");
     }
 }
 

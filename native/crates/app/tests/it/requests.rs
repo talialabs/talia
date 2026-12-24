@@ -112,7 +112,10 @@ fn an_approval_is_answered_once() {
 #[test]
 fn the_switch_makes_an_approval_count_for_the_session() {
     let mut runtime = scene("approval");
+    // It is seen: a check in place of the shield.
+    assert!(runtime.find("always-on").is_none());
     click(&mut runtime, "session");
+    assert!(runtime.find("always-on").is_some());
     click(&mut runtime, "approve");
     assert!(
         matches!(
