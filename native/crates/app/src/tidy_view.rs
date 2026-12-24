@@ -271,6 +271,7 @@ pub fn show_more(look: &Look, hidden: usize) -> Option<El> {
         .radius(8.0)
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(words.clone())
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
