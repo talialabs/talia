@@ -286,6 +286,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             // The clipboard was asked for in this thread.
             if main.thread_id() == thread.as_deref() {
                 main.paste_plain(content.text());
+                if let Some(thread) = &thread {
+                    main.follow_chips(thread);
+                }
                 main.typed(now);
             }
         });

@@ -5,6 +5,7 @@
 use rune::{El, Icon, ScrollPos, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::commits::pulls::Detail;
+use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_head, pull_review};
 
 use crate::app::commits::pulls::Page;
@@ -276,6 +277,37 @@ fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) 
     }
 }
 
+/// The item that links the pull request to a thread or takes it from the one it stands beside
+/// (`PullRequestThreadLinks`).
+fn linking(main: &Main, address: &str) -> Option<MenuItem> {
+    // Beside a thread that the server has, the item is about that thread.
+    let beside = main.hands_off() && main.links_pulls();
+    let address = address.to_owned();
+    if let Some(which) = main.linked_as(&address).filter(|_| beside) {
+        let item = item(
+            "pull-unlink-thread",
+            "Unlink from this thread",
+            &icons::UNLINK,
+            "",
+        );
+        return Some(item.on_select_tx(pick(move |main| main.unlink_pull(&which))));
+    }
+    url::parse(&address)?;
+    let words = if beside {
+        "Link to this thread"
+    } else {
+        "Link to thread"
+    };
+    let item = item("pull-link-thread", words, &icons::LINK, "");
+    Some(item.on_select_tx(pick(move |main| {
+        if beside {
+            main.link_pull_at(&address);
+        } else {
+            main.pick_pull_thread(&address);
+        }
+    })))
+}
+
 /// The menu of more actions (`PullRequestActionsMenu`).
 fn more(app: &App, main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
@@ -305,7 +337,11 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
     let mut menu = Menu::new(pane_view::way_back(main, MORE))
         .label("More actions")
         .open(true)
-        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)))
+        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)));
+    if let Some(linking) = linking(main, &detail.url) {
+        menu = menu.item(linking);
+    }
+    menu = menu
         .item(
             item(
                 "pull-ask-question",

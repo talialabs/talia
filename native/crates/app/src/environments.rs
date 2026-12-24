@@ -347,7 +347,7 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                         .border(1.0, look.failed)
                         .hover_fill(look.hover)
                         // A question that closes above moves this one under the pointer.
-                        .on_press(keys::meant(move |app, tx| app.remove_machine(&id, tx)))
+                        .on_press(keys::meant(move |app, tx| app.answer_removal(&id, tx)))
                         .child(text("Remove").font(SMALL_MEDIUM).color(look.failed)),
                 ),
         )

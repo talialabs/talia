@@ -65,7 +65,7 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .child(chrome(look, main, tab, live, can_save))
-        .children(live.and_then(|live| strip(look, live, tab)))
+        .children(strip(look, live, tab))
         .children(browser_extras_more::toolbar(look, main, tab))
         .child(page(look, main, tab, live, can_save))
 }
@@ -333,19 +333,20 @@ fn record_button(
     })
 }
 
-/// Who moves the page, and the button that changes it.
-fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
-    let control = live.control.as_ref()?;
-    if tab.url.is_empty() && control.yours() {
+/// Who moves the page, and the button that changes it. Without a word from the server the page is
+/// not live, and this line says so.
+fn strip(look: &Look, live: Option<&Live>, tab: &Tab) -> Option<El> {
+    let control = live.and_then(|live| live.control.as_ref());
+    let yours = control.is_some_and(|control| control.yours());
+    if tab.url.is_empty() && (yours || control.is_none()) {
         return None;
     }
-    let yours = control.yours();
     let (words, input) = if yours {
         ("Release control", Input::ReleaseControl)
     } else {
         ("Take control", Input::TakeControl)
     };
-    let change = control.operate.then(|| {
+    let change = control.filter(|control| control.operate).map(|control| {
         let on = control.controller != Controller::Another;
         let button = pill(look, None, words, on).key("browser-control");
         if on {
@@ -361,7 +362,12 @@ fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
             .px(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .child(text(control.label()).font(TINY).color(look.muted).grow(1.0))
+            .child(
+                text(control.map_or("Connecting...", |control| control.label()))
+                    .font(TINY)
+                    .color(look.muted)
+                    .grow(1.0),
+            )
             .children(change),
     )
 }

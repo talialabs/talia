@@ -179,8 +179,11 @@ fn chips_of(words: &str, skills: Skills) -> Vec<(Range<usize>, String, bool)> {
     let mut chips: Vec<_> = (quotes::chips(words).into_iter())
         .map(|(range, label)| {
             let quote = quotes::collect(&words[range.clone()]).into_iter().next();
-            let label = quote.map_or(label, |found| found.quote.label());
-            (range, chip(&label), false)
+            // A picture or a file of the message says how large it is too.
+            let attached = attached_words::chip_label(&words[range.clone()]);
+            let label =
+                attached.unwrap_or_else(|| chip(&quote.map_or(label, |found| found.quote.label())));
+            (range, label, false)
         })
         .collect();
     let quoted = chips.len();
@@ -692,7 +695,7 @@ impl Main {
 }
 
 /// Changes written words that are in no field, as if they were in one.
-fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
+pub(super) fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
     let mut edit = TextEdit::new("");
     put(&mut edit, words);
     change(&mut edit);

@@ -13,7 +13,7 @@ use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
 
-use crate::app::Main;
+use crate::app::{Main, attached_words};
 
 /// The list that is open under the field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +35,8 @@ pub(crate) struct Chosen {
 pub struct Field {
     pub(crate) coming: crate::app::settings_chat::Coming,
     pub(crate) pictures: HashMap<String, Vec<Picture>>,
+    /// Attachments that went with their chips, for an undo.
+    pub(crate) gone: Vec<attached_words::Gone>,
     pub(crate) chosen: HashMap<String, Chosen>,
 }
 
@@ -154,14 +156,14 @@ impl Main {
         self.take_picture(thread, &picture.name, bytes, picture.source);
     }
 
-    /// The picture is ready: it is shown with the message and goes with it.
-    pub(super) fn put_picture(&mut self, thread: &str, picture: Picture) {
+    /// The picture is ready: it is shown with the message and goes with it. With a `place` it
+    /// stands in the words, behind those.
+    pub(super) fn put_picture(&mut self, thread: &str, picture: Picture, place: Option<&str>) {
+        let picture = self.name_picture(picture);
         self.make_thumbnail(&picture);
-        self.field
-            .pictures
-            .entry(thread.to_owned())
-            .or_default()
-            .push(picture);
+        let kept = self.field.pictures.entry(thread.to_owned()).or_default();
+        kept.push(picture.clone());
+        self.place_picture(thread, &picture, place);
     }
 
     /// Puts another picture where the one with these bytes is.
@@ -180,7 +182,13 @@ impl Main {
         if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
             // Drawn on, it is still a picture of that window.
             let source = slot.source.take().or_else(|| picture.source.clone());
-            *slot = Picture { source, ..picture };
+            let id = std::mem::take(&mut slot.id);
+            *slot = Picture {
+                id,
+                source,
+                ..picture
+            };
+            attached_words::note_all(std::slice::from_ref(slot), &[]);
         }
     }
 
@@ -211,6 +219,9 @@ impl Main {
     }
 
     pub fn detach(&mut self, thread: &str, index: usize) {
+        if self.take_out_picture(thread, index) {
+            return;
+        }
         if let Some(kept) = self.field.pictures.get_mut(thread)
             && index < kept.len()
         {
@@ -277,11 +288,15 @@ impl Main {
             self.start_model_list();
         }
         if self.menu == Some(Menu::Branch)
-            && let Some(cwd) = self.menu_row().map(|row| row.cwd.clone())
+            && let Some(row) = self.menu_row()
         {
+            let (cwd, root) = (row.cwd.clone(), row.root.clone());
             // The search is the new-thread screen's too, so its list closes.
             self.threads.menu = None;
             self.clear_ref_search();
+            self.ask_ref_rights();
+            // Which worktree is the project's own checkout, for where a ref of another leads.
+            self.ask_folder(root);
             self.act(Action::Branches { cwd });
         }
     }

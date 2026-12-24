@@ -124,7 +124,7 @@ fn query(app: &mut App) -> &mut TextEdit {
     &mut app.about.query
 }
 
-fn link_button(look: &Look, key: &str, words: &str, address: String) -> El {
+pub(crate) fn link_button(look: &Look, key: &str, words: &str, address: String) -> El {
     Button::new(words)
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Regular)

@@ -346,6 +346,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     crate::left::into_card(app, event, tx)
         || crate::pairing::escape(app, event, tx)
+        || crate::settings_page::key(app, event, tx)
         || workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || surfaces::key(app, event, tx)

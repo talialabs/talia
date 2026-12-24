@@ -96,7 +96,8 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
         return Some(ExitCode::FAILURE);
     };
     let from = std::io::stdin().lock();
-    match swap::finish(*package, app, this, from, &Here(*package)) {
+    let world = Here::new(*package).idle(rune::system_idle_time);
+    match swap::finish(*package, app, this, from, &world) {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
         swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
             Some(ExitCode::SUCCESS)
@@ -490,7 +491,7 @@ impl App {
                 &source,
                 (*package, app),
                 (this, &version),
-                &Here(*package),
+                &Here::new(*package),
                 &given_up,
                 &mut heard,
             );
@@ -540,7 +541,13 @@ impl App {
                 let why = format!("It was withdrawn. {why}");
                 return Heard::Prepared(Err(Failure::Versions(why)));
             }
-            Heard::Prepared(swap::prepare(*package, app, this, &ready, &Here(*package)))
+            Heard::Prepared(swap::prepare(
+                *package,
+                app,
+                this,
+                &ready,
+                &Here::new(*package),
+            ))
         });
     }
 
@@ -589,6 +596,7 @@ impl App {
             notice = notice.action_tx("Open downloads", move |main, tx| {
                 open_page_in(main, &page, tx);
             });
+            notice = notice.action_goes();
         }
         main.notify(notice);
     }
