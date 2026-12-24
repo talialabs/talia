@@ -183,12 +183,12 @@ fn project_lines(app: &App, main: &Main) -> Vec<Line> {
         .collect()
 }
 
-/// Picks a line's projects, or with Shift adds them to the ones picked or takes them out.
-fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool) {
+/// Picks a line's projects, or with Shift (`more`) adds them to the ones picked or takes them out.
+fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool, more: bool) {
     // Another list is read from its start.
     tx.scroll_into_view(sidebar::LIST_TOP);
     let now = app.time();
-    let due = if tx.mods().shift {
+    let due = if more {
         let mut due = None;
         for (at, (server, _)) in members.iter().enumerate() {
             if members[..at].iter().any(|(known, _)| known == server) {
@@ -273,7 +273,10 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         .hover_group()
         .children(pin)
         .child(settings)
-        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &members, on))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let more = tx.mods().shift;
+            pick(app, tx, &members, on, more);
+        })
 }
 
 /// A line of the list under the button.
@@ -292,8 +295,8 @@ impl Offer {
         }
     }
 
-    /// Does what a press of it does.
-    fn take(&self, app: &mut App, tx: &mut Tx) {
+    /// Does what a press of it does; `more` is Shift.
+    fn take(&self, app: &mut App, tx: &mut Tx, more: bool) {
         match self {
             Self::Add => {
                 close(app);
@@ -309,7 +312,7 @@ impl Offer {
             }
             Self::Of(line) => {
                 let on = is_on(app, &line.members);
-                pick(app, tx, &line.members, on);
+                pick(app, tx, &line.members, on, more);
             }
         }
     }
@@ -328,7 +331,10 @@ impl Offer {
                 choice(look, key, "All projects", folder, Some(all))
             }
         };
-        line.on_press(move |app: &mut App, tx: &mut Tx| self.take(app, tx))
+        line.on_press(move |app: &mut App, tx: &mut Tx| {
+            let more = tx.mods().shift;
+            self.take(app, tx, more);
+        })
     }
 }
 
@@ -388,7 +394,7 @@ fn menu_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let at = lit(app, main, &offers);
     if event.key == Key::Enter {
         if let Some(offer) = at.and_then(|at| offers.get(at)) {
-            offer.take(app, tx);
+            offer.take(app, tx, mods.shift);
         }
         return true;
     }
