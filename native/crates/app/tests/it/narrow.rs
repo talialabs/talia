@@ -508,3 +508,25 @@ fn a_row_keeps_its_controls_in_their_places_at_every_width() {
         assert_eq!(places(560.0), wide, "{scene}");
     }
 }
+
+/// A long span name stays in its column and out of the cause beside it.
+#[test]
+fn a_long_span_name_wraps_in_its_column() {
+    let runtime = crate::scene_in("settings-diagnostics", (900.0, 640.0), || scenes::NOW);
+    let all = runtime.elements();
+    let name = all
+        .iter()
+        .find(|one| {
+            let words = one.text.as_deref();
+            words.is_some_and(|words| words.starts_with("orchestration."))
+        })
+        .expect("the name");
+    let [_, _, width, height] = name.rect;
+    assert!(width <= 220.5 && height > 24.0, "{:?}", name.rect);
+    let out: Vec<_> = runtime
+        .overflow_warnings()
+        .into_iter()
+        .filter(|one| one.path.contains("latest-failures"))
+        .collect();
+    assert!(out.is_empty(), "{out:?}");
+}
