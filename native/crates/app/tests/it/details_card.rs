@@ -19,6 +19,7 @@ use talia_native_client::{Action, Event, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
 use crate::server::{now, until};
+use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
@@ -1535,4 +1536,39 @@ fn a_card_over_the_window_opens_the_branches_once() {
     let found = lists(&runtime);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("/details/"), "{found:?}");
+}
+
+/// The web's popover closes at any press outside it, and what was pressed acts too.
+#[test]
+fn a_press_in_the_list_beside_the_floating_card_closes_it() {
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    let open_card = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+        settle(runtime);
+        assert!(runtime.find("details").is_some());
+    };
+
+    // Where the list has nothing.
+    open_card(&mut runtime);
+    let list = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("thread-list"))
+        .expect("the list");
+    let [x, y, w, h] = list.rect;
+    let (x, y) = (x + w / 2.0, y + h - 4.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none(), "left over the list");
+
+    // A button of it, which does its own too.
+    open_card(&mut runtime);
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).sidebar_hidden, "the button did not act");
+    runtime.click("show-sidebar");
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none(), "left over the button");
 }

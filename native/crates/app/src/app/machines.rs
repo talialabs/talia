@@ -10,6 +10,7 @@ use crate::app::settings::Page;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 use talia_native_client::{Locked, Machine, Session, Store};
 
@@ -52,9 +53,17 @@ pub struct State {
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
-    /// The open thread, with its server, as the list last saw it, and whether it is still to
-    /// scroll to its row.
-    pub(super) opened_row: Option<(String, String, bool)>,
+    pub(super) opened_row: Option<Opened>,
+}
+
+/// The open thread as the list last saw it.
+pub(super) struct Opened {
+    pub(super) server: String,
+    pub(super) thread: String,
+    /// Whether the list is still to scroll to its row.
+    pub(super) pending: bool,
+    /// The threads in which its row was not found: it is looked for again when they change.
+    pub(super) missed: Option<Arc<ShellView>>,
 }
 
 struct Unkept {

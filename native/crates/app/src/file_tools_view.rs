@@ -18,6 +18,7 @@ use crate::app::{App, Main, Parting};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::tables;
 use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
 
 mod page;
@@ -636,7 +637,7 @@ fn rendered(
     let from = path.to_owned();
     let pictures = main.page_pictures(path, &words);
     let page = look
-        .typeset(Markdown::new(&*words), &words)
+        .typeset(tables::markdown(&words, false), &words)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)

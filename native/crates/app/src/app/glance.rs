@@ -93,7 +93,8 @@ impl Main {
                     Section::Settled => self.settled_open,
                     _ => return true,
                 };
-                let drawn = open == Some(true) && shelved < SHELF_ASKED;
+                let listed = open == Some(true) || self.lists_shut(row.section, &row.id);
+                let drawn = listed && shelved < SHELF_ASKED;
                 shelved += usize::from(drawn);
                 drawn
             })

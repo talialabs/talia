@@ -1079,6 +1079,56 @@ fn in_sight(runtime: &Runtime<App>, title: &str) {
     );
 }
 
+/// As `routeThreadOnly`: a thread that is opened under a closed heading is listed there, it
+/// alone, and the keys go by what is listed. A heading over nothing else is no button
+/// (`shelfToggle`).
+#[test]
+fn a_closed_shelf_lists_the_open_thread_alone() {
+    let drawn = |runtime: &Runtime<App>, thread: &str| {
+        let card = format!("{thread}/card");
+        runtime.find(&card).is_some()
+    };
+    let go = |runtime: &mut Runtime<App>, thread: &'static str| {
+        runtime.update(move |app, _| {
+            app.main_mut().expect("the main screen").open_thread(thread);
+        });
+        settle(runtime);
+    };
+    let mut runtime = scene("several-old");
+    assert!(!drawn(&runtime, "t8"), "the shelf is closed");
+    go(&mut runtime, "t8");
+    assert!(drawn(&runtime, "t8"), "the open thread's row");
+    assert!(!drawn(&runtime, "t6"), "another came with it");
+    assert!(said(&runtime, "Settled, 35"));
+    crate::keyboard::step(&mut runtime, true);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t5"));
+    assert!(!drawn(&runtime, "t8"), "it is folded away again");
+
+    // Opened by its heading, and closed again by it.
+    go(&mut runtime, "t8");
+    let settled = |runtime: &Runtime<App>| {
+        let all = 6..=40;
+        all.filter(|number| drawn(runtime, &format!("t{number}")))
+            .count()
+    };
+    assert_eq!(settled(&runtime), 1);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    assert!(settled(&runtime) > 1, "the shelf did not open");
+    runtime.click("Settled");
+    settle(&mut runtime);
+    assert!(drawn(&runtime, "t8") && settled(&runtime) == 1);
+
+    // The only one of its shelf: the heading does nothing.
+    let mut runtime = scene("several");
+    go(&mut runtime, "t6");
+    assert!(drawn(&runtime, "t6"));
+    runtime.click("Settled");
+    settle(&mut runtime);
+    go(&mut runtime, "t2");
+    assert!(!drawn(&runtime, "t6"), "the press opened the shelf");
+}
+
 /// As `sidebar/routeReveal.ts`: the list follows to a thread that is opened out of its sight,
 /// and stays where it is when the pointer is on the row that opened it.
 #[test]

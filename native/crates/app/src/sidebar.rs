@@ -852,8 +852,8 @@ enum Shelf {
     Settled,
 }
 
-/// A heading with the number of threads under it, and them when it is open. It is open as the user
-/// left it, else when the open thread is in it.
+/// A heading with the number of threads under it, and them when the user has opened it. Closed, it
+/// lists the open thread alone.
 fn shelf(
     app: &App,
     main: &Main,
@@ -873,20 +873,32 @@ fn shelf(
         Shelf::Snoozed => ("Snoozed", main.snoozed_open),
         Shelf::Settled => ("Settled", main.settled_open),
     };
-    let open = app_tidy::shelf_open(main, &threads, asked);
+    let open = asked == Some(true);
     let count = threads.len();
+    // With nothing but the open thread under it there is nothing to open (`shelfToggle`).
+    let toggles =
+        { threads.iter() }.any(|it| it.there || main.thread_id() != Some(it.row.id.as_str()));
     // The settled ones come a page at a time.
     let threads = match which {
         Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
         Shelf::Working | Shelf::Snoozed => threads,
     };
-    let hidden = count - threads.len();
     let section = match which {
         Shelf::Working => Section::Working,
         Shelf::Snoozed => Section::Snoozed,
         Shelf::Settled => Section::Settled,
     };
-    let lines = app.group_lines(main, &threads, section);
+    let hidden = if open { count - threads.len() } else { 0 };
+    let threads: Threads = if open {
+        threads
+    } else {
+        { threads.iter() }
+            .filter(|it| !it.there && main.lists_shut(section, &it.row.id))
+            .cloned()
+            .collect()
+    };
+    let lines = open.then(|| app.group_lines(main, &threads, section));
+    let lines = lines.flatten();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
@@ -904,19 +916,24 @@ fn shelf(
         .radius(8.0)
         .role("button")
         .label(format!("{name}, {count}"))
-        .expanded(open)
-        .focusable(true)
-        .press_on_return()
-        .keyboard_focus_only()
-        .hover_fill(look.hover)
-        .on_press(press)
         .child(text(name).font(TINY_MEDIUM).color(look.section).grow(1.0))
         .child(
             text(count.to_string())
                 .font(TINY_MEDIUM)
                 .color(look.section),
         )
-        .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
+        .children((toggles && !open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
+    let heading = if toggles {
+        heading
+            .expanded(open)
+            .focusable(true)
+            .press_on_return()
+            .keyboard_focus_only()
+            .hover_fill(look.hover)
+            .on_press(press)
+    } else {
+        heading.aria_disabled(true)
+    };
     let heading = match settled {
         Some((_, line)) => takes_place(
             heading.children(line.map(|line| drop_line(look, &line, 33.0))),
@@ -924,7 +941,7 @@ fn shelf(
         ),
         None => heading,
     };
-    let body = if open {
+    let body = if open || !threads.is_empty() {
         let pitch = match which {
             Shelf::Working => PITCH,
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,

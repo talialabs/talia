@@ -11,6 +11,7 @@ use crate::app::{App, Main};
 use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::tables;
 
 const LINE: f32 = 18.0;
 
@@ -142,7 +143,7 @@ fn shape(
                 )
             });
             let body = if *markdown && !source {
-                let drawn = Markdown::new(whole.as_ref())
+                let drawn = tables::markdown(whole.as_ref(), false)
                     .key(format!("attachment:{id}"))
                     .style(look.markdown.clone())
                     .selectable(true);

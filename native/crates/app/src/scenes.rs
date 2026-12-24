@@ -592,6 +592,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("long-table", |app| {
         code_blocks_scenes::long_table(app, false)
     }),
+    ("nested-tables", |app| {
+        code_blocks_scenes::nested_tables(app, false)
+    }),
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)

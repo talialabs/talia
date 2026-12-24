@@ -14,6 +14,7 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
 use super::folders;
+use super::machines::Opened;
 use super::settings::Page;
 use super::thread_groups::Entry;
 use super::threads::drafts::DraftRow;
@@ -360,13 +361,9 @@ impl App {
     /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
     /// shelf left out (`orderedThreadKeys`).
     fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
-        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
-        let unfolded = |section, asked: Option<bool>| {
-            asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
+        let unfolded = |it: &Listed, asked: Option<bool>| {
+            asked == Some(true) || !it.there && main.lists_shut(it.row.section, &it.row.id)
         };
-        let working = unfolded(Section::Working, main.working_open);
-        let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
-        let settled = unfolded(Section::Settled, main.settled_open);
         // Nor those a closed group hides.
         let mut hidden: HashSet<String> = HashSet::new();
         for section in [Section::Active, Section::Snoozed, Section::Settled] {
@@ -403,9 +400,9 @@ impl App {
         };
         let listed = { mixed.iter() }.chain(rest.iter().filter(|it| match it.row.section {
             Section::Active => true,
-            Section::Working => working,
-            Section::Snoozed => snoozed,
-            Section::Settled => settled,
+            Section::Working => unfolded(it, main.working_open),
+            Section::Snoozed => unfolded(it, main.snoozed_open),
+            Section::Settled => unfolded(it, main.settled_open),
             Section::Unlisted => false,
         }));
         // The drafts stand above them.
@@ -540,24 +537,31 @@ impl App {
         };
         let server = self.shown_server();
         let seen = self.machines.opened_row.as_ref();
-        let pending = match seen {
-            Some((of, thread, pending)) if of == server && thread == open => *pending,
-            _ => true,
-        };
+        let seen = seen.filter(|seen| seen.server == server && seen.thread == open);
+        let pending = seen.is_none_or(|seen| seen.pending);
+        let missed = seen.and_then(|seen| seen.missed.clone());
         // A new thread that is being written has no row, and is not looked for once it has one.
         let draft = main.new_draft().is_some();
         let hidden = main.sidebar_hidden || !main.thread_query().is_empty();
-        let key = (pending && !draft && !hidden && main.thread_row().is_some())
-            .then(|| self.one_list(main))
-            .and_then(|list| {
-                let row = list.into_iter().find(|it| !it.there && it.row.id == open);
-                row.map(|it| it.key)
-            });
-        let seen = (
-            server.to_owned(),
-            open.to_owned(),
-            pending && !draft && key.is_none(),
-        );
+        // What the list does not hold, such as a subagent's thread, is not looked for at every
+        // poll.
+        let shell = &main.view.shell;
+        let changed = missed.as_ref().is_none_or(|it| !Arc::ptr_eq(it, shell));
+        let looks = pending && changed && !draft && !hidden && main.thread_row().is_some();
+        let key = looks.then(|| self.one_list(main)).and_then(|list| {
+            let row = list.into_iter().find(|it| !it.there && it.row.id == open);
+            row.map(|it| it.key)
+        });
+        let seen = Opened {
+            server: server.to_owned(),
+            thread: open.to_owned(),
+            pending: pending && !draft && key.is_none(),
+            missed: if looks && key.is_none() {
+                Some(Arc::clone(shell))
+            } else {
+                missed
+            },
+        };
         self.machines.opened_row = Some(seen);
         // What the pointer is on was just pressed, and stays under it.
         if let Some(key) = key

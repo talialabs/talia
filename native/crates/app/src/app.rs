@@ -444,6 +444,8 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
+    /// The open thread that is being settled or snoozed away: a closed shelf does not list it.
+    departing: Option<String>,
     /// Threads and pages left behind, and those gone back from.
     past: Vec<going::Place>,
     ahead: Vec<going::Place>,
@@ -1634,6 +1636,7 @@ impl Main {
             working_open: None,
             snoozed_open: None,
             settled_open: None,
+            departing: None,
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),

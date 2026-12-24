@@ -541,16 +541,13 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 small: Option<&MarkdownStyle>| {
         let (words, signs) = events_view::chipped(shown, words);
         let words = &*words;
-        let mut written = markdown(look, key.clone(), words, streaming && last);
+        let labelled = part.table.is_some();
+        let mut written = markdown(look, key.clone(), words, streaming && last, labelled);
         if let Some(small) = small {
             written = written.style(small.clone());
         }
         if part.callout.is_some() {
             written = written.style(callouts::style(look));
-        }
-        // Every row of a long table is there, made as it comes into sight.
-        if part.table.is_some_and(tables::long) {
-            written = written.windowed(true);
         }
         let written = match looked {
             Some(mark) => {
@@ -743,8 +740,8 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .child(icon(&icons::COPY, 12.0).color(ink))
 }
 
-fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    let markdown = Markdown::new(words)
+fn markdown(look: &Look, key: String, words: &str, streaming: bool, labelled: bool) -> Markdown {
+    let markdown = tables::markdown(words, labelled)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)

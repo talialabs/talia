@@ -154,15 +154,9 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
     rows
 }
 
-/// Whether a shelf of these rows is open: as asked, or because the open thread is in it.
-#[must_use]
-pub(crate) fn shelf_open(main: &Main, rows: &[Listed], asked: Option<bool>) -> bool {
-    let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
-    asked.unwrap_or_else(|| rows.iter().any(open))
-}
-
-/// What each shelf is asked to be, and whether it is open: Working, Snoozed, Settled.
-fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
+/// What each shelf lists, Working, Snoozed, Settled: all of it when the user has opened it, else
+/// the open thread's row alone.
+fn shelves(main: &Main, all: &[Listed]) -> [(Section, Vec<Listed>); 3] {
     [
         (Section::Working, main.working_open),
         (Section::Snoozed, main.snoozed_open),
@@ -171,13 +165,17 @@ fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
     .map(|(section, asked)| {
         let rows = all.iter().filter(|it| it.row.section == section);
         let mut rows: Vec<Listed> = rows.cloned().collect();
-        // Without its shelf the working ones are above, and there is none to open.
-        let gone = section == Section::Working && !working_shelf(main);
-        let open = !gone && shelf_open(main, &rows, asked);
         if section == Section::Settled {
             rows = main.settled_listed(rows);
         }
-        (section, open, rows)
+        if asked != Some(true) {
+            rows.retain(|it| !it.there && main.lists_shut(section, &it.row.id));
+        }
+        // Without its shelf the working ones are above.
+        if section == Section::Working && !working_shelf(main) {
+            rows.clear();
+        }
+        (section, rows)
     })
 }
 
@@ -250,10 +248,8 @@ pub fn drawn(app: &App) -> Vec<Pick> {
     } else {
         of(top_rows(&all, working_shelf(main)), Section::Active)
     };
-    for (section, open, shelf) in shelves(main, &all) {
-        if open {
-            rows.extend(of(shelf, section));
-        }
+    for (section, shelf) in shelves(main, &all) {
+        rows.extend(of(shelf, section));
     }
     { rows.into_iter() }
         .map(|it| Pick {
@@ -284,29 +280,6 @@ pub fn picked_drawn(app: &App) -> Vec<Pick> {
 fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {
     let shell = &app.server_screen(&pick.server)?.view.shell;
     shell.threads.iter().find(|row| row.id == pick.thread)
-}
-
-/// The shelves stay as they are, also when the thread that held one open is gone: on the screens
-/// of the servers of `picks` too.
-fn keep_shelves(app: &mut App, picks: &[Pick]) -> bool {
-    let Some(main) = app.main() else {
-        return false;
-    };
-    let all = app.one_list(main);
-    let [working, snoozed, settled] = shelves(main, &all).map(|(_, open, _)| Some(open));
-    let narrowed = app.narrowed(main);
-    let keep = |main: &mut Main| {
-        (main.working_open, main.snoozed_open, main.settled_open) = (working, snoozed, settled);
-    };
-    if let Some(main) = app.main_mut() {
-        keep(main);
-    }
-    for (server, _) in tidy::by_server(picks) {
-        if let Some(main) = app.server_mut(&server) {
-            keep(main);
-        }
-    }
-    narrowed
 }
 
 /// How many the menu of the selected threads is about, and its entries. What the web app cannot
@@ -534,7 +507,7 @@ pub fn delete_confirmed(app: &mut App, server: &str) {
 }
 
 fn delete_these(app: &mut App, picks: &[Pick], titles: &[String]) {
-    let narrowed = keep_shelves(app, picks);
+    let narrowed = app.main().is_some_and(|main| app.narrowed(main));
     let told = tally(app);
     // All are counted before the first can end.
     for _ in picks {
@@ -745,11 +718,27 @@ impl Main {
         self.lists(&row.project_id, narrowed)
             && match row.section {
                 Section::Active => true,
-                Section::Working => self.working_open == Some(true) || !working_shelf(self),
-                Section::Snoozed => self.snoozed_open == Some(true),
-                Section::Settled => self.settled_open == Some(true),
+                Section::Working => {
+                    self.working_open == Some(true)
+                        || !working_shelf(self)
+                        || self.lists_shut(row.section, &row.id)
+                }
+                Section::Snoozed => {
+                    self.snoozed_open == Some(true) || self.lists_shut(row.section, &row.id)
+                }
+                Section::Settled => {
+                    self.settled_open == Some(true) || self.lists_shut(row.section, &row.id)
+                }
                 Section::Unlisted => false,
             }
+    }
+
+    /// Whether a closed shelf lists this thread all the same: the open one, and among the resting
+    /// ones not while it is being settled or snoozed away (`routeThreadOnly`,
+    /// `parkedRouteThreadKey`).
+    pub(crate) fn lists_shut(&self, section: Section, thread: &str) -> bool {
+        let departs = section != Section::Working && self.departing.as_deref() == Some(thread);
+        self.thread_id() == Some(thread) && !departs
     }
 
     /// Whether this one leaves the list with those being moved or deleted.

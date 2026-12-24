@@ -247,6 +247,9 @@ impl Main {
         ) && !self.aside
             && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
+        if leaves && action != RowAction::Archive {
+            self.departing = Some(row.id.clone());
+        }
         if action == RowAction::Archive {
             self.threads.archiving.insert(row.id.clone());
         }
@@ -255,6 +258,7 @@ impl Main {
         let undo = self.before_row_action(row, action, leaves);
         self.triage(payload, move |main, answer| {
             main.threads.archiving.remove(&id);
+            main.departing.take_if(|departing| *departing == id);
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
             if failed {

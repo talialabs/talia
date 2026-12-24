@@ -19,16 +19,6 @@ impl Main {
     #[must_use]
     pub fn listed_order(&self) -> Vec<String> {
         let threads = &self.view.shell.threads;
-        let open = |section, asked: Option<bool>| {
-            asked.unwrap_or_else(|| {
-                threads
-                    .iter()
-                    .any(|row| row.section == section && self.thread_id() == Some(row.id.as_str()))
-            })
-        };
-        let working = open(Section::Working, self.working_open);
-        let snoozed = open(Section::Snoozed, self.snoozed_open);
-        let settled = open(Section::Settled, self.settled_open);
         // The drafts stand above them, and are not listed while a search is.
         let drafts = self.thread_query().is_empty().then(|| self.listed_drafts());
         let drafts = drafts.into_iter().flatten().map(|draft| draft.id);
@@ -53,9 +43,15 @@ impl Main {
                 rest.iter()
                     .filter(|row| match row.section {
                         Section::Active => !folded,
-                        Section::Working => working,
-                        Section::Snoozed => snoozed,
-                        Section::Settled => settled,
+                        Section::Working => {
+                            self.working_open == Some(true) || self.lists_shut(row.section, &row.id)
+                        }
+                        Section::Snoozed => {
+                            self.snoozed_open == Some(true) || self.lists_shut(row.section, &row.id)
+                        }
+                        Section::Settled => {
+                            self.settled_open == Some(true) || self.lists_shut(row.section, &row.id)
+                        }
                         Section::Unlisted => false,
                     })
                     .map(|row| row.id.clone()),

@@ -4,6 +4,7 @@
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
 use crate::opened::opened_in_pane;
+use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
@@ -1580,7 +1581,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
     let words = &*talia_native_client::pull_html::readable(words);
-    look.typeset(Markdown::new(words), words)
+    look.typeset(tables::markdown(words, false), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
