@@ -144,7 +144,12 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
                 .min_w(0.0)
                 .gap(8.0)
                 .child(el().h(18.0).center().child(mark))
-                .child(line(words.clone(), color).label(words).role("status").min_w(0.0)),
+                .child(
+                    line(words.clone(), color)
+                        .label(words)
+                        .role("status")
+                        .min_w(0.0),
+                ),
         )
 }
 
@@ -169,7 +174,11 @@ fn skipped(app: &App, look: &Look, plan: &Plan) -> Option<El> {
         .gap(4.0)
         .items_center()
         .child(icon(mark, 12.0).color(look.muted))
-        .child(text(format!("{count} skipped")).font(TINY).color(look.muted))
+        .child(
+            text(format!("{count} skipped"))
+                .font(TINY)
+                .color(look.muted),
+        )
         .on_press(|app: &mut App| app.everything.unfolded = !app.everything.unfolded);
     let those = plan.skipped().map(|(row, why)| {
         rune::row()
@@ -193,7 +202,10 @@ fn interrupted(plan: &Plan) -> Option<String> {
         (0, _) => None,
         (all, on) if all == on => Some(sentence(" and can resume after the restart")),
         (_, 0) => Some(sentence("")),
-        (_, on) => Some(format!("{} {on} can resume after the restart.", sentence(""))),
+        (_, on) => Some(format!(
+            "{} {on} can resume after the restart.",
+            sentence("")
+        )),
     }
 }
 
@@ -245,7 +257,10 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
     }
     let new = { app.updater.release() }.filter(|release| plan.app() == Some(&release.version));
     let new = new.map(|release| release.notes.trim());
-    body.extend(new.filter(|new| !new.is_empty()).map(|new| notes(look, new)));
+    body.extend(
+        new.filter(|new| !new.is_empty())
+            .map(|new| notes(look, new)),
+    );
     if count > 0 {
         let rows = plan.updating().enumerate();
         body.push(

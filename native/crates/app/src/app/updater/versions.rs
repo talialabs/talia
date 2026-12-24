@@ -26,7 +26,7 @@ pub(crate) const WAKE: WakeKey = WakeKey::new(258);
 /// How often the folder is looked at.
 const LOOK: Millis = 10_000;
 /// How often it is looked whether there is one.
-const RARELY: Millis = 60 * 60 * 1_000;
+const RARELY: Millis = 60 * 1_000;
 /// How long no agent may work before the app restarts: one that is asked to go on by a message that
 /// waited is between two turns for a moment.
 const QUIET: Millis = 5_000;
@@ -43,8 +43,13 @@ pub struct Versions {
     due: Option<Millis>,
     /// What the version that lies ready asks for. None: it is not out of a folder.
     pub(super) needs: Option<Needs>,
-    /// The version the person was told of, and why it cannot be installed.
-    told: Option<(String, Option<String>)>,
+    /// The versions the person was told of, and why they cannot be installed.
+    told: Vec<(String, Option<String>)>,
+    /// The version that could not be taken, which is said once.
+    pub(super) failed: Option<String>,
+    /// The restart under way was not asked about: no agent worked. Whether the person had chosen to
+    /// wait for that.
+    pub(super) unasked: Option<bool>,
     /// The person chose to restart once no agent works. Since when none does.
     waits: Option<Option<Millis>>,
     /// Until when dictated words are waited for.
@@ -96,25 +101,48 @@ fn is_heard(main: &Main) -> bool {
 }
 
 impl App {
+    /// The screens of all servers, also while the page that adds one is shown and has none.
+    pub(super) fn all_screens(&self) -> Vec<(&str, &Main)> {
+        match self.main() {
+            Some(main) => self.every_screen(main).collect(),
+            None => self.machines.every_parked_by_id().collect(),
+        }
+    }
+
+    /// Right before the quit: agents that began to work since the press are asked about, or
+    /// waited for again.
+    pub(super) fn stops_agents_unasked(&mut self) -> bool {
+        let unasked = self.updater.versions.unasked.take();
+        let Some(waited) = unasked.filter(|_| !self.is_quiet()) else {
+            return false;
+        };
+        if waited {
+            self.updater.versions.waits = Some(None);
+        } else {
+            self.updater.asking = true;
+        }
+        true
+    }
+
     /// Whether it is known that a restart stops no agent.
     fn is_quiet(&self) -> bool {
-        let Some(main) = self.main() else {
-            return true;
-        };
         let ends = |server: &str| self.here.ends_with_the_app(server);
-        let heard = self
-            .every_screen(main)
-            .all(|(server, screen)| !ends(server) || is_heard(screen));
+        let heard =
+            { self.all_screens().iter() }.all(|(server, screen)| !ends(server) || is_heard(screen));
         heard && self.threads_running().0 == 0
     }
 
     /// "Install": one press where that stops nobody's work, the question where it does or where
     /// that is not known. What GitHub released is asked about as before.
     pub(super) fn begin_restart(&mut self) {
+        if self.updater.preparing {
+            return;
+        }
         self.updater.versions.wait_no_more();
         self.updater.asking = self.updater.ready.is_some();
         if self.updater.versions.needs.is_some() && self.is_quiet() {
-            self.restart_to_update();
+            self.updater.versions.unasked = Some(false);
+            self.restart();
         }
     }
 
@@ -171,8 +199,7 @@ impl App {
     /// Why the version that lies ready is not installed.
     fn update_refusal(&self) -> Option<String> {
         let needs = self.updater.versions.needs?;
-        let main = self.main()?;
-        let others: Vec<String> = { self.every_screen(main) }
+        let others: Vec<String> = { self.all_screens().into_iter() }
             .filter(|(server, screen)| !self.here.ends_with_the_app(server) && is_heard(screen))
             .map(|(server, _)| {
                 let known = &self.machines.known;
@@ -182,7 +209,8 @@ impl App {
             .collect();
         // One that somebody else runs is used as it is.
         let another = matches!(self.here.status, Some(Local::Ready { .. }))
-            && !{ self.every_screen(main) }.any(|(server, _)| self.here.ends_with_the_app(server));
+            && !{ self.all_screens().iter() }
+                .any(|(server, _)| self.here.ends_with_the_app(server));
         needs.refusal(&others, self.here.looked_after() && !another)
     }
 
@@ -198,7 +226,8 @@ impl App {
             if since.is_some_and(|since| now >= since + QUIET) {
                 self.updater.versions.waits = None;
                 self.updater.asking = self.updater.ready.is_some();
-                self.restart_to_update();
+                self.updater.versions.unasked = Some(true);
+                self.restart();
                 changed = true;
             }
         }
@@ -215,7 +244,8 @@ impl App {
         else {
             return false;
         };
-        if self.releases.download.is_none() {
+        // While this version has yet to show that it runs, its updater is not done.
+        if self.releases.download.is_none() || state.proving {
             return false;
         }
         let mut changed = false;
@@ -264,8 +294,8 @@ impl App {
     /// Whoever put `version` there found it bad: it is not installed, whatever was pressed.
     fn withdraw(&mut self, version: &str, why: String) -> bool {
         let state = &mut self.updater;
-        // One on its way, or about to be installed, is asked about there.
-        if state.is_downloading() || state.preparing || state.watcher.is_some() {
+        // One on its way, or being looked at for the last time, is asked about there.
+        if state.is_downloading() || state.preparing {
             return false;
         }
         let Some(update) = &mut state.update else {
@@ -278,6 +308,8 @@ impl App {
         state.ready = None;
         state.release = None;
         state.asking = false;
+        // A quit that still asks something then installs nothing.
+        state.watcher = None;
         state.versions.needs = None;
         state.versions.wait_no_more();
         if let Some(main) = self.main_mut() {
@@ -307,8 +339,9 @@ impl App {
         };
         let mut changed = update.refused != refusal;
         update.refused.clone_from(&refusal);
-        if refusal.is_some() && state.versions.waits.take().is_some() {
-            changed = true;
+        if refusal.is_some() && !state.preparing {
+            changed |= state.versions.waits.take().is_some();
+            changed |= std::mem::take(&mut state.asking);
         }
         if state.versions.needs.is_none() || update.status != Status::Downloaded {
             return changed;
@@ -317,7 +350,7 @@ impl App {
             return changed;
         };
         let now = (version, refusal);
-        if state.versions.told.as_ref() == Some(&now) {
+        if state.versions.told.contains(&now) {
             return changed;
         }
         let new = { state.release.as_ref() }.map_or("", |release| release.notes.as_str());
@@ -340,7 +373,7 @@ impl App {
             return changed;
         };
         main.notify(notice.lasting(SAID));
-        self.updater.versions.told = Some(now);
+        self.updater.versions.told.push(now);
         true
     }
 }

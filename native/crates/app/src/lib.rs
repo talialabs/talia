@@ -103,6 +103,7 @@ mod draw_view;
 pub mod environments;
 mod events_scenes;
 mod events_view;
+mod everything_view;
 pub mod failed;
 mod favicons_scenes;
 pub mod field;
@@ -945,6 +946,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
+    questions.extend(everything_view::window(app, dark));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())

@@ -312,9 +312,7 @@ impl App {
                     None
                 }
                 (None, Way::Run { .. }) => screen.why_not_even_later(),
-                (None, Way::Copy { .. } | Way::Note(_)) => {
-                    Some("needs a manual update".to_owned())
-                }
+                (None, Way::Copy { .. } | Way::Note(_)) => Some("needs a manual update".to_owned()),
             };
             row.skipped.extend(why);
         }
@@ -343,6 +341,10 @@ impl App {
     /// The computer that the app runs on has its own server's row, or one of its own.
     fn add_this_app(&self, rows: &mut Vec<Row>) {
         let Some(update) = self.updater.update() else {
+            if let Some(newer) = self.releases.told() {
+                let words = format!("This app to {}: get it from its page", newer.version);
+                self.row_of_this_computer(rows).skipped.push(words);
+            }
             return;
         };
         let offered = matches!(update.action(), Action::Download | Action::Install)
@@ -350,6 +352,19 @@ impl App {
         if !offered && update.refused.is_none() {
             return;
         }
+        let running = self.threads_running().0;
+        let row = self.row_of_this_computer(rows);
+        if let Some(why) = update.refused.as_ref().filter(|_| !offered) {
+            let version = update.version().unwrap_or_default();
+            row.skipped.push(format!("This app to {version}: {why}"));
+            return;
+        }
+        row.what = Some(What::ThisApp);
+        row.to = update.version().map(str::to_owned);
+        row.running = running;
+    }
+
+    fn row_of_this_computer<'a>(&self, rows: &'a mut Vec<Row>) -> &'a mut Row {
         let own = { rows.iter() }.position(|row| {
             let server = row.server.as_deref();
             server.is_some_and(|server| self.here.ends_with_the_app(server))
@@ -358,15 +373,7 @@ impl App {
             rows.insert(0, Row::of(None, "This computer".to_owned()));
             0
         });
-        let row = &mut rows[at];
-        if let Some(why) = update.refused.as_ref().filter(|_| !offered) {
-            let version = update.version().unwrap_or_default();
-            row.skipped.push(format!("This app to {version}: {why}"));
-            return;
-        }
-        row.what = Some(What::ThisApp);
-        row.to = update.version().map(str::to_owned);
-        row.running = self.threads_running().0;
+        &mut rows[at]
     }
 
     /// The arrow, while there is something to do, being done, or to be tried again. What it says

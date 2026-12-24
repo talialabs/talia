@@ -91,15 +91,28 @@ impl Main {
             let questions: Vec<String> = asked.questions.iter().map(|one| one.id.clone()).collect();
             (asked.request.clone(), questions)
         });
+        // Only what was read from the disk: the rest is what the thread itself shows in a pane.
+        let restored = |main: &Self, request: &String| {
+            { main.asks.get(request) }.is_some_and(|ask| ask.restored)
+        };
         let request = waits.as_ref().map(|(request, _)| request.clone());
+        let request = request.filter(|request| restored(self, request));
         let kept = request.and_then(|request| self.asks.remove(&request));
-        // Read from the disk for a question that is not there any more.
+        let pending: Vec<String> = (self.side_items(thread))
+            .filter_map(|kind| match kind {
+                Kind::Question(asked) if asked.waiting.pending => Some(asked.request.clone()),
+                _ => None,
+            })
+            .collect();
+        // For a question that is not there any more.
         let mut gone = Vec::new();
         if self
             .side_chat(thread)
             .is_some_and(|chat| chat.view.is_some())
         {
-            let of_it = self.asks.extract_if(|_, ask| ask.thread == thread);
+            let of_it = self.asks.extract_if(|request, ask| {
+                ask.restored && ask.thread == thread && !pending.contains(request)
+            });
             gone.extend(of_it.map(|(_, ask)| all_typed(&ask.questions, ask.answers, None)));
         }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {

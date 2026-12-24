@@ -124,9 +124,19 @@ impl Folder {
         settle(&mut self.runtime);
     }
 
-    fn is_restarting(&mut self) {
-        prepared(&mut self.runtime);
-        assert_eq!(self.runtime.take_shell_request(), Some(Shell::Quit));
+    fn is_restarting(&mut self, how: &str) {
+        let start = Instant::now();
+        loop {
+            prepared(&mut self.runtime);
+            match self.runtime.take_shell_request() {
+                Some(asked) => break assert_eq!(asked, Shell::Quit),
+                None => {
+                    let said = main_of(&self.runtime).notices_said();
+                    assert!(start.elapsed() < Duration::from_secs(5), "{how}: {said:?}");
+                    self.pass(0);
+                }
+            }
+        }
         self.runtime.update(talia_native::app::quit);
         assert!(self.copy.told().contains("\"version\":\"0.2.0\""));
     }
@@ -161,7 +171,7 @@ fn a_version_put_there_while_the_app_runs_is_said_and_one_press_restarts_into_it
     // Threads run in the scene, but on a server that stays.
     assert!(folder.runtime.state.threads_running().1 > 0);
     folder.click("release");
-    folder.is_restarting();
+    folder.is_restarting("press");
 }
 
 #[test]
@@ -195,7 +205,7 @@ fn the_message_the_about_page_and_the_palette_restart_too() {
                 crate::enter(&mut folder.runtime, "update talia");
             }
         }
-        folder.is_restarting();
+        folder.is_restarting(from);
     }
 }
 
@@ -334,24 +344,74 @@ fn with_agents() -> Folder {
 
 /// Every thread of the scene is done, or one runs again.
 fn agents_work(folder: &mut Folder, work: bool) {
-    use std::sync::Arc;
-    folder.runtime.update(|app, _| {
-        let main = app.main_mut().expect("a window");
-        let mut view = main.view.clone();
-        let shell = Arc::make_mut(&mut view.shell);
-        for (at, thread) in shell.threads.iter_mut().enumerate() {
-            let works = work && at == 0;
-            let thread = Arc::make_mut(thread);
-            thread.turn_over = !works;
-            thread.state = if works {
-                ThreadState::Working
-            } else {
-                ThreadState::Idle
-            };
-        }
-        main.show_at_once(view);
-    });
+    folder.runtime.update(|app, _| set_to_work(app, work));
     settle(&mut folder.runtime);
+}
+
+fn set_to_work(app: &mut App, work: bool) {
+    use std::sync::Arc;
+    let main = app.main_mut().expect("a window");
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    for (at, thread) in shell.threads.iter_mut().enumerate() {
+        let works = work && at == 0;
+        let thread = Arc::make_mut(thread);
+        thread.turn_over = !works;
+        thread.state = if works {
+            ThreadState::Working
+        } else {
+            ThreadState::Idle
+        };
+    }
+    main.show_at_once(view);
+}
+
+#[test]
+fn agents_are_waited_for_also_while_a_server_is_added() {
+    let mut folder = with_agents();
+    folder.click("release");
+    folder.click("update-when-done");
+    folder.runtime.update(|app, _| app.add_machine());
+    settle(&mut folder.runtime);
+    assert!(folder.runtime.state.main().is_none());
+    folder.pass(0);
+    folder.pass(60_000);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert!(folder.runtime.state.updater.versions.waits());
+}
+
+#[test]
+fn an_agent_that_begins_after_the_press_is_asked_about() {
+    let mut folder = with_agents();
+    agents_work(&mut folder, false);
+    folder.runtime.update(|app, _| {
+        app.press_update();
+        assert!(app.updater.preparing());
+        set_to_work(app, true);
+    });
+    prepared(&mut folder.runtime);
+    settle(&mut folder.runtime);
+    assert_eq!(folder.runtime.take_shell_request(), None);
+    assert!(says(&folder.runtime, "will be interrupted"));
+    folder.click("update-restart");
+    folder.is_restarting("the question");
+}
+
+#[test]
+fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later() {
+    let mut folder = Folder::new(scene("light"));
+    let busy = talia_native_client::updater::place::Folder::take_idle(&folder.copy.app);
+    let busy = busy.expect("the folder of the updater");
+    folder.put("0.2.0", "Lists", FITS);
+    for _ in 0..20 {
+        folder.pass(20_000);
+    }
+    assert_eq!(toasted(&folder.runtime), None);
+    assert!(folder.runtime.find("release").is_none());
+    drop(busy);
+    folder.is_ready("0.2.0");
+    folder.click("release");
+    folder.is_restarting("press");
 }
 
 #[test]
@@ -377,7 +437,7 @@ fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     folder.pass(4_000);
     assert!(!folder.runtime.state.updater.preparing());
     folder.pass(5_000);
-    folder.is_restarting();
+    folder.is_restarting("press");
 }
 
 #[test]
@@ -395,7 +455,7 @@ fn later_ends_the_wait_and_now_does_not_wait() {
     agents_work(&mut folder, true);
     folder.click("release");
     folder.click("update-restart");
-    folder.is_restarting();
+    folder.is_restarting("press");
 }
 
 #[test]
@@ -446,7 +506,7 @@ fn words_that_are_still_dictated_are_written_down_before_the_restart() {
     assert_eq!(folder.runtime.take_shell_request(), None);
     crate::dictation::written(&mut folder.runtime, "and the horn");
     folder.pass(1_000);
-    folder.is_restarting();
+    folder.is_restarting("press");
     assert!(
         main_of(&folder.runtime)
             .draft_words()

@@ -384,7 +384,14 @@ fn half_an_answer_is_there_again_after_a_quit() {
     ask(&mut runtime);
     let first = main_of(&runtime).answer().expect("an answer");
     assert_eq!(first.selected, ["500 m"]);
-    press(&mut runtime, "answer");
+    // The scene has an approval too, whose buttons have the same key.
+    let all = runtime.elements();
+    let next = { all.iter() }
+        .find(|one| one.role == "button" && one.accessible_name.as_deref() == Some("Next"))
+        .map(|one| one.path.clone());
+    drop(all);
+    runtime.click(&next.expect("Next"));
+    settle(&mut runtime);
     assert_eq!(written(&runtime), "the one in the west");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Also\n\nthe one in the west");

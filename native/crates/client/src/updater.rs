@@ -8,7 +8,8 @@
 //! 3. the download's SHA-256 against its line there, through the handle it is then unpacked from;
 //! 4. unpacked into a private folder beside the app, files and folders only ([`unpack`]), and
 //!    asked for its version;
-//! 5. nothing more until a person presses;
+//! 5. nothing more until a person presses, but that one out of a folder is asked what it needs,
+//!    after 1 to 4 and the signature ([`versions::Needs`]);
 //! 6. then the app starts itself once more as the watcher ([`swap::finish`]) and quits. The watcher
 //!    looks at all of it again, swaps the two versions in one step, starts the new one and waits
 //!    until that has shown its window. If it does not, the watcher swaps them back.

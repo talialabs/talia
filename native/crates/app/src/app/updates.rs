@@ -761,12 +761,6 @@ impl Main {
         }
     }
 
-    /// The sidebar's line about programs that are behind leads to their card.
-    pub fn show_outdated(&mut self, instance: &str) {
-        self.open_settings(Page::Providers);
-        self.show_provider(instance);
-    }
-
     // ---- Time ----
 
     /// What waits for time in an update of the server and in reading the session; also of a server
