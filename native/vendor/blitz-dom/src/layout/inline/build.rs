@@ -9,20 +9,39 @@ use style::{
     },
 };
 use stylo_taffy::CopyStyleGetters;
+use taffy::{CoreStyle as _, ResolveOrZero as _};
 
 use crate::{
     NodeData,
     layout::list::BULLET_FONT_FAMILY,
     layout::replaced::is_inline_box_element,
+    layout::resolve_calc_value,
     node::{
         InlineLayoutBox, InlineLayoutBoxKind, ListItemLayout, ListItemLayoutPosition, Marker,
         TextBrush, TextLayout,
     },
-    text::parley::stylo_to_parley,
+    text::parley::{Edge, edge_id, stylo_to_parley},
 };
 use parley_web::{CaseTransform, InlineBuilder, InlineBuilderScratch};
 
 type Builder<'a> = InlineBuilder<'a, TextBrush>;
+
+/// Whether an inline element has space (margin, border or padding) before or after its content.
+/// Shares of the container's width count as none, because that isn't known yet.
+fn has_edges(node: &crate::Node) -> bool {
+    if node.primary_styles().is_none() {
+        return false;
+    }
+    let style = node.layout_style();
+    let none = taffy::Size::NONE;
+    [
+        style.margin().resolve_or_zero(none, resolve_calc_value),
+        style.border().resolve_or_zero(none, resolve_calc_value),
+        style.padding().resolve_or_zero(none, resolve_calc_value),
+    ]
+    .iter()
+    .any(|space| space.left != 0.0 || space.right != 0.0)
+}
 
 pub(crate) fn build_inline_layout_into(
     nodes: &crate::NodeTree,
@@ -179,7 +198,11 @@ pub(crate) fn build_inline_layout_into(
                         if *tag_name == local_name!("br") {
                             // TODO: update span id for br spans
                             builder.push_line_break(node_id.as_u64());
-                        } else if node.before().is_some()
+                            return;
+                        }
+                        let has_edges = has_edges(node);
+                        if has_edges
+                            || node.before().is_some()
                             || !node.children.is_empty()
                             || node.after().is_some()
                         {
@@ -189,8 +212,29 @@ pub(crate) fn build_inline_layout_into(
                                     white_space_collapse: WhiteSpaceCollapse::Collapse,
                                     ..Default::default()
                                 });
+                            let mut push_edge = |builder: &mut Builder, edge| {
+                                let inline_box = InlineBox {
+                                    id: edge_id(node_id, edge),
+                                    index: 0,
+                                    width: 0.0,
+                                    height: 0.0,
+                                    baseline: Some(0.0),
+                                    vertical_align: Default::default(),
+                                };
+                                InlineLayoutBox {
+                                    node_id,
+                                    text_index: builder.push_edge(edge, inline_box),
+                                    kind: InlineLayoutBoxKind::Edge,
+                                }
+                            };
                             builder.push_span(style, text_transform);
+                            if has_edges {
+                                boxes.push(push_edge(builder, Edge::Start));
+                            }
                             build_inline_children(builder, boxes, nodes, node);
+                            if has_edges {
+                                boxes.push(push_edge(builder, Edge::End));
+                            }
                             builder.pop_span();
                         }
                     }

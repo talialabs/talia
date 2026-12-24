@@ -6,8 +6,8 @@ pub(crate) mod stylo_to_parley;
 
 use blitz_traits::node_id::NodeId;
 
-pub use inline::{INLINE_BOX_CHAR, TextLayout, TextOffsetMap};
-pub(crate) use inline::{InlineLayoutBox, InlineLayoutBoxKind};
+pub use inline::{Edge, INLINE_BOX_CHAR, TextLayout, TextOffsetMap, edge_of};
+pub(crate) use inline::{EDGE_CHAR, InlineLayoutBox, InlineLayoutBoxKind, edge_id};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 /// Parley Brush type for Blitz which contains the Blitz node id

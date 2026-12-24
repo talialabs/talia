@@ -189,3 +189,4 @@ rune-host = { path = "vendor/rune-host" }
 [patch."https://github.com/DioxusLabs/blitz"]
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
+parley_web = { path = "vendor/parley_web" }

@@ -215,6 +215,60 @@
     return made;
   };
 
+  // Properties that stand for an attribute, and the elements they do so on. On another element
+  // they are a name like any other.
+  const kept = new WeakMap();
+  const own = (el) => kept.get(el) ?? kept.set(el, {}).get(el);
+  const reflect = (names, tags, read, write) => {
+    for (const name of names.split(" ")) {
+      if (name in element) continue;
+      const [property, attribute = property.toLowerCase()] = name.split(":");
+      const holds = (el) => !tags || tags.includes(tag(el));
+      Object.defineProperty(element, property, {
+        configurable: true,
+        get() { return holds(this) ? read(this, attribute) : own(this)[property]; },
+        set(value) { if (holds(this)) write(this, attribute, value); else own(this)[property] = value; },
+      });
+    }
+  };
+  const put_text = (el, name, value) => el.setAttribute(name, String(value));
+  const text = (el, name) => el.getAttribute(name) ?? "";
+  const is = (el, name) => el.hasAttribute(name);
+  const turn = (el, name, value) => { el.toggleAttribute(name, Boolean(value)); };
+  reflect("title lang dir accessKey slot role nonce", null, text, put_text);
+  reflect("ariaLabel:aria-label ariaHidden:aria-hidden ariaExpanded:aria-expanded ariaSelected:aria-selected ariaChecked:aria-checked ariaPressed:aria-pressed ariaCurrent:aria-current ariaDisabled:aria-disabled ariaLive:aria-live",
+    null, (el, name) => el.getAttribute(name), put_text);
+  reflect("src", ["img", "script", "iframe", "input", "source", "audio", "video", "embed"], text, put_text);
+  reflect("alt srcset sizes loading decoding crossOrigin useMap", ["img", "input", "source", "area"], text, put_text);
+  reflect("name", ["input", "button", "select", "textarea", "form", "a", "iframe", "meta", "output", "slot", "fieldset", "details"], text, put_text);
+  reflect("htmlFor:for", ["label", "output"], text, put_text);
+  reflect("target rel download hreflang", ["a", "area", "form", "link", "base"], text, put_text);
+  reflect("min max step pattern autocomplete list accept inputMode", ["input", "textarea", "form", "meter", "progress"], text, put_text);
+  reflect("label", ["option", "optgroup", "track"], text, put_text);
+  reflect("scope headers abbr", ["th", "td"], text, put_text);
+  reflect("cite dateTime", ["blockquote", "q", "time", "del", "ins"], text, put_text);
+  reflect("action method enctype", ["form"], text, put_text);
+  reflect("required readOnly multiple", ["input", "textarea", "select"], is, turn);
+  reflect("defaultChecked:checked", ["input"], is, turn);
+  reflect("defaultSelected:selected", ["option"], is, turn);
+  reflect("reversed", ["ol"], is, turn);
+  reflect("async defer noModule", ["script"], is, turn);
+  reflect("start", ["ol"], (el, name) => Number(el.getAttribute(name) ?? 1), put_text);
+  reflect("defaultValue:value", ["input"], text, put_text);
+  reflect("maxLength minLength", ["input", "textarea"], (el, name) => Number(el.getAttribute(name) ?? -1), put_text);
+  reflect("size rows cols span", ["input", "select", "textarea", "col", "colgroup"],
+    (el, name) => Number(el.getAttribute(name) ?? { size: 20, rows: 2, cols: 20, span: 1 }[name]), put_text);
+  reflect("contentEditable", null, (el, name) => el.getAttribute(name) ?? "inherit", put_text);
+  reflect("inert", null, is, turn);
+  reflect("complete", ["img"], () => true, () => {});
+  reflect("currentSrc:src", ["img"], text, () => {});
+  // Asked for, these must be right: without them the page is left to a browser.
+  reflect("naturalWidth naturalHeight", ["img"], () => { throw new Error("the size of a picture is not known"); }, () => {});
+  reflect("valueAsNumber", ["input"], (el) => (el.value === "" ? NaN : Number(el.value)), (el, _, value) => { el.value = String(value); });
+  reflect("form", ["input", "button", "select", "textarea", "label", "fieldset"], (el) => el.closest("form"), () => {});
+  reflect("draggable spellcheck translate", null, (el, name) => el.getAttribute(name) === "true" || el.getAttribute(name) === "",
+    put_text);
+
   extend(element, {
     insertAdjacentHTML(where, html) {
       const inside = /^(afterbegin|beforeend)$/i.test(where);

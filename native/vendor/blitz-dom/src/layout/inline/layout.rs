@@ -25,7 +25,7 @@ use stylo_taffy::StyleFlags;
 use crate::layout::LayoutPassState;
 use crate::layout::resolve_calc_value;
 use crate::node::InlineLayoutBoxKind;
-use crate::text::parley::stylo_to_parley;
+use crate::text::parley::{Edge, edge_of, stylo_to_parley};
 
 /// Subtract a child's margins from the definite axes of the available space it is laid out in.
 /// Taffy's convention is that the parent subtracts a child's margins from the available space
@@ -563,6 +563,24 @@ impl LayoutPassState<'_> {
             };
         for index in 0..inline_box_count {
             inline_layout.layout.edit_inline_box(index, |ibox| {
+                if let Some((id, edge)) = edge_of(ibox.id) {
+                    let style = self.child_layout_style(&self.nodes[id]);
+                    let within = inputs.parent_size;
+                    let spaces = [
+                        style.margin().resolve_or_zero(within, resolve_calc_value),
+                        style.border().resolve_or_zero(within, resolve_calc_value),
+                        style.padding().resolve_or_zero(within, resolve_calc_value),
+                    ];
+                    ibox.width = spaces
+                        .iter()
+                        .map(|space| match edge {
+                            Edge::Start => space.left,
+                            Edge::End => space.right,
+                        })
+                        .sum::<f32>()
+                        * scale;
+                    return;
+                }
                 let style = self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
                 let margin = style
                     .margin()
@@ -1144,6 +1162,9 @@ impl LayoutPassState<'_> {
             for line in lines.into_iter().flatten() {
                 for item in line.items() {
                     if let parley::layout::PositionedLayoutItem::InlineBox(ibox) = item {
+                        if edge_of(ibox.id).is_some() {
+                            continue;
+                        }
                         let node = &self.nodes[NodeId::from_u64(ibox.id)];
                         let style = self.child_layout_style(node);
                         let padding = style
@@ -1231,6 +1252,9 @@ impl LayoutPassState<'_> {
             let mut preceding_inline_index = None;
             for (order, inline_box) in inline_layout.boxes.iter().enumerate() {
                 span_cb_flags |= self.inline_span_cb_flags(node_id, inline_box.node_id);
+                if inline_box.kind == InlineLayoutBoxKind::Edge {
+                    continue;
+                }
                 if inline_box.kind == InlineLayoutBoxKind::Inline {
                     preceding_inline_index = Some(inline_box.text_index);
                     continue;

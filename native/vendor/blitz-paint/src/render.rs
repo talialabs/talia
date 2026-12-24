@@ -3,6 +3,7 @@ mod border;
 mod box_shadow;
 mod clip_path;
 mod form_controls;
+mod inline_box;
 mod mask;
 
 use blitz_dom::CopyStyleGetters;
@@ -23,7 +24,7 @@ use crate::{CustomWidgetSceneMap, SELECTION_COLOR};
 use anyrender::{AntiAliasing, PaintScene, Scene};
 use blitz_dom::node::{
     ListItemLayout, ListItemLayoutPosition, Marker, NodeData, RasterImageData, TextInputData,
-    TextNodeData,
+    TextBrush, TextNodeData,
 };
 use blitz_dom::{BaseDocument, ElementData, Node, NodeId, local_name};
 use blitz_traits::devtools::DevtoolSettings;
@@ -423,19 +424,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     + layout.block_offset as f64;
                 let text_transform =
                     transform * Affine::translate((x * self.scale, y * self.scale));
-                crate::text::stroke_text(
-                    scene,
-                    layout.layout.lines(),
-                    self.dom,
-                    text_transform,
-                    TextPaintOptions {
-                        scale: self.scale,
-                        brush_override: Some(Color::BLACK),
-                        hint: self.visual_zoom == 1.0,
-                    },
-                    node.id,
-                    &mut self.draw_text_context.borrow_mut(),
-                );
+                self.stroke_mask(scene, node.id, &layout.layout, text_transform);
             }
         }
         if let Some(children) = &*node.layout_children.borrow() {
@@ -450,6 +439,29 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             }
         }
         self.layer_manager.maybe_pop_layer(scene, pushed);
+    }
+
+    /// Draws the text of an inline root all in black.
+    fn stroke_mask(
+        &self,
+        scene: &mut impl PaintScene,
+        root: NodeId,
+        layout: &parley::Layout<TextBrush>,
+        transform: Affine,
+    ) {
+        crate::text::stroke_text(
+            scene,
+            layout.lines(),
+            self.dom,
+            transform,
+            TextPaintOptions {
+                scale: self.scale,
+                brush_override: Some(Color::BLACK),
+                hint: self.visual_zoom == 1.0,
+            },
+            root,
+            &mut self.draw_text_context.borrow_mut(),
+        );
     }
 
     /// Renders a node, but is guaranteed that the node is an element
@@ -838,6 +850,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             list_item: element.list_item_data.as_deref(),
             devtools: self.dom.devtools(),
             custom_widget_scene,
+            text_of: None,
         }
     }
 }
@@ -892,6 +905,9 @@ struct ElementCx<'dom, 'a> {
     devtools: &'dom DevtoolSettings,
     #[cfg_attr(not(feature = "custom-widget"), expect(unused))]
     custom_widget_scene: Option<&'a Scene>,
+    /// For the box of an inline element: the inline root its text is in, the root's text and
+    /// where that is.
+    text_of: Option<(NodeId, &'dom parley::Layout<TextBrush>, Affine)>,
 }
 
 /// Converts parley BoundingBox into peniko Rect
@@ -1046,15 +1062,9 @@ impl ElementCx<'_, '_> {
             let transform =
                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
 
-            // Render inline element backgrounds (e.g. `<span style="background: ...">`)
+            // Render inline element boxes (e.g. `<span style="background: ...">`)
             // behind the text and selection highlight.
-            crate::text::draw_inline_backgrounds(
-                scene,
-                text_layout.layout.lines(),
-                self.context.dom,
-                transform,
-                self.node.id,
-            );
+            self.draw_inline_boxes(scene, &text_layout.layout, transform);
 
             // Render text selection highlight (if any) using cached selection ranges
             if let Some(&(sel_start, sel_end)) = self.context.selection_ranges.get(&self.node.id) {

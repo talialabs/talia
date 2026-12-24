@@ -3564,7 +3564,10 @@ impl BaseDocument {
             };
             let mut chars = text
                 .char_indices()
-                .filter(|&(i, _)| !inline_layout.is_inline_box_char(start + i))
+                .filter(|&(i, c)| {
+                    c != crate::text::parley::EDGE_CHAR
+                        && !inline_layout.is_inline_box_char(start + i)
+                })
                 .map(|(_, c)| c)
                 .peekable();
             if chars.peek().is_none() {

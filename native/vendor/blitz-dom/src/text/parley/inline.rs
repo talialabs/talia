@@ -6,6 +6,8 @@ use super::TextBrush;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InlineLayoutBoxKind {
     Inline,
+    /// The space an inline element has before or after its content.
+    Edge,
     Floated,
     Absolute,
 }
@@ -58,7 +60,13 @@ impl TextLayout {
             && self
                 .boxes
                 .iter()
-                .any(|b| b.text_index == byte_index && b.kind == InlineLayoutBoxKind::Inline)
+                .any(|b| {
+                    b.text_index == byte_index
+                        && matches!(
+                            b.kind,
+                            InlineLayoutBoxKind::Inline | InlineLayoutBoxKind::Edge
+                        )
+                })
     }
 
     /// The byte index in `text` of the U+FFFC character that stands in for `node_id`, if it is
@@ -76,7 +84,30 @@ impl TextLayout {
     }
 }
 
-pub use parley_web::{INLINE_BOX_CHAR, TextOffsetMap};
+pub use parley_web::{EDGE_CHAR, Edge, INLINE_BOX_CHAR, TextOffsetMap};
+
+/// The two top bits of a node's id are free: they are of its version, which counts up from zero.
+const START: u64 = 1 << 62;
+const END: u64 = 1 << 63;
+
+/// The id a box in a layout has that stands for an edge of the inline element `node`.
+pub(crate) fn edge_id(node: NodeId, edge: Edge) -> u64 {
+    node.as_u64()
+        | match edge {
+            Edge::Start => START,
+            Edge::End => END,
+        }
+}
+
+/// The inline element and which end of it a box in a layout stands for, if it is an edge.
+pub fn edge_of(id: u64) -> Option<(NodeId, Edge)> {
+    let edge = match id & (START | END) {
+        START => Edge::Start,
+        END => Edge::End,
+        _ => return None,
+    };
+    Some((NodeId::from_u64(id & !(START | END)), edge))
+}
 
 impl std::fmt::Debug for TextLayout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

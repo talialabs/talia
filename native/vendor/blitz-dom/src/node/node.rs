@@ -2,6 +2,8 @@ use super::SpecialElementData;
 use crate::Document;
 use crate::layout::damage::ALL_DAMAGE;
 use crate::layout::paint_tree::{HoistedPaintChild, StackingContext};
+use crate::layout::resolve_calc_value;
+use crate::text::parley::{Edge, edge_of};
 use bitflags::bitflags;
 use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, BlitzScrollEvent, DomEventData, HitResult, PointerCoords,
@@ -38,7 +40,7 @@ use style_dom::ElementState;
 use style_traits::values::ToCss;
 use stylo_taffy::CopyStyleGetters;
 use stylo_taffy::WritingModeExt;
-use taffy::{Cache, prelude::Layout};
+use taffy::{Cache, CoreStyle as _, ResolveOrZero as _, prelude::Layout};
 use thin_vec::ThinVec;
 
 use super::stylo_data::{ComputedStyleRef, StyloData};
@@ -1979,6 +1981,26 @@ impl Node {
                         union(&mut line_rect, x0, y0, x1, y1);
                     }
                     PositionedLayoutItem::InlineBox(inline_box) => {
+                        // An edge counts without the margin in it.
+                        if let Some((id, edge)) = edge_of(inline_box.id) {
+                            if !is_in_target(id) {
+                                continue;
+                            }
+                            let margin = self
+                                .with(id)
+                                .layout_style()
+                                .margin()
+                                .resolve_or_zero(taffy::Size::NONE, resolve_calc_value);
+                            let x1 = inline_box.x + inline_box.width;
+                            let (x0, x1) = match edge {
+                                Edge::Start => (inline_box.x + margin.left * scale, x1),
+                                Edge::End => (inline_box.x, x1 - margin.right * scale),
+                            };
+                            let (y0, y1) =
+                                (line_metrics.block_min_coord, line_metrics.block_max_coord);
+                            union(&mut line_rect, x0, y0, x1, y1);
+                            continue;
+                        }
                         if !is_in_target(NodeId::from_u64(inline_box.id)) {
                             continue;
                         }

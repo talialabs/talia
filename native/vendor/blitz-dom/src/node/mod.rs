@@ -17,7 +17,9 @@ mod svg_names;
 mod svg_style;
 mod text;
 
-pub use crate::text::parley::{INLINE_BOX_CHAR, TextBrush, TextLayout, TextOffsetMap};
+pub use crate::text::parley::{
+    Edge, INLINE_BOX_CHAR, TextBrush, TextLayout, TextOffsetMap, edge_of,
+};
 pub(crate) use crate::text::parley::{InlineLayoutBox, InlineLayoutBoxKind};
 pub use attributes::{Attribute, Attributes};
 #[cfg(feature = "custom-widget")]

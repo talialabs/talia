@@ -207,8 +207,12 @@ impl ElementCx<'_, '_> {
             None,
             None,
         );
-        self.context
-            .draw_text_mask(scene, self.node.id, self.transform, true);
+        if let Some((root, layout, transform)) = self.text_of {
+            self.context.stroke_mask(scene, root, layout, transform);
+        } else {
+            self.context
+                .draw_text_mask(scene, self.node.id, self.transform, true);
+        }
         scene.pop_layer();
         scene.pop_layer();
     }

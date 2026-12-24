@@ -2789,7 +2789,6 @@ dependencies = [
 [[package]]
 name = "parley_web"
 version = "0.2.0"
-source = "git+https://github.com/DioxusLabs/blitz?rev=5a130bcb418d6d51215196f982bf7b26a73d4512#5a130bcb418d6d51215196f982bf7b26a73d4512"
 dependencies = [
  "icu_casemap",
  "icu_locale_core",
