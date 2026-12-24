@@ -1120,6 +1120,18 @@ fn the_warning_that_a_message_may_have_arrived_is_there_after_a_second_start() {
     day.end();
 }
 
+#[test]
+fn a_wrong_pairing_code_is_refused_in_the_webs_words() {
+    let mut day = Day::start(Home::new(), &[]);
+    let server = day.server.as_ref().expect("a server");
+    let link = day.tokio.block_on(server.new_pairing_url(&day.session));
+    day.press("textbox", "Pairing link");
+    day.type_in(&format!("{link}X"));
+    day.press("button", "Connect");
+    day.sees("The environment credential is invalid.");
+    day.end();
+}
+
 /// What is written for a new thread is there after a start, and the branches of its folder are
 /// asked for once there is a connection to ask over: not before, which would only say that there
 /// is none.
