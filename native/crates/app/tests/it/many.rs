@@ -326,8 +326,9 @@ fn a_newer_message_stays_and_the_failed_one_is_restored_when_the_field_is_empty(
     assert!(!titles(&runtime).contains(&held.to_owned()));
 }
 
-#[test]
-fn a_held_prompt_s_words_are_there_again_after_a_quit() {
+/// The words of the field after a prompt was held, `meanwhile` happened, the app quit and it
+/// was started again.
+fn words_after_a_quit_with_a_held_prompt(meanwhile: fn(&mut Runtime<App>)) -> String {
     let home = tempfile::tempdir().expect("a folder");
     let store = Store::new(home.path().join("app"));
     let kept_in = |runtime: &mut Runtime<App>| {
@@ -348,6 +349,7 @@ fn a_held_prompt_s_words_are_there_again_after_a_quit() {
     for (number, _) in calls(&runtime, LAUNCH) {
         answer(&mut runtime, number, lost.clone());
     }
+    meanwhile(&mut runtime);
     // What a quit does.
     main_mut(&mut runtime).flush_unsent();
     drop(runtime);
@@ -359,7 +361,29 @@ fn a_held_prompt_s_words_are_there_again_after_a_quit() {
     main.show_at_once(main.view.clone());
     main.open_thread(&thread);
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).draft_words(), "Trim the wick\n\nNext");
+    main_of(&runtime).draft_words()
+}
+
+#[test]
+fn a_held_prompt_s_words_are_there_again_after_a_quit() {
+    let words = words_after_a_quit_with_a_held_prompt(|_| {});
+    assert_eq!(words, "Trim the wick\n\nNext");
+}
+
+#[test]
+fn a_held_prompt_whose_message_was_closed_stays_gone_after_a_quit() {
+    let words = words_after_a_quit_with_a_held_prompt(|runtime| {
+        let elements = runtime.elements();
+        let mut paths = elements.iter().map(|one| one.path.as_str());
+        let button = paths.find(|path| path.ends_with("action:Restore prompt"));
+        let message = button.and_then(|path| {
+            let mut parts = path.split('/');
+            parts.find(|part| part.starts_with("notice-"))
+        });
+        let close = format!("{}/close", message.expect("the message"));
+        press(runtime, &close);
+    });
+    assert_eq!(words, "Next");
 }
 
 #[test]

@@ -53,6 +53,8 @@ struct Round {
     waiting: Vec<Target>,
     failed: Vec<ModelSelection>,
     started: usize,
+    /// The message that offers it back, while it is held for the field.
+    notice: u64,
 }
 
 struct Target {
@@ -266,6 +268,7 @@ impl Main {
             waiting: Vec::new(),
             failed: Vec::new(),
             started: 0,
+            notice: 0,
         };
         let mut blocked = Vec::new();
         let mut launches = Vec::new();
@@ -491,7 +494,15 @@ impl Main {
                 main.restore_held(number, notice);
             })
             .kept_goes();
-        self.notify(notice);
+        let id = self.notify(notice);
+        if let Some(round) = self.many.held.iter_mut().find(|one| one.number == number) {
+            round.notice = id;
+        }
+    }
+
+    /// A held prompt goes with the message that offered it, when the person closes that.
+    pub(super) fn drop_held(&mut self, notice: u64) {
+        self.many.held.retain(|one| one.notice != notice);
     }
 
     fn field_is_empty(&mut self, thread: &str) -> bool {

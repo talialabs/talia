@@ -418,6 +418,12 @@ impl Main {
         self.notices.stack.remove(id);
     }
 
+    /// The person closes a message: what only it could give back goes with it.
+    pub(crate) fn close_notice(&mut self, id: u64) {
+        self.drop_held(id);
+        self.dismiss_notice(id);
+    }
+
     pub(super) fn dismiss_titled(&mut self, title: &str) {
         let entries = self.notices.stack.entries().iter();
         let titled = entries.filter(|entry| entry.item.title == title);
