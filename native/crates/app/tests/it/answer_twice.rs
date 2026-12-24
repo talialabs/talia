@@ -209,6 +209,38 @@ fn a_choice_pressed_again_and_again_answers_one_question() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The digit of "Let me write an answer" waits as those of the choices do: the field would take the
+/// next ones as the answer's words.
+#[test]
+fn a_choice_pressed_again_and_again_opens_no_field_of_the_next_question() {
+    for gap in [0.15, 0.25, 0.4] {
+        let mut runtime = asked();
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        // The first question has three choices, the next one has two and its own answer at 3.
+        change(&mut runtime, "limit", |kind| {
+            if let Kind::Question(asked) = kind {
+                let mut third = asked.questions[0].options[0].clone();
+                third.label = "800 m".into();
+                asked.questions[0].options.push(third);
+                assert_eq!(asked.questions[1].options.len(), 2);
+            }
+        });
+        runtime.frame(1.0);
+        press(&mut runtime, PhysicalKeyCode::Digit3, 0.2);
+        go_on(&mut runtime);
+        assert_eq!(index(&runtime), 1);
+        for _ in 0..6 {
+            press(&mut runtime, PhysicalKeyCode::Digit3, gap);
+        }
+        assert_eq!(held(&runtime), None, "every {gap} s");
+        assert_eq!(main_of(&runtime).draft_words(), "", "every {gap} s");
+        runtime.frame(0.6);
+        press(&mut runtime, PhysicalKeyCode::Digit3, 0.1);
+        assert!(held(&runtime).is_some(), "every {gap} s: after a rest");
+    }
+}
+
 /// The message that was being written comes back into the field when the question goes.
 fn drafted() -> Runtime<App> {
     let mut runtime = scene("question");

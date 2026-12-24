@@ -590,7 +590,7 @@ fn choose(app: &mut App, digit: usize, (held, clock, wait): Held, tx: &mut Tx) -
     };
     let side = main.side_has_keyboard().map(str::to_owned);
     match (choice, side) {
-        (Some(_), side) if held || !main.question_settled(side.as_deref(), clock, wait) => {}
+        (_, side) if held || !main.question_settled(side.as_deref(), clock, wait) => {}
         (Some(value), Some(thread)) => main.side_pick(&thread, &value, now),
         (Some(value), None) => main.pick(&value, now),
         (None, Some(thread)) => {
