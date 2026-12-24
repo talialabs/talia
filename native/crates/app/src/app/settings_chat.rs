@@ -303,8 +303,10 @@ impl Main {
                         self.take_back_held(&thread, FILE_ADDED_LATE);
                     }
                     let tag = self.attach_typed(&thread, &made.name, bytes, None);
-                    if let Some(tag) = tag {
-                        self.held_gets_file(&thread, tag);
+                    match tag {
+                        Some(tag) => self.held_gets_file(&thread, tag),
+                        // There was no room for it: the message does not go without it.
+                        None => self.cancel_held(&thread),
                     }
                 }
                 What::Refused | What::Unread => {
