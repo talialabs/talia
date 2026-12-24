@@ -62,7 +62,15 @@ const OPEN: [Open; 5] = [
     },
     Open {
         scene: "pasted-keys",
-        opener: |runtime| click(runtime, "key-1"),
+        opener: |runtime| {
+            // With words in the field Escape stops no turn from there (`composerEmpty`).
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("a screen");
+                main.draft.replace_text("");
+            });
+            settle(runtime);
+            click(runtime, "key-1");
+        },
         shown: "card-1",
     },
     Open {
@@ -117,9 +125,7 @@ fn escape_closes_whatever_small_thing_is_open_and_the_turn_goes_on() {
             assert!(open(&runtime), "{name}: {shown} is not open");
             match keyboard {
                 Keyboard::WhereItIs => {}
-                Keyboard::MessageField => runtime.update(|app, _| {
-                    app.main_mut().expect("a screen").draft.focused = true;
-                }),
+                Keyboard::MessageField => runtime.update(|_, tx| tx.focus("message", true)),
                 Keyboard::Nowhere => runtime.update(|_, tx| tx.blur()),
             }
             settle(&mut runtime);
@@ -144,7 +150,7 @@ fn escape_closes_whatever_small_thing_is_open_and_the_turn_goes_on() {
                 wrong.push(format!("{name}: {shown}, {keyboard:?}: it stays open"));
             }
             // With nothing open the next one stops the turn.
-            runtime.update(|app, _| app.main_mut().expect("a screen").draft.focused = true);
+            runtime.update(|_, tx| tx.focus("message", true));
             settle(&mut runtime);
             runtime.key(KeyEvent::from(Key::Escape));
             settle(&mut runtime);

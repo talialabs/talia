@@ -16,7 +16,10 @@ command -v shasum >/dev/null || stand_in shasum <<<$'#!/bin/sh\nshift 2; sha256s
 export PATH=$top/bin:$PATH STATE=$top HOME=$top/home
 name=talia-mac-app-arm64
 kept=$top/signed/run-1 versions=$top/home/talia-signed
-mkdir -p "$kept/$name/talia.app" "$HOME"
+mkdir -p "$kept/$name/talia.app/Contents/MacOS" "$HOME"
+program=$kept/$name/talia.app/Contents/MacOS/talia-native
+cat >"$program" <<<$'#!/bin/sh\n[ "$1" = --check-version ] || exit 2\n[ ! -e "$STATE/trial" ] || { echo "no: built for a trial"; exit 1; }'
+chmod +x "$program"
 make() {
   printf 'talia abc\nrelease %s\n' "$1" >"$kept/$name/VERSION"
   tar -cf "$kept/$name.zip" -C "$kept" "$name"
@@ -36,6 +39,7 @@ bad "no signed app" "$top" "Lists"
 touch "$top/broken"; bad "is broken" "$kept" "Lists"; rm "$top/broken"
 echo 'Developer ID' >"$top/source"; bad "not notarized" "$kept" "Lists"
 echo 'Notarized Developer ID' >"$top/source"
+touch "$top/trial"; bad "would refuse it: built for a trial" "$kept" "Lists"; rm "$top/trial"
 (umask 002; "$here/put-version" "$kept" "Lists scroll 'again'" >"$top/said")
 of=$versions/0.1.0-rehearsal.11
 [ "$(LC_ALL=C ls "$of" | tr '\n' ' ')" = "SHA256SUMS new.txt $name.zip " ] || { ls "$of"; exit 1; }

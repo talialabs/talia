@@ -393,7 +393,8 @@ newer version. `TALIA_DISABLE_AUTO_UPDATE=1` in its environment turns both off.
 
 **New versions out of a folder**, for whoever builds talia. While it runs, a signed app also looks into
 `~/talia-signed`, every ten seconds. Every version there is a folder of its name with the zip, its
-`SHA256SUMS` and `new.txt`, one line of what is new; `native/scripts/put-version` puts it there. A newer
+`SHA256SUMS` and `new.txt`, one line of what is new; `native/scripts/put-version` puts it there, and
+`native/scripts/check-version` says beforehand whether the app would take it. A newer
 one passes the same checks as a download, then the app says so with that line, and "Restart to update"
 goes on in it with the same threads, tabs, drafts and windows. One that would leave a connected server or
 your data behind is not installed, and the app says why. With a file `withdrawn` in its folder (one line:

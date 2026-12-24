@@ -238,6 +238,8 @@ fn a_model_that_fails_is_named_and_gets_the_words_back() {
     assert_eq!(calls(&runtime, LAUNCH).len(), 2);
 
     // The server may have the thread: the same words do not go to that model without a word.
+    // Not as the second press of a double one.
+    runtime.frame(1.0);
     press(&mut runtime, "send");
     assert_eq!(calls(&runtime, LAUNCH).len(), 2);
     let newest = toasted(&runtime).expect("a message");

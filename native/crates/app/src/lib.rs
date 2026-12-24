@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, el, row};
+use rune::{
+    App as Host, AppSpec, ClockChangeKind, Cx, El, PointerEvent, PowerEvent, Titlebar, Tx, col, el,
+    row,
+};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
@@ -969,13 +972,23 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
-        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
+        .on_any_press(|app: &mut App, _, at: PointerEvent, tx: &mut Tx| {
+            let (clock, interval) = (tx.clock(), tx.double_click_interval());
+            let point = [at.window_x, at.window_y];
+            app.pointer.pressed(point, clock, interval, at.touch());
             if let Some(main) = app.main() {
                 main.own_input();
             }
         })
+        .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
+            app.pointer.moved([at.window_x, at.window_y]);
+            tx.live_only();
+        })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
+            if !focused && let Some(main) = app.main_mut() {
+                main.leave_selection();
+            }
             tx.wake_at_unix_key(terminal_view::WAKE, app.time());
         })
         .w_full()

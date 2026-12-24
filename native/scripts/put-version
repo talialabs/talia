@@ -41,6 +41,8 @@ codesign --verify --deep --strict "$app" || fail "the signature of the app in $z
 said=$(spctl -a -vv -t exec "$app" 2>&1) || fail "Gatekeeper refuses it: $said"
 grep -qx 'source=Notarized Developer ID' <<<"$said" ||
   fail "Apple has not notarized it, so the app would refuse it: sign-mac --resume $kept"
+# As the app that runs will ask it. A build that was made for a trial says no.
+said=$("$app/Contents/MacOS/talia-native" --check-version "$app" "$version") || fail "the app would refuse it: ${said#no: }"
 rm -rf "$work/look"
 (cd "$work" && shasum -a 256 "$name.zip" >SHA256SUMS)
 printf '%s\n' "$new" >"$work/new.txt"

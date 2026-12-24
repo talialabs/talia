@@ -162,6 +162,7 @@ mod pulls;
 mod pulls_empty;
 mod pulls_reconnect;
 mod pullwork;
+mod quote_bar;
 mod quotes;
 mod raw_audio;
 mod read_aloud;

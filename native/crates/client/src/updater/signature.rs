@@ -12,11 +12,13 @@ use std::process::{Command, Stdio};
 use super::Failure;
 use crate::store::{TEAM, requirement};
 
-/// SECURITY: true only in a build made with `TALIA_TRIAL_SIGNATURES` set while it was compiled, for a
+/// SECURITY: true only in a build made with `TALIA_TRIAL_SIGNATURES=yes` while it was compiled, for a
 /// trial of the update on a Mac that has no signature of talia's: it takes any signature that is
 /// whole. Nothing that is set, asked or answered later turns it on, and `--check-version`, which
-/// `scripts/check-version` asks of a version before a person gets it, says no in such a build.
-pub const TRIAL: bool = option_env!("TALIA_TRIAL_SIGNATURES").is_some();
+/// `scripts/put-version` asks of a version before a person gets it, says no in such a build. As it is
+/// released (without debug assertions) it does not even compile.
+pub const TRIAL: bool = matches!(option_env!("TALIA_TRIAL_SIGNATURES"), Some("yes"));
+const _: () = assert!(!TRIAL || cfg!(debug_assertions));
 
 const CODESIGN: &str = "/usr/bin/codesign";
 const SPCTL: &str = "/usr/sbin/spctl";

@@ -3047,6 +3047,13 @@ Missing or not tried:
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+  (`swap::PATIENCE`), in which there is no app.
+- **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
+  (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
+  app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
+  arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
+  `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
 
 ## Settings: general, chat, threads and diffs (row 67)
 
