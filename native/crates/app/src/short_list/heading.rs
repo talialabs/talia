@@ -12,16 +12,18 @@ use talia_native_client::threads::snooze::wake_label;
 use super::values::{
     ASKS_INK, CHEVRON, CLOSED_INK, COUNT_GAP, COUNT_INK, EMOJI, GROUP, GROUP_GAP, GROUP_ICON,
     GROUP_IN, GROUP_MENU, HEADING, HEADING_IN, HEADING_LINE, HEADING_OUT, HEADING_SIZE, LETTERS,
-    MARK, PINNED_GROUP_GAP, PINNED_GROUP_ICON, PINNED_GROUP_INK, SMALL_SIZE, TITLE_LINE,
-    TITLE_SIZE, WAKE_GAP, WAKE_ICON,
+    MARK, PINNED_GROUP_GAP, PINNED_GROUP_ICON, PINNED_GROUP_INK, SETTLED_INK, SMALL_SIZE,
+    TITLE_LINE, TITLE_SIZE, WAKE_GAP, WAKE_ICON,
 };
 use super::{CORNER, icons, mark};
 use crate::app::App;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Head;
 use crate::look::Look;
+use crate::sidebar::draggable;
 use crate::{group_icon_view, thread_groups_view};
 
+pub(super) const SLOT_WORD: TextStyle = TextStyle::new(HEADING_SIZE, 400.0).lh(HEADING_LINE);
 const WORD: TextStyle = TextStyle::new(HEADING_SIZE, 500.0).lh(HEADING_LINE);
 /// A number beside a word.
 pub(super) const COUNT: TextStyle = TextStyle::new(SMALL_SIZE, 400.0)
@@ -32,7 +34,7 @@ const PINNED_COUNT: TextStyle = TextStyle::new(HEADING_SIZE, 400.0)
     .lh(HEADING_LINE)
     .features("'tnum' 1");
 
-fn word(kind: Kind) -> &'static str {
+pub(super) fn word(kind: Kind) -> &'static str {
     match kind {
         Kind::Pinned => "Pinned",
         Kind::NeedsYou => "Needs you",
@@ -49,11 +51,20 @@ pub(super) fn key(kind: Kind) -> String {
     format!("section-{}", word(kind))
 }
 
-pub(super) fn section(look: &Look, kind: Kind, count: usize, open: bool, fixed: bool) -> El {
-    let ink = if open {
-        look.section
-    } else {
-        look.section.alpha(CLOSED_INK)
+/// `settles`, while a row is dragged: it goes to the settled ones.
+pub(super) fn section(
+    look: &Look,
+    kind: Kind,
+    count: usize,
+    open: bool,
+    fixed: bool,
+    settles: Option<bool>,
+) -> El {
+    let ink = match settles {
+        Some(true) => look.kit.c.text_accent,
+        Some(false) => look.title.alpha(SETTLED_INK),
+        None if open => look.section,
+        None => look.section.alpha(CLOSED_INK),
     };
     let heading = row()
         .key(key(kind))
@@ -247,6 +258,14 @@ pub(super) fn group(
         button
     } else {
         button.group_opacity(0.0, 1.0)
+    };
+    // A pinned group and one that is a section of its own go together with their rows.
+    let toggle = if matches!(part, Part::Pinned | Part::Active) {
+        let (id, dark) = (head.group.id.clone(), look.kit.dark);
+        draggable(toggle, thread_groups_view::carried(head))
+            .drag_preview(move |app: &App| super::lifted_group(app, part, &id, dark))
+    } else {
+        toggle
     };
     let line = row().h(GROUP).hover_group().child(toggle).child(button);
     let line = if alone { line.mx(HEADING_OUT) } else { line };

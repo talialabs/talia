@@ -15,20 +15,31 @@ mod values;
 
 use std::sync::Arc;
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, icon, text};
+use rune::{DragAutoScroll, El, GrowthSpec, PayloadHover, ScrollSpec, Tx, col, el, icon, text};
+use talia_native_client::shell::inbox::Kind;
+use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
 use talia_native_parts::list;
 
 use crate::app::one_list::RowHints;
+use crate::app::short_drag::Place;
 use crate::app::short_list::{Line, Short, is_slim};
 use crate::app::{App, Main};
 use crate::look::{BODY, Look};
+use crate::sidebar::ThreadDrag;
 use crate::{broadcast_view, thread_groups_view};
-use values::{BETWEEN, HEADING, LIST_INSET, MORE, MORE_ICON, ROW, SLIM};
+pub(crate) use row::lifted;
+use values::{HEADING, LIST_INSET, MORE, MORE_ICON, SLOT_TINT, SLOT_TINT_THERE};
+
+/// Of the heights in [`values`], those a drag goes by.
+pub(crate) const BETWEEN: f32 = values::BETWEEN;
+pub(crate) const ROW: f32 = values::ROW;
+pub(crate) const SLIM: f32 = values::SLIM;
+pub(crate) const SLOT: f32 = values::SLOT;
 
 /// The scroller with the whole list, for the room between the search field and the foot.
 pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
-    let short = Arc::new(app.short_list(main));
+    let short = Arc::new(app.short_drawn(main));
     let low = short.low;
     let end = short.lines.len();
     (app.list_scrolled)
@@ -38,8 +49,9 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        .scroll_drag_auto_scroll(DragAutoScroll::new(EDGE, EDGE_SPEED).max_zone_fraction(EDGE_PART))
         .child(
-            col()
+            takes_rows(col(), |y| Place::List(y - LIST_INSET))
                 .key("short-list")
                 .min_h_frac(1.0)
                 .padding(LIST_INSET)
@@ -47,8 +59,27 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
                 .child(lines("short-threads", &short, 0..low, hints, dark))
                 // Only spare room pushes what rests down.
                 .child(el().grow(1.0))
-                .child(lines("short-shelves", &short, low..end, hints, dark)),
+                .child(takes_rows(
+                    lines("short-shelves", &short, low..end, hints, dark),
+                    Place::Shelves,
+                )),
         )
+}
+
+/// How near its edge the list scrolls under what is dragged, as a part of its height, and how fast
+/// at most, in points a second (`SIDEBAR_AUTO_SCROLL`: 5 % and 3 every 5 ms).
+const EDGE_PART: f32 = 0.05;
+const EDGE: f32 = 10_000.0;
+const EDGE_SPEED: f32 = 600.0;
+
+/// A part of the list that a dragged row or heading can be let go in.
+fn takes_rows(part: El, place: impl Fn(f32) -> Place + Copy + 'static) -> El {
+    part.on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+        app.aim_in_short(hover.point().map(|point| place(point.y)), tx);
+    })
+    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, tx: &mut Tx| {
+        app.drop_in_short(place(point.y), tx);
+    })
 }
 
 fn lines(
@@ -79,17 +110,30 @@ fn lines(
                 };
                 let look = app.look(dark);
                 let body = one(app, look, main, &drawn, line, &hints);
-                list::row(col().h(height(&drawn, line)).child(body))
+                let room = col().h(room(&drawn, start + at));
+                list::row(room.child(match &drawn.lifted {
+                    Some(lifted) if lifted.lines.contains(&(start + at)) => {
+                        body.opacity(if lifted.away { 0.5 } else { 0.0 })
+                    }
+                    _ => body,
+                }))
             }),
         )
         .virtual_row_estimates(move |_: &App, at| {
-            let line = measured.lines.get(start + at);
-            line.map(|line| height(&measured, line))
+            let known = start + at < measured.lines.len();
+            known.then(|| room(&measured, start + at))
         })
 }
 
+/// The height the line at a place has now, which is another while it is dragged elsewhere.
+fn room(short: &Short, at: usize) -> f32 {
+    let lifted = short.lifted.as_ref().filter(|it| it.lines.contains(&at));
+    let there = lifted.and_then(|it| it.height);
+    there.unwrap_or_else(|| short.lines.get(at).map_or(0.0, |line| height(short, line)))
+}
+
 /// A line's height, with the room to the next one.
-fn height(short: &Short, line: &Line) -> f32 {
+pub(crate) fn height(short: &Short, line: &Line) -> f32 {
     match line {
         Line::Section { .. } | Line::Group { .. } => HEADING + BETWEEN,
         Line::Thread { at, kind, .. } if is_slim(*kind) => {
@@ -103,6 +147,7 @@ fn height(short: &Short, line: &Line) -> f32 {
         Line::Thread { .. } | Line::Draft(_) => ROW + BETWEEN,
         Line::Room => values::AFTER_PINNED,
         Line::More(_) => MORE + BETWEEN,
+        Line::Slot(..) => SLOT + BETWEEN,
     }
 }
 
@@ -121,6 +166,7 @@ fn line_key(app: &App, short: &Short, at: usize) -> String {
         }
         Some(Line::Room) => "room".to_owned(),
         Some(Line::More(_)) => "settled-more".to_owned(),
+        Some(Line::Slot(kind, _)) => format!("slot-{}", heading::word(*kind)),
         None => String::new(),
     }
 }
@@ -132,7 +178,11 @@ fn one(app: &App, look: &Look, main: &Main, short: &Short, line: &Line, hints: &
             count,
             open,
             fixed,
-        } => heading::section(look, *kind, *count, *open, *fixed),
+        } => {
+            let lifted = short.lifted.as_ref().filter(|_| *kind == Kind::Settled);
+            let settles = lifted.and_then(|it| it.settles);
+            heading::section(look, *kind, *count, *open, *fixed, settles)
+        }
         Line::Group { head, alone } => heading::group(app, look, head, *alone, &short.threads),
         Line::Thread { at, kind, inset } => { short.threads.get(*at) }
             .and_then(|it| row::thread(app, look, main, it, *kind, *inset, hints))
@@ -142,7 +192,50 @@ fn one(app: &App, look: &Look, main: &Main, short: &Short, line: &Line, hints: &
             .unwrap_or_else(el),
         Line::Room => el(),
         Line::More(hidden) => more(look, *hidden),
+        Line::Slot(kind, there) => slot(look, *kind, *there),
     }
+}
+
+/// A group's heading on the pointer, with the rows it has in the list.
+fn lifted_group(app: &App, part: Part, group: &str, dark: bool) -> El {
+    let Some(main) = app.main() else { return el() };
+    let short = app.short_list(main);
+    let look = app.look(dark);
+    let own = |line: &Line| matches!(line, Line::Group { head, .. } if head.part == part && head.group.id == group);
+    let mut lines = short.lines.iter().skip_while(|line| !own(line));
+    let Some(heading @ Line::Group { head, .. }) = lines.next() else {
+        return el();
+    };
+    let rows =
+        lines.take_while(|line| matches!(line, Line::Thread { at, .. } if head.rows.contains(at)));
+    let hints = RowHints::default();
+    let drawn = std::iter::once(heading).chain(rows).map(|line| {
+        let body = one(app, look, main, &short, line, &hints);
+        col().h(height(&short, line)).child(body)
+    });
+    col()
+        .key("lifted")
+        .w_full()
+        .radius(CORNER)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .children(drawn)
+}
+
+/// The box of a section that has nothing, while a row is dragged (`SidebarSectionPlaceholder`).
+fn slot(look: &Look, kind: Kind, there: bool) -> El {
+    let (tint, ink) = if there {
+        (SLOT_TINT_THERE, look.title)
+    } else {
+        (SLOT_TINT, look.muted)
+    };
+    let words = text(heading::word(kind))
+        .font(heading::SLOT_WORD)
+        .color(ink);
+    let place = rune::row().h(SLOT).center().radius(CORNER);
+    col()
+        .px(values::HEADING_OUT)
+        .child(place.fill(look.title.alpha(tint)).child(words))
 }
 
 /// The rest of the settled ones, some at a time.

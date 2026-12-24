@@ -160,6 +160,25 @@ pub(super) const ASKS_INK: f32 = 0.8;
 /// How far the button of the group's menu stands from the edge. `SidebarThreadGroup.tsx:558`.
 pub(super) const GROUP_MENU: f32 = 4.0;
 
+// While a row is dragged.
+
+/// Between the sign and the word for what letting go does. `SidebarThreadRow.tsx:1548`.
+pub(super) const VERB_GAP: f32 = 4.0;
+/// `SidebarThreadRow.tsx:700`.
+pub(super) const VERB_ICON: f32 = 12.0;
+/// `SidebarThreadRow.tsx:1518`.
+pub(super) const LIFTED_LINE: f32 = 0.1;
+/// `SidebarThreadRow.tsx:1518`.
+pub(super) const LIFTED_TINT: f32 = 0.05;
+/// The box of a section that is empty. `SidebarListMarkers.tsx:67`.
+pub(super) const SLOT: f32 = 36.0;
+/// `SidebarListMarkers.tsx:67`.
+pub(super) const SLOT_TINT: f32 = 0.05;
+/// Where the row goes there. `SidebarListMarkers.tsx:68`.
+pub(super) const SLOT_TINT_THERE: f32 = 0.1;
+/// The word Settled, while the row goes elsewhere. `collapsible-section-header.tsx:7`.
+pub(super) const SETTLED_INK: f32 = 0.8;
+
 // The button that shows more.
 
 /// `Sidebar.tsx:429`.

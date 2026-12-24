@@ -189,6 +189,19 @@ tw("CHEVRON", "", "group", "<ChevronDownIcon", "size-3");
 tw("ASKS_INK", "The name of a closed group with something in it that waits.", "group", group, "text-sidebar-foreground/80");
 tw("GROUP_MENU", "How far the button of the group's menu stands from the edge.", "group", "Sits over the count", "sm:right-1");
 
+section("While a row is dragged.");
+const verb = '"pointer-events-none ms-auto inline-flex';
+tw("VERB_GAP", "Between the sign and the word for what letting go does.", "row", verb, "gap-1");
+tw("VERB_ICON", "", "row", "const dropVerbBadge", "size-3");
+const lifted = "props.sortable?.isDragging &&\n";
+tw("LIFTED_LINE", "", "row", lifted, "ring-sidebar-foreground/10");
+tw("LIFTED_TINT", "", "row", lifted, "before:bg-sidebar-foreground/5");
+const box = '"absolute inset-x-0 top-0 flex h-9';
+tw("SLOT", "The box of a section that is empty.", "markers", box, "h-9");
+tw("SLOT_TINT", "", "markers", box, "bg-sidebar-foreground/5");
+tw("SLOT_TINT_THERE", "Where the row goes there.", "markers", box, "bg-sidebar-foreground/10");
+tw("SETTLED_INK", "The word Settled, while the row goes elsewhere.", "header", "emphasized:", "text-sidebar-foreground/80");
+
 section("The button that shows more.");
 tw("MORE", "", "sidebar", "const REVEAL_ROW_CLASS_NAME", "h-9");
 tw("MORE_ICON", "", "sidebar", 'data-sidebar-row="settled:more"', "size-4");

@@ -192,7 +192,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     }
 }
 
-fn carried(head: &Head) -> ThreadDrag {
+pub(crate) fn carried(head: &Head) -> ThreadDrag {
     ThreadDrag {
         server: "".into(),
         thread: String::new(),

@@ -159,6 +159,7 @@ pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub(crate) mod list_motion;
 pub(crate) mod shift_guard;
+pub(crate) mod short_drag;
 pub(crate) mod short_list;
 pub mod sign_in;
 pub mod small_menu;

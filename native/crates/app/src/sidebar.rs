@@ -1115,6 +1115,9 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
 /// is read over a conversation, and askew once it has left the list.
 fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     let main = app.server_screen(server);
+    if app.main().is_some_and(short_rules::on) {
+        return short_list::lifted(app, server, thread, dark);
+    }
     let Some((main, thread)) = main.and_then(|main| Some((main, main.view.shell.thread(thread)?)))
     else {
         return el();

@@ -7,6 +7,7 @@ use rune::{Anim, El, PointerPress, TextStyle, Tx, col, el, icon, row, text};
 use talia_native_client::glance::{self, Link, Mark as Word};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::shell::inbox::{self, Clock, Kind, Line, Mark};
+use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{age, working};
@@ -16,14 +17,15 @@ use super::heading::COUNT;
 use super::values::{
     BADGES_FADE, BADGES_GAP, BADGES_INK, BADGES_PART, CHILD_GAP, CHILD_PART, CONTROL_GAP,
     CONTROL_ICON, CONTROL_IN, CONTROL_OUT, DISCARD_IN, HEADING_LINE, HEADING_SIZE, ICON, INSET,
-    MACHINE_PART, MARK_GAP, PIN, PIN_GAP, PIN_INK, QUIET_INK, ROW, ROW_IN, ROW_TOP, SECOND_GAP,
-    SECOND_LINE, SLIM, SLIM_GAP, SLIM_ICON, SLIM_IN, SMALL_SIZE, TITLE_FADE, TITLE_GAP, TITLE_LINE,
-    TITLE_SIZE, WAKE_GAP, WAKE_ICON,
+    LIFTED_LINE, LIFTED_TINT, MACHINE_PART, MARK_GAP, PIN, PIN_GAP, PIN_INK, QUIET_INK, ROW,
+    ROW_IN, ROW_TOP, SECOND_GAP, SECOND_LINE, SLIM, SLIM_GAP, SLIM_ICON, SLIM_IN, SMALL_SIZE,
+    TITLE_FADE, TITLE_GAP, TITLE_LINE, TITLE_SIZE, VERB_GAP, VERB_ICON, WAKE_GAP, WAKE_ICON,
 };
 use super::{CORNER, icons, mark};
 use crate::app::glance::card::Part as CardPart;
 use crate::app::one_list::{Listed, RowHints};
-use crate::app::short_list::is_slim;
+use crate::app::short_drag::Carried;
+use crate::app::short_list::{Line as List, is_slim};
 use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::keys::meant;
@@ -37,6 +39,8 @@ const RESTING: TextStyle = TextStyle::new(TITLE_SIZE, 400.0).lh(TITLE_LINE);
 const SMALL: TextStyle = TextStyle::new(SMALL_SIZE, 400.0).lh(SECOND_LINE);
 /// The words of a button of a row.
 const CONTROL: TextStyle = TextStyle::new(HEADING_SIZE, 400.0).lh(HEADING_LINE);
+/// What letting go of a dragged row does.
+const VERB: TextStyle = TextStyle::new(HEADING_SIZE, 500.0).lh(HEADING_LINE);
 /// When one that rests wakes, or how old it is.
 const AGE: TextStyle = CONTROL.features("'tnum' 1");
 
@@ -59,6 +63,88 @@ struct It<'a> {
     held: bool,
     /// The title as a field, while it is renamed.
     field: Option<El>,
+    /// It hangs on the pointer, and says what letting go does in the place of its time.
+    carried: Option<Carried>,
+}
+
+/// The row on the pointer.
+pub(crate) fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
+    let look = app.look(dark);
+    let Some(main) = app.server_screen(server) else {
+        return el();
+    };
+    let Some(shown) = app.main() else {
+        return el();
+    };
+    let short = app.short_list(shown);
+    let found = short.lines.iter().find_map(|line| match line {
+        List::Thread { at, kind, inset } => { short.threads.get(*at) }
+            .filter(|it| it.server == *server && it.row.id == thread)
+            .map(|it| (it, *kind, *inset)),
+        _ => None,
+    });
+    let Some((listed, kind, inset)) = found else {
+        return el();
+    };
+    let carried = app.carried_in_short();
+    let it = It {
+        app,
+        look,
+        main,
+        server,
+        thread: &listed.row,
+        kind,
+        chosen: false,
+        hint: None,
+        draft: main.unsent_mark(thread),
+        deleting: false,
+        held: false,
+        field: None,
+        carried: Some(carried),
+    };
+    let row = if !is_slim(kind) {
+        it.two_lines(listed.group.is_some())
+    } else if listed.group.is_some() {
+        it.under_group()
+    } else {
+        it.slim()
+    };
+    let row = el()
+        .radius(CORNER)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .child(
+            row.fill(look.title.alpha(LIFTED_TINT))
+                .border(1.0, look.title.alpha(LIFTED_LINE)),
+        );
+    // On its way it stands in where the rows it joins do, and where it came from no more.
+    let inset = if app.drags_in_short() {
+        carried.inset
+    } else {
+        inset
+    };
+    col()
+        .key("lifted")
+        .w_full()
+        .pl(if inset { INSET } else { 0.0 })
+        .child(row)
+}
+
+/// What letting go does (`dropVerbBadge`).
+fn verb_badge(look: &Look, verb: Option<Verb>) -> El {
+    let Some(verb) = verb else { return el() };
+    let sign = match verb {
+        Verb::Pin => &icons::PIN,
+        Verb::Unpin => &icons::PIN_OFF,
+        Verb::Settle => &icons::CHECK,
+        Verb::Unsettle => &icons::UNDO,
+        Verb::Wake => &icons::ALARM_OFF,
+    };
+    row()
+        .gap(VERB_GAP)
+        .items_center()
+        .child(icon(sign, VERB_ICON).color(look.muted))
+        .child(text(verb.words()).font(VERB).color(look.muted))
 }
 
 /// None where the server is gone.
@@ -88,6 +174,7 @@ pub(super) fn thread(
         held: { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id),
         field: renaming.map(|rename| title_field(look, &listed.server, &rename.text)),
+        carried: None,
     };
     if is_slim(kind) {
         return Some(if listed.group.is_some() {
@@ -334,7 +421,9 @@ impl It<'_> {
                     if hidden { pin.opacity(0.0) } else { pin }
                 }))
         };
-        let title = if let Some(field) = &self.field {
+        let title = if let Some(carried) = self.carried {
+            title_line((title(false), verb_badge(look, carried.verb)), None, false)
+        } else if let Some(field) = &self.field {
             title_line((field.clone(), end), None, false)
         } else if let Some(keys) = self.hint.as_deref() {
             title_line((title(false), jump_hint(look, end, keys)), None, false)
@@ -482,6 +571,7 @@ impl It<'_> {
                 .color(look.muted)
         };
         let end = match self.hint.as_deref() {
+            _ if self.carried.is_some() => verb_badge(look, self.carried.and_then(|it| it.verb)),
             Some(keys) => jump_hint(look, end, keys),
             None if self.deleting => end,
             None => {

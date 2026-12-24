@@ -15,6 +15,7 @@ use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::tidy::Pick;
 
 use super::one_list::Listed;
+use super::short_drag::{Lifted, Moving};
 use super::thread_groups::Head;
 use super::threads::drafts::DraftRow;
 use super::{App, Main, folders, tidy};
@@ -24,6 +25,7 @@ use crate::app::notices::Notice;
 pub struct State {
     /// Read from this device when first needed.
     kept: OnceCell<Kept>,
+    pub(super) moving: Option<Moving>,
 }
 
 /// Whether the sidebar shows the short list.
@@ -58,6 +60,8 @@ pub(crate) enum Line {
     Room,
     /// "Show more" of the settled ones, and how many there are.
     More(usize),
+    /// Where an empty section takes the row that is dragged, and whether it goes there.
+    Slot(Kind, bool),
 }
 
 /// The list as it is now.
@@ -67,6 +71,8 @@ pub(crate) struct Short {
     /// From the top; those from `low` on stand at the lower edge while there is room.
     pub lines: Arc<[Line]>,
     pub low: usize,
+    /// What is dragged ([`App::short_drawn`]).
+    pub lifted: Option<Lifted>,
 }
 
 impl Short {
@@ -164,14 +170,18 @@ impl App {
             .collect();
         // What a thread gave another server to do, its row tells of too.
         let changed = remote::rows(&servers);
+        let pending = self.pending_drop();
         let rows: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { lists.iter() }
             .map(|(id, one)| {
                 let rows = &one.view.shell.threads[..];
                 let mine = changed.keys().any(|(server, _)| server == id);
-                let rows = if mine {
+                let rows = if mine || pending.is_some() {
                     let new = |row: &Arc<ThreadRow>| {
                         let new = changed.get(&((*id).to_owned(), row.id.clone()));
-                        Arc::clone(new.unwrap_or(row))
+                        let row = new.unwrap_or(row);
+                        // As the last drop leaves it, until its server says so.
+                        let dropped = pending.and_then(|it| it.of_row(id, row));
+                        dropped.unwrap_or_else(|| Arc::clone(row))
                     };
                     Cow::Owned(rows.iter().map(new).collect())
                 } else {
@@ -228,6 +238,7 @@ impl App {
             drafts,
             lines: found.lines.into(),
             low,
+            lifted: None,
         }
     }
 }
