@@ -3795,9 +3795,11 @@ on this device (`sidebarThreadList`) and holds at once.
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
 - The first row has search, the project filter and a new thread beside the ways (`short_list/top.rs`), in a
-  list of 256 and wider; a narrower one has the two rows of the cards. The open field takes the place of
-  the ways too where they would leave it under 140, which the fork does not do. The mark stands there
+  list of 256 and wider; a narrower one has the two rows of the cards. The mark stands there
   only where there is room, so not at 256.
+- A difference from the fork: in a list under 318 the open field takes the place of Hide, Back and Forward
+  too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
+  field then shows one letter of what is typed, or none.
 - The results of a search and the project folders are those of the cards.
 - Not there: rows that slide to a new place.
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
