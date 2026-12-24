@@ -919,6 +919,7 @@ impl Main {
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
+        self.came_back = old.came_back;
         // What the chips of those drafts point at.
         self.review = old.review;
         self.browser_mark.take_over(&mut old.browser_mark);

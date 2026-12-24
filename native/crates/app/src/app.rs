@@ -26,6 +26,7 @@ pub mod browser_settings;
 pub mod browser_settings_profiles;
 pub mod browser_style;
 mod calls;
+mod came_back;
 pub mod carry;
 pub mod changes;
 mod children;
@@ -450,6 +451,8 @@ pub struct Main {
     /// What to say again at a thread whose words are in its field although the server may have
     /// them.
     doubts: HashMap<String, String>,
+    /// What came back into a field although the server may have it, by thread.
+    came_back: HashMap<String, came_back::CameBack>,
     /// The threads whose next message starts a fresh session.
     fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
@@ -1629,6 +1632,7 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
+            came_back: HashMap::new(),
             fresh: std::collections::HashSet::new(),
             save_again: false,
             environment: String::new(),
@@ -2039,14 +2043,20 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.sent_gone(&thread, &message.id);
                 // The message that was to start over comes back: so does its arm.
-                if message.fresh {
-                    self.fresh.insert(thread.clone());
-                }
+                let fresh = message.fresh && self.fresh.insert(thread.clone());
+                // Where the server may have it, what comes back is kept in mind.
+                let part = maybe_arrived
+                    .then(|| (came_back::Part::of(&message, fresh), self.words_of(&thread)));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
+                if let Some((part, before)) = part {
+                    self.came_back(&thread, part, before);
+                    // The thread may show it already.
+                    self.refold_sent(&thread);
+                }
             }
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
