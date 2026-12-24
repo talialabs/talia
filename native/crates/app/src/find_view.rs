@@ -69,6 +69,7 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
         .radius(7.0)
         .center()
         .role("button")
+        .help(name.clone())
         .label(name)
         .expanded(main.places.menu)
         .focusable(true)
@@ -649,6 +650,8 @@ fn result(
     }
 }
 
+const CLEAR_SEARCHES: &str = "clear-searches";
+
 pub(crate) fn recent_key(at: usize) -> String {
     format!("recent:{at}")
 }
@@ -657,6 +660,7 @@ pub(crate) fn recent_key(at: usize) -> String {
 pub fn recents(app: &App, words: &[String], dark: bool) -> El {
     let look = app.look(dark);
     let chosen = app.searches.chosen();
+    let count = words.len();
     let rows = words.iter().enumerate().map(|(at, words)| {
         let lit = chosen == Some(words.as_str());
         let (over, pressed) = (words.clone(), words.clone());
@@ -669,6 +673,13 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
             .press_on_return()
             // A press leaves the caret in the field.
             .preserve_focus_on_press(true)
+            .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                let on = at + 1 == count && event.key == Key::Down;
+                if on {
+                    tx.focus(CLEAR_SEARCHES, true);
+                }
+                on
+            })
             .min_h(32.0)
             .px(10.0)
             .py(4.0)
@@ -704,10 +715,19 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
         }
     });
     let clear = row()
-        .key("clear-searches")
+        .key(CLEAR_SEARCHES)
         .role("button")
         .label("Clear search history")
         .focusable(true)
+        // A stop of Tab of its own, and one more step of the arrows.
+        .focus_group_item(false)
+        .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let on = event.key == Key::Up && count > 0;
+            if on {
+                tx.focus(recent_key(count - 1), true);
+            }
+            on
+        })
         .press_on_return()
         .preserve_focus_on_press(true)
         .mt(8.0)
@@ -731,7 +751,7 @@ pub fn recents(app: &App, words: &[String], dark: bool) -> El {
         });
     col()
         .key("recent-searches")
-        // The arrows go from line to line, and on to the button.
+        // The arrows go from line to line.
         .focus_group()
         .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
             app.search_list_focus(within);

@@ -45,7 +45,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
-use crate::palette_view::keycap;
+use crate::palette_view::{keycap, keys_of};
 use crate::project_setup_view::icon;
 use crate::row_layout_view::{self, Pieces};
 use crate::thread_groups_view;
@@ -248,16 +248,26 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                     main.sidebar_hidden = true;
                     main.move_panels(tx);
                 }
+                stays_on(tx, "show-sidebar");
             },
+            hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
         .children(name)
         .child(el().grow(1.0))
-        .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
-            if let Some(main) = app.main_mut() {
-                main.go(true);
-                composer::focus(main, tx);
-            }
-        }))
+        .child(tool(
+            look,
+            "back",
+            &icons::BACK,
+            "Back",
+            back,
+            |app, tx| {
+                if let Some(main) = app.main_mut() {
+                    main.go(true);
+                    composer::focus(main, tx);
+                }
+            },
+            hint(main, "Back", "navigation.back"),
+        ))
         .child(tool(
             look,
             "forward",
@@ -270,6 +280,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                     composer::focus(main, tx);
                 }
             },
+            hint(main, "Forward", "navigation.forward"),
         ))
 }
 
@@ -297,12 +308,30 @@ fn rail(main: &Main, look: &Look) -> El {
                     main.sidebar_hidden = false;
                     main.move_panels(tx);
                 }
+                stays_on(tx, "hide-sidebar");
             },
+            hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
         .child(environments::sign(main, look))
 }
 
-/// A button that is only its icon.
+/// After a press of the keyboard it goes on from the button that stands in this one's place.
+fn stays_on(tx: &mut Tx, key: &str) {
+    if tx.press_point().is_none() {
+        tx.focus_when_shown(key, true);
+    }
+}
+
+/// What the pointer is told of a button that is only its icon: `words`, and the keys that do the
+/// same, if there are any.
+fn hint(main: &Main, words: &str, command: &str) -> String {
+    match keys_of(main, command) {
+        Some(keys) => format!("{words} ({keys})"),
+        None => words.to_owned(),
+    }
+}
+
+/// A button that is only its icon, with the [`hint`] the pointer is told of it.
 fn tool(
     look: &Look,
     key: &str,
@@ -310,9 +339,11 @@ fn tool(
     name: &str,
     usable: bool,
     press: fn(&mut App, &mut Tx),
+    help: String,
 ) -> El {
     let button = el()
         .key(key)
+        .help(help)
         .size(28.0, 28.0)
         .radius(7.0)
         .center()
@@ -324,7 +355,11 @@ fn tool(
             look.muted.alpha(0.4)
         }));
     if usable {
-        button.hover_fill(look.hover).on_press(press)
+        let button = button.hover_fill(look.hover).focusable(true);
+        button
+            .press_on_return()
+            .keyboard_focus_only()
+            .on_press(press)
     } else {
         button.aria_disabled(true)
     }
@@ -368,6 +403,10 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
+    let new_thread_keys = match keys_of(main, "chat.new") {
+        Some(_) => "chat.new",
+        None => "chat.newLocal",
+    };
     let new = tool(
         look,
         "new-thread",
@@ -388,6 +427,7 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
                 }
             }
         },
+        hint(main, "New thread", new_thread_keys),
     );
     let projects = find_view::scope_button(app, look, main);
     row()
@@ -984,6 +1024,11 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
             shown.mark.map_or("idle", Mark::spoken)
         ))
         .focus_selected(chosen)
+        // A stop of Tab before its buttons: Return and Space open it.
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .hover_group()
         .radius(8.0)
         .fill(fill)
@@ -1431,6 +1476,7 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(words)
         .center()
         .h(20.0)
@@ -1461,6 +1507,7 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .key("unpin")
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label("Unpin thread")
         .center()
         .w(16.0)
