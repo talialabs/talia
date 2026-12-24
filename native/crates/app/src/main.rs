@@ -4,10 +4,16 @@
 use talia_native::app::updater;
 
 fn main() -> std::process::ExitCode {
-    // The process that reads a PDF for the running app: only as the whole command line.
-    let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|first| first == "--pdf-worker") && args.next().is_none() {
-        return talia_native::pdf::worker::run();
+    // The processes that read a PDF and show agents' pages for the running app: only as the whole
+    // command line.
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [kind] = args.as_slice() {
+        if kind == "--pdf-worker" {
+            return talia_native::pdf::worker::run();
+        }
+        if kind == "--page-worker" {
+            return talia_native::page::worker::run();
+        }
     }
     // The copy of the app that takes a picture for the running one on KDE.
     #[cfg(all(unix, not(target_os = "macos")))]

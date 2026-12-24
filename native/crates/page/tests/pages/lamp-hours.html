@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style id="t3-theme">:root{color-scheme:dark;--background:#0a0a0a;--foreground:#f5f5f5;--muted:#111111;--muted-foreground:#818181;--card:#111111;--card-foreground:#f5f5f5;--popover:#111111;--popover-foreground:#f5f5f5;--secondary:#111111;--secondary-foreground:#f5f5f5;--border:#191919;--input:#1e1e1e;--ring:#346bf1;--primary:#346bf1;--primary-foreground:#ffffff;--accent:#346bf1;--accent-foreground:#ffffff;--accent-surface:#141414;--accent-surface-foreground:#f5f5f5;--destructive:#fb414a;--destructive-foreground:#ff6467;--destructive-surface:#301214;--warning:#fe9a00;--warning-foreground:#ffb900;--warning-surface:#312108;--success:#10b981;--success-foreground:#34d399;--info:#3b82f6;--info-foreground:#60a5fa;--code-background:#111111;--code-foreground:#f5f5f5;--chart-1:#346bf1;--chart-2:#2dd4bf;--chart-3:#fbbf24;--chart-4:#c084fc;--chart-5:#fb7185;--chart-6:#a3e635;--radius:0.625rem;--font-sans:"Liberation Sans";--font-mono:"Liberation Mono";}@media (prefers-color-scheme: light){:root{color-scheme:light;--background:#fcfcfc;--foreground:#27272a;--muted:#fafafa;--muted-foreground:#71717b;--card:#ffffff;--card-foreground:#27272a;--popover:#ffffff;--popover-foreground:#27272a;--secondary:#fafafa;--secondary-foreground:#27272a;--border:#e4e4e7;--input:#d4d4d8;--ring:#1b4ed8;--primary:#1b4ed8;--primary-foreground:#ffffff;--accent:#1b4ed8;--accent-foreground:#ffffff;--accent-surface:#f4f4f5;--accent-surface-foreground:#18181b;--destructive:#fb2c36;--destructive-foreground:#c10007;--destructive-surface:#fcebec;--warning:#fe9a00;--warning-foreground:#bb4d00;--warning-surface:#fcf4e8;--success:#10b981;--success-foreground:#047857;--info:#3b82f6;--info-foreground:#1d4ed8;--code-background:#ffffff;--code-foreground:#27272a;--chart-1:#1b4ed8;--chart-2:#0d9488;--chart-3:#d97706;--chart-4:#9333ea;--chart-5:#e11d48;--chart-6:#65a30d;--radius:0.625rem;--font-sans:"Liberation Sans";--font-mono:"Liberation Mono";}}</style><style>html{box-sizing:border-box;padding:8px;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}html::-webkit-scrollbar{display:none}body{margin:0}code,kbd,pre,samp{font-family:var(--font-mono)}:where(:focus-visible){outline:2px solid var(--ring)}:focus-visible{outline-width:2px!important;outline-offset:-2px!important}:where(img:not(a[href] img,button img)){cursor:zoom-in}</style></head><body>
+<style>
+.top{display:flex;gap:8px;margin-bottom:14px}
+.top div{flex:1;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px}
+.top b{display:block;font-size:20px;line-height:1.3}
+.top span{color:var(--muted-foreground);font-size:12px}
+.lamp{display:grid;grid-template-columns:90px 1fr 48px;align-items:center;gap:10px;padding:5px 6px;border-radius:6px}
+.lamp:hover{background:var(--accent-surface)}
+.bar{height:14px;border-radius:4px;background:var(--chart-1)}
+.lamp:nth-of-type(even) .bar{background:var(--chart-2)}
+.hours{text-align:right;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+#tip{position:absolute;display:none;pointer-events:none;background:var(--popover);border:1px solid var(--border);border-radius:6px;padding:4px 9px;font-size:12px;box-shadow:0 4px 14px #0006}
+button{margin-top:12px;font:inherit;font-size:13px;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer}
+</style>
+<div class="top">
+<div><span>This week</span><b>93 h</b></div>
+<div><span>Longest on</span><b>Hall</b></div>
+<div title="Against the week before"><span>Change</span><b style="color:var(--success-foreground)">−12 %</b></div>
+</div>
+<div id="lamps"></div>
+<button id="sort">Sort by name</button>
+<div id="tip"></div>
+<script>
+const lamps=[["Hall",38,"mostly in the evening"],["Kitchen",24,"in the morning"],["Desk",19,"while working"],["Porch",12,"after dark"]];
+const list=document.getElementById("lamps"),tip=document.getElementById("tip"),sort=document.getElementById("sort");
+let byName=false;
+function draw(){
+  const rows=[...lamps].sort((a,b)=>byName?a[0].localeCompare(b[0]):b[1]-a[1]);
+  list.innerHTML=rows.map(([name,hours,when])=>`<div class="lamp" data-tip="${name}: ${hours} h, ${when}"><span>${name}</span><div class="bar" style="width:${hours/38*100}%"></div><span class="hours">${hours} h</span></div>`).join("");
+  sort.textContent=byName?"Sort by hours":"Sort by name";
+}
+sort.addEventListener("click",()=>{byName=!byName;draw()});
+list.addEventListener("mousemove",event=>{
+  const row=event.target.closest(".lamp");
+  if(!row)return;
+  tip.textContent=row.dataset.tip;
+  tip.style.display="block";
+  tip.style.left=event.pageX+14+"px";
+  tip.style.top=event.pageY+16+"px";
+});
+list.addEventListener("mouseleave",()=>{tip.style.display="none"});
+draw();
+</script>
+</body></html>

@@ -2,6 +2,8 @@
 //! a few more for what only this app has. The colours are the ones the web app comes out with on
 //! the screen, measured in both themes (`native/looks` shows both).
 
+use std::sync::Arc;
+
 use rune::tok::{Family, TextStyle};
 use rune::{Color, El, Shadow, hex};
 use rune_kit::syntax::SyntaxTheme;
@@ -13,6 +15,7 @@ use talia_native_parts::{Paint, values};
 
 use crate::app::theme_previews;
 use crate::forge_signs;
+use crate::page_look;
 use crate::surface_style::{self, Finishes, Ground};
 
 pub struct Look {
@@ -91,6 +94,8 @@ pub struct Look {
     pub field: Kit,
     /// [`Self::kit`] as it is before the setting "Style", for the samples of the others.
     plain: Kit,
+    /// The colours and fonts of the pages agents show, as CSS declarations.
+    pub(crate) page: Arc<str>,
     /// What the styles are made from, and what the one that is worn comes to.
     ground: Ground,
     pub(crate) finishes: Option<Finishes>,
@@ -627,8 +632,9 @@ impl Look {
             style: written,
             padding: TextAreaMetrics::kit(&kit).padding,
         });
-        Self {
+        let mut look = Self {
             icons: crate::app::favicons::Icons::default(),
+            page: Arc::default(),
             scale: typography.scale,
             code_theme: SyntaxTheme::from_kit(&kit),
             code_font,
@@ -690,7 +696,9 @@ impl Look {
             signs: false.into(),
             markdown,
             link,
-        }
+        };
+        look.page = page_look::variables(&look, theme, typography).into();
+        look
     }
 
     /// One of the web app's eighteen project colours: Tailwind's 600 in the light, its 400 in the

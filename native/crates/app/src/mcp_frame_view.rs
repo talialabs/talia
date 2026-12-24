@@ -1,6 +1,6 @@
 //! An app of an MCP server in the answer: its frame, what runs in it, and what it waits for.
 
-use rune::{Color, El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use serde_json::Value;
 use talia_native_client::approval_text;
 use talia_native_client::html;
@@ -13,19 +13,10 @@ use crate::app::{App, Main};
 use crate::keys;
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
+use crate::page_look::css;
 
 /// The theme under the names `mcpAppStyleVariables` reads.
 fn variables(look: &Look) -> Value {
-    let css = |colour: Color| {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped first"
-        )]
-        let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let (r, g, b) = (byte(colour.r), byte(colour.g), byte(colour.b));
-        format!("#{r:02x}{g:02x}{b:02x}{:02x}", byte(colour.a))
-    };
     mcp_frame::style_variables(|name| {
         Some(match name {
             "--background" => css(look.panel),

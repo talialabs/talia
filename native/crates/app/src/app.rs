@@ -104,6 +104,7 @@ pub(crate) mod one_list;
 pub mod open_in;
 pub mod outbox;
 pub mod outside;
+pub mod own_page;
 pub mod pages;
 pub mod palette;
 pub(crate) mod palette_rest;
@@ -367,6 +368,8 @@ pub struct App {
     keeper: Option<keeping::Keeper>,
     pub window_frame: window_frame::State,
     waker: Option<Waker>,
+    /// Whether pages agents show are drawn on this computer (`own_page`).
+    pub(crate) pages_here: bool,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
     renaming: Option<rename::Renaming>,
@@ -879,6 +882,7 @@ impl App {
             choices_seen: 0,
             keeper: None,
             waker: None,
+            pages_here: false,
             machines: machines::State::default(),
             renaming: None,
             window: beside::Window::default(),
@@ -1126,6 +1130,10 @@ impl App {
         main.set_pdf_waker(self.waker.clone());
         main.set_picture_waker(self.waker.clone());
         main.set_pull_media_waker(self.waker.clone());
+        main.set_page_waker(self.waker.clone());
+        if self.pages_here {
+            main.draw_pages_here();
+        }
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
@@ -1670,7 +1678,8 @@ impl Main {
         self.page_time(now);
         // What a replaced connection said last is not said again by the new one for a while.
         self.leave_gone_thread(tx);
-        let mut changed = self.take_news(tx);
+        let mut changed = self.hear_pages(now);
+        changed |= self.take_news(tx);
         changed |= self.stamp_sent(now);
         changed |= self.hear_pictures();
         changed |= self.send_held(tx);
@@ -1787,7 +1796,9 @@ impl Main {
         self.close_loose_file_pages();
         let (ran, due) = self.rest_tick(now);
         wakes.at(live_html::REST_WAKE, due);
-        changed | ran | synced
+        let (turned, due) = self.own_page_tick(now);
+        wakes.at(own_page::WAKE, due);
+        changed | ran | synced | turned
     }
 }
 
@@ -1985,6 +1996,16 @@ impl Main {
     fn apply_pages(&mut self, tx: &mut Tx) {
         if let Some(copied) = self.take_page_copy() {
             tx.copy(copied);
+        }
+        if let Some(key) = self.take_page_paste() {
+            let pane = key.0.pane;
+            tx.read_clipboard(move |app: &mut App, content, _| {
+                crate::pane_view::act_in(app, pane, |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.own_page_paste(&key, content.text().to_owned());
+                    }
+                });
+            });
         }
         for (key, by) in self.take_page_scrolls() {
             tx.scroll_by_f64(key, None, Some(by));
@@ -2223,6 +2244,7 @@ impl Main {
             main.load_pictures();
             main.reask_written();
             main.ask_pages();
+            main.tend_own_pages();
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();

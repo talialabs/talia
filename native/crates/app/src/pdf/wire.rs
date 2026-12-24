@@ -90,7 +90,7 @@ pub enum Said {
     },
 }
 
-fn send(to: &mut impl Write, head: &Value, body: &[u8]) -> io::Result<()> {
+pub(crate) fn send(to: &mut impl Write, head: &Value, body: &[u8]) -> io::Result<()> {
     let head = talia_json::stringify(head);
     let length = |part: &[u8]| u32::try_from(part.len()).map_err(io::Error::other);
     to.write_all(&length(head.as_bytes())?.to_le_bytes())?;
@@ -100,7 +100,7 @@ fn send(to: &mut impl Write, head: &Value, body: &[u8]) -> io::Result<()> {
     to.flush()
 }
 
-fn receive(from: &mut impl Read) -> io::Result<(Value, Vec<u8>)> {
+pub(crate) fn receive(from: &mut impl Read) -> io::Result<(Value, Vec<u8>)> {
     let mut lengths = [0; 8];
     from.read_exact(&mut lengths)?;
     let [a, b, c, d, e, f, g, h] = lengths;

@@ -32,19 +32,18 @@ const MAX_CHARS: usize = 200_000;
 const MAX_RUNS: usize = 20_000;
 /// The most address space the worker may have: a file can say its pictures are any size, and can
 /// unpack to any length. A worker that asks for more ends, and only it.
-#[cfg(all(unix, not(target_os = "openbsd")))]
 const MOST_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Takes from this process what a file could use up. What a system refuses it goes without.
 #[cfg(all(unix, not(target_os = "openbsd")))]
-fn limit_memory() {
+pub(crate) fn limit_memory(most: u64) {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
     let had = getrlimit(Resource::As);
     let most = [had.current, had.maximum]
         .into_iter()
         .flatten()
-        .fold(MOST_MEMORY, u64::min);
+        .fold(most, u64::min);
     let most = Rlimit {
         current: Some(most),
         maximum: Some(most),
@@ -56,11 +55,11 @@ fn limit_memory() {
 }
 
 #[cfg(not(all(unix, not(target_os = "openbsd"))))]
-fn limit_memory() {}
+pub(crate) fn limit_memory(_: u64) {}
 
 /// Answers until the input ends, and then ends the process: also in the middle of a page.
 pub fn run() -> std::process::ExitCode {
-    limit_memory();
+    limit_memory(MOST_MEMORY);
     let (asks, asked) = mpsc::channel();
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
