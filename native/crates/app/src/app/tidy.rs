@@ -47,6 +47,8 @@ pub struct Window {
     /// Where the short list has drawn its rows since a question about deleting several was
     /// answered, until the last of them is gone. It closes other sections than the cards do.
     drawn_in_short: Vec<(Pick, Place)>,
+    /// The short list is chosen, as the last screen that read the choices said.
+    short: bool,
 }
 
 /// What the section of the short list goes by that a row is in.
@@ -363,6 +365,7 @@ fn keep_shelves(app: &mut App, picks: &[Pick]) -> bool {
         note_drawn_in_short(app, main);
         return app.narrowed(main);
     }
+    locked(&main.tidy.window).drawn_in_short.clear();
     let all = app.one_list(main);
     let [working, snoozed, settled] = shelves(main, &all).map(|(_, open, _)| Some(open));
     let narrowed = app.narrowed(main);
@@ -651,6 +654,21 @@ impl Main {
         locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
         self.tidy.window = window;
+        self.list_chosen();
+    }
+
+    /// The choices were read: with the other list a selection made in this one is over, as it may
+    /// hold rows that the other does not show.
+    pub(in crate::app) fn list_chosen(&mut self) {
+        let short = short_list::on(self);
+        let before = std::mem::replace(&mut locked(&self.tidy.window).short, short);
+        if before != short {
+            self.clear_picks();
+        }
+    }
+
+    pub(in crate::app) fn lists_short(&self) -> bool {
+        locked(&self.tidy.window).short
     }
 
     /// What the shift guard is told (`Sidebar.shiftGuard.ts`).
@@ -836,9 +854,9 @@ impl Main {
 
     /// Whether the list still draws the row of this thread, as far as its screen knows.
     fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
-        if short_list::on(self) {
+        let window = locked(&self.tidy.window);
+        if !window.drawn_in_short.is_empty() {
             let place = Place::of(row);
-            let window = locked(&self.tidy.window);
             let mut drawn = window.drawn_in_short.iter();
             return self.lists(&row.project_id, narrowed)
                 && drawn.any(|(pick, at)| {

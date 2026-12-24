@@ -244,7 +244,7 @@ pub struct ThreadRow {
     /// When a message was written that no run has taken up.
     unadopted: Option<Millis>,
     /// Its place among the pinned ones; those without one come after, newest first.
-    pub(crate) pin_key: Option<String>,
+    pub pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     pub(crate) order: Millis,
     /// Where the user put it among the active ones, as the server has it.

@@ -7,6 +7,7 @@ use rune::{
     text,
 };
 use rune_kit::TextInput;
+use talia_native_client::short_list;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread_menu::Item;
@@ -180,6 +181,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             | Command::Theme(_)
             | Command::ThemeEditor
             | Command::Folders(_)
+            | Command::ShortList(_)
     );
     if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
@@ -267,6 +269,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
         Command::Folders(on) => main.keep_preference(crate::app::folders::ON, on.into()),
+        Command::ShortList(on) => {
+            let list = if on { short_list::SHORT } else { "cards" };
+            main.keep_preference(short_list::CHOICE, list.into());
+        }
         Command::Setting(id) => main.open_setting(id, tx),
         // Taken below: it needs the system's way, which the app holds.
         Command::TakeSnapShot
@@ -445,6 +451,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Settings(_) => &icons::SETTINGS,
         Command::Ports(_) => &icons::PLUG,
         Command::Folders(_) | Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
+        Command::ShortList(_) => &icons::SIDEBAR,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
         Command::SplitTerminal(_) => &icons::TERMINAL,
