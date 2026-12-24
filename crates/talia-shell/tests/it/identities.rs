@@ -14,6 +14,7 @@ use talia_kernel::Cause;
 use talia_kernel::testing::FakeSink;
 use talia_shell::{Form, ProjectChange, ProjectShells, ShellReader, Trims};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::fixture::{Filled, projects};
 
@@ -158,6 +159,51 @@ async fn a_snapshot_holds_what_is_known_and_frames_follow() -> Result<()> {
     assert_eq!(client.next().await?, theirs[3]);
     client.resolve(root).await?;
     assert_eq!(client.next().await?, numbered(&theirs[4]));
+    Ok(())
+}
+
+/// A project changes, and its repository's lookup ends `lookup` later: the two
+/// frames that are sent for it, and how long after the change each came.
+async fn after_a_change(lookup: u64) -> Result<Vec<(String, u128)>> {
+    let fixture = recorded()?;
+    let mut client = Client::subscribe(json!({})).await?;
+    for _ in 0..2 {
+        client.next().await?;
+    }
+    *locked(&client.projects.listed) = projects(&fixture["later"])?;
+    let project = projects(&fixture["projects"])?.remove(1);
+    let changed = Instant::now();
+    client.change.send(ProjectChange {
+        sequence: 8,
+        project_id: project.id.as_str().to_owned(),
+        project: Some(project),
+    })?;
+    tokio::time::sleep(Duration::from_millis(lookup)).await;
+    client.resolve.send("/work/unasked".to_owned())?;
+    let mut sent = Vec::new();
+    for _ in 0..2 {
+        let item = client.next().await?;
+        let kind = item["kind"].as_str().context("kind")?.to_owned();
+        sent.push((kind, changed.elapsed().as_millis()));
+    }
+    Ok(sent)
+}
+
+// As `ws.ts` has it: the rows wait 50 ms and the lookups 25 ms of their own, and
+// what is ready first goes first.
+#[tokio::test(start_paused = true)]
+async fn a_lookup_that_is_ready_before_the_project_goes_first() -> Result<()> {
+    let sent = after_a_change(10).await?;
+    let expected = [("snapshot", 35), ("project.updated", 50)];
+    assert_eq!(sent, expected.map(|(kind, at)| (kind.to_owned(), at)));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lookup_that_is_ready_after_the_project_follows_it() -> Result<()> {
+    let sent = after_a_change(35).await?;
+    let expected = [("project.updated", 50), ("snapshot", 60)];
+    assert_eq!(sent, expected.map(|(kind, at)| (kind.to_owned(), at)));
     Ok(())
 }
 
