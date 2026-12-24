@@ -1,0 +1,19 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "build",
+  "--locked",
+  "-p",
+  "talia-native",
+  "--bin",
+  "talia-native"
+ ],
+ "env": {
+  "TALIA_RELEASE_VERSION": "0.1.0-rehearsal.11.2",
+  "TALIA_LAUNCHER": "2824686:2147005",
+  "TALIA_LOGIN_PATH_READ": "2824686"
+ },
+ "build": true
+}

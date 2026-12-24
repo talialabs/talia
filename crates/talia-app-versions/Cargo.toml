@@ -1,0 +1,29 @@
+[package]
+name = "talia-app-versions"
+version = "0.0.0"
+description = "Hands the signed versions of the desktop app that lie on the server to the apps connected to it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-contracts = { path = "../talia-contracts" }
+tokio.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
