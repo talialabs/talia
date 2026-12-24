@@ -15,6 +15,7 @@ use crate::rpc::RequestId;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunView {
     pub thread: String,
+    pub terminal: String,
     pub name: String,
     pub detail: Arc<Detail>,
     /// The [`Script::tag`], once the server has taken the command.
@@ -25,9 +26,10 @@ pub struct RunView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Script {
     pub thread: String,
-    /// The id of the new terminal it runs in: one that no terminal of the thread has, so the
-    /// tab of it has a number for a name.
+    /// The id of the terminal it runs in.
     pub terminal: String,
+    /// It is one of the thread's that is idle, not a new one: it keeps its size.
+    pub reused: bool,
     pub name: String,
     pub command: String,
     /// The folder it runs in: the thread's.
@@ -82,6 +84,7 @@ impl Run {
     pub(super) fn new(script: Script) -> Self {
         let view = RunView {
             thread: script.thread.clone(),
+            terminal: script.terminal.clone(),
             name: script.name.clone(),
             detail: Arc::new(Detail::loading()),
             typed: None,
@@ -103,11 +106,16 @@ impl Run {
         if script.worktree {
             env["T3CODE_WORKTREE_PATH"] = script.cwd.as_str().into();
         }
-        json!({
+        let mut payload = json!({
             "threadId": script.thread, "terminalId": self.terminal, "cwd": script.cwd,
             "worktreePath": script.worktree.then_some(&script.cwd),
-            "cols": 120, "rows": 30, "env": env, "stopOnSettle": script.stop_on_settle,
-        })
+            "env": env, "stopOnSettle": script.stop_on_settle,
+        });
+        if !script.reused {
+            payload["cols"] = 120.into();
+            payload["rows"] = 30.into();
+        }
+        payload
     }
 
     /// The command as it is typed, kept out of the shell's history (`projectScriptTerminalInput`).
@@ -125,12 +133,6 @@ impl Run {
 
     pub(super) fn typed(&mut self) {
         self.view.typed = Some(self.script.tag);
-    }
-
-    pub(super) fn close(&self) -> Value {
-        json!({
-            "threadId": self.script.thread, "terminalId": self.terminal, "deleteHistory": true,
-        })
     }
 
     pub(super) async fn attach(&mut self, link: &mut Link) -> Result<(), Ended> {
@@ -179,6 +181,7 @@ mod tests {
         Run::new(Script {
             thread: "t".to_owned(),
             terminal: "term-1".to_owned(),
+            reused: false,
             name: "Test".to_owned(),
             command: "cargo test\necho done".to_owned(),
             cwd: "/repo/wt".to_owned(),
@@ -196,6 +199,15 @@ mod tests {
         assert_eq!(open["env"]["T3CODE_PROJECT_ROOT"], "/repo");
         assert_eq!(open["env"]["T3CODE_WORKTREE_PATH"], "/repo/wt");
         assert_eq!(open["stopOnSettle"], true);
+        assert_eq!((&open["cols"], &open["rows"]), (&json!(120), &json!(30)));
+    }
+
+    #[test]
+    fn a_terminal_that_is_used_again_keeps_its_size() {
+        let mut again = run();
+        again.script.reused = true;
+        let open = again.open();
+        assert!(open.get("cols").is_none() && open.get("rows").is_none());
     }
 
     #[test]

@@ -302,16 +302,18 @@ impl Main {
             return;
         };
         let project = thread.project_id.clone();
-        let Some(terminal) = self.terminal_for_an_action() else {
+        let stop_on_settle = action.raw["stopOnSettle"] == true;
+        let Some((terminal, reused)) = self.terminal_for_an_action(stop_on_settle) else {
             return;
         };
         let tag = self.places.runs + 1;
         let preview = opens.map(|url| (tag, thread.id.clone(), url.to_owned()));
         let script = Script {
             tag,
-            terminal,
+            terminal: terminal.clone(),
+            reused,
             thread: thread.id.clone(),
-            stop_on_settle: action.raw["stopOnSettle"] == true,
+            stop_on_settle,
             name: action.name.clone(),
             command: action.command.clone(),
             cwd: thread.cwd.clone(),
@@ -323,6 +325,7 @@ impl Main {
         self.remember_run(&project, id);
         self.actions_open = false;
         self.act(Action::Run(script));
+        self.show_action_terminal(&terminal);
     }
 
     /// Opens or closes the list of actions.
@@ -1340,7 +1343,7 @@ fn output(look: &Look, run: &RunView) -> El {
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.act(Action::CloseRun);
+                main.close_run();
             }
         })
         .child(icon(&icons::CLOSE, 12.0).color(look.muted));

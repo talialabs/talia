@@ -123,11 +123,10 @@ impl Worker {
                     return Ok(());
                 };
                 self.publish_run();
-                if let Some(request) = run.request {
-                    link.interrupt(request).await?;
+                match run.request {
+                    Some(request) => link.interrupt(request).await,
+                    None => Ok(()),
                 }
-                self.call(link, "terminal.close", run.close(), Origin::Other)
-                    .await
             }
             Action::Details { item, open } => self.details(link, None, item, open).await,
             Action::DetailsOf { thread, item, open } => {

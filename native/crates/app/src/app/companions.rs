@@ -504,6 +504,21 @@ impl Main {
         .collect()
     }
 
+    /// The tab of terminals of a thread that is in front, or was when they were put away.
+    pub(super) fn front_terminal(&self, thread: &str) -> Option<String> {
+        const KIND: Companion = Companion::Terminal;
+        let of = self.thread_ref(thread);
+        let shown = self.layout().and_then(|layout| {
+            let at = front(layout, &tabs_of(layout, &of, KIND))?;
+            surface_of(layout.tab_at(at)).map(str::to_owned)
+        });
+        let surface = shown.or_else(|| {
+            let mut fronts = self.companions().0.fronts.get(thread)?.iter();
+            fronts.find(|one| kind_of(one) == KIND).cloned()
+        })?;
+        Some(surface.strip_prefix("terminal:")?.to_owned())
+    }
+
     /// The pane that shows this surface of a thread. There is never more than one.
     pub(super) fn pane_showing(&self, thread: &str, surface: &str) -> Option<PaneId> {
         let shows = |main: &Self| {

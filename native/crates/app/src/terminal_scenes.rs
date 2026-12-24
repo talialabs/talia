@@ -40,6 +40,7 @@ fn last(main: &Main, stream: bool) -> Option<u64> {
 pub fn open(app: &mut App, dark: bool, history: &str) {
     scenes::tools(app, dark);
     let Some(main) = app.main_mut() else { return };
+    main.hear_terminals(&json!({"type": "snapshot", "terminals": []}));
     main.open_surface(Surface::Terminal("term-1".to_owned()));
     shell(main, "term-1", history);
 }

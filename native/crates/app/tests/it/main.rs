@@ -9,6 +9,7 @@ mod about;
 mod access;
 mod access_extras;
 mod acp_registry;
+mod action_terminals;
 mod actions;
 mod activity;
 mod add_project;
