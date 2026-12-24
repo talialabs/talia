@@ -3,9 +3,11 @@
 //! context is, with the provider's limits above that.
 
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Shadow, Tx, col, el, icon, row, text};
+use talia_native_client::media_reference;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
+use crate::app::small_menu::Act;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, SMALL_MEDIUM};
@@ -84,11 +86,12 @@ fn card(look: &Look, app: &App, main: &Main, now: Millis) -> El {
 /// The blocks that are on the card, in the chosen order. Rows that stand together share one
 /// raised box, which `tray` draws.
 fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec<El> {
-    let thread = main.thread_row();
-    let checkout = if thread.is_some_and(|thread| thread.worktree) {
-        "Worktree"
-    } else {
-        "Local checkout"
+    // A worktree goes by its folder's name (`resolveLockedWorkspaceLabel`).
+    let checkout = match main.thread_row().filter(|thread| thread.worktree) {
+        Some(thread) => (thread.cwd.rsplit(['/', '\\']))
+            .find(|part| !part.is_empty())
+            .unwrap_or("Worktree"),
+        None => "Local checkout",
     };
     // As the web app: a folder that is no repository has no branch and no changes, and its Git
     // row is there only to make it one.
@@ -154,7 +157,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
                     vec![line]
                 }
             }
-            "workspace" => vec![line(look, &icons::FOLDER, checkout)],
+            "workspace" => vec![workspace(look, main, checkout)],
             "openIn" if !open_beside => {
                 let mut all = vec![git_actions::open_in(look, main)];
                 all.extend(git_actions::editors(look, main));
@@ -326,6 +329,24 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
                 main.open_menu(Menu::Branch);
                 // As under the field: the list's search has the keyboard at once.
                 choose::focus_list(main, tx, false);
+            }
+        })
+}
+
+/// Where the thread works. A right press on it offers the folder's path, not the card's menu.
+fn workspace(look: &Look, main: &Main, words: &str) -> El {
+    let row = line(look, &icons::FOLDER, words).key("workspace-row");
+    let Some(path) = (main.thread_row().map(|thread| thread.cwd.clone())).filter(|p| !p.is_empty())
+    else {
+        return row;
+    };
+    let name = words.to_owned();
+    row.help(path.clone())
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let copied = media_reference::for_clipboard(&path, &path);
+                let entry = ("Copy full path".to_owned(), Act::Copy(copied));
+                main.open_small_menu(name.clone(), vec![entry], at);
             }
         })
 }

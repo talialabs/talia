@@ -4330,3 +4330,12 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## The card's workspace row
+
+A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press
+on the row (also on "Local checkout") offers "Copy full path" alone, and the folder's path is its
+tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place on the card, as
+before, but not from this row.
+
+Missing: T3 Code's row has another icon for a worktree.
