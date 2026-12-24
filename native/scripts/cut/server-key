@@ -18,9 +18,9 @@ listed=$(git ls-tree -r --full-tree "$commit" "${parts[@]}")
 code=0
 named=$(git grep --full-name -oE '"[^"]*tests/[^"]*\.rs"' "$commit" -- ':(top,glob)crates/**/*.rs' ':(top,exclude,glob)crates/*/tests/**') || code=$?
 [ "$code" -le 1 ] || { echo "server-key: the sources of $commit cannot be read" >&2; exit 1; }
-crates=$(grep -oE '(crates|\.\.)/[A-Za-z0-9_-]+/' <<<"$named" | cut -d/ -f2 | sort -u || true)
+crates=$(grep -oE '(crates|\.\.)/[A-Za-z0-9_-]+/' <<<"$named" | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
 printf '%s\n' "$listed" | awk -v named="$crates" '
-  BEGIN { n = split(named, all, "\n"); for (i = 1; i <= n; i++) keep[all[i]] = 1 }
+  BEGIN { n = split(named, all, " "); for (i = 1; i <= n; i++) keep[all[i]] = 1 }
   { split($0, half, "\t"); split(half[2], at, "/") }
   at[1] == "crates" && at[3] == "tests" && half[2] ~ /\.rs$/ && !(at[2] in keep) { next }
   { print }' | sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64
