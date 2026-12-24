@@ -305,7 +305,7 @@ jobs:
           mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/home"
           ditto -x -k out/talia-mac-app-arm64.zip "$RUNNER_TEMP/unpacked"
           app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
-          codesign --verify --strict "$app"
+          codesign --verify --deep --strict "$app"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION" ]
           # The icon, under the name that Info.plist has for it. An older commit has none.
           if [ -d src/native/icon ]; then
@@ -541,7 +541,7 @@ jobs:
             grep -qxF "release $VERSION" "$folder/VERSION" || fail "the signed app is not of version $VERSION"
             built=$(sed -n 's/^talia //p' "$folder/VERSION")
             [ -n "$built" ] && [[ $SHA == "$built"* ]] || fail "the signed app is of commit $built, not of $SHA"
-            codesign --verify --strict "$app"
+            codesign --verify --deep --strict "$app"
             codesign --display --verbose=2 "$app" >signature.txt 2>&1
             grep -q 'flags=.*runtime' signature.txt || fail "not signed with the hardened runtime"
             codesign --display --entitlements - --xml "$app" >entitlements.txt 2>/dev/null
