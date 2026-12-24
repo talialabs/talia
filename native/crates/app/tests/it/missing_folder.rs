@@ -1,0 +1,210 @@
+//! A thread whose folder is gone: the banner, its "Check again", and what is held back meanwhile.
+
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::{Action, Event, Refusal, View};
+
+use crate::window::{actions, main_of};
+use crate::{enter_text, scene, settle};
+
+const FOLDER: &str = "/home/keeper/code/lighthouse";
+
+/// What the server is asked for by this name, with the numbers to answer under.
+fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn looks(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    asked(runtime, "filesystem.getMetadata")
+}
+
+/// What changes something on the server.
+fn commands(runtime: &Runtime<App>) -> usize {
+    asked(runtime, "orchestration.dispatchCommand").len()
+}
+
+/// Answers the last look at the folder.
+fn answer(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
+    let (number, _) = looks(runtime).pop().expect("a look");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+fn entry(kind: Value) -> Result<Value, Refusal> {
+    Ok(json!({ "entries": [kind] }))
+}
+
+/// The server tells the screen anew, with what `change` makes of the open thread's row.
+fn told(runtime: &mut Runtime<App>, change: impl Fn(&mut View, &mut ThreadRow) + 'static) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+        change(&mut view, Arc::make_mut(row.expect("the thread")));
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The open thread's latest run did not find its folder.
+fn gone(row: &mut ThreadRow) {
+    row.cwd = FOLDER.to_owned();
+    row.error = Some(format!(
+        "This thread's workspace folder no longer exists or is not a directory: {FOLDER}"
+    ));
+}
+
+fn is_said(runtime: &Runtime<App>) -> bool {
+    runtime.find("missing-folder").is_some()
+}
+
+fn press_return(runtime: &mut Runtime<App>) {
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+#[test]
+fn check_again_asks_for_the_folder_and_the_thread_goes_on_once_it_is_back() {
+    let mut runtime = scene("folder-missing");
+    assert!(is_said(&runtime));
+    assert_eq!(looks(&runtime).len(), 1, "asked once by itself");
+    assert_eq!(looks(&runtime)[0].1, json!({ "paths": [FOLDER] }));
+    assert!(runtime.find("retry").is_none(), "no Retry that fails again");
+
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    // While it is asked, once.
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    assert_eq!(looks(&runtime).len(), 2);
+    answer(&mut runtime, entry(Value::Null));
+    assert!(is_said(&runtime));
+
+    // A file of that name is no folder either.
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    answer(&mut runtime, entry(json!({ "kind": "file" })));
+    assert!(is_said(&runtime));
+
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    answer(&mut runtime, entry(json!({ "kind": "directory" })));
+    assert!(!is_said(&runtime));
+    assert!(
+        runtime.find("retry").is_some(),
+        "the run can be tried again"
+    );
+    assert_eq!(looks(&runtime).len(), 4);
+}
+
+#[test]
+fn nothing_is_sent_into_a_folder_that_is_gone_and_the_words_stay() {
+    let mut runtime = scene("folder-missing");
+    runtime.click("message");
+    enter_text(&mut runtime, "Light the lamp");
+    let before = commands(&runtime);
+    press_return(&mut runtime);
+    runtime.click("send");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime), before);
+    assert_eq!(main_of(&runtime).draft.text, "Light the lamp");
+    assert!(main_of(&runtime).compact_unavailable().is_some());
+
+    // Nor by a retry that something else than the button asks for.
+    runtime.update(|app, _| app.main_mut().expect("the screen").retry_failed());
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime), before);
+
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    answer(&mut runtime, entry(json!({ "kind": "directory" })));
+    press_return(&mut runtime);
+    assert!(commands(&runtime) > before);
+    assert_eq!(main_of(&runtime).draft.text, "");
+}
+
+#[test]
+fn a_waiting_message_and_a_stopped_run_wait_for_the_folder_too() {
+    let mut runtime = scene("queue");
+    assert!(runtime.find("send-queued").is_some());
+    told(&mut runtime, |_, row| gone(row));
+    assert!(is_said(&runtime));
+    assert!(runtime.find("send-queued").is_none());
+    assert!(runtime.find("remove-queued").is_some());
+
+    let mut runtime = scene("resume");
+    assert!(runtime.find("resume").is_some());
+    told(&mut runtime, |_, row| gone(row));
+    assert!(runtime.find("resume").is_none());
+    let before = commands(&runtime);
+    press_return(&mut runtime);
+    assert_eq!(commands(&runtime), before);
+}
+
+#[test]
+fn a_look_that_fails_holds_nothing_back_until_the_next_connection() {
+    let mut runtime = scene("folder-missing");
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    let refused = Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "This connection may not read files.".to_owned(),
+    };
+    answer(&mut runtime, Err(refused));
+    assert!(!is_said(&runtime));
+
+    let before = looks(&runtime).len();
+    told(&mut runtime, |view, _| {
+        view.connection = Connection::Connecting { failures: 1 };
+    });
+    assert_eq!(looks(&runtime).len(), before);
+    told(&mut runtime, |view, _| {
+        view.connection = Connection::Connected { failures: 0 };
+    });
+    assert_eq!(looks(&runtime).len(), before + 1);
+    answer(&mut runtime, entry(Value::Null));
+    assert!(is_said(&runtime));
+}
+
+#[test]
+fn every_failure_is_asked_about_anew_and_one_about_another_folder_is_not() {
+    let mut runtime = scene("folder-missing");
+    runtime.click("check-folder");
+    settle(&mut runtime);
+    answer(&mut runtime, entry(json!({ "kind": "directory" })));
+    let before = looks(&runtime).len();
+    // Told again of the same failure: nothing new to ask.
+    told(&mut runtime, |_, row| gone(row));
+    assert_eq!(looks(&runtime).len(), before);
+    // The next run did not find it either.
+    told(&mut runtime, |_, row| {
+        row.run.requested = Some(row.run.requested.unwrap_or_default() + 1_000);
+    });
+    assert_eq!(looks(&runtime).len(), before + 1);
+    assert!(is_said(&runtime));
+
+    // The thread works somewhere else now.
+    told(&mut runtime, |_, row| {
+        row.cwd = "/home/keeper/new".to_owned()
+    });
+    assert!(!is_said(&runtime));
+    assert_eq!(looks(&runtime).len(), before + 1);
+}

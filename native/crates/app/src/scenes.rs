@@ -1135,6 +1135,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("run-failed-elsewhere-dark", |app| {
         run_failed_elsewhere(app, true)
     }),
+    ("folder-missing", |app| folder_missing(app, false)),
+    ("folder-missing-dark", |app| folder_missing(app, true)),
     ("run-failed-folded", |app| run_failed_folded(app, false)),
     ("run-failed-folded-dark", |app| run_failed_folded(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
@@ -2203,6 +2205,29 @@ fn said_by_the_list(app: &mut App, error: &str) {
             Arc::make_mut(row).error = Some(error.into());
         }
     }
+}
+
+/// A run that did not begin: the thread's folder is gone, and the server has looked for it.
+fn folder_missing(app: &mut App, dark: bool) {
+    let error = "This thread's workspace folder no longer exists or is not a directory: \
+                 /home/keeper/code/lighthouse";
+    failed_run(
+        app,
+        dark,
+        "Trim the lamp's log.",
+        "I'll start with the oldest lines.",
+        "Provider error",
+        error,
+    );
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).cwd = "/home/keeper/code/lighthouse".to_owned();
+    }
+    let view = main.view.clone();
+    main.show_at_once(view);
+    let gone = serde_json::json!({"entries": [null]});
+    answer_call(main, "filesystem.getMetadata", gone);
 }
 
 /// A failed run whose turn's work is folded into one line.

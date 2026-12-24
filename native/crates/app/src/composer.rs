@@ -16,6 +16,7 @@ use talia_native_client::requests::Reply;
 use talia_native_client::turns::resume;
 
 use crate::app::continuation::Resume;
+use crate::app::missing_folder::MISSING;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
@@ -155,6 +156,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
@@ -468,6 +470,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     // being rewound. While files are on their way it can be pressed all the same, and goes when
     // they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
+    // Nor into one whose folder is gone; a waiting message can be changed all the same.
+    let missing = (!editing && main.missing_folder().is_some()).then_some(MISSING);
+    let held = missing.or(held);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
