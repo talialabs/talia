@@ -456,6 +456,11 @@ fn the_keys_go_to_the_rail_and_back_and_it_ends_in_add_provider() {
         let mut elements = runtime.elements().into_iter();
         elements.any(|one| one.focused && one.key.as_deref() == Some(key))
     };
+    // The key of the field is on its box; the caret is in the editor inside it.
+    let typing = |runtime: &Runtime<App>| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.focused && one.path.contains("/model-search/"))
+    };
     let tab = "models-tab:favorites";
     let shift_tab = KeyEvent {
         key: Key::Tab,
@@ -470,13 +475,13 @@ fn the_keys_go_to_the_rail_and_back_and_it_ends_in_add_provider() {
         stroke(&mut runtime, KeyEvent::from(Key::Down));
         assert!(at(&runtime, tab));
         stroke(&mut runtime, KeyEvent::from(Key::Right));
-        assert!(at(&runtime, "model-search"));
+        assert!(typing(&runtime));
         assert!(open(&runtime));
     }
     // With words in the field, Left moves the caret.
     type_in(&mut runtime, "k");
     stroke(&mut runtime, KeyEvent::from(Key::Left));
-    assert!(at(&runtime, "model-search"));
+    assert!(typing(&runtime));
     stroke(&mut runtime, KeyEvent::from(Key::Escape));
 
     let mut runtime = listed("model-favourites");
