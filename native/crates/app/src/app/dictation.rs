@@ -275,6 +275,16 @@ pub enum Phase {
     },
 }
 
+/// What a restart would lose of what was dictated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Spoken {
+    Nothing,
+    /// It is being written down.
+    OnItsWay,
+    /// That did not work; the recording is there to try it again.
+    Kept,
+}
+
 /// How many levels the line over the composer shows: one bar for every 4 px of its 192.
 pub const LINE: usize = 49;
 
@@ -697,6 +707,11 @@ impl Main {
         }
     }
 
+    /// Something is recorded, or a recording is still being written down.
+    pub(super) fn is_dictated_to(&self) -> bool {
+        self.dictation.run.as_ref().is_some_and(Run::is_busy)
+    }
+
     /// Another thread or a comment is recorded, or its recording is still being written down.
     #[must_use]
     pub fn dictating_elsewhere(&self) -> bool {
@@ -741,7 +756,7 @@ impl Main {
         self.dictation.deleting = None;
         self.dictation.asked = None;
         self.dictation.picking = None;
-        if self.settings_page() == Some(Page::Voice) {
+        if self.own_settings_page() == Some(Page::Voice) {
             // Whether it may change a key on this server.
             self.check_session();
             self.look_for_microphones();
@@ -761,7 +776,7 @@ impl Main {
 
     /// Asks for the server's speech models, while their settings are looked at.
     fn ask_models(&mut self) {
-        let shown = self.settings_page() == Some(Page::Voice);
+        let shown = self.own_settings_page() == Some(Page::Voice);
         let config = self.settings.config().value();
         if !shown || !Capabilities::read(config).engine {
             return;
@@ -1190,6 +1205,18 @@ impl Main {
             self.act(Action::Voice(Ask::Audio { number, samples }));
         }
         self.act(Action::Voice(Ask::Finish { number }));
+    }
+
+    /// Before the app restarts by itself: ends the recording and answers what became of its words.
+    /// To be asked until there is nothing on its way.
+    pub(super) fn end_dictation(&mut self) -> Spoken {
+        self.where_dictated(Self::finish_dictation);
+        match self.dictation.run.as_ref().map(|run| &run.phase) {
+            Some(Phase::Failed { again: true, .. }) => Spoken::Kept,
+            Some(Phase::Preparing | Phase::Recording | Phase::Transcribing) => Spoken::OnItsWay,
+            _ if !self.dictation.behind.is_empty() => Spoken::OnItsWay,
+            _ => Spoken::Nothing,
+        }
     }
 
     /// Closes the microphone and forgets the recording.

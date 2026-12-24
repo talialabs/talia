@@ -1,15 +1,18 @@
 //! The message field: several lines, pictures, and what it does while a turn runs.
 
 use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::SIZE;
 use talia_native::app::App;
+use talia_native_client::forks::Origins;
 use talia_native_client::send::Picture;
-use talia_native_client::shell::ShellFold;
+use talia_native_client::shell::{ShellFold, ThreadRow, ThreadState};
+use talia_native_client::threads::Ref;
 use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Event};
 
+use crate::starts::{ALL_RIGHTS, permits};
 use crate::threads::asked;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
@@ -199,13 +202,295 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
     assert!(
         matches!(actions(&runtime).last(), Some(Action::Branches { cwd }) if cwd == "/work/lighthouse")
     );
-    // One that is checked out elsewhere is not offered.
-    assert!(runtime.find("branch:feat/tide-tables").is_none());
+    permits(&mut runtime, &ALL_RIGHTS);
+    // One that is checked out elsewhere is listed with its mark.
+    let elsewhere = runtime.elements().into_iter();
+    let mut elsewhere =
+        elsewhere.filter(|one| one.key.as_deref() == Some("branch:feat/tide-tables"));
+    let words = elsewhere.next().and_then(|one| one.accessible_name);
+    assert_eq!(words.as_deref(), Some("feat/tide-tables, worktree"));
     runtime.click("branch:main");
     settle(&mut runtime);
-    assert!(
-        matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
+    let (_, call) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(call.payload["refName"], "main");
+    assert!(runtime.find("ref-search").is_none());
+}
+
+#[test]
+fn while_a_turn_runs_the_thread_is_not_moved_to_another_worktree() {
+    let mut runtime = scene("streaming");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
+    let elements = runtime.elements();
+    let of = |key: &str| elements.iter().find(|one| one.key.as_deref() == Some(key));
+    assert!(of("branch:feat/tide-tables").expect("listed").disabled);
+    assert!(!of("branch:main").expect("listed").disabled);
+    assert!(of("refs-blocked").is_some());
+}
+
+/// The branches of the open list that take a press.
+fn taking(runtime: &Runtime<App>) -> Vec<String> {
+    let lines = runtime.elements().into_iter().filter(|one| !one.disabled);
+    let keys = lines.filter_map(|one| one.key);
+    keys.filter(|key| key.starts_with("branch:")).collect()
+}
+
+/// Nothing was asked of git and nothing of the thread.
+fn nothing_was_changed(runtime: &Runtime<App>) {
+    let all = actions(runtime).iter();
+    let changes = all.filter(|action| match action {
+        Action::Switch { .. } => true,
+        Action::Call { call, .. } => ["vcs.switchRef", "vcs.createRef"].contains(&call.method),
+        _ => false,
+    });
+    assert_eq!(changes.count(), 0);
+    assert!(commands(runtime).is_empty());
+}
+
+#[test]
+fn a_session_that_may_not_change_threads_takes_no_branch() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    // Nothing before the server has said what the session may do.
+    assert!(taking(&runtime).is_empty());
+    enter(&mut runtime, "");
+    nothing_was_changed(&runtime);
+    permits(&mut runtime, &["source-control:write"]);
+    assert!(taking(&runtime).is_empty());
+    type_in(&mut runtime, "lamp");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "vcs.listRefs").expect("a search");
+    let refs = json!({"refs": [{"name": "lamp-room"},
+        {"name": "old-lamp", "worktreePath": "/work/elsewhere"}], "totalCount": 2});
+    answered(&mut runtime, number, refs);
+    assert!(runtime.find("branch:old-lamp").is_some());
+    assert!(runtime.find("create-ref").is_none());
+    assert!(taking(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    nothing_was_changed(&runtime);
+}
+
+#[test]
+fn without_the_right_to_write_only_a_branch_of_a_worktree_is_taken() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &["orchestration:operate"]);
+    assert_eq!(taking(&runtime), ["branch:feat/tide-tables"]);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    nothing_was_changed(&runtime);
+    // The worktree has it no more: a checkout would be needed, and nothing happens.
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    answered(&mut runtime, number, json!({"isRepo": true, "refs": []}));
+    nothing_was_changed(&runtime);
+    // It has: the thread goes there, and nothing is checked out.
+    runtime.click("branch");
+    settle(&mut runtime);
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    let refs = json!({"isRepo": true, "refs": [
+        {"name": "feat/tide-tables", "worktreePath": "/work/tide-tables"}]});
+    answered(&mut runtime, number, refs);
+    assert!(asked(&runtime, "vcs.switchRef").is_none());
+    let sent = commands(&runtime);
+    let (kind, moved) = sent.last().expect("the thread is moved");
+    assert_eq!(kind, "thread.metadata.update");
+    assert_eq!(moved["worktreePath"], "/work/tide-tables");
+}
+
+/// A later pick wins over one whose worktree is still asked, and one checkout runs at a time.
+#[test]
+fn a_later_pick_wins_and_one_checkout_runs_at_a_time() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (first, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    runtime.click("branch");
+    settle(&mut runtime);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    let (switch, _) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    // While git is at it, no other is taken, by a press or by Return.
+    runtime.click("branch");
+    settle(&mut runtime);
+    assert!(taking(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(
+        asked(&runtime, "vcs.switchRef").map(|one| one.0),
+        Some(switch)
     );
+    answered(&mut runtime, switch, json!({"refName": "main"}));
+    let held = json!({"isRepo": true, "refs": [
+        {"name": "feat/tide-tables", "worktreePath": "/work/tide-tables"}]});
+    answered(&mut runtime, first, held);
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["branch"], "main");
+}
+
+/// A new ref is a later pick as well.
+#[test]
+fn a_new_ref_wins_over_a_pick_whose_worktree_is_still_asked() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (first, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    runtime.click("branch");
+    settle(&mut runtime);
+    type_in(&mut runtime, "lamp");
+    settle(&mut runtime);
+    // The line to create it waits for the search.
+    let (search, _) = asked(&runtime, "vcs.listRefs").expect("a search");
+    answered(&mut runtime, search, json!({"refs": [], "totalCount": 0}));
+    runtime.click("create-ref");
+    settle(&mut runtime);
+    let (create, _) = asked(&runtime, "vcs.createRef").expect("a new ref");
+    answered(&mut runtime, create, json!({"refName": "lamp"}));
+    let held = json!({"isRepo": true, "refs": [
+        {"name": "feat/tide-tables", "worktreePath": "/work/tide-tables"}]});
+    answered(&mut runtime, first, held);
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["branch"], "lamp");
+}
+
+/// The scene's thread as the server would now have it.
+fn thread_is(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ThreadRow)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+        change(Arc::make_mut(row.expect("the scene's thread")));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The one ref the folder `cwd` has, a default one; the thread's agent has a session.
+fn folder_has(runtime: &mut Runtime<App>, cwd: &str, name: &str, worktree: Option<&str>) {
+    let one = Ref {
+        name: name.into(),
+        is_default: true,
+        worktree: worktree.map(str::to_owned),
+        ..Ref::default()
+    };
+    let cwd = cwd.to_owned();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.branches = Arc::new((cwd, vec![one]));
+        let thread = Arc::make_mut(view.thread.as_mut().expect("the thread"));
+        let mut origins = Origins::default();
+        let session = ("session-1".into(), "ready".into());
+        origins.sessions.sessions.push(session);
+        thread.origins = Arc::new(origins);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The commands sent so far, by their type.
+fn commands(runtime: &Runtime<App>) -> Vec<(String, Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == "orchestration.dispatchCommand" => Some(call),
+        _ => None,
+    });
+    calls
+        .map(|call| {
+            let kind = call.payload["type"].as_str().unwrap_or_default();
+            (kind.to_owned(), call.payload.clone())
+        })
+        .collect()
+}
+
+/// A thread in a worktree takes the default branch: it is checked out in the project's folder,
+/// and the thread goes there. With `turn`, a turn begins while git is at it.
+fn default_branch_from_a_worktree(turn: bool) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    thread_is(&mut runtime, |row| {
+        row.worktree = true;
+        row.root = "/work/harbour".into();
+    });
+    folder_has(&mut runtime, "/work/lighthouse", "main", None);
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    let (number, call) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(call.payload["cwd"], "/work/harbour");
+    if turn {
+        thread_is(&mut runtime, |row| row.state = ThreadState::Working);
+    }
+    answered(&mut runtime, number, json!({"refName": "main"}));
+    runtime
+}
+
+#[test]
+fn a_turn_that_begins_during_the_checkout_keeps_the_thread_where_it_is() {
+    let idle = default_branch_from_a_worktree(false);
+    let sent = commands(&idle);
+    let kinds: Vec<&str> = sent.iter().map(|(kind, _)| kind.as_str()).collect();
+    assert_eq!(kinds, ["provider-session.detach", "thread.metadata.update"]);
+    assert_eq!(sent[1].1["worktreePath"], Value::Null);
+
+    let running = default_branch_from_a_worktree(true);
+    assert_eq!(commands(&running), []);
+    let said = main_of(&running).notices_said();
+    let blocked = "Stop the current turn to switch worktrees.";
+    assert!(said.iter().any(|one| one.1 == blocked), "{said:?}");
+}
+
+/// The project is a folder of a worktree that lies inside the repository's own checkout: what
+/// that outer checkout has is somewhere else, and only git's word on the project's checkout says
+/// so.
+#[test]
+fn a_branch_of_the_checkout_around_a_project_in_a_subfolder_takes_the_thread_there() {
+    let project = "/work/lighthouse/trees/oil/tower";
+    let mut runtime = scene("tools");
+    thread_is(&mut runtime, |row| {
+        row.cwd = project.into();
+        row.root = project.into();
+    });
+    folder_has(&mut runtime, project, "main", Some("/work/lighthouse"));
+    runtime.click("branch");
+    settle(&mut runtime);
+    if let Some((number, call)) = asked(&runtime, "vcs.refreshStatus") {
+        assert_eq!(call.payload["cwd"], project);
+        let status = json!({"isRepo": true,
+            "workingTree": {"rootPath": "/work/lighthouse/trees/oil"}});
+        answered(&mut runtime, number, status);
+    }
+    permits(&mut runtime, &ALL_RIGHTS);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    let (number, call) = asked(&runtime, "vcs.listRefs").expect("the worktree is asked");
+    assert_eq!(call.payload["cwd"], "/work/lighthouse");
+    let refs = json!({"refs": [{"name": "main", "isDefault": true,
+        "worktreePath": "/work/lighthouse"}]});
+    answered(&mut runtime, number, refs);
+    let sent = commands(&runtime);
+    let moved = sent
+        .iter()
+        .find(|(kind, _)| kind == "thread.metadata.update");
+    let (_, moved) = moved.expect("the thread is moved");
+    assert_eq!(moved["worktreePath"], "/work/lighthouse");
+    assert_eq!(moved["branch"], "main");
 }
 
 #[test]
@@ -213,6 +498,7 @@ fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
     let mut runtime = scene("tools");
     runtime.click("branch");
     settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
     type_in(&mut runtime, "lamp");
     settle(&mut runtime);
     let (number, call) = asked(&runtime, "vcs.listRefs").expect("a search");
@@ -222,7 +508,7 @@ fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
         {"name": "old-lamp", "worktreePath": "/work/elsewhere"}], "totalCount": 2});
     answered(&mut runtime, number, refs);
     assert!(runtime.find("branch:lamp-room").is_some());
-    assert!(runtime.find("branch:old-lamp").is_none());
+    assert!(runtime.find("branch:old-lamp").is_some());
     assert!(runtime.find("branch:main").is_none());
 
     runtime.click("create-ref");
@@ -436,15 +722,12 @@ fn a_card_that_waits_after_its_turn_leaves_the_field_idle() {
         });
         settle(&mut runtime);
         let elements = runtime.elements();
-        let stops = elements
+        elements
             .iter()
-            .any(|one| one.key.as_deref() == Some("stop"));
-        let mut fields = runtime.accessibility_tree().nodes.into_iter();
-        let adds = fields.any(|(_, node)| node.placeholder() == Some("Add to what it is doing"));
-        (stops, adds)
+            .any(|one| one.key.as_deref() == Some("stop"))
     };
-    assert_eq!(hears("waiting"), (true, true));
-    assert_eq!(hears("completed"), (false, false));
+    assert!(hears("waiting"));
+    assert!(!hears("completed"));
 }
 
 /// A picture larger than the 10 MB that is sent, copied with words, is brought down like one

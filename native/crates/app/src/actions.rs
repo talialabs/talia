@@ -4,7 +4,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::places::actions::{self, Draft, ICONS, Offered, address, visible};
@@ -12,6 +12,7 @@ use talia_native_client::shell::ProjectAction;
 use talia_native_client::{
     Action, Call, NOT_CONNECTED, NOT_REACHED, Refusal, RunView, Script, file_link,
 };
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
@@ -708,6 +709,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             col()
                 .key("actions-list")
                 .role("menu")
+                .focus_group()
                 .label("Choose project action")
                 .children(list)
                 .on_escape(|app: &mut App, _: &mut Tx| {
@@ -1017,7 +1019,7 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
                 "action-open-preview" => typed.preview.text.trim().is_empty(),
                 _ => false,
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key(key.to_owned())
     };
     // Small: the card is narrow, and three of them stand side by side.

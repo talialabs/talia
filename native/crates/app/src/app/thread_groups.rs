@@ -22,6 +22,7 @@ use talia_native_client::threads::snooze::{self, Preset};
 use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
+use super::selected_place::Fold;
 use super::tidy::working_shelf;
 use super::{App, Main};
 use crate::app::notices::Notice;
@@ -30,21 +31,20 @@ const FAILED: &str = "Some threads could not be updated";
 
 /// What the window is about.
 pub enum Asks {
-    /// This thread into a group, a new one or one there is.
-    Add {
-        server: Arc<str>,
-        thread: String,
-        /// The group it was in when the user asked.
-        was: Option<Group>,
-    },
+    /// These threads into a group, a new one or one there is.
+    Add(Vec<Grouping>),
     Rename(Group),
     Dissolve(Group),
+    /// "Unpin group" of the short list, which pins a group as a whole.
+    Unpin(Group),
 }
 
 #[derive(Default)]
 struct Sent {
     waiting: usize,
-    failed: usize,
+    /// Those that were refused: only they are sent again, as the others are not any more in the
+    /// group they were in.
+    failed: Vec<Grouping>,
     /// Every change was answered and none refused: the window is over.
     over: bool,
     /// A refusal was said, for all that were sent together.
@@ -70,7 +70,7 @@ impl Dialog {
 }
 
 /// A thread of the list: its server, its row, its group and whether it is among the pinned.
-type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
+pub(crate) type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
 
 #[derive(Default)]
 pub struct Groups {
@@ -117,11 +117,12 @@ pub(crate) enum Entry {
     More(Arc<folders::Folder>),
 }
 
-/// One thread, and the group it was in.
-struct Change {
-    server: Arc<str>,
-    thread: String,
-    was: Option<Group>,
+/// One thread, and the group it was in when the user asked.
+#[derive(Clone)]
+pub struct Grouping {
+    pub server: Arc<str>,
+    pub thread: String,
+    pub was: Option<Group>,
 }
 
 impl App {
@@ -144,7 +145,7 @@ impl App {
 
     pub fn ask_group(&mut self, asks: Asks) {
         let name = match &asks {
-            Asks::Add { .. } | Asks::Dissolve(_) => "",
+            Asks::Add(_) | Asks::Dissolve(_) | Asks::Unpin(_) => "",
             Asks::Rename(group) => &group.name,
         };
         let icon = match &asks {
@@ -153,7 +154,7 @@ impl App {
                 group_icon::color_index(project_icon::color(&group.name)),
                 project_icon::monogram(&group.name),
             )),
-            Asks::Add { .. } | Asks::Dissolve(_) => None,
+            Asks::Add(_) | Asks::Dissolve(_) | Asks::Unpin(_) => None,
         };
         self.groups.asked += 1;
         self.groups.dialog = Some(Dialog {
@@ -184,11 +185,11 @@ impl App {
             })
     }
 
-    /// The groups that a thread in group `has` can join (`joinableGroups`).
+    /// The groups that threads in the groups `has` can join (`joinableGroups`).
     #[must_use]
-    pub(crate) fn groups_to_join(&self, main: &Main, has: Option<&str>) -> Vec<Group> {
+    pub(crate) fn groups_to_join(&self, main: &Main, has: &[Option<&str>]) -> Vec<Group> {
         let listed = thread_groups::listed(self.grouping_rows(main).map(|(_, row)| row));
-        thread_groups::joinable(listed, &[has])
+        thread_groups::joinable(listed, has)
     }
 
     /// The groups the window offers for its thread, narrowed by what is typed, and the one the
@@ -198,7 +199,7 @@ impl App {
         let Some(dialog) = self.group_dialog() else {
             return Default::default();
         };
-        let Asks::Add { was, .. } = &dialog.asks else {
+        let Asks::Add(threads) = &dialog.asks else {
             return Default::default();
         };
         let listed = thread_groups::listed(self.grouping_rows(main).map(|(_, row)| row));
@@ -206,8 +207,10 @@ impl App {
         let named = { listed.iter() }
             .find(|group| typed == Some(group.name.to_lowercase()))
             .cloned();
-        let has = was.as_ref().map(|group| group.id.as_str());
-        let mut offered = thread_groups::joinable(listed, &[has]);
+        let has = threads
+            .iter()
+            .map(|one| Some(one.was.as_ref()?.id.as_str()));
+        let mut offered = thread_groups::joinable(listed, &has.collect::<Vec<_>>());
         if let Some(typed) = typed {
             offered.retain(|group| group.name.to_lowercase().contains(&typed));
         }
@@ -216,6 +219,12 @@ impl App {
 
     /// The window's button: into the named group, or with a new name, and out of it for all.
     pub fn submit_group(&mut self) {
+        if let Some(Asks::Unpin(group)) = self.group_dialog().map(|dialog| &dialog.asks) {
+            let id = group.id.clone();
+            self.groups.dialog = None;
+            self.unpin_group_in_short(&id);
+            return;
+        }
         let Some(main) = self.main() else {
             return;
         };
@@ -227,7 +236,7 @@ impl App {
         // The server an id is to be made for, where the group is a new one.
         let mut new_on = None;
         let group = match (&dialog.asks, typed) {
-            (Asks::Dissolve(_), _) => None,
+            (Asks::Dissolve(_) | Asks::Unpin(_), _) => None,
             (_, None) => return,
             (Asks::Rename(group), Some(name)) => {
                 let edit = dialog.icon.as_ref();
@@ -240,9 +249,9 @@ impl App {
                     icon,
                 })
             }
-            (Asks::Add { server, .. }, Some(name)) => {
+            (Asks::Add(threads), Some(name)) => {
                 if named.is_none() {
-                    new_on = Some(Arc::clone(server));
+                    new_on = threads.first().map(|one| Arc::clone(&one.server));
                 }
                 named.or(Some(Group {
                     name,
@@ -270,21 +279,20 @@ impl App {
         };
         let sent = Rc::clone(&dialog.sent);
         let changes = match &dialog.asks {
-            Asks::Add {
-                server,
-                thread,
-                was,
-            } => vec![Change {
-                server: Arc::clone(server),
-                thread: thread.clone(),
-                was: was.clone(),
-            }],
+            Asks::Add(threads) => {
+                let left = std::mem::take(&mut sent.borrow_mut().failed);
+                if left.is_empty() {
+                    threads.clone()
+                } else {
+                    left
+                }
+            }
             // Every member, also those the list does not show now.
             Asks::Rename(of) | Asks::Dissolve(of) => match self.main() {
                 Some(main) => { self.grouping_rows(main) }
                     .filter_map(|(server, row)| {
                         let has = &row.group.as_deref()?.group;
-                        (has.id == of.id).then(|| Change {
+                        (has.id == of.id).then(|| Grouping {
                             server: Arc::from(server),
                             thread: row.id.clone(),
                             was: Some(has.clone()),
@@ -293,6 +301,8 @@ impl App {
                     .collect(),
                 None => return,
             },
+            // It is kept on this device: no thread changes.
+            Asks::Unpin(_) => return,
         };
         *sent.borrow_mut() = Sent {
             over: changes.is_empty(),
@@ -303,23 +313,31 @@ impl App {
         }
     }
 
-    /// Takes one thread out of its group, or puts it into one, without a window.
-    pub fn set_group(&mut self, server: &str, thread: &str, group: Option<&Group>) {
-        let row = self
-            .server_screen(server)
-            .and_then(|main| main.listed(thread));
-        let Some(row) = row else {
-            return;
-        };
-        let change = Change {
+    /// A thread of the list with the group it is in now.
+    pub(crate) fn grouping(&self, server: &str, thread: &str) -> Option<Grouping> {
+        let row = self.server_screen(server)?.listed(thread)?;
+        Some(Grouping {
             server: Arc::from(server),
             thread: thread.to_owned(),
             was: row.group.as_deref().map(|member| member.group.clone()),
-        };
-        self.send_group(change, group, &Rc::default());
+        })
     }
 
-    fn send_group(&mut self, change: Change, group: Option<&Group>, sent: &Rc<RefCell<Sent>>) {
+    /// Takes one thread out of its group, or puts it into one, without a window.
+    pub fn set_group(&mut self, server: &str, thread: &str, group: Option<&Group>) {
+        let one = self.grouping(server, thread);
+        self.set_groups(one.into_iter().collect(), group);
+    }
+
+    /// The same for several: what fails of them is said once.
+    pub(crate) fn set_groups(&mut self, threads: Vec<Grouping>, group: Option<&Group>) {
+        let sent = Rc::default();
+        for change in threads {
+            self.send_group(change, group, &sent);
+        }
+    }
+
+    fn send_group(&mut self, change: Grouping, group: Option<&Group>, sent: &Rc<RefCell<Sent>>) {
         let Some(main) = self.server_mut(&change.server) else {
             return;
         };
@@ -331,12 +349,12 @@ impl App {
             let mut sent = sent.borrow_mut();
             sent.waiting -= 1;
             if let Err(refusal) = answer {
-                sent.failed += 1;
+                sent.failed.push(change);
                 if !std::mem::replace(&mut sent.told, true) {
                     main.notify(Notice::error(FAILED).text(refusal_words(&refusal)));
                 }
             }
-            sent.over = sent.waiting == 0 && sent.failed == 0;
+            sent.over = sent.waiting == 0 && sent.failed.is_empty();
         });
     }
 
@@ -455,7 +473,8 @@ impl App {
                 let it = &of[at];
                 !it.there && main.thread_id() == Some(it.row.id.as_str())
             };
-            for line in thread_groups::outline(part, &groups, open, self.toggled_groups()) {
+            let closed = |group: &str, holds| self.group_closed(main, part, group, holds);
+            for line in thread_groups::outline_with(&groups, open, closed) {
                 lines.push(match line {
                     Line::Row(at) => Entry::Row(range.start + at),
                     Line::Heading(heading) => {
@@ -483,8 +502,27 @@ impl App {
         Some(lines.into())
     }
 
-    /// Opens a closed group and closes an open one; it stays so on this device.
-    pub fn toggle_group(&mut self, part: Part, group: &str) {
+    /// Whether a group is closed in this part of the list. The one that `holds` the open thread is
+    /// open, unless it was closed over it.
+    pub(super) fn group_closed(&self, main: &Main, part: Part, group: &str, holds: bool) -> bool {
+        let opened = holds && !main.is_shut(&Fold::Group(part, group.to_owned()));
+        !opened && thread_groups::closed(part, group, self.toggled_groups())
+    }
+
+    /// Opens a closed group and closes an open one, as it was drawn; it stays so on this device.
+    pub(crate) fn turn_group(&mut self, head: &Head) {
+        let (part, group) = (head.part, &head.group.id);
+        let close = !head.closed;
+        if let Some(main) = self.main() {
+            let fold = Fold::Group(part, group.clone());
+            main.keep_shut(fold, close);
+        }
+        if thread_groups::closed(part, group, self.toggled_groups()) != close {
+            self.toggle_group(part, group);
+        }
+    }
+
+    fn toggle_group(&mut self, part: Part, group: &str) {
         let mut toggled = self.toggled_groups().to_vec();
         thread_groups::toggle(&mut toggled, part, group);
         let kept = self.store.keep_toggled_groups(&toggled);

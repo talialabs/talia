@@ -17,9 +17,13 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
 use rune::{App as Host, AppSpec, Color, Cx, El, Icon, Tx, col, el, row, text};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
+use talia_native_parts::list::{Line, Rows};
 use talia_native_parts::news::News;
+use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::surface::Surface;
-use talia_native_parts::values::{CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, ROW_HIGH, glide};
+use talia_native_parts::values::{
+    CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, INPUT, INPUT_DARK, ROW_HIGH, glide,
+};
 use talia_native_parts::{Paint, checkbox, fold, list, notice, switch};
 
 #[path = "gallery/states.rs"]
@@ -80,8 +84,7 @@ struct Gallery {
     on: Vec<(String, bool)>,
     /// What stands beside each switch.
     beside: HashMap<String, String>,
-    /// How often each row has gone to another place among the others.
-    moved: HashMap<String, usize>,
+    list: Rows,
     /// The messages over the window, the newest first.
     messages: Vec<String>,
     /// The part that stands alone.
@@ -123,7 +126,7 @@ impl Gallery {
             beside: beside
                 .map(|(name, lines)| (name.clone(), string(&lines[1])))
                 .collect(),
-            moved: HashMap::new(),
+            list: Rows::default(),
             messages: Vec::new(),
             piece: states::Piece::default(),
             surface: Surface::default(),
@@ -142,18 +145,18 @@ impl Gallery {
             muted,
             line,
             hover: words.alpha(0.06),
+            input: if self.dark {
+                Color::WHITE.alpha(INPUT_DARK)
+            } else {
+                color(INPUT)
+            },
         }
     }
 
     /// As news from a server bring another list: nobody pressed, and the list asks to move.
     fn change(&mut self, rows: Vec<String>, tx: &mut Tx) {
-        let change = list::change(&self.rows, &rows);
-        if let Some(change) = change.filter(|it| it.fading <= list::MOST) {
-            for row in change.crossing {
-                *self.moved.entry(row).or_default() += 1;
-            }
+        if self.rows != rows {
             self.news.ask(Place::List, tx, list::curve());
-            tx.keep_on_screen("top");
         }
         self.rows = rows;
     }
@@ -233,35 +236,42 @@ fn thread_row(paint: Paint<'_>, id: &str, words: &[String; 3], sizes: Sizes) -> 
 
 fn threads(page: &Gallery) -> El {
     let sizes = page.sizes;
-    let keys: Vec<String> = { page.rows.iter() }
-        .map(|row| format!("{row}#{}", page.moved.get(row).copied().unwrap_or(0)))
-        .collect();
+    let lines = { page.rows.iter() }.map(|row| Line::new(row.as_str(), sizes.pitch));
+    let moves = page.list.place(lines, page.news.asked(&Place::List));
     let ids = page.rows.clone();
+    let (keyed, drawn) = (page.list.from(0), page.list.from(0));
     let rows = col()
         .key("list")
         .growth(rune::GrowthSpec::default())
+        .scroll_anchor_off_top()
         .virtual_rows(
             ids.len(),
             sizes.pitch,
-            move |_: &Gallery, at| keys[at].clone().into(),
+            move |_: &Gallery, at| keyed.key(at).into(),
             move |page: &Gallery, at| {
                 let id = &ids[at];
                 let words = page.words.get(id).cloned().unwrap_or_default();
-                list::row(thread_row(page.paint(), id, &words, sizes))
+                drawn.row(at, thread_row(page.paint(), id, &words, sizes))
             },
         );
-    let scroll = col()
-        .key("scroll")
-        .grow(1.0)
-        .min_h(0.0)
-        .px(8.0)
-        .pt(8.0)
-        .scroll(rune::ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(el().key("top").h(0.0))
-        .child(rows);
-    page.news.moves(&Place::List, scroll)
+    let scroll = col().key("scroll");
+    let scroll = if moves {
+        page.news.moves(&Place::List, scroll)
+    } else {
+        scroll.instant_changes()
+    };
+    page.list.viewport(
+        scroll
+            .grow(1.0)
+            .min_h(0.0)
+            .px(8.0)
+            .pt(8.0)
+            .scroll(rune::ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(el().key("top").h(0.0))
+            .child(rows),
+    )
 }
 
 /// The switches of the video, one above the other.
@@ -285,6 +295,9 @@ fn switches(page: &Gallery) -> El {
     });
     col().padding(16.0).gap(12.0).children(rows)
 }
+
+/// How far the stack of messages stands from the window's edge, as the app's does.
+const INSET: f32 = 16.0;
 
 fn message(paint: Paint<'_>, id: &str, words: &[String; 3]) -> El {
     let [_, title, about] = words;
@@ -312,7 +325,7 @@ fn message(paint: Paint<'_>, id: &str, words: &[String; 3]) -> El {
                 .color(paint.muted)
                 .max_lines(3),
         );
-    notice::message(card)
+    notice::message(card, INSET)
 }
 
 /// Over the window, at its edge. As in the app, the stack's box goes with its last message.
@@ -322,10 +335,9 @@ fn messages(page: &Gallery, window: f32) -> Option<El> {
         message(page.paint(), id, &words)
     });
     (!page.messages.is_empty()).then(|| {
-        page.news
-            .moves(&Place::Messages, col().key("messages"))
-            .pin(None, Some(52.0), Some(16.0), None)
-            .w(360.0_f32.min(window - 32.0))
+        notice::stack(comes_and_goes(col().key("messages")), INSET)
+            .pin(None, Some(52.0), Some(INSET), None)
+            .w(360.0_f32.min(window - 2.0 * INSET))
             .gap(12.0)
             .children(cards)
     })

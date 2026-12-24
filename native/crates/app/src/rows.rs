@@ -23,21 +23,22 @@ use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
-use crate::app::conversation::Loaded;
+use crate::app::conversation::{ErrorPlace, Loaded};
 use crate::app::handoff_request;
 use crate::app::link;
 use crate::app::notices::Notice;
 use crate::app::secrets;
 use crate::app::viewer;
 use crate::app::{App, Aside, Main, PaneId};
+use crate::failed;
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::read_aloud_view;
 use crate::turn_fold_view;
 use crate::{
-    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
-    handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
-    quotes_view, secret_card, subagent, tables, warnings_view,
+    answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
+    events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
+    navigate_view, plan, printed, quotes_view, secret_card, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -79,6 +80,8 @@ pub struct Shown<'a> {
     pub links: &'a Main,
     /// The side chat or subagent whose rows these are; `None` for the thread's.
     pub beside: Option<&'a str>,
+    /// What this row has to do with the thread's failed run.
+    pub error: ErrorPlace,
 }
 
 /// Whether `row` is a message the user sent themself (`timelineRowIsOwnUserMessage`).
@@ -313,12 +316,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => col().pb(10.0).child(events_view::answered(
-            shown,
-            &item.id,
-            text,
-            said(look, &item.id, text, *streaming, shown),
-        )),
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(events_view::answered(
+                shown,
+                &item.id,
+                text,
+                said(look, &item.id, text, *streaming, shown),
+            ))
+            .children(events_view::cut_off(look, item)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -364,11 +370,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(text) => {
             let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
-            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Error(failed) => {
             let row = failure(item, failed, shown);
-            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+            let row = match shown.error.said {
+                true => failed::heard(row, shown.pane),
+                false => row,
+            };
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Notice {
             words, info, count, ..
@@ -398,6 +408,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             compaction::line(look, words, failure.as_deref())
         }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
+        Kind::ContextHandoff(_) => {
+            let failed = item.status == Status::Failed;
+            context_handoff_view::view(look, &shown.aside.events.ends, failed)
+        }
     }
 }
 
@@ -541,16 +555,16 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 small: Option<&MarkdownStyle>| {
         let (words, signs) = events_view::chipped(shown, words);
         let words = &*words;
-        let mut written = markdown(look, key.clone(), words, streaming && last);
+        // Those that stand in a line of the words, as in a table's cell.
+        let lined = media::lined::lined(look, words, main.seen(), beside);
+        let marked = lined.as_ref().map_or(words, |lined| &lined.words);
+        let labelled = part.table.is_some();
+        let mut written = markdown(look, key.clone(), marked, streaming && last, labelled);
         if let Some(small) = small {
             written = written.style(small.clone());
         }
         if part.callout.is_some() {
             written = written.style(callouts::style(look));
-        }
-        // Every row of a long table is there, made as it comes into sight.
-        if part.table.is_some_and(tables::long) {
-            written = written.windowed(true);
         }
         let written = match looked {
             Some(mark) => {
@@ -578,6 +592,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             links_view::wire_with(look, main, words, written, chips, signs, open)
         };
         let text = media::inline(look, text, id, words, main.seen(), beside);
+        let text = match lined {
+            Some(lined) => lined.written(text, id, beside),
+            None => text,
+        };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
             .build(&look.kit)
             // It makes itself a group, and a selection would end with the message.
@@ -697,6 +715,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(events_view::ended(look, item))
         .children(
             shown
                 .aside
@@ -743,8 +762,8 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .child(icon(&icons::COPY, 12.0).color(ink))
 }
 
-fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    let markdown = Markdown::new(words)
+fn markdown(look: &Look, key: String, words: &str, streaming: bool, labelled: bool) -> Markdown {
+    let markdown = tables::markdown(words, labelled)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
@@ -949,12 +968,28 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         ),
         false => (failed.label.clone(), look.failed),
     };
+    let at = item.started.or(item.completed);
+    let time = at.map(|at| {
+        let time = text(clock(at, shown.now))
+            .font(TINY)
+            .color(look.muted)
+            .font_features([(*b"tnum", 1)]);
+        row().grow(1.0).justify_end().child(time)
+    });
     let head = row()
         .min_h(22.0)
         .gap(10.0)
         .items_center()
         .child(icon(&icons::ERROR, 16.0).color(ink))
-        .child(text(words).font(TITLE).color(ink).min_w(0.0).wrap());
+        .child(
+            text(words)
+                .font(TITLE)
+                .color(ink)
+                .min_w(0.0)
+                .shrink()
+                .wrap(),
+        )
+        .children(time);
     let detail = (!failed.limit).then(|| {
         col().pl(26.0).child(
             text(failed.detail.as_str())
@@ -979,6 +1014,11 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
             .key("verify");
         row().pl(26.0).child(button)
     });
+    let again = (shown.error.retry.as_ref()).map(|(run, asked)| {
+        row()
+            .pl(26.0)
+            .child(failed::button(look, run, *asked, shown.pane))
+    });
     col()
         .py(4.0)
         .gap(4.0)
@@ -987,6 +1027,7 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         .child(head)
         .children(detail)
         .children(verify)
+        .children(again)
 }
 
 /// A widget an agent saved for a phone (`HomeWidgetTimelineRow`): nothing here can place it.

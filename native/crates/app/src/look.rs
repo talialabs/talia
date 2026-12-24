@@ -9,7 +9,7 @@ use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
-use talia_native_parts::Paint;
+use talia_native_parts::{Paint, values};
 
 use crate::app::theme_previews;
 use crate::forge_signs;
@@ -37,6 +37,8 @@ pub struct Look {
     /// The bar over a code block, and its edge and that of a table.
     pub code_head: Color,
     pub edge: Color,
+    /// The track of a switch that is off, and the edge of a checkbox.
+    pub input: Color,
     pub text: Color,
     /// Titles and names, a step brighter than running text.
     pub title: Color,
@@ -44,6 +46,8 @@ pub struct Look {
     /// Ages and other words that only say when.
     pub faint: Color,
     pub line: Color,
+    /// The line of the sidebar's edge (`--sidebar-border`).
+    pub(crate) sidebar_line: Color,
     pub hover: Color,
     /// Headings of the sidebar's shelves.
     pub section: Color,
@@ -97,6 +101,8 @@ pub const TINY_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0);
 pub const PARAGRAPH: f32 = 10.4;
 pub const HEADING: TextStyle = TextStyle::new(18.0, 600.0);
 pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
+/// The letters on an account's tab: the web app keeps them at 9 px or more.
+pub const ACCOUNT: TextStyle = TextStyle::new(9.0, 700.0);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;
@@ -309,6 +315,7 @@ impl Look {
             muted: self.muted,
             line: self.line,
             hover: self.hover,
+            input: self.input,
         }
     }
 
@@ -639,11 +646,17 @@ impl Look {
             code,
             code_head,
             edge,
+            input: contrast.line(match theme {
+                Some(colors) => painted(colors, "input"),
+                None if dark => Color::WHITE.alpha(values::INPUT_DARK),
+                None => color(values::INPUT),
+            }),
             text,
             title: contrast.words(title),
             muted,
             faint: contrast.words(faint),
             line,
+            sidebar_line: contrast.line(of("sidebarBorder", "#0000001a", "#ffffff14")),
             hover: text.alpha(0.06),
             section: contrast.words(of("sidebarMutedForeground", "#71717a", "#a3a3a3")),
             claude: color("#d97757"),

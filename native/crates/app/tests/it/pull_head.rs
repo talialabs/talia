@@ -1,17 +1,23 @@
 //! The header of a pull request's page.
 
-use rune::{Runtime, clipboard};
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
+use talia_native::app::comment_help::Field;
 use talia_native::app::pages::Page;
-use talia_native::app::{App, Main};
-use talia_native::issues_scenes;
-use talia_native::pull_head_scenes::detail;
+use talia_native::app::pull_code::Tab;
+use talia_native::app::{App, Main, Server};
+use talia_native::pull_head_scenes::{self, detail};
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
-use talia_native_client::{NOT_REACHED, Refusal};
+use talia_native::{comment_help_scenes, issues_scenes, pull_checks_scenes};
+use talia_native_client::thread_pulls::Link;
+use talia_native_client::{Action, NOT_REACHED, Refusal};
 
+use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, press, row, says};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{beside, scene, scene_timed, settle};
 
 thread_local! {
@@ -404,4 +410,352 @@ fn off_the_latest_commit_only_the_warning_is_said() {
     let warning = "Checked out, but not confirmed on the latest commit";
     assert!(says(&runtime, warning));
     assert!(!says(&runtime, "Checked out here"));
+}
+
+/// The page of a repository that is on "Desk", which is shown, and on "Tower".
+fn two_machines() -> Runtime<App> {
+    let mut runtime = scene("pull-head");
+    pull_head_scenes::on_two_machines(&mut runtime.state);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What a machine was asked for by this method, shown or not.
+fn asked_of(runtime: &mut Runtime<App>, machine: &str, method: &str) -> Vec<Value> {
+    if runtime.state.machines.current.as_deref() == Some(machine) {
+        return asked(runtime, method);
+    }
+    let main = runtime.state.scripted_aside(machine).expect("its screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let calls = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
+        _ => None,
+    });
+    calls.collect()
+}
+
+fn shown_machine(runtime: &Runtime<App>) -> &str {
+    runtime
+        .state
+        .machines
+        .current
+        .as_deref()
+        .expect("a machine")
+}
+
+#[test]
+fn the_chosen_machine_checks_the_request_out_and_this_one_hears_nothing() {
+    let mut runtime = two_machines();
+    press(&mut runtime, "pull-more-actions");
+    assert!(runtime.find("pull-machine:env-desk").is_some());
+    // The menu stays, and what is pressed next goes by the choice.
+    press(&mut runtime, "pull-machine:env-tower");
+    press(&mut runtime, "pull-checkout-worktree");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    let sent = asked(&runtime, PREPARE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["cwd"], "/tower/lighthouse");
+    assert_eq!(sent[0]["reference"], detail()["url"]);
+    let draft = main_of(&runtime).new_draft().expect("a new thread there");
+    assert_eq!(draft.row.project_id, "far-p1");
+    assert_eq!(sent[0]["threadId"], draft.row.id.as_str());
+    assert_eq!(
+        asked_of(&mut runtime, "env-desk", PREPARE),
+        Vec::<Value>::new()
+    );
+}
+
+#[test]
+fn a_question_goes_to_the_chosen_machine() {
+    let mut runtime = two_machines();
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    press(&mut runtime, "pull-ask-question");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    let draft = main_of(&runtime).new_draft().expect("a new thread there");
+    assert_eq!(draft.row.project_id, "far-p1");
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("](") && words.contains("44"), "{words}");
+    let desk = runtime.state.scripted_aside("env-desk").expect("Desk");
+    assert!(!desk.draft_words().contains("44"));
+}
+
+#[test]
+fn a_checks_fix_on_the_page_goes_to_the_chosen_machine() {
+    let mut runtime = scene("pull-head");
+    pull_head_scenes::two_machines_of(&mut runtime.state, |app| {
+        pull_checks_scenes::open(app, false, &pull_checks_scenes::detail(), &[]);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    press(&mut runtime, "pull-more-actions");
+    // A button of the page itself, not an item of the menu.
+    reach(&mut runtime, "pull-checks");
+    reach(&mut runtime, "pull-fix:1");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    let sent = asked(&runtime, PREPARE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["cwd"], "/tower/lighthouse");
+    assert_eq!(
+        asked_of(&mut runtime, "env-desk", PREPARE),
+        Vec::<Value>::new()
+    );
+}
+
+#[test]
+fn lines_for_an_agent_go_to_the_chosen_machine_and_leave_this_page() {
+    let mut runtime = scene("pull-head");
+    pull_head_scenes::two_machines_of(&mut runtime.state, |app| {
+        comment_help_scenes::lines(app, false);
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    comment_help_scenes::type_into(main, Field::Line, "Why is the lamp dark?");
+    // The menu is in the header of the summary; the diff has none of its own.
+    main.choose_pull_tab(Tab::Summary);
+    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    press(&mut runtime, "pull-more-actions");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_pull_tab(Tab::Code);
+    settle(&mut runtime);
+    press(&mut runtime, "pull-line-agent");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("Why is the lamp dark?"), "{words}");
+    let desk = runtime.state.scripted_aside("env-desk").expect("Desk");
+    assert!(desk.pull_writing().is_none());
+    assert!(!desk.draft_words().contains("Why is the lamp dark?"));
+}
+
+#[test]
+fn a_chosen_machine_that_lost_the_repository_gets_nothing_and_neither_does_this_one() {
+    let mut runtime = two_machines();
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let mut shell = (*tower.view.shell).clone();
+    shell.projects.retain(|project| project.id != "far-p1");
+    tower.view.shell = std::sync::Arc::new(shell);
+    press(&mut runtime, "pull-checkout-worktree");
+    assert_eq!(shown_machine(&runtime), "env-desk");
+    assert!(says(&runtime, "Tower no longer has this repository"));
+    for machine in ["env-desk", "env-tower"] {
+        assert_eq!(
+            asked_of(&mut runtime, machine, PREPARE),
+            Vec::<Value>::new()
+        );
+    }
+}
+
+#[test]
+fn with_the_repository_on_one_machine_no_machine_is_asked_about() {
+    let mut runtime = scene("pull-head");
+    press(&mut runtime, "pull-more-actions");
+    let mut keys = runtime.elements().into_iter();
+    assert!(!keys.any(|one| { one.key.is_some_and(|key| key.starts_with("pull-machine:")) }));
+    press(&mut runtime, "pull-checkout-worktree");
+    assert_eq!(asked(&runtime, PREPARE).len(), 1);
+}
+
+fn off(runtime: &Runtime<App>, key: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| one.key.as_deref() == Some(key));
+    one.unwrap_or_else(|| panic!("no {key}")).disabled
+}
+
+/// A check of the page on two machines, one of which may do nothing: "Tower" is chosen.
+fn fix_with_a_viewer_on(viewer: &str) -> Runtime<App> {
+    let mut runtime = scene("pull-head");
+    pull_head_scenes::two_machines_of(&mut runtime.state, |app| {
+        pull_checks_scenes::open(app, false, &pull_checks_scenes::detail(), &[]);
+    });
+    let none = json!({"authenticated": true, "permissions": []});
+    let state = &mut runtime.state;
+    if viewer == "env-desk" {
+        state
+            .main_mut()
+            .expect("the main screen")
+            .note_pull_session(&none);
+    } else {
+        state
+            .scripted_aside(viewer)
+            .expect("its screen")
+            .note_pull_session(&none);
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    press(&mut runtime, "pull-more-actions");
+    reach(&mut runtime, "pull-checks");
+    runtime
+}
+
+#[test]
+fn a_fix_on_the_page_is_offered_by_the_rights_of_the_chosen_machine() {
+    let runtime = fix_with_a_viewer_on("env-tower");
+    assert!(off(&runtime, "pull-fix:1"));
+    let mut runtime = fix_with_a_viewer_on("env-desk");
+    assert!(!off(&runtime, "pull-fix:1"));
+    reach(&mut runtime, "pull-fix:1");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    assert_eq!(asked(&runtime, PREPARE).len(), 1);
+}
+
+/// The commands of this kind that were sent, without their ids.
+fn dispatched(runtime: &Runtime<App>, kind: &str) -> Vec<Value> {
+    let sent = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == kind => Some(call.payload.clone()),
+        _ => None,
+    });
+    sent.map(|mut command| {
+        command["commandId"] = Value::Null;
+        command
+    })
+    .collect()
+}
+
+#[test]
+fn a_pull_request_is_linked_to_a_picked_thread_from_its_menu() {
+    let mut runtime = scene("pull-head");
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Link to thread"));
+    press(&mut runtime, "pull-link-thread");
+    assert!(says(&runtime, "Link pull request to a thread"));
+    let thread = { main_of(&runtime).view.shell.threads.iter() }
+        .find(|row| row.listed)
+        .map(|row| row.id.clone())
+        .expect("a thread");
+    press(&mut runtime, &format!("link:{thread}"));
+    assert!(runtime.find("issue-link-picker").is_none());
+    let sent = dispatched(&runtime, "thread.pull-request.link");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["threadId"], thread.as_str());
+    assert_eq!(sent[0]["number"], 44);
+    assert_eq!(sent[0]["source"], "manual");
+}
+
+/// The server says that these are the thread's pull requests.
+fn give(runtime: &mut Runtime<App>, thread: &str, links: Vec<Link>) {
+    let thread = thread.to_owned();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a window");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            Arc::make_mut(row).pulls = Arc::new(links.clone());
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn beside_a_thread_the_menu_links_it_to_that_thread_and_takes_it_off_again() {
+    let mut runtime = scene("pull-fix");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull();
+    settle(&mut runtime);
+    let open = open_thread(&runtime);
+    // What opens is one of the thread's links: taken from it, the menu has it to link.
+    give(&mut runtime, &open, Vec::new());
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Link to this thread"));
+    press(&mut runtime, "pull-link-thread");
+    let sent = dispatched(&runtime, "thread.pull-request.link");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["threadId"], open.as_str());
+    assert_eq!(sent[0]["number"], 52);
+
+    // The thread has it now.
+    let link: Link = serde_json::from_value(json!({
+        "host": sent[0]["host"], "repository": sent[0]["repository"],
+        "number": sent[0]["number"], "url": sent[0]["url"], "source": "manual",
+    }))
+    .expect("a link");
+    give(&mut runtime, &open, vec![link]);
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Unlink from this thread"));
+    press(&mut runtime, "pull-unlink-thread");
+    assert_eq!(dispatched(&runtime, "thread.pull-request.unlink").len(), 1);
+}
+
+/// A review begun: "Finish review" stands in the head, over a composer that is below the fold.
+fn begun() -> Runtime<App> {
+    let mut runtime = scene("pull-head");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_pull_mode("approve");
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-draft", "Fine");
+    runtime.wheel(1100.0, 150.0, 10_000.0);
+    settle(&mut runtime);
+    runtime
+}
+
+fn keyboard(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements().into_iter();
+    let mut on = elements.filter(|one| one.focused);
+    on.find_map(|one| one.key).unwrap_or_default()
+}
+
+fn summary(runtime: &Runtime<App>) -> String {
+    main_of(runtime).pull_draft().text.to_string()
+}
+
+#[test]
+fn finish_review_opens_the_review_at_the_button_with_its_field_ready() {
+    let mut runtime = begun();
+    let button = runtime.find("pull-finish-review").expect("the button");
+    press(&mut runtime, "pull-finish-review");
+    // Seen without scrolling, under the button, and the only one there is.
+    let height = talia_native::SIZE.1;
+    let fields = runtime.elements().into_iter();
+    let fields: Vec<[f32; 4]> = fields
+        .filter(|one| one.key.as_deref() == Some("pull-draft"))
+        .map(|one| one.rect)
+        .collect();
+    assert_eq!(fields.len(), 1, "{fields:?}");
+    let [_, top, _, high] = fields[0];
+    assert!(
+        top > button.1 && top + high < height,
+        "the field is at {top} and {high} high, the button at {button:?}"
+    );
+    assert_eq!(runtime.find("pull-finish-review"), Some(button));
+    // The keyboard is on what the field is made of, inside it.
+    let inside = |one: rune::ElementInfo| one.focused && one.path.contains("pull-draft");
+    assert!(runtime.elements().into_iter().any(inside));
+    runtime.key(KeyEvent::from(Key::Text("!".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(summary(&runtime), "Fine!");
+    // Escape closes it and gives the keyboard back; the words stay, on the page as before.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("pull-review-popover").is_none());
+    assert_eq!(keyboard(&runtime), "pull-finish-review");
+    assert!(runtime.find("pull-draft").is_some());
+    assert_eq!(summary(&runtime), "Fine!");
+    // So does a press beside it, and its own close button.
+    press(&mut runtime, "pull-finish-review");
+    runtime.pointer_down(20.0, height - 20.0);
+    runtime.pointer_up(20.0, height - 20.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-review-popover").is_none());
+    press(&mut runtime, "pull-finish-review");
+    press(&mut runtime, "pull-review-close");
+    assert!(runtime.find("pull-review-popover").is_none());
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+}
+
+#[test]
+fn the_review_at_the_button_goes_when_it_was_sent() {
+    let mut runtime = begun();
+    press(&mut runtime, "pull-finish-review");
+    press(&mut runtime, "pull-send");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
+    // Still there while it is on its way.
+    assert!(runtime.find("pull-review-popover").is_some());
+    reply(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    assert!(runtime.find("pull-review-popover").is_none());
 }

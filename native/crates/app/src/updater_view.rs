@@ -1,51 +1,34 @@
 //! The update of the app: its sign at the foot of the sidebar (`SidebarUpdatePill.tsx`), its words
 //! and button on the About page, and the question before the restart.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::updater::states::{Action, Failed, Status, Update};
+use talia_native_client::updater::states::{Action, Status, Update};
 
 use crate::app::App;
-use crate::icons;
-use crate::look::{Look, SMALL, TITLE};
-use crate::release_view::{SIGN, foot_button, notes};
+use crate::look::{SMALL, TITLE};
+use crate::release_view::notes;
 
-/// The sign, while there is something to do or it is being fetched.
-pub fn sign(app: &App, look: &Look) -> Option<El> {
-    let update = app.updater.update()?;
-    let words = update.words();
-    let button = |drawn, color| {
-        let drawn = icon(drawn, 16.0).color(color);
-        foot_button(look, SIGN)
-            .label(words.clone())
-            .help(words.clone())
-            .child(drawn)
-    };
-    let failed = matches!(update.failed, Some(Failed::Download | Failed::Install));
-    let color = if failed { look.failed } else { look.waiting };
-    match (update.status, update.action()) {
-        (Status::Downloading, _) => Some(button(&icons::DOWNLOAD, look.muted).aria_disabled(true)),
-        (_, Action::Download) => Some(button(&icons::DOWNLOAD, color).on_press(App::press_update)),
-        (_, Action::Install) => Some(
-            button(&icons::UPDATE, color)
-                .expanded(app.updater.asking())
-                .on_press(App::press_update),
-        ),
-        (_, Action::None) => None,
+fn words(app: &App, update: &Update) -> String {
+    if app.updater.versions.waits() {
+        let version = update.version().unwrap_or_default();
+        let when = app.updater.versions.waits_for();
+        return format!("Update {version} is installed {when}.");
     }
+    update.words()
 }
 
 /// What the About page says of the update, while there is something to say, and its button when that
 /// does not look for one (`AboutVersionSection` in `SettingsPanels.tsx`).
-pub fn about(update: &Update) -> (Option<String>, Option<&'static str>) {
+pub fn about(app: &App, update: &Update) -> (Option<String>, Option<&'static str>) {
     let button = match (update.status, update.action()) {
         (Status::Downloading, _) => Some("Downloading…"),
         (_, Action::Download) => Some("Download"),
         (_, Action::Install) => Some("Install"),
         (_, Action::None) => None,
     };
-    let says = button.is_some() || update.status == Status::Disabled;
-    (says.then(|| update.words()), button)
+    let says = button.is_some() || update.status == Status::Disabled || update.refused.is_some();
+    (says.then(|| words(app, update)), button)
 }
 
 /// Asked before the app restarts into the new version. Nothing else installs one.
@@ -62,6 +45,13 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
         .build(&look.kit)
         .key("update-later")
         .press_on_return();
+    let when_done = (here > 0 && !preparing).then(|| {
+        Button::new("When they are done")
+            .on_press(App::update_when_done)
+            .build(&look.kit)
+            .key("update-when-done")
+            .press_on_return()
+    });
     let restart = Button::new(if preparing {
         "Restarting…"
     } else {
@@ -95,6 +85,7 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
                 .pt(10.0)
                 .child(el().grow(1.0))
                 .child(later)
+                .children(when_done)
                 .child(restart),
         );
     Some(

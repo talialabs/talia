@@ -15,6 +15,7 @@ use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::{opened, opened_in_pane};
 use crate::pane_view;
+use crate::prose::Prose as _;
 use crate::{comment_help_view, icons};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -130,6 +131,7 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
             escape
         })
         .build(&look.kit)
+        .prose()
         .key("pull-title-field");
     let input = opened_in_pane(input, "pull-title-field");
     let ready = !typed.text.trim().is_empty();
@@ -142,11 +144,13 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
     ))
 }
 
-/// The heading of the description, and its words or the field that rewrites them.
+/// The heading of the description, and its words or the field that rewrites them. Folded away,
+/// the field keeps what was typed (`PullRequestSection`'s `keepMounted`), and "Edit" goes with it.
 pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] {
     let typed = main.pull_field(Part::Body);
     let may = main.pull_may_write() && pull_edit::can_edit(detail);
-    let edit = (typed.is_none() && may).then(|| {
+    let shut = crate::pull_description_view::shut(main);
+    let edit = (typed.is_none() && may && !shut).then(|| {
         Button::new("Edit description")
             .variant(ButtonVariant::Ghost)
             .on_press(|app: &mut App| act(app, |main| main.edit_pull(Part::Body)))
@@ -160,7 +164,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
         .child(el().grow(1.0))
         .children(edit);
     let body = match typed {
-        None if crate::pull_description_view::shut(main) => el().key("pull-body-shut"),
+        _ if shut => el().key("pull-body-shut"),
         None => crate::pull_description_view::words(look, main, detail),
         Some(typed) => {
             let busy = main.pull_saving(Part::Body);

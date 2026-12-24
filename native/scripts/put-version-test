@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Tries put-version with stand-ins for Apple's programs: no Mac or key needed.
+#
+#   native/scripts/put-version-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d)
+trap 'rm -rf "$top"' EXIT
+mkdir "$top/bin"
+stand_in() { cat >"$top/bin/$1"; chmod +x "$top/bin/$1"; }
+stand_in uname <<<$'#!/bin/sh\necho Darwin'
+stand_in codesign <<<$'#!/bin/sh\n[ ! -e "$STATE/broken" ]'
+stand_in spctl <<<$'#!/bin/sh\necho accepted >&2\necho "source=$(cat "$STATE/source")" >&2'
+stand_in ditto <<<$'#!/bin/sh\nmkdir -p "$4" && tar -xf "$3" -C "$4"'
+command -v shasum >/dev/null || stand_in shasum <<<$'#!/bin/sh\nshift 2; sha256sum "$@"'
+export PATH=$top/bin:$PATH STATE=$top HOME=$top/home
+name=talia-mac-app-arm64
+kept=$top/signed/run-1 versions=$top/home/talia-signed
+mkdir -p "$kept/$name/talia.app/Contents/MacOS" "$HOME"
+program=$kept/$name/talia.app/Contents/MacOS/talia-native
+cat >"$program" <<<$'#!/bin/sh\n[ "$1" = --check-version ] || exit 2\n[ ! -e "$STATE/trial" ] || { echo "no: built for a trial"; exit 1; }\necho "yes: it"'
+chmod +x "$program"
+make() {
+  printf 'talia abc\nrelease %s\n' "$1" >"$kept/$name/VERSION"
+  tar -cf "$kept/$name.zip" -C "$kept" "$name"
+}
+bad() {
+  local words=$1; shift
+  ! "$here/put-version" "$@" >"$top/said" 2>&1 || { echo "went well, but should not: $words"; exit 1; }
+  grep -qF "$words" "$top/said" || { echo "said something else than '$words':"; cat "$top/said"; exit 1; }
+  # Nothing half done stays.
+  [ -z "$(find "$versions" -maxdepth 1 -name '.putting*' 2>/dev/null)" ] || { echo "left something: $words"; exit 1; }
+}
+make 0.1.0-rehearsal.11
+echo 'Notarized Developer ID' >"$top/source"
+bad "one line" "$kept" "  "
+bad "one line" "$kept" $'a\nb'
+bad "no signed app" "$top" "Lists"
+touch "$top/broken"; bad "is broken" "$kept" "Lists"; rm "$top/broken"
+echo 'Developer ID' >"$top/source"; bad "not notarized" "$kept" "Lists"
+echo 'Notarized Developer ID' >"$top/source"
+touch "$top/trial"; bad "would refuse it: built for a trial" "$kept" "Lists"; rm "$top/trial"
+(umask 002; "$here/put-version" "$kept" "Lists scroll 'again'" >"$top/said")
+of=$versions/0.1.0-rehearsal.11
+[ "$(LC_ALL=C ls "$of" | tr '\n' ' ')" = "SHA256SUMS new.txt $name.zip " ] || { ls "$of"; exit 1; }
+[ "$(cat "$of/new.txt")" = "Lists scroll 'again'" ]
+(cd "$of" && shasum -a 256 -c SHA256SUMS >/dev/null)
+[ -z "$(find "$versions" -perm /022 2>/dev/null || find "$versions" -perm +022)" ] || { echo "others can write"; exit 1; }
+bad "is there already" "$kept" "Lists"
+make "../x"; bad "does not say its version" "$kept" "Lists"
+# As it is sent to a Mac: through bash's input.
+make 0.1.0-rehearsal.12
+bash -s -- "$kept" "Second" "$top/elsewhere" <"$here/put-version" >/dev/null
+[ -f "$top/elsewhere/0.1.0-rehearsal.12/$name.zip" ]
+echo "put-version-test: all as it should be"

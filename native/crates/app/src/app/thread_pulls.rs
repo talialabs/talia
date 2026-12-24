@@ -57,6 +57,19 @@ pub struct Which {
     pub number: u64,
 }
 
+/// The pull request among `links` that an address names, one that was dismissed not among them.
+pub(super) fn pull_of(links: &[Link], address: &str) -> Option<Which> {
+    let found = url::parse(address)?;
+    let key = url::key(&found.host, &found.repository, found.number, Some(address));
+    let which = Which {
+        host: key.host,
+        repository: key.repository,
+        number: key.number,
+    };
+    let mut links = links.iter().filter(|link| link.source != "stack-dismissed");
+    links.any(|link| which.means(link)).then_some(which)
+}
+
 impl Which {
     #[must_use]
     pub fn of(link: &Link) -> Self {
@@ -261,11 +274,14 @@ impl Main {
     }
 
     /// Links the change request at `address` to the open thread, from a link's menu.
-    pub(super) fn link_pull_at(&mut self, address: &str) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        let Some(command) = thread_pulls::link_command(&thread, address) else {
+    pub(crate) fn link_pull_at(&mut self, address: &str) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.link_pull_to(&thread, address);
+        }
+    }
+
+    pub(super) fn link_pull_to(&mut self, thread: &str, address: &str) {
+        let Some(command) = thread_pulls::link_command(thread, address) else {
             return;
         };
         self.call(Call::command(command), move |main, answer| {

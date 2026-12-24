@@ -23,10 +23,8 @@ pub(crate) fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
             .key("thread-workflows")
             .role("group")
             .label("Workflows of this thread")
-            .padding(4.0)
+            .px(3.0)
             .gap(2.0)
-            .radius(10.0)
-            .fill(look.raised)
             .children(
                 workflows
                     .iter()

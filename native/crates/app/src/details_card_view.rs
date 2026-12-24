@@ -1,7 +1,7 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: what is drawn.
 
 use rune::{
-    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Shadow, Tx, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuItem, Spinner};
 use talia_native_client::browser::LocalServer;
@@ -20,8 +20,25 @@ use crate::app::{App, Main};
 use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
-use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::{pane_view, settings_page};
+
+/// The title of a section of the card, which folds it where `fold` says so.
+pub(crate) fn heading(look: &Look, title: &'static str) -> El {
+    row()
+        .h(28.0)
+        .pl(12.0)
+        .pr(4.0)
+        .items_center()
+        .radius(8.0)
+        .grow(1.0)
+        .child(text(title).font(TITLE).color(look.muted).grow(1.0))
+}
+
+/// The rows of a section, under its heading.
+pub(crate) fn section_body() -> El {
+    col().key("section-body").px(3.0)
+}
 
 /// A section of the card: its heading, which closes it, what stands beside the heading, and
 /// what it holds.
@@ -34,8 +51,7 @@ fn section(
     body: Vec<El>,
 ) -> El {
     let closed = main.section_closed(title);
-    let alpha = if look.kit.dark { 0.24 } else { 0.06 };
-    let head = row()
+    let head = heading(look, title)
         .key("section-heading")
         .role("button")
         .focusable(true)
@@ -45,39 +61,18 @@ fn section(
             format!("{title}, {summary}")
         })
         .expanded(!closed)
-        .h(28.0)
-        .pl(12.0)
-        .pr(8.0)
-        .items_center()
-        .radius(7.0)
-        .grow(1.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_section(title);
             }
         })
-        .child(text(title).font(SMALL_MEDIUM).color(look.muted).grow(1.0))
         .child(text(summary).font(TINY).color(look.muted));
-    let body = (!closed).then(|| {
-        col()
-            .key("section-body")
-            .padding(2.0)
-            .radius(10.0)
-            .fill(look.raised)
-            .box_shadow(Shadow {
-                y: 1.0,
-                blur: 2.0,
-                color: Color::BLACK.alpha(alpha),
-                ..Shadow::default()
-            })
-            .children(body)
-    });
+    let body = (!closed).then(|| section_body().children(body));
     col()
         .key(format!("section-{title}"))
         .role("group")
         .label(title)
-        .gap(4.0)
         .child(row().items_center().child(head).children(action))
         .children(body)
 }
@@ -219,7 +214,7 @@ fn step_row(look: &Look, step: &Step) -> El {
 
 /// The grip in a block's left margin, which moves it: dragged, or picked up by Space or Enter,
 /// moved by the arrows and put down again. Escape puts it back.
-pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
+pub fn grip(look: &Look, main: &Main, block: &'static str, top: f32) -> El {
     let name = items::BLOCKS
         .iter()
         .find(|(id, _)| *id == block)
@@ -238,8 +233,9 @@ pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
     };
     let grip = el()
         .key("grip")
-        .absolute(0.0, 1.0)
-        .size(10.0, 26.0)
+        // Beside the rows, so that it never covers a row's sign.
+        .absolute(0.0, top)
+        .size(crate::panel::GRIP, 28.0)
         .center()
         .role("button")
         .label(label)
@@ -251,8 +247,8 @@ pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
             match drag.phase {
                 Phase::Down => main.pick_up_block(block),
                 Phase::Move => {
-                    if let Some([_, top, _, _]) = main.card_block_at(block) {
-                        main.carry_block_to(top + 1.0 + drag.start_y + drag.dy);
+                    if let Some([_, at, _, _]) = main.card_block_at(block) {
+                        main.carry_block_to(at + top + drag.start_y + drag.dy);
                     }
                 }
                 Phase::Up => main.put_down_block(!drag.cancelled()),
@@ -299,7 +295,7 @@ pub fn choose_parts(look: &Look) -> El {
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(look.hover)
         .child(icon(&icons::SLIDERS, 14.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
@@ -900,12 +896,11 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             .fill(look.text.alpha(0.1))
             .children(pieces.collect::<Vec<_>>())
     });
-    // The other rows' padding, and the card's inner one.
     let mut head = row()
         .key("context-parts")
         .grow(1.0)
         .h(28.0)
-        .pl(12.0)
+        .pl(10.0)
         .pr(6.0)
         .gap(10.0)
         .items_center()
@@ -924,7 +919,7 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             .role("button")
             .focusable(true)
             .expanded(shown)
-            .radius(7.0)
+            .radius(8.0)
             .hover_fill(look.hover)
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -957,7 +952,7 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             .key("context-breakdown")
             .role("group")
             .label("Context breakdown")
-            .pl(38.0)
+            .pl(36.0)
             .pr(10.0)
             .pb(6.0)
             .children(parts.collect::<Vec<_>>())
@@ -967,7 +962,6 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
         .key("context")
         .child(
             row()
-                .pr(2.0)
                 .items_center()
                 .child(head)
                 .child(crate::panel::compacts(look, main)),

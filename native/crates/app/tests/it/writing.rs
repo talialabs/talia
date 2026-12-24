@@ -5,6 +5,7 @@ use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native_client::Action;
 
+use crate::attached_words::told;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -61,11 +62,13 @@ fn a_long_pasted_text_becomes_a_file_of_the_message() {
     let long = "x".repeat(40_000);
     paste(&mut runtime, &long);
     paste(&mut runtime, &long);
-    assert_eq!(draft(&runtime), "See ");
+    // Each stands in the words as its chip, which says all that a row would.
+    let words = told(&main_of(&runtime).draft_words());
+    assert_eq!(words, "See <pasted-text.txt> <pasted-text-2.txt> ");
     let names = [("pasted-text.txt", 40_000), ("pasted-text-2.txt", 40_000)];
     let names = names.map(|(name, size)| (name.to_owned(), size));
     assert_eq!(files(&runtime), names);
-    assert!(runtime.find("files").is_some());
+    assert!(runtime.find("files").is_none());
 }
 
 #[test]

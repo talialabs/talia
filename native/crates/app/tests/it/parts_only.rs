@@ -24,6 +24,14 @@ fn switches_and_checkboxes_are_the_shared_parts() {
         let text: String = text.split_whitespace().collect();
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.to_string_lossy().replace('\\', "/");
+        for (built, part) in [("Switch", "switch"), ("Checkbox", "checkbox")] {
+            let ours = format!("talia_native_parts::{part}::");
+            if text.contains(&format!("{built}::new(")) && !text.contains(&ours) {
+                wrong.push(format!(
+                    "{name}: the kit's {part}, take talia_native_parts::{part}"
+                ));
+            }
+        }
         for kind in ["switch", "checkbox"] {
             let made = text.contains(&format!(".role(\"{kind}\")"));
             let listed = STILL.contains(&(name.as_str(), kind));

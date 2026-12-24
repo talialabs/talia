@@ -23,6 +23,9 @@ each value stands the file and the line it is from. The colours are the app's (`
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
+- One exception: a surface that changes its size (`surface.rs`) glides also on a server's news, as
+  the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
+  and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
 - A menu floats. It never pushes what is under it.
@@ -30,13 +33,17 @@ each value stands the file and the line it is from. The colours are the app's (`
   pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
 - A row that would cross the others fades out where it was and in where it lands.
 - "Reduce motion" is the system's, and is followed: things are there at once, or fade.
-- A window in which nothing happens draws nothing.
+- A part at rest asks for no frame: a movement ends, and the asking with it. A window that is
+  covered or hidden draws nothing.
+- What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
+  row, the list or the window it is in.
 
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
    the caller sets its key, its name and what a press does.
-2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end.
+2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end; and
+   that no frame is asked for after it, nor in a covered window.
 3. A page in the gallery with every state: at rest, under the pointer, pressed, with the keyboard, chosen,
    switched off, loading, open; light and dark; long words; narrow.
 4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one

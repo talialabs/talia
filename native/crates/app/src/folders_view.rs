@@ -110,9 +110,9 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
     let picture = app
         .server_screen(&folder.server)
         .map(|main| project_icon::of(look, main, &folder.project, 16.0));
-    let toggled = key.clone();
+    let toggled = Arc::clone(folder);
     let menu = key.clone();
-    let turned = key.clone();
+    let turned = Arc::clone(folder);
     let line = row()
         .key("folder")
         .w_full()
@@ -123,10 +123,13 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .radius(8.0)
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(said)
         .expanded(folder.open)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_folder(&toggled))
+        .on_press(move |app: &mut App| {
+            app.turn_folder(&toggled, !toggled.open);
+        })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.open_folder_menu(&menu, at);
         })
@@ -135,8 +138,8 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             let mods = event.mods;
             let plain = !(mods.alt || mods.ctrl || mods.cmd || mods.logo || mods.shift);
             match event.key {
-                Key::Right if plain => app.set_folder(&turned, true),
-                Key::Left if plain => app.set_folder(&turned, false),
+                Key::Right if plain => app.turn_folder(&turned, true),
+                Key::Left if plain => app.turn_folder(&turned, false),
                 _ => false,
             }
         })
@@ -178,6 +181,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             .center()
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(format!("New thread in {name}"))
             .hover_fill(look.hover)
             .child(icon(&icons::PLUS, 14.0).color(look.muted))
@@ -290,6 +294,7 @@ pub(crate) fn more(look: &Look, folder: &Arc<Folder>) -> El {
             .radius(8.0)
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(words.clone())
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| app.toggle_folder_all(&key))

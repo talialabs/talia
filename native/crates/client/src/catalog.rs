@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::model_list::ModelList;
 use crate::model_names;
+use crate::threads::{Ref, Refs};
 use crate::wire::ModelSelection;
 
 /// The access modes in the web app's order, with its words for them.
@@ -93,15 +94,6 @@ pub struct Choice {
     pub value: Value,
     pub label: String,
     pub is_default: bool,
-}
-
-/// A branch of the thread's folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Branch {
-    pub name: String,
-    pub current: bool,
-    /// It is checked out in another folder, so this one cannot switch to it.
-    pub taken: bool,
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -434,20 +426,12 @@ pub fn selection(selection: &ModelSelection) -> Value {
     value.into()
 }
 
-/// Reads the answer of `vcs.listRefs`: the local branches, the current one first.
+/// Reads the answer of `vcs.listRefs`, the current branch first.
 #[must_use]
-pub fn branches(answer: &Value) -> Vec<Branch> {
-    let refs = list(answer, "refs").iter();
-    let mut branches: Vec<Branch> = refs
-        .filter(|one| one["isRemote"] != json!(true))
-        .map(|one| Branch {
-            name: text(one, "name"),
-            current: one["current"] == json!(true),
-            taken: one["current"] != json!(true) && one["worktreePath"].is_string(),
-        })
-        .collect();
-    branches.sort_by_key(|branch| !branch.current);
-    branches
+pub fn branches(answer: &Value) -> Vec<Ref> {
+    let mut refs = Refs::read(answer).refs;
+    refs.sort_by_key(|one| !one.current);
+    refs
 }
 
 #[cfg(test)]

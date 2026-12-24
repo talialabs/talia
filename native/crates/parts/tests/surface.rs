@@ -289,7 +289,24 @@ fn what_is_new_in_it_fades_in_from_below() {
     assert!(find(&runtime, "surface-face-b").is_none(), "gone at once");
     let start = find(&runtime, "surface-face-c").expect("the new content");
     assert!(start.opacity < 0.05, "{}", start.opacity);
+    // What is in it fades with it, not by a fade of its own as well.
+    frames(&mut runtime, 4);
+    let face = find(&runtime, "surface-face-c").expect("the new content");
+    let within = find(&runtime, "approve").expect("in it");
+    assert!(
+        close(face.opacity, within.opacity, 0.01),
+        "{} {}",
+        face.opacity,
+        within.opacity
+    );
     rest(&mut runtime);
+}
+
+#[test]
+fn it_is_never_wider_than_the_line_it_stands_on() {
+    let runtime = open([700.0, 100.0]);
+    let one = surface(&runtime);
+    assert_eq!([one.rect[0], one.rect[2]], [0.0, 400.0]);
 }
 
 #[test]

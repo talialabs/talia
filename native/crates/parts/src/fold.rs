@@ -14,4 +14,6 @@ pub fn chevron(right: &'static Icon, size: f32, color: Color, open: bool) -> El 
         .color(color)
         .icon_rotation(if open { FRAC_PI_2 } else { 0.0 })
         .motion(Spring::new(USUAL, 0.0))
+        // It turns also where what it folds is there at once.
+        .animated_changes()
 }

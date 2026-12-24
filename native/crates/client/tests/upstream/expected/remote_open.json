@@ -1,0 +1,1001 @@
+{
+ "urls": [
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/home/sam/code/lighthouse?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/srv/a%20b/%231%3Fx%3D%2541%26y%2Bz/%C3%BCn%C3%AF'(!)*~%3B%2C%40%3A%24%5B%5D?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/srv/back/slash/two%09tabs?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/C%3A/work/a%20b?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/c%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/D%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/relative/path?windowId=_blank"
+  },
+  {
+   "editor": "cursor",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "cursor://vscode-remote/ssh-remote+tower/?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/home/sam/code/lighthouse?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/srv/a%20b/%231%3Fx%3D%2541%26y%2Bz/%C3%BCn%C3%AF'(!)*~%3B%2C%40%3A%24%5B%5D?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/srv/back/slash/two%09tabs?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/C%3A/work/a%20b?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/c%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/D%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/relative/path?windowId=_blank"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "vscode://vscode-remote/ssh-remote+tower/?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/home/sam/code/lighthouse?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/srv/a%20b/%231%3Fx%3D%2541%26y%2Bz/%C3%BCn%C3%AF'(!)*~%3B%2C%40%3A%24%5B%5D?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/srv/back/slash/two%09tabs?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/C%3A/work/a%20b?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/c%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/D%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/relative/path?windowId=_blank"
+  },
+  {
+   "editor": "vscode-insiders",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "vscode-insiders://vscode-remote/ssh-remote+tower/?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/home/sam/code/lighthouse?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/srv/a%20b/%231%3Fx%3D%2541%26y%2Bz/%C3%BCn%C3%AF'(!)*~%3B%2C%40%3A%24%5B%5D?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/srv/back/slash/two%09tabs?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/C%3A/work/a%20b?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/c%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/D%3A/x?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/relative/path?windowId=_blank"
+  },
+  {
+   "editor": "vscodium",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "vscodium://vscode-remote/ssh-remote+tower/?windowId=_blank"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "zed://ssh/tower/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "zed://ssh/tower/srv/a%20b/%231%3Fx%3D%2541%26y%2Bz/%C3%BCn%C3%AF'(!)*~%3B%2C%40%3A%24%5B%5D"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "zed://ssh/tower/srv/back/slash/two%09tabs"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "zed://ssh/tower/work/a%20b"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "zed://ssh/tower/x"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "zed://ssh/tower/D%3A/x"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "zed://ssh/tower/relative/path"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "zed://ssh/tower/"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=%2Fsrv%2Fa+b%2F%231%3Fx%3D%2541%26y%2Bz%2F%C3%BCn%C3%AF%27%28%21%29*%7E%3B%2C%40%3A%24%5B%5D"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=%2Fsrv%2Fback%2Fslash%2Ftwo%09tabs"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=C%3A%2Fwork%2Fa+b"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=c%3A%2Fx"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=D%3A%2Fx"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=relative%2Fpath"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=%2F"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/a b/#1?x=%41&y+z/ünï'(!)*~;,@:$[]",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=%2Fsrv%2Fa+b%2F%231%3Fx%3D%2541%26y%2Bz%2F%C3%BCn%C3%AF%27%28%21%29*%7E%3B%2C%40%3A%24%5B%5D"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "/srv/back\\slash/two\ttabs",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=%2Fsrv%2Fback%2Fslash%2Ftwo%09tabs"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "C:\\work\\a b",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=C%3A%2Fwork%2Fa+b"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "c:/x",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=c%3A%2Fx"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "D:\\x",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=D%3A%2Fx"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "relative/path",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=relative%2Fpath"
+  },
+  {
+   "editor": "webstorm",
+   "host": "tower",
+   "username": null,
+   "path": "/",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=WS&projectHint=%2F"
+  },
+  {
+   "editor": "aqua",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=QA&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "clion",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=CL&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "datagrip",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=DB&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "dataspell",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=DS&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "goland",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=GO&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "phpstorm",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=PS&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "pycharm",
+   "host": "tower",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=PY&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "rider",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=RD&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "rubymine",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=RM&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "rustrover",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=RR&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "trae",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": null
+  },
+  {
+   "editor": "kiro",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": null
+  },
+  {
+   "editor": "antigravity",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": null
+  },
+  {
+   "editor": "devin",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": null
+  },
+  {
+   "editor": "file-manager",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": null
+  },
+  {
+   "editor": "nvim",
+   "host": "tower",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": false,
+   "url": null
+  },
+  {
+   "editor": "vscode",
+   "host": "tower.tail1234.ts.net",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+sam%40tower.tail1234.ts.net/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "tower.tail1234.ts.net",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/sam@tower.tail1234.ts.net/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "tower.tail1234.ts.net",
+   "username": "sam",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower.tail1234.ts.net&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower.local",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+tower.local/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "tower.local",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/tower.local/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "tower.local",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower.local&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": "a+b",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+7b22686f73744e616d65223a22746f776572222c2275736572223a22612b62227d/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": "a+b",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/a%2Bb@tower/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": "a+b",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=a%2Bb"
+  },
+  {
+   "editor": "vscode",
+   "host": "to+wer",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+7b22686f73744e616d65223a22746f2b776572227d/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "to+wer",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/to%2Bwer/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "to+wer",
+   "username": null,
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=to%2Bwer&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse"
+  },
+  {
+   "editor": "vscode",
+   "host": "fe80::1%eth0",
+   "username": "sam@corp",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+sam%40corp%40fe80%3A%3A1%25eth0/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "fe80::1%eth0",
+   "username": "sam@corp",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/sam%40corp@fe80%3A%3A1%25eth0/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "fe80::1%eth0",
+   "username": "sam@corp",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=fe80%3A%3A1%25eth0&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=sam%40corp"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower",
+   "username": "o'neil\"q\"",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+o'neil%22q%22%40tower/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "tower",
+   "username": "o'neil\"q\"",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/o'neil%22q%22@tower/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "tower",
+   "username": "o'neil\"q\"",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=o%27neil%22q%22"
+  },
+  {
+   "editor": "vscode",
+   "host": "tower/?#&=",
+   "username": "s:p",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+s%3Ap%40tower%2F%3F%23%26%3D/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "tower/?#&=",
+   "username": "s:p",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/s%3Ap@tower%2F%3F%23%26%3D/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "tower/?#&=",
+   "username": "s:p",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=tower%2F%3F%23%26%3D&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=s%3Ap"
+  },
+  {
+   "editor": "vscode",
+   "host": "türm",
+   "username": "sám",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "vscode://vscode-remote/ssh-remote+s%C3%A1m%40t%C3%BCrm/home/sam/code/lighthouse:1:1"
+  },
+  {
+   "editor": "zed",
+   "host": "türm",
+   "username": "sám",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "zed://ssh/s%C3%A1m@t%C3%BCrm/home/sam/code/lighthouse"
+  },
+  {
+   "editor": "idea",
+   "host": "türm",
+   "username": "sám",
+   "path": "/home/sam/code/lighthouse",
+   "isFile": true,
+   "url": "jetbrains://gateway/ssh/environment?h=t%C3%BCrm&launchIde=true&ideHint=IU&projectHint=%2Fhome%2Fsam%2Fcode%2Flighthouse&u=s%C3%A1m"
+  }
+ ],
+ "hosts": [
+  {
+   "alias": "tower",
+   "username": null,
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower"
+    }
+   }
+  },
+  {
+   "alias": "tower",
+   "username": "kim",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "kim"
+    }
+   }
+  },
+  {
+   "alias": "tower",
+   "username": "  ",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower"
+    }
+   }
+  },
+  {
+   "alias": "tower",
+   "username": " kim ",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "kim"
+    }
+   }
+  },
+  {
+   "alias": "sam@tower",
+   "username": null,
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "sam"
+    }
+   }
+  },
+  {
+   "alias": "sam@tower",
+   "username": "kim",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "kim"
+    }
+   }
+  },
+  {
+   "alias": "sam@tower",
+   "username": "  ",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "sam"
+    }
+   }
+  },
+  {
+   "alias": "sam@tower",
+   "username": " kim ",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "kim"
+    }
+   }
+  },
+  {
+   "alias": "a@b@tower",
+   "username": null,
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "a@b"
+    }
+   }
+  },
+  {
+   "alias": "a@b@tower",
+   "username": "kim",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "kim"
+    }
+   }
+  },
+  {
+   "alias": "a@b@tower",
+   "username": "  ",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "a@b"
+    }
+   }
+  },
+  {
+   "alias": "a@b@tower",
+   "username": " kim ",
+   "advertised": [],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower",
+     "username": "kim"
+    }
+   }
+  },
+  {
+   "alias": null,
+   "username": null,
+   "advertised": [
+    {
+     "kind": "tailscale",
+     "host": "tower.tail1234.ts.net",
+     "username": "sam"
+    },
+    {
+     "kind": "mdns",
+     "host": "tower.local"
+    }
+   ],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "tailscale",
+     "host": "tower.tail1234.ts.net",
+     "username": "sam"
+    }
+   }
+  },
+  {
+   "alias": null,
+   "username": null,
+   "advertised": [
+    {
+     "kind": "mdns",
+     "host": "tower.local"
+    }
+   ],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "mdns",
+     "host": "tower.local"
+    }
+   }
+  },
+  {
+   "alias": null,
+   "username": null,
+   "advertised": [],
+   "state": {
+    "mode": "remote-unavailable"
+   }
+  },
+  {
+   "alias": null,
+   "username": null,
+   "state": {
+    "mode": "remote-unavailable"
+   }
+  },
+  {
+   "alias": "tower",
+   "username": null,
+   "advertised": [
+    {
+     "kind": "tailscale",
+     "host": "tower.tail1234.ts.net",
+     "username": "sam"
+    }
+   ],
+   "state": {
+    "mode": "remote-links",
+    "host": {
+     "kind": "ssh-alias",
+     "host": "tower"
+    }
+   }
+  }
+ ]
+}

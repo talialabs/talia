@@ -31,7 +31,8 @@ const NEW_FROM: &[Beat] = &[
     Beat::new(NEW as f64).easing(Easing::EASE_OUT),
 ];
 
-/// Room on either side in which the content lies, so that the width of the box never wraps it.
+/// Room on either side in which the content lies, so that the width of the box never wraps it: only
+/// the line it stands on does.
 const ASIDE: f32 = 4000.0;
 
 /// What one surface keeps from one drawing to the next. The caller holds one for each.
@@ -133,12 +134,17 @@ impl Surface {
         let place = cx.layout(&format!("{key}-place"));
 
         // Rune's own fade for what a press puts in or takes out would lay the old content over
-        // the new, and is left on under reduced motion.
-        let content = el()
+        // the new, fade what is in the new a second time, and is left on under reduced motion.
+        let mut content = row()
             .key(lies)
             .shrink_by(0.0)
+            .mount_whole()
             .transition(Transition::none())
             .child(content);
+        // Never wider than its line (the pill's `max-width: 100%`).
+        if let Some([_, _, line, _]) = place {
+            content = content.max_w(line);
+        }
         let inside = col()
             .pin(Some(-ASIDE), None, Some(-ASIDE), Some(0.0))
             .items_center()

@@ -555,7 +555,7 @@ impl Main {
             return false;
         }
         // The microphone is open only while its row is looked at.
-        if self.settings_page() != Some(Page::Voice) {
+        if self.own_settings_page() != Some(Page::Voice) {
             self.close_model_test();
             return true;
         }

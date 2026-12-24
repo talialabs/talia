@@ -86,12 +86,18 @@ impl From<Entry> for Definition {
     }
 }
 
-/// In the order they are listed.
+fn read(file: &str) -> Vec<Definition> {
+    let entries: Vec<Entry> = serde_json::from_str(file).expect("the file is generated");
+    entries.into_iter().map(Definition::from).collect()
+}
+
+/// The tools upstream does not have. Each stays unavailable, and so unlisted,
+/// until a person switches it on: until then the lists are upstream's.
+pub static OWN: LazyLock<Vec<Definition>> =
+    LazyLock::new(|| read(include_str!("../data/talia-tools.json")));
+
+/// Upstream's, in the order they are listed.
 pub static DEFINITIONS: LazyLock<Vec<Definition>> = LazyLock::new(|| {
-    let read = |file: &str| -> Vec<Definition> {
-        let entries: Vec<Entry> = serde_json::from_str(file).expect("the file is generated");
-        entries.into_iter().map(Definition::from).collect()
-    };
     let mut all = read(include_str!("../data/tools.json"));
     // Recorded apart, with the flag that brings them: upstream lists them here.
     let after = all.iter().position(|it| it.name == "t3_theme_set");

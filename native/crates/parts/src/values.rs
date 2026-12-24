@@ -155,10 +155,25 @@ pub const CHECKBOX: f32 = 16.0;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:14`
 pub const RING: f32 = 2.0;
 
-/// The same ring: how far from the control.
+/// How much of the words' colour that ring has.
 ///
-/// `refurnish, apps/web/src/components/ui/switch.tsx:14`
-pub const RING_OFFSET: f32 = 1.0;
+/// `refurnish, apps/web/src/index.css:3093`
+pub const FOCUS_INK: f32 = 0.45;
+
+/// The mark in a checkbox.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:37`
+pub const CHECK_ICON: f32 = 12.0;
+
+/// How much of the input colour an unticked box is filled with in a dark window.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:6`
+pub const CHECK_DARK: f32 = 0.32;
+
+/// How much white the track of a switch that is off has in a dark window.
+///
+/// `refurnish, apps/web/src/index.css:1440`
+pub const INPUT_DARK: f32 = 0.11;
 
 // How much of a thing is seen.
 
@@ -294,6 +309,21 @@ pub fn glide(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.2, 0.8, 0.2, 1.0))
 }
 
+/// The dash of a checkbox, on a square of 24.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:48`
+pub const DASH: &str = r#"<path d="M5.252 12h13.496" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>"#;
+
+/// The tick of a checkbox, on a square of 24.
+///
+/// `refurnish, apps/web/src/components/ui/checkbox.tsx:63`
+pub const TICK: &str = r#"<path d="M5.252 12.7 10.2 18.63 18.748 5.37" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>"#;
+
+/// The track of a switch that is off, and the edge of a box, in a light window.
+///
+/// `Tailwind 4.3.3, theme.css:241` (zinc-300)
+pub const INPUT: &str = "#d4d4d8";
+
 /// What is seen of a row that leaves: the first part of the list's movement.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:3`
@@ -314,4 +344,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// e3ad7bb2af748235e072a3aeaeee08a1289da253a9deb1ad44e777e42d2e8d65
+// ff593d93a89de724bc6ab99680d0e5d760aca0e315c3ed010be05660706fbf5d

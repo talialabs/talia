@@ -129,13 +129,14 @@ fn space_pages_the_list_and_a_press_on_its_edge_leaves_it_open() {
 }
 
 #[test]
-fn the_warning_stands_after_the_sign_of_a_newer_version() {
+fn the_warning_stands_before_the_sign_of_a_newer_version() {
     let mut runtime = scene("pressure");
     runtime.update(|app, _| {
         app.releases.found(Newer {
             version: "99.0.0".to_owned(),
             page: "https://example.test/releases".to_owned(),
             notes: String::new(),
+            folder: None,
         });
     });
     settle(&mut runtime);
@@ -144,7 +145,7 @@ fn the_warning_stands_after_the_sign_of_a_newer_version() {
         let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
         found.expect("a sign in the foot").rect[0]
     };
-    assert!(left("release") < left("host-pressure"));
+    assert!(left("host-pressure") < left("release"));
 }
 
 #[test]

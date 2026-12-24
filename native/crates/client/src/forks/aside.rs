@@ -56,7 +56,7 @@ pub fn label(title: &str) -> String {
 }
 
 /// `sanitizeComposerContextLabel`: the kind stands where nothing is left.
-fn label_or(title: &str, kind: &str) -> String {
+pub(crate) fn label_or(title: &str, kind: &str) -> String {
     let plain = |letter: char| matches!(letter, '[' | ']' | '\\') || crate::quotes::space(letter);
     let words: Vec<&str> = title.split(plain).filter(|word| !word.is_empty()).collect();
     let mut units = 0;

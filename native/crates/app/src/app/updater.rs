@@ -3,9 +3,11 @@
 //! installed before a person presses. The work itself, with every check, is in
 //! [`talia_native_client::updater`].
 
+pub mod versions;
+
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,8 +17,10 @@ use std::time::Duration;
 use rune::{AppHandle, QuitResponse, Tx};
 use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
+use talia_native_client::updater::signature;
 use talia_native_client::updater::states::{Action, Status, Update};
 use talia_native_client::updater::swap::{self, Here, NotApplied, Start, Watcher};
+use talia_native_client::updater::versions::{Needs, needs};
 use talia_native_client::updater::{self, Failure, Package, Ready, attempts};
 
 use super::App;
@@ -24,6 +28,8 @@ use super::notices::Notice;
 use super::releases::built_as;
 use crate::release_view::open_page_in;
 
+/// Milliseconds for which it is said that an update went wrong.
+const FAILED: i64 = 30_000;
 /// How long the window of a new version has to stay before that counts as running.
 const STAYS: Duration = Duration::from_secs(2);
 const LOOK: Duration = Duration::from_millis(50);
@@ -67,13 +73,20 @@ pub fn turned_off() -> bool {
 /// update after the app has quit.
 #[must_use]
 pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
-    let mut given = std::env::args_os().skip(1);
+    let given: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if let [asked, app, version] = given.as_slice()
+        && asked == CHECK
+    {
+        return Some(check(Path::new(app), &version.to_string_lossy()));
+    }
+    let mut given = given.into_iter();
     let (Some(one), None) = (given.next(), given.next()) else {
         return None;
     };
     if one == swap::RELEASE {
         let this = built_as()?;
         println!("talia {this}");
+        eprintln!("{}", needs());
         return Some(ExitCode::SUCCESS);
     }
     if one != swap::WATCHER {
@@ -83,10 +96,32 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
         return Some(ExitCode::FAILURE);
     };
     let from = std::io::stdin().lock();
-    match swap::finish(*package, app, this, from, &Here(*package)) {
+    let world = Here::new(*package).idle(rune::system_idle_time);
+    match swap::finish(*package, app, this, from, &world) {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
         swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
             Some(ExitCode::SUCCESS)
+        }
+    }
+}
+
+/// Asks of a version whether this app would install it, as far as its signature and its number go.
+const CHECK: &str = "--check-version";
+
+/// `scripts/check-version`: opens nothing and changes nothing.
+fn check(app: &Path, version: &str) -> ExitCode {
+    if signature::TRIAL {
+        println!("no: this app was built for a trial, and takes any signature");
+        return ExitCode::FAILURE;
+    }
+    match signature::verify(app, version) {
+        Ok(()) => {
+            println!("yes: {version} would be installed");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            println!("no: {why}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -143,7 +178,8 @@ pub fn prove(installed: Installed, window: AppHandle<App>) {
 enum Heard {
     Installed(Result<(), Failure>, Option<NotApplied>),
     Received(f64),
-    Fetched(Result<Ready, Failure>),
+    /// With what it asks for, where that has to be looked at.
+    Fetched(Result<Ready, Failure>, Option<Needs>),
     Prepared(Result<Watcher, Failure>),
 }
 
@@ -170,6 +206,8 @@ pub struct State {
     /// To say once there is a window to say it in.
     trouble: Option<String>,
     proving: bool,
+    /// Those out of a folder on this computer.
+    pub versions: versions::Versions,
 }
 
 impl Default for State {
@@ -191,6 +229,7 @@ impl Default for State {
             watcher: None,
             trouble: None,
             proving: false,
+            versions: versions::Versions::default(),
         }
     }
 }
@@ -245,7 +284,11 @@ impl State {
 
     /// Nothing about the version is changed by a look now.
     pub(super) fn is_busy(&self) -> bool {
-        self.is_downloading() || self.asking || self.watcher.is_some()
+        self.is_downloading()
+            || self.asking
+            || self.preparing
+            || self.versions.waits()
+            || self.watcher.is_some()
     }
 
     pub(super) fn look_started(&mut self) {
@@ -365,7 +408,11 @@ impl App {
         let Some(update) = &mut state.update else {
             return;
         };
-        match (self.releases.failed(), self.releases.newer()) {
+        let newer = self.releases.newer();
+        let failed = { self.releases.failed() }
+            // What lies in a folder is there also without a network.
+            .filter(|_| newer.is_none_or(|newer| newer.folder.is_none()));
+        match (failed, newer) {
             (Some(_), _) if update.is_offered() => {}
             (Some(why), _) => update.check_failed(why),
             (None, Some(newer)) => {
@@ -385,9 +432,13 @@ impl App {
         let Some(version) = update.available.clone() else {
             return;
         };
+        // A copy costs nothing, so one out of a folder is only not tried again while the app runs.
+        let is_local = newer.is_some_and(|newer| newer.folder.is_some());
+        let failed = is_local && state.versions.failed.as_ref() == Some(&version);
         if update.status == Status::Available
             && update.not_applied.as_ref() != Some(&version)
-            && attempts::begin(&self.store, &version, false, now)
+            && !failed
+            && (is_local || attempts::begin(&self.store, &version, false, now))
         {
             self.fetch_update(false);
         }
@@ -404,7 +455,7 @@ impl App {
                 let _ = attempts::begin(&self.store, &version, true, now);
                 self.fetch_update(true);
             }
-            (Action::Install, _) => self.updater.asking = self.updater.ready.is_some(),
+            (Action::Install, _) => self.begin_restart(),
             _ => {}
         }
     }
@@ -423,7 +474,10 @@ impl App {
         update.download_started();
         state.pressed = pressed;
         state.ready = None;
-        let (source, given_up) = (state.source.clone(), state.given_up.clone());
+        state.versions.needs = None;
+        let is_local = { state.release.as_ref() }.is_some_and(|one| one.folder.is_some());
+        let source = versions::source(state.release.as_ref(), &state.source);
+        let given_up = state.given_up.clone();
         self.update_job("update-download", move |say| {
             let Installed { package, app, this } = &installed;
             let mut said = 0.0;
@@ -433,14 +487,16 @@ impl App {
                     say(Heard::Received(said));
                 }
             };
-            Heard::Fetched(swap::get(
+            let fetched = swap::get(
                 &source,
                 (*package, app),
                 (this, &version),
-                &Here(*package),
+                &Here::new(*package),
                 &given_up,
                 &mut heard,
-            ))
+            );
+            let asks = is_local && fetched.is_ok();
+            Heard::Fetched(fetched, asks.then(|| Needs::of(*package, app)))
         });
     }
 
@@ -448,20 +504,43 @@ impl App {
     pub fn update_later(&mut self) {
         self.updater.asking = false;
         self.updater.preparing = false;
+        self.updater.versions.wait_no_more();
     }
 
     /// "Restart to update" of the question.
     pub fn restart_to_update(&mut self) {
+        self.updater.versions.unasked = None;
+        self.restart();
+    }
+
+    fn restart(&mut self) {
         let state = &mut self.updater;
-        let (Some(installed), Some(ready)) = (state.installed.clone(), state.ready.clone()) else {
-            return;
-        };
-        if !state.asking || std::mem::replace(&mut state.preparing, true) {
+        let refused = |update: &Update| update.refused.is_some();
+        if state.update.as_ref().is_some_and(refused) {
+            state.asking = false;
             return;
         }
+        if state.asking && !std::mem::replace(&mut state.preparing, true) {
+            self.write_down_first();
+        }
+    }
+
+    fn prepare_update(&mut self) {
+        let state = &mut self.updater;
+        let (Some(installed), Some(ready)) = (state.installed.clone(), state.ready.clone()) else {
+            state.asking = false;
+            state.preparing = false;
+            return;
+        };
         self.update_job("update-prepare", move |_| {
             let Installed { package, app, this } = &installed;
-            Heard::Prepared(swap::prepare(*package, app, this, &ready, &Here(*package)))
+            Heard::Prepared(swap::prepare(
+                *package,
+                app,
+                this,
+                &ready,
+                &Here::new(*package),
+            ))
         });
     }
 
@@ -477,7 +556,7 @@ impl App {
                         update.received(percent);
                     }
                 }
-                Heard::Fetched(fetched) => self.update_fetched(fetched),
+                Heard::Fetched(fetched, needs) => self.update_fetched(fetched, needs),
                 Heard::Prepared(prepared) => self.update_prepared(prepared, tx),
             }
         }
@@ -495,7 +574,8 @@ impl App {
         let update = self.updater.update.as_ref()?;
         let version = update.version().filter(|_| update.needs_its_page())?;
         let known = [self.releases.newer(), self.updater.release()];
-        { known.into_iter().flatten() }.find(|release| release.version == version)
+        { known.into_iter().flatten() }
+            .find(|release| release.version == version && release.folder.is_none())
     }
 
     fn update_error(&mut self, title: &str, words: String) {
@@ -503,11 +583,13 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let mut notice = Notice::error(title).text(words);
+        // The person may still look at how the app came back.
+        let mut notice = Notice::error(title).text(words).lasting(FAILED);
         if let Some(page) = page {
             notice = notice.action_tx("Open downloads", move |main, tx| {
                 open_page_in(main, &page, tx);
             });
+            notice = notice.action_goes();
         }
         main.notify(notice);
     }
@@ -535,25 +617,37 @@ impl App {
         }
     }
 
-    fn update_fetched(&mut self, fetched: Result<Ready, Failure>) {
+    fn update_fetched(&mut self, fetched: Result<Ready, Failure>, needs: Option<Needs>) {
         let state = &mut self.updater;
         let Some(update) = &mut state.update else {
             return;
         };
         let pressed = std::mem::take(&mut state.pressed);
+        let is_local = { state.release.as_ref() }.is_some_and(|one| one.folder.is_some());
+        // What lies ready out of a folder is told by `versions_tick`.
+        state.versions.needs = needs;
         match fetched {
             Ok(ready) => {
                 update.download_done(&ready.version);
                 attempts::done(&self.store, &ready.version);
                 state.ready = Some(ready);
-                if let (true, Some(main)) = (pressed, self.main_mut()) {
+                if let (true, Some(main)) = (pressed && !is_local, self.main_mut()) {
                     let words = "Restart the app from the update button to install it.";
                     main.notify(Notice::success("Update downloaded").text(words));
                 }
             }
+            // The watcher of the last update is about to end: this is looked for again.
+            Err(Failure::Busy) if is_local && !pressed => {
+                update.forget_offer();
+                self.releases.in_folder = None;
+            }
             Err(why) => {
+                if is_local {
+                    state.versions.failed.clone_from(&update.available);
+                }
                 update.download_failed(&why.to_string());
-                if pressed {
+                // Whoever put it into the folder waits for it.
+                if pressed || is_local {
                     self.update_error("Could not download update", why.to_string());
                 }
             }
@@ -568,14 +662,19 @@ impl App {
             return;
         }
         match prepared {
+            // Between the press and now an agent has begun to work.
+            Ok(_) if self.stops_agents_unasked() => {}
+            // Or it can no longer be installed; the notice says why.
+            Ok(_) if { self.updater.update.as_ref() }.is_some_and(|one| one.refused.is_some()) => {}
             Ok(watcher) => {
-                state.watcher = Some(watcher);
+                self.updater.watcher = Some(watcher);
                 // Everything a quit asks about is asked now. `Tx::quit` asks nobody.
                 if super::quit_requested(self, tx) == QuitResponse::Quit {
                     tx.quit();
                 }
             }
             Err(why) => {
+                let state = &mut self.updater;
                 let words = why.to_string();
                 if let Some(update) = &mut state.update {
                     if matches!(why, Failure::Busy | Failure::Place(_)) {
@@ -595,11 +694,8 @@ impl App {
     /// How many threads run on the server that ends with the app, and on others.
     #[must_use]
     pub fn threads_running(&self) -> (usize, usize) {
-        let Some(main) = self.main() else {
-            return (0, 0);
-        };
         let (mut here, mut elsewhere) = (0, 0);
-        for (server, screen) in self.every_screen(main) {
+        for (server, screen) in self.screens_to_ask() {
             let running = screen.running_threads();
             if self.here.ends_with_the_app(server) {
                 here += running;
