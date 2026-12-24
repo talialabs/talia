@@ -334,9 +334,10 @@ fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
 fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
     let mut runtime = drafted();
     let row = |runtime: &Runtime<App>| {
-        let found = runtime.elements().into_iter().find(|one| {
-            one.path.contains("/threads/t3/card/") && one.path.ends_with("row-discard")
-        });
+        let found = runtime
+            .elements()
+            .into_iter()
+            .find(|one| one.path.contains("/t3/card/") && one.path.ends_with("row-discard"));
         found.map(|one| one.path.clone())
     };
     let button = row(&runtime).expect("a thread with words says so");

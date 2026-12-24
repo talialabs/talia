@@ -26,7 +26,7 @@ const CTRL: Mods = Mods {
     alt: false,
     logo: false,
 };
-const SHIFT: Mods = Mods {
+pub(crate) const SHIFT: Mods = Mods {
     cmd: false,
     shift: true,
     ctrl: false,
@@ -34,7 +34,7 @@ const SHIFT: Mods = Mods {
     logo: false,
 };
 
-fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
+pub(crate) fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
     runtime.physical_input(PhysicalInput::Modifiers(mods));
     runtime.click(key);
     runtime.physical_input(PhysicalInput::Modifiers(Mods::default()));
@@ -53,7 +53,7 @@ pub(crate) fn picked(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// The commands sent so far, with the numbers their answers go by.
-fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     let mut all = Vec::new();
     for action in actions(runtime) {
         if let Action::Call { number, call } = action
@@ -70,11 +70,11 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     all
 }
 
-fn commands(runtime: &Runtime<App>) -> Vec<Value> {
+pub(crate) fn commands(runtime: &Runtime<App>) -> Vec<Value> {
     sent(runtime).into_iter().map(|(_, value)| value).collect()
 }
 
-fn command(kind: &str, thread: &str) -> Value {
+pub(crate) fn command(kind: &str, thread: &str) -> Value {
     json!({"type": kind, "threadId": thread})
 }
 
@@ -98,7 +98,7 @@ pub(crate) fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Opti
     settle(runtime);
 }
 
-fn entries(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn entries(runtime: &Runtime<App>) -> Vec<String> {
     let mut all = Vec::new();
     for one in runtime.elements() {
         if one.role == "menuitem"
@@ -110,7 +110,7 @@ fn entries(runtime: &Runtime<App>) -> Vec<String> {
     all
 }
 
-fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+pub(crate) fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let all = main_of(runtime).notices_said().into_iter();
     all.map(|(_, title, text)| (title, text.unwrap_or_default()))
         .collect()
