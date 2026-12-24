@@ -28,6 +28,7 @@ pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
     if short || !may_move(app) || main.sidebar_hidden || !main.list_is_told() {
         return false;
     }
+    let _once = app.kept_list.steady();
     let order = tidy::drawn(app);
     let moves = main.list_would_move(&order, tidy::open_shelves(main, &app.one_list(main)));
     if moves {

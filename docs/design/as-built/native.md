@@ -2536,6 +2536,14 @@ What the app costs while nobody touches it is decided in four places.
   built anew only if something drawn differs. Both comparisons name every field, so a new one does
   not compile until somebody has thought of it.
 
+- **The list of all threads** (`one_list::Kept`). Measured on a Mac with some 2,000 threads and several
+  servers: a picture of the window took 40 to 60 ms, two or three times a second, and most of it was
+  this list, put together twice a picture with every row copied for its project's shared name. While
+  a picture is made it is now put together once, and a row under a shared name is made once for as
+  long as the row itself is the same. A test build puts it together again and compares.
+- **When to look again** (`App::next_change_of`) is asked at every turn. The subagents of the open
+  thread are asked last, and only if one of them is at work: their rows shorten what each said.
+
 `tests/it/at_rest.rs` steps every scene and fails where a sign needs whole frames.
 
 Missing: a window behind an ordinary window of the same size still counts as visible for macOS

@@ -872,7 +872,10 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    let drawn = drawn(app, cx);
+    let drawn = {
+        let _once = app.kept_list.steady();
+        drawn(app, cx)
+    };
     front::seen(app, &drawn);
     broadcast_view::shown(app, drawn)
 }
