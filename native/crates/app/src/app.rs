@@ -1354,6 +1354,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
+    app.look_past_parting();
     changed |= app.hear_parked();
     changed |= app.icons_tick(app.time());
     app.sync_forwards();
@@ -1367,6 +1368,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.relay_sought(tx);
+    changed |= app.go_on_from_parted(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();

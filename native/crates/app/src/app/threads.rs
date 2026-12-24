@@ -56,6 +56,10 @@ pub struct State {
     deleting: HashSet<String>,
     /// And those whose archiving is.
     archiving: HashSet<String>,
+    /// Those a command that takes them out of the list is not answered for.
+    parking: HashSet<String>,
+    /// The open thread that was told to leave the list.
+    parting: Option<menu::Parting>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
 }

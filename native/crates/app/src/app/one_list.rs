@@ -470,6 +470,21 @@ impl App {
         true
     }
 
+    /// The threads that come after `thread` of the shown server in the list of all servers, from
+    /// the top again after the last; `None` where the list does not have it.
+    pub(in crate::app) fn listed_after(
+        &self,
+        main: &Main,
+        thread: &str,
+    ) -> Option<Vec<(Arc<str>, String)>> {
+        let own = self.shown_server();
+        let stops = self.stops(main, &self.one_list(main));
+        let at = { stops.iter() }.position(|(_, server, id)| **server == *own && id == thread)?;
+        let after = stops[at + 1..].iter().chain(&stops[..at]);
+        let after = after.map(|(_, server, id)| (Arc::clone(server), id.clone()));
+        Some(after.collect())
+    }
+
     /// Keeps the servers that are not shown in step with the window: its open shelves, so that
     /// they ask for what their drawn rows need, and its search and the palette's, so that each
     /// searches its own messages. Returns when to look again for a search.

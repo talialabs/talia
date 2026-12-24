@@ -402,6 +402,9 @@ fn together(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
             main.send_together(ids, &told, &one);
         }
     }
+    if let Some(main) = app.main_mut() {
+        main.part_with(picks);
+    }
 }
 
 pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
