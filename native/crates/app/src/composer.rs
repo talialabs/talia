@@ -2,8 +2,8 @@
 //! unless there is something to send.
 
 use rune::{
-    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration, Tx,
-    col, el, icon, row, text,
+    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration,
+    TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Spinner, TextArea};
 use talia_native_client::connection::State as Connection;
@@ -30,7 +30,7 @@ use crate::{
 pub const FIELD: &str = "message";
 
 /// Escape in the field comes after every menu, card and dialog.
-const LAST: EscapeBand = EscapeBand::new("message", -100);
+pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
@@ -307,14 +307,22 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     thread.is_some_and(|thread| paste(app, event, &thread))
 }
 
-/// Escape in the field, when nothing that lies over the window was there to be closed
-/// (`deferEscapeStop` in `useChatShortcuts.ts`). The field alone would only lose the keyboard:
-/// here Escape also stops the turn.
-fn escape(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = { app.main_mut() }.filter(|main| main.editing_queued().is_some()) {
-        main.cancel_queued_edit();
-    } else if !keys::key(app, &KeyEvent::from(Key::Escape), tx) {
-        tx.blur();
+/// Escape in a message field, also a side chat's, when nothing that lies over the window was there
+/// to be closed (`deferEscapeStop` in `useChatShortcuts.ts`). The thread's own stops the turn, but
+/// only while it is empty. The field keeps the keyboard, whatever comes of it: it would lose it by
+/// itself, and the next Escape would then stop a turn while words stand in it.
+pub(crate) fn escape(app: &mut App, tx: &mut Tx) {
+    let several = app.main_mut().is_some_and(|main| {
+        let side = main.side_has_keyboard().map(str::to_owned);
+        let field = match &side {
+            Some(thread) => main.side_field(thread),
+            None => Some(&mut main.draft),
+        };
+        field.is_some_and(TextEdit::clear_extra_carets)
+    });
+    // More than one caret becomes one again, as in every field of this app.
+    if !several {
+        keys::key(app, &KeyEvent::from(Key::Escape), tx);
     }
 }
 
