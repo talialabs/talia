@@ -1,6 +1,6 @@
 # talia-reports
 
-Reports of faults in talia itself, which upstream does not have. An agent files one with the tool `talia_report`, a person with `talia report`. Each is one JSON file in `<state>/reports`. **Nothing is sent**: the crate has no way to the network.
+Reports of faults in talia itself, which upstream does not have. An agent files one with the tool `talia_report`, a person with `talia report`. Each is one JSON file in `<state>/reports`. **Nothing is sent**: the crate has no way to the network. `talia-report-sender` sends one when its user presses for that one.
 
 - `lib.rs`: what a report holds (fixed lists for kind and place, the name of one of talia's tools or commands (`data/tools.txt`, `data/commands.txt`; `talia-mcp` and `talia-cli` test that none is missing), three short texts), and `clean`, the filter.
 - `scrub.rs`: upstream's `scrubFeedback.ts`, moved here from `talia-feedback`, which uses it for `t3_feedback`.
@@ -19,7 +19,7 @@ It is no promise: a name nobody told it of stays (`a_name_nobody_told_it_of_stay
 
 ## The filter for what may be public
 
-`issue` makes the exact text of an issue out of a report, or says why not. **Nothing uses it yet; nothing is sent.** It turns the filter round: a text passes only if
+`issue` makes the exact text of an issue out of a report, or says why not. `talia-report-sender` shows it and, after a press, sends it. It turns the filter round: a text passes only if
 
 - `clean` finds nothing in it, and no known name of six letters or more is in it, also inside another word;
 - every word is on the list of plain words (`data/words.txt`: 6,500 words: those that talia's and upstream's own writing uses and the dictionary has, read one by one, and their other forms; left out are words that announce a secret or are often a name), a tool's name, or a number of four digits at most, and no two numbers in a row, also not with a dash or a new line between them (a phone, a card);
@@ -33,9 +33,9 @@ What it cannot know: a private thing said in plain words alone, where nobody tol
 
 ## A yes that an agent cannot give
 
-There is none on this machine. An agent with a shell runs as its user: it can write a switch's file, make itself a sign-in as the command does, and fake a terminal; with `gh` it can file issues without talia. So there is no switch for sending, and no command.
+There is none on this machine. An agent with a shell runs as its user: it can write a switch's file, make itself a sign-in as the command does, and fake a terminal; with `gh` it can file issues without talia. So there is no switch for sending, and no command: every report waits for a press of its own in the app.
 
 ## What is missing
 
-- Sending a report on, by a press of its user on that one report, and hearing what became of it.
+- Hearing what became of a report that was sent.
 - The command knows the machine's names and its own folder, not the server's projects. Whatever sends a report must run `issue` on it with the server's names.
