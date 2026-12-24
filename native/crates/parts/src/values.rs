@@ -172,6 +172,53 @@ pub const DIMMED: f32 = 0.64;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:31`
 pub const MIXED: f32 = 0.7;
 
+// A surface that changes its size: the pill above the composer.
+
+/// Its width glides; so does the way it comes from.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:52`
+pub const GROW_WIDE: f32 = 0.26;
+
+/// Its height glides.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:58`
+pub const GROW_HIGH: f32 = 0.24;
+
+/// Its corner turns.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:59`
+pub const GROW_CORNER: f32 = 0.22;
+
+/// It fades in.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:55`
+pub const SURFACE_SEEN: f32 = 0.15;
+
+/// It goes.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:68`
+pub const SURFACE_GONE: f32 = 0.14;
+
+/// How far below its place it comes from and goes to.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:64`
+pub const SURFACE_LOWER: f32 = 3.0;
+
+/// How small it is there.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:64`
+pub const SURFACE_SMALLER: f32 = 0.94;
+
+/// What is new in it fades in.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:388`
+pub const NEW: f32 = 0.18;
+
+/// How far below its place what is new comes from.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:394`
+pub const NEW_LOWER: f32 = 2.0;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -239,6 +286,14 @@ pub fn slide(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.22, 1.0, 0.36, 1.0))
 }
 
+/// A surface that changes its size.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:52`
+#[must_use]
+pub fn glide(time: f32) -> Curve {
+    Curve::tween(time, Easing::cubic(0.2, 0.8, 0.2, 1.0))
+}
+
 /// What is seen of a row that leaves: the first part of the list's movement.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:3`
@@ -259,4 +314,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 695c946275ca1c2b66f3805f2294c09e4fd242097b4f845d1ce30fea56d209aa
+// e3ad7bb2af748235e072a3aeaeee08a1289da253a9deb1ad44e777e42d2e8d65

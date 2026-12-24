@@ -1,0 +1,201 @@
+//! One box, held at the middle of its bottom edge, that glides to the size of whatever is in it
+//! (refurnish's pill: `ComposerActivityPill.css`). It comes and goes with a fade, and what is new
+//! in it fades in.
+//!
+//! It takes no room where it is put: it floats upward from there, over what is above. Nothing
+//! `rune-kit` has does this, and Rune has no width that follows its content, so the content is
+//! measured where it lies and the box is told its size. It is measured with [`Cx::layout`], in the
+//! drawing that changes it, so that there is no moment at which the box says it stands still while
+//! what is in it has already moved.
+//!
+//! Where nobody pressed (a server's news, a timer) the size still glides: what is in the box lies
+//! at its new place at once, and only the box's edges travel. The box comes, goes and turns its
+//! corner at once then, unless the drawing moves this place ([`crate::news::News`]).
+//!
+//! The corner turns on a spring of [`GROW_CORNER`], since Rune has no curve for a corner alone.
+
+use std::cell::Cell;
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+use std::rc::Rc;
+
+use rune::{Beat, Cx, Easing, El, Sequence, Spring, Transition, TxHandler, Vec2, col, el, row};
+
+use crate::values::{
+    GROW_CORNER, GROW_HIGH, GROW_WIDE, NEW, NEW_LOWER, SURFACE_GONE, SURFACE_LOWER, SURFACE_SEEN,
+    SURFACE_SMALLER, ease, glide,
+};
+
+/// What is new in it: from below, on the browser's `ease-out`.
+const NEW_FROM: &[Beat] = &[
+    Beat::new(0.0).opacity(0.0).translate(0.0, NEW_LOWER),
+    Beat::new(NEW as f64).easing(Easing::EASE_OUT),
+];
+
+/// Room on either side in which the content lies, so that the width of the box never wraps it.
+const ASIDE: f32 = 4000.0;
+
+/// What one surface keeps from one drawing to the next. The caller holds one for each.
+#[derive(Clone, Default)]
+pub struct Surface(Rc<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    /// The content's own size, once it has been laid out.
+    size: Cell<Option<[f32; 2]>>,
+    /// What was last drawn; nothing while the surface is away.
+    drawn: Cell<Option<Drawn>>,
+    /// When the last movement is over, on Rune's clock.
+    rests: Cell<f64>,
+}
+
+/// What of a drawing moves something when it changes.
+#[derive(Clone, Copy, PartialEq)]
+struct Drawn {
+    /// The content's name.
+    face: u64,
+    size: [f32; 2],
+    /// Where the box stands: the left, the top and the width of the line it stands on.
+    place: [f32; 3],
+}
+
+impl Drawn {
+    /// How long the movement from `old` takes.
+    fn time(&self, old: Option<Self>) -> f32 {
+        let Some(old) = old else {
+            return GROW_WIDE;
+        };
+        let changed = |one: f32, other: f32| (one - other).abs() > 0.5;
+        let wider = changed(old.size[0], self.size[0])
+            || old
+                .place
+                .iter()
+                .zip(self.place)
+                .any(|(one, other)| changed(*one, other));
+        if wider {
+            GROW_WIDE
+        } else if changed(old.size[1], self.size[1]) {
+            GROW_HIGH
+        } else if old.face != self.face {
+            NEW
+        } else {
+            0.0
+        }
+    }
+
+    fn name(&self) -> u64 {
+        // Half a point, as Rune reports layout.
+        let half = |one: f32| (one * 2.0).round() as i64;
+        let parts = (self.size.map(half), self.place.map(half));
+        BuildHasherDefault::<DefaultHasher>::default().hash_one((self.face, parts))
+    }
+}
+
+impl Surface {
+    /// Since when its place and size have not moved, and nothing new has come into it: seconds on
+    /// Rune's clock ([`rune::Tx::clock`]). `None` while it moves, and where it is not there.
+    #[must_use]
+    pub fn still_since(&self, now: f64) -> Option<f64> {
+        let rests = self.0.rests.get();
+        (self.0.drawn.get().is_some() && now >= rests).then_some(rests)
+    }
+
+    /// The surface where it is put, with `content` in `frame`, which is keyed `key` and has the
+    /// look (ground, line, shadow) and the name. `content` is named, so that another name is new
+    /// content, and has its own width where it is not to be as wide as its longest line. `None`
+    /// takes the surface away.
+    #[must_use]
+    pub fn draw<S>(
+        &self,
+        cx: &mut Cx<S>,
+        key: &str,
+        frame: El,
+        corner: f32,
+        content: Option<(&str, El)>,
+    ) -> El {
+        let holder = row()
+            .key(format!("{key}-place"))
+            .w_full()
+            .h(0.0)
+            .justify_center()
+            .items_end();
+        let Some((name, content)) = content else {
+            self.0.size.set(None);
+            self.0.drawn.set(None);
+            return holder;
+        };
+        let reduced = cx.is_reduced_motion();
+        let face = BuildHasherDefault::<DefaultHasher>::default().hash_one(name);
+        let lies = format!("{key}-face-{name}");
+        let measured = cx.layout_size(&lies);
+        if measured.is_some() {
+            self.0.size.set(measured);
+        }
+        let place = cx.layout(&format!("{key}-place"));
+
+        // Rune's own fade for what a press puts in or takes out would lay the old content over
+        // the new, and is left on under reduced motion.
+        let content = el()
+            .key(lies)
+            .shrink_by(0.0)
+            .transition(Transition::none())
+            .child(content);
+        let inside = col()
+            .pin(Some(-ASIDE), None, Some(-ASIDE), Some(0.0))
+            .items_center()
+            .child(if reduced {
+                content
+            } else {
+                content.sequence(Sequence::new(NEW_FROM))
+            });
+        let mut frame = frame
+            .key(key.to_owned())
+            .shrink_by(0.0)
+            .radius(corner)
+            .clip_rounded(corner)
+            .motion(Spring::new(GROW_CORNER, 0.0))
+            .origin(0.5, 1.0)
+            // A press on its ground stops there, not at what lies under it.
+            .on_background_press(TxHandler::any(rune::Tx::live_only))
+            .child(inside);
+        // The size last measured, also in the pass that has not yet measured new content.
+        if let Some([width, height]) = self.0.size.get() {
+            frame = frame
+                .animated_width(width, glide(GROW_WIDE))
+                .animated_height(height, glide(GROW_HIGH));
+        }
+        let frame = if reduced {
+            frame.transition(Transition::none())
+        } else {
+            frame
+                .transition(Transition::offset(0.0, SURFACE_LOWER).combined(
+                    Transition::scale_anchor(SURFACE_SMALLER, Vec2::new(0.5, 1.0)),
+                ))
+                // The way takes as long as the width's.
+                .transition_motion(glide(GROW_WIDE), glide(SURFACE_GONE))
+                .transition_opacity_motion(ease(SURFACE_SEEN), ease(SURFACE_GONE))
+        };
+        let holder = holder.child(frame);
+
+        let (Some(size), Some([x, y, width, _])) = (measured, place) else {
+            return holder;
+        };
+        let drawn = Drawn {
+            face,
+            size,
+            place: [x, y, width],
+        };
+        // Comes into the window in the frame that first shows the change, and takes the time.
+        let kept = self.0.clone();
+        holder.child(
+            el().key(format!("{key}-at-{}", drawn.name()))
+                .pin(Some(0.0), Some(0.0), None, None)
+                .on_mount_any(move |tx| {
+                    let old = kept.drawn.replace(Some(drawn));
+                    let time = if reduced { 0.0 } else { drawn.time(old) };
+                    kept.rests
+                        .set(kept.rests.get().max(tx.clock() + f64::from(time)));
+                    tx.live_only();
+                }),
+        )
+    }
+}

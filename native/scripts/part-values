@@ -28,6 +28,7 @@ TAILWIND = "4.3.3"
 CSS = "apps/web/src/index.css"
 UI = "apps/web/src/components/ui/"
 SIDE = "apps/web/src/components/"
+PILL = SIDE + "chat/ComposerActivityPill.css"
 
 ms = lambda one: float(one) / 1000
 rem = lambda one: float(one) * 16
@@ -73,6 +74,16 @@ VALUES = [
     ("# How much of a thing is seen."),
     ("DIMMED", "A control that is switched off.", "calm", UI + "switch.tsx", r"data-disabled:opacity-(\d+)", part),
     ("MIXED", "The knob of a switch that is on for some.", "calm", UI + "switch.tsx", r"translate-x-\[calc\(\(var\(--thumb-size\)-4px\)/2\)\] opacity-(\d+)", part),
+    ("# A surface that changes its size: the pill above the composer."),
+    ("GROW_WIDE", "Its width glides; so does the way it comes from.", "calm", PILL, r"--pill-move: (\d+)ms", ms),
+    ("GROW_HIGH", "Its height glides.", "calm", PILL, r"height ([\d.]+)s cubic-bezier", same),
+    ("GROW_CORNER", "Its corner turns.", "calm", PILL, r"border-radius ([\d.]+)s ease", same),
+    ("SURFACE_SEEN", "It fades in.", "calm", PILL, r"opacity (\d+)ms ease,", ms),
+    ("SURFACE_GONE", "It goes.", "calm", PILL, r"transition-duration: (\d+)ms;", ms),
+    ("SURFACE_LOWER", "How far below its place it comes from and goes to.", "calm", PILL, r"translateY\((\d+)px\) scale", same),
+    ("SURFACE_SMALLER", "How small it is there.", "calm", PILL, r"translateY\(\d+px\) scale\(([\d.]+)\)", same),
+    ("NEW", "What is new in it fades in.", "calm", PILL, r"activity-reveal (\d+)ms ease-out", ms),
+    ("NEW_LOWER", "How far below its place what is new comes from.", "calm", PILL, r"@keyframes activity-reveal \{\s+from \{\s+opacity: 0;\s+transform: translateY\((\d+)px\)", same),
     ("# How small something is before it comes, and after it went."),
     ("SMALLER", "A popover and a tooltip.", "web", UI + "popover.tsx", r"data-starting-style:scale-(\d+)", part),
 ]
@@ -83,6 +94,7 @@ CURVES = [
     ("even", "The class `ease-in-out`, and a transition that names no curve.", "tailwind", "theme.css", r"--default-transition-timing-function: cubic-bezier\(([^)]+)\)"),
     ("drawer", "What is drawn in from an edge.", "web", CSS, r"--ease-drawer: cubic-bezier\(([^)]+)\)"),
     ("slide", "A message over the window.", "web", UI + "toast.tsx", r"transform_\.5s_cubic-bezier\(([^)]+)\)"),
+    ("glide", "A surface that changes its size.", "calm", PILL, r"--pill-move: \d+ms cubic-bezier\(([^)]+)\)"),
 ]
 # The curves CSS itself names (css-easing-1).
 NAMED = {"ease-out": "0, 0, 0.58, 1", "translate": "0.25, 0.1, 0.25, 1"}
