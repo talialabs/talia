@@ -11,8 +11,8 @@ use talia_native_client::time::Millis;
 
 use crate::app::forks::{Agent, Agents, Card, Group, Line, Merge, Parent, Section};
 use crate::app::glance::card::Part;
-use crate::details_card_view::{heading, section_body};
 use crate::app::{App, Main};
+use crate::details_card_view::{heading, section_body};
 use crate::glance_card_view;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};

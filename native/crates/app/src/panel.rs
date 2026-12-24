@@ -123,9 +123,9 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     let waits = repository && folder.is_some() && !main.has_no_repository();
     let branch = main.branch().filter(|_| repository);
     let git = main.card_shows("gitActions") && (repository || main.offers_git_init());
-    let changes = main.own_changes().filter(|changes| {
-        repository && folder.is_some_and(|thread| thread.cwd == changes.cwd)
-    });
+    let changes = main
+        .own_changes()
+        .filter(|changes| repository && folder.is_some_and(|thread| thread.cwd == changes.cwd));
     let changes_row = main.card_shows("changes") && (waits || changes.is_some());
     let branch_row = main.card_shows("branch") && (waits || branch.is_some());
     let opens = git_actions::opens(main) && main.card_shows("openIn");

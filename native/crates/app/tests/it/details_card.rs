@@ -627,7 +627,10 @@ fn at(runtime: &Runtime<App>, path: &str) -> [f32; 4] {
     let ends = format!("/{path}");
     let elements = runtime.elements().into_iter();
     let mut found = elements.filter(|element| element.path.ends_with(&ends));
-    found.next().unwrap_or_else(|| panic!("{path} is drawn")).rect
+    found
+        .next()
+        .unwrap_or_else(|| panic!("{path} is drawn"))
+        .rect
 }
 
 #[test]
@@ -635,7 +638,14 @@ fn the_card_is_one_surface_with_rows_of_28_grouped_by_kind() {
     let runtime = scene("details-calm");
     let [x, _, width, _] = drawn_at(&runtime, "card-surface");
     assert_eq!(width, 280.0);
-    for block in ["environment", "workspace", "branch", "git", "scripts", "context"] {
+    for block in [
+        "environment",
+        "workspace",
+        "branch",
+        "git",
+        "scripts",
+        "context",
+    ] {
         let [left, _, wide, high] = drawn_at(&runtime, &format!("block-{block}"));
         assert_eq!((left, wide, high), (x, 280.0, 28.0), "{block}");
     }
@@ -644,7 +654,11 @@ fn the_card_is_one_surface_with_rows_of_28_grouped_by_kind() {
     assert_eq!((left, wide), (x + 7.0, 266.0));
     // Neighbours of one kind stand without room between them, meters 2 apart; a group of another
     // kind comes after 5, a line and 5.
-    for (one, next) in [("workspace", "branch"), ("branch", "git"), ("git", "scripts")] {
+    for (one, next) in [
+        ("workspace", "branch"),
+        ("branch", "git"),
+        ("git", "scripts"),
+    ] {
         let room = between(&runtime, &format!("block-{one}"), &format!("block-{next}"));
         assert_eq!(room, 0.0, "{one} and {next}");
     }
@@ -700,7 +714,11 @@ fn the_branch_and_changes_rows_stand_before_git_has_answered() {
     });
     settle(&mut runtime);
     assert_eq!(tops(&runtime), answered);
-    assert!(has(&runtime, "Branch: feat/fog-signal"), "{:?}", names(&runtime));
+    assert!(
+        has(&runtime, "Branch: feat/fog-signal"),
+        "{:?}",
+        names(&runtime)
+    );
 }
 
 #[test]
