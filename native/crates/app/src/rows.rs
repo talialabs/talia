@@ -256,38 +256,44 @@ fn earlier(look: &Look, older: Older) -> El {
 fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
     let toggles = key.to_owned();
     let quiet = look.muted.alpha(0.85);
-    // The whole line takes the press.
-    col().pt(16.0).pb(4.0).child(
-        row()
-            .key("fold")
-            .h(24.0)
-            .pl(4.0)
-            .gap(4.0)
-            .items_center()
-            .radius(6.0)
-            .hover_group()
-            .role("button")
-            .label(label)
-            .expanded(open)
-            .focusable(true)
-            .press_on_return()
-            .keyboard_focus_only()
-            .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
-            .child(
-                text(label)
-                    .font(WORK)
-                    .color(quiet)
-                    .group_color(look.text)
-                    .font_features([(*b"tnum", 1)]),
-            )
-            .child(chevron(look, open).color(quiet).group_color(look.text))
-            .children(diff.map(|(added, removed)| {
-                row()
-                    .grow(1.0)
-                    .justify_end()
-                    .child(diff_stat::view(look, added, removed))
-            })),
-    )
+    let button = row()
+        .key("fold")
+        .h(24.0)
+        .px(4.0)
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .hover_group()
+        .hover_fill(look.text.alpha(0.05))
+        .role("button")
+        .label(label)
+        .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
+        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
+        .child(
+            text(label)
+                .font(WORK)
+                .color(quiet)
+                .group_color(look.text)
+                .font_features([(*b"tnum", 1)]),
+        )
+        .child(chevron(look, open).color(quiet).group_color(look.text));
+    col()
+        .pt(16.0)
+        .pb(4.0)
+        .child(
+            row()
+                .items_center()
+                .child(button)
+                .children(diff.map(|(added, removed)| {
+                    row()
+                        .grow(1.0)
+                        .justify_end()
+                        .child(diff_stat::view(look, added, removed))
+                })),
+        )
 }
 
 pub(crate) fn chevron(look: &Look, open: bool) -> El {

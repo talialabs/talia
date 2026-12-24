@@ -410,3 +410,18 @@ fn a_run_is_sent_again_only_once_the_thread_has_the_access_that_was_chosen() {
         assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
     }
 }
+
+#[test]
+fn a_fold_is_pressed_by_its_words_not_by_the_room_beside_them() {
+    let mut runtime = scene("tools");
+    let rows = |runtime: &Runtime<App>| main_of(runtime).rows.len();
+    let open = rows(&runtime);
+    let [x, y, width, height] = keyed(&runtime, "fold").rect;
+    let [beside, middle] = [x + width + 100.0, y + height / 2.0];
+    runtime.pointer_down(beside, middle);
+    runtime.pointer_up(beside, middle);
+    settle(&mut runtime);
+    assert_eq!(rows(&runtime), open, "nothing beside the words is pressed");
+    click(&mut runtime, "fold");
+    assert!(rows(&runtime) < open);
+}
