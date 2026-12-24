@@ -37,10 +37,11 @@ pub(crate) fn ink_of(look: &Look, mark: Mark) -> Color {
 /// it. It holds still while the user is in another app.
 fn pulsing(look: &Look, picture: El) -> El {
     let picture = picture.a11y_hidden();
+    // Another key, so another element: one that loses its movement goes on asking Rune for frames.
     if look.away.get() {
-        picture
+        picture.key("rests")
     } else {
-        picture.cycle(PULSE)
+        picture.key("pulses").cycle(PULSE)
     }
 }
 
