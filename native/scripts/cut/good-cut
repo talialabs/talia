@@ -7,7 +7,7 @@
 # that signs by itself (signer/sign), and like it this asks GitHub for each of them, every time; no answer is a no:
 #   - the run is of cut.yml, started by a push to the branch `cut` of our repository, and its job `app` passed: it was
 #     built, opened, connected and showed a thread. The job `long` is not waited for and holds nothing back;
-#   - its commit is in `main` now, and was the head of the line once, by GitHub's own list of pushes;
+#   - its commit is in `main` now, and was the head of the line once, by GitHub's own lists of pushes and of runs;
 #   - the last complete run of the line (task.yml, a push, the job `result`) passed, and this commit is the one it was of
 #     or comes after that one. The last is that of the newest pushed commit which has an answer: one that was cancelled,
 #     left empty or still works is none and is passed over, but from its third attempt on it may hide a red one and
@@ -24,6 +24,7 @@
 #
 # good-cut-test tries it with stand-ins. macOS runs it with bash 3.2.
 set -Eeuo pipefail
+PATH=$PATH:/usr/libexec
 repository=talialabs/talia
 name=talia-mac-app-arm64
 lines="rewrite main"
@@ -33,8 +34,8 @@ refuse() { echo "good-cut: run $run is not signed: $*" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-ask() { # <path below the repository>: into $work/answer
-  gh api "repos/$repository/$1" >"$work/answer" 2>"$work/said" || refuse "GitHub did not answer ($1): $(tail -1 "$work/said")"
+ask() { # <path below the repository> [--paginate]: into $work/answer
+  gh api ${2:+"$2"} "repos/$repository/$1" >"$work/answer" 2>"$work/said" || refuse "GitHub did not answer ($1): $(tail -1 "$work/said")"
   jq -e 'type == "object" or type == "array"' "$work/answer" >/dev/null 2>&1 || refuse "GitHub's answer cannot be read ($1)"
 }
 said() { jq -r "$@" "$work/answer" 2>/dev/null || refuse "GitHub's answer is not as it was ($*)"; }
@@ -77,6 +78,9 @@ done
 jq -s '(map(select(length >= 100) | map(.timestamp) | min) | max // "") as $from | add | map(select(.timestamp >= $from))
   | group_by(.after) | map(min_by(.timestamp)) | sort_by(.timestamp) | reverse' "$work"/pushes.* >"$work/pushes" || refuse "the pushes cannot be read"
 [ "$(jq --arg sha "$sha" 'any(.[]; .after == $sha)' "$work/pushes")" = true ] || refuse "$sha was not the head of the line in its last pushes"
+# Every push to the line leaves a run, an empty one at first. So a list without the one of this commit is not the whole
+# truth, and what is missing in it could be a red one. (What bin/to-main merges into `main` before the switch has none.)
+[ "$(jq -s --arg sha "$sha" 'add | any(.[]; .head_sha == $sha)' "$work"/runs.*)" = true ] || refuse "GitHub does not name the run that the push of $sha left"
 last=$(jq -rs --slurpfile pushes "$work/pushes" '$pushes[0] as $p
   | (add | map(select((.run_attempt | type == "number" and . <= 2) and (.status != "completed" or .conclusion == "cancelled" or .conclusion == "skipped") | not))) as $answers
   | [range($p | length) as $i | ($answers | map(select(.head_sha == $p[$i].after)) | max_by(.run_started_at)) | select(. != null)
@@ -108,8 +112,9 @@ ditto -x -k "$work/outer/$name.zip" "$work/inner" && [ "$(ls -A "$work/inner")" 
 version=$(sed -n 's/^release //p' "$work/inner/$name/VERSION")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] || refuse "the package does not say its version"
 [ "$(sed -n 's/^talia //p' "$work/inner/$name/VERSION")" = "$sha" ] || refuse "the package is not made of $sha"
+[ "$(PlistBuddy -c 'Print :CFBundleShortVersionString' "$work/inner/$name/talia.app/Contents/Info.plist")" = "$version" ] || refuse "the app does not say that it is $version"
 
-ask "git/matching-refs/published/"
+ask "git/matching-refs/published/?per_page=100" --paginate
 said '.[] | "\(.ref | ltrimstr("refs/published/")) \(.object.sha)"' | sort -V >"$work/published" || exit 1
 read -r highest before <<<"$(tail -1 "$work/published")"
 commit "${before:-}" || refuse "GitHub does not say what was given out last"

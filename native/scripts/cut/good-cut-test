@@ -13,8 +13,8 @@ stand_in() { cat >"$top/bin/$1"; chmod +x "$top/bin/$1"; }
 # The answers are files of $STATE/github, by the path; of what follows `?` only the branch counts. No file, no answer.
 stand_in gh <<'S2'
 #!/usr/bin/env bash
-[ "$1" = api ] && [ $# = 2 ] || exit 9
-path=${2#repos/talialabs/talia/}; [ "$path" != "$2" ] || exit 9
+[ "$1" = api ] && shift && { [ "$1" != --paginate ] || shift; } && [ $# = 1 ] || exit 9
+path=${1#repos/talialabs/talia/}; [ "$path" != "$1" ] || exit 9
 echo "$path" >>"$STATE/calls"
 branch=$(sed -nE 's#.*[?&](ref=refs/heads/|branch=)([a-z]*).*#_\2#p' <<<"$path")
 file=$STATE/github/$(tr / _ <<<"${path%%\?*}")$branch
@@ -25,6 +25,7 @@ stand_in ditto <<'S2'
 #!/usr/bin/env bash
 [ "$1 $2" = "-x -k" ] && mkdir -p "$4" && tar -xf "$3" -C "$4" 2>/dev/null
 S2
+stand_in PlistBuddy <<<$'#!/bin/sh\nsed -n "s/^${2#Print :} //p" "$3"'
 
 one() { printf "$1%.0s" {1..40}; }
 sha=$(one 1) before=$(one 2) other=$(one 3) main=$(one 4) green=$(one 5) first=$(one 6)
@@ -40,9 +41,10 @@ complete() { # <number> <commit> <attempt> <status> <conclusion> <started, hours
   printf '{"id":%s,"path":".github/workflows/task.yml","event":"push","head_branch":"%s","head_sha":"%s","run_attempt":%s,"status":"%s","conclusion":"%s","run_started_at":"%s","head_repository":{"full_name":"talialabs/talia"}}' \
     "$1" "${7:-rewrite}" "$2" "$3" "$4" "$5" "$(ago $(($6 * 60)))"
 }
-package() { # <version> <commit>: as the run made it
+package() { # <version> <commit> [the version the app says]: as the run made it
   local x=$STATE/made/talia-mac-app-arm64
-  rm -rf "$STATE/made"; mkdir -p "$x"
+  rm -rf "$STATE/made"; mkdir -p "$x/talia.app/Contents"
+  echo "CFBundleShortVersionString ${3:-$1}" >"$x/talia.app/Contents/Info.plist"
   printf 'talia %s\nrelease %s\nserver %s\n' "$2" "$1" "$before" >"$x/VERSION"
   tar -cf "$STATE/talia-mac-app-arm64.zip" -C "$STATE/made" talia-mac-app-arm64
   tar -cf "$STATE/github/actions_artifacts_70_zip" -C "$STATE" talia-mac-app-arm64.zip
@@ -128,6 +130,7 @@ switched "rewrite's last is red, and main has none yet"; change $R '.workflow_ru
 switched "main's first answer is green"; change $MR '.workflow_runs[1] |= (.run_attempt = 2 | .conclusion = "success")'
 answer actions_runs_11_jobs '{"jobs":[{"name":"result","status":"completed","conclusion":"success"}]}'
 answer git_ref_looked_11-2 "{\"ref\":\"refs/looked/11-2\",\"object\":{\"sha\":\"$main\"}}"; of_main $first good
+switched "main's red one is in no list"; change $MR '.workflow_runs = []'; of_main $first no "does not name the run"
 switched "main's list is full and does not reach back to rewrite"
 change $MP "[range(100) as \$i | {ref: \"refs/heads/main\", after: (if \$i == 0 then \"$first\" else \"x\\(\$i)\" end), timestamp: (now - 60 * (\$i + 1) | todateiso8601)}]"
 of_main $first no "none of the last pushes has a complete run"
@@ -155,7 +158,9 @@ main is no commit~where main is~git_ref_heads_main~.object.type = "tag"
 it was never the head of the line~was not the head~$P~del(.[1])
 it was the head of another branch~was not the head~$P~.[1].ref = "refs/heads/cut"
 a tag of that name~was not the head~$P~.[1].ref = "refs/tags/rewrite"
-no complete run at all~has a complete run~$R~.workflow_runs = []
+no list of runs~does not name the run~$R~.workflow_runs = []
+a merge that was only pushed to main, before the switch~does not name the run~$R~del(.workflow_runs[1])
+no complete run at all~has a complete run~$R~.workflow_runs[2].conclusion = "skipped"
 complete run of a commit that was never pushed there~has a complete run~$R~.workflow_runs[2].head_sha = "$before"
 complete run of a branch~has a complete run~$R~.workflow_runs[2].head_branch = "ci-task/1"
 complete run of a fork~has a complete run~$R~.workflow_runs[2].head_repository.full_name = "somebody/talia"
@@ -190,6 +195,7 @@ S2
 
 begin "another file"; echo more >>"$STATE/github/actions_artifacts_70_zip"; no "is not the package"
 begin "a version that is none"; package "1.0 && x" $sha; no "does not say its version"
+begin "the app says another version"; package 0.1.0-rehearsal.10 $sha 0.1.0-rehearsal.11; no "does not say that it is"
 begin "made of another commit"; package 0.1.0-rehearsal.10 $other; no "is not made of"
 
 for file in $(ls "$top/1/github"); do
