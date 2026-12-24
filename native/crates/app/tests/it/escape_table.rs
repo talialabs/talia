@@ -165,3 +165,51 @@ fn escape_closes_whatever_small_thing_is_open_and_the_turn_goes_on() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn zz_look_at_cite() {
+    for by in ["draft", "tx", "press"] {
+        let mut runtime = scene("cite");
+        assert!(run_a_turn(&mut runtime));
+        (OPEN[2].opener)(&mut runtime);
+        let say = |runtime: &Runtime<App>, when: &str| {
+            let all = runtime.elements();
+            let bar: Vec<_> = all
+                .iter()
+                .filter(|one| one.key.as_deref() == Some("cite-toolbar"))
+                .map(|one| (one.exiting, one.rect))
+                .collect();
+            let held = all
+                .iter()
+                .find(|one| one.focused)
+                .map(|one| one.path.clone());
+            println!(
+                "LOOK {by} {when}: bar {bar:?} selected {:?} cited {} held {held:?} draft {} stops {}",
+                runtime.selected_text().map(|text| text.len()),
+                main_of(runtime).citable().is_some(),
+                main_of(runtime).draft.focused,
+                stops(runtime)
+            );
+        };
+        say(&runtime, "open");
+        match by {
+            "draft" => runtime.update(|app, _| app.main_mut().expect("m").draft.focused = true),
+            "tx" => runtime.update(|_, tx| tx.focus("message", true)),
+            _ => {
+                runtime.click("message");
+            }
+        }
+        say(&runtime, "at once");
+        settle(&mut runtime);
+        say(&runtime, "settled");
+        for _ in 0..30 {
+            runtime.frame(FRAME);
+        }
+        say(&runtime, "later");
+        runtime.key(KeyEvent::from(Key::Escape));
+        say(&runtime, "escape");
+        settle(&mut runtime);
+        say(&runtime, "escape settled");
+    }
+    panic!("look");
+}
