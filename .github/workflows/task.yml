@@ -108,7 +108,7 @@ jobs:
           # What no other job runs of native/.
           scripts/sign-mac-test
           scripts/put-version-test
-          cargo test --locked -p talia-native-contract
+          cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
 
   # The tests of a few crates: built and run on one machine.
   crates:

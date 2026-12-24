@@ -74,7 +74,7 @@ elif area == "native":
     for at, t in mine:
         if t["kind"] == "lint":
             code = run(["cargo", "fmt", "--all", "--check"], native)[0] or run(["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], native)[0]
-            for one in (["scripts/sign-mac-test"], ["scripts/put-version-test"], ["cargo", "test", "--locked", "-p", "talia-native-contract"]):
+            for one in (["scripts/sign-mac-test"], ["scripts/put-version-test"], ["cargo", "test", "--locked", "--workspace", "--exclude", "talia-native", "--exclude", "talia-native-client"]):
                 code = code or run(one, native)[0]
             say(at, "red" if code else "green")
         elif not built:
