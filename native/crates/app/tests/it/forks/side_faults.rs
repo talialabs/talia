@@ -97,7 +97,7 @@ pub(crate) fn item(id: &str, kind: &str, more: Value) -> Value {
     item
 }
 
-fn request(id: &str, kind: &str, status: &str) -> Value {
+pub(crate) fn request(id: &str, kind: &str, status: &str) -> Value {
     json!({"id": id, "kind": kind, "status": status, "responseCapability": {"type": "live"},
         "createdAt": "2026-12-21T10:00:00.000Z"})
 }
