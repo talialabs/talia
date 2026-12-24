@@ -43,6 +43,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
                 .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
+                .child(pane_view::room(main))
                 .child(
                     col()
                         .key("above")
