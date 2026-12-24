@@ -82,8 +82,8 @@ pub fn page_with(item: &Item) -> Option<Page> {
     // The web app has this one with the worktrees.
     match item.id.as_str() {
         "start-from-origin" => Some(Page::Threads),
-        // This app draws these two elsewhere than the web app does.
-        "local-environment" => Some(Page::Access),
+        "local-environment" | "remote-environments" => Some(Page::Environments),
+        // This app draws this one elsewhere than the web app does.
         "automatic-pull" => Some(Page::Projects),
         _ => page_of(&item.page),
     }

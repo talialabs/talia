@@ -137,7 +137,7 @@ whole() {
   [ "$(grep -v '^sleep' <<<"$last" | sed 's/ \/.*\// …/' | xargs)" = "stapler staple talia.app stapler validate talia.app \
 stapler staple stapling.dmg stapler validate stapling.dmg \
 spctl -a -vv -t exec …talia.app spctl -a -vv -t open --context context:primary-signature …talia-mac-app-arm64.dmg \
-codesign --verify --strict …talia.app" ] || wrong "not stapled and asked of Gatekeeper as it should be: $last"
+codesign --verify --deep --strict …talia.app" ] || wrong "not stapled and asked of Gatekeeper as it should be: $last"
   [ "$(ls -A "$kept" | xargs)" = "about submission submit.log talia-mac-app-arm64 talia-mac-app-arm64.dmg talia-mac-app-arm64.zip" ] ||
     wrong "something is left over in the folder: $(ls -A "$kept")"
   [ "$(ls -A "${kept%/*}")" = run-7 ] || wrong "something is left over beside the folder: $(ls -A "${kept%/*}")"

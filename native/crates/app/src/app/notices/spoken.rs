@@ -76,7 +76,7 @@ impl Looked {
 
 /// Whether the conversation has not caught up with the list (`isDetailBehindShell`): reading such a
 /// frame would replay what already happened.
-fn behind(thread: &ThreadView, row: &ThreadRow) -> bool {
+pub(crate) fn behind(thread: &ThreadView, row: &ThreadRow) -> bool {
     let (run, status) = row.facts.run();
     // One cancelled before it began never ran, and the conversation may not have it.
     let Some(run) = run.filter(|_| status != Some("cancelled")) else {

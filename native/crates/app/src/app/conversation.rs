@@ -10,7 +10,9 @@ use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::composer_tokens::{self, Kind as TokenKind};
 use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
-use talia_native_client::thread::Kind;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread::{Item, Kind, ThreadView};
+use talia_native_client::timeline::{Row, turn_fold};
 use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, commits, file_link};
 
 use super::Main;
@@ -22,6 +24,9 @@ use crate::app::Notice;
 const SMALL: (u32, u32) = (1200, 768);
 /// A picture opened in the panel.
 const LARGE: u32 = 2400;
+/// A Retry takes no press of the pointer for this long after it came up, or for as long as a
+/// double click may take.
+const DOUBLE_CLICK: f64 = 0.5;
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
@@ -121,6 +126,10 @@ pub struct State {
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
     retrying: Option<String>,
+    /// When the Retry of a run came up, or was last pressed.
+    retry_since: HashMap<String, f64>,
+    /// The errors a screen reader has heard of from their rows, by thread and words.
+    heard: HashSet<(String, String)>,
     /// The threads whose "Resume" is on its way.
     pub(super) resuming: HashSet<String>,
     /// The runs whose workspace is asked to be prepared again.
@@ -137,13 +146,23 @@ pub struct State {
     pictures_of: Option<String>,
 }
 
-/// The strip over the message field that says why the last run failed.
+/// The strip over the message field that says why the last run failed, where no row of the
+/// conversation says it.
 #[derive(Debug)]
 pub struct Failure {
     pub words: String,
-    /// What a retry would send, if the failed run can be run again.
+    /// What a retry would send, if the failed run can be run again and no row offers that.
     pub retry: Option<Failed>,
     pub retrying: bool,
+}
+
+/// What a row of the conversation has to do with the thread's failed run.
+#[derive(Clone, Debug, Default, Hash, PartialEq)]
+pub struct ErrorPlace {
+    /// It says the thread's error.
+    pub said: bool,
+    /// It has the Retry: of which run, and whether that is on its way.
+    pub retry: Option<(String, bool)>,
 }
 
 impl Main {
@@ -159,18 +178,115 @@ impl Main {
         if self.conversation.dismissed.contains(&put_away) {
             return None;
         }
-        // Another thread's rows are on screen for a moment after a switch.
-        let thread = self.thread().filter(|thread| thread.id == row.id);
-        let retry = thread.and_then(retry::failed);
-        let under_way = self.conversation.retrying.as_ref();
-        let asked = |it: &Failed| {
-            under_way.is_some_and(|run| it.run == *run) || self.is_preparing_again(&it.run)
-        };
+        // Until the rows are here nobody knows whether one says it: the strip would only flash.
+        // Where they cannot be had, it is said here.
+        let unread = self.thread().is_some_and(|thread| {
+            thread.id == row.id && !thread.loaded && thread.problem.is_some()
+        });
+        if !unread && (self.current_thread().is_none() || self.error_row().is_some()) {
+            return None;
+        }
+        let retry = self.retryable().filter(|_| self.retry_place().is_none());
         Some(Failure {
             words: retry::readable(error),
-            retrying: retry.as_ref().is_some_and(asked),
-            retry,
+            retrying: retry.as_ref().is_some_and(|(_, asked)| *asked),
+            retry: retry.map(|(failed, _)| failed),
         })
+    }
+
+    /// The pane's thread with its line of the list, once its rows are here and are not behind
+    /// what that line says of its latest run.
+    fn current_thread(&self) -> Option<(&ThreadView, &ThreadRow)> {
+        let row = self.thread_row()?;
+        // Another thread's rows are on screen for a moment after a switch.
+        let thread = self.thread()?;
+        let here = thread.id == row.id && thread.loaded && !super::notices::behind(thread, row);
+        here.then_some((thread, row))
+    }
+
+    /// The key of the pane's row that says the error of `item`: its own, or the line its turn is
+    /// folded into ("Fold each turn's work").
+    fn row_of(&self, item: &Item) -> Option<&str> {
+        let Kind::Error(failure) = &item.kind else {
+            return None;
+        };
+        let own = self.rows.iter().rfind(
+            |entry| matches!(&entry.row, Row::Item(one) | Row::Member(one) if one.id == item.id),
+        );
+        own.or_else(|| {
+            let fold = turn_fold::key_of(item.run.as_deref()?);
+            self.rows.iter().rfind(|entry| {
+                matches!(&entry.row, Row::Fold { key, turn: Some(end), .. }
+                    if *key == fold && end.said.as_deref() == Some(failure.detail.as_str()))
+            })
+        })
+        .map(|entry| entry.row.key())
+    }
+
+    /// The row that says the thread's error: then nothing else does.
+    #[must_use]
+    pub fn error_row(&self) -> Option<&str> {
+        let (thread, row) = self.current_thread()?;
+        if row.limited.is_some() {
+            return None;
+        }
+        self.row_of(retry::source(thread, row.error.as_ref()?)?)
+    }
+
+    /// The row of the failed run's error, where its Retry is, or that of its workspace.
+    fn retry_place(&self) -> Option<&str> {
+        let (thread, _) = self.current_thread()?;
+        self.row_of(retry::latest_failure(thread)?)
+    }
+
+    /// The failed run that can be sent again, and whether that is on its way. None for a thread
+    /// that takes no messages.
+    fn retryable(&self) -> Option<(Failed, bool)> {
+        let (thread, row) = self.current_thread()?;
+        if row.limited.is_some() || row.runs_under.is_some() {
+            return None;
+        }
+        let failed = retry::failed(thread)?;
+        let asked = self.conversation.retrying.as_ref() == Some(&failed.run)
+            || self.is_preparing_again(&failed.run);
+        Some((failed, asked))
+    }
+
+    /// What the row of this key has to do with the failed run.
+    #[must_use]
+    pub fn error_place(&self, key: &str) -> ErrorPlace {
+        let retry = (self.retry_place() == Some(key))
+            .then(|| self.retryable())
+            .flatten()
+            // A workspace that failed has its own Retry on the row.
+            .filter(|(failed, _)| !self.can_prepare_again(&failed.run));
+        ErrorPlace {
+            said: self.error_row() == Some(key),
+            retry: retry.map(|(failed, asked)| (failed.run, asked)),
+        }
+    }
+
+    /// What a screen reader is told as the row that says the thread's error comes up, once.
+    pub(crate) fn unheard_error(&mut self) -> Option<String> {
+        self.error_row()?;
+        let row = self.thread_row()?;
+        let error = (row.id.clone(), row.error.clone()?);
+        let words = retry::readable(&error.1);
+        self.conversation.heard.insert(error).then_some(words)
+    }
+
+    /// A Retry has come up.
+    pub(crate) fn retry_came(&mut self, run: &str, clock: f64) {
+        self.conversation.retry_since.insert(run.to_owned(), clock);
+    }
+
+    /// Whether a press of the pointer on a Retry is meant for it: not one that was on its way as
+    /// the button came up under the pointer, nor the second of a double press.
+    pub(crate) fn takes_retry(&mut self, run: &str, clock: f64, double_click: f64) -> bool {
+        let since = self.conversation.retry_since.get(run);
+        let meant = since.is_some_and(|since| clock - since >= double_click.max(DOUBLE_CLICK));
+        self.retry_came(run, clock);
+        meant
     }
 
     /// The run of the open thread stopped while its workspace was prepared, and can do that again.
@@ -210,10 +326,10 @@ impl Main {
 
     /// Sends the failed run's message again, with the model and access the field stands at.
     pub fn retry_failed(&mut self) {
-        let Some(failure) = self.failure().filter(|failure| !failure.retrying) else {
+        let Some((failed, false)) = self.retryable() else {
             return;
         };
-        let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
+        let Some(row) = self.thread_row().cloned() else {
             return;
         };
         // A run whose workspace failed has no turn to send again: its preparation is.

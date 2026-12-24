@@ -15,10 +15,9 @@ version=$(date -u +%Y.%-m.%-d)
 rm -rf "$app" "$out/talia.zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$program" "$app/Contents/MacOS/talia-native"
-# The server that the app starts on a computer that has none. Signed before what holds it.
+# The server that the app starts on a computer that has none.
 if [ -n "$server" ]; then
   cp "$server" "$app/Contents/MacOS/talia"
-  codesign --force --sign - "$app/Contents/MacOS/talia"
 fi
 # The icon of docs/design/logo, as scripts/mac-icon drew it.
 iconutil --convert icns --output "$app/Contents/Resources/talia.icns" "$here/icon/talia.iconset"
@@ -77,8 +76,11 @@ cp "$rune/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
   sort | while read -r file; do printf '\n==== %s ====\n\n' "$file"; cat "$file"; done) \
   > "$app/Contents/Resources/LICENSES-fonts-and-grammars.txt"
 
+# The server before what holds it, and only now: signed while there is no Info.plist, its signature does
+# not hold inside talia.app. Only --deep says so, and the app asks that before it takes an update.
+[ -z "$server" ] || codesign --force --sign - "$app/Contents/MacOS/talia"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 # Not the archive of the upload, which forgets that the program can be run.
 ditto -c -k --keepParent "$app" "$out/talia.zip"
 du -sh "$app" "$out/talia.zip"
