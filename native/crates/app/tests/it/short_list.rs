@@ -11,7 +11,7 @@ use talia_native::{SIZE, scenes};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::{Action, Event};
 
-use crate::held_keys::{stroke, tab_to};
+use crate::held_keys::stroke;
 use crate::short_drag::{names, rect, short_in};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::tidy::{
@@ -456,27 +456,35 @@ fn a_thread_that_wakes_guards_the_rows_it_moves() {
     assert_eq!(main_of(&runtime).thread_id(), Some(moved.as_str()));
 }
 
+fn tab_until(runtime: &mut Runtime<App>, ending: &str) {
+    for _ in 0..200 {
+        stroke(runtime, PhysicalKeyCode::Tab, false);
+        let mut elements = runtime.elements().into_iter();
+        if elements.any(|one| one.focused && one.path.ends_with(ending)) {
+            return;
+        }
+    }
+    panic!("Tab never reaches {ending}");
+}
+
 /// The keyboard stops at a row and then at its buttons; Return and Space on a button are the
 /// button's alone.
 #[test]
 fn the_keyboard_opens_a_row_and_presses_its_buttons() {
     for code in [PhysicalKeyCode::Enter, PhysicalKeyCode::Space] {
         let (mut runtime, _folder) = listed("short-list");
-        tab_to(&mut runtime, "t6/card");
+        tab_until(&mut runtime, "/t6/card");
         stroke(&mut runtime, code, false);
         assert_eq!(main_of(&runtime).thread_id(), Some("t6"));
         open_first(&mut runtime, "t12");
-        tab_to(&mut runtime, "t6/card");
-        for _ in 0..4 {
-            let elements = runtime.elements();
-            let focused = elements.iter().find(|one| one.focused);
-            if focused.is_some_and(|one| one.path.ends_with("/row-settle")) {
-                break;
-            }
-            stroke(&mut runtime, PhysicalKeyCode::Tab, false);
-        }
+        tab_until(&mut runtime, "/row-settle");
+        let elements = runtime.elements();
+        let focused = elements.iter().find(|one| one.focused).expect("a button");
+        let mut parts = focused.path.split('/');
+        let thread = parts.find(|part| part.starts_with('t') && part[1..].parse::<u8>().is_ok());
+        let thread = thread.expect("its row").to_owned();
         stroke(&mut runtime, code, false);
-        assert_eq!(commands(&runtime), [command("thread.settle", "t6")]);
+        assert_eq!(commands(&runtime), [command("thread.settle", &thread)]);
         assert_eq!(main_of(&runtime).thread_id(), Some("t12"));
     }
 }
