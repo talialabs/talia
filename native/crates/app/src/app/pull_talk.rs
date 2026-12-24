@@ -260,9 +260,9 @@ impl Main {
         left | disarmed | self.write_pull_drafts()
     }
 
-    /// True when it had to be said that they could not be written.
-    fn write_pull_drafts(&mut self) -> bool {
-        let held = &mut self.pull_talk;
+    /// The drafts as they are on this screen.
+    pub(super) fn pull_drafts_now(&self) -> Drafts {
+        let held = &self.pull_talk;
         let mut drafts = Drafts::new();
         for (page, comment) in &held.drafts {
             if !comment.text.trim().is_empty() {
@@ -328,6 +328,13 @@ impl Main {
                 || draft.mode.as_deref() == Some("approve");
             draft.review_unsure = something && held.maybe.contains(&at);
         }
+        drafts
+    }
+
+    /// True when it had to be said that they could not be written.
+    fn write_pull_drafts(&mut self) -> bool {
+        let drafts = self.pull_drafts_now();
+        let held = &mut self.pull_talk;
         // Words that were taken back doubt nothing that is typed after them.
         held.maybe.retain(|(page, slot)| {
             drafts.get(page).is_some_and(|draft| match slot {
