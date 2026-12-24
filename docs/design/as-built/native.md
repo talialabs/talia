@@ -1869,7 +1869,7 @@ the web app's own code.
 `updates_view.rs`, `updates_scenes.rs`, `app/tests/it/updates.rs`.
 
 **What exists**: a server older than `APP_VERSION` (kept equal to `talia-web`'s `SERVER_VERSION` by a test) is said in a card of the
-sidebar and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
+window of the arrow (below) and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
 app's question, and the way back through `subscribeServerLifecycle` (the new version, the launcher's reason, or after 32 minutes a
 sentence). One that cannot gives its command to copy, only for a known `serverInstallation.kind` of upstream's (else "Update the server on its machine."). The button says why it cannot be pressed (no connection, no right, an installer running there). A provider's page has its version card (update, install, reinstall, progress,
 failure with the last lines of the output, the command by hand) and "Update all"; the sidebar has the pill of running and finished
@@ -1877,7 +1877,7 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: "Update everything" (`UpdateEverythingDialog`), release notes, updating a server too old to connect
+**Missing**: release notes of a server, updating a server too old to connect
 (`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
@@ -3054,6 +3054,26 @@ Missing or not tried:
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
   arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
   `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
+
+### The arrow and its window: update everything
+
+`app/src/app/everything.rs` (the plan, the run, what the arrow shows), `everything_view.rs`, scenes `updates-window*`,
+`app/tests/it/everything.rs`. Upstream: `updateEverything.logic.ts`, `useUpdateEverything.ts`, `UpdateEverythingDialog.tsx`.
+
+- The arrow is there while something can be updated, is being updated, or failed. A press starts nothing: it opens the window
+  and asks every connected machine to look again (`server.refreshProviders`, said for a minute at most).
+- The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
+  and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
+  last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
+- What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
+  updating already. With nothing else to do there is no arrow; the About page has the command to copy.
+- A run presses what the pages press (`Main::update_all_providers`, `start_server_update`, `restart_now`), so there is one
+  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry", "Dismiss" and, for this app,
+  "Restart to update".
+- The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
+  and a server update begun on the About page stay.
+- Not as in the web app: a machine that fails does not stop this app's own update from being offered; servers in the app are
+  replaced with it and have no row of their own.
 
 ## Settings: general, chat, threads and diffs (row 67)
 
