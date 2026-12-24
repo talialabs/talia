@@ -40,6 +40,29 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         // It carries a pairing code, which the web app's own field for one masks.
         .data(crate::broadcast_view::Mask::Field)
         .key(FIELD);
+    let code = TextInput::new(&pairing.code)
+        .label("Pairing code")
+        .placeholder("PAIRCODE")
+        .width(None)
+        .disabled(asking)
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Pairing(pairing) => &mut pairing.code,
+            Screen::Main(_) => &mut app.nowhere,
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| app.pair())
+        .build(&look.kit)
+        .data(crate::broadcast_view::Mask::Field)
+        .key("code");
+    let or_code = col()
+        .key("by-code")
+        .gap(4.0)
+        .child(
+            text("Or give only the server’s address above, and its pairing code here.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        )
+        .child(code);
     // Not for a field that a link filled: a Return on its way would connect to where it leads.
     let field = if pairing.filled.is_none() {
         opened(field, FIELD)
@@ -68,11 +91,13 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         } => Some(unopened(app, dark, environment_id, label, words)),
         _ => None,
     };
-    let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    let said = app.machines.said.as_deref().or(app.machines.damaged);
+    let said = said.map(|words| alert(look, words));
     // Connect is the person's answer to a link, so where it leads is said.
     let linked = pairing.filled.as_ref().and_then(|_| {
-        // Of what the field holds now, which may have been changed since.
-        let origin = talia_native_client::Pairing::parse(&pairing.link.text)
+        // Of what the fields hold now, which may have been changed since: what Connect would do.
+        let typed = (&pairing.link.text, &pairing.code.text);
+        let origin = talia_native_client::Pairing::from_fields(typed.0, typed.1)
             .ok()?
             .origin;
         let words = format!(
@@ -116,13 +141,22 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
             .gap(12.0)
             .child(crate::ssh_view::form(app, look))
     });
+    // Where there is a way back, Escape takes it, from a field as well: the web's dialog closes.
+    let leaves = cancel && connect_shown;
+    let escapes = move |card: El| {
+        if leaves {
+            card.on_escape(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
+        } else {
+            card
+        }
+    };
     col()
         .w_full()
         .h_full()
         .center()
         .fill(look.window)
         .window_drag()
-        .child(
+        .child(escapes(
             col()
                 .key("pairing")
                 .w(420.0)
@@ -143,6 +177,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(said)
                 .children(unsaved)
                 .child(field)
+                .child(or_code)
                 .children(linked)
                 .children(problem)
                 .children(question)
@@ -155,7 +190,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                         .build(&look.kit)
                         .key("cancel-pairing")
                 })),
-        )
+        ))
 }
 
 fn alert(look: &Look, words: &str) -> El {

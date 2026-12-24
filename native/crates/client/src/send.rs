@@ -62,6 +62,9 @@ impl Picture {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outgoing {
+    /// The message's id where the sender shows it before the server answers; empty: it is given
+    /// one here.
+    pub id: String,
     pub text: String,
     /// Waits for the running turn to end instead of going into it.
     pub queue: bool,
@@ -79,6 +82,8 @@ pub struct Outgoing {
     /// A `/compact` goes first, and the message waits behind it: the user came back to a thread
     /// whose prompt cache has run out.
     pub compact_first: bool,
+    /// The agent is not given the earlier messages (`/clear`).
+    pub fresh: bool,
 }
 
 /// A message on its way.
@@ -175,6 +180,9 @@ impl Sending {
         if let Some(context) = &self.message.context {
             payload["context"] = context.clone();
         }
+        if self.message.fresh {
+            payload["freshContext"] = true.into();
+        }
         // Not `payload["context"]`: writing through it would add a null, which no server takes.
         if let (Some(stored), Some(context)) = (&self.stored, payload.get_mut("context")) {
             browser_draw::bind_pictures(context, &self.message.pictures, stored);
@@ -238,9 +246,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_fresh_session_is_asked_for_with_the_message() {
+        let message = Outgoing {
+            id: String::new(),
+            text: "Go".into(),
+            queue: false,
+            pictures: Vec::new(),
+            files: Vec::new(),
+            model: None,
+            access: None,
+            leave_plan: false,
+            context: None,
+            compact_first: false,
+            fresh: true,
+        };
+        let mut sending = Sending::new("t1".into(), message.clone(), "m1".into(), false);
+        assert_eq!(sending.next("c1").1["freshContext"], true);
+        let kept = Outgoing {
+            fresh: false,
+            ..message
+        };
+        let mut sending = Sending::new("t1".into(), kept, "m2".into(), false);
+        assert!(sending.next("c2").1.get("freshContext").is_none());
+    }
+
+    #[test]
     fn a_message_with_pictures_and_another_access_takes_three_steps() {
         let picture = Picture::new("shot.png", b"\x89PNG\r\n".to_vec()).expect("a picture");
         let message = Outgoing {
+            id: String::new(),
             text: "look".into(),
             queue: true,
             pictures: vec![picture],
@@ -250,6 +284,7 @@ mod tests {
             leave_plan: true,
             context: Some(json!({"version": 1, "records": []})),
             compact_first: false,
+            fresh: false,
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 

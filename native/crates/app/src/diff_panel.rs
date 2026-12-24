@@ -16,6 +16,7 @@ use crate::diff_base;
 use crate::diff_comments;
 use crate::diff_stat::grouped;
 use crate::diff_tree;
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
@@ -409,6 +410,12 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
             says(look, &words, None).child(el().h(4.0)).child(show)
         }
+        // As the web app: nothing was read, which says nothing about changes.
+        Phase::Ready if main.diff_files().is_empty() && main.diff_absent() => says(
+            look,
+            "No patch available",
+            Some("There is nothing to show for this selection.".to_owned()),
+        ),
         Phase::Ready if main.diff_files().is_empty() => {
             let words = match scope {
                 Scope::Branch => "This branch has no changes against its base.",
@@ -1015,27 +1022,17 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         ),
     };
     let anchor = place(main, anchor);
-    let scrim = el()
-        .key("diff-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(anchor.clone())
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.diff_mut().menu = None;
-            }
-        });
+    let scrim = crate::floats::scrim("diff-scrim", anchor.clone(), |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.diff_mut().menu = None;
+        }
+    });
     let list = col()
         .key("diff-menu")
-        .role("menu")
+        // It reaches over the thread beside the tab.
+        .surface("menu")
         .label(label)
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
-        // A press on a row leaves the caret in the search field.
-        .preserve_focus_on_press(true)
-        // It reaches over the thread beside the tab: a press between its rows ends here.
-        .on_press(|_: &mut App| {})
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,

@@ -74,6 +74,17 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
+    ("preferences_view.rs", 1, "the settings lie over the window"),
+    (
+        "app/search_history.rs",
+        1,
+        "the search of the list of threads is there once",
+    ),
+    (
+        "find_view.rs",
+        2,
+        "the search of the list of threads is there once",
+    ),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
     (
         "app/notices.rs",
@@ -111,6 +122,19 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
 ];
 
+/// The shared closing layer hangs on what its caller names, so each caller counts as one that hangs.
+fn through_scrims(text: &str) -> String {
+    let mut parts = text.split("floats::scrim(");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        // The first argument is its own key.
+        let (_, anchor) = part.split_once(',').expect("a scrim names its anchor");
+        out.push_str(".anchored_backdrop(");
+        out.push_str(anchor);
+    }
+    out
+}
+
 /// The files that have more of `asks` than of the forms `right` and than `known` allows.
 fn more_than_known(asks: &[&str], right: &[&str], known: &[(&str, usize, &str)]) -> Vec<String> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -120,7 +144,7 @@ fn more_than_known(asks: &[&str], right: &[&str], known: &[(&str, usize, &str)])
     for file in files {
         let text = fs::read_to_string(&file).expect("a source file");
         // A call can be on several lines.
-        let text: String = text.split_whitespace().collect();
+        let text = through_scrims(&text.split_whitespace().collect::<String>());
         let count = |of: &[&str]| -> usize { of.iter().map(|one| text.matches(one).count()).sum() };
         let asks = count(asks) - count(right);
         let name = file.strip_prefix(&folder).expect("a file of the app");
@@ -149,6 +173,11 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
+    (
+        "floats.rs",
+        1,
+        "the shared closing layer: its callers are counted here",
+    ),
     (
         "comment_help_view.rs",
         1,

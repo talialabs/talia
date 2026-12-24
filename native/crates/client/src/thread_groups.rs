@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::shell::across::Placed;
 use crate::shell::{Section, ThreadRow, order};
-use crate::store::Store;
+use crate::store::{Store, write_whole};
 use crate::time::Millis;
 
 pub mod drag;
@@ -574,13 +574,26 @@ impl Store {
     pub fn keep_toggled_groups(&self, toggled: &[String]) -> io::Result<()> {
         self.make_folder()?;
         let kept = talia_json::stringify(&json!(toggled));
-        std::fs::write(self.folder().join(TOGGLED), kept)
+        write_whole(&self.folder().join(TOGGLED), kept.as_bytes())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folded_headings_are_not_written_in_place() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        store.keep_toggled_groups(&["a".to_owned()]).expect("kept");
+        // A second name of the same file sees only what is written into it.
+        let held = folder.path().join("held");
+        std::fs::hard_link(folder.path().join(TOGGLED), &held).expect("a link");
+        store.keep_toggled_groups(&["b".to_owned()]).expect("kept");
+        assert_eq!(std::fs::read_to_string(held).expect("read"), r#"["a"]"#);
+        assert_eq!(store.toggled_groups(), ["b"]);
+    }
 
     #[test]
     fn a_name_is_trimmed_and_cut_as_the_web_app_cuts_it() {

@@ -83,6 +83,8 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     assert_eq!(viewer.entry().name, "art/lamp.png");
     // It stands over the page of pull requests as over a thread.
     until(&mut runtime, "Copy image");
+    // No thread is shown, so there is no message to add it to.
+    assert!(runtime.find("add-to-chat").is_none());
 }
 
 #[test]

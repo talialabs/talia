@@ -37,6 +37,21 @@ const NOT_THREADS: [&str; 8] = [
     "settings",
 ];
 
+/// The server and the run a relative link to a workflow run names (`parseWorkflowRunHref`).
+#[must_use]
+pub fn workflow_run(href: &str) -> Option<(String, String)> {
+    let query = href.strip_prefix("/workflows?")?;
+    let query = query.split('#').next().unwrap_or_default();
+    let pairs: Vec<_> = ::url::form_urlencoded::parse(query.as_bytes()).collect();
+    let value = |wanted: &str| {
+        let found = pairs.iter().find(|(name, _)| name == wanted);
+        found
+            .map(|(_, value)| value.to_string())
+            .filter(|value| !value.trim().is_empty())
+    };
+    Some((value("env")?, value("run")?))
+}
+
 /// `parseThreadLinkHref`. `origins` serve the app, so their thread routes are thread links too.
 #[must_use]
 pub fn thread_link(href: &str, origins: &[&str]) -> Option<ThreadLink> {

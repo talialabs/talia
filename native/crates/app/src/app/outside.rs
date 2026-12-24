@@ -23,7 +23,7 @@ use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
-use talia_native_client::updater::swap;
+use talia_native_client::updater::{swap, versions};
 use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::alerts::Told;
@@ -782,7 +782,10 @@ impl Main {
         if self.adds_a_secret() {
             return Some("the new secret");
         }
-        self.typed_in_card()
+        // From a terminal's pane a thread is opened in that of its conversation.
+        let talk = self.other_talk();
+        let there = || talk.and_then(|pane| self.with_pane(pane, Main::typed_in_card)?);
+        self.typed_in_card().or_else(there)
     }
 
     /// The same before the shown server is left, which wipes the cards of every pane.
@@ -833,6 +836,7 @@ impl Main {
                 || self.mcp_wizard().is_some()
                 || self.sign_in_dialog().is_some()
                 || self.tracker_form().is_some()
+                || self.has_tracker_drafts()
                 || self.secret_editor().is_some()
                 || self.device_editor().is_some()
                 || self.cloud_editor().is_some()
@@ -1580,7 +1584,12 @@ impl Start {
                 updater::prove(installed.clone(), host.handle());
             }
             let handle = host.handle();
-            handle.update(move |app, _| app.is_installed(installed, proving));
+            handle.update(move |app, _| {
+                let (named, home) = (std::env::var_os(versions::SETTING), std::env::home_dir());
+                let folder = versions::folder(named, &app.store, home.as_deref());
+                app.updater.versions.folder = folder;
+                app.is_installed(installed, proving);
+            });
         }
         // Elsewhere the system passes links and files as arguments; with these the host would
         // read the arguments itself.

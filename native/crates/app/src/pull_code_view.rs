@@ -13,6 +13,7 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
@@ -232,7 +233,7 @@ fn counts(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> Vec<El> {
         Some(commit) => commit.changed_files,
         None => Some(detail.changed_files),
     };
-    let reported = if main.pull_code.hide_tests {
+    let reported = if main.hide_tests() {
         0
     } else {
         reported.unwrap_or(0) as usize
@@ -260,7 +261,7 @@ fn counts(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> Vec<El> {
         };
         shown.push(quiet("pull-code-count", words));
     }
-    if main.pull_code.hide_tests && tab.hidden_tests() > 0 {
+    if main.hide_tests() && tab.hidden_tests() > 0 {
         let words = format!("{} hidden", count(tab.hidden_tests(), "test file"));
         shown.push(link(
             look,
@@ -273,7 +274,7 @@ fn counts(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> Vec<El> {
         let viewed = &tab.viewed;
         let of_all = store == Some("host")
             && tab.commit().is_none()
-            && !main.pull_code.hide_tests
+            && !main.hide_tests()
             && viewed.count() <= total;
         let here = { tab.files().iter() }
             .filter(|file| viewed.is_viewed(&file.path))
@@ -524,7 +525,7 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         rows.push(item(
             "pull-hide-tests",
             format!("Hide test files ({tests})"),
-            main.pull_code.hide_tests,
+            main.hide_tests(),
             Main::toggle_hide_tests,
         ));
     }
@@ -576,16 +577,14 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     } else {
         return Vec::new();
     };
-    let scrim = el()
-        .key("pull-code-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, anchor))
-        .on_press(|app: &mut App| act(app, close_menus));
+    let scrim = crate::floats::scrim(
+        "pull-code-scrim",
+        pane_view::way_back(main, anchor),
+        |app: &mut App| act(app, close_menus),
+    );
     let list = col()
         .key("pull-code-menu")
-        .role("menu")
+        .surface("menu")
         .label(label)
         .anchored(
             pane_view::way_back(main, anchor),

@@ -74,6 +74,17 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // Left from an empty field, or Shift+Tab, goes to the rail, which a search hides.
+    let back = match event.key {
+        Key::Left => event.mods.is_empty() && main.model_query().is_empty(),
+        Key::Tab => event.mods.shift,
+        _ => false,
+    };
+    if back && main.model_query().trim().is_empty() {
+        let tab = tab_key(main.model_tab());
+        pane_view::focus_now(main, tx, &tab, true);
+        return true;
+    }
     match event.key {
         Key::Up | Key::Down => {
             main.move_model(event.key == Key::Down);
@@ -116,6 +127,59 @@ fn search(look: &Look, main: &Main) -> El {
     col().key("model-search-box").px(8.0).pt(8.0).child(field)
 }
 
+const ADD: &str = "models-add-provider";
+
+fn tab_key(tab: Option<&str>) -> String {
+    format!("models-tab:{}", tab.unwrap_or("favorites"))
+}
+
+/// The gate of Settings' "Add provider": a session that may manage the providers, and no policy
+/// that allows none.
+fn may_add(main: &Main) -> bool {
+    let config = main.server_config().value();
+    let allowed = &config["managedPolicy"]["limits"]["providers"]["allowedDrivers"];
+    !main.providers_read_only() && allowed.as_array().is_none_or(|all| !all.is_empty())
+}
+
+/// The rail's buttons, from the top.
+fn rail_stops(main: &Main) -> Vec<String> {
+    let providers = main.catalog().list.providers();
+    let providers = providers.map(|entry| tab_key(Some(&entry.instance)));
+    std::iter::once(tab_key(None))
+        .chain(providers)
+        .chain(may_add(main).then(|| ADD.to_owned()))
+        .collect()
+}
+
+/// The keys of the rail's button `from`: Right goes back to the search, Up and Down go round it.
+fn rail_key(from: String) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
+    move |app, event, tx| {
+        let Some(main) = app.main_mut() else {
+            return false;
+        };
+        if !event.mods.is_empty() {
+            return false;
+        }
+        let to = match event.key {
+            Key::Right => SEARCH.to_owned(),
+            Key::Up | Key::Down => {
+                let stops = rail_stops(main);
+                let here = stops.iter().position(|key| *key == from).unwrap_or(0);
+                let step = if event.key == Key::Down {
+                    1
+                } else {
+                    stops.len() - 1
+                };
+                stops[(here + step) % stops.len()].clone()
+            }
+            _ => return false,
+        };
+        let ring = to != SEARCH;
+        pane_view::focus_now(main, tx, &to, ring);
+        true
+    }
+}
+
 /// One tab of the rail. `tab` is a provider's instance, none for the favourites.
 fn tab(
     look: &Look,
@@ -126,10 +190,11 @@ fn tab(
     below: Option<El>,
 ) -> El {
     let on = main.model_tab() == tab;
-    let key = format!("models-tab:{}", tab.unwrap_or("favorites"));
+    let key = tab_key(tab);
     let tab = tab.map(str::to_owned);
     let button = col()
-        .key(key)
+        .key(key.clone())
+        .on_key_preview(rail_key(key))
         .role("tab")
         .focusable(true)
         .preserve_focus_on_press(true)
@@ -187,21 +252,52 @@ fn rail(look: &Look, main: &Main) -> El {
             button.opacity(0.4)
         }
     });
-    col()
+    let tabs = col()
         .key("model-tabs")
         .role("tablist")
         .label("Providers")
-        .w(40.0)
-        .h(HEIGHT)
+        .grow(1.0)
+        .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
         .items_center()
         .py(4.0)
         .gap(3.0)
-        .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
         .child(favourites)
-        .children(providers)
+        .children(providers);
+    // Pinned under the list, which scrolls.
+    let add = may_add(main).then(|| {
+        col()
+            .key(ADD)
+            .role("button")
+            .focusable(true)
+            .preserve_focus_on_press(true)
+            .label("Add provider")
+            .w(32.0)
+            .h(34.0)
+            .mb(4.0)
+            .radius(8.0)
+            .items_center()
+            .justify_center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::PLUS, 17.0).color(look.muted))
+            .on_key_preview(rail_key(ADD.to_owned()))
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_settings(Page::Providers);
+                    main.open_add_provider();
+                }
+            })
+    });
+    col()
+        .key("model-rail")
+        .w(40.0)
+        .h(HEIGHT)
+        .items_center()
+        .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
+        .child(tabs)
+        .children(add)
 }
 
 fn tag(look: &Look, words: &str, color: rune::Color) -> El {

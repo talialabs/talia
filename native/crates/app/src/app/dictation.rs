@@ -193,6 +193,8 @@ struct Clean {
 struct Run {
     number: u64,
     thread: String,
+    /// The thread's name as its field last had it: what the pill says once no list has the thread.
+    name: Option<String>,
     way: Way,
     aim: Aim,
     /// While the person is asked whether the app may record.
@@ -271,6 +273,16 @@ pub enum Phase {
     Silent {
         until: Option<Millis>,
     },
+}
+
+/// What a restart would lose of what was dictated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Spoken {
+    Nothing,
+    /// It is being written down.
+    OnItsWay,
+    /// That did not work; the recording is there to try it again.
+    Kept,
 }
 
 /// How many levels the line over the composer shows: one bar for every 4 px of its 192.
@@ -628,14 +640,21 @@ impl Main {
         if !run.goes_on() || self.shows_field_of(&run.thread) {
             return None;
         }
-        let listed = self.view.shell.thread(&run.thread).map(|row| &**row);
-        let row = listed.or_else(|| self.threads.row(&run.thread));
-        let title = row.map(|row| row.title.clone());
-        let title = title.filter(|title| !title.is_empty());
+        // A thread deleted elsewhere keeps the name it had (the web app's pill holds on to it).
+        let title = self
+            .name_of_thread(&run.thread)
+            .or_else(|| run.name.clone());
         Some((
             title.unwrap_or_else(|| "Untitled thread".to_owned()),
             run.shown(),
         ))
+    }
+
+    fn name_of_thread(&self, thread: &str) -> Option<String> {
+        let listed = self.view.shell.thread(thread).map(|row| &**row);
+        let row = listed.or_else(|| self.threads.row(thread));
+        let title = row.map(|row| row.title.clone());
+        title.filter(|title| !title.is_empty())
     }
 
     /// Whether Escape, taken by nothing on the screen, drops a recording that is not on it
@@ -950,9 +969,11 @@ impl Main {
         let edited = note.is_none() && self.asking.is_none();
         let edit = edited.then(|| self.editing_queued()).flatten();
         let edit = edit.map(str::to_owned);
+        let name = self.name_of_thread(&thread);
         self.dictation.run = Some(Run {
             number,
             thread,
+            name,
             way,
             aim: self.aim(),
             permission: None,
@@ -1181,6 +1202,18 @@ impl Main {
         self.act(Action::Voice(Ask::Finish { number }));
     }
 
+    /// Before the app restarts by itself: ends the recording and answers what became of its words.
+    /// To be asked until there is nothing on its way.
+    pub(super) fn end_dictation(&mut self) -> Spoken {
+        self.where_dictated(Self::finish_dictation);
+        match self.dictation.run.as_ref().map(|run| &run.phase) {
+            Some(Phase::Failed { again: true, .. }) => Spoken::Kept,
+            Some(Phase::Preparing | Phase::Recording | Phase::Transcribing) => Spoken::OnItsWay,
+            _ if !self.dictation.behind.is_empty() => Spoken::OnItsWay,
+            _ => Spoken::Nothing,
+        }
+    }
+
     /// Closes the microphone and forgets the recording.
     pub fn cancel_dictation(&mut self) {
         let aimed = self.dictation.run.as_mut();
@@ -1256,7 +1289,11 @@ impl Main {
         if self.dictation.thread() != self.thread_id() {
             return;
         }
+        let name = self
+            .thread_id()
+            .and_then(|thread| self.name_of_thread(thread));
         if let Some(run) = &mut self.dictation.run {
+            run.name = name.or_else(|| run.name.take());
             run.left |= run.send.take().is_some();
             if let Some(note) = &mut run.note
                 && note.then == Then::Send
@@ -1847,6 +1884,7 @@ mod tests {
         old.dictation.run = Some(Run {
             number: 4,
             thread: "t".to_owned(),
+            name: None,
             way: Way::Server,
             aim: Aim {
                 asked: None,

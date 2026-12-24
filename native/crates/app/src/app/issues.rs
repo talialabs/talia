@@ -1248,7 +1248,13 @@ impl Main {
             let key = detail
                 .or(opened.seed.as_ref())
                 .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
-            let words = format!("{key}: {words}");
+            // A number alone could be another repository's as well.
+            let number = key.strip_prefix('#').unwrap_or(key);
+            let words = if number.bytes().all(|digit| digit.is_ascii_digit()) {
+                format!("{}#{number}: {words}", opened.reference.scope)
+            } else {
+                format!("{key}: {words}")
+            };
             self.say(None, words);
         }
     }

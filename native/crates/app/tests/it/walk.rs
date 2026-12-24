@@ -33,15 +33,20 @@ fn under_the_header(element: &ElementInfo) -> bool {
     element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
 }
 
-/// What comes up over a page: the cards of a link or an issue while the pointer rests on it, a
-/// pull request's list of labels or people, and the Diff tab's lists. The controls of the diff that
-/// lie under such a list ("Comment on this line", "Copy file path") are not in reach while it is
-/// open: a press between its rows ends at the list. The scenes of the diff without a list press them.
-const OVER_THE_PAGE: [&str; 4] = [
+/// What comes up over a page: the cards of a link or an issue while the pointer rests on it, and the
+/// lists of a page, such as a pull request's labels or people and those of the Diff tab. A control
+/// whose middle lies under such a list ("Comment on this line", "Copy file path") is not in reach
+/// while it is open: a press between its rows ends at the list. The scenes without a list press it.
+const OVER_THE_PAGE: [&str; 9] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
     "diff-menu",
+    "issue-menu",
+    "issue-submenu",
+    "pull-menu",
+    "pull-submenu",
+    "views-menu",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
@@ -464,13 +469,39 @@ const EXPECTED: &[(&str, &str)] = &[
 /// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
 pub(crate) const STACK: usize = 8 << 20;
 
+// In parts, for the length: as one test it took half an hour at GitHub, where every fourth test in the
+// order of the names runs on a machine of its own. With names side by side each part gets one.
 #[test]
-fn every_control_does_something_or_says_that_it_cannot() {
+fn every_control_does_something_or_says_that_it_cannot_part_1() {
+    every_control_of(0);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_2() {
+    every_control_of(1);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_3() {
+    every_control_of(2);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_4() {
+    every_control_of(3);
+}
+
+/// Parts of [`every_control_of`]. Every screen is in one, whatever their number.
+const PARTS: usize = 4;
+
+fn every_control_of(part: usize) {
     // One thread for each screen: a build without optimisations draws slowly.
     let screens = { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
         // The dark ones have the same controls, and the longest thread only takes long.
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long");
+        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .skip(part)
+        .step_by(PARTS);
     let taken = &Mutex::new(BTreeSet::new());
     let walked: Vec<_> = std::thread::scope(|scope| {
         let threads: Vec<_> = screens

@@ -515,7 +515,7 @@ fn a_mark_in_the_list_opens_beside_the_thread_it_is_of() {
 }
 
 /// A page of the server's browser beside both threads: the pane of each, and its socket.
-fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
+pub(crate) fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
     let (left, right) = both(runtime);
     let main = main_mut(runtime);
     let mut config = main.server_config().value().clone();

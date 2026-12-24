@@ -903,46 +903,51 @@ fn every_way_in_asks_before_it_takes_what_is_written_in_settings() {
     drop(server);
 }
 
+/// Types into the field with this key, or into the one that has the keyboard.
+fn type_in(runtime: &mut Runtime<App>, field: Option<&str>) {
+    if let Some(field) = field {
+        let all = runtime.elements();
+        let path = { all.iter() }
+            .map(|one| one.path.clone())
+            .find(|path| path.contains(field))
+            .unwrap_or_else(|| panic!("no field {field}"));
+        drop(all);
+        runtime.click(&path);
+    }
+    runtime.key(Key::Text("Horn".to_owned()).into());
+    settle(runtime);
+}
+
+/// The thread of the pane with the keyboard.
+fn thread_shown(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.thread_id().expect("a thread").to_owned()
+}
+
+/// A press on the notification of another thread, which it returns.
+fn press_notification(runtime: &mut Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    let current = main.thread_id();
+    let mut threads = main.view.shell.threads.iter();
+    let other = threads.find(|row| Some(row.id.as_str()) != current);
+    let other = other.expect("another thread").id.clone();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").open_told(&other));
+    settle(runtime);
+    other
+}
+
 /// What is typed beside Settings is asked about too: another thread takes down the commit dialog,
 /// a card and the secret's dialog with the words in them.
 #[test]
 fn what_is_typed_in_a_thread_is_asked_about_before_another_is_shown() {
-    let type_in = |runtime: &mut Runtime<App>, field: Option<&str>| {
-        if let Some(field) = field {
-            let all = runtime.elements();
-            let path = { all.iter() }
-                .map(|one| one.path.clone())
-                .find(|path| path.contains(field))
-                .unwrap_or_else(|| panic!("no field {field}"));
-            drop(all);
-            runtime.click(&path);
-        }
-        runtime.key(Key::Text("Horn".to_owned()).into());
-        settle(runtime);
-    };
-    let shown = |runtime: &Runtime<App>| {
-        let main = runtime.state.main().expect("the main screen");
-        main.thread_id().expect("a thread").to_owned()
-    };
-    // A press on the notification of another thread.
-    let press_notification = |runtime: &mut Runtime<App>| {
-        let main = runtime.state.main().expect("the main screen");
-        let current = main.thread_id();
-        let mut threads = main.view.shell.threads.iter();
-        let other = threads.find(|row| Some(row.id.as_str()) != current);
-        let other = other.expect("another thread").id.clone();
-        runtime.update(|app, _| app.main_mut().expect("the main screen").open_told(&other));
-        settle(runtime);
-        other
-    };
     let asked_then_left = |runtime: &mut Runtime<App>, place: &str| {
-        let before = shown(runtime);
+        let before = thread_shown(runtime);
         let other = press_notification(runtime);
         let title = format!("Leave {place} to open a thread?");
         assert!(says(runtime, &title), "{title}: {:?}", alerts(runtime));
-        assert_eq!(shown(runtime), before, "nothing moved: {place}");
+        assert_eq!(thread_shown(runtime), before, "nothing moved: {place}");
         answer(runtime);
-        assert_eq!(shown(runtime), other, "{place}");
+        assert_eq!(thread_shown(runtime), other, "{place}");
     };
 
     // The message of a commit.
@@ -953,27 +958,27 @@ fn what_is_typed_in_a_thread_is_asked_about_before_another_is_shown() {
         let dialog = main.commits.dialog.as_ref();
         dialog.map(|dialog| dialog.message.text.clone())
     };
-    let before = shown(&runtime);
+    let before = thread_shown(&runtime);
     press_notification(&mut runtime);
     assert!(
         says(&runtime, "Leave the commit dialog to open a thread?"),
         "{:?}",
         alerts(&runtime)
     );
-    assert_eq!(shown(&runtime), before);
+    assert_eq!(thread_shown(&runtime), before);
     assert_eq!(
         message(&runtime).as_deref(),
         Some("Horn"),
         "the words stand"
     );
     answer(&mut runtime);
-    assert_ne!(shown(&runtime), before);
+    assert_ne!(thread_shown(&runtime), before);
     assert_eq!(message(&runtime), None, "the dialog went with the yes");
 
     // With nothing typed there is nothing to ask.
     let mut runtime = crate::scene_timed("commit", standing);
     let other = press_notification(&mut runtime);
-    assert_eq!(shown(&runtime), other);
+    assert_eq!(thread_shown(&runtime), other);
 
     // A card that asks for a secret.
     let mut runtime = crate::scene_timed("secret", standing);
@@ -1027,4 +1032,42 @@ fn what_is_typed_in_a_thread_is_asked_about_before_another_is_shown() {
     assert!(adding(&runtime), "the field stands");
     answer(&mut runtime);
     assert!(!adding(&runtime));
+}
+
+/// From a terminal's pane a thread is opened in that of its conversation, above, whose card may
+/// hold typed words.
+#[test]
+fn what_is_typed_above_a_terminal_is_asked_about_before_another_thread_is_shown() {
+    let below_a_terminal = |typed: bool| {
+        let mut runtime = crate::scene_timed("secret", standing);
+        if typed {
+            type_in(&mut runtime, Some("/secret/fields/field-0/"));
+        }
+        runtime.update(|app, _| app.main_mut().expect("the main screen").new_terminal());
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("the main screen");
+        assert!(
+            main.held_terminal().is_some(),
+            "the terminal has the keyboard"
+        );
+        assert_eq!(main.panes().len(), 2);
+        runtime
+    };
+
+    let mut runtime = below_a_terminal(true);
+    let before = thread_shown(&runtime);
+    let other = press_notification(&mut runtime);
+    assert!(
+        says(&runtime, "Leave the secret request to open a thread?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    assert_eq!(thread_shown(&runtime), before, "nothing moved");
+    answer(&mut runtime);
+    assert_eq!(thread_shown(&runtime), other);
+
+    // With nothing typed there is nothing to ask.
+    let mut runtime = below_a_terminal(false);
+    let other = press_notification(&mut runtime);
+    assert_eq!(thread_shown(&runtime), other);
 }

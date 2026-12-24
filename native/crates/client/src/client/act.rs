@@ -64,7 +64,10 @@ impl Worker {
                 let running = shell
                     .thread(&thread)
                     .is_some_and(|thread| thread.is_running());
-                let id = commands::id("command", random());
+                let id = match message.id.as_str() {
+                    "" => commands::id("command", random()),
+                    given => given.to_owned(),
+                };
                 let sending = Sending::new(thread, message, id, running);
                 self.step(link, Box::new(sending)).await
             }
