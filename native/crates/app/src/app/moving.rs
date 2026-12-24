@@ -25,7 +25,7 @@ pub(super) fn first_frame() -> ImageLimits {
 }
 
 /// Whether the file may have several frames, by its beginning.
-fn may_move(file: &[u8]) -> bool {
+pub(super) fn may_move(file: &[u8]) -> bool {
     match file {
         [b'G', b'I', b'F', b'8', ..] => true,
         // The flag for frames of an extended file.
@@ -104,6 +104,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::super::conversation::decode;
     use super::*;
 
     fn chunk(kind: &[u8], length: u32) -> Vec<u8> {
@@ -137,5 +138,38 @@ mod tests {
         ])));
         assert!(!may_move(&png(&[(b"IHDR", 13)])));
         assert!(!may_move(&png(&[(b"IHDR", u32::MAX)])[..30]));
+    }
+
+    /// Two dots across and one down: blue, red.
+    fn bmp() -> Vec<u8> {
+        let mut file = b"BM".to_vec();
+        for number in [62_u32, 0, 54, 40, 2, 1] {
+            file.extend(number.to_le_bytes());
+        }
+        file.extend([1, 0, 24, 0]);
+        for number in [0_u32, 8, 0, 0, 0, 0] {
+            file.extend(number.to_le_bytes());
+        }
+        file.extend([255, 0, 0, 0, 0, 255, 0, 0]);
+        file
+    }
+
+    #[test]
+    fn a_bitmap_is_a_picture() {
+        let read = decode(&bmp(), 64, 64).expect("a picture");
+        assert_eq!(read.natural, (2, 1));
+        assert_eq!(read.rgba, [0, 0, 255, 255, 255, 0, 0, 255]);
+    }
+
+    /// A Mac reads it by itself. A Linux needs a library for it that not every one has.
+    #[test]
+    fn an_avif_is_a_picture_where_the_system_reads_it() {
+        let read = decode(include_bytes!("../../tests/data/red.avif"), 64, 64);
+        let Some(read) = read else {
+            assert!(cfg!(target_os = "linux"), "a Mac reads it");
+            return;
+        };
+        assert_eq!(read.natural, (16, 16));
+        assert!(matches!(read.rgba[..], [240.., ..12, ..12, 255, ..]));
     }
 }

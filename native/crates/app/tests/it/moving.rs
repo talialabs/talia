@@ -1,10 +1,14 @@
 //! Pictures that move: they play while they are seen, and nothing asks for a frame otherwise.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rune::Runtime;
-use talia_native::app::App;
+use talia_native::app::{App, Server};
 use talia_native::scenes;
+use talia_native_client::attached::{File, Source};
+use talia_native_client::send::Picture;
+use talia_native_client::{Action, Event};
 
 use crate::{scene, scene_in, settle};
 
@@ -96,6 +100,40 @@ fn a_sent_picture_moves_and_stands_still_under_reduced_motion() {
     drawn(&mut runtime);
     drawn(&mut runtime);
     assert!(plays(&runtime));
+}
+
+/// The small picture over the message being written, until it is taken away.
+#[test]
+fn an_attached_picture_moves_in_its_tile() {
+    let mut runtime = scene("sent-pictures");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.attach(Picture::new("buoy.gif", gif(64, 3)).expect("a picture"));
+    // Its still copy is made beside the window.
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scene has no server");
+    };
+    let asked = actions.iter().find_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::File(bytes),
+            decode,
+        } => Some((*number, Arc::clone(bytes), *decode)),
+        _ => None,
+    });
+    let (number, bytes, decode) = asked.expect("asked for");
+    let decoded = decode(&bytes);
+    let file = Ok(File { bytes, decoded });
+    main.heard(Event::Fetched { number, file });
+    let start = Instant::now();
+    while !plays(&runtime) {
+        assert!(start.elapsed().as_secs() < 20, "it does not move");
+        std::thread::yield_now();
+        drawn(&mut runtime);
+    }
+    runtime.click("remove-picture");
+    drawn(&mut runtime);
+    drawn(&mut runtime);
+    assert!(!plays(&runtime));
 }
 
 /// One frame is a picture like another.
