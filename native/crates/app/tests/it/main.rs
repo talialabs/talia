@@ -53,6 +53,7 @@ mod diff_comments;
 mod double_press;
 mod drag;
 mod escape;
+mod escape_open;
 mod events;
 mod favicons;
 mod field;
