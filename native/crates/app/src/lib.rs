@@ -124,6 +124,7 @@ mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
+pub mod front;
 pub mod git_actions;
 mod glance_card_view;
 mod glance_scenes;
@@ -810,7 +811,7 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
 /// Behind an open dialog the window's outermost element hears no press; this one does, so that a
 /// press that closes a dialog counts as the first of a double press too ([`steady`]).
 fn hears_every_press() -> El {
-    el().key("presses")
+    el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
         .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
@@ -822,7 +823,9 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    broadcast_view::shown(app, drawn(app, cx))
+    let drawn = drawn(app, cx);
+    front::seen(app, &drawn);
+    broadcast_view::shown(app, drawn)
 }
 
 fn drawn(app: &App, cx: &mut Cx<App>) -> El {

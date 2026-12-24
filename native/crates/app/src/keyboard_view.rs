@@ -17,10 +17,7 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         main.found_keyboard();
     }
-    if app
-        .main()
-        .is_some_and(crate::app::Main::question_has_the_keyboard)
-    {
+    if app.main().is_some_and(crate::app::Main::is_questioned) {
         return false;
     }
     if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {

@@ -120,6 +120,18 @@ What `native/` does with a thread. The layout of the workspace is in
   without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
+- What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
+  for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
+  anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
+  commit, scripts, tabs, recent threads), nor the same entry of a Mac's menu bar, which gets a key the window has left;
+  behind an `alertdialog` none at all. What works in a dialog is in `Main::passes_dialog`. The palette, the settings,
+  the usage page and the theme editor ask their own state. `keys::uncovered` stays for keys without a modifier: it
+  also knows menus, but answers after the key was taken. `tests/it/modal_keys.rs` opens every dialog of every scene
+  and presses every command.
+  Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
+  a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
+  Under an open menu (not a dialog) settle and pin still act here, and there do not.
+
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
 the themes' two (their builder wires them), a thread's own window, and the web app's scrolling workspaces (a Labs feature

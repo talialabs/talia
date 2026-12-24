@@ -233,6 +233,7 @@ use talia_native_client::{
 
 use crate::events_view;
 use crate::field::Field;
+use crate::front::Front;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::speaker::Speaker;
@@ -480,6 +481,8 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) card_corner: std::cell::Cell<bool>,
+    /// As last drawn: the dialog in front of the window.
+    pub(crate) front: std::cell::Cell<Front>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -1662,6 +1665,7 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),
+            front: std::cell::Cell::default(),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),

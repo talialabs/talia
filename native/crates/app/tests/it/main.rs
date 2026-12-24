@@ -103,6 +103,7 @@ mod mcp_sign_in;
 mod menu_clicks;
 mod menu_keys;
 mod microphone_closed;
+mod modal_keys;
 mod models;
 mod mouseless;
 mod names;
