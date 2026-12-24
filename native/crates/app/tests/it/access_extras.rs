@@ -300,3 +300,42 @@ fn a_real_server_keeps_the_icon_and_the_tunnel() {
     assert_eq!(main_of(&runtime).server_config().machine().wire(), "cloud");
     drop(server);
 }
+
+#[test]
+fn the_words_on_a_session_without_the_right_stand_with_the_rows_words() {
+    let mut runtime = crate::scene_in("access", (640.0, 640.0), || talia_native::scenes::NOW);
+    heard(
+        &mut runtime,
+        &config(&json!({"enablePreviewTunnel": false})),
+    );
+    // Asked again, as when the page is opened again.
+    for page in [Page::General, Page::Access] {
+        runtime.update(move |app, _| app.main_mut().expect("main").open_settings(page));
+        settle(&mut runtime);
+    }
+    let number = session_asked(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        let answer = Ok(Reply::Session {
+            scopes: Vec::new(),
+            policy: None,
+        });
+        main.heard(Event::Access { number, answer });
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).may(WRITE), Some(false));
+    assert!(said(&runtime).contains("cannot change its access"));
+    let all = runtime.elements();
+    let left = |start: &str| {
+        let one = all.iter().find(|one| {
+            let words = one.text.as_deref();
+            words.is_some_and(|words| words.starts_with(start))
+        });
+        one.unwrap_or_else(|| panic!("no {start}")).rect[0]
+    };
+    let note = left("Your session on this environment cannot");
+    assert!(
+        (note - left("Preview tunnel")).abs() < 0.5,
+        "the note hangs over the card's edge"
+    );
+}
