@@ -1,7 +1,7 @@
 use rune::{Color, Shadow};
 use rune_kit::Kit;
 
-use crate::values::{FLOAT, FLOAT_DARK};
+use crate::values::{FLOAT, FLOAT_DARK, FOCUS_INK};
 
 /// The colours a part draws with. They are the app's, which a theme can change.
 #[derive(Clone, Copy)]
@@ -14,9 +14,17 @@ pub struct Paint<'a> {
     pub muted: Color,
     pub line: Color,
     pub hover: Color,
+    /// The track of a switch that is off, and the edge of a box (`--input`).
+    pub input: Color,
 }
 
 impl Paint<'_> {
+    /// The ring around what the keyboard is at (`--focus-ring`).
+    #[must_use]
+    pub fn ring(&self) -> Color {
+        self.words.alpha(FOCUS_INK)
+    }
+
     /// Under everything that floats (`--float-shadow`).
     #[must_use]
     pub fn float(&self) -> Shadow {

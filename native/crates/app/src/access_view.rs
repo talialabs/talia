@@ -7,9 +7,10 @@
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, SegmentedControl, TextInput};
+use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
 use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
 use talia_native_client::time::Millis;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::access::{Confirm, Dialog, paired};
 use crate::app::{App, Main, Screen};
@@ -915,7 +916,7 @@ fn scope_row(look: &Look, option: &'static access::ScopeOption, on: bool) -> El 
                 main.toggle_pairing_scope(scope);
             }
         })
-        .build(&look.kit)
+        .build(look.paint())
         .key("tick");
     row()
         .key(format!("scope-{scope}"))

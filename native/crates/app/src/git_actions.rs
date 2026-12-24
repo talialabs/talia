@@ -6,9 +6,10 @@ pub mod pull;
 pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Spinner, TextArea};
+use rune_kit::{Button, ButtonVariant, Dialog, Spinner, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::commits::Success;
 use crate::app::{App, Main, Screen};
@@ -820,7 +821,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
                     main.toggle_commit_file(&path);
                 }
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key("include");
         let count = |sign: &str, lines: u64, color| {
             (lines > 0).then(|| {

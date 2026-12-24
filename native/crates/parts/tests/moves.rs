@@ -26,6 +26,7 @@ fn paint(kit: &Kit) -> Paint<'_> {
         muted: color("#636363"),
         line: color("#e2e2e2"),
         hover: Color::BLACK.alpha(0.06),
+        input: color("#d4d4d8"),
     }
 }
 
@@ -56,11 +57,12 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         turn.on_press(|page: &mut Page| page.on = !page.on)
     };
     let tick = |key: &str, on: bool, mixed: bool| {
-        rune_kit::Checkbox::new(on)
-            .indeterminate(mixed)
-            .label(key.to_owned())
+        checkbox::Checkbox::new(on)
+            .mixed(mixed)
+            .label(key)
             .hide_label()
-            .build(&page.kit)
+            .disabled(page.disabled)
+            .build(paint(&page.kit))
             .key(key.to_owned())
     };
     let window = col()
@@ -351,26 +353,36 @@ fn a_switch_is_turned_by_the_pointer_and_the_keys_unless_it_is_disabled() {
     assert!((turn.opacity - 0.64).abs() < 0.01, "{}", turn.opacity);
 }
 
-#[test]
-fn a_checkbox_is_a_small_square_that_fills_when_ticked() {
-    let runtime = window(&[]);
+/// The box of the checkbox with that key, and the mark in it.
+fn boxed(runtime: &Runtime<Page>, name: &str) -> (rune::ElementInfo, rune::ElementInfo) {
     let all = runtime.elements();
-    let boxes = |name: &str| {
-        let row = all
-            .iter()
-            .position(|one| one.key.as_deref() == Some(name))
-            .unwrap_or_else(|| panic!("{name}"));
-        all.iter()
-            .find(|one| one.parent == Some(row) && one.key.as_deref() == Some("control"))
-            .expect("its box")
-    };
+    let row = all.iter().position(|one| one.key.as_deref() == Some(name));
+    let row = row.unwrap_or_else(|| panic!("{name}"));
+    let square = all
+        .iter()
+        .position(|one| one.parent == Some(row) && one.key.as_deref() == Some("control"))
+        .expect("its box");
+    let mark = all
+        .iter()
+        .find(|one| one.parent == Some(square))
+        .expect("its mark");
+    (all[square].clone(), mark.clone())
+}
+
+#[test]
+fn a_checkbox_fills_when_ticked_and_has_a_dash_inside_its_edge_when_mixed() {
+    let runtime = window(&[]);
     for name in ["unticked", "ticked", "some"] {
-        assert_eq!(size(boxes(name)), [16.0, 16.0], "{name}");
-        assert_eq!(boxes(name).radius, 4.0, "{name}");
+        let (square, mark) = boxed(&runtime, name);
+        assert_eq!(size(&square), [16.0, 16.0], "{name}");
+        assert_eq!(square.radius, 4.0, "{name}");
+        assert_eq!(size(&mark), [12.0, 12.0], "{name}");
     }
-    assert_eq!(boxes("unticked").fill, Color::WHITE);
-    assert_eq!(boxes("ticked").fill, Color::BLACK);
-    assert_eq!(boxes("some").fill, Color::BLACK);
+    assert_eq!(boxed(&runtime, "ticked").0.fill, Color::BLACK);
+    assert_eq!(boxed(&runtime, "unticked").0.fill, Color::WHITE);
+    assert_eq!(boxed(&runtime, "some").0.fill, Color::WHITE);
+    assert_eq!(boxed(&runtime, "unticked").1.opacity, 0.0);
+    assert_eq!(boxed(&runtime, "some").1.opacity, 1.0);
     for (name, fill) in [
         ("mark-ticked", Color::BLACK),
         ("mark-unticked", Color::WHITE),
@@ -379,4 +391,28 @@ fn a_checkbox_is_a_small_square_that_fills_when_ticked() {
         assert_eq!(size(&mark), [16.0, 16.0], "{name}");
         assert_eq!((mark.radius, mark.fill), (4.0, fill), "{name}");
     }
+}
+
+#[test]
+fn a_disabled_checkbox_keeps_its_fill_and_is_dimmed() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| page.disabled = true);
+    rest(&mut runtime);
+    let (square, mark) = boxed(&runtime, "ticked");
+    assert_eq!(square.fill, Color::BLACK);
+    assert!((square.opacity - 0.64).abs() < 0.01, "{}", square.opacity);
+    assert!(mark.opacity > 0.0);
+}
+
+#[test]
+fn in_dark_a_mixed_switch_has_the_knob_of_one_that_is_off() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| page.kit = Kit::neutral(true));
+    rest(&mut runtime);
+    let off = knob_of(&runtime).fill;
+    assert_eq!(found(&runtime, "switch").fill, color("#d4d4d8"));
+    told(&mut runtime, |page| page.mixed = true);
+    rest(&mut runtime);
+    assert_eq!(knob_of(&runtime).fill, off);
+    assert_ne!(off, Color::WHITE);
 }

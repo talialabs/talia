@@ -1,11 +1,11 @@
 //! The tabs of a pull request's page, and its Code tab: the files with their diff.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::Checkbox;
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::{self as code, Commit};
 use talia_native_client::pull_review::term;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
@@ -742,7 +742,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
                     main.toggle_viewed(&path, main.pull_review.speed());
                 });
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key(format!("viewed:{}", file.path))
             .label(words)
     });

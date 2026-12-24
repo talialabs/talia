@@ -5,9 +5,10 @@ mod attention;
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, Checkbox, SegmentedControl, Select, SelectOption, TextArea, TextInput,
+    Button, ButtonVariant, SegmentedControl, Select, SelectOption, TextArea, TextInput,
 };
 use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::tools::{Editor, Field, Mode, Signer, Step};
 use crate::app::{App, Main, Screen};
@@ -1204,7 +1205,7 @@ fn variables(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
                     main.toggle_mcp_secret(id);
                 }
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key("mcp-variable-secret");
         let gone = sign(
             look,
