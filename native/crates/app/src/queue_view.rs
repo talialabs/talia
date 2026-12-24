@@ -188,11 +188,10 @@ fn queued(
             ))
     });
     let run = one.run.clone();
-    let send = word(look, "send-queued", "Send now").on_press(move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
+    let send =
+        word(look, "send-queued", "Send now").on_press(crate::keys::meant_for(move |main| {
             main.send_queued(&run);
-        }
-    });
+        }));
     let blocked = main.edit_blocked().filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
@@ -217,11 +216,9 @@ fn queued(
         .label("Remove queued message")
         .help("Remove from queue")
         .help_above()
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.queued(&run, false);
-            }
-        });
+        .on_press(crate::keys::meant_for(move |main| {
+            main.queued(&run, false);
+        }));
     line.children(moves).child(send).child(edit).child(remove)
 }
 

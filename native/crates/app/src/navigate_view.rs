@@ -3,7 +3,7 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -15,7 +15,7 @@ use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
-use crate::{composer, icons, panel};
+use crate::{composer, icons, keys, panel};
 
 pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
@@ -477,7 +477,7 @@ fn step(app: &mut App, forward: bool, tx: &mut Tx) {
 }
 
 /// Return goes to the next hit, with Shift to the one before; Escape closes.
-fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn field_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     if mods.alt || mods.cmd || mods.ctrl {
         return false;
@@ -488,6 +488,21 @@ fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Escape on a button of the bar closes it as in its field.
+fn button_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let closes = event.key == Key::Escape && event.mods == Mods::default();
+    if closes {
+        close(app, tx);
+    }
+    closes
+}
+
+/// Whether Escape anywhere else closes this bar too: the keyboard is in its pane, or nowhere. One
+/// in a side chat, in another pane or on another server's side of the window is for what is there.
+fn escape_is_for(main: &Main) -> bool {
+    main.pane() == main.keyboard_pane() && !main.beside.behind && main.side_has_keyboard().is_none()
 }
 
 fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
@@ -505,7 +520,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         .build(&look.kit)
         .key(FIELD)
         .radius(8.0)
-        .on_key_preview(keys);
+        .on_key_preview(field_keys);
     let button = |key: &'static str, label: &'static str, sign| {
         el().key(key)
             .role("button")
@@ -589,7 +604,19 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
             button("thread-find-close", "Close find", &icons::CLOSE)
                 .hover_fill(look.hover)
                 .on_press(close),
-        );
+        )
+        .on_key(button_keys);
+    let bar = if escape_is_for(main) {
+        // The keyboard stays where it is.
+        bar.on_escape(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_find();
+            }
+        })
+        .escape_band(keys::FIND)
+    } else {
+        bar
+    };
     col()
         .pr(room)
         .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
