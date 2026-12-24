@@ -85,6 +85,7 @@ pub(super) fn folds(
             item.kind,
             Kind::User { .. }
                 | Kind::Handoff(_)
+                | Kind::ContextHandoff(_)
                 | Kind::Fork { .. }
                 | Kind::Created { .. }
                 | Kind::Secret(_)

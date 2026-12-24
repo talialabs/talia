@@ -96,6 +96,7 @@ impl Main {
         if !self.raw_audio() {
             let told = Notice::info(TOLD)
                 .action("Voice settings", |main| main.open_settings(Page::Voice))
+                .action_goes()
                 .lasting(8_000);
             self.notify(told);
         }
@@ -298,6 +299,7 @@ impl Main {
         });
         going.next().is_some()
             || self.discarded_files().any(named)
+            || self.gone_files().any(named)
             || self.unsent_now().iter().any(|one| {
                 let messages = [Some(&one.written), one.asked.as_ref()];
                 let mut messages = messages.into_iter().flatten().chain(&one.sending);

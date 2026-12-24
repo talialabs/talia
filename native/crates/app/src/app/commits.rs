@@ -529,6 +529,8 @@ impl Main {
                 branch,
                 by_key: start.by_key,
             });
+            // Asked for by a message's button, perhaps: the question is on this server's screen.
+            self.goes_there(true);
             return;
         }
         let thread = self.thread_id().map(str::to_owned);
@@ -599,7 +601,8 @@ impl Main {
                         Some(name) => format!("{name}: {title}"),
                         None => title,
                     };
-                    let notice = Notice::error(format!("{title} failed")).text(why);
+                    // It stays until it is closed, as there ("Action failed").
+                    let notice = Notice::error(format!("{title} failed")).text(why).stays();
                     self.notify(match &run.thread {
                         Some(thread) => notice.in_thread(thread.clone()),
                         None => notice,
@@ -630,7 +633,7 @@ impl Main {
                     (done.title, done.description)
                 };
                 if run.by_key {
-                    let notice = Notice::success(title);
+                    let notice = Notice::success(title).lasting(SHOWN_FOR);
                     let notice = match description {
                         Some(words) => notice.text(words),
                         None => notice,
@@ -710,6 +713,9 @@ impl Main {
         self.commits.success = None;
         self.notice = None;
         self.commits.plain.insert(cwd.clone());
+        // What fails is of the thread it was asked from, as in T3 Code: it lasts, so it must not
+        // lie over another thread or page without saying which folder it is about.
+        let thread = self.thread_id().map(str::to_owned);
         let call = Call::change(method, json!({ "cwd": cwd })).within(PULL_WITHIN);
         self.call(call, move |main, answer| {
             main.commits.plain.remove(&cwd);
@@ -723,7 +729,15 @@ impl Main {
                     });
                 }
                 Err(refusal) => {
-                    main.notify(Notice::error(failed).text(refusal_words(&refusal)));
+                    let mut notice = Notice::error(failed).text(refusal_words(&refusal));
+                    // "Pull failed" stays there; "Git initialization failed" does not.
+                    if method == "vcs.pull" {
+                        notice = notice.stays();
+                    }
+                    main.notify(match thread {
+                        Some(thread) => notice.in_thread(thread),
+                        None => notice,
+                    });
                 }
             }
         });
@@ -834,19 +848,20 @@ fn checkout_news(checkout: &mut Checkout, news: News) {
 
 /// The button of a result, as the web app's toast has it.
 fn offer(notice: Notice, next: Next, thread: Option<String>, cwd: String) -> Notice {
-    let notice = notice.lasting(SHOWN_FOR);
     match next {
-        Next::OpenRequest { label, url } => notice.action_tx(&label, move |main, tx| {
-            // Beside the thread where it can be read, else in the browser.
-            let opened = match main.follow_link(&url, false) {
-                Followed::Done => true,
-                Followed::Browser(url) => tx.open_url(&url).is_ok(),
-                Followed::Nothing => false,
-            };
-            if !opened {
-                main.notify(Notice::error("Unable to open pull request link").text(url));
-            }
-        }),
+        Next::OpenRequest { label, url } => notice
+            .action_tx(&label, move |main, tx| {
+                // Beside the thread where it can be read, else in the browser.
+                let opened = match main.follow_link(&url, false) {
+                    Followed::Done => true,
+                    Followed::Browser(url) => tx.open_url(&url).is_ok(),
+                    Followed::Nothing => false,
+                };
+                if !opened {
+                    main.notify(Notice::error("Unable to open pull request link").text(url));
+                }
+            })
+            .action_goes(),
         Next::Run { label, action } => notice.action(&label, move |main| {
             // In the pane that shows the thread, which may not be the one with the keyboard.
             match thread.and_then(|thread| main.pane_of(&thread)) {

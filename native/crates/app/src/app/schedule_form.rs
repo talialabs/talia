@@ -2,15 +2,17 @@
 
 use crate::app::notices::Notice;
 use crate::app::webhook::{Fields, Hook};
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use serde_json::json;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
 use talia_native_client::threads::{self as start, Refs};
 use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
 
-use super::Main;
+use super::settings::Page;
+use super::{App, Main};
 
 /// A field of the dialog that is typed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +34,7 @@ pub enum List {
     Model,
     Effort,
     Encoding,
+    Machine,
     /// The test of the filter in this row.
     Test(u64),
 }
@@ -161,12 +164,17 @@ impl Main {
         defaults.model.or(defaults.first_model)
     }
 
-    pub fn new_task(&mut self) {
+    /// The project a new task starts with: the open thread's, or else the first.
+    fn new_task_project(&self) -> String {
         let projects = &self.view.shell.projects;
         let current = self.thread_row().map(|row| row.project_id.clone());
         let current = current.filter(|id| projects.iter().any(|one| one.id == *id));
         let first = self.pickable_projects().first().map(|one| one.id.clone());
-        let project = current.or(first).unwrap_or_default();
+        current.or(first).unwrap_or_default()
+    }
+
+    pub fn new_task(&mut self) {
+        let project = self.new_task_project();
         let (form, typed) = Form::new(&project, self.task_model(&project));
         self.open_task_editor(form, typed);
     }
@@ -199,6 +207,29 @@ impl Main {
 
     pub fn close_task_editor(&mut self) {
         self.scheduled.editor = None;
+    }
+
+    /// Takes a dialog with it that another server is to have: a new task's, which no save is
+    /// under way for. A task that exists stays with its server.
+    fn take_new_task(&mut self) -> Option<Box<Editor>> {
+        self.scheduled
+            .editor
+            .take_if(|editor| editor.form.editing().is_none() && !editor.saving())
+    }
+
+    /// The dialog that another server had. What was typed stays; what named something of that
+    /// server is this one's from now on.
+    fn give_new_task(&mut self, mut editor: Box<Editor>) {
+        let project = self.new_task_project();
+        editor.form.model = self.task_model(&project);
+        editor.form.project = project;
+        editor.base = TextEdit::new(String::new());
+        editor.path = TextEdit::new(String::new());
+        editor.default_base = None;
+        editor.open = None;
+        editor.error = None;
+        self.scheduled.editor = Some(editor);
+        self.ask_task_refs();
     }
 
     /// Asks for the branches of the form's project, to say and use its default one.
@@ -352,5 +383,54 @@ impl Main {
                 }
             }
         });
+    }
+}
+
+/// A machine that a new task can be given to.
+pub(crate) struct TaskMachine {
+    pub environment: String,
+    pub label: String,
+}
+
+impl App {
+    /// The machines of "Runs on" (`connectedEnvironments`): the one that is shown, and every
+    /// other one that is connected.
+    pub(crate) fn task_machines(&self, main: &Main) -> Vec<TaskMachine> {
+        let shown = self.fronted();
+        let known = self.machines.known.iter().filter_map(|known| {
+            let environment = known.environment_id.as_str();
+            let screen = if environment == shown {
+                main
+            } else {
+                let there = self.screen_of(environment)?;
+                let connected = matches!(there.view.connection, Connection::Connected { .. });
+                connected.then_some(there)?
+            };
+            Some(TaskMachine {
+                environment: environment.to_owned(),
+                label: self.machine_name(environment, screen),
+            })
+        });
+        known.collect()
+    }
+
+    /// Gives the dialog of a new task to another machine: that machine is shown, with the same
+    /// page and dialog, so that everything it offers and the save are that machine's.
+    pub(crate) fn move_new_task(&mut self, environment: &str, tx: &mut Tx) {
+        if self.fronted() == environment {
+            return;
+        }
+        let Some(editor) = self.main_mut().and_then(Main::take_new_task) else {
+            return;
+        };
+        self.settings_of_machine(environment, Page::Scheduled, tx);
+        let moved = self.fronted() == environment;
+        if let Some(main) = self.main_mut() {
+            if moved {
+                main.give_new_task(editor);
+            } else {
+                main.scheduled.editor = Some(editor);
+            }
+        }
     }
 }

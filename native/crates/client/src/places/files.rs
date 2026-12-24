@@ -20,6 +20,8 @@ const KEPT_FOR: Millis = 23 * 60 * 60 * 1000;
 pub struct File {
     /// Of this app, to find it again.
     pub tag: u64,
+    /// By which the words name it, also after a restart. Empty: they cannot.
+    pub id: String,
     pub name: String,
     pub mime: &'static str,
     pub bytes: Arc<[u8]>,
@@ -108,6 +110,7 @@ impl File {
         };
         Self {
             tag,
+            id: String::new(),
             mime: mime_of(&name),
             name,
             bytes: bytes.into(),

@@ -839,6 +839,12 @@ pub struct TurnItem {
     pub steps: Option<Vec<Step>>,
     /// The plan a `todo_list` item shows.
     pub plan_id: Option<String>,
+
+    // Where a context handoff came from and where it went.
+    pub from_provider_instance_ids: Vec<String>,
+    pub from_model_selections: Option<Vec<ModelSelection>>,
+    pub to_provider_instance_id: Option<String>,
+    pub to_model: Option<String>,
 }
 
 /// The other end of a fork: a turn of a thread, or the agent's own conversation.

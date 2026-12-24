@@ -10,7 +10,7 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::shortcuts;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
 
-use crate::app::thread_groups::Asks;
+use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main, Screen};
@@ -305,11 +305,11 @@ fn group_item(
         let (of, id, was) = (of.clone(), id.clone(), was.clone());
         entry = entry.on_select_tx(move |app: &mut App, _: &mut Tx| {
             close(app, &of);
-            app.ask_group(Asks::Add {
+            app.ask_group(Asks::Add(vec![Grouping {
                 server: Arc::clone(&of),
                 thread: id.clone(),
                 was: was.clone(),
-            });
+            }]));
         });
         entry
     };
@@ -317,7 +317,7 @@ fn group_item(
         .group
         .as_deref()
         .map(|member| member.group.id.as_str());
-    let groups = app.groups_to_join(main, has);
+    let groups = app.groups_to_join(main, &[has]);
     if groups.is_empty() {
         return ask(drawn);
     }

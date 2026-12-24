@@ -7,6 +7,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::attached::words;
 use crate::browser_draw;
 use crate::client::Call;
 use crate::commands::{self, Delivery};
@@ -19,6 +20,8 @@ pub const MOST_PICTURES: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
+    /// Of this app, by which the words name it. Empty: they cannot.
+    pub id: String,
     pub name: String,
     /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
     pub mime: &'static str,
@@ -53,6 +56,7 @@ impl Picture {
             _ => return None,
         };
         (bytes.len() <= LARGEST_PICTURE).then(|| Self {
+            id: String::new(),
             name: name.to_owned(),
             mime,
             bytes: bytes.into(),
@@ -167,7 +171,11 @@ impl Sending {
             (false, true) => Delivery::Steer,
             (false, false) => Delivery::Auto,
         };
-        let mut payload = commands::message(&self.id, &self.thread, &self.message.text, delivery);
+        let mut payload = {
+            let message = &self.message;
+            let text = words::text(&message.text, &message.pictures, &message.files);
+            commands::message(&self.id, &self.thread, text, delivery)
+        };
         if let Some(stored) = &self.stored {
             payload["attachments"] = stored.clone();
         }
@@ -178,15 +186,15 @@ impl Sending {
         if let Some(model) = &self.message.model {
             payload["modelSelection"] = model.clone();
         }
-        if let Some(context) = &self.message.context {
-            payload["context"] = context.clone();
+        let message = &self.message;
+        let stored = self.stored.as_ref().unwrap_or(&Value::Null);
+        let context = message.context.clone();
+        // A null is what no server takes.
+        if let Some(context) = words::bound(context, &message.pictures, stored, &message.files) {
+            payload["context"] = context;
         }
-        if self.message.fresh {
+        if message.fresh {
             payload["freshContext"] = true.into();
-        }
-        // Not `payload["context"]`: writing through it would add a null, which no server takes.
-        if let (Some(stored), Some(context)) = (&self.stored, payload.get_mut("context")) {
-            browser_draw::bind_pictures(context, &self.message.pictures, stored);
         }
         (dispatch, payload)
     }
@@ -350,8 +358,12 @@ mod tests {
     }
 
     #[test]
-    fn pictures_without_a_context_send_no_context() {
+    fn a_picture_alone_goes_with_its_record_and_words_for_the_agent() {
         let picture = Picture::new("shot.png", b"\x89PNG\r\n".to_vec()).expect("a picture");
+        let picture = Picture {
+            id: "p1".into(),
+            ..picture
+        };
         let message = Outgoing {
             pictures: vec![picture],
             ..Outgoing::default()
@@ -363,7 +375,10 @@ mod tests {
         let (_, dispatch) = sending.next("command:3");
 
         assert_eq!(dispatch["attachments"], json!([{"id": "a"}]));
-        assert_eq!(dispatch.get("context"), None);
+        assert_eq!(dispatch["text"], crate::side::ATTACHMENTS_ONLY);
+        let record = &dispatch["context"]["records"][0];
+        assert_eq!(record["contextId"], "image_p1");
+        assert_eq!(record["attachmentId"], "a");
     }
 
     #[test]

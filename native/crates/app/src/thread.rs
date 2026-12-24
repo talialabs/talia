@@ -49,6 +49,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .filter(|thread| thread.loaded && thread.problem.is_some())
                         .map(|_| not_synced(app.look(dark))),
                 )
+                .children({ main.sync_words() }.map(|words| syncing(app.look(dark), words)))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
                 .children(
@@ -473,6 +474,21 @@ pub(crate) fn not_synced(look: &Look) -> El {
         .px(COLUMN_PAD)
         .py(4.0)
         .child(text(words).font(SMALL).color(look.failed))
+}
+
+/// Above the message field while the messages are still coming (`ThreadSyncStatus`).
+fn syncing(look: &Look, words: &'static str) -> El {
+    row()
+        .key("sync-waiting")
+        .role("status")
+        .label(words)
+        .justify_center()
+        .items_center()
+        .gap(6.0)
+        .px(COLUMN_PAD)
+        .py(4.0)
+        .child(icon(&icons::SYNC, 14.0).color(look.muted))
+        .child(text(words).font(SMALL).color(look.muted))
 }
 
 fn hint(look: &Look, words: &str) -> El {

@@ -18,7 +18,7 @@ use crate::app::pages::Page as Shown;
 use crate::app::palette::{self, Command, Entry, GroupWay, Page, Shape};
 use crate::app::right::Surface;
 use crate::app::settings::Page as Settings;
-use crate::app::thread_groups::Asks;
+use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -122,11 +122,11 @@ fn group(app: &mut App, tx: &mut Tx, thread: &str, way: GroupWay) {
         close(main, tx);
     }
     match way {
-        GroupWay::Ask => app.ask_group(Asks::Add {
+        GroupWay::Ask => app.ask_group(Asks::Add(vec![Grouping {
             server,
             thread: thread.to_owned(),
             was,
-        }),
+        }])),
         GroupWay::Join(group) => app.set_group(&server, thread, Some(&group)),
         GroupWay::Leave => app.set_group(&server, thread, None),
     }
@@ -367,7 +367,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Escape => {
-            if !back(app, tx)
+            // A held key says its press again, which neither steps back nor closes, as in the web
+            // app.
+            if !tx.key_repeat()
+                && !back(app, tx)
                 && let Some(main) = app.main_mut()
             {
                 close(main, tx);
@@ -421,16 +424,24 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 
 /// The keys bound to `command` while the list of models is open.
 pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
-    let all = rules(main.keybindings());
-    let mac = cfg!(target_os = "macos");
     let context = shortcuts::Context {
-        mac,
+        mac: cfg!(target_os = "macos"),
         model_picker_open: true,
         ..shortcuts::Context::default()
     };
+    keys_while(main, command, context)
+}
+
+/// The keys bound to `command` where `context` holds.
+pub(crate) fn keys_while(
+    main: &Main,
+    command: &str,
+    context: shortcuts::Context,
+) -> Option<String> {
+    let all = rules(main.keybindings());
     Some(label_of(
-        shortcuts::shown_while(&all, command, context)?,
-        mac,
+        &*shortcuts::shown_while(&all, command, context)?,
+        context.mac,
     ))
 }
 
@@ -438,7 +449,7 @@ pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
-    Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
+    Some(label_of(&*shortcuts::shown(&all, command, mac)?, mac))
 }
 
 fn sign_of(command: &Command) -> &'static Icon {

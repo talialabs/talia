@@ -6,6 +6,7 @@
 pub mod page;
 pub mod sheet;
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -178,7 +179,7 @@ pub struct Stroke<'a> {
 /// The keys to show beside `command`: of the rules that hold on this platform while nothing in
 /// particular has the keyboard, the last one's (`shortcutLabelForCommand`).
 #[must_use]
-pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<&'a Shortcut> {
+pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<Cow<'a, Shortcut>> {
     let context = Context {
         mac,
         ..Context::default()
@@ -186,12 +187,18 @@ pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<&'a Shor
     shown_while(rules, command, context)
 }
 
-/// The same where `context` holds.
+/// The same where `context` holds, with the keys as they are pressed there.
 #[must_use]
-pub fn shown_while<'a>(rules: &'a [Rule], command: &str, context: Context) -> Option<&'a Shortcut> {
+pub fn shown_while<'a>(
+    rules: &'a [Rule],
+    command: &str,
+    context: Context,
+) -> Option<Cow<'a, Shortcut>> {
     let holds = |rule: &&Rule| rule.when.as_ref().is_none_or(|when| when.holds(context));
     let mut of = { rules.iter().rev() }.filter(|rule| rule.command == command);
-    of.find(holds).map(|rule| &rule.shortcut)
+    let rule = of.find(holds)?;
+    let moved = with_modifier(rule).filter(|_| context.composer_requires_modifier);
+    Some(moved.map_or(Cow::Borrowed(&rule.shortcut), Cow::Owned))
 }
 
 /// The command of a press: of the rules that hold, the last one wins, but a key that was typed

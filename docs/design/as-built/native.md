@@ -28,6 +28,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
@@ -169,6 +170,30 @@ source (`Main::draft_words`). What counts as one is the web app's rule, ported i
 - Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
   are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
 
+## Pictures and files in the words of a message
+
+A picture or a file that is attached stands in the words at the caret as a chip with its name, its
+size and a small picture or the file's sign (`app/src/app/attached_words.rs`). The words carry the web
+app's link (`![shot.png](t3-context://v1/image/image_…)`, `[a.txt](t3-context://v1/file/file_…)`), and
+the message's `context` a record for every attachment, named in the words or not
+(`client/src/attached/words.rs`, compared with the web app's code by
+`tests/upstream/attached_words.mjs`).
+
+- As in the web app a picture has a chip only where the message says something; without words it is
+  a tile over the field. A file always has one. The tile of a picture stays beside its chip; a file has
+  a row over the field only when it did not arrive, or is a voice message.
+- What is read or made smaller beside the window comes to the place it was given at: the words that
+  stood before the caret then. Several of one paste come one behind the other.
+- The chip and the attachment are one thing: Backspace, Delete, a cut, the tile's cross and a failed file's row
+  take both, an undo or a paste brings both back (`Main::follow_chips`, the last 20 are kept). The
+  server's copy goes at once; what comes back is sent up again. In the web app the tile stays when the
+  chip is deleted. A link in a block of code is no chip and keeps its attachment. A chip of something
+  this app does not have (copied from a sent message, or out of a queued one) becomes its plain name.
+- Labels are not kept with the words. `chip_label` knows them from the attachments the app has read
+  (`note_all`), so those are said before the words are shown.
+- A press opens the picture or the file, or sends one that did not arrive up again.
+- A message being edited in the queue sends only words, as before.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
@@ -278,7 +303,7 @@ marks pages only in its desktop app, so the record is its own and the tools are
 the drawing part: no picking of elements, no style changes, no voice, one colour.
 The picture is the whole page as the panel showed it, not a crop. A drawing
 stays with its thread's tab until it is added or thrown away, and goes into
-the message of that thread's pane; a chip taken out of the
+the message of that thread's pane; the drawing's chip taken out of the
 words leaves the picture among the attachments.
 
 **Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,
@@ -719,10 +744,12 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 - Several threads: Ctrl or Shift and a press, Escape ends it. A selected thread
   is a server and an id, and the selection is the window's (`app/tidy.rs`,
   `Window`); what is done goes to each row's own screen and failures are told
-  together. Only rows that are drawn are counted, done to or deleted, and a
-  tab's menu is never the several-menu. The menu is the web app's: unpin,
-  snooze, settle, mark unread, regenerate titles, delete; no pin and no archive
-  there either. Unpin, titles and delete are off while a server of one of them
+  together. Only rows of the list are counted, done to or deleted: those that are
+  drawn, and those under a group's closed heading, as in the web app; not those of a
+  closed shelf or folder. A tab's menu is never the several-menu. The menu is the web
+  app's: unpin, snooze, settle, mark unread, regenerate titles, move to a group or out
+  of it, delete; no pin and no archive there either. After a partial failure the
+  group's window sends only what was refused. Unpin, titles and delete are off while a server of one of them
   is not reached. Deleting goes one thread after the other on each server,
   because each may ask about its worktree. The selection is recorded from the
   web app's own store (`client/tests/upstream/tidy.mjs`).
@@ -853,15 +880,24 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- The list of a started thread has the same refs: a remote one is checked out under
+  git's name with its upstream, and one of another worktree takes the thread there
+  (its agent's session is detached; not while a turn runs).
+  `tests/it/branch_remote.rs`.
+- What the session may do, for both lists (the web app's rules): the started
+  thread's list takes nothing without `orchestration:operate`, and nothing before
+  the server has said what the session has, so no checkout is made that the thread
+  could not record. Without `source-control:write` there is no new ref and no
+  checkout from a pull request, and only refs that a worktree has are taken.
 - From a pull request, in the list of refs: a typed number, address or checkout
   command, and the project's open requests. The dialog resolves it
   (`git.resolvePullRequest`) and checks it out in the folder or a worktree
   (`git.preparePullRequestThread`); the first send links the thread to it.
   `client/src/starts/pull.rs` (checked against the web app's code by
   `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
-  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
-  not switched off for a session without the right to write: the server's refusal
-  is shown. A worktree made this way runs the project's setup script, and the
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons are not switched
+  off for a session without the right to write: the server's refusal is shown. A
+  worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
 - "Add project…" under the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
@@ -4431,6 +4467,22 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+## A thread whose folder is gone
+
+Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
+the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
+once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
+its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
+
+- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
+- Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
+  the goal line and an embedded app's message are sent too.
+- Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
+  (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
+  "Check again".
+- Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
 ## The logo
 
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
@@ -4445,3 +4497,64 @@ words. Our items have no node, so its filter for the root node is not there.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
   and `assets/icon.svg` beside it. Tried without a window only.
 - Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.
+
+## The card's workspace row
+
+A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press
+on the row (also on "Local checkout") offers "Copy full path" alone, and the folder's path is its
+tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place on the card, as
+before, but not from this row.
+
+Missing: T3 Code's row has another icon for a worktree.
+
+## How wide a pull request is beside its list
+
+43% of the window, as T3 Code's right panel starts (`PullRequestsPage.tsx` at `6deba9acf3`; the
+server's pin has half), but the list keeps 360. It was 45% of the pane: at 1360 wide the Code tab
+was under the width from which a file row says its folder, so two files of one name looked alike.
+It is 584 there now. The Issues page lays out the same way and has the same width. In a pane under 720 what is chosen still stands in the list's place.
+
+Missing: T3 Code's panel can be dragged to another width, and keeps it.
+
+## The keys that send a comment
+
+As in the web app at `6deba9acf3`: the chord stands inside the button of an issue's "Comment" and
+of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
+to send" under a new line comment of a pull request, in the changes and in the guide
+(`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
+comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+
+## How long a notice stays
+
+T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
+commit, push or pull request was gone after five seconds, and with it the reason.
+
+A failed pull or "Git initialization failed" is of the thread it was asked from, as there: it is not
+drawn over another thread or a page.
+
+| Notice | T3 Code | Before | Now |
+| --- | --- | --- | --- |
+| Commit, push or pull request failed | stays | 5 s | stays |
+| "Pull failed" | stays | 5 s | stays |
+| "Git initialization failed" | 5 s | 5 s | 5 s |
+| What git did, asked for by a key | 10 s | 5 s, 10 s with a next step | 10 s |
+| History that was not imported | stays | 5 s | stays |
+| A clone under way | stays | stays | stays |
+| A clone that is done | 8 s | 8 s | 8 s |
+| A clone cancelled or failed | stays | stays | stays |
+| "Started in background" | 5 s | 5 s | 5 s |
+| "A background prompt could not be sent" | stays | stays | stays |
+| "Could not start {model}" with "Allow retry" | stays | stays | stays |
+| "This model accepts audio" | 8 s | 8 s | 8 s |
+| A linked prompt: hidden characters, or a draft to replace | stays | stays | stays |
+| Threads being restored | stays | stays | stays |
+| Loading a thread's context | stays | stays | stays |
+| "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| "Permissions have changed" | stays | the app has no such notice | |
+| The request for a GitHub star | stays | the app has no such notice | |
+| A host asks to connect | stays | the app has no such notice | |
+| Triage starting, or not started | stays | the app has no such notice | |
+
+The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
+history was not imported", as a warning, with the words below. Only its time is changed.
