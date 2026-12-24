@@ -6,6 +6,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem};
 use talia_native_client::pull_list::Label;
 
 use crate::app::notices::Notice;
+use crate::app::pages::Page;
 use crate::app::{App, Main, settings};
 use crate::issues_view::dot;
 use crate::look::{Look, SMALL, TINY};
@@ -149,9 +150,15 @@ fn host_name(kind: &str, host: &str) -> String {
 }
 
 /// "Copy link" and "Open on GitHub" of the row that was right-clicked.
-pub(crate) fn row_menu(look: &Look, main: &Main) -> Vec<El> {
+///
+/// It is opened at the pointer, which is a place in the window: so it goes into `layer`, which is
+/// the window's, not into the page, which starts beside the sidebar.
+pub(crate) fn row_menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    if main.page() != Some(Page::Pulls) {
+        return;
+    }
     let Some(open) = main.pulls.row_menu() else {
-        return Vec::new();
+        return;
     };
     let close = |app: &mut App| {
         if let Some(main) = app.main_mut() {
@@ -182,7 +189,6 @@ pub(crate) fn row_menu(look: &Look, main: &Main) -> Vec<El> {
                 }
             }
         });
-    let mut layer = Vec::new();
     Menu::new("pull-row-menu")
         .label("Pull request link")
         .at(open.at.x, open.at.y)
@@ -190,6 +196,5 @@ pub(crate) fn row_menu(look: &Look, main: &Main) -> Vec<El> {
         .on_close(close)
         .item(copy)
         .item(external)
-        .build_overlay(&look.kit, &mut layer);
-    layer
+        .build_overlay(&app.look(dark).kit, layer);
 }

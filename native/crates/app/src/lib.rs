@@ -953,6 +953,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             browser_extras_more::menus(app, main, dark, &mut browser);
             pages_view::panel_menu(app, main, dark, &mut browser);
             pulls_stack_view::overlays(app, main, dark, &mut browser);
+            pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });
