@@ -213,8 +213,9 @@ impl Main {
     }
 
     fn field_is_back(&mut self, side: Option<&str>, clock: f64) {
-        let words = self.words_in_field(side).to_owned();
         let of = side.map(str::to_owned);
+        let half = self.half_answered.remove(&of);
+        let words = (!half).then(|| self.words_in_field(side).to_owned());
         self.field_back.insert(of, (clock, words));
     }
 
@@ -228,7 +229,9 @@ impl Main {
     /// Whether Return may send what is in the field, here or in a side chat. The second of two
     /// presses, which was meant for the question or the approval before, sends no draft, but one
     /// after words were typed since is no second press, and sends them. Nor does Return take an
-    /// answer of before for a question that has just come, unless words are written.
+    /// answer of before for a question that has just come, unless words are written. An answer that
+    /// was being written when the question went is in the message now, and more words of it are no
+    /// wish to send it as one.
     pub(crate) fn return_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
         let words = match side {
             Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
@@ -238,7 +241,8 @@ impl Main {
             && !self.question_settled(side, clock, wait);
         let back = self.field_back.get(&side.map(str::to_owned));
         !new && back.is_none_or(|(back, words)| {
-            words != self.words_in_field(side) || crate::keys::settled(*back, clock, wait)
+            let typed = { words.as_ref() }.is_some_and(|words| words != self.words_in_field(side));
+            typed || crate::keys::settled(*back, clock, wait)
         })
     }
 
@@ -571,8 +575,11 @@ impl Main {
         };
         // What was typed for answers that were not sent from here is not lost.
         if !ask.responding {
-            let field = Some((ask.index, typed));
-            self.append_to_draft(&all_typed(&ask.questions, ask.answers, field));
+            let typed = all_typed(&ask.questions, ask.answers, Some((ask.index, typed)));
+            if !typed.is_empty() {
+                self.half_answered.insert(None);
+            }
+            self.append_to_draft(&typed);
         }
     }
 

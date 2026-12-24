@@ -132,6 +132,7 @@ impl Main {
         if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref().map(|(request, _)| request) {
             return;
         }
+        let mut half = false;
         if let Some(old) = chat.ask.take() {
             let typed = written(&chat.field);
             put(&mut chat.field, &old.kept);
@@ -140,6 +141,7 @@ impl Main {
                 let typed = all_typed(&old.questions, old.answers, Some((old.index, typed)));
                 if !typed.is_empty() {
                     put(&mut chat.field, &under(&old.kept, &typed));
+                    half = true;
                 }
             }
         }
@@ -168,6 +170,9 @@ impl Main {
                 shown: None,
             }
         });
+        if half {
+            self.half_answered.insert(Some(thread.to_owned()));
+        }
     }
 
     pub(in crate::app) fn side_ask_mut(&mut self, thread: &str) -> Option<&mut Ask> {
