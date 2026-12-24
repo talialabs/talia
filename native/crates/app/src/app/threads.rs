@@ -368,7 +368,7 @@ impl Main {
             .or_else(|| self.first_project().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
-            None => self.open_add_project(),
+            None => self.ask_add_project(),
         }
     }
 

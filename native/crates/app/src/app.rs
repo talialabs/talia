@@ -1403,6 +1403,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();

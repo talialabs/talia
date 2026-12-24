@@ -199,7 +199,7 @@ impl Main {
         self.act(Action::Access { number, ask });
     }
 
-    fn ask_session(&mut self) {
+    pub(super) fn ask_session(&mut self) {
         let waits = { self.access.pending.values() }.any(|one| matches!(one, Pending::Session));
         if !waits {
             self.ask_access(Ask::Session, Pending::Session);

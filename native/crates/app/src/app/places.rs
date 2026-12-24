@@ -31,6 +31,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::adding::Then;
 use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
@@ -75,6 +76,13 @@ pub struct State {
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
     pub(super) added: Option<String>,
+    /// The project is being added from the screen of another server: the window has to come here
+    /// before its thread opens.
+    pub(super) elsewhere: bool,
+    /// The machine was chosen, so "Back" leads to that choice.
+    pub(crate) chosen: bool,
+    /// "Add project" was opened by a part that knows of no other server.
+    pub(super) machine_unasked: bool,
 }
 
 /// What is said of a file whose upload is gone and cannot be made again.
@@ -1088,6 +1096,8 @@ impl Main {
 /// Where the dialog that adds a project is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
+    /// Which machine gets the project; asked on the shown server's screen.
+    Machine(Then),
     /// Where the project comes from.
     Source,
     /// A folder of the server's machine.
@@ -1104,6 +1114,9 @@ pub struct Adding {
     pub input: TextEdit,
     /// The row the keys are on.
     highlighted: Option<usize>,
+    /// The machine the keys are on, while one is chosen. By name and not by row: the list can
+    /// lose one at any time.
+    pub(crate) machine: Option<String>,
     /// The folder that was listed, and what is in it.
     listed: Option<(String, Vec<Folder>)>,
     listing: Option<String>,
@@ -1176,7 +1189,7 @@ impl Adding {
     #[must_use]
     pub fn action(&self) -> &'static str {
         match self.step {
-            Step::Source => "",
+            Step::Machine(_) | Step::Source => "",
             Step::Folder if self.creates() => "Create & Add",
             Step::Folder => "Add",
             Step::Address => "Continue",
@@ -1188,17 +1201,29 @@ impl Adding {
 
 /// Adding a project.
 impl Main {
-    pub fn open_add_project(&mut self) {
+    fn show_adding(&mut self, step: Step) {
         self.places.adding = Some(Adding {
-            step: Step::Source,
+            step,
             input: TextEdit::new(""),
             highlighted: Some(0),
+            machine: None,
             listed: None,
             listing: None,
             error: None,
             busy: false,
             base: None,
         });
+    }
+
+    /// Asks which machine gets the project.
+    pub(super) fn ask_machine(&mut self, then: Then) {
+        self.show_adding(Step::Machine(then));
+    }
+
+    /// Adds a project on this server. What is pressed anywhere goes through
+    /// [`crate::app::App::add_project`], which asks for the machine first.
+    pub fn open_add_project(&mut self) {
+        self.show_adding(Step::Source);
         self.ask_hosts();
         // The settings say which folder to start in.
         let call = Call::read("server.getConfig", serde_json::json!({}));
@@ -1228,7 +1253,7 @@ impl Main {
             return;
         };
         match adding.step.clone() {
-            Step::Source => self.places.adding = None,
+            Step::Machine(_) | Step::Source => self.places.adding = None,
             Step::Folder | Step::Address => {
                 adding.to(Step::Source, "");
                 adding.highlighted = Some(0);
@@ -1376,7 +1401,7 @@ impl Main {
             return;
         }
         match adding.step.clone() {
-            Step::Source => {}
+            Step::Machine(_) | Step::Source => {}
             Step::Folder => self.add_folder(&typed),
             Step::Address => {
                 let base = adding.base.clone();
@@ -1417,9 +1442,8 @@ impl Main {
             return;
         }
         if let Some(existing) = self.project_at(path) {
-            self.places.adding = None;
             self.bring_project_back(&existing);
-            self.new_thread_in(&existing);
+            self.project_added(existing);
             return;
         }
         let project = self.new_id("project");
@@ -1473,6 +1497,9 @@ impl Main {
 
     /// Opens the new thread of the project that was just added, once the list has it.
     pub(crate) fn open_added_project(&mut self) {
+        if self.places.elsewhere {
+            return;
+        }
         let Some(added) = &self.places.added else {
             return;
         };

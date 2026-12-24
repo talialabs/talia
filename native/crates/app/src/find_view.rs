@@ -303,9 +303,7 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             choice(look, "add-project".into(), "Add project", add, None).on_press(
                 |app: &mut App| {
                     close(app);
-                    if let Some(main) = app.main_mut() {
-                        main.open_add_project();
-                    }
+                    app.add_project();
                 },
             ),
         );

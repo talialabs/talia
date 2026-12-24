@@ -554,7 +554,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(icon(&icons::FOLDER, 16.0).color(look.muted)),
         )
         .child(words(look, "Add project"))
-        .on_press(|app: &mut App| act(app, Main::open_add_project));
+        .on_press(App::add_project);
     let pages = Page::TABS
         .into_iter()
         .filter(|&page| pages_view::available(main, page));
