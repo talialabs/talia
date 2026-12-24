@@ -5,7 +5,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
-use talia_native_testing::Home;
+use talia_native_testing::{Home, Server};
 
 use crate::machines::{draft, edit_file, hit, open, serve_two, show, tab_to, type_letter, write};
 use crate::one_list::serve;
@@ -244,6 +244,141 @@ fn removing_from_the_page_names_what_is_not_saved() {
     server.go_on();
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The saved server that is not `id`.
+fn second_of(store: &Store, id: &str) -> String {
+    let mut all = store.machines().into_iter();
+    let other = all.find(|one| one.environment_id != id);
+    other.map_or_else(String::new, |one| one.environment_id)
+}
+
+fn place(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let elements = runtime.elements();
+    let mut found = { elements.iter() }.filter(|one| one.key.as_deref() == Some(key));
+    found.find(|one| !one.exiting).expect("an element").rect
+}
+
+/// Down and up as a hand does it.
+fn point_at(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y);
+    runtime.frame(FRAME);
+}
+
+/// The page with two saved servers: A, which was paired first and has a draft, and B, shown.
+struct Two {
+    tokio: tokio::runtime::Runtime,
+    servers: [Server; 2],
+    _homes: [Home; 3],
+    store: Store,
+    runtime: Runtime<App>,
+    id_a: String,
+    id_b: String,
+}
+
+fn two() -> Two {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let mut runtime = started(&store);
+    press(&mut runtime, "link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let id_a = store.load().expect("a session").environment_id;
+    write(&mut runtime, "not sent");
+    page(&mut runtime);
+    press(&mut runtime, "add-another");
+    press(&mut runtime, "link");
+    enter(&mut runtime, &link_b);
+    until(&mut runtime, "both", |runtime| {
+        store.machines().len() == 2 && on_page(runtime)
+    });
+    let id_b = second_of(&store, &id_a);
+    Two {
+        tokio,
+        servers: [a, b],
+        _homes: [first, second, own],
+        store,
+        runtime,
+        id_a,
+        id_b,
+    }
+}
+
+impl Two {
+    fn end(self) {
+        drop(self.runtime);
+        for server in self.servers {
+            self.tokio.block_on(server.kill());
+        }
+    }
+}
+
+/// The second press of a double press lands on a question that has just come.
+#[test]
+fn a_double_press_does_not_answer_the_question_about_removal() {
+    let mut two = two();
+    let runtime = &mut two.runtime;
+    // The last row's question has nothing under it once it is closed.
+    let below = |id: &str| place(runtime, &format!("machine:{id}"))[1];
+    let last = if below(&two.id_a) > below(&two.id_b) {
+        two.id_a.clone()
+    } else {
+        two.id_b.clone()
+    };
+    press(runtime, &format!("machine-remove:{last}"));
+    let [x, y, width, height] = place(runtime, "remove-confirm");
+    let point = [x + width / 2.0, y + height / 2.0];
+    press(runtime, "remove-cancel");
+    for _ in 0..90 {
+        runtime.frame(FRAME);
+    }
+    point_at(runtime, point);
+    runtime.update(|app, _| app.ask_to_remove(Some(&last)));
+    runtime.frame(FRAME);
+    assert_eq!(place(runtime, "remove-confirm"), [x, y, width, height]);
+    point_at(runtime, point);
+    settle(runtime);
+    assert!(runtime.find("remove-confirm").is_some());
+    assert_eq!(two.store.machines().len(), 2);
+    two.end();
+}
+
+#[test]
+fn the_question_about_removal_names_what_was_written_and_not_sent() {
+    let mut two = two();
+    press(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
+    let words = "Not sent, and lost: what is written for \u{201c}First thread\u{201d}";
+    assert!(asks(&two.runtime, words));
+    two.end();
+}
+
+/// The removal is answered after the person went on to another page of the settings.
+#[test]
+fn a_removal_does_not_open_another_page_of_the_next_server() {
+    let mut two = two();
+    let shown = two.runtime.state.machines.current.clone().expect("shown");
+    let gone = shown.clone();
+    two.runtime.update(move |app, tx| {
+        app.main_mut().expect("main").open_settings(Page::Providers);
+        app.remove_machine(&gone, tx);
+    });
+    let store = two.store.clone();
+    until(&mut two.runtime, "the other server", |runtime| {
+        store.machines().len() == 1
+            && runtime.state.machines.current.as_ref() != Some(&shown)
+            && runtime.state.main().is_some()
+    });
+    let page = two.runtime.state.main().and_then(Main::settings_page);
+    assert_eq!(page, None);
+    two.end();
 }
 
 #[test]

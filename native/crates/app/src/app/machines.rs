@@ -6,11 +6,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::app::notices::Notice;
+use crate::app::outside::ByHand;
 use crate::app::settings::Page;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
+use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
@@ -30,6 +32,8 @@ pub struct State {
     pub open: bool,
     /// The environment whose removal waits to be confirmed.
     pub removing: Option<String>,
+    /// What that removal would lose of what was written and not sent, as the question says it.
+    pub removing_loses: Option<String>,
     /// The environment of the screen that is shown, unless that is the pairing screen.
     pub current: Option<String>,
     /// The other servers that were opened since the start.
@@ -533,6 +537,13 @@ impl App {
     /// "Add environment" of the settings page, which is shown again afterwards, as the web app
     /// stays there. `host` fills the address in.
     pub fn add_environment(&mut self, host: Option<&str>) {
+        let by_hand = ByHand::Add(host.map(str::to_owned));
+        if self
+            .main_mut()
+            .is_some_and(|main| main.ask_before_pairing(by_hand))
+        {
+            return;
+        }
         let shown = self.machines.current.clone();
         self.pair_by_hand(host);
         self.machines.return_to = shown;
@@ -748,7 +759,54 @@ impl App {
     }
 
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
+        self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
+    }
+
+    /// What was written for a server and has not gone to it: removing it drops that.
+    fn not_sent_of(&self, environment_id: &str) -> Option<String> {
+        let main = if self.machines.current.as_deref() == Some(environment_id) {
+            self.main()
+        } else {
+            self.machines.parked(environment_id)
+        };
+        // One with no screen has it on disk only.
+        let all = main.map_or_else(
+            || Shelf::open(&self.store, environment_id).1,
+            Main::unsent_now,
+        );
+        let mut threads = Vec::new();
+        let (mut new, mut stashed) = (0, 0);
+        for one in &all {
+            let written = !one.written.is_empty()
+                || !one.sending.is_empty()
+                || one.asked.iter().next().is_some()
+                || one.editing.is_some();
+            if one.stashed.is_some() {
+                stashed += 1;
+            } else if written && one.new.is_some() {
+                new += 1;
+            } else if written {
+                let shell = main.map(|main| main.view.shell.threads.iter());
+                let found = shell.and_then(|mut all| all.find(|thread| thread.id == one.thread));
+                threads.push(found.map_or_else(
+                    || "a thread".to_owned(),
+                    |thread| format!("“{}”", thread.title),
+                ));
+            }
+        }
+        if new > 0 {
+            threads.push(counted(new, "new thread"));
+        }
+        if stashed > 0 {
+            threads.push(counted(stashed, "stashed prompt"));
+        }
+        (!threads.is_empty()).then(|| {
+            format!(
+                "Not sent, and lost: what is written for {}",
+                threads.join(", ")
+            )
+        })
     }
 
     /// Forgets the server and its token on this device.
@@ -802,7 +860,10 @@ impl App {
         self.unpin_forgotten(environment_id);
         let shown = self.machines.current.as_deref() == Some(environment_id);
         // Removed on the settings page, the person stays there.
+        // Who went on to another page while the Keychain asked does not land on the next
+        // server's page of that name.
         let page = self.main().filter(|_| shown).and_then(Main::settings_page);
+        let page = page.filter(|page| *page == Page::Environments);
         if shown {
             self.end_recordings();
         }
@@ -1065,6 +1126,12 @@ impl Main {
         }
         changed
     }
+}
+
+/// "1 new thread", "2 new threads".
+fn counted(many: usize, what: &str) -> String {
+    let ending = if many == 1 { "" } else { "s" };
+    format!("{many} {what}{ending}")
 }
 
 #[cfg(test)]
