@@ -96,13 +96,12 @@ fn header(look: &Look, main: &Main) -> El {
         .radius(8.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                if main.scope_menu_is_open() {
-                    main.diff_mut().menu = None;
-                } else {
-                    main.open_diff_menu(Menu::Scope);
-                }
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            let open = app.main().is_some_and(Main::scope_menu_is_open);
+            if !open {
+                open_list(app, tx, Menu::Scope);
+            } else if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
             }
         })
         .min_w(0.0)
@@ -131,6 +130,7 @@ fn header(look: &Look, main: &Main) -> El {
             .hover_fill(look.hover)
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
+                    main.diff_mut().by_keys = tx.by_keys();
                     main.open_diff_menu(Menu::Base);
                     // The press has left the focus on the button.
                     pane_view::focus(main, tx, "base-search");
@@ -168,11 +168,7 @@ fn header(look: &Look, main: &Main) -> El {
                 }
             },
         )
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_diff_menu(Menu::More);
-            }
-        });
+        .on_press(|app: &mut App, tx: &mut Tx| open_list(app, tx, Menu::More));
     let tree = (!main.diff_files().is_empty()).then(|| {
         let open = main.changes.tree;
         let words = if open {
@@ -209,6 +205,19 @@ fn header(look: &Look, main: &Main) -> El {
         .child(at(main, "diff-more", more))
 }
 
+/// Opens one of the tab's lists, from its button or from a row of another. One that the keyboard
+/// opens has the keyboard, as a menu of a web page.
+fn open_list(app: &mut App, tx: &mut Tx, menu: Menu) {
+    let by_keys = tx.by_keys();
+    if let Some(main) = app.main_mut() {
+        main.diff_mut().by_keys = by_keys;
+        main.open_diff_menu(menu);
+        if by_keys && main.diff().menu.is_some() {
+            tx.focus_next_in("diff-menu", true);
+        }
+    }
+}
+
 /// Which repository is read, and which of a turn's repositories is shown.
 fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
     let crumb = |key: &'static str, words: String, menu: Menu| {
@@ -233,11 +242,7 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_diff_menu(menu);
-                }
-            })
+            .on_press(move |app: &mut App, tx: &mut Tx| open_list(app, tx, menu))
             .child(
                 text(words)
                     .font(SMALL)
@@ -758,11 +763,7 @@ fn way(look: &Look, key: &str, words: &str, back: bool, to: Menu) -> El {
         .radius(7.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_diff_menu(to);
-            }
-        });
+        .on_press(move |app: &mut App, tx: &mut Tx| open_list(app, tx, to));
     let words = text(words.to_owned())
         .font(TINY_MEDIUM)
         .color(look.text)
@@ -1036,6 +1037,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         ),
     };
     let anchor = place(main, anchor);
+    let back = main.diff().by_keys.then(|| anchor.clone());
     let scrim = el()
         .key("diff-scrim")
         .a11y_hidden()
@@ -1052,6 +1054,8 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .key("diff-menu")
         .role("menu")
         .label(label)
+        // Arrows, Home and End go from row to row; Return presses one.
+        .focus_group()
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
@@ -1079,5 +1083,9 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
             }
         })
         .children(rows);
+    let list = match back {
+        Some(button) => list.focus_return(button),
+        None => list,
+    };
     vec![scrim, list]
 }

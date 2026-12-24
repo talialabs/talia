@@ -44,6 +44,92 @@ impl Main {
         self.refold();
     }
 
+    /// Since when the card has been on the screen, none once it has left it.
+    pub(crate) fn approval_seen(&mut self, request: &str, since: Option<f64>) {
+        match since {
+            Some(_) => self.cards.entry(request.to_owned()).or_default().shown = since,
+            // A card that went with its thread has nothing left to forget.
+            None => {
+                if let Some(card) = self.cards.get_mut(request) {
+                    card.shown = None;
+                }
+            }
+        }
+    }
+
+    /// Whether a key may answer this card: it has stood for longer than the presses of a double
+    /// click are apart, and as long since a key answered the one before. A press that was under
+    /// way is not one on it.
+    fn approval_settled(&self, request: &str, clock: f64, wait: f64) -> bool {
+        let shown = self.cards.get(request).and_then(|card| card.shown);
+        shown.is_none_or(|shown| {
+            let since = self.answered_by_key.map_or(shown, |last| last.max(shown));
+            clock - since >= wait.max(0.5)
+        })
+    }
+
+    /// A button of the card, or a key that stands for one. Once the last approval is answered the
+    /// message field has the keyboard (the web app's `onApprovalAnswered`).
+    pub(crate) fn answer_from_card(
+        &mut self,
+        request: &str,
+        decision: Decision,
+        key: Option<(f64, f64)>,
+    ) {
+        if let Some((clock, wait)) = key {
+            if !self.approval_settled(request, clock, wait) {
+                return;
+            }
+            self.answered_by_key = Some(clock);
+        }
+        let last = self.approvals().count() + self.child_approvals().len() <= 1;
+        self.compose_after = last.then(|| request.to_owned());
+        self.decide(request, decision);
+    }
+
+    /// What Return (`approve`) or Escape would answer: the first approval of the open thread that
+    /// can still be answered, and how (the web app's `TimelinePendingApprovalRow.tsx`).
+    pub(crate) fn approval_for_key(&self, approve: bool) -> Option<(String, Decision)> {
+        let mut live = self.approvals();
+        let approval = live.find(|one| one.waiting.reply != Reply::Lost)?;
+        let card = self.cards.get(&approval.request)?;
+        if card.shown.is_none() || card.responding {
+            return None;
+        }
+        let buttons = approval.buttons();
+        let one = match approve {
+            // "Always allow this session" makes the approval count for the session.
+            true if card.always => buttons.session.or(buttons.primary),
+            true => buttons.primary,
+            false => buttons.decline,
+        };
+        Some((approval.request.clone(), one?.decision))
+    }
+
+    /// `held` is a key that repeats, which answers nothing.
+    pub(crate) fn answer_by_key(&mut self, approve: bool, held: bool, clock: f64, wait: f64) {
+        if let Some((request, decision)) = self.approval_for_key(approve)
+            && !held
+        {
+            self.answer_from_card(&request, decision, Some((clock, wait)));
+        }
+    }
+
+    /// The answered approval has gone: the message field has the keyboard, unless it is elsewhere.
+    pub(super) fn compose_after_approval(&mut self, tx: &mut Tx) {
+        let Some(request) = &self.compose_after else {
+            return;
+        };
+        if self.approvals().any(|one| one.request == *request) {
+            return;
+        }
+        self.compose_after = None;
+        // Not into the thread that came in the place of one that went.
+        if !self.covered() && !self.meant_for_gone() && tx.focused().is_none() {
+            crate::composer::focus(self, tx);
+        }
+    }
+
     /// Changes the card of an approval.
     pub fn card(&mut self, request: &str, change: impl FnOnce(&mut Card)) {
         change(self.cards.entry(request.to_owned()).or_default());

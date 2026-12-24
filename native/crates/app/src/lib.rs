@@ -339,6 +339,7 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
+mod tree_keys;
 mod turn_fold_scenes;
 mod turn_fold_view;
 pub mod turns_scenes;
@@ -800,6 +801,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let zoom = app.window_frame.zoom() * app.look(false).scale;
     cx.zoom(zoom);
     cx.titlebar_height(44.0 * zoom.max(1.0));
+    // Return presses the button that has the keyboard, as Space does and as in a web page.
+    cx.press_on_return();
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);

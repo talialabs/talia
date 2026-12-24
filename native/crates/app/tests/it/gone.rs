@@ -14,7 +14,7 @@ use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 /// The server's next list, without this thread.
-fn without(runtime: &mut Runtime<App>, gone: &str) {
+pub(crate) fn without(runtime: &mut Runtime<App>, gone: &str) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -46,7 +46,7 @@ fn draft(runtime: &Runtime<App>) -> String {
 }
 
 /// The message field has the keyboard.
-fn writing(runtime: &Runtime<App>) -> bool {
+pub(crate) fn writing(runtime: &Runtime<App>) -> bool {
     let elements = runtime.elements();
     let focused = elements.iter().find(|element| element.focused);
     focused.is_some_and(|one| one.path.contains("/message/"))

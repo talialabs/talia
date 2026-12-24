@@ -595,6 +595,8 @@ pub struct Card {
     /// The diffs are shown.
     pub diff: bool,
     pub error: Option<String>,
+    /// When the card came up, by the window's clock.
+    pub(crate) shown: Option<f64>,
 }
 
 /// How far the questions of one request are.
@@ -1823,7 +1825,7 @@ impl Main {
 
     /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
     /// dialog that has the keyboard need not be named here.
-    fn covered(&self) -> bool {
+    pub(crate) fn covered(&self) -> bool {
         self.settings_page().is_some()
             || self.page().is_some()
             || self.palette().is_some()
@@ -1842,6 +1844,7 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        self.compose_after_approval(tx);
         // A message that was asked for in a thread that was not there yet.
         let found = self.take_found();
         if !was_there && self.thread().is_some() {

@@ -1,5 +1,5 @@
-//! Keys that no control takes: the shortcuts and the digits of a question. No key answers an
-//! approval (the web app has none).
+//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape
+//! for an approval that waits.
 
 use std::rc::Rc;
 
@@ -141,6 +141,41 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Return approves and Escape declines when the keyboard is in no field, button or dialog
+/// (`keepsApprovalKeys` in the web app's `TimelinePendingApprovalRow.tsx`). Of what else takes the
+/// keyboard here, the card's scroll boxes keep no keys there. Like a question's digits, the keys do
+/// nothing under a menu, nor when they may be meant for a thread that has gone.
+fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let approve = match event.key {
+        Key::Enter => true,
+        Key::Escape => false,
+        _ => return false,
+    };
+    let free = tx.focused().is_none_or(|key| {
+        (key.ends_with("-box") || key == "files" || key == "diff") && tx.focus_within("approval")
+    });
+    let answers = |main: &Main| {
+        main.takes_thread_keys()
+            // The details card over a narrow window hides what a key would answer.
+            && !main.card_floats()
+            // Escape first drops a recording that is not on the screen (the web app's
+            // `useDictationShortcut.ts` takes it before anything else).
+            && (approve || !main.escape_drops_dictation())
+            && !main.meant_for_gone()
+            && main.approval_for_key(approve).is_some()
+    };
+    if !free || event.mods != Mods::default() || !app.main().is_some_and(answers) {
+        return false;
+    }
+    let (held, clock, wait) = (tx.key_repeat(), tx.clock(), tx.double_click_interval());
+    uncovered(tx, move |app, _| {
+        if let Some(main) = app.main_mut() {
+            main.answer_by_key(approve, held, clock, wait);
+        }
+    });
+    true
+}
+
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // A question has the keyboard to itself; the window keeps its zoom.
@@ -161,6 +196,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     crate::left::into_card(app, event, tx)
+        || crate::pairing::escape(app, event, tx)
         || workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || surfaces::key(app, event, tx)
@@ -171,6 +207,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
         || event.key == Key::Escape && event.mods == Mods::default() && close(app, event, tx)
+        || approval(app, event, tx)
         || shortcuts::press(app, event, tx, false)
         || dictation_view::escape_away(app, event)
 }

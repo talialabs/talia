@@ -19,8 +19,12 @@ fn edit<'a>(app: &'a mut App, thread: &str) -> &'a mut TextEdit {
     field.unwrap_or(&mut app.nowhere)
 }
 
-/// Escape closes the list; the field would only give up the keyboard.
-fn escape(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+/// Escape closes the list; the field would only give up the keyboard. Down goes to its lines.
+fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.key == Key::Down {
+        tx.focus_next_in("diff-menu", true);
+        return true;
+    }
     let main = app.main_mut().filter(|_| event.key == Key::Escape);
     main.is_some_and(|main| main.diff_mut().menu.take().is_some())
 }

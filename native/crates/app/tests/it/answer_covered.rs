@@ -168,7 +168,7 @@ fn lay(runtime: &mut Runtime<App>, what: Over) {
 }
 
 /// Space and Return on `button` behind what lies over it: the case, if that answered. With nothing
-/// over it each has to answer.
+/// over it each has to answer, on a card that has stood long enough for a key.
 fn try_it(
     what: &str,
     button: &'static str,
@@ -177,6 +177,7 @@ fn try_it(
 ) -> Option<String> {
     let case = format!("{what}: {button} under {lie:?}");
     let mut runtime = begin();
+    runtime.frame(1.0);
     lay(&mut runtime, lie);
     assert!(over(&runtime), "{case}: nothing lies over it");
     let before = answers(&runtime);
@@ -193,6 +194,7 @@ fn try_it(
 
     for press in [Key::Text(" ".to_owned()), Key::Enter] {
         let mut runtime = begin();
+        runtime.frame(1.0);
         go(&mut runtime, button);
         assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
         let said = format!("{case}: {press:?} with nothing open");

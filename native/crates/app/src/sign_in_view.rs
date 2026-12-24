@@ -12,7 +12,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::sign_in_terminal_view;
+use crate::{pane_view, sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
@@ -1074,23 +1074,30 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
             page,
         )),
         way => {
-            actions.extend(way.map(|way| match way {
-                Way::Terminal => button(
-                    look,
-                    "provider-terminal",
-                    "Open terminal",
-                    ButtonVariant::Ghost,
-                    false,
-                    Main::open_terminal,
-                ),
-                _ => button(
-                    look,
-                    "provider-setup",
-                    "Provider setup",
-                    ButtonVariant::Ghost,
-                    false,
-                    page,
-                ),
+            actions.extend(way.map(|way| {
+                match way {
+                    Way::Terminal => Button::new("Open terminal")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(|app: &mut App, tx: &mut Tx| {
+                            if let Some(main) = app.main_mut()
+                                && let Some(tab) = main.open_terminal()
+                            {
+                                // The caret goes where the sign-in is typed, as in the web app.
+                                let screen = terminal_view::key(&main.terminal_active(&tab));
+                                pane_view::focus(main, tx, &screen);
+                            }
+                        })
+                        .build(&look.kit)
+                        .key("provider-terminal"),
+                    _ => button(
+                        look,
+                        "provider-setup",
+                        "Provider setup",
+                        ButtonVariant::Ghost,
+                        false,
+                        page,
+                    ),
+                }
             }));
             let instance = notice.instance.clone();
             actions.push(button(

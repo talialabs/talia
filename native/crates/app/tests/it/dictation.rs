@@ -444,6 +444,40 @@ fn escape_drops_a_recording_off_the_screen_before_it_stops_a_turn() {
     assert_eq!(stops_of(&runtime, &running).len(), 1);
 }
 
+#[test]
+fn escape_drops_a_recording_off_the_screen_before_it_declines_an_approval() {
+    let mut runtime = scene("approval");
+    let mic = Mic::default();
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dictation.set_up(Some(mic.microphone()), false, openai);
+    main.set_config(&dictation_scenes::config());
+    offered(main, false, vec![Provider::Openai]);
+    settle(&mut runtime);
+    let (asking, other) = two_threads(&runtime);
+    open(&mut runtime, &other);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &asking);
+    assert_eq!(mic.open.get(), 1);
+    let escape = |runtime: &mut Runtime<App>| {
+        runtime.update(|_, tx| tx.blur());
+        settle(runtime);
+        runtime.frame(1.0);
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(runtime);
+    };
+    let decided = |runtime: &Runtime<App>| {
+        let sent = actions(runtime).iter();
+        sent.filter(|one| matches!(one, Action::Decide { .. }))
+            .count()
+    };
+    escape(&mut runtime);
+    assert_eq!((mic.open.get(), cancelled(&runtime)), (0, 1));
+    assert_eq!(decided(&runtime), 0, "the approval still waits");
+    escape(&mut runtime);
+    assert_eq!(decided(&runtime), 1);
+}
+
 // The welcome covers the app, and was drawn without the pill.
 #[test]
 fn the_pill_stands_over_the_welcome_opened_from_the_settings() {
