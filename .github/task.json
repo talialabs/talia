@@ -1,0 +1,19 @@
+{
+ "commit": "216f81c62bc2e79dacff0892fb3ff753bde7ac3f",
+ "base": "5faf1dcb1cf8aac80264d86dc3d4b2fbefd07efe",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "one_list::",
+  "at_rest::",
+  "tidy::",
+  "folders::",
+  "thread_groups::",
+  "lineage::",
+  "subagents::",
+  "drag::",
+  "short_list::",
+  "list_motion::"
+ ]
+}
