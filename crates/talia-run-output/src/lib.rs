@@ -89,11 +89,13 @@ fn is_space(ch: char) -> bool {
 /// appended instructions (`isProviderCommand`).
 #[must_use]
 pub fn is_provider_command(text: &str, has_attachments: bool) -> bool {
-    let text = text.trim_matches(is_space);
+    let text = text.trim();
     if has_attachments || !text.starts_with('/') {
         return false;
     }
-    ["/compact", "/logout"].contains(&text.to_lowercase().as_str())
+    ["/compact", "/logout"]
+        .iter()
+        .any(|command| text.eq_ignore_ascii_case(command))
         || text
             .strip_prefix("/goal")
             .is_some_and(|rest| rest.chars().next().is_none_or(is_space))
