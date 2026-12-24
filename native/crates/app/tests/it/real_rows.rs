@@ -13,7 +13,7 @@ use crate::pull_review::{reach, typed};
 use crate::pulls::says;
 use crate::server::{now, until};
 use crate::window::main_of;
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, settle};
 
 /// What GitHub was asked, by its name: a GraphQL operation, or method and path.
 pub(crate) fn name_of(name: &str, body: &Value) -> String {
@@ -296,8 +296,36 @@ impl Real {
         until(&mut self.runtime, words, |runtime| says(runtime, words));
     }
 
+    /// Closes, by its cross, a message that lies over what is to be pressed, as a person does: the
+    /// message takes a press there itself.
+    fn uncovers(&mut self, key: &str) {
+        loop {
+            let (x, y) = self.runtime.find(key).expect("just seen");
+            let all: Vec<_> = self.runtime.elements().into_iter().collect();
+            let over = all.iter().find(|one| {
+                let [left, top, wide, high] = one.rect;
+                one.key
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with("notice-"))
+                    && !one.exiting
+                    && (left..left + wide).contains(&x)
+                    && (top..top + high).contains(&y)
+            });
+            let Some(over) = over else { return };
+            let cross = format!("{}/close", over.path);
+            self.runtime.click(&cross);
+            settle(&mut self.runtime);
+            assert!(
+                { self.runtime.elements().into_iter() }
+                    .all(|one| one.path != over.path || one.exiting),
+                "{cross} closes it"
+            );
+        }
+    }
+
     pub(crate) fn press(&mut self, key: &str) {
         self.sees(key);
+        self.uncovers(key);
         reach(&mut self.runtime, key);
     }
 
