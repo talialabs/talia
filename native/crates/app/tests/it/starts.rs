@@ -1204,11 +1204,6 @@ fn a_new_thread_without_a_project_gets_no_worktree_also_in_an_imported_folder() 
         let id = first_project(&runtime);
         runtime.update(|app, _| {
             let main = app.main_mut().expect("main");
-            main.set_config(&json!({
-                "scratchWorkspaceRoot": "/home/keeper/.talia/scratch",
-                "settings": {"defaultThreadEnvMode": "worktree"},
-                "environment": {"capabilities": {"worktreeLaunchWithoutBaseRef": true}},
-            }));
             let mut view = main.view.clone();
             let mut shell = (*view.shell).clone();
             for project in shell.projects.iter_mut().filter(|one| one.id == id) {
@@ -1218,6 +1213,11 @@ fn a_new_thread_without_a_project_gets_no_worktree_also_in_an_imported_folder() 
             }
             view.shell = Arc::new(shell);
             main.show_at_once(view);
+            main.set_config(&json!({
+                "scratchWorkspaceRoot": "/home/keeper/.talia/scratch",
+                "settings": {"defaultThreadEnvMode": "worktree"},
+                "environment": {"capabilities": {"worktreeLaunchWithoutBaseRef": true}},
+            }));
             main.new_thread_in(&id);
         });
         settle(&mut runtime);
