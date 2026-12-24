@@ -18,7 +18,7 @@ name=talia-mac-app-arm64
 kept=$top/signed/run-1 versions=$top/home/talia-signed
 mkdir -p "$kept/$name/talia.app/Contents/MacOS" "$HOME"
 program=$kept/$name/talia.app/Contents/MacOS/talia-native
-cat >"$program" <<<$'#!/bin/sh\n[ "$1" = --check-version ] || exit 2\n[ ! -e "$STATE/trial" ] || { echo "no: built for a trial"; exit 1; }'
+cat >"$program" <<<$'#!/bin/sh\n[ "$1" = --check-version ] || exit 2\n[ ! -e "$STATE/trial" ] || { echo "no: built for a trial"; exit 1; }\necho "yes: it"'
 chmod +x "$program"
 make() {
   printf 'talia abc\nrelease %s\n' "$1" >"$kept/$name/VERSION"

@@ -1916,7 +1916,7 @@ the web app's own code.
 `updates_view.rs`, `updates_scenes.rs`, `app/tests/it/updates.rs`.
 
 **What exists**: a server older than `APP_VERSION` (kept equal to `talia-web`'s `SERVER_VERSION` by a test) is said in a card of the
-sidebar and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
+window of the arrow (below) and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
 app's question, and the way back through `subscribeServerLifecycle` (the new version, the launcher's reason, or after 32 minutes a
 sentence). One that cannot gives its command to copy, only for a known `serverInstallation.kind` of upstream's (else "Update the server on its machine."). The button says why it cannot be pressed (no connection, no right, an installer running there). A provider's page has its version card (update, install, reinstall, progress,
 failure with the last lines of the output, the command by hand) and "Update all"; the sidebar has the pill of running and finished
@@ -1924,7 +1924,7 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: "Update everything" (`UpdateEverythingDialog`), release notes, updating a server too old to connect
+**Missing**: release notes of a server, updating a server too old to connect
 (`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
@@ -3048,7 +3048,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 - What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
   which says how many threads are interrupted: those of the server that ends with the app. Others go on.
-- Beside the app lies `.<name>.update` (0700): `download`, `next/`, and after an update `before/`, the version before.
+- Beside the app lies `.<name>.update` (0700): `download` and `next/`. After the swap the version before lies in `next/` until
+  the new one has shown its window, and is deleted then. No version is kept to go back to by hand.
 - The restart: the app starts itself once more as the watcher and quits as at any quit (drafts written, unsaved files
   asked about, its server stopped). A quit that is answered with no ends the watcher. The watcher waits for the end of
   the app, checks everything again, swaps, starts the new version and waits a minute at most for its window. The new
@@ -3099,7 +3100,7 @@ Missing or not tried:
 
 ### Out of a folder on this computer
 
-`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs),
 `app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
 `native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
 
@@ -3112,27 +3113,51 @@ Missing or not tried:
   at that moment is not known, so nothing is said of it.
 - One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
   no agent has worked for five seconds.
-- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
-  before the swap. For the version that runs it is only said.
+- A restart that waited (`presence.rs`, `App::restart_that_waited`) begins only when somebody is there: the screen is not locked,
+  the computer was touched within 50 seconds (`rune::system_idle_time`; displays sleep after a minute at the earliest) but not
+  within the last five, no menu, list or dialog is open, no field but a message's has the keyboard, and nothing is dictated.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
-- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+- A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
+  the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
-- Behind a locked or sleeping screen a Mac gives a window no frame, so there a good version goes back too. When nobody touched the
+- Behind a locked or sleeping screen a Mac should give a window no frame (not tried on one), so there a good version goes back too. When nobody touched the
   computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
-  version does not start. Nothing begins an update later for it yet: "When they are done" can still run into a locked screen.
+  version does not start. The watcher is the program of the version that is left, so the words are those of that one. On Linux the
+  first question for the idle time has no answer yet, and there the old words stay. "Restart now" can still run into it when the person locks the screen in that minute.
 - **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
   silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
   `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
 - **What the trial on GitHub's Mac has shown** (Dec 24, macOS 15.8, `/Applications`): forward twice, back from a version that ends at once, the
-  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed, a
-  withdrawn one. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
+  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
 - **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
   (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
   arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
   `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
+
+### The arrow and its window: update everything
+
+`app/src/app/everything.rs` (the plan, the run, what the arrow shows), `everything_view.rs`, scenes `updates-window*`,
+`app/tests/it/everything.rs`. Upstream: `updateEverything.logic.ts`, `useUpdateEverything.ts`, `UpdateEverythingDialog.tsx`.
+
+- The arrow is there while something can be updated, is being updated, or failed. A press starts nothing: it opens the window
+  and asks every connected machine to look again (`server.refreshProviders`, said for a minute at most).
+- The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
+  and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
+  last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
+  This app's own restart then waits for a free moment, as above. Whoever agreed that agents are interrupted and has left
+  meanwhile is taken not to have meant the agents that began since: then it waits for those too.
+- What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
+  updating already. With nothing else to do there is no arrow; the About page has the command to copy.
+- A run presses what the pages press (`Main::update_all_providers`, `start_server_update`, `restart_now`), so there is one
+  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry", "Dismiss" and, for this app,
+  "Restart to update".
+- The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
+  and a server update begun on the About page stay.
+- Not as in the web app: a machine that fails does not stop this app's own update from being offered; servers in the app are
+  replaced with it and have no row of their own.
 
 ## Settings: general, chat, threads and diffs (row 67)
 

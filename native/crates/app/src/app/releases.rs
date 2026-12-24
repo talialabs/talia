@@ -24,6 +24,8 @@ pub fn built_as() -> Option<&'static str> {
 pub struct State {
     /// The version this program was released as. A build from source has none and asks nothing.
     pub this: Option<String>,
+    /// The commits of its two halves, when they are different ones.
+    pub halves: Option<String>,
     /// Where the releases are listed.
     pub list: String,
     /// The download of this computer. Without one nothing is asked.
@@ -49,6 +51,9 @@ impl State {
     pub(super) fn new(dismissed: Option<String>) -> Self {
         Self {
             this: built_as().map(str::to_owned),
+            halves: { built_as() }
+                .and_then(|_| std::env::current_exe().ok())
+                .and_then(|program| releases::halves(&program)),
             list: releases::LIST.to_owned(),
             download: releases::DOWNLOAD,
             due: None,

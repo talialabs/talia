@@ -106,7 +106,7 @@ impl Folder {
         self.path.join(NEXT)
     }
 
-    /// Where the version before is kept.
+    /// Where the updater of an earlier version of talia kept the version before.
     #[must_use]
     pub fn before(&self) -> PathBuf {
         self.path.join(BEFORE)

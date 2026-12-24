@@ -59,6 +59,7 @@ mod escape;
 mod escape_open;
 mod escape_table;
 mod events;
+mod everything;
 mod favicons;
 mod field;
 mod field_chips;

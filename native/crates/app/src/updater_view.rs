@@ -1,44 +1,19 @@
 //! The update of the app: its sign at the foot of the sidebar (`SidebarUpdatePill.tsx`), its words
 //! and button on the About page, and the question before the restart.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::updater::states::{Action, Failed, Status, Update};
+use talia_native_client::updater::states::{Action, Status, Update};
 
 use crate::app::App;
-use crate::icons;
-use crate::look::{Look, SMALL, TITLE};
-use crate::release_view::{SIGN, foot_button, notes};
-
-/// The sign, while there is something to do or it is being fetched.
-pub fn sign(app: &App, look: &Look) -> Option<El> {
-    let update = app.updater.update()?;
-    let words = words(app, update);
-    let button = |drawn, color| {
-        let drawn = icon(drawn, 16.0).color(color);
-        foot_button(look, SIGN)
-            .label(words.clone())
-            .help(words.clone())
-            .child(drawn)
-    };
-    let failed = matches!(update.failed, Some(Failed::Download | Failed::Install));
-    let color = if failed { look.failed } else { look.waiting };
-    match (update.status, update.action()) {
-        (Status::Downloading, _) => Some(button(&icons::DOWNLOAD, look.muted).aria_disabled(true)),
-        (_, Action::Download) => Some(button(&icons::DOWNLOAD, color).on_press(App::press_update)),
-        (_, Action::Install) => Some(
-            button(&icons::UPDATE, color)
-                .expanded(app.updater.asking())
-                .on_press(App::press_update),
-        ),
-        (_, Action::None) => None,
-    }
-}
+use crate::look::{SMALL, TITLE};
+use crate::release_view::notes;
 
 fn words(app: &App, update: &Update) -> String {
     if app.updater.versions.waits() {
         let version = update.version().unwrap_or_default();
-        return format!("Update {version} is installed when no agent is working.");
+        let when = app.updater.versions.waits_for();
+        return format!("Update {version} is installed {when}.");
     }
     update.words()
 }

@@ -530,36 +530,3 @@ fn a_long_span_name_wraps_in_its_column() {
         .collect();
     assert!(out.is_empty(), "{out:?}");
 }
-
-/// The sidebar's words on agents that are behind wrap inside their box.
-#[test]
-fn the_words_on_agent_updates_wrap_in_the_sidebar() {
-    let mut runtime = crate::scene("update-server");
-    // Two are behind: the words are longer than a line.
-    let mut config = talia_native::updates_scenes::config("respawn");
-    let advisory = config["providers"][0]["versionAdvisory"].clone();
-    let checked = config["providers"][0]["checkedAt"].clone();
-    config["providers"][1]["versionAdvisory"] = advisory;
-    config["providers"][1]["checkedAt"] = checked;
-    runtime.update(|app, _| app.main_mut().expect("main").set_config(&config));
-    settle(&mut runtime);
-    let all = runtime.elements();
-    let words = all
-        .iter()
-        .find(|one| {
-            let words = one.text.as_deref();
-            words.is_some_and(|words| words.starts_with("Agent update available"))
-        })
-        .expect("the words");
-    let (button, _) = words.path.rsplit_once('/').expect("its button");
-    let button = all
-        .iter()
-        .find(|one| one.path == button)
-        .expect("its button");
-    assert!(
-        holds(button.rect, words.rect),
-        "{:?} leaves {:?}",
-        words.rect,
-        button.rect
-    );
-}
