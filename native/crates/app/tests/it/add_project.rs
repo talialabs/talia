@@ -73,6 +73,7 @@ fn with_one_machine_no_step_names_it() {
 const DESK: &str = "env-desk";
 const TOWER: &str = "env-tower";
 const CREATE: &str = "projects.createNew";
+const ADD: &str = "projects.mutate";
 const CLONE: &str = "projectClone.start";
 const LOOKUP: &str = "sourceControl.lookupRepository";
 const HOSTS_OF: &str = "server.discoverSourceControl";
@@ -102,7 +103,7 @@ fn asked(runtime: &mut Runtime<App>, server: &str, method: &str) -> Vec<(u64, Va
 
 /// How often the machine was told to do something, and not only asked.
 fn told(runtime: &mut Runtime<App>, server: &str) -> usize {
-    let does = [CREATE, CLONE, LOOKUP, "orchestration.dispatchCommand"];
+    let does = [CREATE, CLONE, LOOKUP, ADD];
     let methods = { does.iter() }.map(|method| asked(runtime, server, method).len());
     methods.sum()
 }
@@ -339,9 +340,10 @@ fn a_folder_is_listed_and_added_on_the_chosen_machine_only() {
     assert!(!listed.is_empty());
     assert!(asked(&mut runtime, DESK, BROWSE).is_empty());
     type_in(&mut runtime, "lighthouse");
-    let before = told(&mut runtime, TOWER);
     press(&mut runtime, "add-submit");
-    assert_eq!(told(&mut runtime, TOWER), before + 1);
+    let made = asked(&mut runtime, TOWER, ADD);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].1["workspaceRoot"], "~/lighthouse");
     assert_eq!(told(&mut runtime, DESK), 0);
 }
 
@@ -359,6 +361,18 @@ fn a_machine_that_leaves_gives_a_sentence_and_not_another_machine() {
         Some("Tower is not connected.")
     );
     assert_eq!(machine(&runtime), None);
+
+    // The one that the keys are on from the start.
+    let mut runtime = two();
+    begin(&mut runtime);
+    connection(&mut runtime, DESK, false);
+    hit(&mut runtime, Key::Enter);
+    assert_eq!(
+        error(&mut runtime).as_deref(),
+        Some("Desk is not connected.")
+    );
+    assert_eq!(offered(&runtime), ["Tower"]);
+    assert_eq!(told(&mut runtime, TOWER), 0);
 
     // After it was chosen: at the folder, and in both forms.
     let mut runtime = on_tower();

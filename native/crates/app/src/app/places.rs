@@ -1216,8 +1216,11 @@ impl Main {
     }
 
     /// Asks which machine gets the project.
-    pub(super) fn ask_machine(&mut self, then: Then) {
+    pub(super) fn ask_machine(&mut self, then: Then, first: Option<String>) {
         self.show_adding(Step::Machine(then));
+        if let Some(adding) = &mut self.places.adding {
+            adding.machine = first;
+        }
     }
 
     /// Adds a project on this server. What is pressed anywhere goes through

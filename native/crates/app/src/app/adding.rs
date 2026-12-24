@@ -91,16 +91,21 @@ impl App {
                     let only = only.id.clone();
                     self.add_on(&only, then);
                 }
-                _ => {
-                    if let Some(main) = self.main_mut() {
-                        main.ask_machine(then);
-                    }
-                }
+                _ => self.ask_adding_machine(then),
             }
         } else if let Some(main) = self.main_mut() {
             main.places.elsewhere = false;
             main.places.chosen = false;
             main.start_adding(then);
+        }
+    }
+
+    /// Asks which machine gets the project. The first has the keys by name, so that Return cannot
+    /// take the next one when it leaves.
+    fn ask_adding_machine(&mut self, then: Then) {
+        let first = self.adding_offers(then).into_iter().next();
+        if let Some(main) = self.main_mut() {
+            main.ask_machine(then, first.map(|one| one.id));
         }
     }
 
@@ -196,9 +201,7 @@ impl App {
             return;
         }
         main.end_adding();
-        if let Some(main) = self.main_mut() {
-            main.ask_machine(Then::Sources);
-        }
+        self.ask_adding_machine(Then::Sources);
     }
 
     /// Does what makes or fetches something on the machine of the open step. While that machine
@@ -282,7 +285,10 @@ impl App {
             None => return false,
         };
         let offers = self.adding_offers(then);
-        let at = { offers.iter() }.position(|one| Some(&one.id) == on.as_ref());
+        // With none marked the first looks marked.
+        let at = on.as_ref().map_or(Some(0), |on| {
+            { offers.iter() }.position(|one| one.id == *on)
+        });
         let next = match event.key {
             Key::Enter => {
                 // The one that was marked, also when it has just left the list.
@@ -291,6 +297,7 @@ impl App {
                 }
                 return true;
             }
+            _ if offers.is_empty() => return true,
             Key::Down => at.map_or(0, |at| (at + 1) % offers.len()),
             Key::Up => at.map_or(offers.len().saturating_sub(1), |at| {
                 (at + offers.len() - 1) % offers.len()
