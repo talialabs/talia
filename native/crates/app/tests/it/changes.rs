@@ -346,6 +346,9 @@ fn a_changed_file_of_a_picked_repository_is_opened_in_that_repository() {
     settle(&mut runtime);
     assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/api");
     answer(&mut runtime, PREVIEW, diff_scenes::listed());
+    // The scene's list is open: a press beside it would only close it.
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
     press(&mut runtime, "Open README.md");
     assert_eq!(beside::tabs(&runtime), ["diff", "file:api/README.md"]);
 }
@@ -359,6 +362,9 @@ fn a_changed_file_of_a_repository_elsewhere_is_not_taken_for_the_folders_own() {
         let main = app.main_mut().expect("the main screen");
         main.set_config(&json!({"availableEditors": ["zed"], "settings": {}}));
     });
+    settle(&mut runtime);
+    // The scene's list is open: a press beside it would only close it.
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
     settle(&mut runtime);
     press(&mut runtime, "Open README.md");
     // It is opened in the editor, where it is.

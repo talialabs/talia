@@ -32,7 +32,7 @@ fn name(path: &str) -> String {
 }
 
 /// What may let a press through, by a part of its path, and why.
-const MAY: [(&str, &str); 4] = [
+const MAY: [(&str, &str); 6] = [
     (
         "drag-overlay",
         "it follows a drag: nothing is pressed while it is there",
@@ -41,9 +41,13 @@ const MAY: [(&str, &str); 4] = [
         "overview-card",
         "display-only in the web app too (`TimelineMinimap.tsx`)",
     ),
-    ("/df.", "the columns of one row of a split diff"),
+    ("df.", "the columns of one row of a split diff"),
     ("snap-shot-details", "a part of the picture it stands on"),
+    ("/well", "the sign of the switch's own row"),
+    ("/device-stage", "the ground the device's screen stands on"),
 ];
+/// What a press may always reach: it only ends there, or closes what is open.
+const ENDS: [&str; 2] = ["scrim", "surface-shield"];
 
 /// Every surface with a colour of its own over something that a press there reaches.
 fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
@@ -62,6 +66,9 @@ fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
             let Some(hit) = runtime.element_at_with(x, y, Pick::new().interactive(true)) else {
                 continue;
             };
+            if ENDS.iter().any(|end| hit.path().ends_with(end)) {
+                continue;
+            }
             for over in runtime.elements_at(x, y) {
                 if within(over.path(), hit.path()) || within(hit.path(), over.path()) {
                     break;
