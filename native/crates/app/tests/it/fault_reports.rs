@@ -111,18 +111,15 @@ fn a_report_is_sent_with_the_text_in_view_by_one_press() {
 }
 
 /// The first press on "Look at it" of the second report closes the text of the first, and all below
-/// it goes up: the button that sends the second comes to where the pointer still is.
+/// it glides up: the button that sends the second comes to where the pointer still is.
 #[test]
 fn a_double_press_on_look_at_it_sends_nothing() {
     let mut reached = 0;
-    // How many lines longer the second text is decides what comes under the pointer.
-    for lines in 0..6 {
+    for pause in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] {
         let mut runtime = scene("settings-reports");
         let mut list = reports();
         let mut second = list["reports"][0].clone();
         second["id"] = "second".into();
-        let body = second["body"].as_str().expect("a text");
-        second["body"] = format!("{body}{}", "\nmore".repeat(lines)).into();
         list["reports"] = json!([list["reports"][0], second]);
         let main = runtime.state.main_mut().expect("the main screen");
         main.show_reports(&list);
@@ -134,7 +131,11 @@ fn a_double_press_on_look_at_it_sends_nothing() {
         let [x, y, width, height] = place(&runtime, "report-look-second");
         let at = [x + width / 2.0, y + height / 2.0];
         press(&mut runtime, at);
-        runtime.frame(FRAME);
+        let mut left = pause;
+        while left > 0.0 {
+            runtime.frame(FRAME);
+            left -= FRAME;
+        }
         let main = runtime.state.main().expect("the main screen");
         assert_eq!(main.open_report(), Some("second"));
         let [x, y, width, height] = place(&runtime, "report-send");
@@ -142,7 +143,7 @@ fn a_double_press_on_look_at_it_sends_nothing() {
         reached += usize::from(under);
         press(&mut runtime, at);
         settle(&mut runtime);
-        assert!(asked(&runtime, SEND).is_empty(), "{lines} lines more");
+        assert!(asked(&runtime, SEND).is_empty(), "after {pause} s");
     }
     assert!(reached > 0, "the button never came under the pointer");
 }
