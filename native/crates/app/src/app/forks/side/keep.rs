@@ -32,6 +32,7 @@ impl Main {
         if let Some(words) = self.drafts.remove(thread) {
             put(&mut chat.field, &words);
         }
+        self.say_side_doubt(thread);
     }
 
     /// The thread is gone, and so is what was written for it.
@@ -62,5 +63,56 @@ impl Main {
                         sent.";
             self.say_in(Some(&parent), said.to_owned());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use talia_native_client::shell::{ThreadRow, ThreadState};
+    use talia_native_client::store::Store;
+    use talia_native_client::unsent::{Message, Shelf, Unsent};
+
+    use super::*;
+    use crate::app::Server;
+    use crate::app::forks::side::Chat;
+
+    #[test]
+    fn what_is_not_known_of_a_side_chats_message_is_said_beside_its_thread() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let one = Unsent {
+            thread: "side".to_owned(),
+            sending: vec![Message {
+                text: "Is it on?".to_owned(),
+                ..Message::default()
+            }],
+            ..Unsent::default()
+        };
+        let (mut shelf, _) = Shelf::open(&store, "server1");
+        shelf.keep(&[one]).expect("kept");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.keep_unsent_of(&store, "server1", true);
+        // The list comes after.
+        let row = |id| ThreadRow::sample(id, "Lamp", "House", ThreadState::Idle, 0);
+        let mut side = row("side");
+        side.kin.side_chat = true;
+        side.kin.parent = Some("one".to_owned());
+        let shell = Arc::make_mut(&mut main.view.shell);
+        shell.threads.extend([Arc::new(row("one")), Arc::new(side)]);
+        main.switch("one");
+        assert_eq!(main.notice, None);
+        main.forks
+            .side
+            .chats
+            .insert("side".to_owned(), Chat::new("side"));
+        main.side_take_draft("side");
+        let said = main.notice.clone().expect("a sentence");
+        assert!(
+            said.starts_with("Side chat: It is not known whether"),
+            "{said}"
+        );
+        assert!(main.may_have_arrived("side"));
     }
 }

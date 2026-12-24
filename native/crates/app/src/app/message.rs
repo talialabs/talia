@@ -70,6 +70,16 @@ impl Main {
         said
     }
 
+    /// What was said of a side chat's message before the list said whose side chat it is: it is
+    /// said beside that thread when the chat is there.
+    pub(super) fn say_side_doubt(&mut self, thread: &str) {
+        if let Some(said) = self.doubts.remove(thread) {
+            let (at, kept) = self.heard_where(thread, said.clone());
+            self.doubts.insert(at, kept);
+            self.say_of(thread, said);
+        }
+    }
+
     /// Whether what stands written for `thread` may have arrived already, as was said of it: that
     /// is kept with the words, so that a start says it again.
     pub(super) fn may_have_arrived(&self, thread: &str) -> bool {
