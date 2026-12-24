@@ -1,5 +1,4 @@
-# The Mac app replaces itself out of ~/talia-signed, on a Mac of GitHub's (native/scripts/mac-update-trial).
-# By a push to ci-update/<name>: a build for the trial, one for a person, and the server.
+# Which order of signing leaves the server inside talia.app whole. For one run only.
 name: Update trial
 
 on:
@@ -9,54 +8,52 @@ on:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-  TALIA_AGENT_SCOPES: ""
-
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 90
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_INCREMENTAL: "0"
-      # The folder's own setting is for a machine that is shared.
-      CARGO_BUILD_JOBS: "3"
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: rustup show
-      - name: The server
+      - name: Small programs in place of ours
         run: |
-          (cargo build --locked -p talia-server --bins >server.log 2>&1; echo $? >server.code) &
-      - name: The app for the trial
-        working-directory: native
-        run: cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native "$RUNNER_TEMP/trial"
-        env:
-          TALIA_TRIAL_SIGNATURES: "yes"
-          TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
-      - name: The app for a person
-        working-directory: native
-        run: cargo build --locked -p talia-native --bin talia-native && cp target/debug/talia-native "$RUNNER_TEMP/usual"
-        env:
-          TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
-      - name: The server is there
+          printf 'int main(void){return 0;}' >one.c && clang -o app one.c
+          printf 'int main(void){return 1;}' >two.c && clang -o server two.c
+          mkdir plain && native/scripts/mac-app app plain server >plain.log 2>&1 || true
+          tail -5 plain.log
+      - name: As mac-app leaves it
+        if: ${{ !cancelled() }}
         run: |
-          while [ ! -e server.code ]; do sleep 5; done
-          tail -5 server.log; exit "$(cat server.code)"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: The trial
-        timeout-minutes: 25
-        run: native/scripts/mac-update-trial "$RUNNER_TEMP/trial" "$RUNNER_TEMP/usual" target/debug/talia out
-      - uses: actions/upload-artifact@v4
+          codesign -dvvv plain/talia.app/Contents/MacOS/talia 2>&1 | grep -E 'Identifier|Sealed|Info.plist'
+          codesign --verify --strict plain/talia.app; echo "strict: $?"
+          codesign --verify --deep --strict plain/talia.app; echo "deep strict: $?"
+      - name: Then signed again as sign-mac does, without a key
         if: ${{ !cancelled() }}
-        with:
-          name: update-trial
-          path: out
-          if-no-files-found: warn
-      - name: The tests that ask this system's own programs
+        run: |
+          app=plain/talia.app
+          codesign --force --options runtime --sign - "$app/Contents/MacOS/talia"
+          codesign --force --options runtime --entitlements native/scripts/mac-app.entitlements --sign - "$app"
+          codesign -dvvv $app/Contents/MacOS/talia 2>&1 | grep -E 'Identifier|Sealed|Info.plist'
+          codesign --verify --strict "$app"; echo "strict: $?"
+          codesign --verify --deep --strict "$app"; echo "deep strict: $?"
+      - name: Only the outside signed again, as the trial did
         if: ${{ !cancelled() }}
-        working-directory: native
-        run: cargo test --locked -p talia-native-client --lib updater
+        run: |
+          mkdir again && native/scripts/mac-app app again server >again.log 2>&1 || true
+          codesign --force --sign - again/talia.app
+          codesign --verify --deep --strict again/talia.app; echo "deep strict: $?"
+      - name: The repair, Info.plist before the server is signed
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'P'
+          s = open("native/scripts/mac-app").read()
+          sign = '  codesign --force --sign - "$app/Contents/MacOS/talia"\n'
+          assert s.count(sign) == 1
+          s = s.replace(sign, "")
+          end = 'codesign --force --sign - "$app"\n'
+          assert s.count(end) == 1
+          s = s.replace(end, '[ -z "$server" ] || codesign --force --sign - "$app/Contents/MacOS/talia"\n' + end)
+          open("native/scripts/mac-app", "w").write(s)
+          P
+          mkdir good && native/scripts/mac-app app good server >good.log 2>&1 || tail good.log
+          codesign --force --sign - good/talia.app
+          codesign --verify --deep --strict good/talia.app; echo "deep strict: $?"
