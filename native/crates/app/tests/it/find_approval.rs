@@ -678,3 +678,121 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
     println!("{lines}");
     assert!(!sent && made > 0, "{lines}");
 }
+
+/// Where nothing of a message is seen its place is free: an "Allow" there answers at once.
+#[test]
+fn beside_below_and_after_messages_an_allow_takes_its_press() {
+    #[derive(Clone, Copy, Debug)]
+    enum Now {
+        Gone,
+        One,
+        Folded(u64),
+        Spread(u64),
+        Smaller,
+    }
+    let mut lines = String::new();
+    for size in SIZES {
+        for now in [
+            Now::Gone,
+            Now::One,
+            Now::Folded(2),
+            Now::Folded(3),
+            Now::Spread(3),
+            Now::Smaller,
+        ] {
+            for side in ["in it", "left", "below"] {
+                let count = match now {
+                    Now::Folded(count) | Now::Spread(count) => count,
+                    Now::Gone | Now::One | Now::Smaller => 1,
+                };
+                let mut runtime = stacked(count, size);
+                let mut size = size;
+                match now {
+                    Now::Gone => {
+                        runtime.click("notice-2/close");
+                        settle(&mut runtime);
+                        off(&mut runtime, size);
+                        waits(&mut runtime, 260);
+                        settle(&mut runtime);
+                        assert!(found(&runtime, "message-gone").is_none(), "{size:?}");
+                        assert!(found(&runtime, "notices").is_none(), "{size:?}");
+                    }
+                    Now::Smaller => {
+                        size.0 -= 60.0;
+                        size.1 -= 60.0;
+                        runtime.set_viewport(size, 1.0);
+                        settle(&mut runtime);
+                        off(&mut runtime, size);
+                    }
+                    Now::One | Now::Folded(_) | Now::Spread(_) => {}
+                }
+                // Spread again before each look: the roll takes the pointer away.
+                let spreads = |runtime: &mut Runtime<App>| {
+                    if matches!(now, Now::Spread(_)) {
+                        let [x, y, wide, high] = found(runtime, "notices").expect("it").rect;
+                        runtime.pointer_move(x + wide / 2.0, y + high / 2.0);
+                        settle(runtime);
+                    }
+                };
+                spreads(&mut runtime);
+                let cards: Vec<[f32; 4]> = { runtime.elements().into_iter() }
+                    .filter(|one| {
+                        let key = one.key.as_deref().unwrap_or_default();
+                        key.starts_with("notice-") && !one.exiting
+                    })
+                    .map(|one| one.rect)
+                    .collect();
+                // The place of the messages: of one that is gone, where it was.
+                let left = size.0 - 16.0 - 360.0;
+                let low = cards.iter().map(|[_, y, _, high]| y + high);
+                let low = low.fold(52.0_f32, f32::max);
+                let free = |x: f32, y: f32| match side {
+                    "in it" => x > left + 2.0 && (54.0..90.0).contains(&y),
+                    "left" => x < left - 2.0 && x > left - 60.0 && y < low.max(90.0),
+                    _ => x > left + 2.0 && y > low + 2.0 && y < low + 16.0,
+                };
+                if side == "in it" && !matches!(now, Now::Gone) {
+                    continue;
+                }
+                off(&mut runtime, size);
+                let mut place = None;
+                for _ in 0..300 {
+                    place = { runtime.elements().into_iter() }
+                        .filter(|one| one.key.as_deref() == Some("approve"))
+                        .find_map(|one| {
+                            let [x, y, wide, high] = one.rect;
+                            let across = (0..wide as i32).step_by(3).map(|by| x + by as f32 + 1.0);
+                            let points = across.flat_map(|x| {
+                                (0..high as i32)
+                                    .step_by(3)
+                                    .map(move |by| (x, y + by as f32 + 1.0))
+                            });
+                            { points }.find(|(x, y)| free(*x, *y))
+                        });
+                    if place.is_some() {
+                        break;
+                    }
+                    rolls(&mut runtime, size);
+                }
+                let Some((x, y)) = place else {
+                    lines += &format!("\n{size:?} {now:?} {side}: no Allow comes there");
+                    continue;
+                };
+                spreads(&mut runtime);
+                runtime.pointer_move(x, y);
+                let got = press_here(&mut runtime, x, y);
+                lines += &format!("\n{size:?} {now:?} {side} at {x},{y}: {got}");
+                assert!(got.contains("request-"), "a dead place: {lines}");
+            }
+        }
+    }
+    println!("{lines}");
+    for wanted in [
+        "Gone in it at",
+        "One below at",
+        "Folded(3) below at",
+        "Spread(3) below at",
+    ] {
+        assert!(lines.contains(wanted), "{wanted} was never tried: {lines}");
+    }
+}
