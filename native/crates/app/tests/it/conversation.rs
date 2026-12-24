@@ -123,8 +123,8 @@ fn retry_takes_no_second_press_of_a_double_one_that_began_as_it_came_up() {
     let sent = actions(&runtime).len();
     runtime.frame(0.3);
     click(&mut runtime, "retry");
-    // It has been there long enough now, and this is still the second of two quick presses.
-    runtime.frame(0.3);
+    // It has been there long enough now, and the window still takes this for a double press.
+    runtime.frame(0.6);
     click(&mut runtime, "retry");
     assert_eq!(called(&runtime, sent), Vec::<Value>::new());
     wait_out_a_double_click(&mut runtime);
@@ -329,7 +329,7 @@ fn a_run_is_sent_again_only_once_the_thread_has_the_access_that_was_chosen() {
         let mut runtime = scene("run-failed");
         let main = runtime.state.main_mut().expect("the main screen");
         main.choose_access("approval-required");
-        settle(&mut runtime);
+        wait_out_a_double_click(&mut runtime);
         let sent = actions(&runtime).len();
         click(&mut runtime, "retry");
         let answer_last = |runtime: &mut Runtime<App>, answer: Result<_, Refusal>| {

@@ -4319,8 +4319,8 @@ words. Our items have no node, so its filter for the root node is not there.
 - Nothing is drawn over the field until the pane's rows are loaded and are not
   behind the list (`notices::behind`), or the strip would flash.
 - "Retry" comes up by itself, so the pointer is heard only after a double
-  click's time (`failed::presses`); the keyboard at once. When `keys::meant` is
-  in the base, it belongs around this too.
+  click's time, and then through `keys::meant_for` (`failed::presses`); the
+  keyboard at once, but not under a list, a dialog or the details card.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
