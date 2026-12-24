@@ -296,7 +296,7 @@ impl Main {
 
     /// Whether the pane is on the screen: not behind the one that fills the window, or that a
     /// narrow window shows alone.
-    pub(super) fn is_drawn(&self) -> bool {
+    pub(crate) fn is_drawn(&self) -> bool {
         let front = || self.drawn_layout().and_then(Layout::pane);
         !self.shows_one_pane() || front().is_none_or(|front| front.id == self.place)
     }

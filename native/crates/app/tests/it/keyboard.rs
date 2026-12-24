@@ -4,7 +4,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::shell::Section;
 use talia_native_testing::{Home, Server};
@@ -381,4 +381,89 @@ fn held_modifiers_show_on_each_row_the_keys_that_open_it_after_a_moment() {
     let row = keyed(&format!("draft-{draft}"))[0];
     let within = |hint: &[f32; 4]| hint[1] >= row[1] && hint[1] + hint[3] <= row[1] + row[3];
     assert!(keyed("jump-hint").iter().any(within), "on the draft's row");
+}
+
+/// Types each letter by itself, as a person does.
+fn types(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        press(runtime, Key::Text(letter.to_string()), Mods::default());
+    }
+}
+
+/// `composerFocusRedirect.ts`: what is typed after a press on the conversation is the message's.
+#[test]
+fn words_typed_after_a_press_on_the_conversation_go_to_the_end_of_the_message() {
+    for (scene_name, beside) in [
+        ("tools", false),
+        ("tools", true),
+        ("beside-streaming", false),
+        ("beside-streaming", true),
+    ] {
+        let mut runtime = scene(scene_name);
+        runtime.click("message");
+        types(&mut runtime, "one ");
+        press(&mut runtime, Key::Home, Mods::default());
+        // Words of the conversation, and the empty ground beside them.
+        let asked = { runtime.elements().into_iter() }
+            .find(|one| one.path.contains("/rows/ask/") && one.role == "text")
+            .expect("what was asked");
+        let [x, y, wide, high] = asked.rect;
+        let (x, y) = (
+            if beside { x - 12.0 } else { x + wide / 2.0 },
+            y + high / 2.0,
+        );
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert_eq!(focused(&runtime), "", "{scene_name}");
+        types(&mut runtime, "two 3");
+        assert_eq!(main_of(&runtime).draft_words(), "one two 3", "{scene_name}");
+        assert!(focused(&runtime).contains("message"), "{scene_name}");
+    }
+}
+
+#[test]
+fn a_letter_goes_to_no_message_from_a_page_a_list_or_with_a_command_key() {
+    let blurred = |runtime: &mut Runtime<App>| {
+        runtime.update(|_, tx| tx.blur());
+        settle(runtime);
+    };
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    let mut runtime = scene("tools");
+    blurred(&mut runtime);
+    for mods in [
+        Mods {
+            alt: true,
+            ..Mods::default()
+        },
+        Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+    ] {
+        press(&mut runtime, Key::Text("x".to_owned()), mods);
+    }
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(words(&runtime), "");
+    // A list lies over the window.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.open_title_menu(&thread, None, scenes::NOW);
+    });
+    settle(&mut runtime);
+    blurred(&mut runtime);
+    types(&mut runtime, "x");
+    assert_eq!(words(&runtime), "");
+    // The settings are in front of the thread.
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("a screen")
+            .open_settings(Page::General)
+    });
+    settle(&mut runtime);
+    blurred(&mut runtime);
+    types(&mut runtime, "x");
+    assert_eq!(words(&runtime), "");
 }

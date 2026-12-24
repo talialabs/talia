@@ -282,6 +282,58 @@ fn typed(app: &mut App, _: &mut Tx) {
     }
 }
 
+/// What lies over the window takes no part in this: its keys are its own
+/// (`TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR`).
+const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
+
+/// A letter while nothing has the keyboard, such as after a press on the conversation: it goes to
+/// the end of the message, whose field has the keyboard from then on
+/// (`composerFocusRedirect.ts`, `shouldTypeToFocusComposer`).
+pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    if tx.focused().is_some() || mods.cmd || mods.ctrl || mods.alt || mods.logo {
+        return false;
+    }
+    let Key::Text(typed) = &event.key else {
+        return false;
+    };
+    if typed.chars().count() != 1 {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    // Beside a diff or a page it is the message of the same thread.
+    let pane = main.talk_pane();
+    let takes = main.with_pane(pane, |main| {
+        let answered = main.ask().is_some_and(|ask| ask.responding);
+        main.thread_id().is_some() && main.is_drawn() && takes_text(main) && !answered
+    });
+    if takes != Some(true)
+        || main.meant_for_gone()
+        || !main.takes_thread_keys()
+        // The one command whose key a letter can be.
+        || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
+    {
+        return false;
+    }
+    let letter = typed.clone();
+    tx.read_elements(move |app: &mut App, shown, tx| {
+        if { shown.iter() }.any(|one| !one.exiting && LAYERS.contains(&one.role)) {
+            return;
+        }
+        pane_view::act_in(app, pane, |app| {
+            let Some(main) = app.main_mut() else { return };
+            let end = main.draft.text.len();
+            main.draft.set_caret(end);
+            main.draft.insert(&letter);
+            pane_view::focus_now(main, tx, FIELD, false);
+            self::typed(app, tx);
+        });
+    });
+    true
+}
+
 /// The keys the field does not take as text: those of an open list, the other way of sending, and
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {

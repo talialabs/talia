@@ -66,6 +66,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
         || event.key == Key::Escape && event.mods == Mods::default() && close(app, event, tx)
+        || composer::typed_beside(app, event, tx)
         || shortcuts::press(app, event, tx, false)
         || dictation_view::escape_away(app, event)
 }
