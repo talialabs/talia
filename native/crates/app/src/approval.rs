@@ -537,12 +537,13 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             })
             .build(&kit)
             .key("review")
+            .press_on_return()
     });
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
             let button = button.key(format!("option:{}", one.decision.wire()));
-            button.shrink().min_w(0.0)
+            button.press_on_return().shrink().min_w(0.0)
         });
         row()
             .role("group")
@@ -568,7 +569,12 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             true => button.help(label.clone()),
             false => button,
         };
-        button.build(&kit).key("session").shrink().min_w(0.0)
+        button
+            .build(&kit)
+            .key("session")
+            .press_on_return()
+            .shrink()
+            .min_w(0.0)
     });
     let others = (!buttons.more.is_empty()).then(|| {
         Button::new("More")
@@ -579,10 +585,11 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .on_press(changes(request, |card| card.more = !card.more))
             .build(&kit)
             .key("more")
+            .press_on_return()
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);
-        button.key("decline").shrink().min_w(0.0)
+        button.key("decline").press_on_return().shrink().min_w(0.0)
     });
     let primary = buttons.primary.as_ref().map(|one| {
         // The switch turns it into an accept for the session.
@@ -594,7 +601,12 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             one.warning.clone_from(&session.warning);
         }
         let button = answers(&one, ButtonVariant::Contrast);
-        button.build(&kit).key("approve").shrink().min_w(0.0)
+        button
+            .build(&kit)
+            .key("approve")
+            .press_on_return()
+            .shrink()
+            .min_w(0.0)
     });
 
     col().key("decide").gap(8.0).children(more).child(

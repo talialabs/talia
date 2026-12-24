@@ -6,7 +6,7 @@ use talia_native_client::requests::{self, Reply};
 
 use crate::app::Main;
 use crate::app::pasted::Place;
-use crate::ask::option;
+use crate::ask::{option, reached};
 use crate::keys;
 use crate::look::{Look, TINY};
 
@@ -36,7 +36,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             return row;
         }
         let thread = thread.to_owned();
-        row.on_press(keys::answers(move |app| {
+        reached(row).on_press(keys::answers(move |app| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.side_pick(&thread, &value, now);
@@ -60,6 +60,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             }))
             .build(&look.kit)
             .key(key)
+            .press_on_return()
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let next = if ask.index + 1 < total {

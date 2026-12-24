@@ -484,6 +484,7 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
     el().key("details-toggle")
         .role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label("Toggle thread details panel")
         .absolute(width - 44.0, 12.0)
         .size(28.0, 28.0)

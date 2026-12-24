@@ -44,12 +44,24 @@ const BESIDE: [&str; 4] = [
     "browser-dialog",
 ];
 
-/// Whether a menu, a list or a dialog lies over the window.
-fn layered(shown: &[ElementInfo]) -> bool {
+/// The cards that come up under the pointer. A digit is still for the question, as in the web app;
+/// but one may hide the button that has the keyboard.
+const HOVERS: [&str; 5] = [
+    "thread-card-card",
+    "agent-card-card",
+    "issue-card-card",
+    "link-card-card",
+    "pull-size-card-card",
+];
+
+/// Whether a menu, a list or a dialog lies over the window. `beside`: what does so only with the
+/// keyboard in it.
+fn layered(shown: &[ElementInfo], beside: &[&[&str]]) -> bool {
     let there = || shown.iter().filter(|one| !one.exiting);
     let held = there().find(|one| one.focused);
     let covers = |one: &ElementInfo| {
-        let beside = one.key.as_deref().is_some_and(|key| BESIDE.contains(&key));
+        let beside =
+            { one.key.as_deref() }.is_some_and(|key| beside.iter().any(|keys| keys.contains(&key)));
         !beside || held.is_some_and(|held| held.path.starts_with(&format!("{}/", one.path)))
     };
     there().any(|one| LAYERS.contains(&one.role) && covers(one))
@@ -70,7 +82,7 @@ pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'stat
 }
 
 fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
-    if layered(shown) {
+    if layered(shown, &[&BESIDE, &HOVERS]) {
         return true;
     }
     let Some(held) = shown.iter().find(|one| !one.exiting && one.focused) else {
@@ -100,7 +112,7 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
         tx.read_elements(move |app: &mut App, shown, _| {
             let card =
                 |one: &ElementInfo| !one.exiting && one.key.as_deref() == Some("details-behind");
-            if !layered(shown) && !shown.iter().any(card) {
+            if !layered(shown, &[&BESIDE]) && !shown.iter().any(card) {
                 pane_view::act_in(app, pane, |app| act(app));
             }
         });

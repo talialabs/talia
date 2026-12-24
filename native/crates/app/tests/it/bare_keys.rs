@@ -88,7 +88,10 @@ fn over(runtime: &Runtime<App>) -> Vec<String> {
     { shown.iter() }
         .filter(|one| {
             let layer = matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog");
-            let covers = !beside.iter().any(|end| one.path.ends_with(end)) || holds(&one.path);
+            // A card that comes up under the pointer covers nothing either.
+            let hovers = one.path.ends_with("-card-card");
+            let beside = hovers || beside.iter().any(|end| one.path.ends_with(end));
+            let covers = !beside || holds(&one.path);
             layer && covers || one.focused && floats(&one.path)
         })
         .map(|one| one.path.clone())
@@ -262,10 +265,15 @@ fn a_digit_in_the_settings_of_a_project_answers_nothing() {
     answers_only_when_closed(&mut runtime, "the settings");
 }
 
-/// What lies beside the conversation for as long as one likes takes no digit from the question.
+/// What lies beside the conversation for as long as one likes takes no digit from the question, nor
+/// does a card that came up under the pointer (row 432).
 #[test]
-fn a_digit_beside_search_results_or_a_pages_sign_in_answers() {
-    for (screen, part) in [("search", "found"), ("browser-sign-in", "browser-sign-in")] {
+fn a_digit_beside_search_results_a_pages_sign_in_or_a_hover_card_answers() {
+    for (screen, part) in [
+        ("search", "found"),
+        ("browser-sign-in", "browser-sign-in"),
+        ("issue-hover", "issue-card-card"),
+    ] {
         let mut runtime = scene(screen);
         ask(&mut runtime);
         // The browser has a pane of its own.
@@ -275,7 +283,11 @@ fn a_digit_beside_search_results_or_a_pages_sign_in_answers() {
             })
         };
         assert!(state(&runtime).is_some(), "{screen}: a question waits");
-        runtime.update(|_, tx| tx.blur());
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("a screen");
+            main.focus_pane(main.talk_pane());
+            tx.blur();
+        });
         settle(&mut runtime);
         assert!(runtime.find(part).is_some(), "{screen}: it is shown");
         let before = state(&runtime);

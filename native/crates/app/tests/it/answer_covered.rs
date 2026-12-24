@@ -3,15 +3,17 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::composer::FIELD;
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
 use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::Action;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::forks::side_faults::{ASIDE, asked, hear, item, open_aside, waits};
+use crate::held_keys::stroke;
 use crate::threads::right_click;
 use crate::window::{actions, main_of};
 use crate::{beside, scene, scene_in, settle};
@@ -39,8 +41,14 @@ fn is_at(runtime: &Runtime<App>, key: &str) -> bool {
     all.any(|one| one.focused && one.key.as_deref() == Some(key))
 }
 
+fn has_caret(runtime: &mut Runtime<App>, field: &'static str) -> bool {
+    let mut there = false;
+    runtime.update(|_, tx| there = tx.focus_within(field));
+    there
+}
+
 /// What lies over the window.
-fn over(runtime: &Runtime<App>) -> bool {
+pub(crate) fn over(runtime: &Runtime<App>) -> bool {
     let mut all = runtime.elements().into_iter();
     all.any(|one| {
         let list = matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog");
@@ -159,8 +167,8 @@ fn lay(runtime: &mut Runtime<App>, what: Over) {
     settle(runtime);
 }
 
-/// Space on `button` behind what lies over it: the case, if that answered. With nothing over it
-/// Space has to answer. (Return presses no button in this app.)
+/// Space and Return on `button` behind what lies over it: the case, if that answered. With nothing
+/// over it each has to answer.
 fn try_it(
     what: &str,
     button: &'static str,
@@ -183,11 +191,14 @@ fn try_it(
     }
     let answered = answers(&runtime) != before;
 
-    let mut runtime = begin();
-    go(&mut runtime, button);
-    assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
-    key(&mut runtime, Key::Text(" ".to_owned()), false);
-    assert_ne!(answers(&runtime), before, "{case}: with nothing open");
+    for press in [Key::Text(" ".to_owned()), Key::Enter] {
+        let mut runtime = begin();
+        go(&mut runtime, button);
+        assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
+        let said = format!("{case}: {press:?} with nothing open");
+        key(&mut runtime, press, false);
+        assert_ne!(answers(&runtime), before, "{said}");
+    }
     answered.then_some(case)
 }
 
@@ -311,14 +322,60 @@ fn a_click_answers_as_ever() {
 #[test]
 fn the_keyboard_approves_beside_search_results_and_a_pages_sign_in() {
     for (screen, part) in [("search", "found"), ("browser-sign-in", "browser-sign-in")] {
-        let mut runtime = scene(screen);
-        wait_here(&mut runtime, "approval");
-        assert!(runtime.find(part).is_some(), "{screen}: it is shown");
-        runtime.update(|_, tx| tx.focus("approve", true));
-        settle(&mut runtime);
-        assert!(is_at(&runtime, "approve"), "{screen}: at Approve");
+        for press in [Key::Text(" ".to_owned()), Key::Enter] {
+            let mut runtime = scene(screen);
+            wait_here(&mut runtime, "approval");
+            assert!(runtime.find(part).is_some(), "{screen}: it is shown");
+            runtime.update(|_, tx| tx.focus("approve", true));
+            settle(&mut runtime);
+            assert!(is_at(&runtime, "approve"), "{screen}: at Approve");
+            let before = answers(&runtime);
+            key(&mut runtime, press.clone(), false);
+            assert_ne!(answers(&runtime), before, "{screen}: {press:?}");
+        }
+    }
+}
+
+/// The web app's choices are buttons (row 436): Tab comes to each, and Space and Return choose.
+#[test]
+fn tab_comes_to_the_choices_of_a_question_and_return_chooses() {
+    for (begin, field, choice) in [
+        ((|| scene("question")) as Begin, FIELD, "choice:1"),
+        (|| aside(true), "side-field-thread-aside", "side-choice:1"),
+    ] {
+        for press in [Key::Text(" ".to_owned()), Key::Enter] {
+            let mut runtime = begin();
+            let before = answers(&runtime);
+            assert!(go(&mut runtime, choice), "Tab comes to {choice}");
+            assert_eq!(answers(&runtime), before, "{choice}: not yet");
+            key(&mut runtime, press.clone(), false);
+            assert_ne!(answers(&runtime), before, "{choice}: {press:?}");
+        }
+        // A click leaves the caret where the answer is typed.
+        let mut runtime = begin();
+        click(&mut runtime, field);
+        assert!(has_caret(&mut runtime, field), "{field} has the caret");
         let before = answers(&runtime);
-        key(&mut runtime, Key::Text(" ".to_owned()), false);
-        assert_ne!(answers(&runtime), before, "{screen}");
+        click(&mut runtime, choice);
+        assert_ne!(answers(&runtime), before, "{choice}: a click");
+        assert!(has_caret(&mut runtime, field), "{field} keeps the caret");
+    }
+}
+
+/// Return goes on being held after it chose or approved: nothing more is answered.
+#[test]
+fn a_held_return_answers_once() {
+    for (scene_, button) in [("question", "choice:0"), ("approval", "approve")] {
+        let mut runtime = scene(scene_);
+        go(&mut runtime, button);
+        assert!(is_at(&runtime, button), "{scene_}: at {button}");
+        let before = answers(&runtime);
+        stroke(&mut runtime, PhysicalKeyCode::Enter, false);
+        let once = answers(&runtime);
+        assert_ne!(once, before, "{scene_}");
+        for _ in 0..5 {
+            stroke(&mut runtime, PhysicalKeyCode::Enter, true);
+        }
+        assert_eq!(answers(&runtime), once, "{scene_}");
     }
 }

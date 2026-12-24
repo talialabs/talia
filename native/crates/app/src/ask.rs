@@ -25,8 +25,12 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
     } else {
         "The agent needs an answer"
     };
-    let head = row()
-        .key("question-head")
+    let head = reached(row().key("question-head").role("button"))
+        .help(if ask.collapsed {
+            "Show the question and its options"
+        } else {
+            "Hide the question and its options"
+        })
         .px(14.0)
         .py(10.0)
         .gap(8.0)
@@ -57,9 +61,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .color(look.muted),
         );
     let close = dismissible.then(|| {
-        row()
-            .key("dismiss")
-            .role("button")
+        reached(row().key("dismiss").role("button"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
             .size(24.0, 24.0)
@@ -162,7 +164,7 @@ fn choices(
         if off {
             return row;
         }
-        row.on_press(keys::answers(move |app| {
+        reached(row).on_press(keys::answers(move |app| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.pick(&value, now);
@@ -181,7 +183,7 @@ fn choices(
             off,
         )
         .key("own");
-        row.on_press(|app: &mut App, tx: &mut Tx| {
+        reached(row).on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main() {
                 pane_view::focus_now(main, tx, FIELD, true);
             }
@@ -193,6 +195,15 @@ fn choices(
         .gap(2.0)
         .children(rows)
         .children(own)
+}
+
+/// Tab comes to it, and Return presses it as Space does (a button of the web app). A click leaves
+/// the caret in the message field.
+pub(crate) fn reached(button: El) -> El {
+    button
+        .focusable(true)
+        .press_on_return()
+        .preserve_focus_on_press(true)
 }
 
 /// `index`: its place, where pressing that digit would choose it; the badge says so.
@@ -278,6 +289,7 @@ fn footer(
             }))
             .build(&look.kit)
             .key("skip")
+            .press_on_return()
     });
     let previous = (ask.index > 0).then(|| {
         Button::new("Previous")
@@ -290,6 +302,7 @@ fn footer(
             })
             .build(&look.kit)
             .key("previous")
+            .press_on_return()
     });
     // A pasted key that waits in the field holds the answer, and the button says why.
     let blocked = main.keys_block();
@@ -303,7 +316,8 @@ fn footer(
             }
         }))
         .build(&look.kit)
-        .key("answer");
+        .key("answer")
+        .press_on_return();
     let send = match blocked {
         Some(why) => send.help(why),
         None => send,

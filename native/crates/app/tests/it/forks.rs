@@ -1,6 +1,6 @@
 //! Forking a thread, and quoting a selection into a reply.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
@@ -8,6 +8,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::answer_covered::over;
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
@@ -42,6 +43,36 @@ pub(crate) fn answered(runtime: &mut Runtime<App>, number: u64, answer: Result<V
 fn press_fork(runtime: &mut Runtime<App>) {
     runtime.click("fork-answer");
     settle(runtime);
+}
+
+/// The keyboard on the button behind an open menu forks nothing; with nothing open it does.
+#[test]
+fn space_behind_a_menu_forks_nothing() {
+    for under in [true, false] {
+        let mut runtime = scene("tools");
+        if under {
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("a screen");
+                main.open_menu(talia_native::field::Menu::Model);
+            });
+            settle(&mut runtime);
+        }
+        runtime.update(|_, tx| tx.focus("fork-answer", true));
+        settle(&mut runtime);
+        let at = runtime.elements().into_iter().find(|one| one.focused);
+        let at = at.and_then(|one| one.key);
+        assert_eq!(at.as_deref(), Some("fork-answer"), "under a menu: {under}");
+        assert_eq!(over(&runtime), under);
+        let sent = actions(&runtime).len();
+        runtime.key(KeyEvent::from(Key::Text(" ".to_owned())));
+        settle(&mut runtime);
+        let forks = actions(&runtime)[sent..].iter();
+        let forks = forks.filter(|one| match one {
+            Action::Call { call, .. } => call.payload["type"] == "thread.fork",
+            _ => false,
+        });
+        assert_eq!(forks.count(), usize::from(!under), "under a menu: {under}");
+    }
 }
 
 #[test]
