@@ -1,7 +1,10 @@
 //! From one thread or page to another, back and forward.
 
+use serde_json::json;
+use talia_native_client::Call;
 use talia_native_client::tabs::Content;
 
+use super::notices::Notice;
 use super::pages::Page;
 use super::*;
 
@@ -36,6 +39,34 @@ impl Main {
         self.open_alone(id);
     }
 
+    /// The other side of a fork's line. One that is not in the list is archived, and opens, or
+    /// was deleted: that one is said to be gone, as in the web app.
+    pub fn open_forked(&mut self, id: &str) {
+        let shell = &self.view.shell;
+        let there =
+            !shell.loaded || shell.copied || shell.thread(id).is_some() || self.may_be_left_out(id);
+        if there {
+            self.open_thread(id);
+            return;
+        }
+        let from = self.selected.clone();
+        let id = id.to_owned();
+        let asked = json!({"threadIds": [&id]});
+        let call = Call::read("orchestration.getThreadLinkMetadata", asked);
+        self.call(call, move |main, answer| {
+            // The user has gone elsewhere since.
+            if main.selected != from {
+                return;
+            }
+            match answer {
+                Ok(found) if found.get(&id).is_none() => {
+                    main.notify(Notice::info("This thread is no longer available"));
+                }
+                _ => main.open_thread(&id),
+            }
+        });
+    }
+
     /// Opens `id` in the main view, whatever it is.
     pub(crate) fn open_alone(&mut self, id: &str) {
         if let Some(pane) = self.other_talk() {
@@ -57,7 +88,7 @@ impl Main {
     }
 
     /// In a terminal's pane: that of its thread's conversation, where another thread is opened.
-    fn other_talk(&self) -> Option<PaneId> {
+    pub(super) fn other_talk(&self) -> Option<PaneId> {
         self.pane_of(&self.held()?.thread)
     }
 

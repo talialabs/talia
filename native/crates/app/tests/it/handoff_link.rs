@@ -4,6 +4,7 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::handoff_request::List;
+use talia_native::app::notices::Notice;
 use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::access::{Ask, Reply, Secret};
@@ -11,6 +12,7 @@ use talia_native_client::client::Event;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::mcp_sign_in::{heard, on_screen, press, sent};
+use crate::window::main_of;
 use crate::{scene, settle};
 
 const LINK: &str = "peerLinks.link";
@@ -232,4 +234,35 @@ fn a_move_that_may_not_be_taken_over_says_why_where_the_person_is() {
         }),
         "{said:?}"
     );
+}
+
+#[test]
+fn a_message_with_a_button_stays_in_sight_when_its_server_is_left() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| {
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::info("Archived there").action("Undo", |main| {
+            main.notify(Notice::success("Back again"));
+        }));
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    settle(&mut runtime);
+    // Done on its own server, and the window stays where it is.
+    let said = main_of(&runtime).notices_said();
+    let back = |one: &(_, String, Option<String>)| {
+        one.1 == "Back again" && one.2.as_deref() == Some("Far")
+    };
+    assert!(said.iter().any(back), "{said:?}");
+    assert_ne!(main_of(&runtime).environment, "Far");
+
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::info("Done there").action("Open thread", |_| {}));
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).environment, "Far");
 }

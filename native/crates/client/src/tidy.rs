@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::shell::ThreadRow;
-use crate::store::Store;
+use crate::store::{Store, write_whole};
 use crate::time::Millis;
 
 /// The list's width until it is dragged, its least, and what the thread beside it keeps.
@@ -102,7 +102,10 @@ impl Store {
             };
         }
         std::fs::create_dir_all(self.folder())?;
-        std::fs::write(file, talia_json::stringify(&Value::Object(kept)))
+        write_whole(
+            &file,
+            talia_json::stringify(&Value::Object(kept)).as_bytes(),
+        )
     }
 }
 
@@ -616,6 +619,18 @@ mod tests {
         assert_eq!(list_width(900.0, 1440.5).to_bits(), 800f32.to_bits());
         // A window too narrow for both keeps the list's least.
         assert_eq!(list_width(400.0, 700.0).to_bits(), 208f32.to_bits());
+    }
+
+    #[test]
+    fn the_list_file_is_not_written_in_place() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        store.keep_list_width(Some(300.0)).expect("kept");
+        // A second name of the same file sees only what is written into it.
+        let held = folder.path().join("held");
+        std::fs::hard_link(folder.path().join(FILE), &held).expect("a link");
+        store.keep_list_width(Some(320.0)).expect("kept");
+        assert!(std::fs::read_to_string(held).expect("read").contains("300"));
     }
 
     #[test]

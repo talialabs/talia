@@ -191,7 +191,8 @@ fn bar(look: &Look, main: &Main, open: &Open) -> El {
             .shrink()
             .min_w(0.0)
     });
-    let add = (!open.draft()).then(|| {
+    // Only where there is a message field to add it to: the web app has it in a thread alone.
+    let add = (!open.draft() && main.hands_off()).then(|| {
         let one = button(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS);
         if tile.file.is_none() {
             disabled(one)

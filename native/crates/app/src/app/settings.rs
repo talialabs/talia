@@ -269,6 +269,7 @@ impl Main {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
+        self.preferences.search_wide = false;
         self.settings.page = Some(page);
         if page != Page::Layout {
             self.layout_editor = super::layout_page::Editor::default();
@@ -506,6 +507,8 @@ impl Main {
             self.sync_updates();
             // It says whether the list leaves threads out, and may come after the list.
             self.read_families();
+            // And whether it reads issues, which an answer's link to Linear needs.
+            self.each_pane(Self::follow_links);
             self.fill_upkeep();
             self.reseed_forge_source();
             self.usage_settings_arrived();

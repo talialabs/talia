@@ -15,8 +15,8 @@ const SIGN: &str = "host-pressure";
 /// And of its list.
 const LIST: &str = "pressure-list";
 
-/// What goes at the right end of the sidebar's foot: what `release` has there, and after it the
-/// warning.
+/// What goes at the right end of the sidebar's foot: the warning, and after it what `release` has
+/// there, so that the arrow of an update always stands in the corner.
 pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El> {
     let shown = app.strained(main);
     let Some(words) = pressure::sign_words(&shown) else {
@@ -35,11 +35,14 @@ pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El
                 tx.focus(LIST, false);
             }
         });
-    // One gap pushes both to the end; `release` brings its own.
+    // What `release` ends with stands last. One gap pushes both to the end; it brings its own.
+    let last = release.len().saturating_sub(1);
     if release.is_empty() && !pages_view::covered(main) {
         release.push(el().key("pressure-gap").grow(1.0));
+        release.push(sign);
+    } else {
+        release.insert(last, sign);
     }
-    release.push(sign);
     release
 }
 
@@ -57,17 +60,12 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         return Vec::new();
     }
     let look = app.look(dark);
-    let scrim = el()
-        .key("pressure-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(SIGN.to_owned())
-        .on_press(close);
+    let scrim = crate::floats::scrim("pressure-scrim", SIGN.to_owned(), close);
     let mut list = col()
         .key(LIST)
         .focusable(true)
+        // Not a `surface`: it has the keyboard itself, and Space would press it and not page.
+        .hit()
         .role("dialog")
         .label(pressure::sign_words(&shown).unwrap_or_default())
         .anchored(SIGN.to_owned(), Side::Top, Align::End, 4.0)

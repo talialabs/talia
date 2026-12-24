@@ -312,3 +312,254 @@ fn the_fields_lists_are_no_wider_than_the_field() {
         );
     }
 }
+
+/// A long word, hash or link in an answer wraps in a small window, at 20 px text too.
+#[test]
+fn a_long_link_in_an_answer_wraps() {
+    let runtime = crate::scene_in("long-words", (560.0, 640.0), || scenes::NOW);
+    let all = runtime.elements();
+    let link = all
+        .iter()
+        .find(|one| one.key.as_deref() == Some("b3") && one.path.contains("text:answer/"))
+        .expect("the link's line");
+    let [x, _, width, height] = link.rect;
+    assert!(height > 60.0 && x + width <= 560.0, "{:?}", link.rect);
+    let out: Vec<_> = runtime
+        .overflow_warnings()
+        .into_iter()
+        .filter(|one| one.path.contains("text:answer/b"))
+        .collect();
+    assert!(out.is_empty(), "{out:?}");
+}
+
+/// 700 and 800 wide at 20 px text.
+const NARROW: [f32; 2] = [560.0, 640.0];
+
+/// Every button and switch of the page is inside the window, and no words run one word a line.
+fn fits(runtime: &Runtime<App>, width: f32, scene: &str) {
+    for one in runtime.elements().iter().filter(|one| !one.exiting) {
+        let [x, _, w, h] = one.rect;
+        if matches!(one.role, "button" | "switch" | "radio") && w > 0.0 {
+            assert!(
+                x >= -0.5 && x + w <= width + 0.5,
+                "{scene} {width}: {} {:?} leaves the window",
+                one.path,
+                one.rect
+            );
+        }
+        let words = one.text.as_deref().unwrap_or_default();
+        assert!(
+            !(one.role == "text" && words.contains(' ') && w > 0.0 && w < 90.0 && h > 50.0),
+            "{scene} {width}: {words:?} has a word a line, {:?}",
+            one.rect
+        );
+    }
+}
+
+/// The words of one row do not lie over each other.
+fn rows_are_clean(runtime: &Runtime<App>, width: f32, key: &str) {
+    let all = runtime.elements();
+    let rows = all.iter().filter(|one| !one.exiting && one.role == "group");
+    let rows: Vec<_> = rows
+        .filter(|one| one.key.as_deref().is_some_and(|it| it.starts_with(key)))
+        .collect();
+    assert!(!rows.is_empty(), "no {key} at {width}");
+    for line in rows {
+        let drawn = within(&all, &line.path);
+        let drawn: Vec<_> = drawn
+            .iter()
+            .filter(|one| one.role == "text" && !one.exiting)
+            .collect();
+        for (at, one) in drawn.iter().enumerate() {
+            // Words that have been given no room at all are not read.
+            assert!(one.rect[2] > 0.5, "{width}: {} {:?}", one.path, one.rect);
+            for other in &drawn[at + 1..] {
+                assert!(
+                    !over(one.rect, other.rect),
+                    "{width}: {} {:?} is over {} {:?}",
+                    one.path,
+                    one.rect,
+                    other.path,
+                    other.rect
+                );
+            }
+        }
+    }
+}
+
+fn narrow(scene: &str, width: f32) -> Runtime<App> {
+    crate::scene_in(scene, (width, 640.0), || scenes::NOW)
+}
+
+#[test]
+fn a_narrow_settings_page_keeps_its_close_button_and_its_words() {
+    for width in NARROW {
+        for scene in ["settings-general", "source-control"] {
+            let runtime = narrow(scene, width);
+            let all = runtime.elements();
+            let close = all
+                .iter()
+                .find(|one| one.key.as_deref() == Some("close-settings"));
+            assert!(close.is_some(), "{scene} {width}: no close button");
+            fits(&runtime, width, scene);
+        }
+    }
+}
+
+#[test]
+fn the_providers_stand_under_each_other_on_a_narrow_page() {
+    for width in NARROW {
+        let runtime = narrow("settings-providers", width);
+        let all = runtime.elements();
+        let list = all
+            .iter()
+            .find(|one| one.path.ends_with("/providers-body/providers"))
+            .expect("the list");
+        let (body, _) = list.path.rsplit_once('/').expect("its body");
+        let body = all.iter().find(|one| one.path == body).expect("its body");
+        assert!(
+            list.rect[2] >= body.rect[2] - 1.0,
+            "{width}: the list {:?} has its detail beside it in {:?}",
+            list.rect,
+            body.rect
+        );
+        fits(&runtime, width, "settings-providers");
+    }
+}
+
+#[test]
+fn a_narrow_keybindings_table_keeps_the_command_readable() {
+    for width in NARROW {
+        let runtime = narrow("keybindings", width);
+        rows_are_clean(&runtime, width, "binding-");
+        fits(&runtime, width, "keybindings");
+    }
+}
+
+#[test]
+fn the_appearance_cards_stay_on_a_narrow_page() {
+    for width in NARROW {
+        let runtime = narrow("appearance", width);
+        let all = runtime.elements();
+        for mode in ["System", "Light", "Dark"] {
+            let word = all
+                .iter()
+                .find(|one| !one.exiting && one.text.as_deref() == Some(mode))
+                .unwrap_or_else(|| panic!("no {mode} at {width}"));
+            let [x, _, w, _] = word.rect;
+            assert!(x + w <= width, "{width}: {mode} {:?}", word.rect);
+        }
+        fits(&runtime, width, "appearance");
+    }
+}
+
+#[test]
+fn a_narrow_snooze_row_keeps_its_words_apart() {
+    for width in NARROW {
+        let runtime = narrow("settings-threads", width);
+        rows_are_clean(&runtime, width, "snooze-option-");
+        fits(&runtime, width, "settings-threads");
+    }
+}
+
+#[test]
+fn the_head_of_a_narrow_usage_page_stays_in_the_window() {
+    for width in [560.0, 640.0, 800.0] {
+        let runtime = narrow("usage", width);
+        fits(&runtime, width, "usage");
+    }
+}
+
+#[test]
+fn the_note_on_grouping_rules_wraps_on_a_narrow_page() {
+    for width in NARROW {
+        let runtime = narrow("project-settings", width);
+        let all = runtime.elements();
+        let note = all
+            .iter()
+            .find(|one| {
+                let words = one.text.as_deref();
+                words.is_some_and(|words| words.starts_with("Grouping rule decides"))
+            })
+            .expect("the note");
+        let [x, _, w, _] = note.rect;
+        assert!(x + w <= width - 16.0, "{width}: {:?}", note.rect);
+    }
+}
+
+/// A row of a narrow page is the same row as of a wide one: what is being typed in or recorded
+/// stays, with its caret, when the window is dragged across the width where the row folds.
+#[test]
+fn a_row_keeps_its_controls_in_their_places_at_every_width() {
+    for (scene, key) in [("settings-threads", "snooze-"), ("keybindings", "when")] {
+        let places = |width: f32| {
+            let all = narrow(scene, width).elements();
+            let pressed = all.iter().filter(|one| !one.exiting && one.focusable);
+            let pressed = pressed.filter(|one| {
+                let own = one.key.as_deref();
+                own.is_some_and(|own| own.starts_with(key))
+            });
+            let mut paths: Vec<_> = pressed.map(|one| one.path.clone()).collect();
+            paths.sort();
+            paths
+        };
+        let wide = places(1360.0);
+        assert!(!wide.is_empty(), "{scene}: nothing to press");
+        assert_eq!(places(560.0), wide, "{scene}");
+    }
+}
+
+/// A long span name stays in its column and out of the cause beside it.
+#[test]
+fn a_long_span_name_wraps_in_its_column() {
+    let runtime = crate::scene_in("settings-diagnostics", (900.0, 640.0), || scenes::NOW);
+    let all = runtime.elements();
+    let name = all
+        .iter()
+        .find(|one| {
+            let words = one.text.as_deref();
+            words.is_some_and(|words| words.starts_with("orchestration."))
+        })
+        .expect("the name");
+    let [_, _, width, height] = name.rect;
+    assert!(width <= 220.5 && height > 24.0, "{:?}", name.rect);
+    let out: Vec<_> = runtime
+        .overflow_warnings()
+        .into_iter()
+        .filter(|one| one.path.contains("latest-failures"))
+        .collect();
+    assert!(out.is_empty(), "{out:?}");
+}
+
+/// The sidebar's words on agents that are behind wrap inside their box.
+#[test]
+fn the_words_on_agent_updates_wrap_in_the_sidebar() {
+    let mut runtime = crate::scene("update-server");
+    // Two are behind: the words are longer than a line.
+    let mut config = talia_native::updates_scenes::config("respawn");
+    let advisory = config["providers"][0]["versionAdvisory"].clone();
+    let checked = config["providers"][0]["checkedAt"].clone();
+    config["providers"][1]["versionAdvisory"] = advisory;
+    config["providers"][1]["checkedAt"] = checked;
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&config));
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let words = all
+        .iter()
+        .find(|one| {
+            let words = one.text.as_deref();
+            words.is_some_and(|words| words.starts_with("Agent update available"))
+        })
+        .expect("the words");
+    let (button, _) = words.path.rsplit_once('/').expect("its button");
+    let button = all
+        .iter()
+        .find(|one| one.path == button)
+        .expect("its button");
+    assert!(
+        holds(button.rect, words.rect),
+        "{:?} leaves {:?}",
+        words.rect,
+        button.rect
+    );
+}

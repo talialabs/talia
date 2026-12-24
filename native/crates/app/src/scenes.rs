@@ -586,6 +586,12 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::unwrapped(app, true)
     }),
     ("links", |app| code_blocks_scenes::links(app, false)),
+    ("wide-table", |app| {
+        code_blocks_scenes::wide_table(app, false)
+    }),
+    ("long-table", |app| {
+        code_blocks_scenes::long_table(app, false)
+    }),
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
@@ -690,6 +696,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
+    }),
+    ("events-answer", |app| events_scenes::answered(app, false)),
+    ("events-answer-dark", |app| {
+        events_scenes::answered(app, true)
     }),
     ("events-markdown", |app| events_scenes::markdown(app, false)),
     ("events-markdown-dark", |app| {
@@ -2359,6 +2369,7 @@ fn field(app: &mut App, dark: bool) {
     let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
     thread.queued = vec![Queued {
         run: "r2".into(),
+        message: String::new(),
         text: "Then update the notes for the keeper.".into(),
         attachments: 0,
         editable: true,

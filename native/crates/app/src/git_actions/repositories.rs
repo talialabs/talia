@@ -10,6 +10,7 @@ use talia_native_client::time::Millis;
 use super::{menu, outcome};
 use crate::app::{App, Main};
 use crate::details_card_view::more;
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::scrolls;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -103,14 +104,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
             main.close_git_menus();
         }
     };
-    let scrim = el()
-        .key("repositories-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(OTHER)
-        .on_press(close);
+    let scrim = crate::floats::scrim("repositories-scrim", OTHER, close);
     let said = |words: &str| {
         col()
             .key("repositories-said")
@@ -129,7 +123,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
     };
     let list = col()
         .key("repositories-picker")
-        .role("menu")
+        .surface("menu")
         .label("Other repositories")
         .w(250.0)
         .max_h(420.0)

@@ -7,7 +7,7 @@ use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Store};
 
 use crate::requests::{change, resolve};
 use crate::window::{actions, main_of, toast, toasted};
@@ -35,6 +35,7 @@ pub(crate) fn queue(runtime: &mut Runtime<App>, thread: &str, waiting: &[(&str, 
         thread.clone_into(&mut view.id);
         let queued = waiting.iter().map(|(run, text)| Queued {
             run: (*run).to_owned(),
+            message: String::new(),
             text: (*text).to_owned(),
             attachments: 0,
             editable: true,
@@ -159,6 +160,58 @@ fn half_an_answer_goes_to_the_message_when_a_digit_chooses() {
     // Answered somewhere else: it is there all the same.
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "800 m");
+}
+
+/// Answered on another device: the words of all its questions come back, in their order.
+#[test]
+fn the_words_of_every_question_come_back_when_it_is_answered_elsewhere() {
+    for back in [false, true] {
+        let mut runtime = asked_over_a_message();
+        typed(&mut runtime, "800 m");
+        press(&mut runtime, "answer");
+        typed(&mut runtime, "wind");
+        if back {
+            press(&mut runtime, "previous");
+            typed(&mut runtime, "!");
+        }
+        change(&mut runtime, "limit", resolve);
+        let first = if back { "800 m!" } else { "800 m" };
+        assert_eq!(written(&runtime), format!("Also\n\n{first}\n\nwind"));
+    }
+}
+
+/// Nor twice, where the question is no longer in the part of the thread that is loaded.
+#[test]
+fn half_an_answer_comes_back_once_when_its_question_is_gone_from_the_thread() {
+    let mut runtime = asked_over_a_message();
+    typed(&mut runtime, "800 m");
+    press(&mut runtime, "t4/card");
+    press(&mut runtime, "t1/card");
+    change(&mut runtime, "limit", |_| {});
+    assert_eq!(written(&runtime), "800 m");
+    server_says(&mut runtime, |view| {
+        let items = view.items.iter().filter(|item| item.id != "limit");
+        view.items = items.cloned().collect::<Vec<_>>().into();
+    });
+    assert_eq!(written(&runtime), "Also\n\n800 m");
+}
+
+/// Half an answer goes under the queued message's words, as in the web app, and the edit is kept
+/// when that message starts.
+#[test]
+fn half_an_answer_over_an_edit_of_a_queued_message_loses_neither() {
+    let mut runtime = scene("cite");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    with_main(&mut runtime, |main| main.edit_queued("r1"));
+    typed(&mut runtime, "!");
+    ask(&mut runtime);
+    typed(&mut runtime, "800 m");
+    press(&mut runtime, "choice:0");
+    // The message starts from somewhere else.
+    queue(&mut runtime, "t1", &[]);
+    assert_eq!(main_of(&runtime).editing_queued(), None);
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "first!\n\n800 m");
 }
 
 /// Nothing is said, and nothing changes, where nothing was typed.
@@ -292,4 +345,113 @@ fn a_long_paste_that_became_a_file_says_how_to_keep_it_in_the_words() {
     let why = format!("Use {keys} to keep a large paste inline. 97.7 KB");
     let title = "Large paste attached as pasted-text.txt";
     assert_eq!(toasted(&runtime), toast(title, &why));
+}
+
+/// Keeps what is written on this screen in `store`, after bringing back what is there.
+fn kept_in(runtime: &mut Runtime<App>, store: &Store) {
+    with_main(runtime, |main| main.keep_unsent_of(store, "server", true));
+}
+
+/// What a quit does.
+fn quit(mut runtime: Runtime<App>) {
+    with_main(&mut runtime, Main::flush_unsent);
+}
+
+#[test]
+fn half_an_answer_is_there_again_after_a_quit() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let mut runtime = asked_over_a_message();
+    kept_in(&mut runtime, &store);
+    press(&mut runtime, "choice:1");
+    press(&mut runtime, "answer");
+    typed(&mut runtime, "the one in the west");
+    quit(runtime);
+
+    // The new app hears of the question only after it has read its files.
+    let mut runtime = scene("light");
+    kept_in(&mut runtime, &store);
+    assert_eq!(written(&runtime), "Also");
+    ask(&mut runtime);
+    assert_eq!(written(&runtime), "the one in the west");
+    press(&mut runtime, "previous");
+    let first = main_of(&runtime).answer().expect("an answer");
+    assert_eq!(first.selected, ["500 m"]);
+    // Another quit, with the first question in front.
+    quit(runtime);
+    let mut runtime = scene("light");
+    kept_in(&mut runtime, &store);
+    ask(&mut runtime);
+    let first = main_of(&runtime).answer().expect("an answer");
+    assert_eq!(first.selected, ["500 m"]);
+    // The scene has an approval too, whose buttons have the same key.
+    let all = runtime.elements();
+    let next = { all.iter() }
+        .find(|one| one.role == "button" && one.accessible_name.as_deref() == Some("Next"))
+        .map(|one| one.path.clone());
+    drop(all);
+    runtime.click(&next.expect("Next"));
+    settle(&mut runtime);
+    assert_eq!(written(&runtime), "the one in the west");
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "Also\n\nthe one in the west");
+}
+
+#[test]
+fn half_an_answer_whose_question_went_while_the_app_was_closed_is_in_the_message() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let mut runtime = asked_over_a_message();
+    kept_in(&mut runtime, &store);
+    typed(&mut runtime, "800 m");
+    quit(runtime);
+    let mut runtime = scene("light");
+    kept_in(&mut runtime, &store);
+    server_says(&mut runtime, |_| ());
+    assert_eq!(written(&runtime), "Also\n\n800 m");
+}
+
+#[test]
+fn half_an_answer_in_a_side_chat_is_there_again_after_a_quit() {
+    use crate::forks::side_faults::{ASIDE, asked, hear, side_scene, waits};
+    let words = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
+        chat.field.text.clone()
+    };
+    let question = [asked(&[
+        ("station", ["Fog", "Tides"]),
+        ("time", ["Day", "Night"]),
+    ])];
+    let begun = |store: &Store| {
+        let mut runtime = side_scene("tools");
+        kept_in(&mut runtime, store);
+        runtime
+    };
+    for goes in [false, true] {
+        let home = tempfile::tempdir().expect("a folder");
+        let store = Store::new(home.path().join("app"));
+        let mut runtime = begun(&store);
+        hear(&mut runtime, &question, &waits());
+        press(&mut runtime, "side-choice:1");
+        press(&mut runtime, "side-answer");
+        press(&mut runtime, &format!("side-field-{ASIDE}"));
+        for letter in "at dusk".chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        quit(runtime);
+
+        let mut runtime = begun(&store);
+        if goes {
+            hear(&mut runtime, &[], &json!([]));
+            assert!(main_of(&runtime).side_asked(ASIDE).is_none());
+        } else {
+            hear(&mut runtime, &question, &waits());
+            assert_eq!(
+                main_of(&runtime).side_asked(ASIDE).expect("asked").1.index,
+                1
+            );
+        }
+        assert_eq!(words(&runtime), "at dusk", "gone: {goes}");
+    }
 }

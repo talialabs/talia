@@ -571,6 +571,7 @@ impl App {
         let Some(row) = rows.into_iter().find(|row| row.key == chosen) else {
             return false;
         };
+        self.remember_search();
         self.open_there(&row.server, tx, |main| {
             main.open_result(&row.found.thread.id)
         });

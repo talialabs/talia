@@ -93,6 +93,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "macos-media",
     "macos-standard-menus",
     "metal-backend",
+    # Open and save dialogs. Without it Rune compiles all the same, and each dialog answers with an error.
+    "native-file-dialog",
     "partial-damage",
     "png",
     "retained-paint",

@@ -360,7 +360,12 @@ impl Main {
     #[must_use]
     pub fn diff_scope(&self) -> Scope {
         let scope = self.thread_id().and_then(|id| self.changes.scopes.get(id));
-        scope.copied().unwrap_or_default()
+        let scope = scope.copied().unwrap_or_default();
+        // A new thread has no turns and no calls: what was chosen of them shows the branch.
+        if matches!(scope, Scope::Turn(_) | Scope::Call) && self.new_draft().is_some() {
+            return Scope::Branch;
+        }
+        scope
     }
 
     /// The turns that changes can be shown of, the latest first. Of a turn with several
@@ -418,12 +423,12 @@ impl Main {
 
     #[must_use]
     pub fn hides_test_files(&self) -> bool {
-        self.pull_code.hide_tests
+        self.hide_tests()
     }
 
     /// Hides the test files of the shown diff, or brings them back, as the setting says now.
     fn sort_out_tests(&mut self) {
-        let hide = self.pull_code.hide_tests;
+        let hide = self.hide_tests();
         let open = self.diff_mut();
         let wanted = open.requested.clone();
         let Some(shown) = &mut open.shown else {
@@ -680,6 +685,13 @@ impl Main {
     #[must_use]
     pub fn diff_files(&self) -> &[File] {
         self.diff().files()
+    }
+
+    /// Whether the server has nothing to read in the folder ([`Preview::absent`]).
+    #[must_use]
+    pub fn diff_absent(&self) -> bool {
+        let shown = self.diff().shown.as_ref();
+        shown.is_some_and(|shown| shown.preview.absent)
     }
 
     #[must_use]
@@ -1006,7 +1018,7 @@ impl Main {
             self.diff_mut().shown = None;
             return;
         };
-        let hide = self.pull_code.hide_tests;
+        let hide = self.hide_tests();
         if { self.diff().shown.as_ref() }.is_some_and(|shown| shown.hides != hide) {
             self.sort_out_tests();
         }
@@ -1116,7 +1128,7 @@ impl Main {
         self.call(call, move |main, answer| {
             let expanded = main.changes.expanded;
             let narrowed = main.changes.sections.get(&thread).cloned();
-            let hide = main.pull_code.hide_tests;
+            let hide = main.hide_tests();
             let take = |open: &mut Open| {
                 let shown = open.shown.as_mut().filter(|one| one.number == number);
                 shown

@@ -26,6 +26,8 @@ pub struct State {
     device: Device,
     /// What the settings' search field holds.
     pub search: TextEdit,
+    /// In a narrow window: the strip of signs is opened to the whole sidebar, to search in.
+    pub search_wide: bool,
     /// The result the arrows stand on.
     active: usize,
     /// The setting a search has led to.
@@ -39,6 +41,13 @@ pub struct State {
     sent: HashMap<String, (u64, Value)>,
     /// How many entries have been sent.
     sends: u64,
+}
+
+impl State {
+    /// The settings' sidebar is whole, also where the window would have it a strip of signs.
+    pub fn searching(&self) -> bool {
+        self.search_wide || !self.search.text.is_empty()
+    }
 }
 
 #[derive(Default)]

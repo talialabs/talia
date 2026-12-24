@@ -21,6 +21,7 @@ use talia_native_client::workflows;
 use talia_native_client::{Call, NOT_REACHED, wire};
 
 use super::Main;
+use super::pages::Page;
 use super::right::Surface;
 use crate::project_setup_view::icon;
 use talia_native_client::timeline::Row;
@@ -345,6 +346,12 @@ impl Main {
         Some(Named::Plain(target.path))
     }
 
+    /// The page of the workflows, on this run.
+    pub(crate) fn open_workflow(&mut self, run: &str) {
+        self.open_page(Page::Workflows);
+        self.open_workflow_run(run);
+    }
+
     /// A press on a link of a message. `browser` is the key that asks for the browser.
     pub fn follow_link(&mut self, url: &str, browser: bool) -> Followed {
         if let Some(link) = self.thread_link(url) {
@@ -356,6 +363,15 @@ impl Main {
             {
                 self.linked_threads.wanted = Some((machine, id));
             }
+            return Followed::Done;
+        }
+        if let Some((environment, run)) = links::workflow_run(url) {
+            // Another server's run is opened by the one who has all the servers.
+            if environment != self.environment_id() {
+                return Followed::Nothing;
+            }
+            self.close_link_card();
+            self.open_workflow(&run);
             return Followed::Done;
         }
         if !web(url) {

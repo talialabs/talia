@@ -106,6 +106,24 @@ fn an_edit_is_saved_once_and_the_form_goes_when_the_server_has_it() {
 }
 
 #[test]
+fn a_written_action_stays_when_another_form_is_asked_for() {
+    let mut runtime = configured("actions");
+    let typed = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("main");
+        main.shown_form().map(|form| form.name.text.clone())
+    };
+    press(&mut runtime, "actions");
+    press(&mut runtime, "add-action");
+    runtime.key(KeyEvent::from(Key::Text("D".to_owned())));
+    press(&mut runtime, "actions");
+    press(&mut runtime, "add-action");
+    assert_eq!(typed(&runtime).as_deref(), Some("D"));
+    press(&mut runtime, "actions");
+    press(&mut runtime, "edit-action-0");
+    assert_eq!(typed(&runtime).as_deref(), Some("D"));
+}
+
+#[test]
 fn a_save_the_server_refuses_keeps_what_was_typed() {
     let mut runtime = configured("actions");
     press(&mut runtime, "actions");

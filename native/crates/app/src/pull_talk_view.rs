@@ -380,6 +380,10 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             .children(main.pull_comment_doubted().then(|| {
                 let words = "The comment may already be posted: look at the conversations first.";
                 crate::pull_comment_view::unheard(look, "pull-comment-unheard", words)
+            }))
+            .children(main.pull_send_doubted().then(|| {
+                let words = "The review may already be posted: look at the conversations first.";
+                crate::pull_comment_view::unheard(look, "pull-review-unheard", words)
             })),
     )
 }

@@ -9,6 +9,7 @@ use talia_native::viewer_scenes::serve;
 use talia_native::workflows_scenes::files;
 use talia_native_client::Action;
 
+use crate::threads::choose;
 use crate::window::{actions, main_of};
 use crate::{dictation, find, scene, settle, workflows};
 
@@ -280,4 +281,32 @@ fn a_thread_the_search_found_has_the_threads_menu_without_rename() {
         .collect();
     assert!(said.iter().any(|words| words == "Mark unread"), "{said:?}");
     assert!(!said.iter().any(|words| words.starts_with("Rename")));
+}
+
+#[test]
+fn archive_in_the_menu_of_a_found_thread_archives_that_one_and_not_the_open_one() {
+    let mut runtime = find::searching("lamp");
+    let open = main_of(&runtime)
+        .thread_id()
+        .expect("an open thread")
+        .to_owned();
+    let (found, id) = (runtime.elements().into_iter())
+        .filter_map(|one| {
+            let (_, id) = one.path.split_once("found:")?;
+            Some((one.path.clone(), id.to_owned()))
+        })
+        .find(|(_, id)| *id != open && !id.contains('/'))
+        .expect("a result that is not open");
+    right(&mut runtime, &found);
+    choose(&mut runtime, "Archive");
+    let command = (actions(&runtime).iter().rev())
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.payload["type"] == "thread.archive" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        })
+        .expect("an archive command");
+    assert_eq!(command["threadId"], id.as_str());
+    assert_eq!(main_of(&runtime).thread_id(), Some(open.as_str()));
 }

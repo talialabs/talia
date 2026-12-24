@@ -1,5 +1,9 @@
 //! Approvals and questions: what the user does with them.
 
+use std::collections::BTreeMap;
+
+use talia_native_client::unsent::{Answering, Unsent};
+
 use super::*;
 use crate::app::notices::Notice;
 
@@ -92,9 +96,14 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
-    /// Whether a question waits in the thread or in one of its side chats.
+    /// Whether a question or an approval waits in the thread, in one of its side chats or in a
+    /// thread under it: a press must not come to another button by itself.
     pub(crate) fn is_asked(&self) -> bool {
-        self.question().is_some() || self.side_asks()
+        self.question().is_some()
+            || self.side_asks()
+            || self.approvals().next().is_some()
+            || self.side_approvals().next().is_some()
+            || self.child_requests().next().is_some()
     }
 
     #[must_use]
@@ -164,8 +173,10 @@ impl Main {
         self.draft.replace_text("");
         self.advance_at = one.then_some(now + ADVANCE_AFTER);
         // The choice takes the place of the words, which are the person's all the same.
-        if !typed.is_empty() {
-            self.append_to_draft(&typed);
+        if !typed.is_empty()
+            && let Some(asking) = &mut self.asking
+        {
+            asking.kept = under(&asking.kept, &typed);
             self.say_set_aside();
         }
     }
@@ -267,6 +278,52 @@ impl Main {
         }
     }
 
+    /// Half the answers, of every thread, for the disk: a quit is no reason to begin again.
+    pub(super) fn unsent_answers(&self, all: &mut BTreeMap<String, Unsent>) {
+        // What stands in the fields has not gone to its question yet.
+        let in_fields = self.of_all_panes(|main| {
+            let request = main.asking.as_ref()?.request.clone();
+            Some((request, main.current_question()?, main.answer()?))
+        });
+        let mut halves: Vec<_> = { self.asks.iter() }
+            .filter(|(_, ask)| !ask.responding)
+            .map(|(request, ask)| {
+                let mut answers = ask.answers.clone();
+                let field = in_fields.iter().flatten().find(|(of, ..)| of == request);
+                if let Some((_, question, answer)) = field {
+                    answers.insert(question.clone(), answer.clone());
+                }
+                let half = half(request, ask.index, &ask.questions, answers);
+                (ask.thread.clone(), half)
+            })
+            .collect();
+        halves.extend(self.side_answers());
+        halves.sort_by(|(_, one), (_, other)| one.request.cmp(&other.request));
+        for (thread, half) in halves {
+            let said = |(_, answer): &(String, Answer)| *answer != Answer::default();
+            if half.index > 0 || half.answers.iter().any(said) {
+                let one = all.entry(thread.clone()).or_insert_with(|| Unsent {
+                    thread,
+                    ..Unsent::default()
+                });
+                one.answering.push(half);
+            }
+        }
+    }
+
+    /// What was read of it waits for its question. If that is gone, its words go to the message.
+    pub(super) fn bring_back_answer(&mut self, thread: &str, half: Answering) {
+        let ask = Ask {
+            thread: thread.to_owned(),
+            questions: half.answers.iter().map(|(id, _)| id.clone()).collect(),
+            index: half.index.min(half.answers.len().saturating_sub(1)),
+            answers: half.answers.into_iter().collect(),
+            restored: true,
+            ..Ask::default()
+        };
+        self.asks.insert(half.request, ask);
+    }
+
     /// Gives the field back to the message.
     pub(super) fn park(&mut self) {
         self.store_field();
@@ -291,6 +348,8 @@ impl Main {
             .chain(self.child_requests())
             .collect();
         self.cards.retain(|request, _| waiting.contains(request));
+        let ids = |asked: &Asked| asked.questions.iter().map(|one| one.id.clone()).collect();
+        let questions: Vec<String> = self.question().map_or_else(Vec::new, ids);
         let asked = self.question().map(|asked| asked.request.clone());
         if self.asking.as_ref().map(|asking| &asking.request) != asked.as_ref() {
             self.advance_at = None;
@@ -298,9 +357,11 @@ impl Main {
             if let Some(request) = asked {
                 let ask = self.asks.entry(request.clone()).or_insert_with(|| Ask {
                     thread: thread.clone(),
+                    questions,
                     ..Ask::default()
                 });
                 ask.collapsed = false;
+                ask.restored = false;
                 // What is written about a quote goes into its chip while that is in the field.
                 self.close_comment();
                 let kept = self.draft_words();
@@ -335,15 +396,14 @@ impl Main {
         };
         let typed = self.draft_words();
         self.set_draft_words(&asking.kept);
-        // What was typed for an answer that was not sent from here is not lost.
-        if self
-            .asks
-            .get(&asking.request)
-            .is_some_and(|ask| !ask.responding)
-        {
-            self.append_to_draft(&typed);
+        let Some(ask) = self.asks.remove(&asking.request) else {
+            return;
+        };
+        // What was typed for answers that were not sent from here is not lost.
+        if !ask.responding {
+            let field = Some((ask.index, typed));
+            self.append_to_draft(&all_typed(&ask.questions, ask.answers, field));
         }
-        self.asks.remove(&asking.request);
     }
 
     pub(super) fn forget_ask(&mut self, request: &str) {
@@ -353,8 +413,53 @@ impl Main {
         if ask.responding {
             return;
         }
-        let typed = { ask.answers.values() }.map(|answer| answer.custom.trim());
-        let typed: Vec<&str> = typed.filter(|text| !text.is_empty()).collect();
-        self.append_to_draft(&typed.join("\n\n"));
+        self.append_to_draft(&all_typed(&ask.questions, ask.answers, None));
+    }
+}
+
+/// What is known of the answers to `request`, for the disk.
+pub(super) fn half(
+    request: &str,
+    index: usize,
+    questions: &[String],
+    mut answers: HashMap<String, Answer>,
+) -> Answering {
+    let answer = |id: &String| (id.clone(), answers.remove(id).unwrap_or_default());
+    Answering {
+        request: request.to_owned(),
+        index,
+        answers: questions.iter().map(answer).collect(),
+    }
+}
+
+/// All that was typed for these questions, in their order. `field`: which question had the field,
+/// and what stands there.
+pub(super) fn all_typed(
+    questions: &[String],
+    mut answers: HashMap<String, Answer>,
+    field: Option<(usize, String)>,
+) -> String {
+    let mut words: Vec<String> = { questions.iter() }
+        .map(|id| answers.remove(id).unwrap_or_default().custom)
+        .collect();
+    if let Some((at, typed)) = field {
+        match words.get_mut(at) {
+            Some(stored) => *stored = typed,
+            None => words.push(typed),
+        }
+    }
+    // Of questions that nobody knows any more.
+    words.extend(answers.into_values().map(|answer| answer.custom));
+    let words: Vec<&str> = { words.iter().map(|one| one.trim()) }
+        .filter(|one| !one.is_empty())
+        .collect();
+    words.join("\n\n")
+}
+
+/// The words as they stand under the message that was being written.
+pub(super) fn under(kept: &str, typed: &str) -> String {
+    match kept.trim_end() {
+        "" => typed.to_owned(),
+        kept => format!("{kept}\n\n{typed}"),
     }
 }

@@ -2,7 +2,7 @@
 //! it — checks, reviews, conflicts — each folded until it is pressed
 //! (`PullRequestReadinessCard`). The merge button under them is `git_actions::pull`'s.
 
-use rune::{Align, El, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, Side, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Spinner};
 use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
@@ -13,6 +13,7 @@ use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened;
 use crate::{icons, pane_view};
@@ -468,21 +469,18 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         // The keys go to the one that is chosen.
         if on { opened(choice, key) } else { choice }
     });
-    let scrim = el()
-        .key("pull-methods-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, WAYS))
-        .on_press(|app: &mut App| {
+    let scrim = crate::floats::scrim(
+        "pull-methods-scrim",
+        pane_view::way_back(main, WAYS),
+        |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_pull_methods();
             }
-        });
+        },
+    );
     let list = col()
         .key("pull-methods-menu")
-        .role("menu")
+        .surface("menu")
         .label("Merge method")
         .w(220.0)
         .padding(4.0)

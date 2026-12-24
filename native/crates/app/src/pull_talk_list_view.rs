@@ -10,6 +10,7 @@ use talia_native_client::pull_talk_order::{self as order, Arranged, Filter, PAGE
 
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::issues_view::entry;
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -186,16 +187,14 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
             ..filter
         },
     );
-    let scrim = el()
-        .key("pull-talk-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, FILTER))
-        .on_press(|app: &mut App| act(app, Main::close_pull_talk_menu));
+    let scrim = crate::floats::scrim(
+        "pull-talk-scrim",
+        pane_view::way_back(main, FILTER),
+        |app: &mut App| act(app, Main::close_pull_talk_menu),
+    );
     let list = col()
         .key("pull-talk-menu")
-        .role("menu")
+        .surface("menu")
         .label("Filter comments")
         .anchored(
             pane_view::way_back(main, FILTER),

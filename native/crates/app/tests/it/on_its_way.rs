@@ -1,0 +1,704 @@
+//! A message that was sent, on the screen before the server answers. The server here answers only
+//! when the test says so.
+
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::{App, Main};
+use talia_native_client::connection;
+use talia_native_client::send::{Outgoing, Picture};
+use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
+use talia_native_client::timeline::Row;
+use talia_native_client::{Action, Event, Refusal};
+
+use crate::forks::side_faults::{ASIDE, side_scene};
+use crate::window::{actions, main_of};
+use crate::{enter, scene, settle};
+
+fn command(key: Key) -> KeyEvent {
+    let mut event = KeyEvent::from(key);
+    event.mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::NONE
+    };
+    event
+}
+
+fn write(runtime: &mut Runtime<App>, words: &str) {
+    runtime.click("message");
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// Writes `words` and presses Return.
+fn send(runtime: &mut Runtime<App>, words: &str) -> Outgoing {
+    write(runtime, words);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+    let sent = sent(runtime).pop().expect("a send");
+    assert_eq!(sent.1.text, words);
+    sent.1
+}
+
+fn sent(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
+    let sent = actions(runtime).iter().filter_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+        _ => None,
+    });
+    sent.collect()
+}
+
+fn hear(runtime: &mut Runtime<App>, event: Event) {
+    runtime.update(|app, _| app.main_mut().expect("paired").heard(event));
+    settle(runtime);
+}
+
+fn not_sent(runtime: &mut Runtime<App>, thread: &str, message: Outgoing, maybe_arrived: bool) {
+    hear(
+        runtime,
+        Event::NotSent {
+            thread: thread.to_owned(),
+            message,
+            reason: "The connection broke.".to_owned(),
+            maybe_arrived,
+        },
+    );
+}
+
+fn accepted(runtime: &mut Runtime<App>, thread: &str, message: &Outgoing, sequence: i64) {
+    hear(
+        runtime,
+        Event::Sent {
+            thread: thread.to_owned(),
+            message: message.clone(),
+            sequence,
+        },
+    );
+}
+
+/// The user's messages of the conversation that have a message id: each row's own id and words.
+fn said(main: &Main) -> Vec<(String, String)> {
+    let said = main.rows.iter().filter_map(|entry| match &entry.row {
+        Row::Item(item) => match &item.kind {
+            Kind::User { text, .. } if item.message.is_some() => {
+                Some((item.id.clone(), text.clone()))
+            }
+            _ => None,
+        },
+        _ => None,
+    });
+    said.collect()
+}
+
+fn words(runtime: &Runtime<App>) -> Vec<String> {
+    said(main_of(runtime))
+        .into_iter()
+        .map(|one| one.1)
+        .collect()
+}
+
+fn ours(runtime: &Runtime<App>, id: &str) -> Option<Arc<Item>> {
+    let rows = main_of(runtime).rows.iter();
+    let mut items = rows.filter_map(|entry| match &entry.row {
+        Row::Item(item) if item.message.as_deref() == Some(id) => Some(Arc::clone(item)),
+        _ => None,
+    });
+    items.next()
+}
+
+/// The server says something else about the thread it shows.
+fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        say(&mut thread);
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The server's own row of a message, under an id of its own.
+fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
+    let kind = Kind::User {
+        steer: None,
+        text: message.text.clone(),
+        attachments: Vec::new(),
+        context: Value::Null,
+        retried: false,
+        author: Default::default(),
+        fresh: false,
+        script: None,
+    };
+    let mut items = view.items.to_vec();
+    items.push(Arc::new(Item {
+        id: id.to_owned(),
+        run: None,
+        status: Status::Done,
+        started: None,
+        completed: None,
+        kind,
+        message: Some(message.id.clone()),
+    }));
+    view.items = items.into();
+}
+
+fn pair(id: &str, words: &str) -> (String, String) {
+    (id.to_owned(), words.to_owned())
+}
+
+fn open(runtime: &mut Runtime<App>, thread: &str) {
+    runtime.update(|app, _| app.main_mut().expect("paired").open_thread(thread));
+    settle(runtime);
+}
+
+fn png() -> Picture {
+    Picture::new("pasted.png", b"\x89PNG\r\n\x1a\n".to_vec()).expect("a picture")
+}
+
+#[test]
+fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    assert!(!message.id.is_empty());
+    assert_eq!(
+        said(main_of(&runtime)),
+        [pair(&message.id, "Light the lamp")]
+    );
+    // The server has it, and has not yet told of it: it stays.
+    accepted(&mut runtime, "t1", &message, 7);
+    assert_eq!(
+        said(main_of(&runtime)),
+        [pair(&message.id, "Light the lamp")]
+    );
+    server_says(&mut runtime, |view| row_of(view, "theirs", &message));
+    assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+}
+
+#[test]
+fn the_servers_row_may_come_before_its_answer() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    server_says(&mut runtime, |view| row_of(view, "theirs", &message));
+    assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+    accepted(&mut runtime, "t1", &message, 7);
+    assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+}
+
+#[test]
+fn a_message_the_server_never_lists_goes_once_it_was_read_that_far() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    accepted(&mut runtime, "t1", &message, 7);
+    server_says(&mut runtime, |view| {
+        Arc::make_mut(&mut view.rewind).sequence = 7;
+    });
+    assert_eq!(words(&runtime), Vec::<String>::new());
+}
+
+/// The server has read it, and while the turn before stores its checkpoint it lists it neither as
+/// a row nor in the queue.
+#[test]
+fn a_message_whose_turn_is_about_to_start_stays() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    accepted(&mut runtime, "t1", &message, 7);
+    let id = message.id.clone();
+    server_says(&mut runtime, |view| {
+        let facts = Arc::make_mut(&mut view.rewind);
+        facts.sequence = 7;
+        facts.starting_messages = vec![id];
+    });
+    assert_eq!(
+        said(main_of(&runtime)),
+        [pair(&message.id, "Light the lamp")]
+    );
+    server_says(&mut runtime, |view| {
+        Arc::make_mut(&mut view.rewind).starting_messages.clear();
+        row_of(view, "theirs", &message);
+    });
+    assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+}
+
+/// One that was to wait and whose turn starts at once waits for nobody.
+#[test]
+fn a_queued_message_whose_turn_is_about_to_start_stands_in_the_conversation() {
+    let mut runtime = scene("streaming");
+    write(&mut runtime, "Later");
+    runtime.key(command(Key::Enter));
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    accepted(&mut runtime, "t1", &message, 7);
+    assert!(ours(&runtime, &message.id).is_none());
+    let id = message.id.clone();
+    server_says(&mut runtime, |view| {
+        view.queued = Arc::default();
+        let facts = Arc::make_mut(&mut view.rewind);
+        facts.sequence = 7;
+        facts.starting_messages = vec![id];
+    });
+    assert!(ours(&runtime, &message.id).is_some());
+    assert!(runtime.find("queue-rows").is_none());
+}
+
+#[test]
+fn a_refused_message_goes_and_the_field_has_its_words_pictures_and_files_again() {
+    let mut runtime = scene("tools");
+    runtime.state.clipboard = || Some(png());
+    runtime.click("message");
+    runtime.key(command(Key::Text("v".into())));
+    settle(&mut runtime);
+    write(&mut runtime, "See @src/lamp.rs ");
+    runtime.click("send");
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    let row = ours(&runtime, &message.id).expect("its row");
+    let Kind::User {
+        text, attachments, ..
+    } = &row.kind
+    else {
+        panic!("not a message");
+    };
+    assert_eq!(*text, message.text);
+    assert_eq!(attachments.len(), 1);
+    assert_eq!(attachments[0]["type"], "image");
+    assert!(main_of(&runtime).pictures().is_empty());
+
+    not_sent(&mut runtime, "t1", message.clone(), false);
+    assert!(ours(&runtime, &message.id).is_none());
+    let main = main_of(&runtime);
+    assert_eq!(main.draft_words(), message.text);
+    assert_eq!(main.pictures().len(), 1);
+    // Nothing is sent by itself.
+    assert_eq!(sent(&runtime).len(), 1);
+}
+
+#[test]
+fn a_connection_cut_while_sending_sends_nothing_twice() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    assert!(ours(&runtime, &message.id).is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
+    // The connection is back and the server did get it: one row, and nothing went again.
+    server_says(&mut runtime, |view| row_of(view, "theirs", &message));
+    assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+    assert_eq!(sent(&runtime).len(), 1);
+}
+
+#[test]
+fn a_send_that_waits_for_its_file_has_no_row_until_it_goes() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.attach_file("notes.txt", b"the lamp".to_vec());
+    });
+    settle(&mut runtime);
+    let number = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "attachments.createUploadUrl" => {
+                Some(*number)
+            }
+            _ => None,
+        });
+    let address = json!({"attachmentId": "a1", "relativeUrl": "/api/attachments/upload/t.s"});
+    hear(
+        &mut runtime,
+        Event::Answered {
+            number: number.expect("asked where to send it"),
+            answer: Ok::<_, Refusal>(address),
+        },
+    );
+    let upload = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Upload { number, .. } => Some(*number),
+            _ => None,
+        });
+    write(&mut runtime, "Light the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("held-send").is_some());
+    assert_eq!(words(&runtime), Vec::<String>::new());
+    hear(
+        &mut runtime,
+        Event::Answered {
+            number: upload.expect("an upload"),
+            answer: Ok(Value::Null),
+        },
+    );
+    let all = sent(&runtime);
+    assert_eq!(all.len(), 1);
+    assert_eq!(words(&runtime), ["Light the lamp"]);
+}
+
+#[test]
+fn a_message_stays_with_its_thread_while_another_is_open() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    open(&mut runtime, "t2");
+    assert!(ours(&runtime, &message.id).is_none());
+    open(&mut runtime, "t1");
+    assert!(ours(&runtime, &message.id).is_some());
+}
+
+#[test]
+fn an_answer_that_comes_while_another_thread_is_open_is_heard() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    open(&mut runtime, "t2");
+    not_sent(&mut runtime, "t1", message.clone(), false);
+    open(&mut runtime, "t1");
+    assert!(ours(&runtime, &message.id).is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
+}
+
+#[test]
+fn a_second_message_stands_behind_the_first() {
+    let mut runtime = scene("tools");
+    let first = send(&mut runtime, "One");
+    let second = send(&mut runtime, "Two");
+    assert_ne!(first.id, second.id);
+    assert_eq!(words(&runtime), ["One", "Two"]);
+    accepted(&mut runtime, "t1", &first, 7);
+    server_says(&mut runtime, |view| row_of(view, "theirs", &first));
+    assert_eq!(
+        said(main_of(&runtime)),
+        [pair("theirs", "One"), pair(&second.id, "Two")]
+    );
+}
+
+#[test]
+fn a_steer_stands_in_the_conversation_with_its_mark() {
+    let mut runtime = scene("streaming");
+    let message = send(&mut runtime, "Now");
+    assert!(!message.queue);
+    let row = ours(&runtime, &message.id).expect("its row");
+    assert_eq!(row.status, Status::Running);
+    assert!(matches!(
+        row.kind,
+        Kind::User {
+            steer: Some(Steer::Sent),
+            ..
+        }
+    ));
+    assert!(runtime.find("steer").is_some());
+    // It comes after the work that runs.
+    let last = main_of(&runtime).rows.last().expect("rows");
+    assert_eq!(last.row.key(), message.id);
+}
+
+#[test]
+fn a_queued_message_waits_in_the_queue_and_not_in_the_conversation() {
+    let mut runtime = scene("streaming");
+    write(&mut runtime, "Later");
+    runtime.key(command(Key::Enter));
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    assert!(message.queue);
+    assert!(ours(&runtime, &message.id).is_none());
+    let label = |runtime: &Runtime<App>, wanted: &str| {
+        runtime
+            .elements()
+            .iter()
+            .any(|one| one.label.as_deref() == Some(wanted))
+    };
+    assert!(label(&runtime, "Queued message 1 of 1, sending"));
+    server_says(&mut runtime, |view| {
+        view.queued = vec![talia_native_client::thread::Queued {
+            run: "theirs".to_owned(),
+            message: message.id.clone(),
+            text: message.text.clone(),
+            attachments: 0,
+            editable: true,
+        }]
+        .into();
+    });
+    assert!(!label(&runtime, "Queued message 1 of 1, sending"));
+    assert!(label(&runtime, "Queued message 1 of 1, not sent"));
+}
+
+#[test]
+fn a_refused_queued_message_leaves_the_queue() {
+    let mut runtime = scene("streaming");
+    write(&mut runtime, "Later");
+    runtime.key(command(Key::Enter));
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    assert!(runtime.find("queue-rows").is_some());
+    not_sent(&mut runtime, "t1", message, false);
+    assert!(runtime.find("queue-rows").is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "Later");
+}
+
+/// Pastes a picture into the field that has the keyboard.
+fn paste(runtime: &mut Runtime<App>) {
+    runtime.state.clipboard = || Some(png());
+    runtime.key(command(Key::Text("v".into())));
+    settle(runtime);
+}
+
+/// A message with a picture, which takes a while to get to the server, and words typed after it.
+fn two_messages(runtime: &mut Runtime<App>) -> Outgoing {
+    runtime.click("message");
+    paste(runtime);
+    let first = send(runtime, "Look at this");
+    assert_eq!(first.pictures.len(), 1);
+    write(runtime, "And then that");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+    first
+}
+
+#[test]
+fn a_second_message_waits_while_the_first_still_sends_its_pictures() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_some());
+    assert_eq!(main_of(&runtime).draft_words(), "And then that");
+    accepted(&mut runtime, "t1", &first, 7);
+    let second = sent(&runtime).pop().expect("a send").1;
+    assert_eq!(sent(&runtime).len(), 2);
+    assert_eq!(second.text, "And then that");
+    assert!(second.pictures.is_empty());
+    assert!(runtime.find("held-send").is_none());
+    assert_eq!(words(&runtime), ["Look at this", "And then that"]);
+}
+
+/// The row can come before the answer: the server has the first then.
+#[test]
+fn a_second_message_goes_once_the_first_has_its_row() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    server_says(&mut runtime, |view| row_of(view, "theirs", &first));
+    assert_eq!(sent(&runtime).len(), 2);
+}
+
+#[test]
+fn a_second_message_does_not_go_by_itself_when_the_first_is_refused() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    not_sent(&mut runtime, "t1", first, false);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_none());
+    let main = main_of(&runtime);
+    assert_eq!(main.draft_words(), "Look at this\n\nAnd then that");
+    assert_eq!(main.pictures().len(), 1);
+}
+
+#[test]
+fn a_second_message_that_waited_goes_to_its_thread_while_another_is_open() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    open(&mut runtime, "t2");
+    assert_eq!(sent(&runtime).len(), 1);
+    accepted(&mut runtime, "t1", &first, 7);
+    let (thread, second) = sent(&runtime).pop().expect("a send");
+    assert_eq!(
+        (thread.as_str(), second.text.as_str()),
+        ("t1", "And then that")
+    );
+}
+
+fn connection_is(runtime: &mut Runtime<App>, state: connection::State) {
+    runtime.update(move |app, _| app.main_mut().expect("paired").view.connection = state);
+    settle(runtime);
+}
+
+/// The connection is lost and comes back, with the first message still on its way.
+fn reconnect(runtime: &mut Runtime<App>) {
+    let connected = main_of(runtime).view.connection.clone();
+    let waiting = connection::State::Waiting {
+        failures: 1,
+        reason: "The connection broke.".into(),
+    };
+    connection_is(runtime, waiting);
+    connection_is(runtime, connected);
+}
+
+#[test]
+fn a_second_message_that_waits_is_kept_while_the_connection_is_lost() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    open(&mut runtime, "t2");
+    reconnect(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    accepted(&mut runtime, "t1", &first, 7);
+    assert_eq!(sent(&runtime).len(), 2);
+    let (thread, second) = sent(&runtime).pop().expect("a send");
+    assert_eq!(
+        (thread.as_str(), second.text.as_str()),
+        ("t1", "And then that")
+    );
+}
+
+#[test]
+fn a_first_message_refused_after_a_reconnect_leaves_both_texts_in_the_field() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    reconnect(&mut runtime);
+    not_sent(&mut runtime, "t1", first, true);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_none());
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "Look at this\n\nAnd then that"
+    );
+}
+
+/// The answer to the launch is lost and the list has the thread: the server has the message, and
+/// its row goes once the thread is read.
+#[test]
+fn a_new_threads_row_goes_though_the_answer_to_its_start_was_lost() {
+    let mut runtime = scene("tools");
+    let id = start_thread(&mut runtime, "Light the lamp");
+    let (number, _) = launch(&runtime);
+    let started = id.clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let mut row = (**shell.thread("t1").expect("a row")).clone();
+        row.id = started;
+        shell.threads.push(Arc::new(row));
+        main.show_at_once(view);
+    });
+    let answer = Err(Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    server_says(&mut runtime, |view| {
+        view.id = id;
+        view.items = Arc::default();
+        view.loaded = true;
+    });
+    assert_eq!(words(&runtime), Vec::<String>::new());
+}
+
+/// A side chat's field has no send that waits: its words stay in it.
+#[test]
+fn a_side_chats_second_message_stays_in_its_field_until_the_first_is_there() {
+    let mut runtime = side_scene("tools");
+    let field = format!("side-field-{ASIDE}");
+    runtime.click(&field);
+    paste(&mut runtime);
+    enter(&mut runtime, "Look at this");
+    settle(&mut runtime);
+    let first = sent(&runtime).pop().expect("a send").1;
+    assert_eq!(first.pictures.len(), 1);
+    enter(&mut runtime, "And then that");
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    let kept = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
+        chat.field.text.clone()
+    };
+    assert_eq!(kept(&runtime), "And then that");
+    accepted(&mut runtime, ASIDE, &first, 7);
+    assert_eq!(sent(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 2);
+    assert_eq!(kept(&runtime), "");
+}
+
+/// The new-thread button, a message and Return.
+fn start_thread(runtime: &mut Runtime<App>, words: &str) -> String {
+    runtime.click("new-thread");
+    settle(runtime);
+    let id = main_of(runtime).thread_id().expect("a new thread");
+    let id = id.to_owned();
+    enter(runtime, words);
+    settle(runtime);
+    id
+}
+
+fn launch(runtime: &Runtime<App>) -> (u64, Value) {
+    let launch = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "orchestration.launchThread" => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        });
+    launch.expect("a launch")
+}
+
+#[test]
+fn a_new_threads_first_message_stays_while_the_thread_is_started() {
+    let mut runtime = scene("tools");
+    start_thread(&mut runtime, "Light the lamp");
+    let (number, payload) = launch(&runtime);
+    let id = payload["initialMessage"]["messageId"]
+        .as_str()
+        .expect("its id")
+        .to_owned();
+    assert_eq!(said(main_of(&runtime)), [pair(&id, "Light the lamp")]);
+    assert!(runtime.find("sent-message").is_some());
+    let answer = Ok(json!({"sequence": 9}));
+    hear(&mut runtime, Event::Answered { number, answer });
+    // The thread is there and nothing of it was read yet: the message does not blink away.
+    assert_eq!(said(main_of(&runtime)), [pair(&id, "Light the lamp")]);
+}
+
+#[test]
+fn a_new_thread_that_is_refused_keeps_no_row() {
+    let mut runtime = scene("tools");
+    start_thread(&mut runtime, "Light the lamp");
+    let (number, _) = launch(&runtime);
+    let answer = Err(Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(words(&runtime), Vec::<String>::new());
+    assert_eq!(main_of(&runtime).draft_words(), "Light the lamp");
+}
+
+/// Two machines with their panes side by side, and the same ids on both.
+#[test]
+fn a_message_is_shown_only_on_the_server_it_was_sent_to() {
+    let mut runtime = scene("spread-beside");
+    let pane = {
+        let tower = runtime.state.screen_of_mut("env-tower").expect("tower");
+        tower.keyboard_pane()
+    };
+    runtime.update(move |app, tx| app.keyboard_in(pane, tx));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        app.screen_of_mut("env-desk")
+            .expect("desk")
+            .open_thread("t1");
+        app.screen_of_mut("env-tower")
+            .expect("tower")
+            .open_thread("t1");
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let tower = app.screen_of_mut("env-tower").expect("tower");
+        tower.draft.insert("Light the lamp");
+    });
+    runtime.update(|app, tx| {
+        app.screen_of_mut("env-tower")
+            .expect("tower")
+            .send_as(tx, false);
+    });
+    settle(&mut runtime);
+    let tower = runtime.state.screen_of_mut("env-tower").expect("tower");
+    assert_eq!(said(tower).len(), 1);
+    let desk = runtime.state.screen_of_mut("env-desk").expect("desk");
+    assert_eq!(said(desk), Vec::<(String, String)>::new());
+}

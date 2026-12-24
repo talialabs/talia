@@ -336,9 +336,17 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         let mut parked = app.machines.parked_mut();
         parked.find_map(|(_, main)| main.alerts.go.take())
     });
-    let went = go.is_some();
+    let mut went = go.is_some();
     if let Some(of) = go {
         clicked(app, &of, tx);
+    }
+    // A button of a message of a server out of sight opened something there.
+    let asks = app.machines.parked_mut().find_map(|(server, main)| {
+        std::mem::take(&mut main.notices.asks_front).then(|| server.to_owned())
+    });
+    if let Some(server) = asks {
+        app.open_there(&server, tx, |_| {});
+        went = true;
     }
     // In a window the user is at, the lists say it themselves, and a message in the window where
     // one was asked for.

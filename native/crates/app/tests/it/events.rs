@@ -270,3 +270,27 @@ fn a_file_and_a_skill_named_in_a_sent_message_are_chips() {
     });
     assert!(asked);
 }
+
+#[test]
+fn an_answer_has_a_skill_chip_a_quote_card_and_a_link_to_a_workflow_run() {
+    let mut runtime = scene("events-answer");
+    let shown = words(&runtime);
+    for source in ["$tide-tables", "mentioned-skill", "t3-citation"] {
+        assert!(!shown.contains(source), "{source} in {shown}");
+    }
+    assert!(shown.contains("$nope"), "{shown}");
+    assert!(shown.contains("low water"), "{shown}");
+    let tides = "Read the harbour's tide tables";
+    assert!(!shown.contains(tides), "{shown}");
+    press(&mut runtime, "t3-context://v1/mentioned-skill/tide-tables");
+    let shown = words(&runtime);
+    assert!(shown.contains(tides), "{shown}");
+    let page = talia_native::app::pages::Page::Workflows;
+    assert!(!main_of(&runtime).shows_page(page));
+    press(&mut runtime, "/workflows?env=environment&run=run-7");
+    assert!(main_of(&runtime).shows_page(page));
+    assert_eq!(
+        main_of(&runtime).shown_workflow_run().as_deref(),
+        Some("run-7")
+    );
+}

@@ -17,6 +17,7 @@ use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::places::files::{File, Upload};
+use crate::requests::Answer;
 use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
@@ -33,6 +34,8 @@ pub struct Unsent {
     pub thread: String,
     /// What stands in the message field.
     pub written: Message,
+    /// The server may have some of it already.
+    pub unsure: bool,
     /// The model and the access mode chosen for the next message.
     pub model: Option<Value>,
     pub access: Option<String>,
@@ -50,6 +53,18 @@ pub struct Unsent {
     pub stashed: Option<Millis>,
     /// A queued message that was being written anew.
     pub editing: Option<Editing>,
+    /// Half the answers to questions that wait.
+    pub answering: Vec<Answering>,
+}
+
+/// What was chosen and typed for a question that waits, and not sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Answering {
+    pub request: String,
+    /// Which of its questions was in front.
+    pub index: usize,
+    /// By the id of each question, in their order.
+    pub answers: Vec<(String, Answer)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,6 +124,7 @@ impl Unsent {
             && self.asked.is_none()
             && self.sending.is_empty()
             && self.editing.is_none()
+            && self.answering.is_empty()
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -185,6 +201,17 @@ pub struct Shelf {
     stored: HashSet<String>,
     /// Their names, so that bytes are hashed once.
     named: Vec<(Arc<[u8]>, String)>,
+    /// What did not come back when the drafts were read.
+    lost: Lost,
+}
+
+/// What of the drafts could not be read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lost {
+    /// How many whole drafts.
+    pub drafts: usize,
+    /// How many pictures and files of the drafts that are there.
+    pub parts: usize,
 }
 
 impl Shelf {
@@ -196,6 +223,7 @@ impl Shelf {
             written: HashMap::new(),
             stored: HashSet::new(),
             named: Vec::new(),
+            lost: Lost::default(),
         };
         let mut all = Vec::new();
         let mut blobs = Vec::new();
@@ -211,13 +239,33 @@ impl Shelf {
                 // A file set aside may still name some.
                 broken = true;
             } else if name.ends_with(".json") {
-                let text = std::fs::read_to_string(shelf.folder.join(&name)).unwrap_or_default();
-                match shelf.read(&text) {
+                let text = std::fs::read_to_string(shelf.folder.join(&name)).ok();
+                let parts = shelf.lost.parts;
+                match text.as_deref().and_then(|text| shelf.read(text)) {
                     Some(draft) => {
+                        let text = text.unwrap_or_default();
+                        if shelf.lost.parts > parts {
+                            // The file is written anew without what is gone: as it was, it stays
+                            // for the person.
+                            broken = true;
+                            let _ = shelf.keep_aside(&name, &text);
+                        }
                         shelf.written.insert(name, text);
                         all.push(draft);
                     }
-                    None => broken = true,
+                    None => {
+                        broken = true;
+                        shelf.lost.drafts += 1;
+                        // Half a file is set aside at once. One that cannot be opened, or is of
+                        // a later version, stays where it is until the thread's next draft.
+                        let damaged = text
+                            .as_deref()
+                            .is_some_and(|text| serde_json::from_str::<Value>(text).is_err());
+                        if damaged {
+                            let aside = shelf.aside(&name);
+                            let _ = std::fs::rename(shelf.folder.join(&name), aside);
+                        }
+                    }
                 }
             }
         }
@@ -229,6 +277,34 @@ impl Shelf {
         }
         all.sort_by(|one, other| one.thread.cmp(&other.thread));
         (shelf, all)
+    }
+
+    /// What could not be read when the drafts were opened.
+    #[must_use]
+    pub fn lost(&self) -> Lost {
+        self.lost
+    }
+
+    /// Where the file `name` goes when it is set aside: one set aside before stays.
+    fn aside(&self, name: &str) -> PathBuf {
+        let first = self.folder.join(format!("{name}.bad"));
+        let later = (2..100).map(|n| self.folder.join(format!("{name}.{n}.bad")));
+        let free = std::iter::once(first.clone()).chain(later);
+        { free.into_iter() }
+            .find(|path| !path.exists())
+            .unwrap_or(first)
+    }
+
+    /// Sets a copy of the file `name`, which says `text`, aside.
+    fn keep_aside(&self, name: &str, text: &str) -> io::Result<()> {
+        let last = self.folder.join(format!("{name}.bad"));
+        // The same file read again at the next start is there already.
+        if std::fs::read_to_string(last).is_ok_and(|kept| kept == text) {
+            return Ok(());
+        }
+        let aside = self.aside(name);
+        let aside = aside.file_name().and_then(|name| name.to_str());
+        write_private(&self.folder, aside.unwrap_or(name), text.as_bytes())
     }
 
     /// Makes the files say what `all` says: removes what is gone and writes what changed. A full
@@ -290,7 +366,7 @@ impl Shelf {
             // What stands there and was never read, as a half-written file or one of a later
             // version, is set aside for the person and not written over.
             if !self.written.contains_key(&name) && file.is_file() {
-                std::fs::rename(&file, self.folder.join(format!("{name}.bad")))?;
+                std::fs::rename(&file, self.aside(&name))?;
             }
             write_private(&self.folder, &name, text.as_bytes())?;
             self.written.insert(name, text);
@@ -374,12 +450,32 @@ impl Shelf {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
         }
+        if draft.unsure {
+            value.insert("unsure".into(), true.into());
+        }
         if let Some(at) = draft.stashed {
             value.insert("stashed".into(), at.into());
         }
         if let Some(edit) = &draft.editing {
             let edit = json!({"run": edit.run, "original": edit.original, "text": edit.text});
             value.insert("editing".into(), edit);
+        }
+        if !draft.answering.is_empty() {
+            let answering = draft.answering.iter().map(|one| {
+                let answers = one.answers.iter().map(|(question, answer)| {
+                    json!({
+                        "question": question,
+                        "selected": answer.selected,
+                        "custom": answer.custom,
+                    })
+                });
+                json!({
+                    "request": one.request,
+                    "index": one.index,
+                    "answers": answers.collect::<Vec<_>>(),
+                })
+            });
+            value.insert("answering".into(), answering.collect());
         }
         Ok(value.into())
     }
@@ -449,6 +545,7 @@ impl Shelf {
         Some(Unsent {
             thread: text_of(&value["thread"])?,
             written: self.read_message(&value),
+            unsure: value["unsure"] == true,
             model: some(&value["model"]),
             access: text_of(&value["access"]),
             new: match new {
@@ -469,6 +566,9 @@ impl Shelf {
                     text: text_of(&edit["text"])?,
                 })
             }),
+            answering: { value["answering"].as_array().into_iter().flatten() }
+                .filter_map(read_answering)
+                .collect(),
         })
     }
 
@@ -492,21 +592,28 @@ impl Shelf {
         for picture in value["pictures"].as_array().into_iter().flatten() {
             let name = picture["name"].as_str().unwrap_or_default();
             let Some(bytes) = self.read_blob(&picture["blob"]) else {
+                self.lost.parts += 1;
                 continue;
             };
-            if let Some(mut read) = Picture::new(name, bytes.to_vec()) {
-                let source = picture.get("source").filter(|source| source.is_object());
-                read.source = source.map(|source| Arc::new(source.clone()));
-                // The same bytes under the name they have on disk.
-                if let Some(slot) = self
-                    .named
-                    .iter_mut()
-                    .find(|(of, _)| Arc::ptr_eq(of, &bytes))
-                {
-                    slot.0 = Arc::clone(&read.bytes);
+            let Some(mut read) = Picture::new(name, bytes.to_vec()) else {
+                // What is no picture is left on the disk, not removed with the next write.
+                if let Some(name) = picture["blob"].as_str() {
+                    self.stored.remove(name);
                 }
-                pictures.push(read);
+                self.lost.parts += 1;
+                continue;
+            };
+            let source = picture.get("source").filter(|source| source.is_object());
+            read.source = source.map(|source| Arc::new(source.clone()));
+            // The same bytes under the name they have on disk.
+            if let Some(slot) = self
+                .named
+                .iter_mut()
+                .find(|(of, _)| Arc::ptr_eq(of, &bytes))
+            {
+                slot.0 = Arc::clone(&read.bytes);
             }
+            pictures.push(read);
         }
         let mut files = Vec::new();
         for file in value["files"].as_array().into_iter().flatten() {
@@ -514,6 +621,7 @@ impl Shelf {
             let bytes = self.read_blob(&file["blob"]);
             let id = file["id"].as_str();
             if bytes.is_none() && id.is_none() {
+                self.lost.parts += 1;
                 continue;
             }
             let mut read = File::new(0, name, Vec::new());
@@ -531,6 +639,24 @@ impl Shelf {
             files,
         }
     }
+}
+
+fn read_answering(value: &Value) -> Option<Answering> {
+    let answers = value["answers"].as_array()?.iter().filter_map(|one| {
+        let selected = one["selected"].as_array().into_iter().flatten();
+        let answer = Answer {
+            selected: { selected.filter_map(Value::as_str) }
+                .map(str::to_owned)
+                .collect(),
+            custom: one["custom"].as_str()?.to_owned(),
+        };
+        Some((one["question"].as_str()?.to_owned(), answer))
+    });
+    Some(Answering {
+        request: value["request"].as_str()?.to_owned(),
+        index: usize::try_from(value["index"].as_u64()?).ok()?,
+        answers: answers.collect(),
+    })
 }
 
 fn remove(file: &Path) -> io::Result<()> {
@@ -635,6 +761,18 @@ mod tests {
             run: "run".into(),
             original: "as it was".into(),
             text: "written anew".into(),
+        });
+        let chosen = Answer {
+            selected: vec!["Fog".into()],
+            custom: "and the \"west\" one".into(),
+        };
+        one.answering.push(Answering {
+            request: "which".into(),
+            index: 1,
+            answers: vec![
+                ("station".into(), chosen),
+                ("time".into(), Answer::default()),
+            ],
         });
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),
@@ -792,21 +930,51 @@ mod tests {
         shelf.keep(&[one.clone(), two]).unwrap();
 
         let folder = server_folder(&store, "a server");
-        let broken = folder.join(format!("{:016x}.json", hash(b"two")));
-        std::fs::write(&broken, "{\"version\":1,\"thr").unwrap();
+        let name = format!("{:016x}.json", hash(b"two"));
+        let (broken, half) = (folder.join(&name), "{\"version\":1,\"thr");
+        std::fs::write(&broken, half).unwrap();
         let (mut again, found) = Shelf::open(&store, "a server");
         assert_eq!(found, std::slice::from_ref(&one));
-        // It is left as it is: this app did not read it, so it does not remove it.
+        assert_eq!(
+            again.lost(),
+            Lost {
+                drafts: 1,
+                parts: 0
+            }
+        );
+        // It is set aside for the person, and nothing removes it.
         again.keep(&[]).unwrap();
-        assert!(broken.exists());
+        assert!(!broken.exists());
+        let aside = folder.join(format!("{name}.bad"));
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), half);
+        // A second one does not take the place of the first.
+        std::fs::write(&broken, "{").unwrap();
+        assert_eq!(Shelf::open(&store, "a server").0.lost().drafts, 1);
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), half);
+        let second = folder.join(format!("{name}.2.bad"));
+        assert_eq!(std::fs::read_to_string(second).unwrap(), "{");
 
-        // A picture that is gone takes only itself.
+        // A picture that is gone takes only itself, and the file that names it is kept.
         again.keep(&[one]).unwrap();
         for blob in files(&folder, ".blob") {
             std::fs::remove_file(blob).unwrap();
         }
-        let found = Shelf::open(&store, "a server").1;
-        assert_eq!(found, [draft("one", "kept", Vec::new())]);
+        let file = folder.join(file_name("one"));
+        let as_it_was = std::fs::read_to_string(&file).unwrap();
+        for _ in 0..2 {
+            let (shelf, found) = Shelf::open(&store, "a server");
+            assert_eq!(found, [draft("one", "kept", Vec::new())]);
+            assert_eq!(
+                shelf.lost(),
+                Lost {
+                    drafts: 0,
+                    parts: 1
+                }
+            );
+        }
+        let aside = folder.join(format!("{}.bad", file_name("one")));
+        assert_eq!(std::fs::read_to_string(aside).unwrap(), as_it_was);
+        assert!(!folder.join(format!("{}.2.bad", file_name("one"))).exists());
     }
 
     #[test]

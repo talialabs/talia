@@ -45,10 +45,16 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// That not all of the file with the paired servers could be read. The pairing screen says it,
+    /// and then the first server's screen.
+    pub(crate) damaged: Option<&'static str>,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
+    /// The open thread, with its server, as the list last saw it, and whether it is still to
+    /// scroll to its row.
+    pub(super) opened_row: Option<(String, String, bool)>,
 }
 
 struct Unkept {
@@ -283,6 +289,12 @@ impl App {
     #[doc(hidden)]
     pub fn scripted_aside(&mut self, environment_id: &str) -> Option<&mut Main> {
         self.machines.parked_main(environment_id)
+    }
+
+    /// For tests: the shown screen is server `id`'s.
+    #[doc(hidden)]
+    pub fn name_scripted(&mut self, environment_id: &str) {
+        self.machines.current = Some(environment_id.to_owned());
     }
 
     /// For tests: another connection takes the place of the shown one, as after pairing again. It
@@ -916,6 +928,7 @@ impl Main {
         self.many.take_over(old.many);
         self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
+        self.on_its_way = old.on_its_way;
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
@@ -1054,6 +1067,7 @@ mod tests {
     fn the_threads_own_words_go_over_while_a_queued_message_is_edited() {
         let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
         let queued = Queued {
+            message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
             attachments: 0,

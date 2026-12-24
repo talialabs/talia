@@ -1229,6 +1229,8 @@ ended.
   killed before it heard so, the message is both sent and in the field, and the
   window says that this is not known. A doubt that was said before the quit is
   not kept.
+- A draft file that cannot be read, or one whose picture or file is missing or
+  damaged, is set aside as `.bad` beside the others, and the window says so.
 - There is no lock. Two apps on one folder: the last to write a thread's file
   wins, what one has sent can still be a draft of the other, and a picture can
   go from disk when one removes bytes the other still names.
@@ -1693,6 +1695,25 @@ projects and server filter; a group's settings page is the one project's; "New
 thread in" takes the shown thread's server or the group's own; "Send and go to
 next" and "Back" stay on one server. Message matches of several servers are
 taken in turn in the sidebar (the web app's own order is not checked).
+
+## Recent searches
+
+The empty search field offers the last searches and "Clear search history" in place of the
+threads, while the field, a button beside it or the list has the keyboard
+(`app/src/app/search_history.rs`, `find_view::recents`; `client/src/search_history.rs`, held to the
+web's own `searchQueryHistory.ts` by `tests/upstream/search-history.mjs`). As the web app keeps
+them: ten, the newest first, each once, one list for the device whatever server found what, in
+`thread-search-history.json`; only the typed words. Words are kept on the cross, on Escape, on
+Return that opens or finds nothing, and on opening a result, not while typing. Arrows light a line
+and Return searches for it again; Escape on the list leaves for the message field. A list that
+cannot be written is held until the app is closed.
+
+What surprised: an element that goes away with the keyboard on it says nothing of losing it, so
+"Clear search history" puts that right itself. The kit's clear button is no stop of Tab, so the
+field's cross is a button of our own in its trailing slot (the workflows filter still has the kit's).
+
+Not checked: no picture was taken (narrow and large text are held by tests); two windows of one app
+see each other's searches only when the field gets the keyboard anew.
 
 ## Dictation
 
@@ -2519,8 +2540,8 @@ and browser.
 - That last question is one rule for a folder, a second window, a link and a notification
   (`Main::being_written`, `app/outside.rs`): Settings forms, the project action, the commit
   dialog, "Add a secret", a card's environment dialog and secret request, a page's sign-in
-  and prompt. A new field that leaving would empty belongs there. Not asked: with a terminal
-  pane in front, the cards of its thread's conversation pane.
+  and prompt. A new field that leaving would empty belongs there. With a terminal pane in
+  front the thread is opened in its conversation's pane, so the cards of that one count.
 - A link's prompt never answers an agent's question: while one has the field, it goes to
   the message beside it.
 - Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
@@ -3005,6 +3026,34 @@ Missing or not tried:
 - A new version that is quit within two seconds at both of its first two starts goes back at the third.
 - If the screen shows no frame of the new version within a minute (a locked Wayland session may not), it counts as not
   starting and the version before comes back.
+
+### Out of a folder on this computer
+
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
+`native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
+
+- It is the second `Source` of `fetch.rs`: only the bytes come from elsewhere. The archive is copied into the updater's own
+  folder and its sum taken there; everything after that is the way of a download, up to the watcher. Folder and files have to be
+  the user's own, writable by nobody else, and no links. The later of GitHub's newest and the folder's is offered.
+- What lies ready is asked with `--release-version` what it needs. It answers `talia-needs protocol <n>` on stderr (stdout is
+  compared whole by the versions before). Another protocol than a connected server's, or a server in the app whose
+  `service last-migration` differs from the one that runs, is refused aloud (`Needs::refusal`). A server that is not connected
+  at that moment is not known, so nothing is said of it.
+- One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
+  no agent has worked for five seconds.
+- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
+  before the swap. For the version that runs it is only said.
+- **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
+  the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
+  fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+  (`swap::PATIENCE`), in which there is no app.
+- **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
+  (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
+  app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
+  arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
+  `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
 
 ## Settings: general, chat, threads and diffs (row 67)
 
@@ -4241,6 +4290,33 @@ Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
 is for several environments chosen at once, which this app's settings do not do.
 
 A settings row lets its control go under the words when they would get less than 160 points (the web app stacks a row under 26rem); before, the words were squeezed to a sliver and drawn over.
+
+## A message before the server answers (293)
+
+`app/on_its_way.rs`: a sent message stands in its thread at once (the web app's
+`optimisticUserMessages`). It is drawn only, held in memory and by nothing else; what a refusal or
+a quit keeps is the field's and `unsent.rs`'s, as before.
+
+- The id is made where the message is sent (`Outgoing::id`; empty: the client makes one), so the
+  server's item (`Item::message`) and its queue entry (`Queued::message`) tell that they took it
+  over. It also goes once the thread was read to the sequence of the answer, on `NotSent`, on a
+  refused launch and with a forgotten thread.
+- A run that is about to start (it waits for the checkpoint of the turn before) has its message in
+  neither the queue nor, maybe, the items: `rewind::Facts::starting_messages` names it, and the row
+  stays for that long, read or not.
+- A path that sends a person's message calls `show_sent` before `Action::Send`: the field, a
+  waiting send, the side field, `/side <words>`, a new thread's launch. A new one must too, or it
+  shows nothing until the server does. "Try again" of an old message and what an app of an MCP
+  server sends have no such row.
+- A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
+  has its mark and "waiting to be read".
+- Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
+  none blinks. A file's card says "Sending…" and cannot be saved.
+- `Main::hear` gives the row its time: a key's handler knows none.
+- A message with pictures uploads them first and could be overtaken by the next. While it is
+  unanswered and has no row of the server's (`would_overtake`), the next waits as one waits for its files (`held-send`); a refusal changes the
+  field, so the one that waits does not go. A side chat's field has no such wait: Return does
+  nothing and the words stay.
 
 ## The stack a screen needs
 

@@ -20,7 +20,7 @@ use crate::settings_page::{
 };
 use crate::snooze_options_view;
 
-pub(crate) fn threads(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+pub(crate) fn threads(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
     if !main.server_config().loaded() {
         return text("Loading…").font(SMALL).color(look.muted);
     }
@@ -36,7 +36,7 @@ pub(crate) fn threads(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
         workspace_row(look, main, layer, &defaults),
         start_from_remote_row(look, main, &defaults),
     ];
-    let snoozing = snooze_options_view::section(look, app, main, layer);
+    let snoozing = snooze_options_view::section(look, app, main, column, layer);
     let limits = section(look, main, layer, "threads", "Usage limits", Vec::new());
     let settling = section(look, main, layer, "threads", "Auto-settle", Vec::new());
     let writer = vec![writer_row(look, main, layer, &config, catalog)];
