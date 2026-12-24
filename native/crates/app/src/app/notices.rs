@@ -159,6 +159,15 @@ impl Notice {
         self
     }
 
+    /// More than words, so it is this server's alone: it has a button, which acts here, or
+    /// what will take its place comes from here.
+    fn bound(&self) -> bool {
+        self.button.is_some()
+            || self.other.is_some()
+            || !self.kept.is_empty()
+            || self.kind == Kind::Loading
+    }
+
     #[must_use]
     pub fn in_thread(mut self, thread: impl Into<String>) -> Self {
         self.thread = Some(thread.into());
@@ -361,15 +370,10 @@ impl Main {
         self.notices.stack.get_mut(id).is_some()
     }
 
-    /// Takes the messages that are only words, the oldest first: not one with a button, which
-    /// acts on this screen, nor one of a thread, nor one that is still to be replaced.
+    /// Takes the messages that are only words, the oldest first, and none of a thread.
     pub(super) fn take_plain_notices(&mut self) -> Vec<Notice> {
         let plain: Vec<u64> = { self.notices.stack.entries().iter().rev() }
-            .filter(|entry| {
-                let notice = &entry.item;
-                let waits = notice.kind == Kind::Loading;
-                notice.button.is_none() && notice.thread.is_none() && !waits
-            })
+            .filter(|entry| !entry.item.bound() && entry.item.thread.is_none())
             .map(|entry| entry.id)
             .collect();
         { plain.into_iter() }
@@ -536,11 +540,7 @@ impl Main {
         self.aside
             && self.notices.stack.entries().iter().any(|entry| {
                 let notice = &entry.item;
-                let bound = notice.button.is_some()
-                    || notice.other.is_some()
-                    || !notice.kept.is_empty()
-                    || notice.kind == Kind::Loading;
-                bound && self.shows_notice(notice)
+                notice.bound() && self.shows_notice(notice)
             })
     }
 

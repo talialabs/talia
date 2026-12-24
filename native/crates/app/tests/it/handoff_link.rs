@@ -1,6 +1,9 @@
 //! "Link and move" of the card of a move, with two made-up servers: the thread's, shown, and one
 //! this app is connected to and the thread's server is not linked with.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::handoff_request::List;
@@ -265,4 +268,27 @@ fn a_message_with_a_button_stays_in_sight_when_its_server_is_left() {
     runtime.click("action");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).environment, "Far");
+}
+
+#[test]
+fn a_message_whose_buttons_stay_or_come_second_runs_them_on_its_own_server() {
+    let mut runtime = two_servers();
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let (stays, second) = (Rc::clone(&ran), Rc::clone(&ran));
+    runtime.update(|app, _| {
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::info("It stays").keeping("Try", move |main, _| {
+            stays.borrow_mut().push(main.environment.clone());
+        }));
+        far.notify(Notice::info("A second one").other("Look", move |main| {
+            second.borrow_mut().push(main.environment.clone());
+        }));
+    });
+    settle(&mut runtime);
+    runtime.click("action:Try");
+    settle(&mut runtime);
+    runtime.click("other");
+    settle(&mut runtime);
+    assert_eq!(*ran.borrow(), ["Far", "Far"]);
 }
