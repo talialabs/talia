@@ -434,6 +434,8 @@ impl Main {
             .keeping("Allow retry", move |main, notice| {
                 main.ask_retry(doubted, notice);
             })
+            // Its question is drawn for the server on the window only.
+            .kept_goes()
             .keeping("Open thread", move |main, _| main.open_started(&thread))
             .kept_goes();
         self.notify(notice);

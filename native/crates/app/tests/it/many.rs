@@ -264,6 +264,37 @@ fn a_model_that_fails_is_named_and_gets_the_words_back() {
     assert_eq!(launches[2].1.payload["modelSelection"]["model"], "gpt-6");
 }
 
+/// Its question is drawn for the server on the window: the press goes there.
+#[test]
+fn allow_retry_on_a_server_out_of_sight_brings_its_question_up() {
+    let mut runtime = writing();
+    type_in(&mut runtime, "Trim the wick");
+    press(&mut runtime, "send");
+    let launches = calls(&runtime, LAUNCH);
+    answer(&mut runtime, launches[0].0, Ok(json!({})));
+    answer(&mut runtime, launches[1].0, refused("No room."));
+    runtime.frame(1.0);
+    press(&mut runtime, "send");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-left");
+        let (_, fill) = (talia_native::scenes::ALL.iter())
+            .find(|(scene, _)| *scene == "tools")
+            .expect("the scene");
+        fill(app);
+        app.scripted_aside("env-left").expect("left").environment = "Left".into();
+    });
+    settle(&mut runtime);
+    runtime.click("action:Allow retry");
+    for _ in 0..2 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(main_of(&runtime).environment, "Left");
+    assert!(runtime.find("retry-question").is_some());
+}
+
 #[test]
 fn a_newer_message_stays_and_the_failed_one_is_restored_when_the_field_is_empty() {
     let mut runtime = writing();

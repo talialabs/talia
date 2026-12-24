@@ -573,3 +573,37 @@ fn what_ended_while_the_app_was_closed_is_not_posted() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// The message can be of a thread of another server than the one whose screen holds it.
+#[test]
+fn open_thread_on_a_message_out_of_sight_leads_to_the_thread_s_server() {
+    let (_folder, mut runtime) = device(Mode::Off);
+    runtime.update(|app, _| {
+        let chosen = app.alerts();
+        app.choose_alerts(Preferences {
+            in_app: true,
+            ..chosen
+        });
+    });
+    a_turn_ends(&mut runtime, "t4");
+    assert_eq!(toasts(&runtime), ["Thread completed"]);
+    runtime.update(|app, _| {
+        // The server that holds the message is left; the thread's is on the window.
+        app.put_aside_scripted("env-left");
+        let (_, fill) = (ALL.iter())
+            .find(|(scene, _)| *scene == "tools")
+            .expect("the scene");
+        fill(app);
+        app.scripted_aside("env-left").expect("left").environment = "Left".into();
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    for _ in 0..2 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert_ne!(main_of(&runtime).environment, "Left");
+}
