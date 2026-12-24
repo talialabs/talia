@@ -18,7 +18,7 @@ use crate::git_actions::pull::{button, colour, quiet, web};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
 use crate::small_menu_view::pull_number;
-use crate::{icons, pane_view};
+use crate::{glance_view, icons, pane_view};
 
 /// How far the page is scrolled before the header is out of sight and its short form is said.
 const PAST: f32 = 120.0;
@@ -314,12 +314,16 @@ fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
         .build_trigger(&look.kit)
 }
 
-/// A press on an item of the menu: the menu goes, and what it says is done.
-fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
-    does(move |main| {
-        main.show_pull_more(false);
-        change(main);
-    })
+/// A press on an item of the menu: the menu goes, and what it says is done, on the chosen machine
+/// where that is another one.
+fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app: &mut App, tx: &mut Tx| {
+        act(app, |main| {
+            main.show_pull_more(false);
+            change(main);
+        });
+        app.hand_over(tx);
+    }
 }
 
 /// An item of the menu with a line under its words.
@@ -333,12 +337,22 @@ fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) 
 }
 
 /// The menu of more actions (`PullRequestActionsMenu`).
-fn more(main: &Main) -> Option<Menu> {
+fn more(app: &App, main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
     let detail = main.pull_page()?.detail.as_ref()?;
     let (short, term) = pull_ask::terms(&detail.url);
     let here = main.hands_off();
-    let busy = main.pull_preparing();
+    // With the repository on more than one machine, what goes to a thread goes by the chosen
+    // one: whether it is busy and what this session may do there.
+    let machines = app.pull_machines(main);
+    let elsewhere = main
+        .pull_chosen(&page)
+        .and_then(|chosen| machines.iter().find(|one| one.environment == chosen));
+    let checked = elsewhere
+        .or_else(|| machines.first())
+        .map(|one| one.environment.clone());
+    let acting = app.pull_acting(main, &page, &machines);
+    let busy = acting.pull_preparing();
     let adds = if here {
         format!("Adds the {term} to this thread's composer.")
     } else {
@@ -360,7 +374,7 @@ fn more(main: &Main) -> Option<Menu> {
                 &adds,
             )
             .aria_disabled(busy)
-            .on_select(asks(Ask::Question)),
+            .on_select_tx(asks(Ask::Question)),
         )
         .item(
             item(
@@ -370,10 +384,10 @@ fn more(main: &Main) -> Option<Menu> {
                 "A walk through the diff and what to read closely.",
             )
             .aria_disabled(busy)
-            .on_select(asks(Ask::Explain)),
+            .on_select_tx(asks(Ask::Explain)),
         );
     // A checkout writes to the repository, one in a worktree also starts work in a folder of its own.
-    let worktree = main.pull_may_write() && main.pull_may_operate();
+    let worktree = acting.pull_may_write() && acting.pull_may_operate();
     if let Some(findings) = main.pull_findings() {
         let words = if here {
             "Fix findings in this thread"
@@ -390,7 +404,7 @@ fn more(main: &Main) -> Option<Menu> {
         menu = menu.item(
             item("pull-fix-findings", words, &icons::HAMMER, line)
                 .aria_disabled(busy || findings != Findings::Ready || !(here || worktree))
-                .on_select(pick(move |main| main.fix_pull_findings(&page))),
+                .on_select_tx(pick(move |main| main.fix_pull_findings(&page))),
         );
     }
     let guide = main.pull_guide_menu();
@@ -401,7 +415,7 @@ fn more(main: &Main) -> Option<Menu> {
                 .key("pull-write-guide")
                 .icon(&icons::SCROLL_TEXT)
                 .aria_disabled(running)
-                .on_select(pick(move |main| main.choose_pull_guide_menu(&page))),
+                .on_select_tx(pick(move |main| main.choose_pull_guide_menu(&page))),
         );
     }
     if main.page() == Some(Pages::Pulls) {
@@ -419,7 +433,7 @@ fn more(main: &Main) -> Option<Menu> {
                     "Its own folder and thread. Nothing you have open moves.",
                 )
                 .aria_disabled(busy || !worktree)
-                .on_select(checks_out(true)),
+                .on_select_tx(checks_out(true)),
             )
             .item(
                 item(
@@ -428,9 +442,26 @@ fn more(main: &Main) -> Option<Menu> {
                     &icons::BRANCH,
                     "Switches the branch you are working in.",
                 )
-                .aria_disabled(busy || !main.pull_may_write())
-                .on_select(checks_out(false)),
+                .aria_disabled(busy || !acting.pull_may_write())
+                .on_select_tx(checks_out(false)),
             );
+    }
+    if !machines.is_empty() {
+        menu = menu.separator();
+        for machine in machines {
+            let on = checked.as_deref() == Some(machine.environment.as_str());
+            let page = page.clone();
+            let environment = machine.environment.clone();
+            menu = menu.item(
+                MenuItem::new(machine.label)
+                    .key(format!("pull-machine:{}", machine.environment))
+                    .icon(glance_view::machine_sign(machine.kind))
+                    .radio(on)
+                    .close_on_select(false)
+                    .aria_disabled(busy)
+                    .on_select(move |app: &mut App| app.choose_pull_machine(&page, &environment)),
+            );
+        }
     }
     menu = menu.separator();
     if let Some((on, saving)) = main.pull_maintainer_edits() {
@@ -542,7 +573,7 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if let Some(linked) = main.pull_threads_linked().filter(|one| one.listing) {
         threads(main, linked).build_overlay(kit, layer);
     }
-    if let Some(menu) = more(main).filter(|_| main.pull_more_open()) {
+    if let Some(menu) = more(app, main).filter(|_| main.pull_more_open()) {
         menu.build_overlay(kit, layer);
     }
 }

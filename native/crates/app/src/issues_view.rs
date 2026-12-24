@@ -19,6 +19,7 @@ use talia_native_client::workflows::Pull;
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Rewriting, Sub, Wording};
 use crate::app::pages::Page;
 use crate::app::{App, Main, Screen};
+use crate::diff_comments::SUBMIT_KEYS;
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -211,6 +212,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .surface("menu")
+        .focus_group()
         .label(label.to_owned())
         .w(250.0)
         .max_h(420.0)
@@ -271,7 +273,7 @@ fn head(look: &Look, words: &str) -> El {
 }
 
 /// The page in its pane, which is `wide` points across.
-pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
     let list = [Some(controls(look, main)), page_notice(look, main)];
     let list = list.into_iter().flatten().chain([col()
@@ -302,7 +304,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 app,
                 main,
                 dark,
-                pages_view::beside_width(wide),
+                pages_view::beside_width(window, wide),
             )),
     });
     let beside = pull.or_else(|| {
@@ -323,7 +325,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         app,
         main,
         dark,
-        wide,
+        (window, wide),
         ("issues-page", "issues-column", Page::Issues),
         list,
         beside,
@@ -2236,6 +2238,8 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let send = Button::new("Comment")
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
+        .shortcut(SUBMIT_KEYS)
+        .show_shortcut()
         .disabled(locked || empty)
         .on_press(|app: &mut App| act(app, Main::post_comment))
         .build(&look.kit)

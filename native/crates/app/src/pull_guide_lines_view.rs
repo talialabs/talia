@@ -12,6 +12,7 @@ use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, PaneId};
+use crate::diff_comments::send_keys;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{broadcast_view, comment_help_view, icons, pane_view};
@@ -421,7 +422,11 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             .variant(variant)
             .control_size(ControlSize::Small)
             .disabled(off)
-            .on_press(move |app: &mut App| act(app, |main| run(main, &of)))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act(app, |main| run(main, &of));
+                // "Ask agent" may be for another machine.
+                app.hand_over(tx);
+            })
             .build(&look.kit)
     };
     let pane = main.pane();
@@ -433,7 +438,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .auto_grow(2, 8)
         // Return begins a line; with ⌘ or Ctrl it is the first button.
         .return_inserts_newline(true)
-        .on_submit(move |app: &mut App, _: &mut Tx| {
+        .on_submit(move |app: &mut App, tx: &mut Tx| {
             act(app, |main| {
                 if main.pull_takes_lines() {
                     main.hold_guide_comment(&submit);
@@ -441,6 +446,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
                     main.ask_guide_lines(&submit);
                 }
             });
+            app.hand_over(tx);
         })
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let out = event.key == Key::Escape;
@@ -468,6 +474,8 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .key("foot")
         .gap(6.0)
         .flex_wrap()
+        .items_center()
+        .child(text(send_keys()).key("keys").font(TINY).color(look.muted))
         .children(comments.then(|| {
             let add = Main::hold_guide_comment;
             button("Add to review", ButtonVariant::Contrast, empty, add).key("pull-guide-add")

@@ -151,11 +151,42 @@ pub enum Status {
     Cancelled,
 }
 
+/// How a message that did not come to its end ended, in the words of the web's rows
+/// (`UserMessageProjectedStatus`, `AssistantStatusNote`). A superseded one says nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Failed,
+    Interrupted,
+    Cancelled,
+}
+
+impl Ending {
+    fn read(status: &str) -> Option<Self> {
+        match status {
+            "failed" => Some(Self::Failed),
+            "interrupted" => Some(Self::Interrupted),
+            "cancelled" => Some(Self::Cancelled),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Failed => "Failed",
+            Self::Interrupted => "Interrupted",
+            Self::Cancelled => "Cancelled",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: String,
     pub run: Option<String>,
     pub status: Status,
+    /// Set where it was cut off.
+    pub ending: Option<Ending>,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
     pub kind: Kind,
@@ -860,6 +891,7 @@ impl Entry {
                 id: format!("mcp-app:{}", item.id),
                 run: wire.run.clone(),
                 status: Status::read(&wire.status),
+                ending: Ending::read(&wire.status),
                 started: optional(item.started_at.as_ref()),
                 completed: optional(item.completed_at.as_ref()),
                 kind: Kind::App(Box::new(app)),
@@ -877,6 +909,7 @@ impl Entry {
                     id: item.id,
                     run: wire.run.clone(),
                     status: Status::read(&wire.status),
+                    ending: Ending::read(&wire.status),
                     started: optional(item.started_at.as_ref()),
                     completed: optional(item.completed_at.as_ref()),
                     kind,

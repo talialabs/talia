@@ -1,6 +1,8 @@
 notification-completion.mp3, notification-input.mp3, snap-shot-click.mp3 and
 snap-shot-whoosh.mp3 are from pingdotgg/t3code
-(apps/web/src/assets), under this license:
+(apps/web/src/assets), and the logos in agents/ are drawn from the same
+repository (apps/web/src/components/Icons.tsx, packages/provider-*); each logo
+is its owner's mark. All under this license:
 
 MIT License
 

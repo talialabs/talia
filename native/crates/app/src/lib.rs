@@ -90,6 +90,7 @@ pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
 mod devices_view;
+mod dialogs;
 pub mod dictation_scenes;
 mod dictation_view;
 mod diff_base;
@@ -104,6 +105,7 @@ mod drag_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
+mod environments_page;
 mod events_scenes;
 mod events_view;
 pub mod failed;
@@ -157,6 +159,7 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod live_html_view;
+mod logo;
 pub mod look;
 mod many_scenes;
 mod many_view;
@@ -404,6 +407,8 @@ pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
+    #[cfg(target_os = "linux")]
+    logo::window_icon();
     let home = home();
     let downloads = Some(home.join("Downloads"));
     let here = local_server(&home);
@@ -600,7 +605,13 @@ pub fn clock() -> Millis {
 /// The panes side by side, each with its tabs, in `room` points across: those of every server on
 /// the window, one server after the other. `beside`: the pane
 /// whose thread has the card right of it.
-fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room: f32) -> El {
+fn panes(
+    app: &App,
+    front: &Main,
+    dark: bool,
+    beside: Option<app::PaneId>,
+    (window, room): (f32, f32),
+) -> El {
     let blocks = app.blocks(front);
     let counts: Vec<usize> = { blocks.iter() }
         .map(|block| match block {
@@ -613,6 +624,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     for (block, count) in blocks.iter().zip(&counts) {
         let first = columns.len();
         let of = Columns {
+            window,
             first,
             last: all - 1,
             // Each column of the window is as wide as another, but for what its server says.
@@ -650,6 +662,8 @@ fn share(columns: usize) -> f32 {
 
 /// Where the columns of a server stand on the window.
 struct Columns {
+    /// How wide the window is.
+    window: f32,
     first: usize,
     /// The last column of the window.
     last: usize,
@@ -711,7 +725,8 @@ impl Columns {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
-                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                    } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
+                    {
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
@@ -814,6 +829,7 @@ fn hears_every_press() -> El {
             let place = [at.window_x, at.window_y];
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
+            app.rename_next = None;
         })
 }
 
@@ -909,7 +925,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, beside, room);
+    let thread = panes(app, main, dark, beside, (width, room));
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
@@ -1007,7 +1023,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
-        .children(add_project::overlay(look, main))
+        .children(add_project::overlay(app, look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))

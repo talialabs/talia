@@ -55,10 +55,10 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
 }
 
 /// The page in its pane, which is `wide` points across.
-pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
     // What an open pull request takes beside the list is not the list's.
-    let taken = pages_view::beside_width(wide);
+    let taken = pages_view::beside_width(window, wide);
     let column = match main.pulls.chosen() {
         Some(_) if taken < wide => wide - taken,
         _ => wide,
@@ -77,7 +77,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .max_w(LIST)
                 .px(20.0)
                 .pb(24.0)
-                .children(listed(look, main, app.now, wide)),
+                .children(listed(look, main, app.now, window, wide)),
         )]);
     let beside = main.pulls.chosen().map(|one| Beside {
         key: "pulls-beside",
@@ -89,18 +89,13 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .key(format!("pulls-page:{}", one.key()))
             .grow(1.0)
             .min_h(0.0)
-            .child(crate::pull_code_view::page(
-                app,
-                main,
-                dark,
-                pages_view::beside_width(wide),
-            )),
+            .child(crate::pull_code_view::page(app, main, dark, taken)),
     });
     let mut page = pages_view::with_beside(
         app,
         main,
         dark,
-        wide,
+        (window, wide),
         ("pulls-page", "pulls-column", Page::Pulls),
         list,
         beside,
@@ -235,6 +230,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .surface("menu")
+        .focus_group()
         .label(label.to_owned())
         .w(250.0)
         .max_h(420.0)
@@ -645,11 +641,11 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
         .key(key.to_owned())
 }
 
-fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
+fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El> {
     let state = &main.pulls;
     let groups = state.groups();
     // How wide the list's rows are, with what may stand beside the list.
-    let beside = main.pulls.chosen().map(|_| pages_view::beside_width(wide));
+    let beside = (main.pulls.chosen()).map(|_| pages_view::beside_width(window, wide));
     let across = (wide - beside.unwrap_or_default()).min(LIST) - 40.0;
     let mut rows = Vec::new();
     if let Some(error) = state.error()

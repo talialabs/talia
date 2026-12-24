@@ -78,6 +78,7 @@ fn item(id: &str, kind: Kind, status: Status) -> Arc<Item> {
         id: id.to_owned(),
         run: Some("r9".to_owned()),
         status,
+        ending: None,
         started: None,
         completed: None,
         kind,

@@ -4,7 +4,7 @@
 use crate::app::notices::{Notice, Undoable};
 use std::sync::Arc;
 
-use rune::{PointerPress, TextEdit};
+use rune::{PointerPress, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
@@ -12,9 +12,10 @@ use talia_native_client::notices::undo::{Claim, Done};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
+use talia_native_client::tidy::Pick;
 use talia_native_client::time::Millis;
 
-use crate::app::Main;
+use crate::app::{App, Main};
 
 /// The menu of a row while it is open.
 pub struct RowMenu {
@@ -145,6 +146,29 @@ impl Main {
         Some((self.listed(&menu.thread)?, menu.at, menu))
     }
 
+    /// The button of the line under a put-away conversation. It takes no second press while the
+    /// first is under way.
+    pub(crate) fn press_put_away(&mut self, thread: &str, action: RowAction) {
+        if self.is_press_under_way(thread, action) || self.listed(thread).is_none() {
+            return;
+        }
+        // First: an answer that needs no server comes at once.
+        self.threads.bringing_back.push((thread.to_owned(), action));
+        self.row_action(thread, action);
+    }
+
+    #[must_use]
+    pub(crate) fn is_press_under_way(&self, thread: &str, action: RowAction) -> bool {
+        let mut under_way = self.threads.bringing_back.iter();
+        under_way.any(|(one, does)| one == thread && *does == action)
+    }
+
+    /// Whether the user has dismissed this wake, though the server may not have said so yet.
+    #[must_use]
+    pub(crate) fn is_dismissed(&self, row: &ThreadRow) -> bool {
+        self.threads.dismissed.get(&row.id) == Some(&row.marks.updated)
+    }
+
     /// An entry of the menu, or its key.
     pub fn row_action(&mut self, thread: &str, action: RowAction) {
         self.own_input();
@@ -230,8 +254,12 @@ impl Main {
         };
         let command = self.new_id("command");
         let payload = actions::visit(&command, thread, &row.marks.updated, false);
-        self.call(Call::command(payload).repeatable(), |main, answer| {
+        let told = row.marks.updated.clone();
+        self.threads.dismissed.insert(row.id.clone(), told);
+        let id = row.id.clone();
+        self.call(Call::command(payload).repeatable(), move |main, answer| {
             if let Err(refusal) = answer {
+                main.threads.dismissed.remove(&id);
                 let why = refusal_words(&refusal);
                 main.notify(Notice::error("Could not dismiss Woke").text(why));
             }
@@ -239,25 +267,44 @@ impl Main {
     }
 
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
-        // Where the user goes if the open thread leaves the list (`settleAndAdvance`). One of a
-        // server that is not shown is not open in the window.
+        // Whether the open thread leaves the list. One of a server that is not shown is not open
+        // in the window.
         let leaves = matches!(
             action,
             RowAction::Settle | RowAction::Snooze | RowAction::Archive
         ) && !self.aside
             && self.thread_id() == Some(row.id.as_str());
-        let next = leaves.then(|| self.after(&row.id)).flatten();
+        if matches!(
+            action,
+            RowAction::Settle | RowAction::Snooze | RowAction::Archive
+        ) {
+            self.threads.parking.insert(row.id.clone());
+        }
         if action == RowAction::Archive {
             self.threads.archiving.insert(row.id.clone());
+        } else if leaves {
+            // Where the user goes then is taken from the list as it still is.
+            self.threads.parting = Some(Parting {
+                thread: row.id.clone(),
+                project: row.project_id.clone(),
+                after: self.own_after(&row.id),
+                with: self.threads.leaving.clone(),
+                batch: Vec::new(),
+                looked: false,
+                answered: false,
+            });
         }
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let batch = self.sending_batch(row, action);
         let undo = self.before_row_action(row, action, leaves);
         self.triage(payload, move |main, answer| {
             main.threads.archiving.remove(&id);
+            main.threads.parking.remove(&id);
+            (main.threads.bringing_back).retain(|(one, does)| *one != id || *does != action);
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
             if failed {
+                main.threads.parting.take_if(|it| it.thread == id);
                 return;
             }
             // An archived thread has no place in the list whose change could be undone.
@@ -273,12 +320,18 @@ impl Main {
             ) {
                 return;
             }
-            // Unless the user has gone elsewhere since.
-            let next = next.filter(|_| action != RowAction::Archive);
-            main.close_thread_tab(&id, |main| match next {
-                _ if !leaves => {}
-                Some(next) => main.open_thread(&next),
-                None => main.new_thread_in(&project),
+            // The app goes on from it: the next one may be of another server.
+            if let Some(parting) = &mut main.threads.parting
+                && parting.thread == id
+            {
+                parting.answered = true;
+                return;
+            }
+            // Unless the user has gone elsewhere since. An archived one gives way to a new thread.
+            main.close_thread_tab(&id, |main| {
+                if leaves && action == RowAction::Archive {
+                    main.new_thread_in(&project);
+                }
             });
         });
     }
@@ -328,19 +381,33 @@ impl Main {
         true
     }
 
-    /// The thread the list shows under this one.
-    fn after(&self, id: &str) -> Option<String> {
-        let mut shown = self
-            .view
-            .shell
-            .threads
-            .iter()
-            .filter(|row| row.section == Section::Active)
-            .skip_while(|row| row.id != id);
-        shown.next()?;
-        let next =
-            shown.find(|row| !self.leaves_too(&row.id) && !self.threads.leaving.contains(&row.id));
-        next.map(|row| row.id.clone())
+    /// The threads the list shows after this one, from the top again after the last.
+    fn own_after(&self, id: &str) -> Vec<(Option<Arc<str>>, String)> {
+        let order = self.listed_order();
+        let Some(at) = order.iter().position(|one| one == id) else {
+            return Vec::new();
+        };
+        let after = order[at + 1..].iter().chain(&order[..at]);
+        after.map(|one| (None, one.clone())).collect()
+    }
+
+    /// Whether the user can go on to this thread: it is in the list, and neither settled nor
+    /// snoozed nor on its way there.
+    fn takes_over(&self, id: &str) -> bool {
+        let row = self.view.shell.thread(id);
+        row.is_some_and(|row| matches!(row.section, Section::Active | Section::Working))
+            && !self.threads.parking.contains(id)
+            && !self.leaves_too(id)
+    }
+
+    /// The open one goes on to none of those that are put away by the same press, whichever
+    /// server they are on and whichever of them is answered first.
+    pub(in crate::app) fn part_with(&mut self, picks: &[Pick]) {
+        if let Some(parting) = &mut self.threads.parting
+            && picks.iter().any(|pick| pick.thread == parting.thread)
+        {
+            parting.batch = picks.to_vec();
+        }
     }
 
     /// Does the same to each of several threads; one of them is not what is opened next.
@@ -350,6 +417,11 @@ impl Main {
             act(self, id);
         }
         self.threads.leaving.clear();
+    }
+
+    /// Whether this thread is the one a person looks at.
+    pub(crate) fn reads_thread(&self, id: &str) -> bool {
+        self.thread_id() == Some(id) && !self.covered()
     }
 
     fn start_rename(&mut self, row: &ThreadRow) {
@@ -397,5 +469,108 @@ impl Main {
                 main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
         });
+    }
+}
+
+/// The open thread that was told to be settled or snoozed, until the user has gone on from it
+/// (`planForwardNavigation`).
+pub(in crate::app) struct Parting {
+    thread: String,
+    project: String,
+    /// Those after it in the list as it was then, the nearest first and from the top again; each
+    /// with its server where that may be another.
+    after: Vec<(Option<Arc<str>>, String)>,
+    /// Those of its server that are put away with it.
+    with: Vec<String>,
+    /// Those of every server that are put away by the same press.
+    batch: Vec<Pick>,
+    /// The list of all servers has been looked at.
+    looked: bool,
+    /// The server has taken the command.
+    answered: bool,
+}
+
+impl App {
+    /// Before anything is heard, so that the list is still the one the press was made in: what
+    /// comes after a thread that was told to leave it, over all servers.
+    pub(crate) fn look_past_parting(&mut self) {
+        let Some(main) = self.main() else { return };
+        let waiting = main.threads.parting.as_ref();
+        let Some(parting) = waiting.filter(|it| !it.looked && !it.answered) else {
+            return;
+        };
+        let after = self.listed_after(main, &parting.thread);
+        let parting = self
+            .main_mut()
+            .and_then(|main| main.threads.parting.as_mut());
+        let Some(parting) = parting else { return };
+        parting.looked = true;
+        if let Some(after) = after {
+            let after = after.into_iter().map(|(server, id)| (Some(server), id));
+            parting.after = after.collect();
+        }
+    }
+
+    /// Goes on from an open thread that has left the list: to the next of the list of all
+    /// servers, and where none is left to a new thread. True when one had to.
+    pub(crate) fn go_on_from_parted(&mut self, tx: &mut Tx) -> bool {
+        let front = self.shown_server().to_owned();
+        let others = self.machines.every_parked_by_id();
+        let others = others.map(|(id, _)| id.to_owned());
+        let servers: Vec<String> = std::iter::once(front.clone()).chain(others).collect();
+        let mut any = false;
+        for server in servers {
+            let main = self.server_mut(&server);
+            let parted = main.and_then(|main| main.threads.parting.take_if(|it| it.answered));
+            let Some(parting) = parted else { continue };
+            any = true;
+            let next = parting.after.iter().find_map(|(of, id)| {
+                let of = of.as_deref().unwrap_or(&server);
+                // One without the keyboard stays with its own threads.
+                let goes_along =
+                    of == server && parting.with.contains(id) || { parting.batch.iter() }
+                        .any(|one| *one.server == *of && one.thread == *id);
+                let may = (server == front || of == server) && !goes_along;
+                let there = may.then(|| self.server_screen(of))??;
+                there.takes_over(id).then(|| (of.to_owned(), id.clone()))
+            });
+            let mut elsewhere = None;
+            if let Some(main) = self.server_mut(&server) {
+                // With other tabs the one beside it is shown, and nothing is gone to.
+                main.close_thread_tab(&parting.thread, |main| match next {
+                    Some((of, id)) if of == server => main.open_thread(&id),
+                    next => {
+                        main.new_thread_in(&parting.project);
+                        elsewhere = next;
+                    }
+                });
+            }
+            if let Some((of, id)) = elsewhere {
+                self.open_there(&of, tx, |main| main.open_thread(&id));
+                crate::composer::focus_shown(self, tx);
+            }
+        }
+        any
+    }
+}
+
+impl App {
+    /// Makes the title of a row a field, of whichever server (a double press on the row, F2), and
+    /// gives it the keyboard; not where the session may not change threads (`startThreadRename`).
+    pub(crate) fn rename_row(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        self.rename_next = None;
+        let Some(main) = self.server_mut(server) else {
+            return;
+        };
+        let renamed = main.renaming().is_some_and(|it| it.thread == thread);
+        if renamed || main.session_denies_operate() {
+            return;
+        }
+        let Some(row) = main.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        main.own_input();
+        main.start_rename(&row);
+        tx.focus_when_shown(crate::sidebar::RENAME, false);
     }
 }
