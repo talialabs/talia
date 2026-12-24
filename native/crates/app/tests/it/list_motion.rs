@@ -165,10 +165,11 @@ fn lines(runtime: &Runtime<App>) -> Vec<(String, f32)> {
     let mut all: Vec<_> = { runtime.elements().into_iter() }
         .filter(|one| !one.exiting)
         .filter_map(|one| {
-            let (list, name) = one.path.rsplit_once('/')?;
+            // What is in the row glides; the row itself is at its new place at once.
+            let (row, _) = one.path.rsplit_once('/')?;
+            let (list, name) = row.rsplit_once('/')?;
             let list = list.ends_with("/threads") || list.ends_with("/shelves");
-            let row = list && !name.contains('/');
-            row.then(|| (name.to_owned(), one.rect[1]))
+            list.then(|| (name.to_owned(), one.rect[1]))
         })
         .collect();
     all.sort_by(|a, b| a.1.total_cmp(&b.1));
