@@ -853,15 +853,24 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- The list of a started thread has the same refs: a remote one is checked out under
+  git's name with its upstream, and one of another worktree takes the thread there
+  (its agent's session is detached; not while a turn runs).
+  `tests/it/branch_remote.rs`.
+- What the session may do, for both lists (the web app's rules): the started
+  thread's list takes nothing without `orchestration:operate`, and nothing before
+  the server has said what the session has, so no checkout is made that the thread
+  could not record. Without `source-control:write` there is no new ref and no
+  checkout from a pull request, and only refs that a worktree has are taken.
 - From a pull request, in the list of refs: a typed number, address or checkout
   command, and the project's open requests. The dialog resolves it
   (`git.resolvePullRequest`) and checks it out in the folder or a worktree
   (`git.preparePullRequestThread`); the first send links the thread to it.
   `client/src/starts/pull.rs` (checked against the web app's code by
   `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
-  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
-  not switched off for a session without the right to write: the server's refusal
-  is shown. A worktree made this way runs the project's setup script, and the
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons are not switched
+  off for a session without the right to write: the server's refusal is shown. A
+  worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
 - "Add project…" under the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
