@@ -185,7 +185,12 @@ mod tests {
         assert!(feeder.is_active());
         assert!(!(recording.lost)());
         drop(recording);
-        assert!(!feeder.is_active());
+        // It is closed on a thread of its own.
+        let start = std::time::Instant::now();
+        while feeder.is_active() {
+            assert!(start.elapsed().as_secs() < 10, "still open");
+            std::thread::yield_now();
+        }
         feeder.push_samples(&[0.25]);
         assert_eq!(heard.lock().expect("a lock").len(), 2);
     }
