@@ -42,3 +42,10 @@ each value stands the file and the line it is from. The colours are the app's (`
 4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
    point, or a tenth of opacity.
 5. Somebody other than its builder looks at the frames and writes down what they saw.
+
+## Approved pictures
+
+`pictures/` has each part in each state, and each change at its start, middle and end, as CI's Linux
+machine draws it. CI is red when a picture looks otherwise, or a part asks for a frame at rest. A
+look that changed on purpose brings its new pictures in the same commit; the lead who merges opens
+them and says so. How: `tools/parts-video/README.md`.

@@ -2,7 +2,7 @@
 // are put side by side.
 //
 //   node make.mjs --gallery <parts-gallery program> --web <web app checkout> --out <directory>
-//     [--look <refurnish checkout>] [--only threads,switch,messages] [--slow 10] [--keep <directory>]
+//     [--only threads,switch,messages] [--slow 10] [--keep <directory>]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -15,7 +15,6 @@ const { values } = parseArgs({
     gallery: { type: "string" },
     out: { type: "string" },
     web: { type: "string", default: process.env.PARTS_WEB },
-    look: { type: "string", default: join(homedir(), "code", "refurnish") },
     only: { type: "string", default: "threads,switch,messages" },
     slow: { type: "string", default: "10" },
     keep: { type: "string" },
@@ -53,8 +52,7 @@ try {
     run(values.gallery, ["record", file, ours], { HOME: home, XDG_RUNTIME_DIR: "" });
     pictures(ours);
     const web = join(work, `web-${scene}`);
-    if (scene === "switch") node("web-switch.mjs", ["--component", values.look, "--packages", values.web, "--out", web]);
-    else node(`web-${scene}.mjs`, ["--repo", values.web, "--out", web]);
+    node(`web-${scene}.mjs`, ["--repo", values.web, "--out", web]);
     node("compose.mjs", ["--scene", scene, "--ours", ours, "--web", web, "--out", values.out, "--slow", values.slow]);
   }
 } finally {

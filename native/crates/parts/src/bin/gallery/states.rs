@@ -1,0 +1,631 @@
+//! Every part in every state it can be in, one picture each, and each change between two states at
+//! its start, its middle and its end. `tools/parts-video/pictures.mjs` compares them with the
+//! approved ones; `parts-gallery --scene piece` is not needed, the pictures are the gallery.
+
+use std::error::Error;
+use std::path::Path;
+
+use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
+use rune::{El, Tx, col, row, text};
+use rune_kit::Checkbox;
+use serde_json::{Value, json};
+use talia_native_parts::checkbox;
+use talia_native_parts::switch::{Size, Switch};
+
+use super::{
+    Gallery, MESSAGES, RATE, SCALE, SMALL, SWITCH, Shown, THREADS, asked, host, line_of, offer_line,
+};
+
+/// The name of what the pointer and the keyboard go to.
+const PIECE: &str = "piece";
+
+/// What stands alone in a picture.
+#[derive(Clone, Copy, Default)]
+pub enum Piece {
+    #[default]
+    None,
+    Switch {
+        size: Size,
+        on: bool,
+        mixed: bool,
+        disabled: bool,
+    },
+    Checkbox {
+        on: bool,
+        mixed: bool,
+        disabled: bool,
+    },
+    /// The box of a row that is itself the checkbox.
+    Mark {
+        on: bool,
+    },
+    /// A line of a list with a count, and a button where the count is once the pointer is there.
+    Line {
+        long: bool,
+    },
+    /// A line that folds.
+    Fold {
+        open: bool,
+        long: bool,
+    },
+    Offer {
+        shown: bool,
+    },
+}
+
+pub fn view(page: &Gallery) -> El {
+    let paint = page.paint();
+    let alone = col().padding(8.0).items_start();
+    let part = match page.piece {
+        Piece::None => return alone,
+        Piece::Switch {
+            size,
+            on,
+            mixed,
+            disabled,
+        } => {
+            let part = Switch::new(on).size(size).mixed(mixed).disabled(disabled);
+            let part = part.build(paint).label(PIECE);
+            if disabled {
+                part
+            } else {
+                part.on_press(|page: &mut Gallery| {
+                    if let Piece::Switch { on, .. } = &mut page.piece {
+                        *on = !*on;
+                    }
+                })
+            }
+        }
+        Piece::Checkbox {
+            on,
+            mixed,
+            disabled,
+        } => Checkbox::new(on)
+            .indeterminate(mixed)
+            .disabled(disabled)
+            .label(PIECE)
+            .hide_label()
+            .on_toggle(|page: &mut Gallery| {
+                if let Piece::Checkbox { on, .. } = &mut page.piece {
+                    *on = !*on;
+                }
+            })
+            .build(&page.kit),
+        Piece::Mark { on } => row()
+            .role("button")
+            .label(PIECE)
+            .child(checkbox::mark(paint, on)),
+        Piece::Line { long } => {
+            let name = if long {
+                "A line with a name too long to stand whole beside what is at its end"
+            } else {
+                "Point at this line"
+            };
+            return col().padding(8.0).w_full().child(
+                line_of(paint, name)
+                    .role("button")
+                    .label(PIECE)
+                    .child(super::corner(paint)),
+            );
+        }
+        Piece::Fold { open, long } => {
+            let name = if long {
+                "A folder with a name too long to stand whole on its line"
+            } else {
+                "A folder"
+            };
+            let line = super::folds(paint, name, open).role("button").label(PIECE);
+            return col().padding(8.0).w_full().child(line);
+        }
+        Piece::Offer { shown } => {
+            let under = text("The list under it").font(SMALL).color(paint.muted);
+            return col()
+                .padding(8.0)
+                .w_full()
+                .children(shown.then(|| offer_line(paint)))
+                .child(under);
+        }
+    };
+    alone.child(part)
+}
+
+/// Where the pointer and the keyboard are when the picture is taken.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    Rest,
+    Pointer,
+    Pressed,
+    Keys,
+}
+
+type News = dyn Fn(&mut Gallery, &mut Tx);
+
+/// What brings a change about.
+enum Act {
+    /// News of a server, or a timer: nobody did anything.
+    Told(Box<News>),
+    PointerComes,
+    PointerGoes,
+    /// The button goes down on the part and stays there.
+    Press,
+    /// It was down, and is let go.
+    Release,
+}
+
+enum Then {
+    Still(Look),
+    /// Taken at once, after `middle` milliseconds and at rest.
+    Moves {
+        act: Act,
+        middle: f64,
+    },
+}
+
+struct Story {
+    name: String,
+    width: f32,
+    height: f32,
+    setup: Box<dyn Fn(&mut Gallery)>,
+    then: Then,
+}
+
+fn story(
+    name: impl Into<String>,
+    (width, height): (f32, f32),
+    setup: impl Fn(&mut Gallery) + 'static,
+    then: Then,
+) -> Story {
+    Story {
+        name: name.into(),
+        width,
+        height,
+        setup: Box::new(setup),
+        then,
+    }
+}
+
+fn piece(piece: Piece) -> impl Fn(&mut Gallery) + 'static {
+    move |page| {
+        page.shown = Shown::Piece;
+        page.piece = piece;
+    }
+}
+
+fn told(change: impl Fn(&mut Gallery, &mut Tx) + 'static) -> Act {
+    Act::Told(Box::new(change))
+}
+
+fn turn(to: Piece) -> Act {
+    told(move |page, _| page.piece = to)
+}
+
+fn moves(act: Act, middle: f64) -> Then {
+    Then::Moves { act, middle }
+}
+
+const LOOKS: [(&str, Look); 4] = [
+    ("rest", Look::Rest),
+    ("pointer", Look::Pointer),
+    ("pressed", Look::Pressed),
+    ("keys", Look::Keys),
+];
+
+fn switches(stories: &mut Vec<Story>) {
+    const SMALL_BOX: (f32, f32) = (56.0, 36.0);
+    let sizes = [
+        ("usual", Size::Usual),
+        ("small", Size::Small),
+        ("tiny", Size::Tiny),
+    ];
+    for (called, size) in sizes {
+        let of = move |on, mixed, disabled| Piece::Switch {
+            size,
+            on,
+            mixed,
+            disabled,
+        };
+        for (value, on, mixed) in [
+            ("off", false, false),
+            ("on", true, false),
+            ("mixed", false, true),
+        ] {
+            for (look_name, look) in LOOKS {
+                let name = format!("switch-{called}-{value}-{look_name}");
+                stories.push(story(
+                    name,
+                    SMALL_BOX,
+                    piece(of(on, mixed, false)),
+                    Then::Still(look),
+                ));
+            }
+            for (look_name, look) in [
+                ("disabled", Look::Rest),
+                ("disabled-pointer", Look::Pointer),
+            ] {
+                let name = format!("switch-{called}-{value}-{look_name}");
+                stories.push(story(
+                    name,
+                    SMALL_BOX,
+                    piece(of(on, mixed, true)),
+                    Then::Still(look),
+                ));
+            }
+        }
+        let (off, on) = (of(false, false, false), of(true, false, false));
+        for (name, from, to) in [("turns-on", off, on), ("turns-off", on, off)] {
+            stories.push(story(
+                format!("switch-{called}-{name}"),
+                SMALL_BOX,
+                piece(from),
+                moves(turn(to), 50.0),
+            ));
+        }
+    }
+}
+
+fn boxes(stories: &mut Vec<Story>) {
+    const BOX: (f32, f32) = (40.0, 36.0);
+    for (value, on, mixed) in [
+        ("off", false, false),
+        ("on", true, false),
+        ("mixed", true, true),
+    ] {
+        let of = move |disabled| Piece::Checkbox {
+            on,
+            mixed,
+            disabled,
+        };
+        for (look_name, look) in LOOKS {
+            let name = format!("checkbox-{value}-{look_name}");
+            stories.push(story(name, BOX, piece(of(false)), Then::Still(look)));
+        }
+        for (look_name, look) in [
+            ("disabled", Look::Rest),
+            ("disabled-pointer", Look::Pointer),
+        ] {
+            let name = format!("checkbox-{value}-{look_name}");
+            stories.push(story(name, BOX, piece(of(true)), Then::Still(look)));
+        }
+    }
+    for (value, on) in [("off", false), ("on", true)] {
+        let name = format!("mark-{value}");
+        stories.push(story(
+            name,
+            BOX,
+            piece(Piece::Mark { on }),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let of = |on| Piece::Checkbox {
+        on,
+        mixed: false,
+        disabled: false,
+    };
+    for (name, from, to) in [("ticked", false, true), ("unticked", true, false)] {
+        stories.push(story(
+            format!("checkbox-{name}"),
+            BOX,
+            piece(of(from)),
+            moves(turn(of(to)), 50.0),
+        ));
+    }
+}
+
+fn lines(stories: &mut Vec<Story>) {
+    const WIDE: (f32, f32) = (260.0, 48.0);
+    const NARROW: (f32, f32) = (160.0, 48.0);
+    for (width, size) in [("", WIDE), ("-narrow", NARROW)] {
+        for long in [false, true] {
+            let words = if long { "-long" } else { "" };
+            for (look_name, look) in LOOKS {
+                stories.push(story(
+                    format!("line{words}{width}-{look_name}"),
+                    size,
+                    piece(Piece::Line { long }),
+                    Then::Still(look),
+                ));
+                stories.push(story(
+                    format!("fold-shut{words}{width}-{look_name}"),
+                    size,
+                    piece(Piece::Fold { open: false, long }),
+                    Then::Still(look),
+                ));
+            }
+            stories.push(story(
+                format!("fold-open{words}{width}-rest"),
+                size,
+                piece(Piece::Fold { open: true, long }),
+                Then::Still(Look::Rest),
+            ));
+        }
+    }
+    let line = Piece::Line { long: false };
+    let pointed = [
+        ("line-pointer-comes", Act::PointerComes),
+        ("line-pointer-goes", Act::PointerGoes),
+        ("line-press", Act::Press),
+        ("line-release", Act::Release),
+    ];
+    for (name, act) in pointed {
+        stories.push(story(name, WIDE, piece(line), moves(act, 75.0)));
+    }
+    let (shut, open) = (
+        Piece::Fold {
+            open: false,
+            long: false,
+        },
+        Piece::Fold {
+            open: true,
+            long: false,
+        },
+    );
+    stories.push(story(
+        "fold-opens",
+        WIDE,
+        piece(shut),
+        moves(turn(open), 75.0),
+    ));
+    stories.push(story(
+        "fold-shuts",
+        WIDE,
+        piece(open),
+        moves(turn(shut), 75.0),
+    ));
+    let (gone, here) = (Piece::Offer { shown: false }, Piece::Offer { shown: true });
+    for (width, size) in [("", (260.0, 72.0)), ("-narrow", (160.0, 72.0))] {
+        stories.push(story(
+            format!("offer{width}-rest"),
+            size,
+            piece(here),
+            Then::Still(Look::Rest),
+        ));
+    }
+    for (name, from, to) in [("offer-comes", gone, here), ("offer-goes", here, gone)] {
+        let act = told(move |page, tx| {
+            tx.animated();
+            page.piece = to;
+        });
+        stories.push(story(name, (260.0, 72.0), piece(from), moves(act, 100.0)));
+    }
+}
+
+fn messages(stories: &mut Vec<Story>) {
+    const WIDE: (f32, f32) = (420.0, 280.0);
+    const NARROW: (f32, f32) = (260.0, 280.0);
+    let shown = |names: &'static [&'static str]| {
+        move |page: &mut Gallery| {
+            page.shown = Shown::Messages;
+            page.messages = names.iter().map(|one| (*one).to_owned()).collect();
+        }
+    };
+    for (width, size) in [("", WIDE), ("-narrow", NARROW)] {
+        stories.push(story(
+            format!("message{width}-rest"),
+            size,
+            shown(&["saved", "long"]),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let tell = |names: &'static [&'static str]| {
+        told(move |page, tx| {
+            page.tell(names.iter().map(|one| (*one).to_owned()).collect(), tx);
+        })
+    };
+    for (name, from, to) in [
+        ("message-comes", &[][..], &["saved"][..]),
+        (
+            "message-comes-second",
+            &["saved"][..],
+            &["long", "saved"][..],
+        ),
+        (
+            "message-leaves-one-of-two",
+            &["long", "saved"][..],
+            &["saved"][..],
+        ),
+        ("message-leaves-last", &["saved"][..], &[][..]),
+    ] {
+        stories.push(story(name, WIDE, shown(from), moves(tell(to), 150.0)));
+    }
+}
+
+fn threads(stories: &mut Vec<Story>) {
+    const WIDE: (f32, f32) = (272.0, 432.0);
+    const NARROW: (f32, f32) = (200.0, 432.0);
+    let rows = |names: &'static str| {
+        move |page: &mut Gallery| {
+            page.shown = Shown::List;
+            page.rows = names.chars().map(String::from).collect();
+        }
+    };
+    let long = |page: &mut Gallery| {
+        for lines in page.words.values_mut() {
+            lines[1] = format!("{} {} {}", lines[1], lines[1], lines[1]);
+        }
+    };
+    for (width, size) in [("", WIDE), ("-narrow", NARROW)] {
+        stories.push(story(
+            format!("list{width}-rest"),
+            size,
+            rows("abcde"),
+            Then::Still(Look::Rest),
+        ));
+        stories.push(story(
+            format!("list-long{width}-rest"),
+            size,
+            move |page: &mut Gallery| {
+                rows("abcde")(page);
+                long(page);
+            },
+            Then::Still(Look::Rest),
+        ));
+    }
+    for (name, from, to) in [
+        ("list-row-leaves", "abcde", "abde"),
+        ("list-row-comes", "abde", "abcde"),
+        ("list-row-to-top", "abcde", "dabce"),
+    ] {
+        let act = told(move |page, tx| {
+            page.change(to.chars().map(String::from).collect(), tx);
+        });
+        stories.push(story(name, WIDE, rows(from), moves(act, 75.0)));
+    }
+}
+
+/// A second in few steps: each draws the window, which nobody looks at.
+fn settle(stepper: &mut HeadlessStepper<Gallery>) -> Result<(), Box<dyn Error>> {
+    for _ in 0..20 {
+        stepper.step_by(0.05)?;
+    }
+    Ok(())
+}
+
+/// Where the middle of the part is.
+fn middle_of(stepper: &HeadlessStepper<Gallery>) -> Result<(f32, f32), Box<dyn Error>> {
+    let all = stepper.runtime().elements();
+    let part = all
+        .iter()
+        .find(|one| one.label.as_deref() == Some(PIECE))
+        .ok_or("no part to point at")?;
+    let [x, y, wide, high] = part.rect;
+    // Towards the start of a line, where no button of its own is.
+    Ok((x + (wide / 2.0).min(24.0), y + high / 2.0))
+}
+
+/// Takes the pointer or the keyboard where the look wants it.
+fn attend(stepper: &mut HeadlessStepper<Gallery>, look: Look) -> Result<(), Box<dyn Error>> {
+    if look == Look::Rest {
+        return Ok(());
+    }
+    if look == Look::Keys {
+        let role = stepper
+            .runtime()
+            .elements()
+            .iter()
+            .find(|one| one.label.as_deref() == Some(PIECE))
+            .map(|one| one.role.to_string())
+            .ok_or("no part to go to")?;
+        // Nothing to go to where the part is switched off: its picture stays that of rest.
+        let _ = stepper.runtime_mut().try_focus_by_role(&role, PIECE);
+        return Ok(());
+    }
+    let (x, y) = middle_of(stepper)?;
+    stepper.runtime_mut().pointer_move(x, y);
+    if look == Look::Pressed {
+        settle(stepper)?;
+        stepper.runtime_mut().pointer_down(x, y);
+    }
+    Ok(())
+}
+
+fn act(stepper: &mut HeadlessStepper<Gallery>, act: &Act) -> Result<(), Box<dyn Error>> {
+    match act {
+        Act::Told(change) => stepper.update(|page, tx| change(page, tx)),
+        Act::PointerGoes => stepper.runtime_mut().pointer_leave(),
+        Act::PointerComes | Act::Press | Act::Release => {
+            let (x, y) = middle_of(stepper)?;
+            let runtime = stepper.runtime_mut();
+            match act {
+                Act::Press => runtime.pointer_down(x, y),
+                Act::Release => runtime.pointer_up(x, y),
+                _ => runtime.pointer_move(x, y),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The picture of this moment, named for its moment and theme.
+fn take(
+    stepper: &mut HeadlessStepper<Gallery>,
+    out: &Path,
+    name: &str,
+) -> Result<(), Box<dyn Error>> {
+    let picture = stepper.read_rgba_buffer()?;
+    let file = format!("{name}-{}x{}.rgba", picture.width, picture.height);
+    std::fs::write(out.join(file), &picture.bytes)?;
+    Ok(())
+}
+
+fn draw(story: &Story, dark: bool, out: &Path) -> Result<Vec<Value>, Box<dyn Error>> {
+    let theme = if dark { "dark" } else { "light" };
+    let size = (story.width, story.height);
+    let config = HeadlessStepperConfig {
+        size: Some(size),
+        scale: SCALE,
+        fps: RATE,
+        dark,
+        ..HeadlessStepperConfig::default()
+    };
+    let scenes = (
+        super::scene(THREADS),
+        super::scene(SWITCH),
+        super::scene(MESSAGES),
+    );
+    let mut stepper = host(dark, scenes.0, scenes.1, scenes.2).headless_stepper(config)?;
+    stepper.update(|page, _| (story.setup)(page));
+    settle(&mut stepper)?;
+    let mut names = Vec::new();
+    let name = &story.name;
+    match &story.then {
+        Then::Still(look) => {
+            attend(&mut stepper, *look)?;
+            settle(&mut stepper)?;
+            let called = format!("{name}.{theme}");
+            take(&mut stepper, out, &called)?;
+            names.push(called);
+        }
+        Then::Moves { act: what, middle } => {
+            // What goes has to be there first.
+            match what {
+                Act::PointerGoes => attend(&mut stepper, Look::Pointer)?,
+                Act::Release => attend(&mut stepper, Look::Pressed)?,
+                Act::Press => attend(&mut stepper, Look::Pointer)?,
+                Act::Told(_) | Act::PointerComes => {}
+            }
+            settle(&mut stepper)?;
+            act(&mut stepper, what)?;
+            stepper.step_by(0.0)?;
+            let start = format!("{name}.start.{theme}");
+            take(&mut stepper, out, &start)?;
+            let mut at = 0.0;
+            while at + 0.01 < *middle {
+                stepper.step_by(1.0 / RATE)?;
+                at += 1000.0 / RATE;
+            }
+            let half = format!("{name}.middle.{theme}");
+            take(&mut stepper, out, &half)?;
+            settle(&mut stepper)?;
+            let end = format!("{name}.end.{theme}");
+            take(&mut stepper, out, &end)?;
+            names.extend([start, half, end]);
+        }
+    }
+    let asked = asked(&mut stepper);
+    Ok(names
+        .into_iter()
+        .map(|picture| json!({ "picture": picture, "width": story.width, "height": story.height, "asked": asked }))
+        .collect())
+}
+
+/// Every picture into `out`, and `states.json` with what was asked for at rest.
+pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
+    let mut stories = Vec::new();
+    switches(&mut stories);
+    boxes(&mut stories);
+    lines(&mut stories);
+    messages(&mut stories);
+    threads(&mut stories);
+    std::fs::create_dir_all(out)?;
+    let mut all = Vec::new();
+    for story in stories.iter().filter(|one| one.name.starts_with(only)) {
+        for dark in [false, true] {
+            all.extend(draw(story, dark, out)?);
+        }
+    }
+    if all.is_empty() {
+        return Err(format!("no part's name begins with {only:?}").into());
+    }
+    std::fs::write(out.join("states.json"), Value::from(all).to_string())?;
+    Ok(())
+}

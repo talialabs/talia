@@ -2,13 +2,11 @@
 // read from a checkout of the web app, unchanged, told to add and to close a message.
 //
 //   node web-messages.mjs --repo <checkout> --ref <commit> --out <directory>
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { bundle } from "./bundle.mjs";
+import { bundle, sourceAt } from "./bundle.mjs";
 import { openBrowser } from "./cdp.mjs";
 import { fontFaces } from "./fonts.mjs";
 
@@ -25,15 +23,8 @@ const scene = JSON.parse(readFileSync(new URL("scenes/messages.json", import.met
 const WIDE = 1200;
 const corner = { x: WIDE - scene.width, width: scene.width, height: scene.height };
 
-const work = mkdtempSync(join(tmpdir(), "parts-video-toast-"));
-let built;
-try {
-  const archive = execFileSync("git", ["-C", values.repo, "archive", values.ref, "apps/web/src"], {
-    maxBuffer: 1 << 28,
-  });
-  execFileSync("tar", ["-x", "-C", work], { input: archive });
-  const source = join(work, "apps", "web", "src");
-  built = await bundle({
+const built = await sourceAt(values.repo, values.ref, (source) =>
+  bundle({
     packages: values.repo,
     source,
     files: ["components/ui/toast.tsx", "components/ui/button.tsx"],
@@ -62,10 +53,8 @@ window.tell = (next) => flushSync(() => {
 });
 flushSync(() => createRoot(document.getElementById("root")).render(<ToastProvider position="top-right" />));
 `,
-  });
-} finally {
-  rmSync(work, { recursive: true, force: true });
-}
+  }),
+);
 
 const page = `<!doctype html><html class="${values.dark ? "dark" : ""}"><meta charset="utf-8"><style>
 ${built.style}

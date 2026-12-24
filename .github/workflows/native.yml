@@ -73,6 +73,26 @@ jobs:
       - name: Signing by hand, with stand-ins for Apple
         if: matrix.part == 0
         run: native/scripts/sign-mac-test
+      # The shared parts look as approved, and ask for no frame at rest. On this kind of machine only: fonts and
+      # graphics differ between machines. See native/tools/parts-video/README.md.
+      - uses: actions/setup-node@v4
+        if: matrix.part == 0
+        with:
+          node-version: 24
+      - name: The pictures of the shared parts
+        if: matrix.part == 0
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y libvulkan1 mesa-vulkan-drivers
+          cd native
+          cargo clippy --locked -p talia-native-parts --features tooling --all-targets -- -D warnings
+          cargo build --locked -p talia-native-parts --features tooling --bin parts-gallery
+          node tools/parts-video/pictures.mjs --gallery target/debug/parts-gallery --out "$RUNNER_TEMP/parts-pictures"
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && matrix.part == 0 }}
+        with:
+          name: parts-pictures
+          path: ${{ runner.temp }}/parts-pictures
+          if-no-files-found: ignore
       - name: The server that the tests run against
         run: cargo build -p talia-server --bins --locked
       - name: All tests but the app's own

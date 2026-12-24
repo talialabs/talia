@@ -2,12 +2,15 @@
   "name": "switch",
   "width": 320,
   "height": 96,
-  "until": 200,
+  "until": 500,
   "switches": ["one", "two"],
   "on": [false, true],
   "titles": {
-    "one": ["", "Turned on by the server's answer"],
-    "two": ["", "Turned off by the server's answer"]
+    "one": ["", "Turned by an answer, then not at all"],
+    "two": ["", "Turned by an answer, then by a press"]
   },
-  "steps": [{ "id": "answer", "what": "the server's answer turns both switches, nobody presses", "on": [true, false] }]
+  "steps": [
+    { "id": "answer", "what": "the server's answer turns both switches, nobody presses", "on": [true, false] },
+    { "id": "press", "what": "the mouse presses the second switch and lets go after 250 ms", "press": "two", "held": 250, "on": [true, true] }
+  ]
 }

@@ -1,9 +1,24 @@
 // A component of a checkout, bundled with the packages a checkout of the web app already has, and
 // the style sheet its classes ask for. Nothing is installed and neither checkout is written to.
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+/** `use` gets the web app's `src` as it is at `ref`, in a folder that goes again afterwards. */
+export async function sourceAt(repo, ref, use) {
+  const work = mkdtempSync(join(tmpdir(), "parts-video-source-"));
+  try {
+    const archive = execFileSync("git", ["-C", repo, "archive", ref, "apps/web/src"], {
+      maxBuffer: 1 << 28,
+    });
+    execFileSync("tar", ["-x", "-C", work], { input: archive });
+    return await use(join(work, "apps", "web", "src"));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
 
 /** A package from the store of the web app's checkout, whoever there depends on it. */
 function load(packages, name) {

@@ -134,7 +134,11 @@ try {
     if (frames[0] && frames[0].length !== count) {
       throw new Error(`${change.id}: ${frames[0].length} frames of ours, ${count} of the web's`);
     }
+    const asked = sides[0].changes.find((one) => one.id === change.id)?.asked;
     const drawn = figures(change, frames);
+    if (asked !== undefined) {
+      drawn.markup += `<p style="margin:6px 0 0;color:${asked === 0 ? "#15803d" : "#b91c1c"}">ours, a second after the movement ended: ${asked} frames still asked for</p>`;
+    }
     const tab = await browser.page(html(change, drawn.markup), width, 1400);
     const high = await tab.evaluate("window.size()");
     const sized = await browser.page(html(change, drawn.markup), width, high + (high % 2));
@@ -170,7 +174,7 @@ try {
     copyFileSync(pictures[Math.floor(count / 3)], video.replace(/mp4$/, "png"));
     writeFileSync(
       video.replace(/mp4$/, "json"),
-      `${JSON.stringify(Object.fromEntries(sides.map((side, at) => [side.name, frames[at] ? table(frames[at]) : null])), null, 1)}\n`,
+      `${JSON.stringify({ ...Object.fromEntries(sides.map((side, at) => [side.name, frames[at] ? table(frames[at]) : null])), "frames ours asks for at rest": asked ?? null }, null, 1)}\n`,
     );
     console.log(video);
   }

@@ -16,15 +16,12 @@ stepper, the web's by setting `currentTime` of the browser's animations. Wall ti
 | side | what is real | what is made up |
 |---|---|---|
 | thread list | `Sidebar.motion.ts` of the web app at `6deba9acf3` | the rows |
-| switch | `components/ui/switch.tsx` and `index.css` of refurnish | the page, and `cn` |
+| switch | `components/ui/switch.tsx` and `index.css` of the web app at `6deba9acf3`, over Base UI; a press is the browser's mouse | the page, and `cn` |
 | messages | `components/ui/toast.tsx` and `index.css` of the web app at `6deba9acf3`, over Base UI | what the messages say; what the component asks the app (the open thread, the clipboard, translation) |
 
-refurnish did not change `Sidebar.motion.ts`, and its base is older than that commit, so the list
-follows the commit.
-
 Needs Node 22.13 or later, `ffmpeg`, a headless Chromium (`PARTS_CHROME`, else the newest one
-Playwright has downloaded), a checkout of the web app with its packages installed (`--web`) and one
-of refurnish (`--look`). Nothing is installed and neither checkout is written to. The browser gets a
+Playwright has downloaded) and a checkout of the web app with its packages installed (`--web`).
+Nothing is installed and the checkout is not written to. The browser gets a
 profile of its own, which is deleted when it closes.
 
 What a scene is, its rows and its changes: `scenes/*.json`, read by both sides. A picture that is
@@ -32,3 +29,24 @@ not the scene's size stops the video: it would be drawn stretched.
 
 `measure.mjs` says how the table is counted. "goes" is how far a row's top or a knob's left edge
 travels in points while it can be seen. A message's place is its left edge in the scene.
+Under each of our changes stands how many frames are still asked for a second after it ended: 0 is
+right, anything else is red.
+
+## Every part in every state
+
+    node pictures.mjs --gallery <parts-gallery program> [--only switch] [--out <directory>]
+      [--update]
+
+`parts-gallery states` draws each part at rest, under the pointer, pressed, with the keyboard,
+switched off, light and dark, long and narrow, and each change at its start, middle and end.
+`pictures.mjs` compares them with the approved ones in `crates/parts/pictures/`, and counts the
+frames a part asks for at rest. CI does this on one kind of machine (`native.yml`): fonts and
+graphics differ between machines. Where it is red, the run has the pictures it drew
+(`parts-pictures`). Who changed a look on purpose takes those into the folder (`--update` does the
+same from a run here), and the commit with them is what gets approved: the lead who merges opens the
+pictures that changed and says so.
+
+For the eye, the states of the switch and the checkbox beside the web app's own:
+
+    node web-states.mjs --repo <web app checkout> --out <directory>
+    node sheet.mjs --ours <pictures> --web <directory> --out <directory>

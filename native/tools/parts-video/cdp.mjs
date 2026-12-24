@@ -100,6 +100,8 @@ export async function openBrowser() {
       await evaluate("window.ready ? window.ready : true");
       return {
         evaluate,
+        /** Any other method of the protocol, for this page. */
+        call,
         /** Of the whole page, or of its top left corner. */
         async picture(part) {
           const clip = part && { x: 0, y: 0, scale: 1, ...part };

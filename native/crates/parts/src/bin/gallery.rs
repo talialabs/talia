@@ -4,7 +4,8 @@
 //! `parts-gallery` opens a window, or draws without one with Rune's own flags (`--list-scenes`,
 //! `--scene list --snap list.png`). `parts-gallery record <scene> <directory>` plays each change
 //! of a scene of `tools/parts-video/scenes` and writes, moment by moment, the picture and where
-//! each row, knob or message is.
+//! each row, knob or message is. `parts-gallery states <directory>` draws every part in every
+//! state (`gallery/states.rs`).
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -18,7 +19,10 @@ use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
 use talia_native_parts::news::News;
 use talia_native_parts::values::{CARD, CONTROL, CONTROL_HIGH, ROW_HIGH};
-use talia_native_parts::{Paint, fold, list, notice, switch};
+use talia_native_parts::{Paint, checkbox, fold, list, notice, switch};
+
+#[path = "gallery/states.rs"]
+mod states;
 
 const THREADS: &str = include_str!("../../../../tools/parts-video/scenes/threads.json");
 const SWITCH: &str = include_str!("../../../../tools/parts-video/scenes/switch.json");
@@ -40,6 +44,8 @@ enum Shown {
     Messages,
     /// What folds, what a row shows under the pointer, and the offer to undo.
     Lines,
+    /// One part alone, for its picture.
+    Piece,
 }
 
 /// The places that move by themselves when they ask (`news`).
@@ -72,6 +78,8 @@ struct Gallery {
     moved: HashMap<String, usize>,
     /// The messages over the window, the newest first.
     messages: Vec<String>,
+    /// The part that stands alone.
+    piece: states::Piece,
     news: News<Place>,
 }
 
@@ -84,12 +92,15 @@ impl Gallery {
             .map(|(id, lines)| (id.clone(), [0, 1, 2].map(|at| string(&lines[at]))))
             .collect();
         let colors = colors(dark);
+        let mut kit = Kit::from_palette(PaletteSeed {
+            bg: colors[0],
+            fg: colors[2],
+            accent: color("#1b4ed8"),
+        });
+        // As the app dresses its boxes (`look.rs`).
+        checkbox::dress(&mut kit, colors[2], colors[1], colors[4]);
         Self {
-            kit: Kit::from_palette(PaletteSeed {
-                bg: colors[0],
-                fg: colors[2],
-                accent: color("#1b4ed8"),
-            }),
+            kit,
             dark,
             shown: Shown::default(),
             words,
@@ -105,6 +116,7 @@ impl Gallery {
                 .collect(),
             moved: HashMap::new(),
             messages: Vec::new(),
+            piece: states::Piece::default(),
             news: News::default(),
         }
     }
@@ -212,18 +224,21 @@ fn threads(page: &Gallery) -> El {
 /// The switches of the video, one above the other.
 fn switches(page: &Gallery) -> El {
     let paint = page.paint();
-    let rows = page.on.iter().map(|(name, on)| {
-        row()
-            .gap(12.0)
-            .h(18.0)
-            .items_center()
-            .child(switch::switch(paint, *on).label(name.clone()))
-            .child(
-                text(page.beside.get(name).cloned().unwrap_or_default())
-                    .font(TextStyle::new(13.0, 400.0))
-                    .color(paint.words)
-                    .max_lines(1),
-            )
+    let rows = page.on.iter().enumerate().map(|(at, (name, on))| {
+        let turn =
+            switch::switch(paint, *on)
+                .label(name.clone())
+                .on_press(move |page: &mut Gallery| {
+                    if let Some((_, on)) = page.on.get_mut(at) {
+                        *on = !*on;
+                    }
+                });
+        row().gap(12.0).h(18.0).items_center().child(turn).child(
+            text(page.beside.get(name).cloned().unwrap_or_default())
+                .font(TextStyle::new(13.0, 400.0))
+                .color(paint.words)
+                .max_lines(1),
+        )
     });
     col().padding(16.0).gap(12.0).children(rows)
 }
@@ -274,7 +289,7 @@ fn messages(page: &Gallery, window: f32) -> Option<El> {
 }
 
 /// A line of a list, which shows what it has for the pointer while the pointer is on it.
-fn line(paint: Paint<'_>, name: &str) -> El {
+fn line_of(paint: Paint<'_>, name: &str) -> El {
     row()
         .key(name.to_owned())
         .w_full()
@@ -295,12 +310,14 @@ fn line(paint: Paint<'_>, name: &str) -> El {
         )
 }
 
-fn lines(page: &Gallery) -> El {
-    let paint = page.paint();
-    let folds = |name: &str, open: bool| {
-        let chevron = fold::chevron(&CHEVRON, 12.0, paint.muted, open);
-        line(paint, name).expanded(open).child(chevron)
-    };
+/// A line that folds, with its chevron.
+fn folds(paint: Paint<'_>, name: &str, open: bool) -> El {
+    let chevron = fold::chevron(&CHEVRON, 12.0, paint.muted, open);
+    line_of(paint, name).expanded(open).child(chevron)
+}
+
+/// The count at the end of a line, and the button that comes where it is.
+fn corner(paint: Paint<'_>) -> El {
     let count = text("3").font(SMALL).color(paint.muted);
     let button = el()
         .size(CONTROL_HIGH, CONTROL_HIGH)
@@ -310,26 +327,30 @@ fn lines(page: &Gallery) -> El {
         .label("New")
         .hover_fill(paint.hover)
         .child(text("+").font(TITLE).color(paint.muted));
-    let corner = el()
-        .w(CONTROL_HIGH)
+    el().w(CONTROL_HIGH)
         .h(CONTROL_HIGH)
         .child(list::under(row().h(CONTROL_HIGH).center()).child(count))
-        .child(list::over(row().absolute(0.0, 0.0)).child(button));
-    let offer = notice::offer(row().key("offer"))
+        .child(list::over(row().absolute(0.0, 0.0)).child(button))
+}
+
+fn offer_line(paint: Paint<'_>) -> El {
+    notice::offer(row().key("offer"))
         .h(ROW_HIGH)
         .px(8.0)
         .items_center()
-        .child(text("Settled · Undo").font(SMALL).color(paint.words));
+        .child(text("Settled · Undo").font(SMALL).color(paint.words))
+}
+
+fn lines(page: &Gallery) -> El {
+    let paint = page.paint();
+    let long = "A folder that is open, with a name too long to stand whole on its line";
     col()
         .padding(8.0)
         .gap(4.0)
-        .child(folds("A folder that is shut", false))
-        .child(folds(
-            "A folder that is open, with a name too long to stand whole on its line",
-            true,
-        ))
-        .child(line(paint, "Point at this line").child(corner))
-        .child(offer)
+        .child(folds(paint, "A folder that is shut", false))
+        .child(folds(paint, long, true))
+        .child(line_of(paint, "Point at this line").child(corner(paint)))
+        .child(offer_line(paint))
 }
 
 fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
@@ -340,6 +361,7 @@ fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
         Shown::Switches => window.child(switches(page)),
         Shown::Messages => window.children(messages(page, cx.window_size().0)),
         Shown::Lines => window.child(lines(page)),
+        Shown::Piece => window.child(states::view(page)),
     };
     page.news.window(window)
 }
@@ -442,6 +464,30 @@ fn rest(stepper: &mut HeadlessStepper<Gallery>) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// How many frames of the second after everything has settled are still asked for: a part at rest
+/// asks for none.
+fn asked(stepper: &mut HeadlessStepper<Gallery>) -> u32 {
+    let runtime = stepper.runtime_mut();
+    let mut frames = 0;
+    for at in 0..2 * 60 {
+        runtime.frame(1.0 / 60.0);
+        // The first second is for what still moves to come to an end.
+        frames += u32::from(at >= 60 && (runtime.animating() || runtime.next_wake().is_some()));
+    }
+    frames
+}
+
+/// The middle of the switch of this name.
+fn switch_at(stepper: &HeadlessStepper<Gallery>, name: &str) -> Result<(f32, f32), Box<dyn Error>> {
+    let all = stepper.runtime().elements();
+    let one = all
+        .iter()
+        .find(|one| one.role == "switch" && one.label.as_deref() == Some(name))
+        .ok_or_else(|| format!("no switch is called {name}"))?;
+    let [x, y, wide, high] = one.rect;
+    Ok((x + wide / 2.0, y + high / 2.0))
+}
+
 /// The scene is read now, so that this side and the web's cannot play different ones.
 fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
     let scene: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
@@ -487,16 +533,27 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 Shown::List => page.rows = strings(&before["rows"]),
                 Shown::Switches => page.on = scene_switches(&before),
                 Shown::Messages => page.messages = strings(&before["shown"]),
-                Shown::Lines => {}
+                Shown::Lines | Shown::Piece => {}
             }
         });
         rest(&mut stepper)?;
         let mut frames = Vec::new();
         take(&mut stepper, &folder, &mut frames, -1000.0 / RATE)?;
-        // As an answer of a server: nobody pressed.
+        // A press of the person's, which goes down at once and is let go `held` later; else as
+        // an answer of a server: nobody pressed.
+        let press = match step["press"].as_str() {
+            Some(name) => Some(switch_at(&stepper, name)?),
+            None => None,
+        };
+        let held = step["held"].as_f64().unwrap_or_default();
+        let mut down = press.is_some();
+        if let Some((x, y)) = press {
+            stepper.runtime_mut().pointer_move(x, y);
+            stepper.runtime_mut().pointer_down(x, y);
+        }
         stepper.update(|page, tx| match shown {
             Shown::List => page.change(strings(&step["rows"]), tx),
-            Shown::Switches => {
+            Shown::Switches if press.is_none() => {
                 for ((_, on), next) in page
                     .on
                     .iter_mut()
@@ -506,7 +563,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 }
             }
             Shown::Messages => page.tell(strings(&step["shown"]), tx),
-            Shown::Lines => {}
+            Shown::Switches | Shown::Lines | Shown::Piece => {}
         });
         before = step.clone();
         before["switches"] = scene["switches"].clone();
@@ -517,9 +574,15 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
             }
             // The first moment is the one of the change itself.
             stepper.step_by(if count == 0 { 0.0 } else { 1.0 / RATE })?;
+            if let Some((x, y)) = press.filter(|_| down && at + 0.01 >= held) {
+                down = false;
+                stepper.runtime_mut().pointer_up(x, y);
+                stepper.step_by(0.0)?;
+            }
             take(&mut stepper, &folder, &mut frames, at)?;
         }
-        changes.push(json!({ "id": id, "what": step["what"], "frames": frames }));
+        let asked = asked(&mut stepper);
+        changes.push(json!({ "id": id, "what": step["what"], "frames": frames, "asked": asked }));
     }
     std::fs::write(out.join("measured.json"), Value::from(changes).to_string())?;
     Ok(())
@@ -535,13 +598,19 @@ fn main() -> ExitCode {
             eprintln!("parts-gallery record <scene.json> <directory> [--dark]");
             return ExitCode::from(2);
         }
+        ["states", out] => return done(states::record(Path::new(out), "")),
+        ["states", out, only] => return done(states::record(Path::new(out), only)),
         // Everything else is Rune's: a window, or its flags without one.
         _ => {
             host(false, scene(THREADS), scene(SWITCH), scene(MESSAGES)).run();
             return ExitCode::SUCCESS;
         }
     };
-    match record(Path::new(file), Path::new(out), dark) {
+    done(record(Path::new(file), Path::new(out), dark))
+}
+
+fn done(result: Result<(), Box<dyn Error>>) -> ExitCode {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("parts-gallery: {error}");
