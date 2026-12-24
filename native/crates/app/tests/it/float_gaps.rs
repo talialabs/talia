@@ -41,7 +41,7 @@ fn toolbar(long: bool) -> Runtime<App> {
             let mut items = thread.items.to_vec();
             let answer = items.iter_mut().find(|item| item.id == "source");
             Arc::make_mut(answer.expect("the answer")).kind = Kind::Assistant {
-                text: "The lamp turns slowly. ".repeat(400).into(),
+                text: "The lamp turns slowly. ".repeat(400),
                 streaming: false,
             };
             thread.items = items.into();
