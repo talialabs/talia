@@ -95,7 +95,8 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     } else {
         &icons::CHEVRON_DOWN
     };
-    let (part, id) = (head.part, head.group.id.clone());
+    let part = head.part;
+    let turned = Arc::clone(head);
     let group = head.group.clone();
     let toggle = row()
         .key(key(head.part, &head.group.id))
@@ -111,7 +112,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .label(said)
         .expanded(!head.closed)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_group(part, &id))
+        .on_press(move |app: &mut App| app.turn_group(&turned))
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, group.clone())));
         })

@@ -531,6 +531,14 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
+- The open thread's shelf, group and folder are open (`app/selected_place.rs`): opening a
+  thread opens what it lies in, however it is opened and also what was closed by hand, and so
+  does its move to another section while it is open. What a person closes while the thread is
+  open stays closed and shows that one row, also when the thread leaves it and comes back (a
+  message in a closed Working); opening another thread, or this one again from outside the
+  list, ends that. How a person left a place holds again once the thread is left. The web app
+  keeps only the row. How the places were left is kept over a start, but the thread that is open
+  then opens its own.
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).

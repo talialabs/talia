@@ -17,7 +17,7 @@ use super::folders;
 use super::settings::Page;
 use super::thread_groups::Entry;
 use super::threads::drafts::DraftRow;
-use super::tidy::working_shelf;
+use super::tidy::{shelves, working_shelf};
 use super::{App, Main, Screen};
 use crate::composer;
 
@@ -360,14 +360,7 @@ impl App {
     /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
     /// shelf left out (`orderedThreadKeys`).
     fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
-        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
-        let unfolded = |section, asked: Option<bool>| {
-            asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
-        };
-        let working = unfolded(Section::Working, main.working_open);
-        let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
-        let settled = unfolded(Section::Settled, main.settled_open);
-        // Nor those a closed group hides.
+        // Not those a closed group hides.
         let mut hidden: HashSet<String> = HashSet::new();
         for section in [Section::Active, Section::Snoozed, Section::Settled] {
             let of: Vec<Listed> = { all.iter() }
@@ -401,13 +394,10 @@ impl App {
         } else {
             shell::without_shelf(mixed)
         };
-        let listed = { mixed.iter() }.chain(rest.iter().filter(|it| match it.row.section {
-            Section::Active => true,
-            Section::Working => working,
-            Section::Snoozed => snoozed,
-            Section::Settled => settled,
-            Section::Unlisted => false,
-        }));
+        rest.retain(|it| it.row.section == Section::Active);
+        let shelves = shelves(main, all).into_iter().flat_map(|(.., rows)| rows);
+        let shelves = shelves.filter(|it| !hidden.contains(&it.key));
+        let listed = mixed.into_iter().chain(rest).chain(shelves);
         // The drafts stand above them.
         { self.every_draft(main).into_iter() }
             .map(|(server, draft)| (draft.id.clone(), server, draft.id))
@@ -465,7 +455,7 @@ impl App {
         let Some((_, server, thread)) = found.cloned() else {
             return false;
         };
-        self.open_there(&server, tx, |main| main.open_thread(&thread));
+        self.open_there(&server, tx, |main| main.open_listed(&thread));
         composer::focus_shown(self, tx);
         true
     }

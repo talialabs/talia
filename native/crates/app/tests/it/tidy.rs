@@ -779,7 +779,7 @@ fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
     settle(runtime);
 }
 
-fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
+pub(crate) fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.load_tidy(Store::new(folder), Default::default());
     settle(runtime);

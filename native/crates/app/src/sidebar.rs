@@ -868,32 +868,23 @@ fn shelf(
     if threads.is_empty() && !settled.as_ref().is_some_and(|it| it.0) {
         return None;
     }
-    let (name, asked) = match which {
-        Shelf::Working => ("Working", main.working_open),
-        Shelf::Snoozed => ("Snoozed", main.snoozed_open),
-        Shelf::Settled => ("Settled", main.settled_open),
+    let (name, section) = match which {
+        Shelf::Working => ("Working", Section::Working),
+        Shelf::Snoozed => ("Snoozed", Section::Snoozed),
+        Shelf::Settled => ("Settled", Section::Settled),
     };
-    let open = app_tidy::shelf_open(main, &threads, asked);
     let count = threads.len();
-    // The settled ones come a page at a time.
-    let threads = match which {
-        Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
-        Shelf::Working | Shelf::Snoozed => threads,
-    };
-    let hidden = count - threads.len();
-    let section = match which {
-        Shelf::Working => Section::Working,
-        Shelf::Snoozed => Section::Snoozed,
-        Shelf::Settled => Section::Settled,
-    };
-    let lines = app.group_lines(main, &threads, section);
-    let press: fn(&mut App, &mut Tx) = match (which, open) {
-        (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
-        (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
-        (Shelf::Snoozed, true) => |app, _| set_shelf(app, Shelf::Snoozed, false),
-        (Shelf::Snoozed, false) => |app, _| set_shelf(app, Shelf::Snoozed, true),
-        (Shelf::Settled, true) => |app, _| set_shelf(app, Shelf::Settled, false),
-        (Shelf::Settled, false) => |app, _| set_shelf(app, Shelf::Settled, true),
+    let (open, threads) = app_tidy::shelf(main, section, threads.to_vec());
+    let holds =
+        { threads.iter() }.any(|it| !it.there && main.thread_id() == Some(it.row.id.as_str()));
+    let threads: Threads = threads.into();
+    // A closed one says with its number how many there are.
+    let hidden = if open { count - threads.len() } else { 0 };
+    let lines = { open.then(|| app.group_lines(main, &threads, section)) }.flatten();
+    let press = move |app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.turn_shelf(section, !open);
+        }
     };
     let heading = row()
         .key(name)
@@ -924,7 +915,8 @@ fn shelf(
         ),
         None => heading,
     };
-    let body = if open {
+    // A closed one shows the open thread, as the web app does.
+    let body = if open || holds {
         let pitch = match which {
             Shelf::Working => PITCH,
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
@@ -965,17 +957,6 @@ fn shelf(
         el()
     };
     Some([heading, body])
-}
-
-fn set_shelf(app: &mut App, which: Shelf, open: bool) {
-    if let Some(main) = app.main_mut() {
-        match which {
-            Shelf::Working => main.working_open = Some(open),
-            Shelf::Snoozed => main.snoozed_open = Some(open),
-            Shelf::Settled => main.settled_open = Some(open),
-        }
-        main.keep_shelf(which as usize, open);
-    }
 }
 
 /// A thread as its row shows it.

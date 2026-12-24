@@ -182,6 +182,7 @@ mod rewind;
 mod scheduled;
 mod secrets;
 mod secrets_page;
+mod selected_place;
 mod served;
 mod server;
 mod server_themes;
