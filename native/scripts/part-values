@@ -69,6 +69,7 @@ VALUES = [
     ("ROW_HIGH", "A row of a list.", "calm", CSS, r"--row-height: ([\d.]+)rem", rem),
     ("THUMB", "A switch is this and 2 high; its knob is 2 smaller.", "calm", UI + "switch.tsx", r'sm:\[--thumb-size:--spacing\((\d+)\)\]",\n', step),
     ("THUMB_SMALL", "The same of a small switch.", "calm", UI + "switch.tsx", r'size === "sm"[^:]*\? "[^"]*sm:\[--thumb-size:--spacing\(([\d.]+)\)\]"', step),
+    ("GAP", "How far a popover stands from what opened it.", "web", UI + "popover.tsx", r"sideOffset = (\d+),", same),
     ("THUMB_TINY", "The same of the small one in the head of the diff.", "calm", SIDE + "DiffPanel.tsx", r"\[--thumb-size:--spacing\(([\d.]+)\)\]", step),
     ("SWITCH_EDGE", "The room around the knob of a switch.", "calm", UI + "switch.tsx", r" p-\[(\d+)px\]", same),
     ("CHECKBOX", "The side of a checkbox.", "calm", UI + "checkbox.tsx", r"sm:size-([\d.]+)", step),

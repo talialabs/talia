@@ -248,8 +248,12 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .child(action(look, main, app.now)),
                 ),
         )
+        // Floating over its button. The branches of the card are the card's own.
         .children(
-            choose::menu(look, main, app.now).filter(|_| !elsewhere && main.menu_of().is_none()),
+            choose::menu(look, main, app.now, over.clone())
+                .filter(|_| !elsewhere && main.menu_of().is_none())
+                .into_iter()
+                .flatten(),
         );
     let card = col()
         .key("composer")
