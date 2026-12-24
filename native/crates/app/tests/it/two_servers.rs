@@ -1540,7 +1540,7 @@ fn a_message_beside_that_left_frees_its_place_in_time() {
     two.change(1 - front, |main| main.dismiss_notice(id));
     two.runtime.frame(FRAME);
     let stands = |two: &Two| {
-        { two.runtime.elements().iter() }
+        { two.runtime.elements().into_iter() }
             .any(|one| one.key.as_deref() == Some("message-gone") && one.path.contains(&region))
     };
     assert!(stands(&two), "its place takes a press");
