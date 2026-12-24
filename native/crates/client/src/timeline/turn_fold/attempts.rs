@@ -36,7 +36,11 @@ pub(super) fn answers(thread: &ThreadView, shown: &[Arc<Item>]) -> HashSet<usize
         };
         let output = !matches!(
             item.kind,
-            Kind::User { .. } | Kind::Wake(_) | Kind::Notice { .. } | Kind::McpSignIn(_)
+            Kind::User { .. }
+                | Kind::Wake(_)
+                | Kind::Notice { .. }
+                | Kind::McpSignIn(_)
+                | Kind::SentMessage(_)
         );
         if output {
             let done = matches!(
@@ -94,6 +98,7 @@ pub(super) fn folds(
                 | Kind::Page(_)
                 | Kind::App(_)
                 | Kind::HomeWidget
+                | Kind::SentMessage(_)
                 | Kind::McpSignIn(_)
                 | Kind::Notice { sign_in: true, .. }
         );

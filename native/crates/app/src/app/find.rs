@@ -367,7 +367,7 @@ impl Main {
         let Some(thread) = self.thread() else {
             return;
         };
-        let is_it = |item: &Arc<Item>| item.message.as_deref() == Some(&target.message);
+        let is_it = |item: &Arc<Item>| item.quoted_as() == Some(&target.message);
         let Some(at) = thread.items.iter().position(is_it) else {
             match thread.older {
                 Older::More => {

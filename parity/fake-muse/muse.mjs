@@ -105,9 +105,12 @@ function answer(text) {
   message.done({ text });
 }
 
-function command(text, output) {
+// The servers send streamed text every 50 ms. The pause lets that always happen between
+// the output and the end of the command, and not only on a slow machine.
+async function command(text, output) {
   const call = item("toolCall", { tool: "shell", args: JSON.stringify({ command: text }) });
   call.delta(output, "output");
+  await delay(120);
   call.done({ visibleOutput: output, exitCode: 0 });
 }
 
@@ -160,7 +163,8 @@ async function run(prompt) {
     const thought = item("reasoning", { summary: [""] });
     thought.delta("Looking at the folder first.", "summary.0");
     thought.done({ summary: ["Looking at the folder first."] });
-    command("printf parity", "parity");
+    await command("printf parity", "parity");
+    if (turn !== mine) return;
     answer("The command printed parity.");
   } else if (prompt.includes("PARITY ITEMS")) {
     item("toolCall", {

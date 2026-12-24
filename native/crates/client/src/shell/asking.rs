@@ -174,6 +174,14 @@ pub struct Errand {
     pub(super) newest: Option<Newest>,
 }
 
+impl super::ShellView {
+    /// Whether a thread that was given its work by another waits for the user.
+    #[must_use]
+    pub fn tasks_ask(&self) -> bool {
+        self.tasks.iter().any(|task| task.asks.is_some())
+    }
+}
+
 /// The threads that were given their work by a thread of whichever server, by their id.
 pub(crate) fn tasks(
     threads: &HashMap<String, Thread>,

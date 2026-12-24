@@ -231,13 +231,23 @@ fn archive(folder: &Path) -> Result<Vec<u8>, Refusal> {
 }
 
 /// Packs `folder`, which must be a folder of its own directly in `root`: never
-/// the shared scratch root, a link put in its place or another workspace.
-pub(crate) async fn pack(root: String, folder: Option<String>) -> Result<Vec<u8>, Refusal> {
+/// the shared scratch root, a link put in its place or another workspace. An
+/// imported thread has its folder in `imported`, that of the other server.
+pub(crate) async fn pack(
+    root: String,
+    imported: Option<PathBuf>,
+    folder: Option<String>,
+) -> Result<Vec<u8>, Refusal> {
     let work = move || {
         let own = folder.map(PathBuf::from).filter(|folder| {
             let straight = !folder.components().any(|it| it == Component::ParentDir);
+            let theirs = || {
+                let parent = fs::canonicalize(folder.parent()?).ok()?;
+                let imported = fs::canonicalize(imported.as_ref()?).ok()?;
+                Some(parent == imported)
+            };
             straight
-                && folder.parent() == Some(Path::new(&root))
+                && (folder.parent() == Some(Path::new(&root)) || theirs() == Some(true))
                 && fs::symlink_metadata(folder).is_ok_and(|it| it.is_dir())
         });
         let Some(folder) = own else {
@@ -434,7 +444,7 @@ mod tests {
         write(&source, &long, "far");
 
         let folder = source.to_str().unwrap().to_owned();
-        let packed = pack(root.path().to_str().unwrap().to_owned(), Some(folder))
+        let packed = pack(root.path().to_str().unwrap().to_owned(), None, Some(folder))
             .await
             .unwrap();
         assert!(packed.starts_with(ROOT));
@@ -467,17 +477,17 @@ mod tests {
         let folder = || Some(source.to_str().unwrap().to_owned());
 
         symlink("/etc/passwd", source.join("link")).unwrap();
-        let refused = pack(top.clone(), folder()).await.unwrap_err();
+        let refused = pack(top.clone(), None, folder()).await.unwrap_err();
         assert_eq!(refused.message, unsupported().message);
         fs::remove_file(source.join("link")).unwrap();
 
         fs::hard_link(source.join("a"), source.join("b")).unwrap();
-        let refused = pack(top.clone(), folder()).await.unwrap_err();
+        let refused = pack(top.clone(), None, folder()).await.unwrap_err();
         assert_eq!(refused.message, unsupported().message);
         fs::remove_file(source.join("b")).unwrap();
 
         write(&source, ".git/HEAD", "ref");
-        let refused = pack(top.clone(), folder()).await.unwrap_err();
+        let refused = pack(top.clone(), None, folder()).await.unwrap_err();
         assert!(refused.message.starts_with("Cannot move \".git\""));
         fs::remove_dir_all(source.join(".git")).unwrap();
 
@@ -487,11 +497,29 @@ mod tests {
             format!("{top}/.."),
             format!("{top}/thread/inner"),
         ] {
-            let refused = pack(top.clone(), Some(other)).await.unwrap_err();
+            let refused = pack(top.clone(), None, Some(other)).await.unwrap_err();
             assert_eq!(refused.message, own);
         }
+
+        // In the home it was imported from, also by the name of a link to that.
+        let theirs = tempfile::tempdir().unwrap();
+        let (home, link) = (theirs.path().join("home"), theirs.path().join("link"));
+        write(&home, "scratch/thread/a", "a");
+        write(&home, "worktrees/thread/a", "a");
+        symlink(&home, &link).unwrap();
+        for (folder, packs) in [
+            (home.join("scratch/thread"), true),
+            (link.join("scratch/thread"), true),
+            (home.join("scratch"), false),
+            (home.join("worktrees/thread"), false),
+        ] {
+            let folder = Some(folder.to_str().unwrap().to_owned());
+            let packed = pack(top.clone(), Some(home.join("scratch")), folder.clone()).await;
+            assert_eq!(packed.is_ok(), packs, "{folder:?}");
+        }
+
         symlink(&source, root.path().join("alias")).unwrap();
-        let refused = pack(top.clone(), Some(format!("{top}/alias")))
+        let refused = pack(top.clone(), None, Some(format!("{top}/alias")))
             .await
             .unwrap_err();
         assert_eq!(refused.message, own);
@@ -526,7 +554,7 @@ mod tests {
         assert_eq!(held[1].1, -86_400);
 
         let folder = source.to_str().unwrap().to_owned();
-        let packed = pack(root.path().to_str().unwrap().to_owned(), Some(folder))
+        let packed = pack(root.path().to_str().unwrap().to_owned(), None, Some(folder))
             .await
             .unwrap();
         let target = tempfile::tempdir().unwrap();

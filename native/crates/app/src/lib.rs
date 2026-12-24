@@ -881,6 +881,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
+    // The sidebar may take the other one.
+    for look in &app.looks {
+        look.away.set(app.away);
+    }
     // Every `help` of this window.
     cx.help_look(talia_native_parts::tooltip::look(look.paint()));
     let main = match &app.screen {

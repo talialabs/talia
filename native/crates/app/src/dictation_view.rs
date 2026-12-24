@@ -5,7 +5,7 @@ use rune::{
     Color, Cycle, El, InlineBox, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon,
     row, text,
 };
-use rune_kit::{Button, ButtonVariant, Dialog, Spinner, TextAreaMetrics};
+use rune_kit::{Button, ButtonVariant, Dialog, TextAreaMetrics};
 use talia_native_client::dictation::{Chosen, Way};
 
 use crate::app::dictation::{Dictating, LINE, Phase};
@@ -110,9 +110,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
 pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
     match shown.map(|shown| shown.phase) {
         Some(Phase::Recording) => icon(&icons::STOP, 16.0).color(look.failed),
-        Some(Phase::Preparing | Phase::Transcribing) => {
-            Spinner::new().size(14.0).color(look.muted).build(&look.kit)
-        }
+        Some(Phase::Preparing | Phase::Transcribing) => look.spinner(14.0, look.muted),
         Some(Phase::Failed { .. }) => icon(&icons::ERROR, 16.0).color(look.failed),
         Some(Phase::Silent { .. }) => icon(&icons::ERROR, 16.0).color(look.muted),
         None => icon(&icons::MIC, 16.0).color(look.muted),
@@ -445,7 +443,13 @@ pub fn in_field(look: &Look, main: &Main, field: El) -> Vec<El> {
     let slot = InlineBox::new(2.5, high)
         .baseline(high - style.size * 0.18)
         .keep_with_prev(true);
-    let bar = el().w(1.5).h(high).radius(1.0).fill(look.text).cycle(CARET);
+    let bar = el()
+        .w(1.5)
+        .h(high)
+        .radius(1.0)
+        .fill(look.text)
+        .a11y_hidden()
+        .cycle(CARET);
     let written = text(words.text().to_owned())
         .font(style)
         .color(look.text)

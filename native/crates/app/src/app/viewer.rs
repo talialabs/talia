@@ -308,7 +308,9 @@ impl Main {
                         }),
                 );
             }
-            Kind::Assistant { text, .. } | Kind::Plan { text, .. } if text.contains("![") => {
+            Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text)
+                if text.contains("![") =>
+            {
                 for source in pictures::sources(text) {
                     if pictured(&source, cwd) {
                         entries.push(Entry {
@@ -661,8 +663,12 @@ impl Main {
             return;
         };
         let item = thread.items.iter().find(|one| one.id == item);
-        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::User { text, .. }) =
-            item.map(|item| &item.kind)
+        let Some(
+            Kind::Assistant { text, .. }
+            | Kind::Plan { text, .. }
+            | Kind::User { text, .. }
+            | Kind::SentMessage(text),
+        ) = item.map(|item| &item.kind)
         else {
             return;
         };
@@ -885,8 +891,12 @@ impl Main {
             return;
         };
         let item_of = thread.items.iter().find(|one| one.id == item);
-        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::User { text, .. }) =
-            item_of.map(|item| &item.kind)
+        let Some(
+            Kind::Assistant { text, .. }
+            | Kind::Plan { text, .. }
+            | Kind::User { text, .. }
+            | Kind::SentMessage(text),
+        ) = item_of.map(|item| &item.kind)
         else {
             return;
         };

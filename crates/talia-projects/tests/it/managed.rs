@@ -13,8 +13,8 @@ use talia_auth::SessionCheck;
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relationship;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, FolderUser, KeyedLocks,
-    ReadError, Reads, RecordFilter, ScratchFolders, ThreadGuard, ThreadTasks,
+    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, FolderUser, ImportedWork,
+    KeyedLocks, ReadError, Reads, RecordFilter, ScratchFolders, ThreadGuard, ThreadTasks,
 };
 use talia_model::{
     Command, InternalCommand, ProjectId, RecordField, Thread, ThreadId, ThreadRecords, TurnItem,
@@ -185,6 +185,27 @@ impl ThreadTasks for World {
     }
 }
 
+/// The home of the server that everything was imported from.
+struct Other(PathBuf);
+
+impl ImportedWork for Other {
+    fn has_thread(&self, _: &ThreadId) -> bool {
+        true
+    }
+
+    fn has_native_session(&self, _: &str) -> bool {
+        false
+    }
+
+    fn has_folder(&self, folder: &Path) -> bool {
+        folder.starts_with(&self.0)
+    }
+
+    fn home(&self) -> Option<PathBuf> {
+        Some(self.0.clone())
+    }
+}
+
 #[derive(Clone)]
 struct Taken {
     projects: Want<Projects>,
@@ -214,6 +235,7 @@ impl Feature for Around {
         app.provides::<dyn Reads>(Arc::clone(&self.world) as _);
         app.provides::<dyn Dispatcher>(Arc::clone(&self.world) as _);
         app.provides::<dyn ThreadTasks>(Arc::clone(&self.world) as _);
+        app.provides::<dyn ImportedWork>(Arc::new(Other(self.options.base_dir.join("../other"))));
         *locked(&self.taken) = Some(Taken {
             projects: app.wants(),
             scratch: app.wants(),
@@ -506,6 +528,47 @@ async fn a_thread_folder_becomes_a_project_as_upstream_does_it() -> Result<()> {
             server.path("{base}/scratch/2026-09-28-work-1234"),
             "{why}"
         );
+    }
+    Ok(())
+}
+
+/// An import leaves the threads of "No project" in the folders of the other home.
+#[tokio::test]
+async fn an_imported_threads_folder_becomes_a_project_too() -> Result<()> {
+    let recorded = recorded()?;
+    let case = list(&recorded["promote"])
+        .find(|case| case["result"].get("success").is_some())
+        .context("a case")?;
+    let main = list(&case["threads"])
+        .find(|thread| thread["id"] == "thread-main")
+        .context("the thread")?;
+    let server = Server::new().await?;
+    for project in list(&case["projects"]) {
+        let root = server.path(text(&project["workspaceRoot"]));
+        server.project(text(&project["id"]), &root).await?;
+    }
+    let top = Path::new(&server.base).parent().context("a folder")?;
+    let other = top.join("other/scratch");
+    for (folder, becomes) in [
+        (other.join("work"), true),
+        (other.join("work/inner"), false),
+        (top.join("elsewhere/work"), false),
+    ] {
+        std::fs::create_dir_all(&folder)?;
+        let folder = folder.to_string_lossy();
+        let mut thread: Thread = serde_json::from_str(&server.path(&main.to_string()))?;
+        thread.worktree_path = serde_json::from_value(json!(folder))?;
+        let id = thread.id.clone();
+        *locked(&server.world.order) = vec![id.clone()];
+        locked(&server.world.threads).insert(id, ThreadRecords::of(thread));
+        let ask = json!({ "threadId": "thread-main" });
+        let answer = server.call("projects.createFromThread", ask).await?;
+        let made = answer["success"]["projectId"].as_str();
+        assert_eq!(made.is_some(), becomes, "{folder}: {answer}");
+        if let Some(made) = made {
+            let row = server.projects()?.row(made).await?.context("made")?;
+            assert_eq!(row.workspace_root, folder);
+        }
     }
     Ok(())
 }

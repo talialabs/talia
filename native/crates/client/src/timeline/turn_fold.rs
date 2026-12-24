@@ -442,6 +442,7 @@ fn member(item: &Item) -> bool {
             | Kind::Page(_)
             | Kind::App(_)
             | Kind::HomeWidget
+            | Kind::SentMessage(_)
             | Kind::McpSignIn(_)
             | Kind::Wake(_)
     )

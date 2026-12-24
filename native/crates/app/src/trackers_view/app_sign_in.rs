@@ -2,7 +2,7 @@
 //! typed on GitHub, signed in, or failed.
 
 use rune::{El, Tx, WakeKey, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Spinner};
+use rune_kit::{Button, ButtonVariant};
 use talia_native_client::app_sign_in::{self, APP_NAME, Prompt};
 use talia_native_client::trackers::{self, Tool};
 
@@ -87,8 +87,7 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
             off || starting,
             Main::start_app_sign_in,
         );
-        let spinner =
-            starting.then(|| Spinner::new().size(14.0).color(look.muted).build(&look.kit));
+        let spinner = starting.then(|| look.spinner(14.0, look.muted));
         let action = row()
             .gap(8.0)
             .items_center()

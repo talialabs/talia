@@ -333,8 +333,8 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     };
     // Without git there is only the folder, and nothing to choose; a thread without a project
     // never has it.
-    let own = !main.draft_is_scratch();
-    let git = own && draft.offers_worktree();
+    let own = !draft.has_no_project();
+    let git = draft.offers_worktree();
     // Several models each get a worktree of their own: there is nothing to choose.
     let several = main.several_models().is_some();
     let env = git.then(|| {

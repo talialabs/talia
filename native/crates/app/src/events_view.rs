@@ -100,7 +100,7 @@ impl Main {
                     _ => {}
                 }
             }
-            Kind::Assistant { text, .. } => {
+            Kind::Assistant { text, .. } | Kind::SentMessage(text) => {
                 let skill = |name: &str| self.called(name);
                 let (_, names) = sent::answered(text, &skill);
                 told.named = (names.into_iter())
@@ -317,6 +317,8 @@ pub(crate) fn pending(look: &Look, item: &Item, main: &Main) -> Option<El> {
         el().size(4.0, 4.0)
             .radius(2.0)
             .fill(look.muted)
+            // The row says it: so Rune can step a dot without a frame.
+            .a11y_hidden()
             .cycle(blink(delay))
     });
     let dots = row()

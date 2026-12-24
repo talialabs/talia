@@ -753,7 +753,9 @@ task).
   written in, above the threads and not while searching; the latest begun first,
   and the open one says what it said when it was opened. A thread with words or
   attachments not sent has a pen, a tint and "Discard draft", unless it is the
-  open one. "New thread" takes only an empty one, so a written one stays.
+  open one. "New thread" takes only an empty one, so a written one stays. One
+  that is not on the window then starts with the settings' model again, not with the
+  one picked in it before (`Main::start_over`); a picked access stays.
   Discarding moves what was written into the offer of "Undo" at the sidebar's
   foot (`app/notices/undo.rs`, with `thread.undo`), where it lives as long as
   the offer: the files on disk go at the next write, so a quit in those seconds
@@ -2509,6 +2511,32 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## At rest
+
+What the app costs while nobody touches it is decided in four places.
+
+- **Signs that something runs** (`glance_view::pulsing`, `short_list/mark.rs`). Rune can step one
+  alone, without a frame, only if it is a leaf that screen readers skip (`a11y_hidden`), takes no
+  press and lies in no faded, blurred or turned layer; a rotation has to be on the icon itself.
+  Anything else is a whole frame at each step. They rest while another app has the keyboard. A sign
+  that rests has another key: an element that only loses its movement goes on asking for frames.
+- **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty.
+- **Times on the rows** (`app/label_times.rs`) change together: seconds at each whole second, all
+  others at each tenth second, so an age is up to ten seconds late. Rows in a closed shelf ask for
+  nothing, but a snooze still ends to the moment. A thread that works in a group is in sight under a
+  closed shelf. A side chat or linked thread in a tab asks for its own seconds
+  (`Main::counts_beside`): it has no row that would.
+- **Messages of a server** (`Main::draws_as`, `client/src/shell/unseen.rs`). Of 227 messages of ten
+  busy threads 221 changed only when the thread was written last, which nothing shows. The window is
+  built anew only if something drawn differs. Both comparisons name every field, so a new one does
+  not compile until somebody has thought of it.
+
+`tests/it/at_rest.rs` steps every scene and fails where a sign needs whole frames.
+
+Missing: a window behind an ordinary window of the same size still counts as visible for macOS
+(seen on macOS 15: 8.6 frames a second), so what changes in it is still drawn. Behind a borderless
+cover it draws nothing.
 
 ## Spell check
 
@@ -4483,6 +4511,11 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 - `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
   page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::SentMessage`: the text an agent sent with `send_to_user` (`client/src/sent_message.rs`, compared with
+  `sentMessageFromToolItem`). Only a call that is done and did not fail is one; any other is the tool's row. It draws as
+  an answer does (Markdown, links, pictures, skills) and can be cited, by its item since it has no message. It is no
+  answer: it ends no turn, has no copy button, fork or reading aloud, and no fold hides it. As in the web app the find in
+  the thread does not look in it. Unlike there, an "Insight" in it is a card, as in an answer.
 - `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
   upstream's phone app only.
 - `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app

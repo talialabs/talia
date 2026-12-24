@@ -115,6 +115,8 @@ pub struct Draft {
     /// The project tracks a repository in one of its folders, so a new worktree can be asked
     /// for where its own folder is none.
     pub(super) tracks: bool,
+    /// It has no project: it works in its folder, whatever the settings say and whatever lies there.
+    pub(super) no_project: bool,
     /// Which machine it is on, where new threads are spread.
     pub(super) route: Route,
     /// The tab it was given and what that showed: it comes back if this goes to another machine.
@@ -161,6 +163,9 @@ pub enum Stage {
 impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
+        if self.no_project {
+            return Mode::Checkout;
+        }
         // Each of several threads gets a worktree of its own.
         if self.several.is_some() && self.refs.as_ref().is_none_or(|refs| refs.is_repo) {
             return Mode::Worktree;
@@ -171,6 +176,11 @@ impl Draft {
             return Mode::Checkout;
         }
         self.mode.unwrap_or(self.defaults.mode)
+    }
+
+    #[must_use]
+    pub fn has_no_project(&self) -> bool {
+        self.no_project
     }
 
     #[must_use]
@@ -198,6 +208,8 @@ impl Draft {
     /// The row again, with what the project and the settings say.
     fn aim(&mut self, project: &Project, config: &Value, has_threads: bool) {
         self.defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
+        self.no_project =
+            talia_native_client::starts::without_project(config, &project.workspace_root);
         let model = { self.defaults.model.clone() }
             .or_else(|| self.carried.clone())
             .or_else(|| self.defaults.first_model.clone())
@@ -476,6 +488,7 @@ impl Main {
         let of = group.as_ref().map(|group| group.id.as_str());
         let id = self.empty_draft(&project.id, of);
         let id = id.unwrap_or_else(|| self.new_id("thread"));
+        self.start_over(&project, &id);
         self.begin_thread(&project.id, id.clone(), |main, id| {
             let instead_of = main.gives_way(id);
             main.give_tab_to(id);
@@ -487,6 +500,33 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
         }
+    }
+
+    /// An empty new thread that is taken again starts with the model the settings say now, not with
+    /// the one that was picked in it before it was left. One on the screen keeps its pick
+    /// (`useHandleNewThread`). A picked access stays, as upstream's does: it may also be that of a
+    /// prompt that comes back from a send to several models.
+    fn start_over(&mut self, project: &Project, id: &str) {
+        // A server that is not on the window keeps its panes, which nobody sees.
+        let seen = self.pane_of(id).is_some() && !self.aside;
+        if self.threads.find(id).is_none() || seen {
+            return;
+        }
+        if let Some(chosen) = self.field.chosen.get_mut(id) {
+            chosen.model = None;
+        }
+        let from = self.thread_row().filter(|row| row.id != id);
+        let carried = from.map(|row| row.selection.clone());
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) else {
+            return;
+        };
+        draft.several = None;
+        if let Some(carried) = carried.filter(|selection| !selection.model.is_empty()) {
+            draft.carried = Some(carried);
+        }
+        draft.aim(project, config, has_threads);
     }
 
     /// Opens the new thread of this id, with what is written where it is one already.
@@ -512,6 +552,7 @@ impl Main {
                 checkout: None,
                 several: None,
                 tracks: false,
+                no_project: false,
                 route: Route::default(),
                 instead_of: None,
                 begun: self.next_begun(),
@@ -1118,6 +1159,7 @@ impl Main {
             checkout: new.checkout.clone(),
             several: None,
             tracks: false,
+            no_project: false,
             route: Route::default(),
             instead_of: None,
             begun: new.begun,
