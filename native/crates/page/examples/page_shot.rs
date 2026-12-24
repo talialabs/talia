@@ -1,13 +1,15 @@
 //! Pages from files into pictures, with the time each step takes, to compare them with a
 //! browser's (`native/scripts/pages`). One line per page on standard input:
-//! `<html file> <width> <dark|light> <scale> <png file>`; one JSON line back for each.
+//! `<html file> <width> <dark|light> <scale> <png file>`; one JSON line back for each. After the
+//! file may stand what a person then does, and there is a picture after each (`<png file>.1.png`):
+//! `move:x,y`, `click:x,y`, `wheel:x,y,down`, `key:name`.
 
 use std::io::{BufRead as _, Write as _};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use talia_native_page::{Fonts, Input, Look, Mouse, Page, Painter, Size};
+use talia_native_page::{Fonts, Held, Input, Look, Mouse, Page, Painter, Size};
 
 /// What of a page is in sight, in CSS pixels.
 const IN_SIGHT: f32 = 900.0;
@@ -36,7 +38,7 @@ impl Tools {
 
     fn page(&mut self, line: &str) -> Option<serde_json::Value> {
         let parts: Vec<&str> = line.split_whitespace().collect();
-        let [file, width, look, scale, out] = parts[..] else {
+        let [file, width, look, scale, out, ref acts @ ..] = parts[..] else {
             return None;
         };
         let size = Size {
@@ -65,6 +67,19 @@ impl Tools {
         page.paint(&mut self.painter, 0..sight, &mut pixels);
         let opened = since(start);
 
+        if !acts.is_empty() {
+            let mut clock = self.now();
+            let mut hints = Vec::new();
+            for (number, act) in acts.iter().enumerate() {
+                act_out(&mut page, act, &mut clock)?;
+                hints.extend(page.told().iter().map(|told| format!("{told:?}")));
+                let tall = page.pixels().1;
+                page.paint(&mut self.painter, 0..tall, &mut pixels);
+                write(&format!("{out}.{}.png", number + 1), &pixels, page.pixels())?;
+            }
+            return Some(json!({ "file": file, "acts": acts, "told": hints }));
+        }
+
         let mut moves = Vec::new();
         let mut redraws = Vec::new();
         for row in 0..12_u8 {
@@ -90,16 +105,7 @@ impl Tools {
         let at = Instant::now();
         page.paint(&mut self.painter, 0..tall, &mut pixels);
         let whole = since(at);
-        let picture = std::fs::File::create(out).ok()?;
-        let mut encoder = png::Encoder::new(std::io::BufWriter::new(picture), wide, tall);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
-        encoder
-            .write_header()
-            .ok()?
-            .write_image_data(&pixels)
-            .ok()?;
+        write(out, &pixels, (wide, tall))?;
         let places: Vec<_> = page.places();
         let places: Vec<_> = places
             .iter()
@@ -113,6 +119,65 @@ impl Tools {
             "redraws": redraws.len(), "scrollers": page.scrollers().len(), "memory": memory(),
         }))
     }
+}
+
+fn write(file: &str, pixels: &[u8], (wide, tall): (u32, u32)) -> Option<()> {
+    let picture = std::fs::File::create(file).ok()?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(picture), wide, tall);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(pixels).ok()
+}
+
+/// Does one thing to the page and lets half a second of its time pass.
+fn act_out(page: &mut Page, act: &str, clock: &mut Duration) -> Option<()> {
+    let (kind, rest) = act.split_once(':')?;
+    if kind == "key" {
+        for down in [true, false] {
+            let key = Input::Key {
+                down,
+                key: rest.to_owned(),
+                code: rest.to_owned(),
+                text: None,
+                again: false,
+                held: Held::default(),
+            };
+            page.input(key, *clock);
+        }
+    } else {
+        let numbers: Vec<f32> = rest.split(',').filter_map(|n| n.parse().ok()).collect();
+        let mouse = Mouse {
+            x: *numbers.first()?,
+            y: *numbers.get(1)?,
+            ..Mouse::default()
+        };
+        page.input(Input::Move(mouse), *clock);
+        match kind {
+            "click" => {
+                let down = Mouse {
+                    buttons: 1,
+                    ..mouse
+                };
+                page.input(Input::Down(down, 0), *clock);
+                page.input(Input::Up(mouse, 0), *clock);
+            }
+            "wheel" => {
+                let down = f64::from(*numbers.get(2)?);
+                page.input(Input::Wheel(mouse, 0.0, down), *clock);
+            }
+            _ => {}
+        }
+    }
+    let until = *clock + Duration::from_millis(500);
+    while let Some(next) = page.next().filter(|next| *next <= until) {
+        *clock = next.max(*clock + Duration::from_millis(1));
+        page.tick(*clock);
+    }
+    *clock = until;
+    page.tick(until);
+    Some(())
 }
 
 fn main() {

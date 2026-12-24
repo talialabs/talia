@@ -520,8 +520,21 @@ fn own_hint(doc: &BaseDocument, node: &Node) -> Option<String> {
 }
 
 /// Elements Blitz has no picture for.
-const UNKNOWN: [&str; 9] = [
-    "audio", "canvas", "embed", "frameset", "iframe", "math", "object", "select", "video",
+const UNKNOWN: [&str; 11] = [
+    "audio", "canvas", "embed", "frameset", "iframe", "math", "meter", "object", "progress",
+    "select", "video",
+];
+
+/// Kinds of `<input>` it draws as a line to write on, which they are not.
+const UNKNOWN_INPUTS: [&str; 8] = [
+    "color",
+    "date",
+    "datetime-local",
+    "file",
+    "month",
+    "range",
+    "time",
+    "week",
 ];
 
 /// Whether the page has scripts, or what in it cannot be shown.
@@ -534,6 +547,12 @@ fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
         let name: &str = &element.name.local;
         if UNKNOWN.contains(&name) {
             return Err(Unsupported::Element(name.to_owned()));
+        }
+        if name == "input"
+            && let Some(kind) = element.attr(local_name!("type"))
+            && UNKNOWN_INPUTS.contains(&kind)
+        {
+            return Err(Unsupported::Element(format!("input type={kind}")));
         }
         runs |= name == "script"
             || element
