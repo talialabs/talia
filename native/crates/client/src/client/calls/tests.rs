@@ -396,7 +396,6 @@ async fn what_the_actions_send_is_in_the_contracts() {
             stop_on_settle: true,
             tag: 1,
         }),
-        Action::CloseRun,
         Action::Answer {
             thread: thread(),
             request: request(),
