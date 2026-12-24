@@ -8,8 +8,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons (no key answers it), a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -82,6 +82,58 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## Keys and the menu bar
 
+- Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
+  whole window; a repeat presses nothing).
+- Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
+  approves and Escape declines the first approval of the open thread while the
+  keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
+  takes no key for half a second (or the double-click time), and as long after a key
+  answered the one before or any other key was pressed; a held key answers once.
+  `tests/it/answer_keys.rs` is the table of every key that answers, both ways. As a question's digits, the keys do
+  nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
+  Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
+  subagent or side chat.
+- What is typed while nothing has the keyboard goes to the end of the message (`composer.rs`,
+  `typed_beside`), also over a selection in an answer, as in the web app; not after a press on a
+  button or another control that is still there (`keys::notes_control`), which would have the
+  keyboard in a browser.
+- A second press answers nothing that was not there before the first. A key answers an approval or
+  a question only once its card has stood for half a second (the double-click time, at most a
+  second); a question counts again from each of its parts, and one out of sight takes no key
+  (`Main::approval_settled`, `question_settled`). A key that comes too early for a question starts
+  its time anew: the same digit again and again answers one part. When a question or approval goes,
+  Return in the message field sends nothing for as long (`return_settled`), unless words were typed
+  since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
+  there gives up, and nothing is trusted. The keyboard does not go from a
+  button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
+  the buttons below a question are others for each part. After a choice made by key the keyboard
+  is on the next part's choice, as in the web app.
+  `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
+  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  guard: one press does nothing on a button that answers an approval or a question when that button
+  has just come to where the pointer rests, by a new card, a list that closes, a new message or a
+  card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
+  (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
+  so is one that was on the button before. The press is not given to what was there before.
+  `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
+- Escape never takes the keyboard from a message field, the thread's or a side chat's
+  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
+  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  file, no question, no queued message being edited, nothing being dictated). The edit of a queued
+  message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
+- As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
+  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
+  into a folder or to the one above);
+  a list of the Changes tab opened by the keyboard has it and gives it back to its button;
+  Escape on "Add environment" does what "Cancel" does; Tab reaches the pin and the
+  "Project settings" sign of a project's line; F2 renames the row that has the keyboard.
+  Missing: F2 right after a click on a row.
 - With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
   shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
   keyboard sends (`app/tests/it/keys.rs`).
@@ -98,6 +150,19 @@ The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at 
 Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
 button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
 act there. A test counts the stops: a new button in a card belongs after the card.
+
+- What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
+  for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
+  anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
+  commit, scripts, tabs, recent threads), nor the same entry of a Mac's menu bar, which gets a key the window has left;
+  behind an `alertdialog` none at all. What works in a dialog is in `Main::passes_dialog`. The palette, the settings,
+  the usage page and the theme editor ask their own state. `keys::uncovered` stays for keys without a modifier: it
+  also knows menus, but answers after the key was taken. `tests/it/modal_keys.rs` opens every dialog of every scene
+  and presses every command.
+  Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
+  a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -821,6 +886,15 @@ children of the card, keyed `slot-<block>`, so that a press or the focus is kept
 grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
 takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
 first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
+
+The session and week rows (`app/limits.rs`) come from `client/limits.rs` `details`, compared with the redesigned card's
+own code (`tests/upstream/details_limits.mjs`, which reads that checkout): the thread's login alone, or the hubs it goes
+through (pooled by `usage/pools.rs`), and no row where the server never reported limits. One provider with one account
+and at most two windows has plain rows; else a row folds them, shut at first where there is a week, remembered per
+server and login. "Set up" opens the Usage page, whose question allows the access; it shows only while that question is
+open and the session may answer it. Not drawn: the reset beside a short window's name (the web's row is too narrow
+for it too), the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
+where the agent compacts by itself (the threshold is on the wire and not read).
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
@@ -913,7 +987,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   app access.
 - Once a second machine is known, every step of "Add project" and its two forms say
   which machine they work on ("On Desk"), and say so when it is not connected
-  (`app/src/app/adding.rs`, `add_project::machine`).
+  (`add_project::machine`). It starts with the choice of that machine, from those
+  that are connected and may add one (for a new project, also have a folder for
+  them); if only one can, it is taken without asking, and named. The dialog and the
+  forms then are the chosen server's own, while the window goes on showing its
+  server, so no step can ask or tell another machine; the window goes to the
+  machine when the project is there. A machine that left in between is said to be
+  away, and none takes its place (`app/src/app/adding.rs`). Not as the web app has
+  it: a row has no environment id and no pin button (the shown machine is marked
+  "Shown now", pinned ones come first), "New project" of the palette asks for the
+  machine first instead of in its form, and with no machine left a sentence says so
+  instead of an offer to connect one. A session whose rights are not known yet
+  counts as one that may; the server then refuses. A part that has only one
+  server's screen opens it with `Main::ask_add_project`, and the app asks for the
+  machine at its next step.
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list
@@ -1093,7 +1180,7 @@ is said of a refusal; held against the web's code by
   inline in the web's components, so it is not held against its code.
 - Saving a title or description reads the host first and sends only over the text
   the rewriting began with; else it shows the new text and waits for a second
-  press. "Close with comment" takes a second press, not sooner than 400 ms and
+  press. "Close with comment" takes a second press, not sooner than 0.7 s and
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
@@ -2164,7 +2251,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
   that pane the keys (finding 224). What closes a menu or a dialog still gives the focus back
   (`focus_return`, `modal`); whatever else takes a control away and wants the keyboard to go on
-  says `pane_view::focus` itself. A single pane keeps the rescue.
+  says `pane_view::focus` itself. A single pane keeps the rescue, except from the card of an
+  approval or a question.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
@@ -3911,8 +3999,7 @@ on this device (`sidebarThreadList`) and holds at once.
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
 - The search, its results, the top line and the project folders are those of the cards.
-- Not there: rows that slide to a new place, the fork's own top line, and the alarm clock of a snoozed
-  row.
+- Not there: rows that slide to a new place, and the fork's own top line.
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
   `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
 - `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
@@ -4514,7 +4601,7 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   shows nothing until the server does. "Try again" of an old message and what an app of an MCP
   server sends have no such row.
 - A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
-  has its mark and "waiting to be read".
+  has its three dots (below).
 - Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
   none blinks. A file's card says "Sending…" and cannot be saved.
 - `Main::hear` gives the row its time: a key's handler knows none.
@@ -4590,6 +4677,26 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
   (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
   "Check again".
 - Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
+## Lines of work in the conversation
+
+Refurnish's `WorkLog.tsx`: every line of the agent's work (a tool call, a group, a divider, a wake, a
+compaction, a fork marker, a notice) is `rows::work_line` (24 high, a 16 pt sign in a column of 24,
+`look::WORK`) with the space of `rows::apart` under it; none has a rule. A new kind of line uses
+both. The "Working" line keeps a rule only for a thread without a message field (one that runs under
+another), as refurnish does.
+
+Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
+fork lines (`plain` and `signed`) and the line of a context handoff (`context_handoff_view`) keep
+the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
+indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+counts can go (refurnish wraps it), and its duration is not in its label.
+
+A message not read yet, or still on its way, has three dots beside its bubble and no words
+(`events_view::pending` and `beside`); the words are in the help and the label. They are the one loop
+in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
+
+`turn_fold_view.rs` (the Labs switch) still has its own larger head with a rule under it.
 
 ## The logo
 

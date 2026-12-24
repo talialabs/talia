@@ -250,6 +250,7 @@ use talia_native_client::{
 
 use crate::events_view;
 use crate::field::Field;
+use crate::front::Front;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::speaker::Speaker;
@@ -300,6 +301,10 @@ pub struct App {
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
     /// is pressed renames it, though the keyboard has gone on to the message field.
     pub(crate) rename_next: Option<(Arc<str>, String)>,
+    /// The control that the last press of the pointer was on ([`crate::keys::notes_control`]).
+    pub(crate) pressed_control: Option<String>,
+    /// A message field has the keyboard, a pane's or a side chat's: digits are typed there.
+    pub(crate) in_field: bool,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
@@ -385,6 +390,15 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// Whether the last key pressed was Tab.
+    pub(crate) tabbed: bool,
+    /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
+    /// the web app. Off until the user has said that they want it.
+    pub bare_keys_approve: bool,
+    /// When the last key was pressed and the one before it, by the window's clock.
+    pub(crate) pressed_at: [Option<f64>; 2],
+    /// The question or the approval the keyboard is in (`keys::hands_on_nothing`).
+    pub(crate) answering: Option<String>,
     /// What the next drawing moves although nobody pressed anything.
     pub(crate) news: news::News,
     pub(crate) rows: talia_native_parts::list::Rows,
@@ -521,6 +535,10 @@ pub struct Main {
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
     pub(crate) card_corner: std::cell::Cell<bool>,
+    /// As last drawn: the dialog in front of the window.
+    pub(crate) front: std::cell::Cell<Front>,
+    /// As last drawn: a menu or a list lies over the window.
+    pub(crate) listed_over: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -662,6 +680,8 @@ pub struct Card {
     /// The diffs are shown.
     pub diff: bool,
     pub error: Option<String>,
+    /// When the card came up, by the window's clock.
+    pub(crate) shown: Option<f64>,
 }
 
 /// How far the questions of one request are.
@@ -677,6 +697,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Since when the question at [`Self::index`] has been on the screen.
+    pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
 }
@@ -820,6 +842,8 @@ impl App {
             caret_left: None,
             presses: crate::steady::Presses::default(),
             rename_next: None,
+            pressed_control: None,
+            in_field: false,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
@@ -855,6 +879,10 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            tabbed: false,
+            bare_keys_approve: false,
+            pressed_at: [None, None],
+            answering: None,
             news: news::News::default(),
             rows: talia_native_parts::list::Rows::default(),
             network: None,
@@ -1494,6 +1522,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);
     changed |= app.go_on_from_parted(tx);
     changed |= app.settle_profile_deletions();
@@ -1794,6 +1823,8 @@ impl Main {
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),
+            front: std::cell::Cell::default(),
+            listed_over: std::cell::Cell::default(),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -2018,7 +2049,7 @@ impl Main {
 
     /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
     /// dialog that has the keyboard need not be named here.
-    fn covered(&self) -> bool {
+    pub(crate) fn covered(&self) -> bool {
         self.settings_page().is_some()
             || self.page().is_some()
             || self.palette().is_some()
@@ -2037,6 +2068,7 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        self.compose_after_approval(tx);
         // A message that was asked for in a thread that was not there yet.
         let found = self.take_found();
         if !was_there && self.thread().is_some() {

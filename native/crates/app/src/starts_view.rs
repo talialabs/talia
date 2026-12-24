@@ -23,7 +23,7 @@ fn over(key: &str, card: El) -> El {
         .child(card)
 }
 
-/// A switch with its title and a line under it.
+/// A switch of a form that adds a project, with its title and a line under it.
 fn switch_line(
     look: &Look,
     key: &str,
@@ -36,7 +36,7 @@ fn switch_line(
         .key(format!("{key}-switch"))
         .label(title.to_owned())
         .on_press(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.adding_main() {
                 press(main);
             }
         });
@@ -77,6 +77,7 @@ use talia_native_client::wire::Project;
 
 use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{keycap, keys_of};
 use crate::settings_page::switch;
@@ -315,6 +316,11 @@ pub(crate) fn frame(look: &Look, name: &str) -> El {
         .key("draft-menu")
         .role("menu")
         .label(name.to_owned())
+        .closes_when_left(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.threads.menu = None;
+            }
+        })
         .px(6.0)
         .py(6.0)
         .mb(4.0)

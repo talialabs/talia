@@ -3,6 +3,7 @@
 
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
+use crate::left::Left as _;
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::tables;
@@ -22,6 +23,7 @@ use crate::app::{App, Main, Screen};
 use crate::diff_comments::SUBMIT_KEYS;
 use crate::icons;
 use crate::issue_links_view;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
@@ -188,7 +190,9 @@ pub(crate) fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> 
 fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
     let open = main.issues.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "issue-menu", |app: &mut App| {
+            act(app, Main::close_issue_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
 }
 
@@ -224,7 +228,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .box_shadow(look.raised_shadow)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_issue_menu))
+        .closes(|app: &mut App| act(app, Main::close_issue_menu))
         .children(rows)
 }
 
@@ -1980,7 +1984,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
         .size(24.0, 22.0)
-        .expanded(open)
+        .opens_list(open, "issue-menu", move |app: &mut App| act(app, close))
         .on_press(move |app: &mut App| act(app, |main| toggle(main, &toggled)));
     let menu = open.then(|| {
         let scrim = crate::floats::scrim(
@@ -2016,7 +2020,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .fill(look.raised)
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
-            .on_escape(move |app: &mut App, _: &mut Tx| act(app, close))
+            .closes(move |app: &mut App| act(app, close))
             .children(choices)
             .anchored(
                 pane_view::way_back(how.main, &key),
@@ -2272,7 +2276,10 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .shortcut(SUBMIT_KEYS)
         .show_shortcut()
         .disabled(locked || empty)
-        .on_press(|app: &mut App| act(app, Main::post_comment))
+        // It stands where the button that opened the box was.
+        .on_press(keys::meant(|app: &mut App, _: &mut Tx| {
+            act(app, Main::post_comment)
+        }))
         .build(&look.kit)
         .key("issue-send");
     col()

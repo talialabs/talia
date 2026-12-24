@@ -1,6 +1,6 @@
-// Writes expected/limits.json: what the redesigned web app's details card says of a thread's usage
-// limits, and whether it warns of a low session, from its own code, for made-up providers. Needs
-// `. scripts/upstream-env.sh`, then `node limits.mjs`.
+// Writes expected/limits.json: whether the redesigned web app warns of a low session and which other
+// login it offers, from its own code, for made-up providers. The rows of the details card are in
+// details_limits.mjs. Needs `. scripts/upstream-env.sh`, then `node limits.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -108,7 +108,6 @@ try {
   for (const name of ["usageLimits", "usageLimitsCopy", "hostClassification"]) {
     put(`${name}.ts`, local(read(`packages/shared/src/${name}.ts`)));
   }
-  put("logic.ts", local(read("apps/web/src/components/chat/ThreadDetailsUsage.logic.ts")));
   const names = read("packages/contracts/src/model.ts").match(
     /^export const PROVIDER_DISPLAY_NAMES[\s\S]*?\n};\n/m,
   )[0];
@@ -161,68 +160,7 @@ export { ownSessionLimit, resolveLowLimitSignal, resolveLowLimitSwitchTarget };
 
   const shared = await import(join(dir, "usageLimits.ts"));
   const copy = await import(join(dir, "usageLimitsCopy.ts"));
-  const logic = await import(join(dir, "logic.ts"));
   const low = await import(join(dir, "composer.ts"));
-
-  // The rows of `ThreadDetailsUsage`, which is a component: its steps, in its order.
-  const card = (providers, sources, instanceId, chosen, open) => {
-    const resolved = logic.resolveThreadDetailsLimits(instanceId, chosen, providers, sources, NOW);
-    const quotas = logic.resolveThreadHttpQuotas(instanceId, sources);
-    const limits = resolved?.kind === "instance" ? resolved.limits : undefined;
-    const ownNotice =
-      resolved === null
-        ? "This provider has not reported usage limits."
-        : limits
-          ? copy.limitsNotice(limits)
-          : null;
-    const driver = providers.find((entry) => entry.instanceId === instanceId)?.driver;
-    const row = (window) => ({
-      driver,
-      window,
-      runsOutBeforeReset: shared.remainingPercent(window) > 0 && shared.projectRunOut(window, NOW) !== null,
-    });
-    const rows = [
-      ...(ownNotice ? [] : (limits?.windows ?? [])).map(row),
-      ...quotas.map(({ window }) => row(window)),
-    ];
-    const poolNotice =
-      ownNotice !== null ? shared.limitPoolNotice(instanceId, providers, sources) : null;
-    const notice = quotas.length > 0 ? null : (poolNotice ?? ownNotice);
-    if (notice || !rows.length) {
-      return {
-        status: poolNotice && !sources.some((source) => source.error) ? "Not linked" : "Unavailable",
-        notice: notice ?? "No usage windows reported.",
-      };
-    }
-    const fold = logic.foldLimitRows(rows, chosen);
-    const groups = logic.groupLimitRows(open ? rows : fold.shown);
-    return {
-      hidden: fold.hidden.length,
-      groups: groups.map((group) => ({
-        tiles: group.rows.map(({ window, runsOutBeforeReset }) => {
-          const left = shared.remainingPercent(window);
-          const weekly = (window.windowDurationMins ?? 0) >= 24 * 60 || /week/i.test(window.label);
-          const scoped =
-            weekly && window.id.startsWith("seven_day_")
-              ? /^Weekly\s*·\s*(.+)$/i.exec(window.label)?.[1]
-              : undefined;
-          const label = scoped ?? window.label;
-          return {
-            label,
-            left,
-            tone: logic.limitTone(left, runsOutBeforeReset),
-            runsOut: runsOutBeforeReset,
-            wide: logic.isWideLimitLabel(label),
-            runsOutText: runsOutBeforeReset ? copy.formatRunsOutIn(window, NOW) : null,
-            resetsIn:
-              window.resetsAt && Date.parse(window.resetsAt) > NOW
-                ? copy.formatDuration(Date.parse(window.resetsAt) - NOW)
-                : null,
-          };
-        }),
-      })),
-    };
-  };
 
   const answers = Object.entries(CASES).map(([name, [providers, chosen = null, sources = []]]) => {
     const signal = low.resolveLowLimitSignal(providers[0], providers, sources, "e", chosen ?? undefined, NOW);
@@ -230,8 +168,6 @@ export { ownSessionLimit, resolveLowLimitSignal, resolveLowLimitSwitchTarget };
       name,
       config: { providers, usageLimitSources: sources },
       model: chosen,
-      card: card(providers, sources, providers[0].instanceId, chosen, false),
-      open: card(providers, sources, providers[0].instanceId, chosen, true),
       low:
         signal === null
           ? null

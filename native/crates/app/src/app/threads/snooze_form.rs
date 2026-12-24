@@ -93,15 +93,16 @@ impl Main {
         })
     }
 
-    /// One more or one less of a length's field, and never less than none.
+    /// One more or one less of a length's field, if there is one.
     pub fn step_snooze_field(&mut self, field: Field, by: i32) {
         let Some(text) = self.snooze_field(field) else {
             return;
         };
-        let typed = text.text.trim().replace(',', ".");
-        let count: f64 = typed.parse().unwrap_or(0.0);
+        let Some(next) = snooze::stepped(&text.text, by) else {
+            return;
+        };
         // In place: a new one would not have the keyboard.
-        text.replace_text(format!("{}", (count.floor() + f64::from(by)).max(0.0)));
+        text.replace_text(next);
         self.snooze_form_typed();
     }
 

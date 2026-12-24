@@ -1,15 +1,19 @@
 //! What is done with a turn: plan mode, compacting, the queue, going back, forks: the state, and what
 //! changes it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::attached::{self, Attached};
 use talia_native_client::browse::write_new;
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::places::files::{self, File};
+use talia_native_client::send::{self, Picture};
 use talia_native_client::thread::task_line::TaskLine;
 use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::timeline::Row;
@@ -38,6 +42,8 @@ pub struct State {
     edits: HashMap<String, QueueEdit>,
     /// All of a long queue is shown.
     pub queue_all: bool,
+    /// The queued messages that are shown in full, by message.
+    pub queue_open: HashSet<String>,
     /// The queued message being dragged, and the place it would be dropped at.
     queue_drag: Option<(String, usize)>,
     pub banners: super::banners::State,
@@ -54,6 +60,28 @@ struct QueueEdit {
     /// edit while another thread is open.
     aside: String,
     saving: bool,
+    /// Of the files the message carries, those taken off in this edit, by their ids.
+    removed: HashSet<String>,
+}
+
+/// Where the files and pictures that an edit adds are kept, as the web app keeps a draft of its
+/// own for the edit: the thread's own message keeps what it has.
+fn edit_key(thread: &str) -> String {
+    format!("{thread}\u{241f}edit")
+}
+
+pub(super) fn is_edit_key(key: &str) -> bool {
+    key.ends_with("\u{241f}edit")
+}
+
+/// An edit of a queued message on its way.
+struct Saving {
+    thread: String,
+    run: String,
+    text: String,
+    removed: HashSet<String>,
+    pictures: Vec<Picture>,
+    files: Vec<File>,
 }
 
 /// The question where in the workspace to save a plan.
@@ -122,6 +150,111 @@ impl Main {
         self.queued_edit().map(|edit| edit.run.as_str())
     }
 
+    /// Where what is attached to `thread` goes: into the queued message that is edited, when one
+    /// is.
+    pub(super) fn attaching_to(&self, thread: &str) -> String {
+        match self.turns.edits.contains_key(thread) {
+            true => edit_key(thread),
+            false => thread.to_owned(),
+        }
+    }
+
+    /// Where the open edit keeps what it adds.
+    #[must_use]
+    pub fn edit_files(&self) -> Option<String> {
+        self.editing_queued()?;
+        self.thread_id().map(edit_key)
+    }
+
+    /// What the edited message carries on the server, and whether this edit takes it off.
+    #[must_use]
+    pub fn edited_attachments(&self) -> Vec<(Attached, bool)> {
+        let Some(edit) = self.queued_edit() else {
+            return Vec::new();
+        };
+        let thread = self.thread();
+        let one = thread.and_then(|thread| thread.queued.iter().find(|one| one.run == edit.run));
+        let Some(one) = one else {
+            return Vec::new();
+        };
+        let all = attached::attached(&one.attachments).into_iter();
+        all.map(|file| {
+            let removed = edit.removed.contains(&file.id);
+            (file, removed)
+        })
+        .collect()
+    }
+
+    /// Takes a file off the edited message, or puts it back. Nothing changes on the server until
+    /// the edit is saved.
+    pub fn toggle_edited_attachment(&mut self, id: &str) {
+        let off = (self.edited_attachments().into_iter()).find(|(file, _)| file.id == id);
+        let Some((_, removed)) = off else {
+            return;
+        };
+        if removed && !self.edit_files().is_some_and(|key| self.room_for(&key)) {
+            return;
+        }
+        if let Some(edit) = self.queued_edit_mut()
+            && !edit.removed.remove(id)
+        {
+            edit.removed.insert(id.to_owned());
+        }
+    }
+
+    /// How many of the message's own files the edit of `key` still has.
+    pub(super) fn kept_by_edit(&self, key: &str) -> usize {
+        if self.edit_files().as_deref() != Some(key) {
+            return 0;
+        }
+        let kept = self.edited_attachments().into_iter();
+        kept.filter(|(_, removed)| !removed).count()
+    }
+
+    /// What the edit of `thread` added goes with the edit that is thrown away.
+    fn drop_edit_files(&mut self, thread: &str) {
+        let key = edit_key(thread);
+        self.forget_coming(&key);
+        self.forget_foreign(&key);
+        self.field.take(&key);
+        let files = self.take_files(&key);
+        self.release_uploads(&files);
+    }
+
+    /// What was added to an edit that cannot be saved any more goes to the thread's own message.
+    fn keep_edit_files(&mut self, thread: &str) {
+        let key = edit_key(thread);
+        let pictures = self.field.take(&key);
+        self.field.give_back(thread, pictures);
+        let files = self.take_files(&key);
+        self.give_files_back(thread, files);
+        // What is not here yet follows.
+        self.move_coming(&key, thread);
+        self.move_foreign(&key, thread);
+        let waiting = self.unsent.uploads.iter_mut();
+        for (of, _) in waiting.filter(|(of, _)| *of == key) {
+            thread.clone_into(of);
+        }
+    }
+
+    /// Something the open edit adds is not at the server yet.
+    #[must_use]
+    pub fn edit_is_adding(&self) -> bool {
+        self.edit_files().is_some_and(|key| self.adding_to(&key))
+    }
+
+    fn adding_to(&self, key: &str) -> bool {
+        self.pictures_coming(key) > 0 || self.files_coming(key) > 0 || !self.files_ready_of(key)
+    }
+
+    /// The message of `key` holds a file or a picture, or one is on its way to it.
+    fn has_attached(&self, key: &str) -> bool {
+        !self.pictures_for(key).is_empty()
+            || !self.files_for(key).is_empty()
+            || self.pictures_coming(key) > 0
+            || self.files_coming(key) > 0
+    }
+
     /// The open thread's.
     fn queued_edit(&self) -> Option<&QueueEdit> {
         self.turns.edits.get(self.thread_id()?)
@@ -176,6 +309,7 @@ impl Main {
     /// Of a thread that is gone.
     pub(super) fn forget_queued_edit(&mut self, thread: &str) {
         self.turns.edits.remove(thread);
+        self.drop_edit_files(thread);
     }
 
     /// What this pane's edits of queued messages hold, by thread: to be kept on the disk.
@@ -224,8 +358,10 @@ impl Main {
         };
         let mut queued = thread.queued.iter();
         let queued = queued.find(|one| one.run == kept.run && one.editable);
-        // It says this already: the edit was saved.
-        let saved = queued.is_some_and(|one| one.text.trim() == kept.text.trim());
+        // It says this already, and nothing was added: the edit was saved.
+        let key = edit_key(&id);
+        let added = !self.pictures_for(&key).is_empty() || !self.files_for(&key).is_empty();
+        let saved = !added && queued.is_some_and(|one| one.text.trim() == kept.text.trim());
         let waits = queued.is_some();
         let Some(kept) = self.unsent.edits.remove(&id) else {
             return;
@@ -240,10 +376,14 @@ impl Main {
                 original: kept.original,
                 aside: self.draft_words(),
                 saving: false,
+                removed: HashSet::new(),
             };
             self.turns.edits.insert(id, edit);
             self.set_draft_words(&kept.text);
-        } else if kept.text.trim() != kept.original.trim() {
+            return;
+        }
+        self.keep_edit_files(&id);
+        if added || kept.text.trim() != kept.original.trim() {
             self.put_back(&id, kept.text);
             // What went with the queued message went with it: its chips would name nothing.
             self.follow_chips(&id);
@@ -270,11 +410,14 @@ impl Main {
         };
         let (thread, text) = (thread.id.clone(), one.text.clone());
         self.finish_recording_before_edit(&thread);
+        // What an edit added that was never seen again, after the app ended.
+        self.keep_edit_files(&thread);
         let edit = QueueEdit {
             run: run.to_owned(),
             original: text.clone(),
             aside: self.draft_words(),
             saving: false,
+            removed: HashSet::new(),
         };
         self.turns.edits.insert(thread, edit);
         self.set_draft_words(&text);
@@ -316,6 +459,9 @@ impl Main {
             return;
         }
         if let Some(edit) = self.take_queued_edit() {
+            if let Some(thread) = self.thread_id().map(str::to_owned) {
+                self.drop_edit_files(&thread);
+            }
             self.leave_quotes();
             self.set_message_words(edit.aside);
         }
@@ -333,60 +479,155 @@ impl Main {
     /// What Send does while a queued message is edited.
     pub(super) fn save_queued_edit(&mut self) {
         let text = self.message_to_send();
-        let Some(edit) = self.queued_edit().filter(|edit| !edit.saving) else {
-            return;
-        };
-        if text.is_empty() {
-            return;
-        }
-        if text == edit.original.trim() {
-            self.cancel_queued_edit();
-            return;
-        }
-        let run = edit.run.clone();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let id = self.new_id("command");
-        let command = queue::edit(&id, &thread, &run, &text);
+        if self.queued_edit().is_none_or(|edit| edit.saving) || text.is_empty() {
+            return;
+        }
+        let key = edit_key(&thread);
+        self.renew_files_of(&key);
+        let pictures = self.pictures_for(&key).to_vec();
+        let files = self.files_for(&key).to_vec();
+        let Some(edit) = self.queued_edit() else {
+            return;
+        };
+        let (run, removed) = (edit.run.clone(), edit.removed.clone());
+        // Also what is still on its way: it is not thrown away as if nothing had been done.
+        let changed = !removed.is_empty() || self.has_attached(&key);
+        if !changed && text == edit.original.trim() {
+            self.cancel_queued_edit();
+            return;
+        }
+        if self.adding_to(&key) {
+            let why = "Wait for the uploads, or retry or remove the ones that failed.";
+            self.notice = Some(why.to_owned());
+            return;
+        }
+        let thread_shown = self.thread();
+        let one = thread_shown.and_then(|shown| shown.queued.iter().find(|one| one.run == run));
+        let Some(one) = one else {
+            return;
+        };
+        let message = one.message.clone();
+        // Left out while nothing of them changes: the server keeps what the message has.
+        let kept = changed.then(|| {
+            let all = one.attachments.iter();
+            let kept =
+                all.filter(|file| !(file["id"].as_str()).is_some_and(|id| removed.contains(id)));
+            kept.cloned().collect::<Vec<Value>>()
+        });
         if let Some(edit) = self.queued_edit_mut() {
             edit.saving = true;
         }
         self.notice = None;
-        self.call(Call::command(command), move |main, answer| {
-            let edit = main.turns.edits.get_mut(&thread);
-            let Some(edit) = edit.filter(|edit| edit.run == run) else {
-                return;
-            };
-            edit.saving = false;
-            if answer.is_err() {
-                main.say(Some(&thread), "Could not save the edited queued message.");
-                return;
-            }
-            let shown = main.thread_id() == Some(thread.as_str());
-            // While another thread is open the edit's words are kept beside its field.
-            let words = if shown {
-                main.message_words()
-            } else {
-                main.turns.edits[&thread].aside.clone()
-            };
-            if writing::as_sent(&words).trim() != text {
-                // What was typed while it was saved stays, to be saved again.
-                if let Some(edit) = main.turns.edits.get_mut(&thread) {
-                    edit.original = text;
+        let saving = Saving {
+            thread,
+            run,
+            text,
+            removed,
+            pictures,
+            files,
+        };
+        if saving.pictures.is_empty() {
+            self.send_queued_edit(saving, kept, Value::Null);
+            return;
+        }
+        let ask = send::persist(&saving.thread, &message, &saving.pictures);
+        self.call(ask, move |main, answer| {
+            let stored = answer
+                .ok()
+                .and_then(|mut answer| answer.get_mut("attachments").map(Value::take));
+            match stored {
+                Some(stored) => {
+                    let stored = send::with_sources(stored, &saving.pictures);
+                    main.send_queued_edit(saving, kept, stored);
                 }
-                if shown {
-                    let said = "The earlier edit was saved. Review your newer changes and save \
-                                again.";
-                    main.notice = Some(said.to_owned());
-                }
-            } else if shown {
-                main.end_queued_edit();
-            } else {
-                // Saved while another thread is open: its own words are still in the drafts.
-                main.turns.edits.remove(&thread);
+                None => main.queued_edit_failed(&saving.thread, &saving.run),
             }
         });
+    }
+
+    /// The command of an edit, with what it adds already at the server.
+    fn send_queued_edit(&mut self, saving: Saving, kept: Option<Vec<Value>>, stored: Value) {
+        let all = kept.map(|mut all| {
+            if let Value::Array(stored) = stored {
+                all.extend(stored);
+            }
+            files::with(Value::Array(all), &saving.files)
+        });
+        let id = self.new_id("command");
+        let command = queue::edit(&id, &saving.thread, &saving.run, &saving.text, all);
+        self.call(Call::command(command), move |main, answer| {
+            if answer.is_err() {
+                main.queued_edit_failed(&saving.thread, &saving.run);
+            } else {
+                main.queued_edit_saved(saving);
+            }
+        });
+    }
+
+    fn queued_edit_failed(&mut self, thread: &str, run: &str) {
+        let edit = self.turns.edits.get_mut(thread);
+        if let Some(edit) = edit.filter(|edit| edit.run == run) {
+            edit.saving = false;
+            self.say(Some(thread), "Could not save the edited queued message.");
+        }
+    }
+
+    fn queued_edit_saved(&mut self, saving: Saving) {
+        let Saving {
+            thread,
+            run,
+            text,
+            removed,
+            pictures,
+            files,
+        } = saving;
+        let edit = self.turns.edits.get_mut(&thread);
+        let Some(edit) = edit.filter(|edit| edit.run == run) else {
+            return;
+        };
+        edit.saving = false;
+        edit.removed.retain(|id| !removed.contains(id));
+        let mut newer = !edit.removed.is_empty();
+        // What the message has now is no longer waiting to be added.
+        let key = edit_key(&thread);
+        let mut left = self.field.take(&key);
+        left.retain(|one| {
+            !pictures
+                .iter()
+                .any(|sent| Arc::ptr_eq(&sent.bytes, &one.bytes))
+        });
+        let mut left_files = self.take_files(&key);
+        left_files.retain(|one| !files.iter().any(|sent| sent.tag == one.tag));
+        // And what was added while it was saved is still to be saved, also before it is here.
+        newer |= !left.is_empty() || !left_files.is_empty();
+        newer |= self.pictures_coming(&key) > 0 || self.files_coming(&key) > 0;
+        self.field.give_back(&key, left);
+        self.give_files_back(&key, left_files);
+        let shown = self.thread_id() == Some(thread.as_str());
+        // While another thread is open the edit's words are kept beside its field.
+        let words = if shown {
+            self.message_words()
+        } else {
+            self.turns.edits[&thread].aside.clone()
+        };
+        if newer || writing::as_sent(&words).trim() != text {
+            // What was done while it was saved stays, to be saved again.
+            if let Some(edit) = self.turns.edits.get_mut(&thread) {
+                edit.original = text;
+            }
+            if shown {
+                let said = "The earlier edit was saved. Review your newer changes and save again.";
+                self.notice = Some(said.to_owned());
+            }
+        } else if shown {
+            self.end_queued_edit();
+        } else {
+            // Saved while another thread is open: its own words are still in the drafts.
+            self.turns.edits.remove(&thread);
+        }
     }
 
     /// Puts the field's text aside and takes the other one, for the thread of the edit: when it
@@ -426,11 +667,16 @@ impl Main {
         let Some(edit) = self.take_queued_edit() else {
             return;
         };
-        let changed = self.message_words().trim() != edit.original.trim();
-        if changed && edit.aside.is_empty() {
+        // What was taken off or added is as much of the edit as its words are.
+        let changed = !edit.removed.is_empty()
+            || self.has_attached(&edit_key(&thread))
+            || self.message_words().trim() != edit.original.trim();
+        if changed && edit.aside.is_empty() && !self.has_attached(&thread) {
+            self.keep_edit_files(&thread);
             self.lost_queued_edit(&thread, true);
             return;
         }
+        self.drop_edit_files(&thread);
         self.set_message_words(edit.aside);
         if changed {
             self.lost_queued_edit(&thread, false);

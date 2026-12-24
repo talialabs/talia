@@ -274,6 +274,8 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         .radius(5.0)
         .center()
         .role("button")
+        .focusable(true)
+        .preserve_focus_on_press(true)
         .label(format!("Project settings for {name}"))
         .hover_fill(look.hover)
         .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
@@ -320,9 +322,7 @@ impl Offer {
         match self {
             Self::Add => {
                 close(app);
-                if let Some(main) = app.main_mut() {
-                    main.open_add_project();
-                }
+                app.add_project();
             }
             Self::All => {
                 close(app);

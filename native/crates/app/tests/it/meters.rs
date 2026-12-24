@@ -1,0 +1,266 @@
+//! The details card's session, week and context rows.
+
+use std::sync::Arc;
+
+use rune::{Color, ElementInfo, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::pages::Page;
+use talia_native_client::{Action, Event, Store};
+
+use crate::window::{actions, main_of};
+use crate::{FRAME, scene, scene_folder, settle};
+
+fn find(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+}
+
+fn at(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    find(runtime, key).unwrap_or_else(|| panic!("no {key}"))
+}
+
+fn said(runtime: &Runtime<App>, key: &str) -> String {
+    at(runtime, key).label.unwrap_or_default()
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    at(runtime, key);
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The colour of `words` drawn inside the element with `key`.
+fn ink(runtime: &Runtime<App>, key: &str, words: &str) -> Color {
+    let inside = format!("{}/", at(runtime, key).path);
+    let mut all = runtime.elements().into_iter();
+    let found = all.find(|one| one.path.starts_with(&inside) && one.text.as_deref() == Some(words));
+    let found = found.unwrap_or_else(|| panic!("no {words} in {key}"));
+    found.text_color.expect("a colour of the words")
+}
+
+#[test]
+fn a_provider_with_a_session_and_a_week_has_a_plain_row_for_each() {
+    let runtime = scene("limits-plain");
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 62% left"));
+    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 39% left"));
+    assert!(runtime.find("limits-fold-0").is_none());
+    for key in ["limit-five_hour", "limit-seven_day", "context-parts"] {
+        assert!((at(&runtime, key).rect[3] - 28.0).abs() < 0.5, "{key}");
+    }
+    // The button that compacts stands beside the context's row, not in it.
+    let row = at(&runtime, "context-parts").rect;
+    let compact = at(&runtime, "compact").rect;
+    assert_eq!([compact[2], compact[3]], [24.0, 24.0]);
+    assert!((compact[0] - (row[0] + row[2]) - 4.0).abs() < 0.5);
+    let bar = at(&runtime, "context-bar").rect;
+    assert!(bar[2] > 76.0, "the bar takes the free width: {bar:?}");
+}
+
+#[test]
+fn more_windows_than_two_stand_behind_one_row_that_is_shut_at_first() {
+    let mut runtime = scene("limits");
+    assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
+    assert_eq!(at(&runtime, "limits-fold-0").expanded, Some(false));
+    assert!(runtime.find("limit-five_hour").is_none());
+    press(&mut runtime, "limits-fold-0");
+    assert_eq!(said(&runtime, "limits-fold-0"), "Usage limits");
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 59% left"));
+    assert!(said(&runtime, "limit-seven_day_fable").starts_with("Weekly · Fable: 88% left"));
+    press(&mut runtime, "limits-fold-0");
+    assert!(runtime.find("limit-five_hour").is_none());
+}
+
+#[test]
+fn an_opened_row_of_limits_stays_open_for_its_server_alone() {
+    let folder = scene_folder();
+    let started = || {
+        let mut runtime = scene("limits");
+        let store = Store::in_home(&folder);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.load_preferences(store);
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let mut first = started();
+    press(&mut first, "limits-fold-0");
+    drop(first);
+    let mut again = started();
+    assert!(again.find("limit-five_hour").is_some());
+    again.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"] = json!({"environmentId": "another", "label": "Another"});
+        main.set_config(&config);
+    });
+    settle(&mut again);
+    assert!(again.find("limit-five_hour").is_none(), "another machine");
+}
+
+/// A login of Claude's with `usage` as its limits, none when `Null`.
+fn login(instance: &str, usage: Value) -> Value {
+    let mut one = json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,
+        "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+        "models": [{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5", "isDefault": true}]});
+    if !usage.is_null() {
+        one["usageLimits"] = usage;
+    }
+    one
+}
+
+fn used(percent: u8) -> Value {
+    json!({"checkedAt": "2026-12-21T11:59:00.000Z", "windows": [
+        {"id": "five_hour", "kind": "session", "label": "Session", "usedPercent": percent}]})
+}
+
+/// The thread on the second of two logins of one provider, the first of which has 62 % left.
+fn second_of_two(runtime: &mut Runtime<App>, usage: Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"settings": {},
+            "providers": [login("claudeAgent", used(38)), login("second", usage)]}));
+        main.choose_model("second", "claude-opus-5-5");
+    });
+    settle(runtime);
+}
+
+#[test]
+fn another_login_of_the_same_provider_never_lends_its_numbers() {
+    let mut runtime = scene("limits-plain");
+    let lent = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.label.is_some_and(|words| words.contains("62% left")))
+    };
+    second_of_two(&mut runtime, Value::Null);
+    assert!(!lent(&runtime));
+    assert!(
+        runtime.find("limits").is_none(),
+        "nothing was ever reported"
+    );
+    second_of_two(
+        &mut runtime,
+        json!({"checkedAt": "2026-12-21T11:59:00.000Z", "windows": [],
+            "unavailable": {"reason": "unsupported"}}),
+    );
+    assert!(!lent(&runtime));
+    let row = at(&runtime, "limits-status");
+    assert!(
+        row.help
+            .is_some_and(|words| words.contains("no subscription limits"))
+    );
+    second_of_two(&mut runtime, used(5));
+    assert!(!lent(&runtime));
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 95% left"));
+}
+
+#[test]
+fn what_the_server_never_reported_has_no_row_and_no_button() {
+    let runtime = scene("limits-never");
+    assert!(runtime.find("limits").is_none());
+    assert!(said(&runtime, "context-parts").starts_with("Context: N/A"));
+    assert!(runtime.find("compact").is_none());
+}
+
+#[test]
+fn limits_the_server_may_not_read_offer_set_up_to_who_may_allow_it() {
+    let mut runtime = scene("limits-access");
+    press(&mut runtime, "limits-set-up");
+    assert_eq!(main_of(&runtime).page(), Some(Page::Usage));
+
+    let mut runtime = scene("limits-access");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(false))
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("limits-set-up").is_none());
+    ink(&runtime, "limits-access", "Unavailable");
+}
+
+#[test]
+fn a_share_running_short_is_coloured() {
+    let plain = scene("limits-plain");
+    let eighty = scene("limits-eighty");
+    let ninety = scene("limits-ninety");
+    let context = |runtime, words| ink(runtime, "context-parts", words);
+    let [muted, warning, error] = [
+        context(&plain, "38%"),
+        context(&eighty, "80%"),
+        context(&ninety, "90%"),
+    ];
+    assert_ne!(muted, warning);
+    assert_ne!(warning, error);
+    // 20 % left warns, 10 % left is an error.
+    let row = |runtime, words| ink(runtime, "limit-five_hour", words);
+    assert_ne!(row(&plain, "62%"), row(&eighty, "20%"));
+    assert_ne!(row(&eighty, "20%"), row(&ninety, "10%"));
+}
+
+/// The commands to compact that the app has sent, with their numbers.
+fn compactions(runtime: &Runtime<App>) -> Vec<u64> {
+    let all = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == "orchestration.dispatchCommand" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    all.collect()
+}
+
+#[test]
+fn a_double_press_on_compact_asks_the_agent_once() {
+    let mut runtime = scene("compact");
+    // The thread has come to rest, so that it may be compacted.
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let done = |id: &str| id != "third" && id != "going";
+        thread.items = { thread.items.iter() }
+            .filter(|item| done(&item.id))
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        thread.runs = { thread.runs.iter() }
+            .filter(|run| run.id != "r4")
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        view.thread = Some(Arc::new(thread));
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).turn_over = true;
+        }
+        view.shell = shell.into();
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).compact_unavailable(), None);
+    let [x, y, width, height] = at(&runtime, "compact").rect;
+    let [x, y] = [x + width / 2.0, y + height / 2.0];
+    let click = |runtime: &mut Runtime<App>| {
+        runtime.pointer_down(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_up(x, y);
+        runtime.frame(FRAME);
+    };
+    click(&mut runtime);
+    let first = compactions(&runtime);
+    assert_eq!(first.len(), 1);
+    // The server has taken it before the second press of the pair arrives.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number: first[0],
+            answer: Ok(json!({"sequence": 1})),
+        });
+    });
+    runtime.frame(FRAME);
+    assert_eq!(main_of(&runtime).compact_unavailable(), None);
+    click(&mut runtime);
+    assert_eq!(compactions(&runtime).len(), 1);
+}

@@ -15,7 +15,7 @@ use talia_native_client::workflows::tool::Member;
 use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -158,27 +158,28 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
     };
     let model = told.map(|told| told.model.clone()).unwrap_or_default();
     let account = told.and_then(|told| told.account.as_ref()).map(Kept::lend);
-    let logo = agent_sign::logo(look, &agent.driver, 14.0);
+    let logo = agent_sign::logo(look, &agent.driver, 16.0);
     let sign = agent_sign::beside(look, logo, account, look.window);
     let line = row()
         .key("subagent")
         .h(24.0)
-        .gap(10.0)
+        .gap(6.0)
         .pr(6.0)
         .items_center()
         .radius(6.0)
-        .child(sign)
+        // Wider than its column only with an account's tab.
+        .child(row().min_w(24.0).center().child(sign))
         .child(
             text(agent.title.as_str())
-                .font(SMALL)
-                .color(look.text)
+                .font(WORK)
+                .color(look.text.alpha(0.85))
                 .min_w(0.0)
                 .truncate(),
         )
         .children((agent.remote.as_ref()).map(|remote| small(format!("on {}", remote.label))))
         .child(
             text(second)
-                .font(SMALL)
+                .font(WORK)
                 .color(ink)
                 .grow(1.0)
                 .min_w(0.0)
@@ -294,7 +295,7 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
         row()
             .key("more")
             .h(24.0)
-            .ml(18.0)
+            .ml(24.0)
             .px(6.0)
             .gap(4.0)
             .items_center()
