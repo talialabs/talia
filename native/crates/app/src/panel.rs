@@ -509,15 +509,23 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
 /// press beside it closes it, and so does Escape.
 pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
     let look = app.look(dark);
-    // The list at the side stays in reach, as beside the web app's popover: a press on one of its
-    // rows closes the card itself.
+    // The list at the side stays in reach, as beside the web app's popover: what is pressed in it
+    // acts, and the card closes.
     let side = crate::sidebar::width(main, window.0);
+    let beside = move |x: f32, y: f32| x < side && (x < window.0 - WIDTH - 4.0 || y < 46.0);
     let behind = el()
         .key("details-behind")
         .absolute(side, 0.0)
         .size((window.0 - side).max(0.0), window.1)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
+                main.close_floating_card();
+            }
+        })
+        .on_any_press(move |app: &mut App, _, at, _: &mut Tx| {
+            if beside(at.window_x, at.window_y)
+                && let Some(main) = app.main_mut()
+            {
                 main.close_floating_card();
             }
         });
