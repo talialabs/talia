@@ -69,6 +69,7 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
         .radius(7.0)
         .center()
         .role("button")
+        .help(name.clone())
         .label(name)
         .expanded(main.places.menu)
         .focusable(true)

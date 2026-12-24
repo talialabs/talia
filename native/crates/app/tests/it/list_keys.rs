@@ -6,6 +6,7 @@ use talia_native::app::App;
 use talia_native_client::Action;
 
 use crate::held_keys::{has_the_keyboard, stroke, tab_to};
+use crate::threads::right_click;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -137,4 +138,62 @@ fn a_new_thread_is_begun_from_the_keyboard() {
     tab_to(&mut runtime, "new-thread");
     stroke(&mut runtime, PhysicalKeyCode::Enter, false);
     assert!(main_of(&runtime).new_draft().is_some());
+}
+
+/// Keys with ⌘ or Ctrl as a tooltip or a menu says them.
+fn said(shift: bool, key: &str) -> String {
+    match (cfg!(target_os = "macos"), shift) {
+        (true, true) => format!("⇧⌘{key}"),
+        (true, false) => format!("⌘{key}"),
+        (false, true) => format!("Ctrl+Shift+{key}"),
+        (false, false) => format!("Ctrl+{key}"),
+    }
+}
+
+#[test]
+fn the_buttons_at_the_top_say_what_they_are_and_their_keys() {
+    let mut runtime = scene("tools");
+    let help = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let one = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        let one = one.unwrap_or_else(|| panic!("no {key}"));
+        one.help.as_deref().map(str::to_owned)
+    };
+    let sidebar = format!("Toggle main sidebar ({})", said(false, "B"));
+    for (key, words) in [
+        ("hide-sidebar", sidebar.clone()),
+        ("back", format!("Back ({})", said(false, "["))),
+        ("forward", format!("Forward ({})", said(false, "]"))),
+        ("project-list", "Projects".to_owned()),
+        ("new-thread", format!("New thread ({})", said(true, "O"))),
+    ] {
+        assert_eq!(help(&runtime, key), Some(words));
+    }
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    assert_eq!(help(&runtime, "show-sidebar"), Some(sidebar));
+}
+
+#[test]
+fn the_menu_of_the_open_thread_alone_says_the_keys() {
+    let mut runtime = scene("tools");
+    let open = main_of(&runtime).thread_id().map(str::to_owned);
+    let open = open.expect("an open thread");
+    let other = if open == "t4" { "t1" } else { "t4" };
+    let keys = |runtime: &Runtime<App>| {
+        let texts = runtime.elements().into_iter().filter_map(|one| one.text);
+        let mut keys: Vec<String> = texts
+            .map(|text| text.to_string())
+            .filter(|text| [said(true, "P"), said(true, "S")].contains(text))
+            .collect();
+        keys.dedup();
+        keys
+    };
+    right_click(&mut runtime, &open);
+    assert_eq!(keys(&runtime), [said(true, "P"), said(true, "S")]);
+    runtime.key(Key::Escape.into());
+    settle(&mut runtime);
+    right_click(&mut runtime, other);
+    assert!(main_of(&runtime).row_menu().is_some());
+    assert!(keys(&runtime).is_empty());
 }
