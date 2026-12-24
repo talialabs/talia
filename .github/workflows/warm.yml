@@ -38,13 +38,19 @@ jobs:
       - if: matrix.area == 'native'
         working-directory: native
         run: |
+          # Not --workspace: cargo turns on other features of the dependencies for each choice of crates, and then compiles
+          # the dependencies and all of ours anew. So the very choices that people make.
           cargo build --locked -p talia-native --bin talia-native
-          cargo test --locked --no-run --workspace
+          cargo test --locked --no-run -p talia-native
+          cargo test --locked --no-run -p talia-native-client
+          if [ -d crates/parts ]; then cargo test --locked --no-run -p talia-native-parts; fi
       - if: matrix.area == 'native-check'
         working-directory: native
         run: |
           cargo clippy --locked --all-targets
-          cargo check --locked --all-targets
+          cargo clippy --locked --all-targets -p talia-native
+          cargo clippy --locked --all-targets -p talia-native -p talia-native-client
+          cargo check --locked --all-targets -p talia-native
       - if: matrix.area == 'server'
         run: |
           cargo build --locked -p talia-server --bins
