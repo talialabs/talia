@@ -166,7 +166,8 @@ fn a_side_message_that_did_not_arrive_is_in_its_pane_again() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         if let Some(field) = main.side_field(&chat) {
-            field.replace_text("why".to_owned());
+            // Behind the chip of the file.
+            field.insert("why");
         }
     });
     let number = actions(&runtime)
@@ -189,7 +190,7 @@ fn a_side_message_that_did_not_arrive_is_in_its_pane_again() {
         .iter()
         .rev()
         .find_map(|action| match action {
-            Action::Send { message, .. } if message.text == "why" => Some(message.clone()),
+            Action::Send { message, .. } if message.text.ends_with(" why") => Some(message.clone()),
             _ => None,
         });
     let message = message.expect("the message");
@@ -202,5 +203,6 @@ fn a_side_message_that_did_not_arrive_is_in_its_pane_again() {
     };
     runtime.update(|app, _| app.main_mut().expect("the main screen").heard(not_sent));
     settle(&mut runtime);
-    assert_eq!(shown(&runtime, &chat), ("why".to_owned(), 1));
+    let words = "notes.txt · 8 B why".to_owned();
+    assert_eq!(shown(&runtime, &chat), (words, 1));
 }
