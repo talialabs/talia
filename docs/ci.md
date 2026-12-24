@@ -7,7 +7,7 @@ The machine on which talia is written does only quick checks; all others run on 
 | --- | --- | ---- |
 | somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
 | a finished task | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
-| the newest commit of `rewrite` | every four hours (0, 4, 8, 12, 16, 20 o'clock in Barcelona), if it is another than last time | everything; only such a green run counts for a version |
+| the newest commit of `rewrite` | by itself, four hours after the last one started, as soon as there is something new | everything; only such a green run counts for a version |
 | a change of this pipeline | `ci-task --all` | everything |
 
 `ci-task` returns at once. `ci-task result` reads the answer: exit code 0 green, 1 red, 3 still at work.
@@ -15,7 +15,7 @@ The machine on which talia is written does only quick checks; all others run on 
 
 A push to `rewrite` makes the run of that commit and leaves it empty: all jobs are skipped, and GitHub calls the run `skipped`, not
 green. The complete run is the second attempt of that same run (`ci-task --complete`, or "Re-run all jobs" on its page), so it is still "a push
-to `rewrite`" of exactly that commit. The clock is the shared machine's (`bin/ci-news`): GitHub's own `schedule` works only from the
+to `rewrite`" of exactly that commit. What starts it is the shared machine (`bin/ci-news`, once a minute): GitHub's own `schedule` works only from the
 default branch, may come late or not at all, and its runs carry the default branch's name and not the commit's push.
 
 ## The pipeline
