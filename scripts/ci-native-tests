@@ -8,6 +8,8 @@ programs=$(cd "$1" && pwd); part=$2; shift 2
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export RUST_MIN_STACK=8388608 TALIA_AGENT_SCOPES= RUST_BACKTRACE=1
 failed=0
+# Some tests start the app's own program, by the path it was built at.
+mkdir -p "$root/native/target/debug" && cp "$programs/talia-native" "$root/native/target/debug/"
 app() { (cd "$root/native/crates/app" && CARGO_MANIFEST_DIR="$PWD" "$@"); }
 if [ "$part" != named ]; then
   i=${part%/*} n=${part#*/}
