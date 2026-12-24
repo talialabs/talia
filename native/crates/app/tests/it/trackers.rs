@@ -311,6 +311,18 @@ fn closing_the_settings_drops_what_was_typed() {
 }
 
 #[test]
+fn add_account_pressed_again_leaves_the_typed_token() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "add:linear");
+    down(&mut runtime);
+    type_token(&mut runtime, SECRET);
+    runtime.wheel(700.0, 400.0, 2000.0);
+    settle(&mut runtime);
+    press(&mut runtime, "add:linear");
+    assert_eq!(typed(&runtime), SECRET);
+}
+
+#[test]
 fn a_new_account_is_connected_with_its_fields() {
     let mut runtime = scene("source-control");
     press(&mut runtime, "tracker:jira:");
