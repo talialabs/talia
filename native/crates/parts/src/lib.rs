@@ -7,6 +7,7 @@
 //!
 //! What moves, and when, is one rule for all ([`news`]).
 
+pub mod checkbox;
 pub mod fold;
 pub mod list;
 pub mod news;

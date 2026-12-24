@@ -249,7 +249,7 @@ impl App {
         self.lend_to(to)
     }
 
-    fn lend_to(&mut self, to: String) -> Option<Lent> {
+    pub(super) fn lend_to(&mut self, to: String) -> Option<Lent> {
         let home = self.machines.current.clone()?;
         self.swap_to(&to).then(|| Lent {
             to,
