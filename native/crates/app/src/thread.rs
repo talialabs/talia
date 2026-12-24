@@ -1,6 +1,6 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
@@ -27,7 +27,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(8.0)
         .pb(8.0)
         .child(tabs_view::top(app, main, dark))
-        .child(
+        .child(takes_files(
             col()
                 .key("panel")
                 .role("main")
@@ -61,7 +61,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     main,
                     app.downloads.is_some(),
                 )),
-        )
+            main,
+        ))
 }
 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
@@ -76,6 +77,22 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
     subagent::bar(app.look(dark), model, &row.provider, Some(parent))
+}
+
+/// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
+/// field (`ChatView`'s drop handlers). Not on a thread that takes no messages.
+fn takes_files(panel: El, main: &Main) -> El {
+    if main
+        .thread_row()
+        .is_some_and(|row| row.runs_under.is_some())
+    {
+        return panel;
+    }
+    panel.on_drop_files(|app: &mut App, paths, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.attach_files(paths);
+        }
+    })
 }
 
 fn conversation(app: &App, main: &Main, dark: bool) -> El {

@@ -324,6 +324,35 @@ fn an_action_is_added_changed_and_deleted_on_the_page() {
 }
 
 #[test]
+fn a_written_action_of_the_page_stays_when_another_form_is_asked_for() {
+    let mut runtime = page_of_p1();
+    let typed = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.page_form().map(|form| form.name.text.clone())
+    };
+    runtime.click("add-page-action");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "Build");
+    runtime.click("action-command");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "make all");
+    runtime.click("save-action");
+    settle(&mut runtime);
+    let (number, _, entry) = saved_actions(&runtime);
+    took(&mut runtime, number, entry);
+
+    runtime.click("add-page-action");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "Deploy");
+    runtime.click("add-page-action");
+    settle(&mut runtime);
+    assert_eq!(typed(&runtime).as_deref(), Some("Deploy"));
+    runtime.click("edit-page-action-0");
+    settle(&mut runtime);
+    assert_eq!(typed(&runtime).as_deref(), Some("Deploy"));
+}
+
+#[test]
 fn what_the_folders_file_offers_is_imported_on_the_page() {
     let mut runtime = page_of_p1();
     assert!(runtime.find("import-scripts").is_none());

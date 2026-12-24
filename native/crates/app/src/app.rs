@@ -876,6 +876,11 @@ impl App {
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
+        // Before anything is written over it.
+        self.machines.damaged = self.store.machines_damaged().then_some(
+            "The saved pairing could not be read: its file is kept in the app's data folder, and \
+             a server that is not listed has to be paired again.",
+        );
         self.read_machines();
         self.read_window();
         self.start_here();
@@ -953,6 +958,11 @@ impl App {
             Ok(main) => Screen::Main(main),
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        if let Screen::Main(main) = &mut self.screen
+            && let Some(words) = self.machines.damaged.take()
+        {
+            main.notify(notices::Notice::error(words).stays());
+        }
         self.tell_menu_bar();
     }
 
@@ -1199,8 +1209,8 @@ pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
 }
 
 impl App {
-    /// True when the person is asked: some server's screen, shown or not, holds a draft, or a
-    /// typed secret that cannot be sent.
+    /// True when the person is asked: some server's screen, shown or not, holds a draft, a
+    /// typed secret that cannot be sent, or a comment box that was not added.
     fn ask_before(&mut self, parting: Parting) -> bool {
         self.read_machines();
         let current = self.machines.current.as_deref().unwrap_or_default();
@@ -1214,10 +1224,14 @@ impl App {
                 });
                 let secrets = main.unsendable_secrets().into_iter();
                 let secrets = secrets.map(|name| format!("the typed secret of {name}"));
+                // Words in a box on lines of a diff that were not added: no file has them.
+                let comments = main.open_comments().into_iter();
+                let comments = comments.map(|at| format!("the comment on {at}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets).chain(comments))
+                    .map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();

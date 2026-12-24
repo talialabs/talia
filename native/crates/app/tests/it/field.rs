@@ -3,6 +3,7 @@
 use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use std::sync::Arc;
+use talia_native::SIZE;
 use talia_native::app::App;
 use talia_native_client::Action;
 use talia_native_client::send::Picture;
@@ -341,4 +342,60 @@ fn a_card_that_waits_after_its_turn_leaves_the_field_idle() {
     };
     assert_eq!(hears("waiting"), (true, true));
     assert_eq!(hears("completed"), (false, false));
+}
+
+/// A picture larger than the 10 MB that is sent, copied with words, is brought down like one
+/// pasted alone, not dropped.
+#[test]
+fn a_large_picture_copied_with_words_is_brought_down() {
+    // Noise does not pack: the PNG of it is as large as its pixels.
+    let (side, mut seed) = (1800_u32, 0x2545_f491_u32);
+    let rgba: Vec<u8> = (0..side * side * 4)
+        .map(|at| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            if at % 4 == 3 {
+                255
+            } else {
+                seed.to_le_bytes()[0]
+            }
+        })
+        .collect();
+    let large = ClipboardImage::from_rgba(side, side, &rgba).expect("a picture");
+    assert!(large.png().len() > 10 * 1024 * 1024);
+
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    let html = r#"<p>look at this <img src="https://example.com/p.png"></p>"#;
+    pasted(&mut runtime, copied("look at this", html).with_image(large));
+    assert_eq!(words(&runtime), "look at this");
+    let pictures = main_of(&runtime).pictures();
+    assert_eq!(pictures.len(), 1, "the picture is gone");
+    assert!(pictures[0].bytes.len() <= 10 * 1024 * 1024);
+}
+
+#[test]
+fn a_file_dropped_on_the_conversation_goes_to_its_message() {
+    let mut runtime = scene("tools");
+    let folder = tempfile::tempdir().expect("a folder");
+    let note = folder.path().join("note.txt");
+    std::fs::write(&note, "x").expect("written");
+    let shown = runtime.elements();
+    let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
+    let [x, _, w, _] = rows.expect("the conversation").rect;
+    // In the middle of the window's height, which the conversation fills.
+    let over = Some((x + w / 2.0, SIZE.1 / 2.0));
+    // As a drag from outside goes: it comes over, then is let go. A step of it waits for the
+    // next build, hence a frame before what settles.
+    runtime.drag_files(vec![note.clone()], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    runtime.drop_files(vec![note], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    let files: Vec<&str> = { main_of(&runtime).files().iter() }
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(files, ["note.txt"]);
 }

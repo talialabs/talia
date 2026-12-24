@@ -45,6 +45,9 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// That not all of the file with the paired servers could be read. The pairing screen says it,
+    /// and then the first server's screen.
+    pub(crate) damaged: Option<&'static str>,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.

@@ -11,7 +11,7 @@ use talia_native_client::catalog;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Outgoing;
 use talia_native_client::store::Store;
-use talia_native_client::unsent::{Editing, Message, Shelf, Unsent, over_limit};
+use talia_native_client::unsent::{Editing, Lost, Message, Shelf, Unsent, over_limit};
 
 use super::Main;
 use super::notices::Notice;
@@ -186,11 +186,25 @@ fn message(outgoing: &Outgoing) -> Message {
     }
 }
 
+/// What is said of drafts that did not come back.
+fn lost_words(lost: Lost) -> Option<String> {
+    let kept = "what was there is kept in the drafts folder of the app's data";
+    match (lost.drafts, lost.parts) {
+        (0, 0) => None,
+        (0, _) => Some(format!(
+            "A picture or a file of a saved draft could not be read and is not in the message; \
+             {kept}."
+        )),
+        _ => Some(format!("A saved draft could not be read; {kept}.")),
+    }
+}
+
 impl Main {
     /// Keeps what is written for this server from now on, and first brings back what was, unless
     /// the screen this one takes the place of hands it over.
     pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
         let (shelf, found) = Shelf::open(store, server);
+        let lost = restore.then(|| lost_words(shelf.lost())).flatten();
         for one in found.into_iter().filter(|_| restore) {
             if one.stashed.is_some() {
                 self.unsent.stash.push(one);
@@ -202,6 +216,10 @@ impl Main {
         }
         let stash = &mut self.unsent.stash;
         stash.sort_by_key(|one| std::cmp::Reverse(one.stashed));
+        if let Some(lost) = lost {
+            let said = self.notice.take();
+            self.notice = Some(said.map_or(lost.clone(), |said| format!("{said} {lost}")));
+        }
         self.unsent.keeper = Some(Keeper::start(shelf));
     }
 
@@ -506,6 +524,53 @@ mod tests {
         main.forget_unsent(&id);
         assert_eq!(main.unsent_now(), []);
         assert_eq!(main.draft_words(), "");
+    }
+
+    #[test]
+    fn a_draft_that_cannot_be_read_is_said() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let drafts = folder.path().join("app/servers/server1/drafts");
+        std::fs::create_dir_all(&drafts).expect("a folder");
+        std::fs::write(drafts.join("0.json"), "{\"version\":1,\"thr").expect("a file");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.keep_unsent_of(&store, "server1", true);
+        let said = main.notice.clone().expect("a sentence");
+        assert!(
+            said.starts_with("A saved draft could not be read"),
+            "{said}"
+        );
+        assert!(drafts.join("0.json.bad").exists());
+    }
+
+    #[test]
+    fn a_picture_of_a_draft_that_cannot_be_read_is_said() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let drafts = folder.path().join("app/servers/server1/drafts");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.selected = Some("one".to_owned());
+        main.keep_unsent_of(&store, "server1", true);
+        let png = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
+        assert!(main.take_picture("one", "shot.png", png, None));
+        main.flush_unsent();
+        let named = |end: &str| {
+            let all = std::fs::read_dir(&drafts).expect("the drafts");
+            all.map(|one| one.expect("an entry").path())
+                .filter(|path| path.to_string_lossy().ends_with(end))
+                .collect::<Vec<_>>()
+        };
+        for blob in named(".blob") {
+            std::fs::remove_file(blob).expect("removed");
+        }
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.keep_unsent_of(&store, "server1", true);
+        let said = again.notice.clone().expect("a sentence");
+        assert!(
+            said.starts_with("A picture or a file of a saved draft could not be read"),
+            "{said}"
+        );
+        assert_eq!(named(".bad").len(), 1);
     }
 
     /// The app quits with what `editing` has written anew, and starts on a thread whose queue

@@ -1229,6 +1229,8 @@ ended.
   killed before it heard so, the message is both sent and in the field, and the
   window says that this is not known. A doubt that was said before the quit is
   not kept.
+- A draft file that cannot be read, or one whose picture or file is missing or
+  damaged, is set aside as `.bad` beside the others, and the window says so.
 - There is no lock. Two apps on one folder: the last to write a thread's file
   wins, what one has sent can still be a draft of the other, and a picture can
   go from disk when one removes bytes the other still names.
