@@ -216,6 +216,10 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
     let over = col().key("ssh-asks").absolute(0.0, 0.0).w_full();
     Some(if asked.quiet {
         // Aside, and nothing behind it is held back.
+        // A press on the card ends there, and takes no keys from what is typed into.
+        let card = card
+            .preserve_focus_on_press(true)
+            .on_press(|_: &mut App| {});
         over.items_end().padding(16.0).child(card)
     } else {
         over.h_full()
