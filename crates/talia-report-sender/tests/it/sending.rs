@@ -81,9 +81,9 @@ async fn a_name_known_when_it_is_shown_or_sent_holds_it_back() {
     assert_eq!(listed.get("body"), None);
 
     // Named so between the look and the press.
-    server.keep("two", "The picture of the kitchen was gone.");
+    server.keep("two", "The picture of the window was gone.");
     let shown = server.shown("two").await;
-    *server.names.0.lock().unwrap() = Some(vec!["Kitchen".to_owned()]);
+    *server.names.0.lock().unwrap() = Some(vec!["Window".to_owned()]);
     let refused = server.sender.send(shown).await;
     assert!(refused["why"].as_str().unwrap().contains("private"));
     assert_eq!(server.count(), 0);
