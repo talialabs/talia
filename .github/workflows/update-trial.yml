@@ -1,10 +1,11 @@
 # The Mac app replaces itself out of ~/talia-signed, on a Mac of GitHub's (native/scripts/mac-update-trial).
-# By a push to ci-update/<name>: a build for the trial, one for a person, and the server.
+# By a push to ci-update/<name>, and by version.yml when it is due: a build for the trial, one for a person, and the server.
 name: Update trial
 
 on:
   push:
     branches: ["ci-update/**"]
+  workflow_call:
 
 permissions:
   contents: read

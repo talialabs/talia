@@ -90,7 +90,7 @@ jobs:
           fi
           if [ "$PUBLISH" = true ]; then
             [ "$GITHUB_REF" = refs/heads/main ] ||
-              { echo "::error::publish with --ref main: the environment 'release' is for main only"; exit 1; }
+              { echo "::error::publish with --ref main: the environment 'publish' is for main only"; exit 1; }
             [ "$ONLY" = all ] || { echo "::error::a release holds all downloads: publish with only=all"; exit 1; }
             # Both ask for what must not be there: any answer but "not found" stops the run.
             for what in "releases/tags/v$VERSION" "git/ref/tags/v$VERSION"; do
@@ -470,14 +470,15 @@ jobs:
           path: dist/SHA256SUMS
           retention-days: 14
 
-  # The only job that may write to the repository, in the environment `release` (main only). On a
+  # The only job that may write to the repository, in the environment `publish` (main only, without secrets;
+  # `release` has the key of the hourly versions and is closed to `main`: sign.yml). On a
   # Mac, which can tell whether a signed zip that was put there is what it claims to be.
   publish:
     needs: [plan, web, server, mac-app, linux-app, checksums]
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.publish == 'true' }}
     runs-on: macos-15
     timeout-minutes: 20
-    environment: release
+    environment: publish
     permissions:
       contents: write
       id-token: write # for the attestation of the build

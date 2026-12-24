@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# The steps of sign.yml that have to do with the key, on a Mac of GitHub's that is thrown away afterwards:
+#
+#   signing key                      makes a keychain of its own with the key in it
+#   signing sign <package.zip> <to>  signs the app, the server in it and a new disk image; checks both
+#   signing gone                     deletes that keychain, whatever became of the rest
+#   signing notarize <to>            has Apple check the disk image and waits for the answer
+#   signing finish <to>              puts Apple's ticket into the app and the image, asks Gatekeeper, and packs <to>/out
+#
+# SECURITY: a leaked key lets anybody sign in its owner's name. So `key` and `notarize` alone are given secrets, by the environment,
+# and they are taken out of it before another program is started. Nothing secret is an argument (`ps` shows those) or printed, and the
+# log, which is public, does not name the signer either. No program of the package is started here. What the programs of Apple's say
+# goes into files that are thrown away with the Mac.
+#
+#   key:      SIGNING_KEY (PEM), SIGNING_CERTIFICATE (DER in base64; not secret, but it names the signer)
+#   notarize: NOTARY_KEY (the .p8), NOTARY_KEY_ID, NOTARY_ISSUER
+#
+# macOS runs it with bash 3.2: no `<<<` with anything secret, that writes a file. signing-trial tries it.
+set -Eeuo pipefail
+set +x
+# Before anything else is started: only this program knows them from here on.
+export -n SIGNING_KEY SIGNING_CERTIFICATE NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER
+umask 022
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/libexec
+top=$(cd "$(dirname "$0")/../../.." && pwd)
+tools=$top/scripts/release
+name=talia-mac-app-arm64
+fail() { echo "::error::signing: $*" >&2; exit 1; }
+trap '[ "$BASH_SUBSHELL" != 0 ] || fail "line $LINENO went wrong"' ERR
+[ "$(uname)" = Darwin ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -d "${RUNNER_TEMP:-/none}" ] || fail "only on a Mac of GitHub's"
+own=$RUNNER_TEMP/signing keychain=$RUNNER_TEMP/signing/signing.keychain-db
+# The one the app takes updates of: this commit's, which nobody can change without unlocking its branch.
+team=$(sed -n 's/^pub(crate) const TEAM: &str = "\([A-Z0-9]\{10\}\)";$/\1/p' "$top/native/crates/client/src/store.rs")
+[ -n "$team" ] || fail "store.rs names no team"
+
+key() {
+  local key=${SIGNING_KEY:-} certificate=${SIGNING_CERTIFICATE:-} word subject there list=() line
+  unset SIGNING_KEY SIGNING_CERTIFICATE
+  [ -n "$key" ] && [ -n "$certificate" ] || fail "the environment 'release' has no key or no certificate yet"
+  umask 077
+  rm -rf "$own"; mkdir "$own"
+  trap 'rm -f "$own/key.pem"' EXIT
+
+  printf '%s' "$certificate" | base64 -D >"$own/certificate.cer"
+  subject=$(openssl x509 -inform der -in "$own/certificate.cer" -noout -subject -nameopt RFC2253,sep_multiline)
+  grep -q '^ *CN=Developer ID Application: ' <<<"$subject" && grep -qx " *OU=$team" <<<"$subject" ||
+    fail "the certificate is no Developer ID Application of the team in store.rs"
+  openssl x509 -inform der -in "$own/certificate.cer" -noout -checkend 86400 >/dev/null || fail "the certificate has expired"
+  [ "$(printf '%s\n' "$key" | openssl pkey -pubout 2>/dev/null)" = "$(openssl x509 -inform der -in "$own/certificate.cer" -noout -pubkey)" ] ||
+    fail "the key is not the one of the certificate"
+
+  # By its input: the words of a command can be seen by every program.
+  word=$(openssl rand -hex 32)
+  printf 'create-keychain -p %s "%s"\nset-keychain-settings -lut 3600 "%s"\nunlock-keychain -p %s "%s"\n' \
+    "$word" "$keychain" "$keychain" "$word" "$keychain" | security -i >"$own/said" 2>&1 || fail "no keychain could be made"
+  printf '%s\n' "$key" >"$own/key.pem"
+  key=
+  security import "$own/key.pem" -k "$keychain" -t priv -f openssl -x -T /usr/bin/codesign >"$own/said" 2>&1 || fail "the key could not be put into the keychain"
+  rm -f "$own/key.pem"
+  for there in "$own/certificate.cer" "$(dirname "$0")"/apple/*.cer; do
+    security import "$there" -k "$keychain" >"$own/said" 2>&1 || fail "a certificate could not be put into the keychain"
+  done
+  # Else macOS asks a person whether codesign may use the key.
+  printf 'set-key-partition-list -S apple-tool:,apple: -s -k %s "%s"\n' "$word" "$keychain" | security -i >"$own/said" 2>&1 || fail "codesign was not allowed to use the key"
+  word=
+  while IFS= read -r line; do list+=("$line"); done < <(security list-keychains -d user | sed -E 's/^ *"(.*)"$/\1/')
+  security list-keychains -d user -s "$keychain" ${list[@]+"${list[@]}"}
+  security find-identity -p codesigning "$keychain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) .*/\1/p' | sort -u >"$own/identity"
+  [ "$(wc -l <"$own/identity" | tr -d ' ')" = 1 ] || fail "the keychain does not hold exactly one key to sign with"
+  echo "signing: one key to sign with, of the team that the app takes updates of"
+}
+
+gone() {
+  [ ! -e "$keychain" ] || security delete-keychain "$keychain" >/dev/null 2>&1 || true
+  rm -rf "$own"
+  [ ! -e "$own" ] || fail "the keychain is still there"
+  echo "signing: the key is gone from this machine"
+}
+
+signed() { # <file> <words for codesign>...: signs it, and says nothing of who did
+  local file=$1; shift
+  codesign --force --timestamp --keychain "$keychain" --sign "$(cat "$own/identity")" "$@" "$file" 2>"$own/said" || fail "codesign refused ${file##*/}"
+  codesign --verify --deep --strict "$file" 2>"$own/said" || fail "the signature of ${file##*/} does not hold"
+  codesign --display --verbose=2 "$file" >"$own/said" 2>&1
+  grep -qx "TeamIdentifier=$team" "$own/said" || fail "${file##*/} is not signed by the team"
+  grep -q '^Timestamp=' "$own/said" || fail "${file##*/} has no time of Apple's"
+}
+
+sign() {
+  local zip=$1 to=$2 folder app
+  [ -f "$zip" ] && [ -s "$own/identity" ] || fail "no package, or no key"
+  mkdir "$to"
+  ditto -x -k "$zip" "$to"
+  folder=$to/$name app=$to/$name/talia.app
+  # `decide` packed it anew, with files and folders only.
+  [ -z "$(find "$to" ! -type f ! -type d)" ] || fail "the package holds something that is no file and no folder"
+  [ "$(ls -A "$to")" = $name ] && [ -f "$app/Contents/MacOS/talia" ] || fail "the package holds no talia.app with its server"
+  [ "$(PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.talialabs.talia.native ] || fail "this is not talia.app"
+  signed "$app/Contents/MacOS/talia" --options runtime
+  signed "$app" --options runtime --entitlements "$top/native/scripts/mac-app.entitlements"
+  grep -q 'flags=.*runtime' "$own/said" || fail "the app is signed without the hardened runtime"
+  # It holds the app as it is signed now: its ticket can only come after it.
+  "$tools/mac-dmg" "$folder" "$to/$name.dmg"
+  signed "$to/$name.dmg"
+  echo "signing: the app and its disk image are signed"
+}
+
+notarize() {
+  local to=$1 key=${NOTARY_KEY:-} id=${NOTARY_KEY_ID:-} issuer=${NOTARY_ISSUER:-} with said submission='' status='' try before=
+  unset NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER
+  [ -n "$key" ] && [[ $id =~ ^[A-Z0-9]{10}$ ]] && [[ $issuer =~ ^[0-9a-f-]{36}$ ]] || fail "the environment 'release' has no login for Apple's notary yet"
+  [ -f "$to/$name.dmg" ] || fail "no signed disk image"
+  umask 077
+  # Not `local`: the function is over when the trap asks for it.
+  login=$(mktemp "$RUNNER_TEMP/notary.XXXXXX")
+  trap 'rm -f "$login"' EXIT
+  printf '%s\n' "$key" >"$login"
+  key=
+  with=(--key "$login" --key-id "$id" --issuer "$issuer")
+  # One submission is enough: Apple's ticket is for the image and for what is in it. An upload that broke off is begun again.
+  for try in 1 2 3; do
+    said=$(xcrun notarytool submit "$to/$name.dmg" "${with[@]}" </dev/null 2>&1) || true
+    if grep -q 'Successfully uploaded' <<<"$said"; then submission=$(sed -n 's/^ *id: \([0-9A-Fa-f-]\{36\}\) *$/\1/p' <<<"$said" | tail -1); fi
+    [ -z "$submission" ] || break
+    echo "signing: Apple did not take the disk image: $(sed '/^ *$/d' <<<"$said" | tail -1)"
+    [ "$try" = 3 ] || sleep 30
+  done
+  [ -n "$submission" ] || fail "Apple did not take the disk image in three tries"
+  echo "signing: Apple has it: submission $submission"
+  for try in $(seq 120); do
+    said=$(xcrun notarytool info "$submission" "${with[@]}" </dev/null 2>&1) || true
+    status=$(sed -n 's/^ *status: *//p' <<<"$said" | head -1)
+    case $status in Accepted | Invalid | Rejected) break ;; esac
+    [ "${status:-no answer}" = "$before" ] || { before=${status:-no answer}; echo "signing: $before"; }
+    sleep 30
+  done
+  case $status in
+    Accepted) echo "signing: Apple accepted it" ;;
+    Invalid | Rejected)
+      xcrun notarytool log "$submission" "${with[@]}" </dev/null 2>/dev/null | jq -r '.statusSummary, (.issues[]? | "\(.path): \(.message)")' || true
+      fail "Apple refused it" ;;
+    *) fail "Apple has not decided within an hour" ;;
+  esac
+}
+
+staple() {
+  local try
+  # A ticket can be some moments later than the decision.
+  for try in 1 2 3 4 5; do
+    xcrun stapler staple "$1" >/dev/null 2>&1 && xcrun stapler validate "$1" >/dev/null 2>&1 && return
+    [ "$try" = 5 ] || sleep 15
+  done
+  fail "no ticket of Apple's for ${1##*/}"
+}
+gatekeeper() { # <file> <words for spctl>...
+  local file=$1 said; shift
+  said=$(spctl -a -vv "$@" "$file" 2>&1) || fail "Gatekeeper refuses ${file##*/}"
+  # Switched off, it lets everything pass.
+  grep -qx 'source=Notarized Developer ID' <<<"$said" || fail "Gatekeeper does not see ${file##*/} as notarized"
+}
+
+finish() {
+  local to=$1
+  local app=$to/$name/talia.app image=$to/$name.dmg out=$to/out
+  staple "$app"
+  staple "$image"
+  codesign --verify --deep --strict "$app" 2>/dev/null || fail "the signature of the app does not hold any more"
+  gatekeeper "$app" -t exec
+  gatekeeper "$image" -t open --context context:primary-signature
+  "$tools/mac-dmg" --check "$to/$name" "$image"
+  mkdir "$out"
+  ditto -c -k --keepParent "$to/$name" "$out/$name.zip"
+  mv "$image" "$out/"
+  (cd "$out" && shasum -a 256 $name.dmg $name.zip | tee SHA256SUMS)
+  echo "signing: signed, notarized, and Gatekeeper takes both"
+}
+
+case "${1:-} $#" in
+  "key 1") key ;;
+  "sign 3") sign "$2" "$3" ;;
+  "gone 1") gone ;;
+  "notarize 2") notarize "$2" ;;
+  "finish 2") finish "$2" ;;
+  *) sed -n 2,9p "$0" >&2; exit 2 ;;
+esac

@@ -1,0 +1,683 @@
+#!/usr/bin/env python3
+"""Whether the newest commit of `main` becomes a version of the Mac app, and whether a package may be signed.
+
+  native/scripts/cut/decide ask            every hour, for version.yml: what is to be built and signed
+  native/scripts/cut/decide again <run>    before the signing, for version.yml: waits for a trial that is still going
+  native/scripts/cut/decide sign <run> <folder>
+                                           for sign.yml, on the branch `signing`: all of it once more, and the package
+
+What is merged is tried as a whole every four hours (task.yml, job `result`): "the complete run". There is a version when
+  1. something is new for the app: more than README.md, AGENTS.md, CLAUDE.md, progress/ or docs/;
+  2. the last complete run is green: that of the newest pushed commit which has an answer. One that was cancelled, left empty or is
+     still at work is none and is passed over, but from its third attempt on it may hide a red one and stops all. What was pushed
+     after it has not waited ten hours for the next one. Each commit counts at its first push: else a line that is set back to an
+     old green commit would hide a red one that came after it;
+  3. "the app takes the next update" (update-trial.yml) was green within 36 hours for a commit of the line that is the same in all of
+     native/scripts/update-trial-paths, on the same build image of the Mac. One that is due is made beside the package. A package
+     whose trial was red is never signed, whatever a second try says: the next commit is built;
+  4. no test of something dangerous (`high` in reds.py) was red first and green later without a finding that is written down in
+     docs/findings.tsv (native/scripts/cut/looked). Then the green run gets the mark refs/looked/<run>-<attempt>, once, and what was
+     red before it is not asked again;
+  5. the package was made by version.yml on `main`, whose job `app` passed: it opened, connected and showed a thread. It is the file
+     that run made (GitHub's own sum of it), of that commit, higher than what was given out (refs/published), and of a later commit.
+Every question is asked of GitHub, each time; no answer is a no.
+
+`ask` and `again` end with 0 when there is no version and nothing is wrong, with one line why. When a person has to do something they
+end red, once a day. `sign` ends with 0 only for a package that may be signed.
+"""
+import base64
+import calendar
+import hashlib
+import io
+import json
+import os
+import plistlib
+import re
+import stat
+import subprocess
+import sys
+import time
+import unicodedata
+import zipfile
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import reds  # noqa: E402
+
+R = "talialabs/talia"
+TOP = os.path.abspath(f"{HERE}/../../..")
+NAME = "talia-mac-app-arm64"
+# The line was `rewrite` before it was `main`: the pushes and complete runs of both are one list, by the time of the push. When `main`
+# has been the line for a while, `rewrite` can go from here.
+LINES = ("rewrite", "main")
+NOTHING = ("README.md", "AGENTS.md", "CLAUDE.md", "progress", "docs")
+BUT = ("docs/design/logo",)  # the app holds it
+PATHS = "native/scripts/update-trial-paths"
+TRIAL = ".github/workflows/update-trial.yml"
+UNTRIED, TRIAL_OLD, HOUR = 10 * 3600, 36 * 3600, 3600
+MOST_SIGNINGS = 3
+
+
+class No(Exception):
+    """No version now. `tell`: a person has to do something."""
+    def __init__(self, why, tell=False):
+        super().__init__(why)
+        self.tell = tell
+
+
+class Due(No):
+    """The trial that the app takes the next update has to be made."""
+
+
+class Going(No):
+    """A trial of this code is at work."""
+
+
+class Broken(Exception):
+    """GitHub did not answer, or not as it did."""
+
+
+def pause(seconds):
+    time.sleep(seconds)
+
+
+def gh(*given, text=True):
+    """What GitHub answers. A question is asked again when there is none."""
+    for wait in (5, 20, 60, None):
+        done = subprocess.run(["gh", "api", *given], stdin=subprocess.DEVNULL, capture_output=True)
+        if not done.returncode:
+            return done.stdout.decode(errors="replace") if text else done.stdout
+        said = done.stderr.decode(errors="replace").strip()[-300:]
+        if wait is None or re.search(r"HTTP 4(?!29)", said) and "rate limit" not in said:
+            raise Broken(f"GitHub did not answer ({given[-1]}): {said}")
+        pause(wait)
+
+
+def api(path):
+    try:
+        return json.loads(gh(f"repos/{R}/{path}"))
+    except ValueError:
+        raise Broken(f"GitHub's answer cannot be read ({path})") from None
+
+
+def git(*given):
+    done = subprocess.run(["git", "-C", TOP, *given], capture_output=True, text=True)
+    if done.returncode:
+        raise Broken(f"git {' '.join(given[:3])}: {done.stderr.strip()[-300:]}")
+    return done.stdout.strip()
+
+
+def within(old, new):
+    return not subprocess.run(["git", "-C", TOP, "merge-base", "--is-ancestor", old, new], capture_output=True).returncode
+
+
+def like(old, new, *paths):
+    done = subprocess.run(["git", "-C", TOP, "diff", "--quiet", old, new, "--", *paths], capture_output=True)
+    if done.returncode not in (0, 1):
+        raise Broken(f"{old[:10]} and {new[:10]} cannot be compared")
+    return not done.returncode
+
+
+def at(stamp):
+    return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def jobs(run, every=False):
+    """The jobs of its last attempt, or of all."""
+    found, page = [], 1
+    while True:
+        said = api(f"actions/runs/{run}/jobs?per_page=100&page={page}{'&filter=all' if every else ''}")
+        found += said["jobs"]
+        if len(found) >= said["total_count"] or not said["jobs"]:
+            return found
+        page += 1
+
+
+def passed(run, name):
+    """Exactly one job of that name, and it passed."""
+    return [j["conclusion"] for j in jobs(run) if j["name"] == name] == ["success"]
+
+
+def log_of(job):
+    return reds.lines_of(gh("--allow-escape-sequences", f"repos/{R}/actions/jobs/{job['id']}/logs"))
+
+
+def link(run):
+    return f"https://github.com/{R}/actions/runs/{run}"
+
+
+# 2. The last complete run.
+
+def pushes():
+    """The commits that were pushed to the line, the newest first, and when: each at its first push."""
+    lists = [[p for p in api(f"activity?ref=refs/heads/{line}&per_page=100") if p["ref"] == f"refs/heads/{line}"] for line in LINES]
+    if not all(lists):
+        raise Broken("GitHub does not say what was pushed to the line")
+    # A list with all of its hundred may not be whole: what is older than its last is not known, so the other one ends there too.
+    since = max(min(p["timestamp"] for p in one) if len(one) >= 100 else "" for one in lists)
+    first = {}
+    for push in sorted((p for one in lists for p in one if p["timestamp"] >= since), key=lambda p: p["timestamp"]):
+        first.setdefault(push["after"], at(push["timestamp"]))
+    return list(first.items())[::-1]
+
+
+def complete_runs(line, page=1):
+    return [r for r in api(f"actions/workflows/task.yml/runs?branch={line}&event=push&per_page=100&page={page}")["workflow_runs"]
+            if r["event"] == "push" and r["head_branch"] == line and r["head_repository"]["full_name"] == R]
+
+
+def silent(run):
+    return run["run_attempt"] <= 2 and (run["status"] != "completed" or run["conclusion"] in ("cancelled", "skipped"))
+
+
+def green(pushed, runs=None):
+    """The last complete run, when it is green."""
+    runs = [r for r in runs or [r for line in LINES for r in complete_runs(line)] if not silent(r)]
+    for i, (commit, _) in enumerate(pushed):
+        run = max((r for r in runs if r["head_sha"] == commit), key=lambda r: r["run_started_at"], default=None)
+        if not run:
+            continue
+        where = f"{commit[:10]} ({link(run['id'])})"
+        if run["status"] != "completed":
+            raise No(f"the complete run of {where} is tried again and not done")
+        if run["conclusion"] != "success" or not passed(run["id"], "result"):
+            raise No(f"the last complete run is red: {where}")
+        waits = time.time() - pushed[i - 1][1] if i else 0
+        if waits >= UNTRIED:
+            raise No(f"what came after {commit[:10]} waits more than {UNTRIED // HOUR} hours for a complete run: does its clock still go?", tell=True)
+        return run
+    raise No("none of the last pushes has a complete run", tell=True)
+
+
+# 4. Red first and green later.
+
+def mark(run):
+    return f"refs/looked/{run['id']}-{run['run_attempt']}"
+
+
+def noted(commit):
+    """The object that says this commit. A run's own token may not make a ref to a commit whose workflows are not those of `main` now,
+    and an hour later they often are not. So a ref leads to a file with the commit's number in it."""
+    return hashlib.sha1(f"blob {len(commit)}\0{commit}".encode()).hexdigest()
+
+
+def note(ref, commit):
+    made = json.loads(gh("-X", "POST", f"repos/{R}/git/blobs", "-f", f"content={commit}"))["sha"]
+    if made != noted(commit):
+        raise Broken(f"GitHub did not take the note for {ref}")
+    gh("-X", "POST", f"repos/{R}/git/refs", "-f", f"ref={ref}", "-f", f"sha={made}")
+
+
+def is_marked(run):
+    return git("ls-remote", "origin", mark(run)).split("\t")[0] in (run["head_sha"], noted(run["head_sha"]))
+
+
+def since_the_mark():
+    """The complete runs since the last one that has the mark, and when that one ended: what was before it was looked at for that mark.
+    As far back as it takes: what waits for a person does not end by falling off a list."""
+    marks = {l.split("refs/looked/")[1] for l in git("ls-remote", "origin", "refs/looked/*").splitlines()}
+    runs, open_lines = [], list(LINES)
+    for page in range(1, 11):
+        for line in list(open_lines):
+            more = complete_runs(line, page)
+            runs += more
+            if len(more) < 100:
+                open_lines.remove(line)
+        seen = max((r["updated_at"] for r in runs if f"{r['id']}-{r['run_attempt']}" in marks and r["conclusion"] == "success"), default="")
+        # One that began a day before it can have ended after it.
+        open_lines = [line for line in open_lines
+                      if not seen or at(min(r["created_at"] for r in runs if r["head_branch"] == line)) > at(seen) - 24 * HOUR]
+        if not open_lines:
+            return list({r["id"]: r for r in runs}.values()), seen
+    raise No("the last complete run that was looked at is not among the last thousand", tell=True)
+
+
+def findings():
+    """What was found, as (run, test)."""
+    found = set()
+    with open(f"{TOP}/docs/findings.tsv") as file:
+        for line in file:
+            fields = line.rstrip("\n").split("\t")
+            if not line.startswith("#") and len(fields) == 5 and all(f.strip() for f in fields):
+                found.add((fields[1], reds.plain(fields[2])))
+    return found
+
+
+def asked_alone(run, attempt):
+    """What tests that were red in a complete run did when they were asked alone on the same commit (again.yml): {name: said}."""
+    said = {}
+    for again in api("actions/workflows/again.yml/runs?event=push&per_page=100")["workflow_runs"]:
+        if not again["head_branch"].startswith(f"ci-again/{run}-{attempt}-again-") or again["status"] != "completed":
+            continue
+        try:
+            asked = json.loads(base64.b64decode(api(f"contents/.github/again.json?ref={again['head_sha']}")["content"]))["tests"]
+            answers = {}
+            for job in jobs(again["id"]):
+                for line in log_of(job) if job["name"].startswith("again") else []:
+                    if line.startswith("=== again "):
+                        one = json.loads(line[10:])
+                        answers[one["at"]] = one["said"]
+        except (Broken, KeyError, ValueError):
+            continue  # Not known: a person looks.
+        for place, test in enumerate(asked):
+            # Green once is enough to be asked about.
+            name = reds.called(test)
+            if place in answers and said.get(name) != "green":
+                said[name] = answers[place]
+    return said
+
+
+def waiting(run):
+    """What was red first and green later up to this green run, since the last run that has the mark: {(run, test): why}."""
+    found = {}
+    for job in jobs(run["id"], every=True):
+        if job["conclusion"] == "skipped":
+            continue
+        lines = log_of(job)
+        if not any(line.strip() for line in lines):
+            raise Broken(f"which tests of run {run['id']} needed a second try is not known: the log of {job['name']} is empty")
+        for name in reds.twice_in(lines):
+            if reds.dangerous(name):
+                found[str(run["id"]), name] = "needed a second try"
+    runs, seen = since_the_mark()
+    for other in (r for r in runs if r["updated_at"] >= seen):
+        # The first attempt is the empty one of the push.
+        for n in range(min(2, other["run_attempt"]), other["run_attempt"] + 1):
+            now = other if n == other["run_attempt"] else api(f"actions/runs/{other['id']}/attempts/{n}")
+            again = n < other["run_attempt"] and other["conclusion"] == "success"  # the same commit, so nothing was repaired
+            # What was red before the mark was looked at for it, but not that it is green now.
+            if now["status"] != "completed" or now["conclusion"] in ("success", "skipped") or now["updated_at"] < seen and not again:
+                continue
+            stopped = now["conclusion"] == "cancelled"  # by somebody, maybe because of a red test
+            alone = None
+            for job in api(f"actions/runs/{other['id']}/attempts/{n}/jobs?per_page=100")["jobs"]:
+                if job["name"] == "result" or job["conclusion"] in ("success", "skipped", None) or not job.get("steps"):
+                    continue
+                lines = log_of(job)
+                # A lint that was stopped has a name in any case, and says nothing.
+                named = [t for t in reds.names_in(job["name"], lines) if job["conclusion"] != "cancelled" or t["kind"] != "lint"]
+                if not any(line.strip() for line in lines) or not named and not (stopped and job["conclusion"] == "cancelled"):
+                    found[str(other["id"]), "the whole run"] = f"{job['name']} was red without the name of a test"
+                for test in filter(reds.high, named):
+                    alone = asked_alone(other["id"], n) if alone is None else alone
+                    said = alone.get(reds.called(test))
+                    if stopped or again or said != "red":
+                        found[str(other["id"]), reds.called(test)] = (
+                            "red in a run that was cancelled" if stopped else "green at a later attempt of the same commit" if again
+                            else "green alone" if said == "green" else "not asked alone")
+    known = findings()
+    return {k: why for k, why in found.items() if (k[0], reds.plain(k[1])) not in known}
+
+
+def looked(run):
+    """Puts the mark on this green run, when nothing waits for a person."""
+    if is_marked(run):
+        return
+    left = waiting(run)
+    if left:
+        raise No("somebody has to find out why these were red first and green later, and write it down with native/scripts/cut/looked: "
+                 + "; ".join(f"run {r}: {name} ({why})" for (r, name), why in sorted(left.items())), tell=True)
+    note(mark(run), run["head_sha"])
+    print(f"looked at: run {run['id']}, attempt {run['run_attempt']}")
+
+
+# 3. The app takes the next update.
+
+def long_enough(run):
+    """An hour in which there was nothing to do ends within moments, and well. Else its jobs are asked."""
+    return run["status"] != "completed" or run["conclusion"] != "success" or at(run["updated_at"]) - at(run["run_started_at"]) >= 240
+
+
+def hourly(since=0):
+    """The runs of version.yml on `main` that may have made something, the newest first."""
+    runs = api("actions/workflows/version.yml/runs?branch=main&per_page=100")["workflow_runs"]
+    return sorted((r for r in runs if ours(r) and long_enough(r) and at(r["created_at"]) >= since), key=lambda r: -r["id"])
+
+
+def ours(run):
+    return (run["path"].split("@")[0] == ".github/workflows/version.yml" and run["event"] in ("schedule", "workflow_dispatch")
+            and run["head_branch"] == "main" and run["repository"]["full_name"] == R and run["head_repository"]["full_name"] == R)
+
+
+def trials(commit):
+    """The trials of a commit of the line that had the same in all paths that can break it, the newest first:
+    those of version.yml itself and those by a push to ci-update/<name>. Each with its jobs, of all attempts."""
+    paths = [l.strip() for l in git("show", f"{commit}:{PATHS}").splitlines() if l.strip() and not l.startswith("#")]
+    paths += [p for p in (PATHS, TRIAL) if p not in paths]
+    gone = [p for p in paths if not git("ls-tree", commit, "--", p)]
+    if gone:
+        raise No(f"{PATHS} names {', '.join(gone)}, which is not in {commit[:10]}: a file with a new name has to be named there", tell=True)
+    by_hand = [r for r in api("actions/workflows/update-trial.yml/runs?event=push&per_page=100")["workflow_runs"] if r["head_branch"].startswith("ci-update/")]
+    found = []
+    for run in [*hourly(time.time() - TRIAL_OLD - 6 * HOUR), *by_hand]:
+        sha = run["head_sha"]
+        # One that takes programs of another run says nothing of its own commit.
+        if not within(sha, commit) or not like(sha, commit, *paths) or "PACKAGE_RUN" in git("show", f"{sha}:{TRIAL}"):
+            continue
+        its = [j for j in jobs(run["id"], every=True) if not ours(run) or j["name"].startswith("trial / ")]
+        if [j for j in its if j["conclusion"] != "skipped"]:
+            found.append((run, its))
+    return sorted(found, key=lambda t: t[0]["run_started_at"], reverse=True)
+
+
+def how(run, its):
+    """What became of a trial in its last attempt."""
+    last = [j for j in its if j["run_attempt"] == max(j["run_attempt"] for j in its)]
+    if any(j["conclusion"] not in ("success", "cancelled", "skipped", None) for j in last):
+        return "red"
+    if any(j["status"] != "completed" for j in last):
+        return "going"
+    if any(j["conclusion"] == "cancelled" for j in last):
+        return "red" if run["run_attempt"] > 2 else "nothing"  # as with the complete runs
+    return "green"
+
+
+def image(its):
+    """The build images of the Macs of these jobs, name and version, as their logs say them."""
+    found = set()
+    for job in its:
+        if job["conclusion"] in ("skipped", None):
+            continue
+        said = re.search(r"Image: (macos\S*)\n(?:\S+ )?Version: (\S+)", "\n".join(line.rstrip("\r") for line in log_of(job)))
+        if said:
+            found.add(" ".join(said.groups()))
+    return found
+
+
+def update_tried(commit, there=None):
+    """The images on which the app took the next update, for what this commit has in the paths that can break it. Else No."""
+    images, going, any_yet = set(), False, False
+    for run, its in trials(commit) if there is None else there:
+        became = how(run, its)
+        if became == "nothing":
+            continue
+        if became == "going":
+            going = True
+            continue
+        if became == "red":
+            if any_yet:
+                break
+            raise No(f"the trial that the app takes the next update is red: {link(run['id'])}", tell=True)
+        if going and not any_yet:
+            raise Going("the trial that the app takes the next update is still going")
+        if time.time() - at(run["run_started_at"]) > TRIAL_OLD:
+            break
+        any_yet = True
+        images |= image([j for j in its if j["conclusion"] == "success"])
+    if going and not any_yet:
+        raise Going("the trial that the app takes the next update is still going")
+    if not images:
+        raise Due(f"no trial of the last {TRIAL_OLD // HOUR} hours that the app takes the next update, for what {commit[:10]} has in {PATHS}")
+    return images
+
+
+def tried_for(run, its_image):
+    """For a package that is made: also a trial that was red meanwhile counts, whatever a second one said."""
+    there = trials(run["head_sha"])
+    for trial, its in there:
+        for job in its:
+            if job["conclusion"] not in ("success", "cancelled", "skipped", None) and at(job["completed_at"]) >= at(run["created_at"]):
+                raise No(f"a trial that the app takes the next update was red while {run['head_sha'][:10]} was built, so this package is never "
+                         f"signed: {link(trial['id'])}", tell=True)
+    images = update_tried(run["head_sha"], there)
+    if not its_image or not its_image <= images:
+        raise Due(f"it was built on {', '.join(its_image) or 'an unknown image'}, and the update was tried on {', '.join(sorted(images))}")
+
+
+# 1 and 5. What there is, and what is new.
+
+def number(version):
+    parts = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-([a-z]+)\.(\d+)", version)
+    return parts and (*map(int, parts.groups()[:3]), parts[4], int(parts[5]))
+
+
+def highest():
+    """The highest version that was given out, and its commit."""
+    there = [l.split("\trefs/published/") for l in git("ls-remote", "origin", "refs/published/*").splitlines()]
+    known = [(version, commit) for commit, version in there if number(version)]
+    if not known:
+        raise Broken("which versions are published is not known: no refs/published at GitHub")
+    version, commit = max(known, key=lambda k: number(k[0]))
+    # It is the commit itself, or a file that says it (`noted`).
+    if not there_is(commit) or git("cat-file", "-t", commit) == "blob":
+        commit = base64.b64decode(api(f"git/blobs/{commit}")["content"]).decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise Broken(f"of which commit {version} was made is not known")
+    return version, commit
+
+
+def there_is(thing):
+    """Whether git has it here, without asking the server for it."""
+    done = subprocess.run(["git", "-C", TOP, "cat-file", "-e", thing], capture_output=True, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"})
+    return not done.returncode
+
+
+def same(old, new):
+    """Whether the version of `new` would be that of `old`: nothing is different but what nobody gets."""
+    return like(old, new, ".", *(f":(exclude){p}" for p in NOTHING)) and like(old, new, *BUT)
+
+
+def packages():
+    """The hourly runs whose job `app` was at work, with that job."""
+    for run in hourly():
+        if str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
+            continue
+        app = [j for j in jobs(run["id"]) if j["name"] == "app" and j["conclusion"] != "skipped"]
+        if app:
+            yield run, app[0]
+
+
+def may_be_signed_again(run):
+    """Apple can be slow or away; a package it refuses is not sent for ever."""
+    title = f"Sign {run}"
+    there = [r for r in api("actions/workflows/sign.yml/runs?per_page=100")["workflow_runs"] if r["display_title"] == title]
+    return len(there) < MOST_SIGNINGS and all(r["status"] == "completed" and r["conclusion"] != "success" for r in there)
+
+
+def ask(commit):
+    """What is to be done now: {build, trial, sign}."""
+    pushed = pushes()
+    whole = green(pushed)
+    last = whole["head_sha"]
+    if commit not in [c for c, _ in pushed] or not within(last, commit):
+        raise No(f"{commit[:10]} does not come after {last[:10]}, the last with a green complete run")
+    top, given = highest()
+    if same(given, commit):
+        raise No(f"nothing new for the app since {top}")
+    looked(whole)
+    # A commit that was built is not built again, red or not: the next one is. Words alone make a version after all when they were
+    # tried as a whole: what was built before them would not be signed any more.
+    tried = next(packages(), None)
+    todo = {"build": True, "trial": False, "sign": ""}
+    if tried and same(tried[0]["head_sha"], commit) and within(last, tried[0]["head_sha"]):
+        run, app = tried
+        if app["conclusion"] != "success":
+            # A good one before it may still wait for its signature.
+            good = next(((r, a) for r, a in packages() if a["conclusion"] == "success"), None)
+            if not good or not within(last, good[0]["head_sha"]) or within(good[0]["head_sha"], given):
+                raise No(f"nothing new for the app since {run['head_sha'][:10]}, which could not be built: {link(run['id'])}")
+            run, app = good
+        if within(run["head_sha"], given) or not may_be_signed_again(run["id"]):
+            raise No(f"nothing new for the app since run {run['id']}, which was signed or given up")
+        todo = {"build": False, "trial": False, "sign": str(run["id"])}
+    try:
+        if todo["sign"]:
+            tried_for(run, image([app]))
+        else:
+            update_tried(commit)
+    except Due:
+        todo["trial"] = True
+    except Going as no:
+        print(f"{commit[:10]} goes on meanwhile: {no}")
+    return todo
+
+
+def fit(n):
+    """Whether this package may be signed: all questions, of that run. Answers the run."""
+    run = api(f"actions/runs/{n}")
+    if str(run["id"]) != n or not ours(run):
+        raise No(f"run {n} is no run of version.yml on main", tell=True)
+    sha = run["head_sha"]
+    app = [j for j in jobs(n) if j["name"] == "app"]
+    if [j["conclusion"] for j in app] != ["success"]:
+        raise No(f"the package of run {n} was not made", tell=True)
+    pushed = pushes()
+    if sha not in [c for c, _ in pushed] or not within(sha, git("rev-parse", "refs/remotes/origin/main")):
+        raise No(f"{sha[:10]} is not in main, or was never its head", tell=True)
+    # Every push to the line leaves a run, an empty one at first. A list without it is not whole, and a red one may be missing in it.
+    runs = [r for line in LINES for r in complete_runs(line)]
+    if sha not in [r["head_sha"] for r in runs]:
+        raise Broken(f"GitHub does not name the run that the push of {sha[:10]} left")
+    whole = green(pushed, runs)
+    if not within(whole["head_sha"], sha):
+        raise No(f"{whole['head_sha'][:10]}, which was tried as a whole, is newer than {sha[:10]}")
+    top, given = highest()
+    if given == sha or not within(given, sha):
+        raise No(f"{sha[:10]} does not come after {given[:10]}, of which {top} was made")
+    return run, whole, app
+
+
+def again(n):
+    """Before the signing. Waits for a trial of this code that is going."""
+    began = time.time()
+    while True:
+        git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main")
+        run, whole, app = fit(n)
+        try:
+            tried_for(run, image(app))
+        except Going:
+            if time.time() - began > 2 * HOUR:
+                raise
+            pause(60)
+            continue
+        looked(whole)
+        return
+
+
+def plainly(packed):
+    """SECURITY: the package once more, written here: what unpacks it does so beside the open keychain and the scripts that are started
+    with secrets. So it holds plain files and folders below its one folder, each name once, and nothing that leads elsewhere."""
+    seen, made = set(), io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(packed)) as holds, zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as into:
+        if sum(one.file_size for one in holds.infolist()) > 2 << 30:
+            raise No("the package is larger than a version can be", tell=True)
+        for one in holds.infolist():
+            kind, name = stat.S_IFMT(one.external_attr >> 16), one.filename
+            parts = name.rstrip("/").split("/")
+            # The Mac takes names for the same that differ in upper and lower case, or in how a letter is written.
+            same_name = unicodedata.normalize("NFD", unicodedata.normalize("NFD", name.rstrip("/")).casefold())
+            if parts[0] != NAME or any(p in ("", ".", "..") for p in parts) or not name.isprintable() or "\\" in name or same_name in seen:
+                raise No(f"the package holds something beside its folder, or twice: {name!r}", tell=True)
+            if kind not in (0, stat.S_IFDIR if one.is_dir() else stat.S_IFREG):
+                raise No(f"the package holds something that is no file and no folder: {name!r}", tell=True)
+            seen.add(same_name)
+            plain = zipfile.ZipInfo(name, one.date_time)
+            plain.create_system, plain.compress_type = 3, zipfile.ZIP_STORED if one.is_dir() else zipfile.ZIP_DEFLATED
+            mode = 0o755 if one.is_dir() or one.external_attr >> 16 & 0o100 else 0o644
+            plain.external_attr = ((stat.S_IFDIR if one.is_dir() else stat.S_IFREG) | mode) << 16 | (0x10 if one.is_dir() else 0)
+            into.writestr(plain, b"" if one.is_dir() else holds.read(one))
+    return made.getvalue()
+
+
+def package(run, whole, app, to):
+    """The package of this run, checked and put into the folder. Answers its version and what is new."""
+    tried_for(run, image(app))
+    if not is_marked(whole):
+        raise No(f"nobody has said that the complete run {whole['id']} was looked at")
+    there = [a for a in api(f"actions/runs/{run['id']}/artifacts?name={NAME}&per_page=100")["artifacts"] if a["name"] == NAME and not a["expired"]]
+    if len(there) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", there[0].get("digest") or ""):
+        raise No(f"GitHub has no one sum for the package of run {run['id']}", tell=True)
+    outer = gh(f"repos/{R}/actions/artifacts/{there[0]['id']}/zip", text=False)
+    if f"sha256:{hashlib.sha256(outer).hexdigest()}" != there[0]["digest"]:
+        raise Broken("what was fetched is not the package that the run made")
+    with zipfile.ZipFile(io.BytesIO(outer)) as holds:
+        if holds.namelist() != [f"{NAME}.zip"]:
+            raise No(f"the artifact does not hold {NAME}.zip alone", tell=True)
+        inner = holds.read(f"{NAME}.zip")
+    inner = plainly(inner)
+    with zipfile.ZipFile(io.BytesIO(inner)) as holds:
+        says = dict(line.split(" ", 1) for line in holds.read(f"{NAME}/VERSION").decode().splitlines())
+        about = plistlib.loads(holds.read(f"{NAME}/talia.app/Contents/Info.plist"))
+        new = holds.read(f"{NAME}/NEW").decode().splitlines()
+    version, (top, _) = says.get("release", ""), highest()
+    if not number(version) or says.get("talia") != run["head_sha"]:
+        raise No("the package does not say its version, or another commit", tell=True)
+    if about["CFBundleShortVersionString"] != version or about["CFBundleIdentifier"] != "dev.talialabs.talia.native":
+        raise No(f"the app is not talia.app {version}", tell=True)
+    if number(version) <= number(top):
+        raise No(f"{version} is not higher than {top}, which was given out", tell=True)
+    if f"v{version}" in [r["tag_name"] for r in api("releases?per_page=100")]:
+        raise No(f"v{version} is published already", tell=True)
+    if len(new) != 1 or not 0 < len(new[0]) <= 300 or not new[0].isprintable():
+        raise No("the package does not say in one line what is new", tell=True)
+    os.makedirs(to, exist_ok=True)
+    with open(f"{to}/{NAME}.zip", "wb") as file:
+        file.write(inner)
+    return {"version": version, "commit": run["head_sha"], "sum": hashlib.sha256(inner).hexdigest(), "new": new[0]}
+
+
+def told_today(text):
+    """Whether an hour of the last day ended red with these words already: once a day is enough."""
+    for run in api("actions/workflows/version.yml/runs?branch=main&status=failure&per_page=30")["workflow_runs"]:
+        if time.time() - at(run["created_at"]) >= 24 * HOUR:
+            break
+        for job in jobs(run["id"]):
+            if job["conclusion"] == "failure" and any(a["message"] == text for a in api(f"check-runs/{job['id']}/annotations")):
+                return True
+    return False
+
+
+def give(**values):
+    with open(os.environ["GITHUB_OUTPUT"], "a") as file:
+        for name, value in values.items():
+            file.write(f"{name}={str(value).lower() if isinstance(value, bool) else value}\n")
+
+
+def say(level, text):
+    text = " ".join(text.split())
+    print(f"::{level}::{text.replace('%', '%25')}", flush=True)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as file:
+            file.write(text + "\n")
+
+
+def main(given):
+    try:
+        if given == ["ask"]:
+            todo = ask(os.environ["GITHUB_SHA"])
+            print(json.dumps(todo))
+            give(**todo)
+        elif len(given) == 2 and given[0] == "again" and re.fullmatch(r"[1-9][0-9]{0,19}", given[1]):
+            again(given[1])
+            give(fit=True)
+        elif len(given) == 3 and given[0] == "sign" and re.fullmatch(r"[1-9][0-9]{0,19}", given[1]):
+            about = package(*fit(given[1]), given[2])
+            print(json.dumps(about, indent=1))
+            give(**about)
+        else:
+            print(__doc__)
+            return 2
+        return 0
+    except No as no:
+        text = " ".join(f"No version: {no}".split())[:4000]
+        if given[0] == "sign":
+            say("error", text)
+            return 1
+        if no.tell and not told_today(text):
+            say("error", text)
+            return 1
+        say("warning" if no.tell else "notice", text)
+        return 0
+    except Broken as fault:
+        text = " ".join(str(fault).split())[:4000]
+        try:
+            told = given[0] != "sign" and told_today(text)
+        except Broken:
+            told = False
+        say("warning" if told else "error", text)
+        return 0 if told else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
