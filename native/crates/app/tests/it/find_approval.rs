@@ -466,15 +466,24 @@ fn waits(runtime: &mut Runtime<App>, millis: i64) {
     }
 }
 
-/// The thread of commands that wait, and this many messages, the last with a button.
+/// The windows in which a message can lie over an "Allow"; in wider ones the page is left of it.
+const NARROW: [(f32, f32); 2] = [SIZES[0], SIZES[1]];
+
 fn stacked(count: u64, size: (f32, f32)) -> Runtime<App> {
+    stacked_at(count, size, false)
+}
+
+/// The thread of commands that wait, and this many messages with a button each; `low`: they
+/// stand below the tools of a page.
+fn stacked_at(count: u64, size: (f32, f32), low: bool) -> Runtime<App> {
     let mut runtime = with(Over::Message, size);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.dismiss_notice(1);
         for _ in 0..count {
             let notice = Notice::error("Failed to move thread").text("The disk is full.");
-            main.notify(notice.action("Look at it", |_| ()));
+            let notice = notice.action("Look at it", |_| ());
+            main.notify(if low { notice.below_tools() } else { notice });
         }
     });
     waits(&mut runtime, 400);
@@ -520,8 +529,8 @@ fn rolls(runtime: &mut Runtime<App>, size: (f32, f32)) {
 /// under the pointer becomes the gap between two cards.
 #[test]
 fn a_press_while_messages_spread_allows_nothing_under_them() {
-    let (mut lines, mut sent) = (String::new(), false);
-    for size in SIZES {
+    let (mut lines, mut sent, mut in_gap) = (String::new(), false, false);
+    for size in NARROW {
         for count in [2, 3] {
             for wait in [0, 100, 500] {
                 let mut runtime = stacked(count, size);
@@ -537,6 +546,15 @@ fn a_press_while_messages_spread_allows_nothing_under_them() {
                             tried += 1;
                             runtime.pointer_move(x, y);
                             waits(&mut runtime, wait);
+                            let [_, front, _, high] =
+                                found(&runtime, &format!("notice-{}", count + 1))
+                                    .expect("it")
+                                    .rect;
+                            let [_, behind, _, _] = found(&runtime, &format!("notice-{count}"))
+                                .expect("it")
+                                .rect;
+                            assert!(behind >= front + high, "they spread out");
+                            in_gap |= (front + high..behind).contains(&y);
                             let got = press_here(&mut runtime, x, y);
                             if !got.is_empty() {
                                 sent = true;
@@ -559,14 +577,14 @@ fn a_press_while_messages_spread_allows_nothing_under_them() {
         }
     }
     println!("{lines}");
-    assert!(!sent, "{lines}");
+    assert!(!sent && in_gap, "in a gap: {in_gap} {lines}");
 }
 
 /// Every 2 px down the spread messages, their buttons left out, over an "Allow".
 #[test]
 fn no_height_of_spread_messages_allows_what_is_under_it() {
     let (mut lines, mut sent) = (String::new(), false);
-    for size in SIZES {
+    for size in NARROW {
         for count in [2, 3] {
             let mut runtime = stacked(count, size);
             let onto = |runtime: &mut Runtime<App>| {
@@ -580,6 +598,22 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
                 .filter(|one| one.path.contains("/notices/") && one.role == "button")
                 .map(|one| one.rect)
                 .collect();
+            let mut cards: Vec<[f32; 4]> = (runtime.elements().into_iter())
+                .filter(|one| {
+                    one.key
+                        .as_deref()
+                        .is_some_and(|key| key.starts_with("notice-"))
+                })
+                .map(|one| one.rect)
+                .collect();
+            cards.sort_by(|one, other| one[1].total_cmp(&other[1]));
+            let gaps: Vec<(f32, f32)> = (cards.windows(2))
+                .map(|pair| (pair[0][1] + pair[0][3], pair[1][1]))
+                .collect();
+            assert!(
+                gaps.len() as u64 == count - 1 && gaps.iter().all(|(from, to)| to - from > 8.0),
+                "{gaps:?}"
+            );
             off(&mut runtime, size);
             let mut left: Vec<f32> = Vec::new();
             let mut y = top + 1.0;
@@ -617,7 +651,12 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
                 "\n{size:?} {count} cards: {all} heights, {skipped} on a button, {} never over an Allow",
                 left.len()
             );
-            assert!(sent || left.len() * 4 < all, "{lines}");
+            let missed =
+                (left.iter()).any(|y| gaps.iter().any(|(from, to)| (*from..*to).contains(y)));
+            assert!(
+                sent || (!missed && left.len() * 4 < all),
+                "gap missed: {missed} {lines}"
+            );
         }
     }
     println!("{lines}");
@@ -628,10 +667,15 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
 #[test]
 fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
     let (mut lines, mut sent, mut made) = (String::new(), false, 0);
-    for size in SIZES {
-        for button in ["action", "close"] {
+    for size in NARROW {
+        for (button, low) in [
+            ("action", false),
+            ("close", false),
+            ("action", true),
+            ("close", true),
+        ] {
             for wait in [0, 100, 200, 400] {
-                let mut runtime = stacked(1, size);
+                let mut runtime = stacked_at(1, size, low);
                 let (x, y) = middle(part(&runtime, "notice-2", button));
                 let under = |runtime: &Runtime<App>| {
                     { runtime.elements().into_iter() }
@@ -644,7 +688,7 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
                     rolls(&mut runtime, size);
                 }
                 if !under(&runtime) {
-                    lines += &format!("\n{size:?} {button}: never over an Allow");
+                    lines += &format!("\n{size:?} {button}, low {low}: never over an Allow");
                     break;
                 }
                 made += 1;
@@ -666,7 +710,7 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
                     "the first press is the message's"
                 );
                 let got = press_here(&mut runtime, x, y);
-                lines += &format!("\n{size:?} {button}, {wait} ms: {got}");
+                lines += &format!("\n{size:?} {button}, low {low}, {wait} ms: {got}");
                 if wait == 400 {
                     assert!(got.contains("request-"), "free again: {lines}");
                 } else {
@@ -676,6 +720,9 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
         }
     }
     println!("{lines}");
+    for wanted in ["action, low false, 0 ms", "action, low true, 0 ms"] {
+        assert!(lines.contains(wanted), "{wanted} was never tried: {lines}");
+    }
     assert!(!sent && made > 0, "{lines}");
 }
 
@@ -691,7 +738,7 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
         Smaller,
     }
     let mut lines = String::new();
-    for size in SIZES {
+    for size in NARROW {
         for now in [
             Now::Gone,
             Now::One,

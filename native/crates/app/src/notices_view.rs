@@ -9,7 +9,7 @@ use rune::{
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
 use crate::app::beside::Block;
-use crate::app::notices::{Kind, Notice};
+use crate::app::notices::{Kind, Notice, Place};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -23,7 +23,7 @@ const TOOLS: f32 = 50.0;
 const INSET: f32 = 16.0;
 const WIDTH: f32 = 360.0;
 /// How far one behind the front peeks out below it, and how much narrower it is on each side.
-const PEEK: f32 = 12.0;
+pub(crate) const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
 /// How far the cross stands out over the corner.
 const OVERHANG: f32 = 7.0;
@@ -55,7 +55,7 @@ pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
 }
 
 /// The messages that are on the screen, the newest first.
-fn visible(main: &Main) -> Vec<(u64, &Notice)> {
+pub(crate) fn visible(main: &Main) -> Vec<(u64, &Notice)> {
     { main.notices.stack.entries().iter() }
         .filter(|entry| main.shows_notice(&entry.item))
         .take(VISIBLE)
@@ -64,17 +64,18 @@ fn visible(main: &Main) -> Vec<(u64, &Notice)> {
 }
 
 /// Where the stack starts. The web app's always starts below the title bar.
-fn top(main: &Main) -> f32 {
+pub(crate) fn top(main: &Main) -> f32 {
     let under = visible(main).iter().any(|(_, one)| one.below_tools);
     if under { TOP + TOOLS } else { TOP }
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     let shown = visible(main);
-    let left = main.notices.left().map(left);
+    let left = main.notices.left().map(|place| left(place, top(main)));
     if shown.is_empty() {
         let place = col()
             .key("notices-left")
+            .a11y_hidden()
             .pin(None, Some(top(main)), Some(INSET), None)
             .w(WIDTH.min(window - 2.0 * INSET))
             .raise()
@@ -101,9 +102,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
             .paint_order(VISIBLE_ORDER - i16::try_from(place).unwrap_or(VISIBLE_ORDER))
     });
     Some(
-        // The gaps between spread cards are the messages' too: the one under the pointer when they
-        // spread is where a peeking card was.
-        ends_here(col().key(NOTICES))
+        col()
+            .key(NOTICES)
             .role("region")
             .label("Notifications")
             .pin(None, Some(top(main)), Some(INSET), None)
@@ -133,6 +133,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
                 tx.live_only();
             })
             .children(left)
+            // The gaps between spread cards are the messages' too: the one under the pointer when
+            // they spread is where a peeking card was.
+            .child(ground("ground").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
             .children(cards),
     )
 }
@@ -144,14 +147,19 @@ fn ends_here(el: El) -> El {
         .on_press(|_: &mut App| {})
 }
 
+/// What lies under the cards and only takes presses.
+fn ground(key: &'static str) -> El {
+    ends_here(el().key(key)).role("group").a11y_hidden()
+}
+
 /// Where a card that just left stood, with its cross over the corner: the second press of a
-/// double one ends here, as on the web app's card while it slides out.
-fn left(high: f32) -> El {
-    ends_here(el().key("message-gone"))
-        .role("group")
-        .a11y_hidden()
-        .pin(Some(0.0), Some(-OVERHANG), Some(-OVERHANG), None)
-        .h(high + OVERHANG)
+/// double one ends here, as on the web app's card while it slides out. `from` is where the
+/// messages start now.
+fn left(place: Place, from: f32) -> El {
+    let down = place.top - from - OVERHANG;
+    ground("message-gone")
+        .pin(Some(0.0), Some(down), Some(-OVERHANG), None)
+        .h(place.high + OVERHANG)
 }
 
 /// "Settled, Undo" in the free space of the sidebar's foot (`SidebarThreadUndoNotice`).
