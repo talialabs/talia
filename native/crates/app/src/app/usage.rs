@@ -78,6 +78,13 @@ impl Shown {
     }
 }
 
+/// Which of the two selects of a narrow header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Period,
+    Metric,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub metric: Metric,
@@ -92,6 +99,8 @@ pub struct State {
     hidden: Vec<Provider>,
     /// The list of providers is open.
     filtering: bool,
+    /// The select of a narrow header that is open.
+    picking: Option<Pick>,
     /// Kept while another period is read.
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
@@ -124,6 +133,7 @@ pub struct State {
     pub(super) may_write: Option<bool>,
     /// And may read the server's files.
     may_files: Option<bool>,
+    may_write_files: Option<bool>,
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
@@ -151,6 +161,7 @@ impl Default for State {
             picked: None,
             hidden: Vec::new(),
             filtering: false,
+            picking: None,
             shown: None,
             asked: 0,
             asked_at: 0,
@@ -169,6 +180,7 @@ impl Default for State {
             may_answer: None,
             may_write: None,
             may_files: None,
+            may_write_files: None,
             prices: None,
             price_writes: std::collections::BTreeMap::new(),
             price_tries: 0,
@@ -208,6 +220,11 @@ impl State {
     #[must_use]
     pub fn hidden(&self) -> &[Provider] {
         &self.hidden
+    }
+
+    #[must_use]
+    pub fn picking(&self) -> Option<Pick> {
+        self.picking
     }
 
     #[must_use]
@@ -302,7 +319,9 @@ impl Main {
         self.usage.picked = None;
         self.usage.may_write = None;
         self.usage.may_files = None;
+        self.usage.may_write_files = None;
         self.usage.filtering = false;
+        self.usage.picking = None;
         self.usage.many.opened();
         self.recall_usage_view();
         self.prices_opened_page();
@@ -353,6 +372,12 @@ impl Main {
         self.usage.may_answer == Some(false)
     }
 
+    /// The server has said that this session may not write files: an open one is only read.
+    #[must_use]
+    pub fn files_read_only(&self) -> bool {
+        self.usage.may_write_files == Some(false)
+    }
+
     /// The session may read the server's files, as far as the server has said.
     #[must_use]
     pub fn may_read_files(&self) -> bool {
@@ -383,6 +408,7 @@ impl Main {
             main.usage.may_answer = session.as_ref().map(usage::may_answer);
             main.usage.may_write = session.as_ref().map(usage::may_write_settings);
             main.usage.may_files = session.as_ref().map(usage::may_read_files);
+            main.usage.may_write_files = session.as_ref().map(usage::may_write_files);
             main.session_answered();
         });
     }
@@ -399,6 +425,7 @@ impl Main {
                 main.usage.may_answer = Some(usage::may_answer(session));
                 main.usage.may_write = Some(usage::may_write_settings(session));
                 main.usage.may_files = Some(usage::may_read_files(session));
+                main.usage.may_write_files = Some(usage::may_write_files(session));
                 main.session_answered();
             }
         });
@@ -437,6 +464,10 @@ impl Main {
 
     pub fn close_usage_model(&mut self) {
         self.usage.picked = None;
+    }
+
+    pub fn pick_usage(&mut self, pick: Option<Pick>) {
+        self.usage.picking = pick;
     }
 
     pub fn filter_usage(&mut self, open: bool) {

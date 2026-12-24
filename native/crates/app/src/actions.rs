@@ -74,6 +74,36 @@ pub struct Form {
     saving: bool,
     /// What a press of Save found missing, or what the server said against it.
     pub problem: Option<String>,
+    /// What it held when it opened.
+    opened: Written,
+}
+
+/// What of a form the person writes or picks.
+#[derive(Default, PartialEq, Eq)]
+struct Written {
+    words: [String; 4],
+    switches: [bool; 5],
+}
+
+impl Form {
+    fn written(&self) -> Written {
+        let text = |field: &rune::TextEdit| field.text.clone();
+        Written {
+            words: [
+                text(&self.name),
+                text(&self.command),
+                text(&self.preview),
+                self.icon.clone(),
+            ],
+            switches: [
+                self.setup,
+                self.wait,
+                self.on_settle,
+                self.stop_on_settle,
+                self.open_preview,
+            ],
+        }
+    }
 }
 
 /// An action as the form found it.
@@ -304,9 +334,22 @@ impl Main {
 
     /// Opens the form for a new action, or puts away the one that is open.
     pub fn toggle_new_action(&mut self) {
-        if self.action_form.take().is_none() {
+        if !self.typed_form() && self.action_form.take().is_none() {
             self.open_form(Form::default(), false);
         }
+    }
+
+    /// Opens the form for a new action, in place of one that nothing was written into.
+    pub(crate) fn new_action(&mut self) {
+        self.open_form(Form::default(), false);
+    }
+
+    /// Whether the form that is shown holds something the person wrote into it. No press puts
+    /// another in its place or takes it away then; it goes by Cancel, Escape or a save. The
+    /// web's is a modal dialog, behind which nothing can be pressed.
+    fn typed_form(&self) -> bool {
+        self.current_form()
+            .is_some_and(|form| form.written() != form.opened)
     }
 
     /// Opens the form for a new action of the project the settings page shows.
@@ -315,9 +358,14 @@ impl Main {
     }
 
     fn open_form(&mut self, mut form: Form, page: bool) {
+        if self.typed_form() {
+            self.actions_open = false;
+            return;
+        }
         let Some(owner) = self.owner(page) else {
             return;
         };
+        form.opened = form.written();
         form.project = owner.project.to_owned();
         form.on_page = page;
         self.places.action_forms += 1;
@@ -652,8 +700,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             .role("menuitem")
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.action_form = None;
-                    main.toggle_new_action();
+                    main.new_action();
                     pane_view::focus_now(main, tx, NAME, true);
                 }
             }),

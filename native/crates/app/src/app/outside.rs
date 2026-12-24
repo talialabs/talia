@@ -782,7 +782,10 @@ impl Main {
         if self.adds_a_secret() {
             return Some("the new secret");
         }
-        self.typed_in_card()
+        // From a terminal's pane a thread is opened in that of its conversation.
+        let talk = self.other_talk();
+        let there = || talk.and_then(|pane| self.with_pane(pane, Main::typed_in_card)?);
+        self.typed_in_card().or_else(there)
     }
 
     /// The same before the shown server is left, which wipes the cards of every pane.
@@ -833,6 +836,7 @@ impl Main {
                 || self.mcp_wizard().is_some()
                 || self.sign_in_dialog().is_some()
                 || self.tracker_form().is_some()
+                || self.has_tracker_drafts()
                 || self.secret_editor().is_some()
                 || self.device_editor().is_some()
                 || self.cloud_editor().is_some()

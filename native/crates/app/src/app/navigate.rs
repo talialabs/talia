@@ -407,7 +407,9 @@ impl Main {
             find.index = found.active_index;
             find.hit.clone_from(&found.hit);
             find.found = Some(found);
-            find.reveal = moves && find.hit.is_some();
+            // A quiet count, asked because a page of older turns came, leaves a way that is
+            // still being gone: a hit far back takes several pages.
+            find.reveal = (moves || find.reveal) && find.hit.is_some();
             if find.hit.is_none() {
                 find.row = None;
             }

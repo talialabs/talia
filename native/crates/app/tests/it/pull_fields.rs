@@ -1,7 +1,7 @@
 //! Two pull requests' pages on the window: what is written in a field of one is that one's, also
 //! when a field of the other had the caret before.
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::pull_code::Tab;
 use talia_native::app::pull_edit::Part;
@@ -9,7 +9,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId, Server};
 use talia_native::pull_code_scenes::{self, comment_on};
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
-use talia_native::{host_with, issues_scenes, pull_head_scenes, scenes};
+use talia_native::{comment_help_scenes, host_with, issues_scenes, pull_head_scenes, scenes};
 use talia_native_client::{Action, Store};
 
 use crate::panes::both;
@@ -99,6 +99,8 @@ fn detail() -> Value {
     detail["capabilities"]["diff"] = true.into();
     detail["capabilities"]["review"]["inlineComment"] = true.into();
     detail["capabilities"]["review"]["rangeComment"] = true.into();
+    detail["capabilities"]["mentions"] = true.into();
+    detail["capabilities"]["referenceSigils"] = json!(["#", "!"]);
     detail
 }
 
@@ -257,6 +259,16 @@ fn a_comment_goes_to_the_page_it_stands_on() {
         assert_eq!(sent[0]["body"], "88");
         let left = there(&mut runtime, a, |main| main.pull_draft().text.to_string());
         assert_eq!(left, "77");
+        // Back in the first: its Comment posts all its words to its own pull request.
+        press(&mut runtime, a, "pull-draft");
+        types(&mut runtime, "99");
+        press(&mut runtime, a, "pull-send");
+        let all = self::sent(&mut runtime, a);
+        let last = all.last().expect("the comment of the first");
+        assert_eq!(
+            [&last["number"], &last["body"]],
+            [&json!(44), &json!("7799")]
+        );
     }
 }
 
@@ -272,4 +284,203 @@ fn a_message_is_written_beside_an_open_comment() {
     let words = there(&mut runtime, a, |main| main.pull_draft().text.to_string());
     let message = there(&mut runtime, b, |main| main.draft.text.to_string());
     assert_eq!((words.as_str(), message.as_str()), ("77", "88"));
+}
+
+// Around the fields: the list after a sign, the keys, the buttons and the microphone. Always with
+// the caret, and so the keyboard, in one page's field when the other page's thing is pressed.
+
+/// The fields with a list after `@`.
+const HELPED: [Field; 6] = [
+    Field::Comment,
+    Field::Reply,
+    Field::Rewrite,
+    Field::Gone,
+    Field::Description,
+    Field::Line,
+];
+
+/// Two pages of one server with the same field open in both.
+fn both_open(field: Field) -> (Runtime<App>, [PaneId; 2]) {
+    let (mut runtime, panes) = of_one_server();
+    for pane in panes {
+        there(&mut runtime, pane, |main| field.open(main));
+    }
+    settle(&mut runtime);
+    (runtime, panes)
+}
+
+fn text_in(runtime: &mut Runtime<App>, pane: PaneId, field: Field) -> String {
+    there(runtime, pane, |main| field.text(main))
+}
+
+fn hit(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+fn options_answered(runtime: &mut Runtime<App>, pane: PaneId) {
+    there(runtime, pane, |main| {
+        let answer = Ok(comment_help_scenes::options());
+        issues_scenes::answer(main, "pullRequests.filterOptions", answer);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_list_after_a_sign_writes_into_the_field_it_was_typed_in() {
+    for field in HELPED {
+        let (mut runtime, [a, b]) = both_open(field);
+        // What each had before is kept in mind: a rewrite and a description start with words.
+        let was = [a, b].map(|pane| text_in(&mut runtime, pane, field));
+        for (pane, other, at) in [(a, b, 0), (b, a, 1), (a, b, 0)] {
+            let before = text_in(&mut runtime, pane, field);
+            let beside = text_in(&mut runtime, other, field);
+            press(&mut runtime, pane, field.key());
+            types(&mut runtime, " @");
+            options_answered(&mut runtime, pane);
+            let open = runtime.find("comment-suggestion:@mira").is_some();
+            assert!(open, "{field:?} {at}: no list");
+            // The arrows and Return.
+            hit(&mut runtime, Key::Down, Mods::default());
+            hit(&mut runtime, Key::Enter, Mods::default());
+            let chosen = text_in(&mut runtime, pane, field);
+            let names = |text: &str| {
+                let names = ["@mira ", "@milo ", "@oskar "];
+                names
+                    .map(|name| text.matches(name).count())
+                    .iter()
+                    .sum::<usize>()
+            };
+            assert_eq!(
+                names(&chosen),
+                names(&before) + 1,
+                "{field:?} {at}: arrows: {chosen:?}"
+            );
+            // A press on a row.
+            types(&mut runtime, "@");
+            runtime.click("comment-suggestion:@oskar");
+            settle(&mut runtime);
+            let pressed = text_in(&mut runtime, pane, field);
+            assert_eq!(
+                pressed.matches("@oskar ").count(),
+                before.matches("@oskar ").count() + 1,
+                "{field:?} {at}: press: {pressed:?}"
+            );
+            // The keyboard is still in the field.
+            types(&mut runtime, "7");
+            let after = text_in(&mut runtime, pane, field);
+            assert_eq!(
+                count(&after)[0],
+                count(&pressed)[0] + 1,
+                "{field:?} {at}: {after:?}"
+            );
+            assert_eq!(
+                text_in(&mut runtime, other, field),
+                beside,
+                "{field:?} {at}"
+            );
+        }
+        let now = [a, b].map(|pane| text_in(&mut runtime, pane, field));
+        assert_ne!(now, was);
+    }
+}
+
+/// The calls that change something on the host, of those made since `mark`.
+fn writes(runtime: &mut Runtime<App>, pane: PaneId, mark: usize) -> Vec<(String, Value)> {
+    there(runtime, pane, |main| {
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scene has no server");
+        };
+        let read = ["detail", "activity", "invalidate", "filterOptions", "diff"];
+        let calls = actions.iter().skip(mark).filter_map(|action| match action {
+            Action::Call { call, .. }
+                if call.method.starts_with("pullRequests.")
+                    && !read.iter().any(|one| call.method.ends_with(one)) =>
+            {
+                Some((call.method.to_string(), call.payload.clone()))
+            }
+            _ => None,
+        });
+        calls.collect()
+    })
+}
+
+fn mark(runtime: &mut Runtime<App>, pane: PaneId) -> usize {
+    there(runtime, pane, |main| {
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scene has no server");
+        };
+        actions.len()
+    })
+}
+
+/// `88` is written in the field of #43, `77` in the one of #44, and then the command key and
+/// Return are pressed in the field of #43.
+#[test]
+fn return_with_the_command_key_sends_the_field_it_was_typed_in() {
+    let command = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    let fields = [
+        Field::Comment,
+        Field::Reply,
+        Field::Rewrite,
+        Field::Description,
+        Field::Line,
+    ];
+    for field in fields {
+        let (mut runtime, [a, b]) = both_open(field);
+        if field == Field::Rewrite {
+            for pane in [a, b] {
+                let body = talk_activity()["comments"][0]["body"].clone();
+                let body = body.as_str().expect("its words").to_owned();
+                there(&mut runtime, pane, |main| {
+                    main.cancel_pull_rewrite(&main.pull_key().expect("a page"), "c1");
+                    main.rewrite_pull_comment("c1", &body);
+                });
+            }
+            settle(&mut runtime);
+        }
+        press(&mut runtime, b, field.key());
+        types(&mut runtime, "88");
+        press(&mut runtime, a, field.key());
+        types(&mut runtime, "77");
+        let kept = text_in(&mut runtime, a, field);
+        press(&mut runtime, b, field.key());
+        let from = mark(&mut runtime, b);
+        hit(&mut runtime, Key::Enter, command);
+        // Words that replace others are written once the host has been read again.
+        if matches!(field, Field::Rewrite | Field::Description) {
+            there(&mut runtime, b, |main| {
+                for (method, answer) in [
+                    ("pullRequests.invalidate", Value::Null),
+                    ("pullRequests.detail", detail()),
+                    ("pullRequests.activity", talk_activity()),
+                ] {
+                    issues_scenes::answer(main, method, Ok(answer));
+                }
+            });
+            settle(&mut runtime);
+        }
+        let calls = writes(&mut runtime, b, from);
+        assert_eq!(text_in(&mut runtime, a, field), kept, "{field:?}");
+        // A remark on a line is kept for the review, not sent.
+        if field == Field::Line {
+            let held = |runtime: &mut Runtime<App>, pane| {
+                there(runtime, pane, |main| main.pull_held().len())
+            };
+            let held = [held(&mut runtime, a), held(&mut runtime, b)];
+            assert_eq!(held, [0, 1]);
+            assert!(calls.is_empty(), "{calls:?}");
+            continue;
+        }
+        assert_eq!(calls.len(), 1, "{field:?}: {calls:?}");
+        let said = calls[0].1.to_string();
+        assert_eq!(calls[0].1["number"], 43, "{field:?}: {said}");
+        assert!(
+            said.contains("88") && !said.contains("77"),
+            "{field:?}: {said}"
+        );
+    }
 }

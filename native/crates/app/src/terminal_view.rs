@@ -14,6 +14,7 @@ use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
 use crate::app::terminal::select::Find;
 use crate::app::{App, Main, PaneId};
+use crate::floats::Floats as _;
 use crate::look::{Look, SMALL};
 use crate::{composer, icons, links_view, pane_view};
 
@@ -159,7 +160,7 @@ fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
     )
     .on_press(move |app: &mut App, tx: &mut Tx| close_find(app, tx, &closed));
     let bar = row()
-        .role("search")
+        .surface("search")
         .label("Find in terminal")
         .w(320.0)
         .h(36.0)

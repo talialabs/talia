@@ -32,7 +32,7 @@ pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)>
         })
 }
 
-fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
     let (number, _) = asked(runtime, method).expect(method);
     let main = runtime.state.main_mut().expect("the main screen");
     main.heard(Event::Answered { number, answer });
@@ -1032,13 +1032,13 @@ pub(crate) fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
 }
 
 /// Presses a button of the question, once it takes a press.
-fn say_to(runtime: &mut Runtime<App>, button: &str) {
+pub(crate) fn say_to(runtime: &mut Runtime<App>, button: &str) {
     wait_out_a_double_click(runtime);
     runtime.click(button);
     settle(runtime);
 }
 
-fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
     right_click(runtime, thread);
     choose(runtime, "Delete…");
     wait_out_a_double_click(runtime);

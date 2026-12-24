@@ -195,7 +195,6 @@ fn clock() -> i64 {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Over {
-    Nothing,
     Message,
     Question,
     Peeking,
@@ -213,7 +212,6 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
     }
     runtime.update(|app, _| {
         match over {
-            Over::Nothing => return,
             Over::Question => return scenes::ssh_aside(app),
             Over::Message | Over::Peeking => {}
         }
@@ -236,7 +234,7 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
 fn card(over: Over) -> &'static str {
     match over {
         Over::Question => "ssh-question",
-        Over::Nothing | Over::Message | Over::Peeking => "notice-1",
+        Over::Message | Over::Peeking => "notice-1",
     }
 }
 
@@ -741,23 +739,10 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
     assert!(!sent, "{lines}");
 }
 
-/// Whether an "Allow" at this place answers on the same page, rolled as far, where no message ever
-/// was; and what lies there.
-fn page_answers(page: &mut Runtime<App>, size: (f32, f32), (x, y): (f32, f32)) -> (bool, String) {
-    let there: Vec<String> = { page.elements().into_iter() }
-        .filter(|one| holds(one.rect, x, y))
-        .map(|one| format!("{} {:?}", one.path, one.rect))
-        .collect();
-    page.pointer_move(x, y);
-    let got = press_here(page, x, y);
-    off(page, size);
-    let last = there.iter().rev().take(4).cloned().collect::<Vec<_>>();
-    (got.contains("request-"), last.join(" < "))
-}
-
-/// Where nothing of a message is seen its place is free: an "Allow" there answers at once.
+/// Where nothing of a message is seen its place is free: an "Allow" there answers at once. (Left of
+/// the messages none comes in these windows.)
 #[test]
-fn beside_below_and_after_messages_an_allow_takes_its_press() {
+fn below_and_after_messages_an_allow_takes_its_press() {
     #[derive(Clone, Copy, Debug)]
     enum Now {
         Gone,
@@ -776,13 +761,12 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
             Now::Spread(3),
             Now::Smaller,
         ] {
-            for side in ["in it", "left", "below"] {
+            for side in ["in it", "below"] {
                 let count = match now {
                     Now::Folded(count) | Now::Spread(count) => count,
                     Now::Gone | Now::One | Now::Smaller => 1,
                 };
                 let mut runtime = stacked(count, size);
-                let whole = size;
                 let mut size = size;
                 match now {
                     Now::Gone => {
@@ -825,7 +809,6 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                 let low = low.fold(52.0_f32, f32::max);
                 let free = |x: f32, y: f32| match side {
                     "in it" => x > left + 2.0 && (54.0..90.0).contains(&y),
-                    "left" => x < left - 2.0 && x > left - 60.0 && y < low.max(90.0),
                     _ => x > left + 2.0 && y > low + 2.0 && y < low + 16.0,
                 };
                 if side == "in it" && !matches!(now, Now::Gone) {
@@ -837,42 +820,27 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                         .filter(|one| one.key.as_deref() == Some("approve"))
                         .find_map(|one| {
                             let [x, y, wide, high] = one.rect;
-                            let across = (0..wide as i32).step_by(3).map(|by| x + by as f32 + 1.0);
+                            // Its right and lower edge are no longer its own.
+                            let across = (0..wide as i32 - 1)
+                                .step_by(3)
+                                .map(|by| x + by as f32 + 1.0);
                             let points = across.flat_map(|x| {
-                                (0..high as i32)
+                                (0..high as i32 - 1)
                                     .step_by(3)
                                     .map(move |by| (x, y + by as f32 + 1.0))
                             });
                             { points }.find(|(x, y)| free(*x, *y))
                         })
                 };
-                // The same page beside it, where no message ever was, rolled as far.
-                let mut page = with(Over::Nothing, whole);
-                if whole != size {
-                    page.set_viewport(size, 1.0);
-                    settle(&mut page);
-                }
-                off(&mut page, size);
-                let (mut place, mut silent) = (None, 0);
+                let mut place = None;
                 // In steps an "Allow" cannot jump over: it and the place are higher together.
                 for _ in 0..100 {
-                    if let Some(at) = over(&runtime) {
-                        let (answers, there) = page_answers(&mut page, size, at);
-                        if answers {
-                            place = Some(at);
-                            break;
-                        }
-                        silent += 1;
-                        lines +=
-                            &format!("\n{size:?} the page itself takes none at {at:?}: {there}");
-                        if silent == 12 {
-                            break;
-                        }
+                    place = over(&runtime);
+                    if place.is_some() {
+                        break;
                     }
-                    for on in [&mut runtime, &mut page] {
-                        on.wheel(size.0 / 2.0, size.1 / 2.0, 18.0);
-                        settle(on);
-                    }
+                    runtime.wheel(size.0 / 2.0, size.1 / 2.0, 18.0);
+                    settle(&mut runtime);
                 }
                 let Some((x, y)) = place else {
                     lines += &format!("\n{size:?} {now:?} {side}: no Allow comes there");

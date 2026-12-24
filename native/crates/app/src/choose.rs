@@ -9,7 +9,9 @@ use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::left::Left as _;
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{agent_sign, composer, icons, model_picker_view, pane_view, starts_view};
+use crate::{
+    agent_sign, branch_menu_view, composer, icons, model_picker_view, pane_view, starts_view,
+};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -129,12 +131,7 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
                 pane_view::focus_now(main, tx, &key, ring);
             }
         }
-        // The branches may still be on their way.
-        Menu::Branch => {
-            if let Some(branch) = main.menu_row().and_then(|row| main.branch_of(row)) {
-                pane_view::focus(main, tx, &format!("branch:{branch}"));
-            }
-        }
+        Menu::Branch => pane_view::focus(main, tx, branch_menu_view::SEARCH),
     }
 }
 
@@ -349,35 +346,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             }
             "Access"
         }
-        Menu::Branch => {
-            let (cwd, branches) = &*main.view.branches;
-            let here = main.menu_row().is_some_and(|row| row.cwd == *cwd);
-            for branch in branches.iter().filter(|branch| here && !branch.taken) {
-                let name = branch.name.clone();
-                let copies = crate::small_menu_view::branch(&name);
-                let row = item(
-                    look,
-                    format!("branch:{name}"),
-                    &branch.name,
-                    branch.current,
-                    move |main| {
-                        main.choose_branch(&name);
-                    },
-                );
-                rows.push(row.on_secondary_press(copies));
-            }
-            if rows.is_empty() {
-                rows.push(heading(
-                    look,
-                    if here {
-                        "No other branch"
-                    } else {
-                        "Loading…"
-                    },
-                ));
-            }
-            "Branch"
-        }
+        Menu::Branch => return Some(branch_menu_view::view(look, main)),
     };
     Some(
         col()

@@ -26,6 +26,11 @@ pub struct Outbox {
     clock: Option<fn() -> Millis>,
 }
 
+const DAMAGED: &str = "The changes that waited to be sent could not be read: their file is kept \
+     in the app's data folder, and a settle or snooze made without a connection has to be made \
+     again.";
+const UNOPENED: &str = "The changes that wait to be sent could not be read.";
+
 /// The answer of an un-settle or a wake whose settle or snooze had never left this computer.
 pub(super) fn cancelled_on_device(answer: &Value) -> bool {
     answer["cancelledOnDevice"] == true
@@ -39,7 +44,18 @@ impl Main {
     /// Takes up what waits for this server.
     pub(super) fn load_outbox(&mut self, store: &Store, server: &str, clock: fn() -> Millis) {
         let shelf = Shelf::of(store, server);
-        self.outbox.list = shelf.read();
+        match shelf.read() {
+            Ok((list, damaged)) => {
+                self.outbox.list = list;
+                if damaged {
+                    self.notify(Notice::error(DAMAGED).stays());
+                }
+            }
+            Err(error) => {
+                let notice = Notice::error(UNOPENED).text(error.to_string());
+                self.notify(notice.stays());
+            }
+        }
         self.outbox.shelf = Some(shelf);
         self.outbox.clock = Some(clock);
     }

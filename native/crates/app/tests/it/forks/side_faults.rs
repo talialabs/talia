@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
+use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
@@ -96,7 +97,7 @@ pub(crate) fn item(id: &str, kind: &str, more: Value) -> Value {
     item
 }
 
-fn request(id: &str, kind: &str, status: &str) -> Value {
+pub(crate) fn request(id: &str, kind: &str, status: &str) -> Value {
     json!({"id": id, "kind": kind, "status": status, "responseCapability": {"type": "live"},
         "createdAt": "2026-12-21T10:00:00.000Z"})
 }
@@ -313,6 +314,8 @@ fn a_side_chat_keeps_the_card_of_its_approval() {
     said_again(&mut runtime);
     assert!(says(&runtime, "The server said no."));
 
+    // Whoever reads that presses later than a double press (row 459).
+    runtime.frame(1.0);
     press(&mut runtime, "approve");
     assert_eq!(decided(&runtime), 2);
     heard(&mut runtime, refused("The connection broke.", true));
@@ -542,4 +545,37 @@ fn a_written_side_chat_survives_its_closed_tab_on_the_real_server() {
     assert!(sides(&runtime).contains(&first));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// A side chat's message stands in the side chat at once, and nowhere else.
+#[test]
+fn a_message_sent_in_a_side_chat_stands_there_at_once() {
+    let typed_in = format!("side-field-{ASIDE}");
+    let mut runtime = side_scene("tools");
+    press(&mut runtime, &typed_in);
+    enter(&mut runtime, "on its way");
+    settle(&mut runtime);
+    let sent = actions(&runtime).iter().find_map(|action| match action {
+        Action::Send { thread, message } if thread == ASIDE => Some(message.clone()),
+        _ => None,
+    });
+    let sent = sent.expect("the message");
+    let stands = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
+        let theirs = main_of(runtime).rows.iter().map(|entry| &entry.row);
+        let here = |row: &Row| matches!(row, Row::Item(item) if item.id == sent.id);
+        assert!(!theirs.into_iter().any(here));
+        chat.rows.iter().any(here)
+    };
+    assert!(stands(&runtime));
+    heard(
+        &mut runtime,
+        Event::NotSent {
+            thread: ASIDE.to_owned(),
+            message: sent.clone(),
+            reason: "The connection broke.".to_owned(),
+            maybe_arrived: false,
+        },
+    );
+    assert!(!stands(&runtime));
 }

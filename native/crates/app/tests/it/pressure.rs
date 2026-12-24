@@ -96,6 +96,39 @@ fn an_overloaded_machine_has_a_sign_that_is_dismissed_for_an_hour() {
 }
 
 #[test]
+fn space_pages_the_list_and_a_press_on_its_edge_leaves_it_open() {
+    let mut runtime = scene("pressure-machines");
+    // More agents than the list is high.
+    for server in ["env-desk", "env-tower"] {
+        told(&mut runtime, server, |config| {
+            let agents = &mut config["hostPressure"]["heaviestAgents"];
+            let one = agents[0].clone();
+            *agents = json!(vec![one; 12]);
+        });
+    }
+    press(&mut runtime, "host-pressure");
+    let place = |runtime: &Runtime<App>, key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        let found = elements.find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [left, top, ..] = place(&runtime, "pressure-list");
+    let (x, y) = (left + 4.0, top + 40.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(focused(&runtime).as_deref(), Some("pressure-list"));
+    let before = place(&runtime, "pressure-hour")[1];
+    assert!(before > top + 420.0, "the list is longer than it is high");
+    key(&mut runtime, Key::Text(" ".to_owned()));
+    runtime.frame(1.0);
+    settle(&mut runtime);
+    let after = place(&runtime, "pressure-hour")[1];
+    assert!(after < before, "from {before} to {after}");
+}
+
+#[test]
 fn the_warning_stands_after_the_sign_of_a_newer_version() {
     let mut runtime = scene("pressure");
     runtime.update(|app, _| {

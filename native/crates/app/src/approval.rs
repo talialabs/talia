@@ -560,29 +560,47 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .key("review")
             .press_on_return()
     });
+    // Names this card's "More" alone: another approval can wait above it.
+    let trigger = format!("more:{request}");
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
             let button = button.key(format!("option:{}", one.decision.wire()));
             button.press_on_return().shrink().min_w(0.0)
         });
-        row()
+        let options = row()
             .role("group")
             .label("More approval options")
             .flex_wrap()
             .justify_end()
             .gap(8.0)
-            .children(options)
+            .children(options);
+        // The web app's is a menu, which Escape closes and nothing else. Once one is chosen, or
+        // nobody hears an answer any more, that menu is gone and Escape stops the turn.
+        if off {
+            return options;
+        }
+        let fold = changes(request, |card| card.more = false);
+        options
+            .on_escape(move |app: &mut App, _: &mut Tx| fold(app))
+            .escape_band(keys::MORE)
+            .focus_return(trigger.clone())
     });
 
     let session = buttons.session.as_ref().map(|one| {
         let label = approval_text::line(&one.label, LINE);
+        // Approve allows more while it is on, so that is plain to see: the kit draws a neutral
+        // button that is on like one that is off.
+        let sign = match card.always {
+            true => icon(&icons::CHECK, 13.0).color(look.text).key("always-on"),
+            false => icon(&icons::GUARDED, 13.0).color(look.muted),
+        };
         let button = Button::new(label.as_str())
             .label_with(cut(label.clone()))
             .control_size(ControlSize::Large)
             .pressed(card.always)
             .disabled(off)
-            .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
+            .leading(sign)
             .on_press(keys::answers(changes(request, |card| {
                 card.always = !card.always;
             })));
@@ -590,15 +608,15 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             true => button.help(label.clone()),
             false => button,
         };
-        button
-            .build(&kit)
-            .key("session")
-            .press_on_return()
-            .shrink()
-            .min_w(0.0)
+        let button = button.build(&kit).key("session").press_on_return();
+        let button = button.shrink().min_w(0.0);
+        match card.always {
+            true => button.border(1.0, look.text),
+            false => button,
+        }
     });
     let others = (!buttons.more.is_empty()).then(|| {
-        Button::new("More")
+        let button = Button::new("More")
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Large)
             .expanded(card.more)
@@ -606,7 +624,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .on_press(changes(request, |card| card.more = !card.more))
             .build(&kit)
             .key("more")
-            .press_on_return()
+            .press_on_return();
+        row().key(trigger).child(button)
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);

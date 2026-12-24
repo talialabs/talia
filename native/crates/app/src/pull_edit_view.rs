@@ -9,6 +9,7 @@ use talia_native_client::pull_edit::{self, Person};
 use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{choice, dot};
 use crate::left::Left as _;
@@ -359,14 +360,11 @@ fn picker(
         .build(&look.kit)
         .key("pick-search");
     let input = opened(input, "pick-search");
-    let scrim = el()
-        .key("pick-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, anchor))
-        .on_press(|app: &mut App| act(app, Main::close_pull_picker));
+    let scrim = crate::floats::scrim(
+        "pick-scrim",
+        pane_view::way_back(main, anchor),
+        |app: &mut App| act(app, Main::close_pull_picker),
+    );
     let footer = (open.kind == Kind::Reviewers)
         .then(|| main.pull_key())
         .flatten()
@@ -380,7 +378,7 @@ fn picker(
         .children(rows);
     let list = col()
         .key("pick-menu")
-        .role("menu")
+        .surface("menu")
         .label(search)
         .w(300.0)
         .padding(4.0)

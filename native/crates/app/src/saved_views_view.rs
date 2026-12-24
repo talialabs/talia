@@ -8,6 +8,7 @@ use talia_native_client::saved_views::view_name_error;
 
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -149,17 +150,14 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
                 .on_press(|app: &mut App| act(app, Main::delete_view::<V>)),
         );
     }
-    let scrim = el()
-        .key("views-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, BUTTON))
-        .on_press(|app: &mut App| act(app, V::close_menu));
+    let scrim = crate::floats::scrim(
+        "views-scrim",
+        pane_view::way_back(main, BUTTON),
+        |app: &mut App| act(app, V::close_menu),
+    );
     let list = col()
         .key("views-menu")
-        .role("menu")
+        .surface("menu")
         .label(V::WORDS.saved)
         .w(250.0)
         .max_h(420.0)

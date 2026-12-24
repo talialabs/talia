@@ -191,6 +191,10 @@ pub struct ThreadRow {
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Its linked pull requests, the dismissed ones among them.
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
+    /// The one linked by hand before there were lists, and the one of its branch. The palette
+    /// finds the thread by them.
+    pub linked_pull: Option<crate::commits::pulls::Linked>,
+    pub branch_pull: Option<crate::commits::pulls::Linked>,
     /// The group it is in, whether or not its server has groups switched on.
     pub group: Option<Arc<crate::thread_groups::Member>>,
     /// Listed first, apart from how it is doing.
@@ -303,6 +307,8 @@ impl ThreadRow {
             glance: Glance::default(),
             pull: None,
             pulls: Arc::default(),
+            linked_pull: None,
+            branch_pull: None,
             handoff: None,
             group: None,
             adopt_from: None,
@@ -862,6 +868,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         limited,
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
+        linked_pull: thread.linked_pull_request.clone(),
+        branch_pull: thread.branch_pull_request.clone(),
         handoff: thread.handoff.clone().map(Arc::new),
         adopt_from: crate::handoff::awaits_adoption(&thread.id, thread.link_origin.as_ref())
             .map(str::to_owned),

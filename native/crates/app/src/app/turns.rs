@@ -103,8 +103,14 @@ impl Main {
         self.turns.compacting = true;
         self.call(Call::command(message), move |main, answer| {
             main.turns.compacting = false;
-            if answer.is_err() {
-                main.say(Some(&thread), "Failed to compact context.");
+            if let Err(refusal) = answer {
+                // The server's reason, as the web app gives it.
+                let why = if refusal.text.is_empty() {
+                    "Failed to compact context.".to_owned()
+                } else {
+                    refusal.text
+                };
+                main.say(Some(&thread), why);
             }
         });
     }

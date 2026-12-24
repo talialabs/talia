@@ -2,6 +2,7 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 
 use crate::app::notices::Notice;
+use crate::floats::Floats as _;
 use crate::left::Left as _;
 use crate::opened::opened_in_pane;
 use rune::{
@@ -195,14 +196,11 @@ fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
 
 /// A list under the button of this key, and what closes it on a press beside it.
 fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
-    let scrim = el()
-        .key("issue-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, key))
-        .on_press(|app: &mut App| act(app, Main::close_issue_menu));
+    let scrim = crate::floats::scrim(
+        "issue-scrim",
+        pane_view::way_back(main, key),
+        |app: &mut App| act(app, Main::close_issue_menu),
+    );
     let list = list(look, "issue-menu", label, rows).anchored(
         pane_view::way_back(main, key),
         Side::Bottom,
@@ -215,7 +213,7 @@ fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> 
 fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
-        .role("menu")
+        .surface("menu")
         .label(label.to_owned())
         .w(250.0)
         .max_h(420.0)
@@ -1955,14 +1953,11 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
         .opens_list(open, "issue-menu", move |app: &mut App| act(app, close))
         .on_press(move |app: &mut App| act(app, |main| toggle(main, &toggled)));
     let menu = open.then(|| {
-        let scrim = el()
-            .key("issue-scrim")
-            .a11y_hidden()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .anchored_backdrop(pane_view::way_back(how.main, &key))
-            .on_press(move |app: &mut App| act(app, close));
+        let scrim = crate::floats::scrim(
+            "issue-scrim",
+            pane_view::way_back(how.main, &key),
+            move |app: &mut App| act(app, close),
+        );
         let choices = reactions::ORDER.into_iter().map(|content| {
             let mine = { shown.iter() }.any(|one| one.content == content && one.viewer_has_reacted);
             let (id, subject) = (how.id.to_owned(), subject.to_owned());
@@ -1983,7 +1978,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
         });
         let list = row()
             .key("issue-menu")
-            .role("menu")
+            .surface("menu")
             .label("Add a reaction")
             .padding(3.0)
             .gap(2.0)

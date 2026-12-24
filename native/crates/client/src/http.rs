@@ -41,6 +41,9 @@ pub enum HttpError {
     Silent,
     #[error("Another server answers at {0}.")]
     OtherMachine(String),
+    /// The pairing code is not good: wrong, used or too old. In the web app's words.
+    #[error("The environment credential is invalid.")]
+    CodeRefused,
     /// The code or the session is not good any more.
     #[error("The server does not accept this sign-in any more.")]
     SignInRefused,
@@ -465,7 +468,13 @@ async fn exchange(
         .method(Method::POST)
         .uri("/oauth/token")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-    let token: Token = read(&ask(&pairing.origin, trust, request, body).await?)?;
+    let answer = ask(&pairing.origin, trust, request, body).await;
+    // Here there is no sign-in yet: it is the code that was turned down.
+    let answer = answer.map_err(|error| match error {
+        HttpError::SignInRefused => HttpError::CodeRefused,
+        other => other,
+    })?;
+    let token: Token = read(&answer)?;
     Ok(Session {
         origin: pairing.origin.clone(),
         environment_id: environment.environment_id,

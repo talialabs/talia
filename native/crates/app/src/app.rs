@@ -59,6 +59,7 @@ pub(crate) mod folders;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
+mod fresh;
 pub mod glance;
 mod going;
 pub mod handoff;
@@ -87,6 +88,7 @@ pub mod model_picker;
 pub mod navigate;
 pub mod notices;
 pub mod offline;
+pub(crate) mod on_its_way;
 pub(crate) mod one_list;
 pub mod outbox;
 pub mod outside;
@@ -145,6 +147,7 @@ pub mod row_layout;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+mod search_history;
 pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
@@ -273,6 +276,9 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) presses: crate::steady::Presses,
+    /// Whether an approval or a question waited when the window was last drawn.
+    pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
@@ -304,6 +310,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// The recent searches under the sidebar's search field.
+    pub(crate) searches: search_history::Searches,
     /// The threads that were on screen, and their switcher.
     pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
@@ -381,6 +389,8 @@ pub enum Screen {
 #[derive(Default)]
 pub struct Pairing {
     pub link: TextEdit,
+    /// The code, where `link` holds only the server's address.
+    pub code: TextEdit,
     pub phase: Phase,
     /// The link that was opened from outside into the field, and when.
     pub filled: Option<(String, Millis)>,
@@ -449,6 +459,8 @@ pub struct Main {
     /// What to say again at a thread whose words are in its field although the server may have
     /// them.
     doubts: HashMap<String, String>,
+    /// The threads whose next message starts a fresh session.
+    fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
     pub save_again: bool,
     /// Where the server is, for one that is connected to.
@@ -546,6 +558,7 @@ pub struct Main {
     pub threads: threads::State,
     pub many: many::State,
     pub unsent: unsent::State,
+    on_its_way: on_its_way::State,
     pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
@@ -610,6 +623,8 @@ pub struct Card {
 #[derive(Debug, Default)]
 pub struct Ask {
     thread: String,
+    /// The ids of its questions, which are known also when the request is gone from the thread.
+    questions: Vec<String>,
     pub index: usize,
     /// By question.
     pub answers: HashMap<String, Answer>,
@@ -737,6 +752,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
             microphone: None,
             microphones: None,
@@ -751,6 +767,8 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            presses: crate::steady::Presses::default(),
+            asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -883,6 +901,11 @@ impl App {
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
+        // Before anything is written over it.
+        self.machines.damaged = self.store.machines_damaged().then_some(
+            "The saved pairing could not be read: its file is kept in the app's data folder, and \
+             a server that is not listed has to be paired again.",
+        );
         self.read_machines();
         self.read_window();
         self.start_here();
@@ -960,6 +983,11 @@ impl App {
             Ok(main) => Screen::Main(main),
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        if let Screen::Main(main) = &mut self.screen
+            && let Some(words) = self.machines.damaged.take()
+        {
+            main.notify(notices::Notice::error(words).stays());
+        }
         self.tell_menu_bar();
     }
 
@@ -1070,7 +1098,9 @@ impl App {
         if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
         }
-        pairing.phase = match talia_native_client::Pairing::parse(&pairing.link.text) {
+        let read =
+            talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
+        pairing.phase = match read {
             Ok(link) => {
                 if let Some(waker) = waker {
                     pairing.answer.set_waker(waker);
@@ -1204,8 +1234,8 @@ pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
 }
 
 impl App {
-    /// True when the person is asked: some server's screen, shown or not, holds a draft, or a
-    /// typed secret that cannot be sent.
+    /// True when the person is asked: some server's screen, shown or not, holds a draft, a
+    /// typed secret that cannot be sent, or a comment box that was not added.
     fn ask_before(&mut self, parting: Parting) -> bool {
         self.read_machines();
         let current = self.machines.current.as_deref().unwrap_or_default();
@@ -1219,10 +1249,14 @@ impl App {
                 });
                 let secrets = main.unsendable_secrets().into_iter();
                 let secrets = secrets.map(|name| format!("the typed secret of {name}"));
+                // Words in a box on lines of a diff that were not added: no file has them.
+                let comments = main.open_comments().into_iter();
+                let comments = comments.map(|at| format!("the comment on {at}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets).chain(comments))
+                    .map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1382,6 +1416,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_drops();
     changed |= app.say_recordings();
     app.reveal_across();
+    app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
@@ -1394,9 +1429,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.
     app.bring_notices();
-    let mut due = None;
-    changed |= app.each_on_window(|app| notices::poll(app, now, &mut due, tx));
-    wakes.at(notices::WAKE, due);
+    changed |= app.each_on_window(|app| notices::poll(app, now, &mut wakes, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();
     wakes.at(second_machine::WAKE, app.adding_due());
@@ -1472,6 +1505,7 @@ impl Main {
         // What a replaced connection said last is not said again by the new one for a while.
         self.leave_gone_thread(tx);
         let mut changed = self.take_news(tx);
+        changed |= self.stamp_sent(now);
         changed |= self.hear_pictures();
         changed |= self.send_held(tx);
         changed |= self.send_approved(tx);
@@ -1612,6 +1646,7 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
+            fresh: std::collections::HashSet::new(),
             save_again: false,
             environment: String::new(),
             details_hidden: false,
@@ -1689,6 +1724,7 @@ impl Main {
             threads: threads::State::default(),
             many: many::State::default(),
             unsent: unsent::State::default(),
+            on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
@@ -2002,6 +2038,7 @@ impl Main {
             } => {
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
+                    self.sent_answered(&thread, &message.id, Some(sequence));
                     self.message_answered(&thread, Some(sequence));
                 }
             }
@@ -2018,6 +2055,11 @@ impl Main {
                 }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
+                self.sent_gone(&thread, &message.id);
+                // The message that was to start over comes back: so does its arm.
+                if message.fresh {
+                    self.fresh.insert(thread.clone());
+                }
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);

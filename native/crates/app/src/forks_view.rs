@@ -61,7 +61,7 @@ pub fn marker(look: &Look, thread: &str, from: bool) -> El {
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_thread(&thread);
+                    main.open_forked(&thread);
                 }
             })
             .child(icon(&icons::FORK, 14.0).color(look.muted))
