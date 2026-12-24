@@ -97,6 +97,9 @@ fn look(el: &El, above: bool, front: &mut Front) {
         "menu" | "listbox" | "tree" | "grid" | "treegrid" => return,
         _ if (el.key.as_deref()).is_some_and(|key| ASKED_ELSEWHERE.contains(&key)) => return,
         "alertdialog" => Front::Question,
+        // What is being written in it is not left for the palette. It may be another server's
+        // dialog, which the shown one does not know of.
+        _ if el.key.as_deref() == Some("add-dialog") => Front::Above,
         _ if above => Front::Above,
         _ => Front::Dialog,
     };

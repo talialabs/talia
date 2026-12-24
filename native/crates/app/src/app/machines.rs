@@ -911,6 +911,7 @@ impl App {
         if let Some(mut main) = parked {
             self.recorded.extend(main.end_all_recordings());
             lost = main.tidy_let_go(why);
+            lost.extend(main.adding_lost());
         }
         self.ssh_drop(environment_id);
         sweep_copies(&self.store);
@@ -935,6 +936,7 @@ impl App {
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
                 lost.extend(main.tidy_let_go(why));
+                lost.extend(main.adding_lost());
             }
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());

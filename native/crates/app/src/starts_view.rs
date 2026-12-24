@@ -23,7 +23,7 @@ fn over(key: &str, card: El) -> El {
         .child(card)
 }
 
-/// A switch with its title and a line under it.
+/// A switch of a form that adds a project, with its title and a line under it.
 fn switch_line(
     look: &Look,
     key: &str,
@@ -36,7 +36,7 @@ fn switch_line(
         .key(format!("{key}-switch"))
         .label(title.to_owned())
         .on_press(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.adding_main() {
                 press(main);
             }
         });
