@@ -586,6 +586,9 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::unwrapped(app, true)
     }),
     ("links", |app| code_blocks_scenes::links(app, false)),
+    ("big-tables", |app| {
+        code_blocks_scenes::big_tables(app, false)
+    }),
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)

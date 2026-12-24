@@ -74,6 +74,29 @@ pub(crate) fn table(app: &mut App, dark: bool, open: bool) {
     }
 }
 
+/// A table with more columns than are drawn, and after it one with more rows than are made at once.
+pub(crate) fn big_tables(app: &mut App, dark: bool) {
+    let line = |cells: Vec<String>| format!("| {} |\n", cells.join(" | "));
+    let cells = |name: &str| (1..=200).map(|at| format!("{name}{at}")).collect();
+    let wide = [
+        line(cells("h")),
+        line(vec!["---".to_owned(); 200]),
+        line(cells("v")),
+    ];
+    let long: String = (1..=2100)
+        .map(|at| format!("| {at} | mark {at} |\n"))
+        .collect();
+    let words = format!(
+        "All the gauges:\n\n{}\nEvery sounding:\n\n| Number | Mark |\n| --- | --- |\n{long}",
+        wide.concat()
+    );
+    let items = vec![
+        user("ask", "r1", "What did all the soundings say?"),
+        answer("answer", "r1", &words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
 const LINKS: &str =
     "The limit is described in [the manual](https://manual.example.invalid/sounding), \
 and the change is [in the pull request](https://github.com/talialabs/talia/pull/1). The code is in \

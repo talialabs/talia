@@ -401,6 +401,43 @@ fn a_line_is_not_run_once_its_thread_was_left() {
     assert!(calls(&runtime, "terminal.write").is_empty());
 }
 
+/// The words of every element that holds some.
+fn words(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter_map(|element| element.text)
+        .collect()
+}
+
+#[test]
+fn a_table_too_wide_to_be_drawn_says_so_and_is_copied_whole() {
+    let mut runtime = scene("big-tables");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let said = "128 of 200 columns are shown. “Copy table” has all of them.";
+    let notes = { words(&runtime).into_iter() }
+        .filter(|words| words.contains("columns are shown"))
+        .collect::<Vec<_>>();
+    assert_eq!(notes, [said]);
+    let button = labelled(&runtime, "button", "Copy table").path;
+    runtime.click(&button);
+    settle(&mut runtime);
+    let item = labelled(&runtime, "menuitem", "Copy as CSV").path;
+    runtime.click(&item);
+    settle(&mut runtime);
+    let copied = board.text().expect("something was copied");
+    assert!(copied.contains(",h199,h200"), "the head has every column");
+    assert!(copied.contains(",v199,v200"), "the row has every column");
+}
+
+#[test]
+fn a_long_table_has_its_last_row() {
+    let runtime = scene("big-tables");
+    let words = words(&runtime);
+    let cut = words.iter().find(|words| words.contains("more row"));
+    assert_eq!(cut, None);
+    assert!(words.iter().any(|words| words == "mark 2100"));
+}
+
 #[test]
 fn a_table_is_copied_as_a_picture() {
     let mut runtime = scene("table");
