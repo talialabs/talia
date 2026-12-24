@@ -20,6 +20,8 @@ if [ -n "$server" ]; then
   cp "$server" "$app/Contents/MacOS/talia"
   codesign --force --sign - "$app/Contents/MacOS/talia"
 fi
+# The icon of docs/design/logo, as scripts/mac-icon drew it.
+iconutil --convert icns --output "$app/Contents/Resources/talia.icns" "$here/icon/talia.iconset"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -29,6 +31,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>talia</string>
   <key>CFBundleIdentifier</key><string>dev.talialabs.talia.native</string>
   <key>CFBundleExecutable</key><string>talia-native</string>
+  <key>CFBundleIconFile</key><string>talia</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
