@@ -71,7 +71,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
         "Answer"
     };
     let footer = row()
-        .key("side-question-footer")
+        // Another one for each question, as in the thread.
+        .key(format!(
+            "side-question-footer:{}:{}",
+            asked.request, ask.index
+        ))
         .gap(8.0)
         .items_center()
         .child(

@@ -56,6 +56,12 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
+    /// Whether a question waits in a side chat.
+    pub(in crate::app) fn side_asks(&self) -> bool {
+        let mut chats = self.forks.side.chats.values();
+        chats.any(|chat| chat.ask.is_some())
+    }
+
     /// The question that is shown in a side chat's pane, where its answer stands, and the answer
     /// with what is in the field.
     #[must_use]

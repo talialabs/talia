@@ -178,6 +178,11 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
+    /// Whether a question waits in the thread or in one of its side chats.
+    pub(crate) fn is_asked(&self) -> bool {
+        self.question().is_some() || self.side_asks()
+    }
+
     #[must_use]
     pub fn ask(&self) -> Option<&Ask> {
         self.asks.get(&self.asking.as_ref()?.request)
