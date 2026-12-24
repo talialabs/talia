@@ -5,6 +5,7 @@ use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use talia_native_client::pressure::{self, Agent, Hide, KINDS, Kind, Strained};
 
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pages_view;
@@ -57,18 +58,11 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         return Vec::new();
     }
     let look = app.look(dark);
-    let scrim = el()
-        .key("pressure-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(SIGN.to_owned())
-        .on_press(close);
+    let scrim = crate::floats::scrim("pressure-scrim", SIGN.to_owned(), close);
     let mut list = col()
         .key(LIST)
         .focusable(true)
-        .role("dialog")
+        .surface("dialog")
         .label(pressure::sign_words(&shown).unwrap_or_default())
         .anchored(SIGN.to_owned(), Side::Top, Align::End, 4.0)
         .w(296.0)

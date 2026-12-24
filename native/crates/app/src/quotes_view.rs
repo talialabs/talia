@@ -10,6 +10,7 @@ use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main};
 use crate::dictation_view;
+use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{composer, find_view, forks_view, icons, pane_view};
 
@@ -108,9 +109,7 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             .gap(4.0)
             .keeps_text_selection()
             // The gap, and a button that takes no press: a press there ends here.
-            .preserve_focus_on_press(true)
-            .on_press(|_: &mut App| {})
-            .role("group")
+            .surface("group")
             .child(button)
             .children(side),
     )

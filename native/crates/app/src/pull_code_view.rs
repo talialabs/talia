@@ -13,6 +13,7 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
@@ -576,16 +577,14 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     } else {
         return Vec::new();
     };
-    let scrim = el()
-        .key("pull-code-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, anchor))
-        .on_press(|app: &mut App| act(app, close_menus));
+    let scrim = crate::floats::scrim(
+        "pull-code-scrim",
+        pane_view::way_back(main, anchor),
+        |app: &mut App| act(app, close_menus),
+    );
     let list = col()
         .key("pull-code-menu")
-        .role("menu")
+        .surface("menu")
         .label(label)
         .anchored(
             pane_view::way_back(main, anchor),

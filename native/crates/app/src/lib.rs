@@ -113,6 +113,7 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod floats;
 mod folders_scenes;
 mod folders_view;
 mod forge_signs;

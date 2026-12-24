@@ -8,6 +8,7 @@ use talia_native_client::dictation::{Chosen, Way};
 use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::palette_view::keys_of;
 use crate::settings_page::heading;
@@ -221,9 +222,7 @@ pub fn away(look: &Look, main: &Main) -> Option<El> {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         // Its edge, and the microphone when it takes no press: a press there ends here.
-        .preserve_focus_on_press(true)
-        .on_press(|_: &mut App| {})
-        .role("group")
+        .surface("group")
         .child(open)
         .child(mic)
         .child(drop);
