@@ -369,6 +369,10 @@ impl App {
         };
         main.notify(notice.lasting(SAID));
         self.updater.versions.told.push(now);
+        if super::super::trial::updates() {
+            eprintln!("talia: an update is ready, restarting");
+            self.press_update();
+        }
         true
     }
 }

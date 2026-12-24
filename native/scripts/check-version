@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Asks of a signed version what the app asks before it installs it, on a Mac and with the Mac's own
+# programs: talia's signature, Apple's notarization, the version and that it starts far enough to say
+# its number. It opens no app and changes nothing: the zip is unpacked into a folder that is deleted.
+#
+#   native/scripts/check-version <talia-mac-app-arm64.zip> [version]
+#   ssh <mac> bash -s -- signed/run-123/talia-mac-app-arm64.zip <native/scripts/check-version
+#
+# Its own copy with another signature has to be refused, or the answer is worth nothing.
+# macOS runs this with bash 3.2.
+set -euo pipefail
+name=talia-mac-app-arm64
+fail() { echo "check-version: no: $*" >&2; exit 1; }
+[ $# = 1 ] || [ $# = 2 ] || fail "usage: check-version <$name.zip> [version]"
+[ "$(uname)" = Darwin ] || fail "this needs a Mac"
+[ -f "$1" ] || fail "$1 is not there"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+ditto -x -k "$1" "$work"
+app=$work/$name/talia.app
+program=$app/Contents/MacOS/talia-native
+version=$(sed -n 's/^release //p' "$work/$name/VERSION")
+[ -z "${2:-}" ] || [ "$2" = "$version" ] || fail "it is version $version, not $2"
+# Before anything of it runs.
+codesign --verify --deep --strict "$app" || fail "its signature is broken"
+said=$(spctl -a -vv -t exec "$app" 2>&1) || fail "Gatekeeper refuses it: $said"
+[ "$("$program" --release-version 2>/dev/null)" = "talia $version" ] || fail "it does not say that it is $version"
+answer=$("$program" --check-version "$app" "$version") || fail "${answer#no: }"
+other=$work/other.app
+ditto "$app" "$other"
+codesign --force --deep --sign - "$other" 2>/dev/null
+if "$program" --check-version "$other" "$version" >/dev/null; then fail "it takes signatures that are not talia's"; fi
+echo "check-version: $answer"

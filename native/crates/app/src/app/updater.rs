@@ -7,7 +7,7 @@ pub mod versions;
 
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +17,7 @@ use std::time::Duration;
 use rune::{AppHandle, QuitResponse, Tx};
 use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
+use talia_native_client::updater::signature;
 use talia_native_client::updater::states::{Action, Status, Update};
 use talia_native_client::updater::swap::{self, Here, NotApplied, Start, Watcher};
 use talia_native_client::updater::versions::{Needs, needs, withdrawn};
@@ -27,6 +28,8 @@ use super::notices::Notice;
 use super::releases::built_as;
 use crate::release_view::open_page_in;
 
+/// Milliseconds for which it is said that an update went wrong.
+const FAILED: i64 = 30_000;
 /// How long the window of a new version has to stay before that counts as running.
 const STAYS: Duration = Duration::from_secs(2);
 const LOOK: Duration = Duration::from_millis(50);
@@ -70,7 +73,13 @@ pub fn turned_off() -> bool {
 /// update after the app has quit.
 #[must_use]
 pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
-    let mut given = std::env::args_os().skip(1);
+    let given: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if let [asked, app, version] = given.as_slice()
+        && asked == CHECK
+    {
+        return Some(check(Path::new(app), &version.to_string_lossy()));
+    }
+    let mut given = given.into_iter();
     let (Some(one), None) = (given.next(), given.next()) else {
         return None;
     };
@@ -91,6 +100,27 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
         swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
             Some(ExitCode::SUCCESS)
+        }
+    }
+}
+
+/// Asks of a version whether this app would install it, as far as its signature and its number go.
+const CHECK: &str = "--check-version";
+
+/// `scripts/check-version`: opens nothing and changes nothing.
+fn check(app: &Path, version: &str) -> ExitCode {
+    if signature::TRIAL {
+        println!("no: this app was built for a trial, and takes any signature");
+        return ExitCode::FAILURE;
+    }
+    match signature::verify(app, version) {
+        Ok(()) => {
+            println!("yes: {version} would be installed");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            println!("no: {why}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -553,7 +583,8 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let mut notice = Notice::error(title).text(words);
+        // The person may still look at how the app came back.
+        let mut notice = Notice::error(title).text(words).lasting(FAILED);
         if let Some(page) = page {
             notice = notice.action_tx("Open downloads", move |main, tx| {
                 open_page_in(main, &page, tx);
