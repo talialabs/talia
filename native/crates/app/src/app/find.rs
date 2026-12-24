@@ -117,6 +117,8 @@ pub struct State {
     scope: Vec<String>,
     /// What the project filter's list is searched for.
     pub menu_query: TextEdit,
+    /// The line of that list the arrows stand on, by its key.
+    pub menu_lit: Option<String>,
     /// The thread last looked at for whether the filter hides it.
     revealed: Option<String>,
 }
@@ -265,6 +267,7 @@ impl Main {
     pub fn open_scope_menu(&mut self) {
         self.toggle_projects();
         self.find.menu_query.replace_text(String::new());
+        self.find.menu_lit = None;
     }
 
     /// What the field holds, as it is searched; empty when the list is not searched.

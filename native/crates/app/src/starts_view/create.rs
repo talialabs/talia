@@ -15,9 +15,10 @@ use crate::{composer, icons};
 /// The row under the list of projects that adds one.
 pub(crate) fn add_project(look: &Look) -> El {
     row()
-        .key("draft-add-project")
+        .key(super::ADD_PROJECT)
         .role("listitem")
         .focusable(true)
+        .press_on_return()
         .label("Add project\u{2026}")
         .h(34.0)
         .px(10.0)
