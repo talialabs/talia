@@ -481,6 +481,7 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;
         if notify {
@@ -597,7 +598,6 @@ fn host_in(
             }
             // Only the app itself starts another program: a test gives its own.
             if let Some(failed) = failed {
-                app.draw_pages_here();
                 app.give_editors_here(app::open_in::system(move || {
                     failed.update(|app, _| app.link_not_opened());
                 }));
@@ -612,8 +612,9 @@ fn host_in(
 #[cfg(feature = "tooling")]
 fn loaded(app: &App) -> bool {
     app.main().is_none_or(|main| {
-        !matches!(main.server, app::Server::Live(_))
-            || main.view.shell.loaded && main.thread().is_some()
+        let is_shown = !matches!(main.server, app::Server::Live(_))
+            || main.view.shell.loaded && main.thread().is_some();
+        is_shown && !main.own_pages_wait()
     })
 }
 

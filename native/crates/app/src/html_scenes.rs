@@ -10,6 +10,9 @@ use talia_native_client::thread::{Kind, Status};
 use crate::app::App;
 use crate::scenes;
 
+/// What the page says, as the server gives it out.
+pub const LAMPS: &str = include_str!("../../page/tests/pages/lamp-hours.html");
+
 pub const ATTACHMENT: &str = "scene-0f8fad5b-d9cb-469f-a165-70867728950e-html";
 
 fn shown() -> html::Page {
@@ -41,6 +44,28 @@ pub fn home_widget(app: &mut App, dark: bool) {
     ];
     let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
     scenes::show(app, dark, thread);
+}
+
+/// The same page drawn on this computer, where a process may be started for it.
+pub fn drawn_here(app: &mut App, dark: bool) {
+    page(app, dark);
+    give(app);
+}
+
+fn give(app: &mut App) {
+    let is_here = app.draws_pages();
+    if let Some(main) = app.main_mut() {
+        main.own_text(ATTACHMENT, Some(LAMPS.to_owned()));
+        if is_here {
+            main.draw_pages_here();
+        }
+    }
+}
+
+/// It open large over the window, drawn on this computer.
+pub fn drawn_large(app: &mut App, dark: bool) {
+    large(app, dark);
+    give(app);
 }
 
 /// The page open large over the window.

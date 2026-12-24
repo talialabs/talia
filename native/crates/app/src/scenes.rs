@@ -466,6 +466,13 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
+    ("html-page-here", |app| html_scenes::drawn_here(app, false)),
+    ("html-page-here-dark", |app| {
+        html_scenes::drawn_here(app, true)
+    }),
+    ("html-page-here-large", |app| {
+        html_scenes::drawn_large(app, false);
+    }),
     ("html-page-large", |app| html_scenes::large(app, true)),
     ("home-widget", |app| html_scenes::home_widget(app, false)),
     ("mcp-app", |app| mcp_frame_scenes::app(app, false)),

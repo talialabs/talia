@@ -78,9 +78,6 @@ struct Hint {
 pub struct Shown {
     /// The worker's name for it, while it is open there.
     number: Option<u64>,
-    text: Option<Arc<str>>,
-    /// The text was asked for.
-    asking: bool,
     look: Option<Look>,
     size: Option<Size>,
     /// How many of the screen's pixels make one of the window's points.
@@ -110,8 +107,6 @@ impl Shown {
     fn new(now: Millis) -> Self {
         Self {
             number: None,
-            text: None,
-            asking: false,
             look: None,
             size: None,
             screen: 1.0,
@@ -217,6 +212,9 @@ pub struct State {
     began: Stamp,
     worker: Option<Worker>,
     pages: HashMap<Key, Shown>,
+    /// What the pages say, as the server has them, and those that were asked for.
+    texts: HashMap<String, Arc<str>>,
+    asking: HashSet<String>,
     /// The pages the server draws after all.
     refused: HashMap<String, Refused>,
     /// How often the worker was lost over a page.
@@ -243,6 +241,8 @@ impl Default for State {
             began: host::own_stamp(),
             worker: None,
             pages: HashMap::new(),
+            texts: HashMap::new(),
+            asking: HashSet::new(),
             refused: HashMap::new(),
             strikes: HashMap::new(),
             heights: HashMap::new(),
@@ -346,20 +346,16 @@ impl State {
 }
 
 impl App {
-    /// Draws pages on this computer from now on: in the real app, which may start a process.
-    pub(crate) fn draw_pages_here(&mut self) {
-        self.pages_here = true;
-        for main in self.machines.every_parked() {
-            main.draw_pages_here();
-        }
-        if let Some(main) = self.main_mut() {
-            main.draw_pages_here();
-        }
+    /// Whether pages agents show are drawn on this computer: only the real app and its pictures
+    /// start a process for them, a test gives a program of its own.
+    pub(crate) fn draws_pages(&self) -> bool {
+        self.pages_here
     }
 }
 
 impl Main {
-    pub(super) fn draw_pages_here(&mut self) {
+    /// Draws pages with this program from now on.
+    pub(crate) fn draw_pages_here(&mut self) {
         self.html.own.on = true;
         self.html.version += 1;
     }
@@ -382,14 +378,7 @@ impl Main {
     }
 
     /// A page stands in a spot: this wide, on a screen this sharp, in this look.
-    pub fn own_page_sized(
-        &mut self,
-        key: &Key,
-        size: Size,
-        screen: f32,
-        look: &Look,
-        now: Millis,
-    ) {
+    pub fn own_page_sized(&mut self, key: &Key, size: Size, screen: f32, look: &Look, now: Millis) {
         let own = &mut self.html.own;
         own.clock += 1;
         let used = own.clock;
@@ -452,8 +441,7 @@ impl Main {
         if !own.draws(&key.1) {
             return;
         }
-        let texts = own.pages.iter().filter(|((_, name), _)| *name == key.1);
-        let text = texts.filter_map(|(_, one)| one.text.clone()).next();
+        let text = own.texts.get(&key.1).cloned();
         let Some(one) = own.pages.get_mut(key) else {
             return;
         };
@@ -464,7 +452,6 @@ impl Main {
             self.ask_own_text(key);
             return;
         };
-        one.text.get_or_insert_with(|| Arc::clone(&text));
         let wanted = one.wanted();
         if one.number.is_none() && wanted.is_empty() {
             return;
@@ -530,20 +517,15 @@ impl Main {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             return;
         }
-        let pages = &mut self.html.own.pages;
-        if pages.iter().any(|((_, name), one)| *name == key.1 && one.asking) {
+        if !self.html.own.asking.insert(key.1.clone()) {
             return;
         }
-        let Some(one) = pages.get_mut(key) else {
-            return;
-        };
-        one.asking = true;
-        let key = key.clone();
-        self.call(attached::ask(&key.1.clone()), move |main, answer| {
+        let name = key.1.clone();
+        self.call(attached::ask(&key.1), move |main, answer| {
             let answer = answer.ok();
             let address = answer.as_ref().and_then(attached::address);
             let Some(address) = address.map(str::to_owned) else {
-                main.own_text(&key, None);
+                main.own_text(&name, None);
                 return;
             };
             main.get_file(
@@ -554,33 +536,44 @@ impl Main {
                     let text = bytes
                         .filter(|bytes| bytes.len() <= LONGEST)
                         .and_then(|bytes| String::from_utf8(bytes.to_vec()).ok());
-                    main.own_text(&key, text);
+                    main.own_text(&name, text);
                 },
             );
         });
     }
 
-    fn own_text(&mut self, key: &Key, text: Option<String>) {
-        let Some(one) = self.html.own.pages.get_mut(key) else {
+    /// What a page says, or None when it could not be had.
+    pub fn own_text(&mut self, attachment: &str, text: Option<String>) {
+        let own = &mut self.html.own;
+        own.asking.remove(attachment);
+        let Some(text) = text else {
+            self.refuse_own_page(attachment, Refused::Unread);
             return;
         };
-        one.asking = false;
-        if let Some(text) = text {
-            one.text = Some(text.into());
-            let same = |other: &&Key| other.1 == key.1;
-            let keys: Vec<Key> = self.html.own.pages.keys().filter(same).cloned().collect();
-            for key in keys {
-                self.tend_own_page(&key);
-            }
-        } else {
-            self.refuse_own_page(&key.1, Refused::Unread);
+        own.texts.insert(attachment.to_owned(), text.into());
+        let same = |key: &&Key| key.1 == attachment;
+        let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
+        for key in keys {
+            self.tend_own_page(&key);
         }
+    }
+
+    /// Whether something of a page on the screen is still to come, for tests and pictures.
+    #[must_use]
+    pub fn own_pages_wait(&self) -> bool {
+        let own = &self.html.own;
+        own.on
+            && own.pages.values().any(|one| {
+                let missing = |strip: &u32| !one.strips.contains_key(strip);
+                one.visible.iter().any(missing)
+            })
     }
 
     /// From now on the server draws this page.
     fn refuse_own_page(&mut self, attachment: &str, why: Refused) {
         let own = &mut self.html.own;
         own.refused.insert(attachment.to_owned(), why);
+        own.texts.remove(attachment);
         let same = |key: &&Key| key.1 == attachment;
         let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
         for key in keys {
@@ -592,12 +585,9 @@ impl Main {
 
     /// Goes on with the pages that waited for a connection.
     pub(super) fn tend_own_pages(&mut self) {
-        let without = |one: &Shown| one.text.is_none() && one.size.is_some();
-        let pages = self.html.own.pages.iter();
-        let keys: Vec<Key> = pages
-            .filter(|(_, one)| without(one))
-            .map(|(key, _)| key.clone())
-            .collect();
+        let own = &self.html.own;
+        let without = |key: &&Key| !own.texts.contains_key(&key.1);
+        let keys: Vec<Key> = own.pages.keys().filter(without).cloned().collect();
         for key in keys {
             self.tend_own_page(&key);
         }

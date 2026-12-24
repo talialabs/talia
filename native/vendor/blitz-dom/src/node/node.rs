@@ -531,6 +531,20 @@ impl Node {
     }
 
     /// The computed display, adjusted for button inputs, if the node has styles.
+    /// Whether this is a row of a table or a group of them.
+    pub(crate) fn is_table_part(&self) -> bool {
+        use style::values::specified::box_::DisplayInside;
+        self.display_style().is_some_and(|display| {
+            matches!(
+                display.inside(),
+                DisplayInside::TableRow
+                    | DisplayInside::TableRowGroup
+                    | DisplayInside::TableHeaderGroup
+                    | DisplayInside::TableFooterGroup
+            )
+        })
+    }
+
     pub fn display_style(&self) -> Option<StyloDisplay> {
         let display = self.primary_styles().as_ref()?.clone_display();
         Some(
@@ -1941,44 +1955,55 @@ impl Node {
         let origin_x = content_box_inset.left;
         let origin_y = content_box_inset.top + inline_layout.block_offset;
 
-        fn union(acc: &mut Option<taffy::Rect<f32>>, left: f32, top: f32, right: f32, bottom: f32) {
+        fn union(acc: &mut Option<(f32, f32)>, left: f32, right: f32) {
             *acc = Some(match *acc {
-                Some(rect) => taffy::Rect {
-                    left: rect.left.min(left),
-                    top: rect.top.min(top),
-                    right: rect.right.max(right),
-                    bottom: rect.bottom.max(bottom),
-                },
-                None => taffy::Rect {
-                    left,
-                    top,
-                    right,
-                    bottom,
-                },
+                Some((x0, x1)) => (x0.min(left), x1.max(right)),
+                None => (left, right),
             });
         }
+
+        // As tall as the element's font, with its padding and border
+        let style = self.layout_style();
+        let edges = style
+            .padding()
+            .resolve_or_zero(taffy::Size::NONE, resolve_calc_value)
+            + style
+                .border()
+                .resolve_or_zero(taffy::Size::NONE, resolve_calc_value);
+        drop(style);
+        // One without text is about as tall as its font would be.
+        let half = self.primary_styles().map_or(0.0, |styles| {
+            styles.get_font().font_size.computed_size().px() * scale * 0.575
+        });
 
         // One rect per line box: the union of all of the target's fragments on that line
         Some(layout.lines().filter_map(move |line| {
             let line_metrics = line.metrics();
-            let mut line_rect: Option<taffy::Rect<f32>> = None;
+            let mut line_rect: Option<(f32, f32)> = None;
+            // From the top of a font to its bottom, and whether that is of text of its own
+            let mut font: Option<((f32, f32), bool)> = None;
 
             for item in line.items() {
                 match item {
                     PositionedLayoutItem::GlyphRun(glyph_run) => {
-                        if !is_in_target(glyph_run.style().brush.id) {
+                        let id = glyph_run.style().brush.id;
+                        // Characters that only hold an element's edge in its place are no text.
+                        if glyph_run.advance() <= 0.0 || !is_in_target(id) {
                             continue;
                         }
                         let x0 = glyph_run.offset();
                         let x1 = x0 + glyph_run.advance();
-                        // Use the line box's block extent rather than the
-                        // run's font ascent/descent: fonts with small
-                        // typographic metrics would otherwise produce rects
-                        // that clip the rendered glyphs. This matches the
-                        // geometry used for text selection highlights.
-                        let y0 = line_metrics.block_min_coord;
-                        let y1 = line_metrics.block_max_coord;
-                        union(&mut line_rect, x0, y0, x1, y1);
+                        union(&mut line_rect, x0, x1);
+                        let is_own = id == self.id;
+                        if font.is_none_or(|(_, own)| is_own && !own) {
+                            let metrics = glyph_run.run().font_metrics();
+                            let baseline = glyph_run.baseline();
+                            let y = (
+                                baseline - metrics.ascent.round(),
+                                baseline + metrics.descent.round(),
+                            );
+                            font = Some((y, is_own));
+                        }
                     }
                     PositionedLayoutItem::InlineBox(inline_box) => {
                         // An edge counts without the margin in it.
@@ -1996,32 +2021,25 @@ impl Node {
                                 Edge::Start => (inline_box.x + margin.left * scale, x1),
                                 Edge::End => (inline_box.x, x1 - margin.right * scale),
                             };
-                            let (y0, y1) =
-                                (line_metrics.block_min_coord, line_metrics.block_max_coord);
-                            union(&mut line_rect, x0, y0, x1, y1);
+                            union(&mut line_rect, x0, x1);
                             continue;
                         }
                         if !is_in_target(NodeId::from_u64(inline_box.id)) {
                             continue;
                         }
                         let x0 = inline_box.x;
-                        let y0 = inline_box.y;
-                        union(
-                            &mut line_rect,
-                            x0,
-                            y0,
-                            x0 + inline_box.width,
-                            y0 + inline_box.height,
-                        );
+                        union(&mut line_rect, x0, x0 + inline_box.width);
                     }
                 }
             }
 
-            line_rect.map(|rect| taffy::Rect {
-                left: origin_x + rect.left / scale,
-                top: origin_y + rect.top / scale,
-                right: origin_x + rect.right / scale,
-                bottom: origin_y + rect.bottom / scale,
+            let middle = (line_metrics.block_min_coord + line_metrics.block_max_coord) / 2.0;
+            let (top, bottom) = font.map_or((middle - half, middle + half), |(y, _)| y);
+            line_rect.map(|(left, right)| taffy::Rect {
+                left: origin_x + left / scale,
+                top: origin_y + top / scale - edges.top,
+                right: origin_x + right / scale,
+                bottom: origin_y + bottom / scale + edges.bottom,
             })
         }))
     }

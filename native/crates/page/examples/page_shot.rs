@@ -175,7 +175,7 @@ fn act_out(page: &mut Page, act: &str, clock: &mut Duration) -> Option<()> {
         }
     }
     let until = *clock + Duration::from_millis(500);
-    while let Some(next) = page.next().filter(|next| *next <= until) {
+    while let Some(next) = page.wakes_at().filter(|next| *next <= until) {
         *clock = next.max(*clock + Duration::from_millis(1));
         page.tick(*clock);
     }

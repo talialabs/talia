@@ -40,7 +40,9 @@ pub fn run() -> std::process::ExitCode {
         .spawn(move || {
             let began = Instant::now();
             let mut output = io::BufWriter::new(io::stdout().lock());
-            serve(&asked, crate::page::fonts(), &mut output, || began.elapsed())
+            serve(&asked, crate::page::fonts(), &mut output, || {
+                began.elapsed()
+            })
         });
     match served.map(std::thread::JoinHandle::join) {
         Ok(Ok(Ok(()))) => std::process::ExitCode::SUCCESS,
@@ -91,7 +93,7 @@ pub fn serve(
         // A page nobody sees stands still.
         let pages = worker.pages.values_mut();
         let seen = pages.filter(|shown| !shown.held.is_empty());
-        let due = seen.filter_map(|shown| shown.page.next()).min();
+        let due = seen.filter_map(|shown| shown.page.wakes_at()).min();
         let first = match due {
             None => match asked.recv() {
                 Ok(ask) => Some(ask),
@@ -213,7 +215,7 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
         let pages: Vec<u64> = self.pages.keys().copied().collect();
         for page in pages {
             self.with(page, |shown| {
-                if !shown.held.is_empty() && shown.page.next().is_some_and(|due| due <= now) {
+                if !shown.held.is_empty() && shown.page.wakes_at().is_some_and(|due| due <= now) {
                     shown.page.tick(now);
                 }
             })?;

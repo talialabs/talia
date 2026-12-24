@@ -5071,6 +5071,7 @@ dependencies = [
  "kurbo",
  "peniko",
  "png",
+ "rune-text-fonts",
  "serde",
  "serde_json",
  "thiserror",

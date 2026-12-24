@@ -3195,6 +3195,15 @@ impl BaseDocument {
         }
 
         let node = self.get_node(node_id)?;
+        // The rows of a table and their groups have no layout of their own: they are where their
+        // cells are.
+        if node.is_table_part() {
+            let children = node.children.iter();
+            let rects = children.filter_map(|child| self.get_client_bounding_rect(*child));
+            return rects
+                .filter(|rect| rect.width > 0.0 || rect.height > 0.0)
+                .reduce(BoundingRect::union);
+        }
         #[cfg(feature = "svg")]
         if let Some((svg, shape)) = node.svg_box() {
             let svg = self.get_client_bounding_rect(svg)?;

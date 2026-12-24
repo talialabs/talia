@@ -99,11 +99,16 @@ fn families(chosen: &[String], otherwise: &str, generic: &str) -> String {
     let chosen = chosen.iter().map(String::as_str);
     let names = chosen.chain(otherwise.split(", "));
     let written = names.map(|name| {
-        if matches!(name, "system-ui" | "ui-monospace" | "sans-serif" | "monospace") {
+        if matches!(
+            name,
+            "system-ui" | "ui-monospace" | "sans-serif" | "monospace"
+        ) {
             name.to_owned()
         } else {
             // A name comes from the settings: it must not end the declaration.
-            let plain = name.chars().filter(|c| !matches!(c, '"' | '\\' | '<' | '\n'));
+            let plain = name
+                .chars()
+                .filter(|c| !matches!(c, '"' | '\\' | '<' | '\n'));
             format!("\"{}\"", plain.collect::<String>())
         }
     });
@@ -158,10 +163,7 @@ pub(crate) fn variables(look: &Look, theme: Option<&Colors>, typography: &Typogr
         "--font-sans",
         families(&typography.sans, sans, "sans-serif"),
     ));
-    all.push((
-        "--font-mono",
-        families(&typography.mono, mono, "monospace"),
-    ));
+    all.push(("--font-mono", families(&typography.mono, mono, "monospace")));
     let written = all.iter().map(|(name, value)| format!("{name}:{value}"));
     written.collect::<Vec<_>>().join(";")
 }

@@ -89,14 +89,14 @@ pub struct Scroller {
 }
 
 enum Kind {
-    Still(PlainDocument),
+    Still(Box<PlainDocument>),
     Run(Box<ScriptDocument>),
 }
 
 impl Kind {
     fn document(&mut self) -> &mut dyn Document {
         match self {
-            Self::Still(doc) => doc,
+            Self::Still(doc) => &mut **doc,
             Self::Run(doc) => &mut **doc,
         }
     }
@@ -165,7 +165,7 @@ impl Page {
             doc.runtime_limits_mut().set_loop_iteration_limit(LOOPS);
             Kind::Run(Box::new(doc))
         } else {
-            Kind::Still(PlainDocument(base))
+            Kind::Still(Box::new(PlainDocument(base)))
         };
         let mut page = Self {
             kind,
@@ -326,12 +326,13 @@ impl Page {
     }
 
     /// When the page next does something by itself: a timer, or the next frame of an animation.
-    pub fn next(&mut self) -> Option<Duration> {
+    pub fn wakes_at(&mut self) -> Option<Duration> {
         match &mut self.kind {
-            Kind::Still(PlainDocument(doc)) => doc
-                .is_animating()
-                .then(|| doc.frame_time() + FRAME)
-                .or_else(|| doc.needs_wakeup_at()),
+            Kind::Still(doc) => {
+                let doc = &doc.0;
+                let frame = doc.is_animating().then(|| doc.frame_time() + FRAME);
+                frame.or_else(|| doc.needs_wakeup_at())
+            }
             Kind::Run(doc) => doc.next_deadline(),
         }
         .map(Timestamp::since_origin)
@@ -342,7 +343,7 @@ impl Page {
         let at = Timestamp::from_duration(now);
         self.host.redraws();
         let ran = match &mut self.kind {
-            Kind::Still(PlainDocument(doc)) => doc.is_animating(),
+            Kind::Still(doc) => doc.0.is_animating(),
             Kind::Run(doc) => {
                 let animates = doc.inner().is_animating();
                 doc.advance_clock_to(at);
@@ -464,6 +465,13 @@ impl Page {
             walk(&doc, body, &mut found);
         }
         found
+    }
+
+    /// The words in the element with this id.
+    pub fn text(&mut self, id: &str) -> Option<String> {
+        let doc = self.document();
+        let node = doc.get_node(doc.get_element_by_id(id)?)?;
+        Some(node.text_content())
     }
 
     /// Records the page's picture anew if it may be another one.

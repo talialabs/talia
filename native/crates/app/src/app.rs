@@ -365,7 +365,7 @@ pub struct App {
     pub window_frame: window_frame::State,
     waker: Option<Waker>,
     /// Whether pages agents show are drawn on this computer (`own_page`).
-    pages_here: bool,
+    pub(crate) pages_here: bool,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
     renaming: Option<rename::Renaming>,

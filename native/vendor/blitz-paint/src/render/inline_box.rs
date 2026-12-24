@@ -87,6 +87,8 @@ impl<'dom> ElementCx<'dom, '_> {
             let line_end = f64::from(metrics.offset + metrics.advance - metrics.hanging_advance);
             for item in line.items() {
                 let (from, x, y, edge) = match &item {
+                    // Characters that only hold an element's edge in its place are no text.
+                    PositionedLayoutItem::GlyphRun(run) if run.advance() <= 0.0 => continue,
                     PositionedLayoutItem::GlyphRun(run) => {
                         let font = run.run().font_metrics();
                         let baseline = f64::from(run.baseline());
