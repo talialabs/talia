@@ -88,6 +88,7 @@ mod linked;
 mod links;
 mod live_html;
 mod local_env;
+mod logo;
 mod machines;
 mod made_up_people;
 mod many;

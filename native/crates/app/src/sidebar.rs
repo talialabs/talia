@@ -14,7 +14,7 @@ use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::threads::actions::RowAction;
@@ -43,6 +43,7 @@ use crate::glance_view;
 use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
+use crate::logo;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::keycap;
@@ -57,8 +58,8 @@ use crate::{pressure_view, release_view};
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
-/// So wide the list has room for the name beside the window's buttons and the arrows.
-const NAMED: f32 = 236.0;
+/// So wide the list has room for the drawn name beside the window's buttons, the mark and the arrows.
+const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -176,7 +177,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .h_full()
         .role("navigation")
         .label("Threads")
-        .child(header(look, main, width(main, window)))
+        .child(header(look, main, wide, agents_work(&all)))
         // The place to pin lies over the search field: nothing under the pointer moves.
         .child(
             col()
@@ -225,10 +226,31 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(tidy_view::handle(wide, window))
 }
 
+/// A row of the list says "Working".
+fn agents_work(all: &[Listed]) -> bool {
+    let works = |row: &ThreadRow| {
+        matches!(
+            row.shown_state(),
+            ThreadState::Working | ThreadState::Starting
+        )
+    };
+    all.iter().any(|one| works(&one.row))
+}
+
+/// The mark and the drawn name. Where the list is at its narrowest the mark stands alone.
+fn brand(look: &Look, wide: f32, open: bool) -> El {
+    let name = (wide >= NAMED).then(|| logo::name(look, 15.0));
+    let both = row()
+        .key("brand")
+        .gap(6.0)
+        .items_center()
+        .child(logo::mark(look, 17.0, open))
+        .children(name);
+    logo::named(both)
+}
+
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
-fn header(look: &Look, main: &Main, wide: f32) -> El {
-    // Not in the way of the arrows where the list is at its narrowest.
-    let name = (wide >= NAMED).then(|| text("talia").font(TITLE).color(look.text).px(4.0));
+fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
     let back = main.can_go(true);
     let forward = main.can_go(false);
     row()
@@ -251,8 +273,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                 }
             },
         ))
-        .children(name)
-        .child(el().grow(1.0))
+        .child(row().grow(1.0).child(brand(look, wide, working)))
         .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
