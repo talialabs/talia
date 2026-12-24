@@ -27,6 +27,20 @@ png = "0.18"
 # Draws the pages of a PDF, in a process of its own (MIT or Apache-2.0; pure Rust, no system
 # library).
 hayro = "0.10"
+# A page an agent showed is laid out, run and painted here, not by a browser (crates/page): Blitz (MIT
+# or Apache-2.0; its CSS engine is Firefox's, MPL-2.0). All of its crates are pinned to one commit,
+# because the one that runs a page's scripts is not on crates.io.
+anyrender = "0.16"
+anyrender_vello_cpu = "0.20"
+blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false, features = ["floats", "svg", "system-fonts", "text-transform-icu"] }
+blitz-html = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false }
+blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false, features = ["svg"] }
+blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false }
+blitz-vibey-script = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130bcb418d6d51215196f982bf7b26a73d4512", default-features = false }
+# The fonts Blitz measures and paints with. The system's are found through a library that is opened
+# when it is there, not linked.
+fontique = { version = "0.14", default-features = false, features = ["system", "fontconfig-dlopen"] }
+kurbo = "0.13"
 # What a name's letters on an account's tab are read with.
 unicode-normalization = "0.1.26"
 unicode-segmentation = "=1.13.3"
@@ -166,3 +180,8 @@ strip = "symbols"
 # A covered window burns a core without it. Delete when Rune has the repair.
 [patch."https://github.com/anomalyco/rune"]
 rune-host = { path = "vendor/rune-host" }
+
+# Charts lose their colours and tables their lines without them. Delete when Blitz has the repairs.
+[patch."https://github.com/DioxusLabs/blitz"]
+blitz-dom = { path = "vendor/blitz-dom" }
+blitz-paint = { path = "vendor/blitz-paint" }
