@@ -589,6 +589,7 @@ impl App {
             notice = notice.action_tx("Open downloads", move |main, tx| {
                 open_page_in(main, &page, tx);
             });
+            notice = notice.action_goes();
         }
         main.notify(notice);
     }

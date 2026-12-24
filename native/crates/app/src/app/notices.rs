@@ -58,6 +58,14 @@ type Run = Box<dyn FnOnce(&mut Main, &mut Tx)>;
 /// A button that leaves its message where it is; it hears the message's number.
 type Kept = Rc<dyn Fn(&mut Main, u64)>;
 
+#[derive(Default)]
+struct Goes {
+    action: bool,
+    other: bool,
+    /// Of [`Notice::keeping`]'s buttons, by their place.
+    kept: Vec<usize>,
+}
+
 /// A message to show.
 pub struct Notice {
     pub(crate) kind: Kind,
@@ -67,6 +75,8 @@ pub struct Notice {
     /// A second button, before the first.
     pub(crate) other: Option<(String, Option<Run>)>,
     pub(crate) kept: Vec<(String, Kept)>,
+    /// Which buttons take the user somewhere, which is of no use on a server out of sight.
+    goes: Goes,
     pub(crate) thread: Option<String>,
     lasting: Option<Millis>,
     pub(crate) copy: bool,
@@ -89,6 +99,7 @@ impl Notice {
             button: None,
             other: None,
             kept: Vec::new(),
+            goes: Goes::default(),
             thread: None,
             lasting: kind.lasting(),
             copy: kind == Kind::Error,
@@ -158,6 +169,37 @@ impl Notice {
     pub fn keeping(mut self, label: &str, run: impl Fn(&mut Main, u64) + 'static) -> Self {
         self.kept.push((label.to_owned(), Rc::new(run)));
         self
+    }
+
+    /// The [`Notice::action`] button opens something: pressed for a server out of sight, the
+    /// window goes there.
+    #[must_use]
+    pub fn action_goes(mut self) -> Self {
+        self.goes.action = true;
+        self
+    }
+
+    /// The same of the [`Notice::other`] button.
+    #[must_use]
+    pub fn other_goes(mut self) -> Self {
+        self.goes.other = true;
+        self
+    }
+
+    /// The same of the [`Notice::keeping`] button added last.
+    #[must_use]
+    pub fn kept_goes(mut self) -> Self {
+        self.goes.kept.extend(self.kept.len().checked_sub(1));
+        self
+    }
+
+    /// More than words, so it is this server's alone: it has a button, which acts here, or
+    /// what will take its place comes from here.
+    fn bound(&self) -> bool {
+        self.button.is_some()
+            || self.other.is_some()
+            || !self.kept.is_empty()
+            || self.kind == Kind::Loading
     }
 
     #[must_use]
@@ -362,15 +404,10 @@ impl Main {
         self.notices.stack.get_mut(id).is_some()
     }
 
-    /// Takes the messages that are only words, the oldest first: not one with a button, which
-    /// acts on this screen, nor one of a thread, nor one that is still to be replaced.
+    /// Takes the messages that are only words, the oldest first, and none of a thread.
     pub(super) fn take_plain_notices(&mut self) -> Vec<Notice> {
         let plain: Vec<u64> = { self.notices.stack.entries().iter().rev() }
-            .filter(|entry| {
-                let notice = &entry.item;
-                let waits = notice.kind == Kind::Loading;
-                notice.button.is_none() && notice.thread.is_none() && !waits
-            })
+            .filter(|entry| !entry.item.bound() && entry.item.thread.is_none())
             .map(|entry| entry.id)
             .collect();
         { plain.into_iter() }
@@ -382,6 +419,15 @@ impl Main {
         self.notices.stack.remove(id);
     }
 
+    pub(super) fn dismiss_titled(&mut self, title: &str) {
+        let entries = self.notices.stack.entries().iter();
+        let titled = entries.filter(|entry| entry.item.title == title);
+        let titled: Vec<u64> = titled.map(|entry| entry.id).collect();
+        for id in titled {
+            self.dismiss_notice(id);
+        }
+    }
+
     /// A button of a message was pressed: the second one when `other`.
     pub(crate) fn press_notice(&mut self, id: u64, other: bool, tx: &mut Tx) {
         if self.just_asked(id) {
@@ -391,14 +437,19 @@ impl Main {
             let Notice {
                 button,
                 other: second,
+                goes,
                 ..
             } = notice;
-            if other { second } else { button }
+            if other {
+                second.map(|button| (button, goes.other))
+            } else {
+                button.map(|button| (button, goes.action))
+            }
         });
         // The button may take the keyboard somewhere else than it came from.
         self.leave_notices(tx);
-        if let Some((label, Some(run))) = run {
-            self.goes_there(&label);
+        if let Some(((_, Some(run)), goes)) = run {
+            self.goes_there(goes);
             run(self, tx);
         }
     }
@@ -406,9 +457,12 @@ impl Main {
     /// A button that keeps its message was pressed.
     pub(crate) fn press_kept(&mut self, id: u64, at: usize) {
         let notice = self.notices.stack.get_mut(id);
-        let kept = notice.and_then(|notice| notice.kept.get(at));
-        if let Some((label, run)) = kept.map(|(label, run)| (label.clone(), Rc::clone(run))) {
-            self.goes_there(&label);
+        let kept = notice.and_then(|notice| {
+            let (_, run) = notice.kept.get(at)?;
+            Some((Rc::clone(run), notice.goes.kept.contains(&at)))
+        });
+        if let Some((run, goes)) = kept {
+            self.goes_there(goes);
             run(self, id);
         }
     }
@@ -537,24 +591,12 @@ impl Main {
         self.aside
             && self.notices.stack.entries().iter().any(|entry| {
                 let notice = &entry.item;
-                let bound = notice.button.is_some()
-                    || notice.other.is_some()
-                    || !notice.kept.is_empty()
-                    || notice.kind == Kind::Loading;
-                bound && self.shows_notice(notice)
+                notice.bound() && self.shows_notice(notice)
             })
     }
 
-    /// A press on a button labelled `label`: one that opens something is of no use out of sight.
-    fn goes_there(&mut self, label: &str) {
-        let goes = label.starts_with("Open")
-            || [
-                "Voice settings",
-                "Restore prompt",
-                "Add to chat",
-                "Check out",
-            ]
-            .contains(&label);
+    /// A button was pressed or a question raised that needs this server on the window.
+    pub(super) fn goes_there(&mut self, goes: bool) {
         self.notices.asks_front |= goes && self.aside;
     }
 

@@ -154,3 +154,32 @@ async fn a_stream_of_a_side_chat_is_asked_again_unless_it_is_refused_for_good() 
     assert_eq!(ends, [Some(STALLED), None, denied], "{news:?}");
     assert_eq!(news[1], News::Again);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_thread_asked_for_is_behind_until_the_server_says_that_it_is_complete() {
+    let (mut worker, actions, _said) = worker();
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    worker.open(Some("t".to_owned()));
+    let behind =
+        |view: &View| { view.thread.as_ref() }.is_some_and(|thread| thread.loaded && thread.behind);
+    let complete = |view: &View| {
+        { view.thread.as_ref() }.is_some_and(|thread| thread.loaded && !thread.behind)
+    };
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        let (request, _) = asked(&mut server, THREAD).await;
+        chunk(&mut server, &request, json!([snapshot()])).await;
+        view.wait_for(behind).await.unwrap();
+        chunk(&mut server, &request, json!([{"kind": "synchronized"}])).await;
+        view.wait_for(complete).await.unwrap();
+        // Asked for anew, what is here may lack the latest again.
+        fail(&mut server, &request, "OrchestrationV2Error", FULL).await;
+        let (request, _) = asked(&mut server, THREAD).await;
+        view.wait_for(behind).await.unwrap();
+        chunk(&mut server, &request, json!([{"kind": "synchronized"}])).await;
+        view.wait_for(complete).await.unwrap();
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
+}

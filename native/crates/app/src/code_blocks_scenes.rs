@@ -105,6 +105,31 @@ pub(crate) fn long_table(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
 }
 
+/// A long table in a list item and a wide one in a quote; the message asked has a wide one too.
+pub(crate) fn nested_tables(app: &mut App, dark: bool) {
+    let line = |cells: Vec<String>| format!("| {} |\n", cells.join(" | "));
+    let cells = |name: &str, columns| (1..=columns).map(|at| format!("{name}{at}")).collect();
+    let wide = |columns| {
+        [
+            line(cells("h", columns)),
+            line(vec!["---".to_owned(); columns]),
+            line(cells("v", columns)),
+        ]
+    };
+    let long: String = (1..=2100)
+        .map(|at| format!("  | {at} | mark {at} |\n"))
+        .collect();
+    let quoted: String = (wide(200).iter()).map(|line| format!("> {line}")).collect();
+    let words = format!(
+        "Soundings by station:\n\n- North:\n\n  | Number | Mark |\n  | --- | --- |\n{long}\n{quoted}"
+    );
+    let items = vec![
+        user("ask", "r1", &wide(130).concat()),
+        answer("answer", "r1", &words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
 const LINKS: &str =
     "The limit is described in [the manual](https://manual.example.invalid/sounding), \
 and the change is [in the pull request](https://github.com/talialabs/talia/pull/1). The code is in \

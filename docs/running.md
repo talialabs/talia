@@ -74,7 +74,7 @@ More on the import:
   that puts away everything made in talia since, accounts and threads too, in
   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
 - Until an import is done, also the first one, talia does not start on that folder and says that the
-  import is running. talia's own service stays stopped on Linux after that: `talia service start`.
+  import is running. talia's own service stays stopped on Linux after that: `talia service restart`.
 - One thread with a damaged record does not stop the import, which names it and what of it is damaged.
   A thread that the list on the left cannot show is not copied, because the whole list would
   stay empty. One that was at work is copied with its work stopped, but may not open or take a message.

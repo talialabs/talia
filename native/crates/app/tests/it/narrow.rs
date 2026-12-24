@@ -1,7 +1,7 @@
 //! Three threads side by side in a small window: nothing at a field or on a card is drawn over
 //! something else or outside what holds it.
 
-use rune::{ElementInfo, Env, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{host_with, scenes};
 use talia_native_client::Store;
@@ -529,4 +529,48 @@ fn a_long_span_name_wraps_in_its_column() {
         .filter(|one| one.path.contains("latest-failures"))
         .collect();
     assert!(out.is_empty(), "{out:?}");
+}
+
+/// Where no card stands beside the conversation its button lies in the window's corner, and a full
+/// strip leaves it that: "+" is not under it.
+#[test]
+fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
+    // Narrow, the smallest window, and wide with the card put away.
+    for width in [800.0, 640.0, 1200.0] {
+        let mut runtime = crate::scene_in("many-tabs", (width, 640.0), || scenes::NOW);
+        if width > 1000.0 {
+            runtime.update(|app, _| {
+                app.main_mut().expect("main").toggle_card();
+            });
+        }
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let rect = |key: &str| {
+            let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+            found.unwrap_or_else(|| panic!("no {key} at {width}")).rect
+        };
+        let [add, card] = [rect("new-tab"), rect("details-toggle")];
+        assert!(!over(add, card), "{width}: {add:?} is under {card:?}");
+    }
+}
+
+/// Escape in the strip's search takes the field away and leaves the keyboard on what opened it, as
+/// on the web.
+#[test]
+fn escape_in_the_strips_search_leaves_the_keyboard_on_its_opener() {
+    let mut runtime = narrow("settings-general", NARROW[1]);
+    let focused = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let found = all.iter().find(|one| one.focused);
+        found.map(|one| one.path.to_string()).unwrap_or_default()
+    };
+    runtime.click("settings-search-open");
+    settle(&mut runtime);
+    // The keyboard is in the field's own input.
+    let at = focused(&runtime);
+    assert!(at.contains("settings-search/"), "{at}");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    let at = focused(&runtime);
+    assert!(at.contains("settings-search-open"), "{at}");
 }

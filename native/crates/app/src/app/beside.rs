@@ -600,6 +600,10 @@ impl App {
         }
     }
 
+    pub(crate) fn laid_out_width(&self) -> Option<f32> {
+        self.window.width
+    }
+
     /// The window was laid out this wide.
     pub(crate) fn window_laid_out(&mut self, width: f32) {
         self.window.width = Some(width);
@@ -674,6 +678,8 @@ impl Main {
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
         self.commit_typed();
+        // It hears of no key while it is aside.
+        self.command_held = false;
         // A question about a profile's data is of this server: not asked over the next one.
         self.leave_profile_question();
         self.leave_draft_row();

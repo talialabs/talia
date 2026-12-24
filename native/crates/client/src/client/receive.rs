@@ -114,13 +114,21 @@ impl Worker {
                     thread.clear_problem();
                 }
                 for value in values {
+                    // The word that the copy is complete is nothing to keep.
+                    let mut complete = false;
                     let applied = serde_json::from_str::<ThreadItem>(value.get())
                         .map_err(|error| Gap(error.to_string()))
-                        .and_then(|item| thread.apply(item));
+                        .and_then(|item| {
+                            complete = matches!(item, ThreadItem::Synchronized);
+                            thread.apply(item)
+                        });
                     match applied {
                         Ok(change) => {
                             changed |= change;
-                            if change && let Some(kept) = &mut self.kept {
+                            if change
+                                && !complete
+                                && let Some(kept) = &mut self.kept
+                            {
                                 kept.thread_item(thread.id(), &value);
                             }
                         }

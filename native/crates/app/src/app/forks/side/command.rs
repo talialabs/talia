@@ -91,7 +91,9 @@ impl Main {
         }
         // As for any message: none goes while the files are on their way, or from a thread that
         // moves.
-        let held = self.handoff_closes_composer() || self.open_clone().is_some();
+        let held = self.handoff_closes_composer()
+            || self.missing_folder().is_some()
+            || self.open_clone().is_some();
         // While a question is asked the attachments are the waiting message's, not these words'.
         if !answering {
             self.renew_files();

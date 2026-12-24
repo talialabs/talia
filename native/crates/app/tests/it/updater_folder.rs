@@ -186,6 +186,58 @@ fn a_version_put_there_while_the_app_runs_is_said_and_one_press_restarts_into_it
     folder.is_restarting("press");
 }
 
+/// The server that was told is left for another, and the button of its message is pressed.
+fn press_out_of_sight(folder: &mut Folder) {
+    folder.runtime.update(|app, _| {
+        app.put_aside_scripted("env-told");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "light")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env");
+    });
+    settle(&mut folder.runtime);
+    let all = folder.runtime.elements();
+    let button = { all.iter() }
+        .find(|one| one.path.ends_with("/content/words/actions/action"))
+        .map(|one| one.path.clone());
+    drop(all);
+    folder.runtime.click(&button.expect("Restart to update"));
+    settle(&mut folder.runtime);
+}
+
+#[test]
+fn the_message_of_a_server_out_of_sight_restarts_at_once() {
+    let mut folder = Folder::new(scene("light"));
+    folder.put("0.2.0", "Lists scroll again", FITS);
+    folder.is_ready("0.2.0");
+    press_out_of_sight(&mut folder);
+    folder.is_restarting("out of sight");
+}
+
+#[test]
+fn a_restart_pressed_out_of_sight_asks_at_once_and_after_later_nothing_is_left() {
+    let mut folder = Folder::new(scene("light"));
+    folder.runtime.update(|app, _| {
+        app.name_scripted("env-told");
+        app.show_as_own();
+    });
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    press_out_of_sight(&mut folder);
+    assert!(says(&folder.runtime, "will be interrupted"));
+    folder.click("update-later");
+    folder.runtime.update(|app, tx| {
+        app.switch_machine("env-told", tx);
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut folder.runtime);
+    folder.pass(60_000);
+    assert!(folder.runtime.find("update-question").is_none());
+    assert!(!folder.runtime.state.updater.preparing());
+    assert_eq!(folder.runtime.take_shell_request(), None);
+}
+
 #[test]
 fn the_message_the_about_page_and_the_palette_restart_too() {
     for from in ["message", "about", "palette"] {

@@ -175,6 +175,10 @@ impl State {
             now,
             out,
         };
+        if turn.subagents_outlive && matches!(ending, Ending::Interrupted | Ending::Cancelled) {
+            let flavor = &shared.adapter.flavor;
+            turn.restate_subagent_calls(&mut emit, |call| self.reported(flavor, call));
+        }
         self.finish_subagents(&mut emit, &mut turn, ending);
         if shared.adapter.flavor.works_after_prompt() {
             self.keep_idle(&turn, now.epoch_millis());
