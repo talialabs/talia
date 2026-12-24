@@ -210,7 +210,7 @@ fn header_item(
     }
     // These keys act on the open thread only.
     if main.thread_id() == Some(thread.id.as_str()) {
-        let all = shortcuts::rules(&main.server_config().value()["keybindings"]);
+        let all = shortcuts::rules(main.keybindings());
         if let Some(keys) = rules::keys(item, &all, cfg!(target_os = "macos")) {
             drawn = drawn.shortcut(keys);
         }

@@ -1,49 +1,64 @@
 # CI
 
-`.github/workflows/ci.yml` runs on a push to `main` or `ci/**` (not one that changes only
-`README.md` or `progress/`) and on pull requests. `rewrite` is not tested again when it is pushed: its
-commits passed on a `ci/` branch first. Test a commit with `~/talia-restart/bin/away HEAD`.
-A run is seven jobs, three of them on `main` (what saves the caches; the rest passed on `ci/` before);
-the organisation has twenty at once.
-On `ci-ui/**` only the walk and `parity` run: lint and the tests of that commit run on the developer's machine
-(`~/talia-restart/bin/final`). On `ci-test/**` only lint and the tests run: when that machine had no room after all,
-so that the walk and `parity` do not run twice. A test, scenario or walk step that fails is tried once more and named as `FLAKY`.
+The machine on which talia is written does only quick checks; all others run on GitHub. There is one pipeline,
+`.github/workflows/task.yml`, for a finished task and for everything.
 
-A finished slice of a branch is checked by `slice.yml` on one machine: the crates it changed, and the walk steps and
-scenarios it names (`~/talia-restart/bin/final --walk "<step>" --parity <scenario>`). `ci.yml` runs all of it for
-`rewrite` after each batch of merges, so a slice can pass and the batch still fail: then the batch is repaired at once.
+| who | how | what |
+| --- | --- | ---- |
+| somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
+| a finished task | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
+| the newest commit of `rewrite` | by itself, four hours after the last one started, as soon as there is something new | everything; only such a green run counts for a version |
+| a change of this pipeline | `ci-task --all` | everything |
 
-| job | what | warm | cold |
-| --- | ---- | ---- | ---- |
-| `lint` | `cargo fmt --check`, clippy | 2 | 2.5 |
-| `test` 1–3 | `cargo nextest run --partition count:n/3` | 6–7 | 6–7 |
-| `walk` 1–2 (not on `main`) | `scripts/ci-walk.sh`: the walk in the upstream look in four parts, in a phone's window and on an imported home | 6–7 | 9–10 |
-| `parity` | `scripts/ci-parity.sh`: every scenario against upstream and talia | 5 | 6–8 |
+`ci-task` returns at once. `ci-task result` reads the answer: exit code 0 green, 1 red, 3 still at work.
+`ci-task last-green` prints the last commit of `rewrite` whose complete run is green.
 
-Minutes. Warm, all is done 7 minutes after a push; with upstream to be prepared, 10. Most is
-compiling talia (4 minutes of a `test` job, 2 of a walk), cached or not, as only dependencies are
-cached; then 4.5 minutes of walking and 2.5 of comparisons.
+A push to `rewrite` makes the run of that commit and leaves it empty: all jobs are skipped, and GitHub calls the run `skipped`, not
+green. The complete run is the second attempt of that same run (`ci-task --complete`, or "Re-run all jobs" on its page), so it is still "a push
+to `rewrite`" of exactly that commit. What starts it is the shared machine (`bin/ci-news`, once a minute): GitHub's own `schedule` works only from the
+default branch, may come late or not at all, and its runs carry the default branch's name and not the commit's push.
 
-Not on GitHub: the walk of the redesigned app (not public), the walk and the checks with the real
-`claude` (they need a login), and `scripts/acceptance` on a built package.
+## The pipeline
 
-`parity/known.tsv` lists the steps let through because talia does not serve that yet.
+`scripts/ci-plan` decides what runs; `.github/task.json`, which `ci-task` puts into the commit it pushes, says what was
+asked for. Without that file it is everything. On `rewrite` and `main` the file must not exist: there the plan fails, and `result`
+is red unless each part that `scripts/ci-result` names was there and ran. A new job of `task.yml` needs its name there too (`scripts/ci-test`, the first step of every run, tries these rules).
 
-## Caches
+| job | a task | everything |
+| --- | ------ | ---------- |
+| `lint` | format and clippy of the changed crates; of `native/`, with the tests of its contract and of its signing scripts | all |
+| `crates` | tests of up to six crates, on one machine | |
+| `archive`, `test` | of more crates: built once, run on four machines | the whole workspace |
+| `server` | the server and the stand-in agent, when something below needs them | yes |
+| `chosen` | the walk's steps and the scenarios that were named | |
+| `walk`, `parity` | | all, on four and three machines |
+| `native-build`, `native` | the libraries' tests, a trial (the program draws three scenes, the tests with a real server) and the tests of the app that belong to the changed files or were named (`--tests all`: every one), on one to eight machines by the time they take | the same with all tests of the app on eight machines, the slow ones (`scripts/ci-slow-tests`) dealt out by their time |
+| `result` | green when nothing failed | green only when every part ran |
 
-GitHub restores a cache only from the same branch or `main`, and drops the least recently used
-beyond 10 GB per repository.
+A change of the app does not run all 2,700 of its tests for a task: `ci-task --tests "<words>"` names more, and the
+four-hourly run of `rewrite` runs them all. `result` prints what failed on any machine, and nothing else. A test, scenario or walk step that
+passes only the second time is named as `FLAKY`.
 
-- The Rust caches (`lint`; `test`, shared with `walk` and `parity`) are saved on `main` only.
-- `upstream-…` (650 MB): upstream's Node, checkout, the server's dependencies and the built web app
-  (`.github/actions/upstream`, `scripts/ci-upstream.sh`). A new one for a new pin or a change to
-  those scripts; saved by whichever run makes it. `chromium-…`: by Playwright's version.
+Macs are not part of it: `native.yml` (its `mac` job), `macos.yml` and `release.yml`.
+Not on GitHub: the walk of the redesigned web app (not public), whatever needs a login, and `scripts/acceptance`.
+
+## What is not compiled again
+
+- `warm.yml` compiles `rewrite` after each push and keeps both build folders, with our own crates and the compiler's
+  incremental state, as artifacts for three days (`scripts/ci-warm`). Every other run starts from the newest, and compiles what
+  differs. Files whose text did not change get an old time, or cargo would compile them all.
+- The server program is kept under the name of its sources (`scripts/ci-kept`): the same sources are built once, on whatever branch.
+- Without either, the older way: `rust-cache`, dependencies only, saved on `main` only.
+
+Artifacts and not caches: a cache is seen by its own branch and `main` only, and all of them together have 10 GB. Artifacts
+of forks are never used. A run of `rewrite` or `main`, whose green decides what is signed, takes only what earlier runs of the same branch left, of
+commits that GitHub's list of pushes names as its head (`scripts/ci-kept`).
+
+All of it runs on Ubuntu 24.04, as the shared machine: a program built on a newer one does not start there.
 
 ## A failed run
 
-`gh run view <id> -R talialabs/talia --log-failed`. A walk's lines start with its name
-(`[part-2] FAIL  a fork (…)`); parity prints every step of every scenario. Pictures, `walk.log`,
-server logs and both sides' records are artifacts of a failed run, kept three days:
-`gh run download <id> -R talialabs/talia -n walk-1` (`walk-2`, `parity`).
-Here: `crates/talia-server/tests/web/walk --only <word>` (or `--shard 2/4`), or
-`scripts/heavy parity/run <scenario> --talia target/debug/talia --no-write --verbose`.
+`ci-task result` has the failures and the address of each failed job. Pictures, logs and both sides' records of a walk or
+of parity are artifacts for three days: `gh run download <id> -R talialabs/talia -n walk-1` (`parity-1`, `walk`).
+One test again: `scripts/heavy cargo nextest run -p <crate> <name>`.
+`parity/known.tsv` lists the steps let through because talia does not serve that yet.

@@ -2,13 +2,13 @@
 
 use std::cell::Cell;
 
-use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use serde_json::json;
 use talia_native::app::notices::Notice;
 use talia_native::app::right::Surface;
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -17,6 +17,7 @@ use talia_native_client::{Action, Event, News, Refusal};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::settings_chat::{hold_pictures, wait_for_pictures};
 use crate::window::main_of;
 use crate::workflows::calls;
 use crate::{FRAME, enter, scene, settle};
@@ -39,6 +40,7 @@ pub(crate) fn write(runtime: &mut Runtime<App>, text: &str) {
 /// Starts a new thread and waits until a message would start it. Its id.
 fn begin(runtime: &mut Runtime<App>) -> String {
     runtime.click("new-thread");
+    crate::take_the_current(runtime);
     until(runtime, "the new thread's page", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| {
@@ -235,6 +237,75 @@ fn the_two_pairing_fields_are_read_as_the_web_reads_them() {
     assert_eq!(read("box.example", "  "), refused("Enter a pairing code."));
 }
 
+/// Leaving the page while it asks does not lose the pairing: by then the code is used up and the
+/// server has a client for this app.
+#[test]
+fn a_pairing_whose_page_was_left_is_still_kept() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let serve = |home: &Home, thread: &'static str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, thread, "The lamp").await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        })
+    };
+    let (_a, link_a) = serve(&first, "one");
+    let (b, link_b) = serve(&second, "two");
+
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let id_a = store.load().expect("a session").environment_id;
+    write(&mut runtime, "half written");
+
+    b.freeze();
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b);
+    settle(&mut runtime);
+    runtime.click("cancel-pairing");
+    assert_eq!(open(&runtime), Some("one"));
+    b.go_on();
+    until(&mut runtime, "the second server being kept", |runtime| {
+        runtime.state.machines.known.len() == 2
+    });
+    // What is shown stays, and it is still the one the next start opens.
+    assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
+    assert_eq!(store.load().expect("a session").environment_id, id_a);
+}
+
+/// What stands under a filled field is where Connect goes, also after the link was edited.
+#[test]
+fn the_warning_of_a_filled_link_says_where_connect_goes() {
+    let mut runtime = scene("environments");
+    runtime.update(|app, _| {
+        app.add_machine();
+        let Screen::Pairing(form) = &mut app.screen else {
+            panic!("not the pairing screen");
+        };
+        form.link = TextEdit::new("app.example/pair?host=box.example#token=X");
+        form.filled = Some(("a link".to_owned(), scenes::NOW));
+    });
+    settle(&mut runtime);
+    let says_where = runtime.elements().iter().any(|one| {
+        { one.text.as_deref() }
+            .is_some_and(|text| text.contains("pairs this app with https://box.example"))
+    });
+    assert!(says_where);
+}
+
 #[test]
 fn the_question_about_forgetting_a_server_says_where_it_is() {
     let mut runtime = scene("environments");
@@ -248,7 +319,7 @@ fn the_question_about_forgetting_a_server_says_where_it_is() {
 }
 
 /// Tab, until the control with this key has the keyboard.
-fn tab_to(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn tab_to(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..200 {
         runtime.key(KeyEvent::from(Key::Tab));
         settle(runtime);
@@ -260,7 +331,7 @@ fn tab_to(runtime: &mut Runtime<App>, key: &str) {
     panic!("Tab does not reach {key}");
 }
 
-fn hit(runtime: &mut Runtime<App>, key: Key) {
+pub(crate) fn hit(runtime: &mut Runtime<App>, key: Key) {
     runtime.key(KeyEvent::from(key));
     settle(runtime);
 }
@@ -442,7 +513,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
 }
 
 /// Opens a file beside the shown thread, with the keyboard at its start.
-fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
+pub(crate) fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("a server is shown");
         main.open_surface(Surface::File(path.to_owned()));
@@ -459,7 +530,7 @@ fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
     });
 }
 
-fn type_letter(runtime: &mut Runtime<App>, letter: &str) {
+pub(crate) fn type_letter(runtime: &mut Runtime<App>, letter: &str) {
     runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
     settle(runtime);
 }
@@ -683,6 +754,17 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
         Some(Stage::Sending("with a picture".into()))
     );
 
+    // A file on a slow disk is still being read for the other thread.
+    let gate = hold_pictures(&mut runtime);
+    let notes = own.path().join("notes.txt");
+    std::fs::write(&notes, "tides").expect("a file");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a server is shown");
+        main.set_picture_waker(Some(std::sync::Arc::new(|| {})));
+        main.attach_path("one", &notes);
+        assert_eq!(main.pictures_coming("one"), 1);
+    });
+
     // A refusal that nobody has read yet.
     if let Some(main) = runtime.state.main_mut() {
         main.notify(Notice::error("The disk is full.").stays());
@@ -713,6 +795,9 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
     until(&mut runtime, "the message back", |runtime| {
         draft(runtime) == "on its way"
     });
+    drop(gate);
+    wait_for_pictures(&mut runtime, "one");
+    assert_eq!(attached(&runtime), (0, 1));
     show_new(&mut runtime, &thread);
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "with a picture");
@@ -1196,4 +1281,40 @@ fn a_server_that_takes_no_name_and_one_not_connected_say_why() {
     settle(&mut runtime);
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));
+}
+
+/// "This machine" is said of the server whose data is here, and of no other: an address of this
+/// computer may be a forwarded one.
+#[test]
+fn this_machine_is_said_only_of_the_server_whose_data_is_here() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (_a, link_a) = crate::one_list::serve(&tokio, &first, "one", "First thread");
+    let (_b, link_b) = crate::one_list::serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = crate::one_list::pair_both(&store, &link_a, &link_b);
+    // The servers of a test have their data on this machine. Without its own id beside it, the
+    // first one's is not taken for this machine's; both are reached at an address of this one.
+    std::fs::remove_file(first.path().join("base/userdata/environment-id")).expect("the id");
+
+    let mut runtime = crate::one_list::started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        runtime.find("one/card").is_some() && runtime.find("two/card").is_some()
+    });
+    // The filter is at the foot of the list of projects.
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("machines-filter");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let said = |id: &str| {
+        let line = format!("machine:{id}");
+        let found = elements
+            .iter()
+            .find(|one| one.key.as_deref() == Some(&line));
+        let path = &found.expect("its line").path;
+        let mut inside = elements.iter().filter(|one| one.path.starts_with(path));
+        inside.any(|one| one.text.as_deref() == Some("This machine"))
+    };
+    assert_eq!((said(&id_a), said(&id_b)), (false, true));
 }

@@ -1,11 +1,14 @@
 //! The header of a pull request's page: a private one that two threads are linked from.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 
+use crate::app::links;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::scenes::Scene;
-use crate::{issues_scenes, pull_review_scenes};
+use crate::{beside_scenes, issues_scenes, pull_review_scenes};
 
 pub const ALL: &[(&str, Scene)] = &[
     ("pull-head", |app| open(app, false)),
@@ -59,6 +62,45 @@ pub fn on_two_servers(app: &mut App) {
         crate::scenes::answer_pull(main, &detail(), &pull_review_scenes::talk_activity());
         link(main);
     });
+}
+
+/// The page's repository on a second machine too: "Desk" is shown, and "Tower", which is not on
+/// the window, has its copy as another project, in another folder.
+pub fn on_two_machines(app: &mut App) {
+    two_machines_of(app, |app| open(app, false));
+}
+
+/// [`on_two_machines`] with another scene of such a page.
+pub fn two_machines_of(app: &mut App, scene: fn(&mut App)) {
+    scene(app);
+    let mut other = beside_scenes::taken(app);
+    copy_of_it(&mut other, "far-p1", "/tower/lighthouse");
+    scene(app);
+    if let Some(main) = app.main_mut() {
+        main.environment = "Desk".into();
+        copy_of_it(main, "p1", "/desk/lighthouse");
+    }
+    app.machines.known = vec![
+        beside_scenes::known("env-desk", "Desk"),
+        beside_scenes::known("env-tower", "Tower"),
+    ];
+    app.machines.current = Some("env-desk".to_owned());
+    app.machines.hold_screen("env-tower", other);
+}
+
+/// Makes the scene's first project this machine's copy of the request's repository.
+fn copy_of_it(main: &mut Main, id: &str, folder: &str) {
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let project = Arc::make_mut(project);
+            project.id = id.to_owned();
+            project.workspace_root = folder.to_owned();
+            let identity = links::identity("github", "github.com/harbour/lighthouse");
+            project.repository_identity = Some(identity);
+        }
+    }
+    main.view.shell = Arc::new(shell);
 }
 
 fn open(app: &mut App, dark: bool) {

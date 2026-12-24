@@ -134,6 +134,10 @@ impl ProjectShells for Projects {
         self.resolved_shells().await
     }
 
+    fn identify_known(&self, project: &mut OrchestrationProjectShell) {
+        self.identify(project);
+    }
+
     async fn identity(&self, workspace_root: &str) -> Option<RepositoryIdentity> {
         self.identities.resolve(workspace_root).await
     }

@@ -208,8 +208,13 @@ pub fn neighbour<'a>(
     }
     let forward = matches!(event.key, Key::Down | Key::Right);
     let vertical = matches!(event.key, Key::Down | Key::Up);
-    if !forward && !matches!(event.key, Key::Up | Key::Left) {
-        return None;
+    let mut keys = lines.iter().flatten();
+    match event.key {
+        Key::Up | Key::Down | Key::Left | Key::Right => {}
+        // The web app has these two in its menus, not here.
+        Key::Home => return keys.next().map(String::as_str),
+        Key::End => return keys.next_back().map(String::as_str),
+        _ => return None,
     }
     let all: Vec<(usize, usize, &str)> = { lines.iter().enumerate() }
         .flat_map(|(at, line)| {

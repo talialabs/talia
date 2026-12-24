@@ -12,6 +12,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 
 use super::notices::Notice;
+use super::outside::ByHand;
 use super::{App, Main, Phase, Screen};
 
 #[derive(Default)]
@@ -919,14 +920,29 @@ impl App {
         }
     }
 
+    /// This computer's server, the web app's primary environment: the one the app looks after,
+    /// else one that is on this computer all the same.
+    pub(super) fn this_computer(&self) -> Option<&str> {
+        let here = self.here.environment_id();
+        let mut local = (self.machines.known.iter())
+            .filter(|one| first_run::loopback(&one.origin))
+            .map(|one| one.environment_id.as_str());
+        let first = local.clone().next();
+        local.find(|one| Some(*one) == here).or(first)
+    }
+
     /// Whether the shown server is the one on this computer, and not one elsewhere with its id.
     fn shows_this_computer(&self) -> bool {
-        let shown = self.machines.current.as_ref();
+        let shown = self.machines.current.as_deref();
+        shown.is_some_and(|id| self.is_this_computer(id))
+    }
+
+    /// Whether this saved server is the one on this computer.
+    pub(super) fn is_this_computer(&self, environment_id: &str) -> bool {
         let mut known = self.machines.known.iter();
-        shown.is_some()
-            && shown == self.here.environment_id.as_ref()
+        self.here.environment_id.as_deref() == Some(environment_id)
             && known
-                .find(|one| Some(&one.environment_id) == shown)
+                .find(|one| one.environment_id == environment_id)
                 .is_none_or(|one| first_run::loopback(&one.origin))
     }
 
@@ -1009,7 +1025,9 @@ impl App {
         }
         // Another server is shown, or is being paired: this one is kept without taking its place.
         let was = chosen.filter(|chosen| self.machines.current.is_none() && *chosen != id);
-        self.take_session_aside(session);
+        self.take_session_aside(session.clone());
+        // One that had no screen is followed as the others are.
+        self.connect_aside(session);
         self.read_machines();
         if let Some(was) = was {
             self.keep(
@@ -1044,11 +1062,41 @@ impl App {
     }
 
     /// The banner's "Pair again": for this computer the app does it itself.
-    pub fn pair_again(&mut self) {
+    pub fn pair_again(&mut self, tx: &mut rune::Tx) {
         match &self.here.supervisor {
             Some(supervisor) if self.shows_this_computer() => supervisor.pair_again(),
-            _ => self.add_machine(),
+            _ => {
+                let shown = self.machines.current.clone();
+                self.add_machine();
+                if let Some(shown) = shown {
+                    self.ssh_pair_anew(&shown, tx);
+                }
+            }
         }
+    }
+
+    /// "Pair again" of one server's row. For this computer the app does it itself.
+    pub fn pair_machine_again(&mut self, environment_id: &str, tx: &mut rune::Tx) {
+        if let Some(supervisor) = &self.here.supervisor
+            && self.is_this_computer(environment_id)
+        {
+            return supervisor.pair_again();
+        }
+        let mut known = self.machines.known.iter();
+        // The address of a tunnel is of no use for another pairing.
+        let origin = known
+            .find(|one| one.environment_id == environment_id)
+            .filter(|_| self.ssh.name(environment_id).is_none())
+            .map(|one| one.origin.trim_end_matches('/').to_owned());
+        let again = ByHand::Machine(environment_id.to_owned());
+        if self
+            .main_mut()
+            .is_some_and(|main| main.ask_before_pairing(again))
+        {
+            return;
+        }
+        self.add_environment(origin.as_deref());
+        self.ssh_pair_anew(environment_id, tx);
     }
 
     /// From the pairing screen: tries the server on this computer again.
