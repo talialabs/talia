@@ -9,7 +9,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::{Action, Event, Refusal, View};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter_text, scene, settle};
 
 const FOLDER: &str = "/home/keeper/code/lighthouse";
@@ -213,4 +213,99 @@ fn every_failure_is_asked_about_anew_and_one_about_another_folder_is_not() {
     });
     assert!(!is_said(&runtime));
     assert_eq!(looks(&runtime).len(), before + 1);
+}
+
+const MOVE: &str = "threads.moveWorkspace";
+
+fn labelled(runtime: &Runtime<App>, words: &str) -> bool {
+    { runtime.elements().into_iter() }.any(|one| one.label.as_deref() == Some(words))
+}
+
+/// Answers the last request to move the thread.
+fn moved(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
+    let (number, _) = asked(runtime, MOVE).pop().expect("a move");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+#[test]
+fn another_folder_is_chosen_for_the_project_or_for_a_thread_of_its_own() {
+    for (worktree, dialog, kind, done) in [
+        (
+            false,
+            "Change project folder",
+            "project-directory",
+            "Project folder updated",
+        ),
+        (
+            true,
+            "Choose folder",
+            "directory",
+            "Thread workspace updated",
+        ),
+    ] {
+        let mut runtime = scene("folder-missing");
+        told(&mut runtime, move |_, row| row.worktree = worktree);
+        runtime.click("choose-folder");
+        settle(&mut runtime);
+        assert!(labelled(&runtime, dialog), "{dialog}");
+        let listed = asked(&runtime, "filesystem.browse").pop();
+        assert_eq!(listed.expect("a listing").1, json!({"partialPath": "~/"}));
+        enter_text(&mut runtime, "code/tower");
+        runtime.key(KeyEvent::from(Key::Enter));
+        // Once, however often it is pressed.
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        let sent = asked(&runtime, MOVE);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].1,
+            json!({"threadId": "t1", "target": {"type": kind, "path": "~/code/tower"}})
+        );
+        // The dialog stays with a refusal, and the words that were typed with it.
+        let refused = Refusal {
+            tag: "ThreadWorkspaceError".to_owned(),
+            text: "That folder does not exist.".to_owned(),
+        };
+        moved(&mut runtime, Err(refused));
+        assert!(runtime.find("add-error").is_some());
+        runtime.click("add-submit");
+        settle(&mut runtime);
+        moved(&mut runtime, Ok(json!({})));
+        assert!(runtime.find("add-dialog").is_none());
+        assert_eq!(toasted(&runtime), toast(done, ""));
+    }
+}
+
+#[test]
+fn a_thread_goes_on_without_its_project_once_that_is_confirmed() {
+    let mut runtime = scene("folder-missing");
+    runtime.click("leave-project");
+    settle(&mut runtime);
+    assert!(labelled(&runtime, "Continue without project"));
+    assert!(runtime.find("move-list").is_none(), "nothing to choose");
+    assert!(asked(&runtime, MOVE).is_empty());
+    runtime.click("move-confirm");
+    settle(&mut runtime);
+    let sent = asked(&runtime, MOVE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].1,
+        json!({"threadId": "t1", "target": {"type": "scratch"}})
+    );
+    moved(&mut runtime, Ok(json!({})));
+    assert!(runtime.find("move-dialog").is_none());
+}
+
+#[test]
+fn a_thread_that_cannot_be_moved_only_checks_again() {
+    let mut runtime = scene("folder-missing");
+    assert!(runtime.find("choose-folder").is_some());
+    told(&mut runtime, |_, row| row.menu.movable = false);
+    assert!(runtime.find("check-folder").is_some());
+    assert!(runtime.find("choose-folder").is_none());
+    assert!(runtime.find("leave-project").is_none());
 }

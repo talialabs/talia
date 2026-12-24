@@ -85,8 +85,8 @@ pub fn picture(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// Marks the button of `table` as copied for a moment.
-fn say_copied(app: &mut App, server: &str, table: &str, tx: &mut Tx) {
+/// Marks the button of `table`, or of an error, as copied for a moment.
+pub(crate) fn say_copied(app: &mut App, server: &str, table: &str, tx: &mut Tx) {
     let now = app.time();
     if let Some(main) = app.server_mut(server) {
         main.close_table_menu();

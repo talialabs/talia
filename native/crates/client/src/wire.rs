@@ -756,6 +756,8 @@ pub struct TurnItem {
     pub diff_str: Option<String>,
     pub pattern: Option<String>,
     pub patterns: Option<Vec<String>>,
+    /// What a search found; a page that was fetched, or why it could not be, is one of them.
+    pub results: Value,
     pub prompt: Option<String>,
     pub result: Option<String>,
 

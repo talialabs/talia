@@ -47,6 +47,7 @@ fn notice(id: &str, run: &str, words: &str, info: bool, count: u32) -> Arc<Item>
         count,
         title: None,
         sign_in: false,
+        asks: None,
     };
     item(id, run, Status::Done, kind)
 }

@@ -4844,13 +4844,32 @@ once (`filesystem.getMetadata`), and once more on a new connection. While the fo
 its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
 sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
 
-- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
+- The other ways out, where the thread can be moved (`Main::may_move`): "Change project folder", or "Choose folder" for a
+  thread in a worktree or without a project, opens the folder browser of "Add project" as a step of its own
+  (`Step::Workspace`); "Continue without project" asks in the dialog of "Move to project" (`Move.scratch`). Both send
+  `threads.moveWorkspace`. The strip goes by itself: the run then speaks of a folder that is not the thread's.
+- Different: the path has a line of its own above the three buttons, which wrap; the web app folds two of them into a menu.
 - Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
   the goal line and an embedded app's message are sent too.
 - Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
   (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
   "Check again".
 - Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
+## What went wrong has a way on
+
+- A provider's raw error (JSON of an API or a gateway) is its sentence, what one can do, "Show details" and "Copy error"
+  (`client/src/readable_error.rs`, against `tests/upstream/readable_error.mjs`; `readable_error_view.rs`), on the error's row
+  and on the line of a folded turn.
+- The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"
+  (a server of the agent's own) or "Don't ask again" (one talia gives it, if the server knows that setting).
+- A search of the web opens to what it found; a page that could not be fetched is stored as one result whose snippet is the
+  reason. A failed search of files opens to its reason too.
+- The line of a subagent that has ended is drawn as a subagent's own (`thread::agent::Report`): first words, model and
+  effort, how it ended and when. Without a record of it the plain line stays.
+- A subagent the list does not have opens beside the thread (`Main::open_subagent`). Only the innermost cause of the server's
+  refusal tells a thread that is gone from one that could not be read (`rpc.rs::of_no_thread`); a thread that is gone has no
+  field.
 
 ## Lines of work in the conversation
 

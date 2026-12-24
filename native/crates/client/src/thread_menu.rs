@@ -363,6 +363,18 @@ pub fn move_to(thread: &str, project: Option<&str>) -> Value {
     json!({"threadId": thread, "target": target})
 }
 
+/// The payload of `threads.moveWorkspace` for a folder: that of the thread's project with
+/// `project`, else a folder of the thread's own.
+#[must_use]
+pub fn move_to_folder(thread: &str, project: bool, path: &str) -> Value {
+    let kind = if project {
+        "project-directory"
+    } else {
+        "directory"
+    };
+    json!({"threadId": thread, "target": {"type": kind, "path": path}})
+}
+
 /// The payload of `projects.createFromThread`.
 #[must_use]
 pub fn from_thread(thread: &str) -> Value {

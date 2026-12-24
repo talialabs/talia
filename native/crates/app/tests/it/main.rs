@@ -273,6 +273,7 @@ mod waits;
 mod wake_keys;
 mod walk;
 mod ways;
+mod ways_on;
 mod window;
 mod window_frame;
 mod workflows;

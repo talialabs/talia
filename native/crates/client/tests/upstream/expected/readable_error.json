@@ -1,0 +1,674 @@
+[
+ [
+  "",
+  {
+   "summary": "",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "  \n ",
+  {
+   "summary": "  \n ",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "stream disconnected before completion",
+  {
+   "summary": "stream disconnected before completion",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "  padded words  ",
+  {
+   "summary": "  padded words  ",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "two\nlines",
+  {
+   "summary": "two\nlines",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "Overloaded",
+   "guidance": null,
+   "details": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  " {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}\n",
+  {
+   "summary": "Overloaded",
+   "guidance": null,
+   "details": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "{\"message\":\"Plain message\"}",
+  {
+   "summary": "Plain message",
+   "guidance": null,
+   "details": "{\"message\":\"Plain message\"}"
+  }
+ ],
+ [
+  "{\"message\":\"  spaced  \"}",
+  {
+   "summary": "  spaced  ",
+   "guidance": null,
+   "details": "{\"message\":\"  spaced  \"}"
+  }
+ ],
+ [
+  "{\"error\":{\"message\":\" \"},\"message\":\"Outer\"}",
+  {
+   "summary": "Outer",
+   "guidance": null,
+   "details": "{\"error\":{\"message\":\" \"},\"message\":\"Outer\"}"
+  }
+ ],
+ [
+  "{\"error\":{\"type\":\" rate_limit \"}}",
+  {
+   "summary": "rate_limit",
+   "guidance": null,
+   "details": "{\"error\":{\"type\":\" rate_limit \"}}"
+  }
+ ],
+ [
+  "{\"error\":{\"code\":\"E42\"}}",
+  {
+   "summary": "E42",
+   "guidance": null,
+   "details": "{\"error\":{\"code\":\"E42\"}}"
+  }
+ ],
+ [
+  "{\"error\":{\"code\":42,\"message\":7}}",
+  {
+   "summary": "{\"error\":{\"code\":42,\"message\":7}}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"type\":\"error\"}",
+  {
+   "summary": "{\"type\":\"error\"}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"type\":\"invalid_request\"}",
+  {
+   "summary": "invalid_request",
+   "guidance": null,
+   "details": "{\"type\":\"invalid_request\"}"
+  }
+ ],
+ [
+  "{\"type\":\"ERROR\",\"error\":\"no\"}",
+  {
+   "summary": "{\"type\":\"ERROR\",\"error\":\"no\"}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"error\":\"just words\"}",
+  {
+   "summary": "{\"error\":\"just words\"}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"error\":null,\"message\":\"m\"}",
+  {
+   "summary": "m",
+   "guidance": null,
+   "details": "{\"error\":null,\"message\":\"m\"}"
+  }
+ ],
+ [
+  "{\"error\":[1]}",
+  {
+   "summary": "{\"error\":[1]}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{}",
+  {
+   "summary": "{}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{not json}",
+  {
+   "summary": "{not json}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{ (last error: x) }",
+  {
+   "summary": "{ (last error: x) }",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"error\":{\"message\":\"Zeile 1\\nZeile 2\"}}",
+  {
+   "summary": "Zeile 1\nZeile 2",
+   "guidance": null,
+   "details": "{\"error\":{\"message\":\"Zeile 1\\nZeile 2\"}}"
+  }
+ ],
+ [
+  "{\"message\":\"\"}",
+  {
+   "summary": "{\"message\":\"\"}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "{\"error\":{\"message\":\"\",\"type\":\"t\"}}",
+  {
+   "summary": "t",
+   "guidance": null,
+   "details": "{\"error\":{\"message\":\"\",\"type\":\"t\"}}"
+  }
+ ],
+ [
+  "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "API Error 529: Overloaded",
+   "guidance": null,
+   "details": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "API Error 529: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "API Error 529: Overloaded",
+   "guidance": null,
+   "details": "API Error 529: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "Overloaded",
+   "guidance": null,
+   "details": "529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "HTTP 503 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "API Error 503: Overloaded",
+   "guidance": null,
+   "details": "HTTP 503 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "error:404 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "API Error 404: Overloaded",
+   "guidance": null,
+   "details": "error:404 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "Error 5290 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "Overloaded",
+   "guidance": null,
+   "details": "Error 5290 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "Request failed: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "Overloaded",
+   "guidance": null,
+   "details": "Request failed: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "API ERROR: 500 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}",
+  {
+   "summary": "API Error 500: Overloaded",
+   "guidance": null,
+   "details": "API ERROR: 500 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}"
+  }
+ ],
+ [
+  "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}. Try again in a minute.",
+  {
+   "summary": "API Error 529: Overloaded",
+   "guidance": "Try again in a minute.",
+   "details": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"}. Try again in a minute."
+  }
+ ],
+ [
+  "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} (attempt 3 of 10)",
+  {
+   "summary": "API Error 529: Overloaded (attempt 3 of 10)",
+   "guidance": null,
+   "details": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} (attempt 3 of 10)"
+  }
+ ],
+ [
+  "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+  {
+   "summary": "API Error 529: Overloaded (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+   "guidance": null,
+   "details": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+  }
+ ],
+ [
+  "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+  {
+   "summary": "API Error 529: Overloaded",
+   "guidance": "(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+   "details": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+  }
+ ],
+ [
+  "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} .;: ",
+  {
+   "summary": "API Error 529: Overloaded",
+   "guidance": null,
+   "details": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} .;:"
+  }
+ ],
+ [
+  "Failed: {} done",
+  {
+   "summary": "Failed: {} done",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "Failed: {\"a\":1} done",
+  {
+   "summary": "Failed: {\"a\":1} done",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "Failed: {x} (model=a) Then",
+  {
+   "summary": "Failed: {x}",
+   "guidance": "Then",
+   "details": "Failed: {x} (model=a) Then"
+  }
+ ],
+ [
+  "Failed: {\"error\":{\"type\":\"bad\"}}",
+  {
+   "summary": "bad",
+   "guidance": null,
+   "details": "Failed: {\"error\":{\"type\":\"bad\"}}"
+  }
+ ],
+ [
+  "a {\"message\":\" m \"} b {\"message\":\"n\"}",
+  {
+   "summary": "a {\"message\":\" m \"} b {\"message\":\"n\"}",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "x [{\"message\":\"m\"}]",
+  {
+   "summary": "m",
+   "guidance": "]",
+   "details": "x [{\"message\":\"m\"}]"
+  }
+ ],
+ [
+  "Größe überschritten {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} Bitte neu.",
+  {
+   "summary": "Overloaded",
+   "guidance": "Bitte neu.",
+   "details": "Größe überschritten {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_1\"} Bitte neu."
+  }
+ ],
+ [
+  "All providers failed (providers=a,b; last error: 500 (upstream error)). Retry in a minute.",
+  {
+   "summary": "All providers failed",
+   "guidance": "Retry in a minute.",
+   "details": "All providers failed (providers=a,b; last error: 500 (upstream error)). Retry in a minute."
+  }
+ ],
+ [
+  "All providers failed (provider=a last upstream error: x (y)",
+  {
+   "summary": "All providers failed",
+   "guidance": null,
+   "details": "All providers failed (provider=a last upstream error: x (y)"
+  }
+ ],
+ [
+  "Upstream gone away (model=a. This model is busy. Try b.",
+  {
+   "summary": "Upstream gone away",
+   "guidance": "This model is busy. Try b.",
+   "details": "Upstream gone away (model=a. This model is busy. Try b."
+  }
+ ],
+ [
+  "Upstream gone away (MODEL=a",
+  {
+   "summary": "Upstream gone away",
+   "guidance": null,
+   "details": "Upstream gone away (MODEL=a"
+  }
+ ],
+ [
+  "Too bad (model=a)",
+  {
+   "summary": "Too bad (model=a)",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "Too bad! (model=a)",
+  {
+   "summary": "Too bad!",
+   "guidance": null,
+   "details": "Too bad! (model=a)"
+  }
+ ],
+ [
+  "Could not (yet) reach it (request_id=1) (503)",
+  {
+   "summary": "Could not (yet) reach it (503)",
+   "guidance": null,
+   "details": "Could not (yet) reach it (request_id=1) (503)"
+  }
+ ],
+ [
+  "Could not reach it (request_id=1): (503)",
+  {
+   "summary": "Could not reach it (503)",
+   "guidance": null,
+   "details": "Could not reach it (request_id=1): (503)"
+  }
+ ],
+ [
+  "Something else (nothing to see) here",
+  {
+   "summary": "Something else (nothing to see) here",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "Could not reach it (id [REDACTED]) now",
+  {
+   "summary": "Could not reach it",
+   "guidance": "now",
+   "details": "Could not reach it (id [REDACTED]) now"
+  }
+ ],
+ [
+  "Could not reach it (mymodel=a) now",
+  {
+   "summary": "Could not reach it (mymodel=a) now",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "Could not reach it (cf-ray: 8) .",
+  {
+   "summary": "Could not reach it",
+   "guidance": null,
+   "details": "Could not reach it (cf-ray: 8) ."
+  }
+ ],
+ [
+  "Could not reach it (cf-raymond) now",
+  {
+   "summary": "Could not reach it",
+   "guidance": "now",
+   "details": "Could not reach it (cf-raymond) now"
+  }
+ ],
+ [
+  "Could not reach it (upstream   error)",
+  {
+   "summary": "Could not reach it",
+   "guidance": null,
+   "details": "Could not reach it (upstream   error)"
+  }
+ ],
+ [
+  "Could not reach it (trace_id=1)\nCheck the log.",
+  {
+   "summary": "Could not reach it",
+   "guidance": "Check the log.",
+   "details": "Could not reach it (trace_id=1)\nCheck the log."
+  }
+ ],
+ [
+  "Could not reach it (error_description)",
+  {
+   "summary": "Could not reach it",
+   "guidance": null,
+   "details": "Could not reach it (error_description)"
+  }
+ ],
+ [
+  "Could not reach it (error_descriptions)",
+  {
+   "summary": "Could not reach it",
+   "guidance": null,
+   "details": "Could not reach it (error_descriptions)"
+  }
+ ],
+ [
+  "Could not reach it (model=a. Restart it. You can",
+  {
+   "summary": "Could not reach it",
+   "guidance": "You can",
+   "details": "Could not reach it (model=a. Restart it. You can"
+  }
+ ],
+ [
+  "Übergröße (model=a) x",
+  {
+   "summary": "Übergröße",
+   "guidance": "x",
+   "details": "Übergröße (model=a) x"
+  }
+ ],
+ [
+  "Ü (model=a) and later on (model=b) x",
+  {
+   "summary": "Ü (model=a) and later on",
+   "guidance": "x",
+   "details": "Ü (model=a) and later on (model=b) x"
+  }
+ ],
+ [
+  "Could not reach it (model=a) (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+  {
+   "summary": "Could not reach it (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+   "guidance": null,
+   "details": "Could not reach it (model=a) (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+  }
+ ],
+ [
+  "Could not reach it (model=a) (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+  {
+   "summary": "Could not reach it",
+   "guidance": "(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+   "details": "Could not reach it (model=a) (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+   "guidance": null,
+   "details": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxx. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxx. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…",
+   "guidance": null,
+   "details": "xxxxxxxxxxxxxxxxxxxx. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxxxxxx. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxxxxxx.",
+   "guidance": null,
+   "details": "xxxxxxxxxxxxxxxxxxxxxxxx. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxxxx. b. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxxxx. b. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…",
+   "guidance": null,
+   "details": "xxxxxxxxxxxxxxxxxxxxxx. b. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+   "guidance": null,
+   "details": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ ],
+ [
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  {
+   "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+   "guidance": null,
+   "details": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ ],
+ [
+  "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+  {
+   "summary": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…",
+   "guidance": null,
+   "details": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  }
+ ],
+ [
+  "one\ntwo\nthree\nfour",
+  {
+   "summary": "one\ntwo\nthree\nfour",
+   "guidance": null,
+   "details": null
+  }
+ ],
+ [
+  "one\ntwo\nthree\nfour\nfive",
+  {
+   "summary": "one",
+   "guidance": null,
+   "details": "one\ntwo\nthree\nfour\nfive"
+  }
+ ],
+ [
+  "one\r\n\r\n\r\n\r\nfive",
+  {
+   "summary": "one",
+   "guidance": null,
+   "details": "one\r\n\r\n\r\n\r\nfive"
+  }
+ ],
+ [
+  "  \none\none\none\none\none\n",
+  {
+   "summary": "one",
+   "guidance": null,
+   "details": "one\none\none\none\none"
+  }
+ ],
+ [
+  "Panic at start-up?\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n",
+  {
+   "summary": "Panic at start-up?",
+   "guidance": null,
+   "details": "Panic at start-up?\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame\n  at frame"
+  }
+ ],
+ [
+  "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää😀 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  {
+   "summary": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää😀…",
+   "guidance": null,
+   "details": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää😀 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ ],
+ [
+  "😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 ",
+  {
+   "summary": "😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀…",
+   "guidance": null,
+   "details": "😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀 😀"
+  }
+ ],
+ [
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+  {
+   "summary": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.…",
+   "guidance": null,
+   "details": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  }
+ ],
+ [
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+  {
+   "summary": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+   "guidance": null,
+   "details": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  }
+ ]
+]

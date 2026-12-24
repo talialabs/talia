@@ -140,6 +140,7 @@ fn take_warnings(rows: &mut Vec<Row>, run: &str) -> Vec<Warning> {
             sign_in: false,
             count,
             title,
+            ..
         } = &item.kind
         else {
             return true;
@@ -1044,6 +1045,7 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            found: Vec::new(),
             own: None,
             other: None,
         });
@@ -1562,6 +1564,9 @@ mod tests {
             summary: String::new(),
             body: String::new(),
             child: None,
+            outcome: "completed".into(),
+            tasks: None,
+            report: None,
             pulls: Vec::new(),
         });
         let items = vec![

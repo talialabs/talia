@@ -733,8 +733,15 @@ impl Entry {
     /// The row of a subagent at work, which says how long it has been.
     #[must_use]
     pub fn counts_seconds(&self) -> bool {
-        matches!(&self.row, Row::Item(item)
-            if matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+        let Row::Item(item) = &self.row else {
+            return false;
+        };
+        match &item.kind {
+            Kind::Agent(agent) => agent.state.is_live(),
+            Kind::Wake(wake) => (wake.report.as_ref())
+                .is_some_and(|report| report.outcome.is_none() && report.agent.state.is_live()),
+            _ => false,
+        }
     }
 }
 
