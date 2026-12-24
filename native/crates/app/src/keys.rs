@@ -37,7 +37,23 @@ const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
 
 /// Those of them that lie beside the conversation for as long as one likes: the sidebar's search
 /// results and what a page asks for in the browser. They count while the keyboard is in them.
-const BESIDE: [&str; 3] = ["search-results", "browser-sign-in", "browser-files"];
+const BESIDE: [&str; 4] = [
+    "found",
+    "browser-sign-in",
+    "browser-files",
+    "browser-dialog",
+];
+
+/// Whether a menu, a list or a dialog lies over the window.
+fn layered(shown: &[ElementInfo]) -> bool {
+    let there = || shown.iter().filter(|one| !one.exiting);
+    let held = there().find(|one| one.focused);
+    let covers = |one: &ElementInfo| {
+        let beside = one.key.as_deref().is_some_and(|key| BESIDE.contains(&key));
+        !beside || held.is_some_and(|held| held.path.starts_with(&format!("{}/", one.path)))
+    };
+    there().any(|one| LAYERS.contains(&one.role) && covers(one))
+}
 
 /// Does what a bare key answers, sends or writes, unless the key is for something else: a menu, a
 /// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
@@ -54,16 +70,10 @@ pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'stat
 }
 
 fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
-    let there = || shown.iter().filter(|one| !one.exiting);
-    let held = there().find(|one| one.focused);
-    let covers = |one: &ElementInfo| {
-        let beside = one.key.as_deref().is_some_and(|key| BESIDE.contains(&key));
-        !beside || held.is_some_and(|held| held.path.starts_with(&format!("{}/", one.path)))
-    };
-    if there().any(|one| LAYERS.contains(&one.role) && covers(one)) {
+    if layered(shown) {
         return true;
     }
-    let Some(held) = held else {
+    let Some(held) = shown.iter().find(|one| !one.exiting && one.focused) else {
         return false;
     };
     // The message field is off while a question takes no words of one's own.
@@ -88,10 +98,9 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
         };
         let act = Rc::clone(&act);
         tx.read_elements(move |app: &mut App, shown, _| {
-            let over = |one: &ElementInfo| {
-                LAYERS.contains(&one.role) || one.key.as_deref() == Some("details-behind")
-            };
-            if !shown.iter().any(|one| !one.exiting && over(one)) {
+            let card =
+                |one: &ElementInfo| !one.exiting && one.key.as_deref() == Some("details-behind");
+            if !layered(shown) && !shown.iter().any(card) {
                 pane_view::act_in(app, pane, |app| act(app));
             }
         });

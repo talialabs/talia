@@ -301,3 +301,22 @@ fn a_click_answers_as_ever() {
         assert_ne!(answers(&runtime), before, "{button}");
     }
 }
+
+/// Search results and what a page asks for in the browser lie beside the conversation: the
+/// keyboard still approves there.
+#[test]
+fn the_keyboard_approves_beside_search_results_and_a_pages_sign_in() {
+    for (screen, part) in [("search", "found"), ("browser-sign-in", "browser-sign-in")] {
+        for press in [Key::Space, Key::Enter] {
+            let mut runtime = scene(screen);
+            wait_here(&mut runtime, "approval");
+            assert!(runtime.find(part).is_some(), "{screen}: it is shown");
+            runtime.update(|_, tx| tx.focus("approve", true));
+            settle(&mut runtime);
+            assert!(is_at(&runtime, "approve"), "{screen}: Approve has the keyboard");
+            let before = answers(&runtime);
+            key(&mut runtime, press, false);
+            assert_ne!(answers(&runtime), before, "{screen}: {press:?}");
+        }
+    }
+}

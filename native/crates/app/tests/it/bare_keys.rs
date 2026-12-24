@@ -79,7 +79,12 @@ fn over(runtime: &Runtime<App>) -> Vec<String> {
             Some("main-column" | "sidebar" | "details-column" | "details-toggle")
         )
     };
-    let beside = ["/search-results", "/browser-sign-in", "/browser-files"];
+    let beside = [
+        "/found",
+        "/browser-sign-in",
+        "/browser-files",
+        "/browser-dialog",
+    ];
     { shown.iter() }
         .filter(|one| {
             let layer = matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog");
@@ -261,7 +266,7 @@ fn a_digit_in_the_settings_of_a_project_answers_nothing() {
 #[test]
 fn a_digit_beside_search_results_or_a_pages_sign_in_answers() {
     for (screen, part) in [
-        ("search", "search-results"),
+        ("search", "found"),
         ("browser-sign-in", "browser-sign-in"),
     ] {
         let mut runtime = scene(screen);
