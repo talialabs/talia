@@ -48,9 +48,13 @@ fn over(runtime: &Runtime<App>) -> bool {
     })
 }
 
-/// Takes the keyboard there with Shift+Tab, or puts it there where a menu keeps Tab to itself.
+/// Takes the keyboard there with Shift+Tab, or puts it there under what is open: Tab would close
+/// that on its way (`tab_out`).
 fn go(runtime: &mut Runtime<App>, to: &'static str) -> bool {
     for _ in 0..60 {
+        if over(runtime) {
+            break;
+        }
         if is_at(runtime, to) {
             return true;
         }
@@ -299,5 +303,22 @@ fn a_click_answers_as_ever() {
         assert!(runtime.find(button).is_some(), "no {button}");
         runtime.click(button);
         assert_ne!(answers(&runtime), before, "{button}");
+    }
+}
+
+/// Search results and what a page asks for in the browser lie beside the conversation: the
+/// keyboard still approves there.
+#[test]
+fn the_keyboard_approves_beside_search_results_and_a_pages_sign_in() {
+    for (screen, part) in [("search", "found"), ("browser-sign-in", "browser-sign-in")] {
+        let mut runtime = scene(screen);
+        wait_here(&mut runtime, "approval");
+        assert!(runtime.find(part).is_some(), "{screen}: it is shown");
+        runtime.update(|_, tx| tx.focus("approve", true));
+        settle(&mut runtime);
+        assert!(is_at(&runtime, "approve"), "{screen}: at Approve");
+        let before = answers(&runtime);
+        key(&mut runtime, Key::Text(" ".to_owned()), false);
+        assert_ne!(answers(&runtime), before, "{screen}");
     }
 }
