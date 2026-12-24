@@ -14,8 +14,9 @@ use talia_native::app::{App, Main, PaneId};
 use talia_native::issues_scenes;
 use talia_native::workflows_scenes;
 use talia_native_client::Action;
+use talia_native_client::events::Author;
 use talia_native_client::tabs::Direction;
-use talia_native_client::thread::{Author, Kind, RunStatus};
+use talia_native_client::thread::{Kind, RunStatus};
 
 use crate::panes::{both, main_mut, path_in, press};
 use crate::requests::resolve;
