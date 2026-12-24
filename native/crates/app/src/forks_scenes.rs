@@ -71,7 +71,8 @@ pub(crate) fn lineage(app: &mut App, dark: bool) {
 pub(crate) fn lineage_menu(app: &mut App, dark: bool) {
     lineage(app, dark);
     if let Some(main) = app.main_mut() {
-        main.lineage_actions();
+        // It has stood for a while.
+        main.lineage_actions(0);
     }
 }
 

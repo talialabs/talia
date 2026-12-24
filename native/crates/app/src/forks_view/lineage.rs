@@ -18,6 +18,7 @@ use crate::glance_card_view;
 use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::steady::SHOWN_FOR;
 
 /// The menu of "Lineage actions", by its name in Rune.
 const ACTIONS: &str = "lineage-menu";
@@ -119,8 +120,9 @@ fn dots(look: &Look, thread: &str, open: bool, busy: bool) -> El {
         menu
     } else {
         menu.on_toggle(|app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.lineage_actions();
+                main.lineage_actions(now);
             }
         })
     };
@@ -132,10 +134,23 @@ pub fn actions_menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if !main.lineage_menu_up() {
         return;
     }
+    // The keyboard is on the entry as soon as the menu is up, and a second Return was meant for
+    // "⋯": a key is heard once the menu has stood. The pointer's entry is at another place than
+    // "⋯", so of its presses only the second of two at one place is not heard. The menu stays
+    // where nothing was.
+    let chosen = keys::meant_for(Main::disconnect_session);
     let disconnect = MenuItem::new("Disconnect agent session")
         .key("disconnect-session")
         .icon(&icons::UNPLUG)
-        .on_select_tx(keys::meant_for(Main::disconnect_session));
+        .close_on_select(false)
+        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            let since = app.main().and_then(Main::lineage_menu_since);
+            let age = since.map(|since| app.time() - since);
+            let young = age.is_some_and(|age| (0..SHOWN_FOR).contains(&age));
+            if !(tx.by_keys() && young) {
+                chosen(app, tx);
+            }
+        });
     Menu::new(ACTIONS)
         .label("Lineage actions")
         .placement(Placement::BottomEnd)

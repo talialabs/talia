@@ -13,6 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::forks::Origins;
 use talia_native_client::forks::lineage::Sessions;
 use talia_native_client::shell::ShellView;
+use talia_native_client::tabs::Direction;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
@@ -130,10 +131,12 @@ fn the_second_of_two_quick_presses_does_not_disconnect() {
     assert_eq!(actions(&runtime).len(), asked);
 }
 
-/// And so does a second Return: it does not choose what the first one has only just put up.
+/// And so does a second Return, though the first one has put the keyboard on the entry. Once the
+/// menu has stood, Return chooses it.
 #[test]
 fn return_twice_on_the_dots_does_not_disconnect() {
-    let mut runtime = scene("lineage");
+    thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    let mut runtime = scene_timed("lineage", || scenes::NOW + PASSED.get());
     let asked = actions(&runtime).len();
     wait(&mut runtime, 1.0);
     tab_to(&mut runtime, "lineage-actions");
@@ -142,6 +145,13 @@ fn return_twice_on_the_dots_does_not_disconnect() {
         settle(&mut runtime);
     }
     assert_eq!(actions(&runtime).len(), asked);
+    assert!(runtime.find("disconnect-session").is_some());
+    PASSED.set(1_000);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let (_, payload) = super::asked(&runtime);
+    assert_eq!(payload["type"], "provider-session.detach");
+    assert!(runtime.find("disconnect-session").is_none());
 }
 
 #[test]
@@ -159,6 +169,35 @@ fn the_menu_is_not_up_again_after_the_thread_was_left() {
         assert!(runtime.find("lineage-actions").is_some());
         assert!(runtime.find("disconnect-session").is_none());
     }
+}
+
+/// The thread is taken away elsewhere while the menu is up beside another conversation, and its
+/// pane closes with it: what was in that pane says nothing more.
+#[test]
+fn the_menu_of_a_pane_that_closed_is_not_up_again() {
+    let mut runtime = scene("lineage");
+    change(&mut runtime, |main| main.open_beside("t4", Direction::Right));
+    change(&mut runtime, |main| main.open_thread("t1"));
+    let before = main_of(&runtime).view.clone();
+    runtime.click("lineage-actions");
+    settle(&mut runtime);
+    assert!(runtime.find("disconnect-session").is_some());
+    change(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id != "t1");
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    assert!(main_of(&runtime).pane_of("t1").is_none(), "its pane stays");
+    let back = before.clone();
+    change(&mut runtime, move |main| {
+        main.show_at_once(back);
+        main.open_thread("t1");
+    });
+    change(&mut runtime, move |main| main.show_at_once(before));
+    assert!(runtime.find("lineage-actions").is_some());
+    assert!(runtime.find("disconnect-session").is_none());
 }
 
 /// The sessions end while the menu is up, and there are new ones later.

@@ -11,6 +11,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::forks::lineage::{self, Kin, Relation, Relative};
 use talia_native_client::thread::agent::Remote;
 use talia_native_client::thread::panel::Elsewhere;
+use talia_native_client::time::Millis;
 use talia_native_client::wire::{ModelSelection, Thread};
 
 use rune::Tx;
@@ -34,8 +35,8 @@ pub struct State {
     more: Option<(String, usize)>,
     /// What is under way, and for which thread.
     busy: Option<(String, Busy)>,
-    /// The thread whose menu of "Lineage actions" is up.
-    actions: Option<String>,
+    /// The thread whose menu of "Lineage actions" is up, and since when.
+    actions: Option<(String, Millis)>,
     /// The relatives the list does not have, by id.
     named: HashMap<String, Named>,
     /// The archived threads, as last asked for: the list has them not, and an archived fork is
@@ -215,7 +216,7 @@ impl Main {
             folded: state.folded,
             merge,
             actions: disconnects.then(|| {
-                let open = state.actions.as_deref() == Some(&thread.id) && busy.is_none();
+                let open = self.lineage_menu_of() == Some(&thread.id) && busy.is_none();
                 (open, busy.is_some())
             }),
         })
@@ -372,14 +373,22 @@ impl Main {
             (section.shown < section.lines.len()).then(|| (thread, section.shown + PAGE));
     }
 
-    pub fn lineage_actions(&mut self) {
+    /// "⋯": puts the menu up, at `now`, or takes it down.
+    pub fn lineage_actions(&mut self, now: Millis) {
         let thread = self.thread_id().map(str::to_owned);
-        let state = &mut self.forks.lineage;
-        state.actions = if state.actions == thread {
-            None
-        } else {
-            thread
-        };
+        let up = self.lineage_menu_of() == thread.as_deref();
+        self.forks.lineage.actions = thread.filter(|_| !up).map(|thread| (thread, now));
+    }
+
+    fn lineage_menu_of(&self) -> Option<&str> {
+        let actions = self.forks.lineage.actions.as_ref();
+        actions.map(|(thread, _)| thread.as_str())
+    }
+
+    /// Since when the menu of "Lineage actions" is up.
+    #[must_use]
+    pub fn lineage_menu_since(&self) -> Option<Millis> {
+        self.forks.lineage.actions.as_ref().map(|(_, since)| *since)
     }
 
     pub fn close_lineage_actions(&mut self) {
