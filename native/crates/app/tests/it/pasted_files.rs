@@ -116,11 +116,11 @@ fn copied_files_are_attached_in_their_order_and_their_names_are_not_pasted() {
         ),
     ];
     for (names, pictures, others, said) in cases {
-        for between in ["\r", "\n"] {
+        // At rest, and while its turn runs.
+        for (between, name, runs) in [("\r", "tools", false), ("\n", "queue", true)] {
             let home = Home::new();
-            // Its turn runs.
-            let mut runtime = scene("tools");
-            assert!(main_of(&runtime).is_running());
+            let mut runtime = scene(name);
+            assert_eq!(main_of(&runtime).is_running(), runs);
             let thread = open_thread(&runtime);
             runtime.click("message");
             enter_text(&mut runtime, "Look at");
