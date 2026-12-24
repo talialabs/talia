@@ -17,6 +17,7 @@ use talia_native_client::{Action, Event, News, Refusal};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::settings_chat::{hold_pictures, wait_for_pictures};
 use crate::window::main_of;
 use crate::workflows::calls;
 use crate::{FRAME, enter, scene, settle};
@@ -753,6 +754,17 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
         Some(Stage::Sending("with a picture".into()))
     );
 
+    // A file on a slow disk is still being read for the other thread.
+    let gate = hold_pictures(&mut runtime);
+    let notes = own.path().join("notes.txt");
+    std::fs::write(&notes, "tides").expect("a file");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a server is shown");
+        main.set_picture_waker(Some(std::sync::Arc::new(|| {})));
+        main.attach_path("one", &notes);
+        assert_eq!(main.pictures_coming("one"), 1);
+    });
+
     // A refusal that nobody has read yet.
     if let Some(main) = runtime.state.main_mut() {
         main.notify(Notice::error("The disk is full.").stays());
@@ -783,6 +795,9 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
     until(&mut runtime, "the message back", |runtime| {
         draft(runtime) == "on its way"
     });
+    drop(gate);
+    wait_for_pictures(&mut runtime, "one");
+    assert_eq!(attached(&runtime), (0, 1));
     show_new(&mut runtime, &thread);
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "with a picture");
