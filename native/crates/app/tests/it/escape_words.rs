@@ -82,7 +82,7 @@ fn escape_where_no_turn_runs_leaves_the_field_alone() {
         let mut runtime = scene("tools");
         if new {
             runtime.click("new-thread");
-            settle(&mut runtime);
+            crate::take_the_current(&mut runtime);
             assert!(main_of(&runtime).new_draft().is_some());
         }
         write(&mut runtime, "");
