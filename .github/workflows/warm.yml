@@ -16,6 +16,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: never
+  CARGO_BUILD_JOBS: 4 # native/ says two, for the machine where it is written
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -45,7 +46,6 @@ jobs:
           cargo build --locked -p talia-server --bins
           cargo test --locked --no-run --workspace -q
           cargo clippy --locked --workspace --all-targets -q
-          df -h /
       - run: |
           scripts/ci-warm pack ${{ matrix.area }} "$RUNNER_TEMP/out"
           echo "NAME=$(scripts/ci-warm name ${{ matrix.area }})" >> "$GITHUB_ENV"
