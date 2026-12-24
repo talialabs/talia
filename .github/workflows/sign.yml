@@ -195,10 +195,13 @@ jobs:
           for _ in 1 2 3 4 5; do
             gh release edit "v$VERSION" --draft=false --prerelease && break
             sleep 30
-            main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) && [ "$on" = "$COMMIT" ] && [ "$(workflows "$COMMIT")" != "$(workflows "$main")" ] && on=$main
+            main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha) || continue
+            [ "$(workflows "$on")" = "$(workflows "$main")" ] || on=$main
             gh release edit "v$VERSION" --target "$on" || true
           done
-          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = true ]; then
+          draft=$(gh release view "v$VERSION" --json isDraft --jq .isDraft)
+          if [ "$draft" != false ]; then
+            gh release delete "v$VERSION" --yes
             gh api -X DELETE "repos/$GH_REPO/git/refs/published/$VERSION"
             echo "::error::v$VERSION could not be published. It is asked for again within the hour."
             exit 1
