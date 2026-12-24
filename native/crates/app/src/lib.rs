@@ -875,7 +875,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
-    look.away.set(app.away);
+    // The sidebar may take the other one.
+    for look in &app.looks {
+        look.away.set(app.away);
+    }
     let main = match &app.screen {
         Screen::Pairing(form) => {
             let page = pairing::view(app, form, dark).grow(1.0);

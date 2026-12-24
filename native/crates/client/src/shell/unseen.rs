@@ -5,12 +5,13 @@
 
 use std::sync::Arc;
 
-use super::{ShellView, ThreadRow};
+use super::{ShellView, ThreadRow, ThreadState};
 
 impl ThreadRow {
     /// A run goes on and is all there is to say of it.
     fn only_works(&self) -> bool {
-        self.state.is_running() && self.asking.is_none()
+        // One that waits for the user may have its place by when it was written.
+        matches!(self.state, ThreadState::Working | ThreadState::Starting) && self.asking.is_none()
     }
 
     /// This row with what `other` has of that which no list shows of a thread at work: when the
@@ -91,7 +92,6 @@ fn all_same<T>(now: &[T], before: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::ThreadState;
     use crate::time::Millis;
 
     const NOW: Millis = 1_800_000_000_000;
@@ -121,6 +121,22 @@ mod tests {
         let mut next = list(step);
         next.sequence = Some(7);
         assert!(next.draws_as(&list(|_| ()), &["rests".to_owned()]));
+    }
+
+    #[test]
+    fn a_snooze_that_is_over_makes_no_difference_once_both_have_it_ended() {
+        let told = |step: fn(&mut ThreadRow)| {
+            let mut told = list(step);
+            let slept = ThreadRow::sample("slept", "Slept", "P", ThreadState::Completed, NOW);
+            told.threads.push(Arc::new(slept.snoozed(NOW - 1)));
+            told
+        };
+        let mut drawn = told(|_| ());
+        drawn.wake(NOW);
+        let mut next = told(step);
+        assert!(!next.draws_as(&drawn, &[]));
+        next.wake(NOW);
+        assert!(next.draws_as(&drawn, &[]));
     }
 
     #[test]
