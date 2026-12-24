@@ -622,7 +622,7 @@ pub fn clock_time(then: Millis, now: Millis) -> String {
 
 /// Which hub accounts serve a model: those that list it, else every account of the driver
 /// (`hubRoutes`).
-fn routes<'a>(
+pub(crate) fn routes<'a>(
     sources: &'a [Value],
     driver: &'a str,
     model: Option<&str>,
@@ -1134,6 +1134,34 @@ fn pooled(accounts: &[&Account], now: Millis) -> Vec<Window> {
         .collect();
     windows.sort_by_key(|window| window.kind);
     windows
+}
+
+/// Whether a thread that started with the account `own` can go on with `chosen` in the same session.
+/// Else the next message hands it over, and until then the limits that count are its own account's
+/// (`resolveComposerProviderSelection`).
+#[must_use]
+pub fn goes_on_with(config: &Value, own: &str, chosen: &str) -> bool {
+    let find = |id: &str| {
+        list(config, "providers")
+            .iter()
+            .find(|one| one["instanceId"] == id)
+    };
+    if own == chosen {
+        return true;
+    }
+    let (Some(own), Some(chosen)) = (find(own), find(chosen)) else {
+        return false;
+    };
+    let session = &own["continuation"]["groupKey"];
+    own["driver"] == chosen["driver"]
+        && chosen["enabled"] == true
+        && chosen["availability"] != "unavailable"
+        && if session.is_string() {
+            *session == chosen["continuation"]["groupKey"]
+        } else {
+            // Without it, one's history must not get into another profile of Google's.
+            own["driver"] != "antigravity"
+        }
 }
 
 /// The notice for the thread's provider and model, when its session is under a quarter left.
