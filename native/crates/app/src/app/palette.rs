@@ -138,6 +138,8 @@ pub enum Command {
     ThemeEditor,
     /// The list by project folders, on or off.
     Folders(bool),
+    /// The short list of threads, or the cards.
+    ShortList(bool),
     WithoutProject,
     GoToFile,
     SearchFiles,
@@ -1074,6 +1076,14 @@ impl Main {
             ];
             offers.push(action(Command::Folders(!on), title, &terms));
         }
+        let short = short_list::on(self);
+        let title = if short {
+            "Show thread list as cards"
+        } else {
+            "Show short thread list"
+        };
+        let terms = ["thread list", "sidebar", "short", "cards", "compact"];
+        offers.push(action(Command::ShortList(!short), title, &terms));
         offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,

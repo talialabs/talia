@@ -50,7 +50,7 @@ pub(crate) fn member(look: &Look, line: El, member: bool, tint: Option<Color>) -
 }
 
 /// Lower is more urgent; a status left out leaves the heading its count (`HEADING_STATUS_RANK`).
-fn rank(mark: Mark) -> Option<u8> {
+pub(crate) fn rank(mark: Mark) -> Option<u8> {
     match mark {
         Mark::Input => Some(0),
         Mark::Approval | Mark::NeedsYou => Some(1),
@@ -218,7 +218,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     }
 }
 
-fn carried(head: &Head) -> ThreadDrag {
+pub(crate) fn carried(head: &Head) -> ThreadDrag {
     ThreadDrag {
         server: "".into(),
         thread: String::new(),
@@ -288,7 +288,30 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
             .key(key)
             .on_select(move |app: &mut App| app.act_on_group(part, &id, action))
     };
+    let whole = app.pins_group_in_short();
     menu = match part {
+        Part::Pinned if whole => {
+            let group = group.clone();
+            menu.item(MenuItem::new("Unpin group").key("group-pin").on_select(
+                move |app: &mut App| {
+                    app.set_group_menu(None);
+                    if app.asks_before_unpinning() {
+                        app.ask_group(Asks::Unpin(group.clone()));
+                    } else {
+                        app.unpin_group_in_short(&group.id);
+                    }
+                },
+            ))
+        }
+        Part::Active if whole => {
+            let id = group.id.clone();
+            menu.item(MenuItem::new("Pin group").key("group-pin").on_select(
+                move |app: &mut App| {
+                    app.set_group_menu(None);
+                    app.pin_group_in_short(&id);
+                },
+            ))
+        }
         Part::Pinned => menu.item(act("Unpin group", "group-pin", RowAction::Unpin)),
         Part::Active => menu.item(act("Pin group", "group-pin", RowAction::Pin)),
         Part::Snoozed | Part::Settled => menu,
@@ -333,7 +356,7 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
     menu.item(snooze).separator()
 }
 
-fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
+pub(crate) fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
     let label = format!("Group actions for {}", group.name);
     let trigger = el()
         .size(24.0, 24.0)
@@ -452,7 +475,16 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let look = &app.look(dark);
     let busy = dialog.busy();
     let (offered, named) = app.offered_groups(main);
+    let of_group;
     let (title, said, yes) = match &dialog.asks {
+        Asks::Unpin(group) => {
+            of_group = format!("Unpin group \"{}\"?", group.name);
+            (
+                &*of_group,
+                Some("This will move the group's threads out of your pinned section."),
+                "Unpin group",
+            )
+        }
         Asks::Add { .. } if named.is_some() => ("Add to group", None, "Add to group"),
         Asks::Add { .. } => ("Add to group", None, "Create group"),
         Asks::Rename(_) => (
@@ -466,7 +498,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             "Ungroup threads",
         ),
     };
-    let writes = !matches!(dialog.asks, Asks::Dissolve(_));
+    let writes = !matches!(dialog.asks, Asks::Dissolve(_) | Asks::Unpin(_));
     let picked = dialog
         .icon
         .as_ref()

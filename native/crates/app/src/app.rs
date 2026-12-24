@@ -12,6 +12,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+mod asks;
 pub mod attached_file;
 pub mod background;
 pub mod banners;
@@ -162,6 +163,8 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub(crate) mod shift_guard;
+pub(crate) mod short_drag;
+pub(crate) mod short_list;
 pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
@@ -357,6 +360,8 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window about a group of threads.
     pub(crate) groups: thread_groups::Groups,
+    /// What the short thread list keeps.
+    pub(crate) short: short_list::State,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
@@ -507,6 +512,7 @@ pub struct Main {
     /// The threads of linked machines that are read through this server.
     pub linked_threads: linked::State,
     children: children::State,
+    request_words: asks::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -749,6 +755,7 @@ impl App {
         let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
+            short: short_list::State::default(),
             spread: spread::State::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
@@ -1456,6 +1463,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
     });
     changed |= app.follow_drops();
+    changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
     app.reveal_row(tx);
@@ -1562,6 +1570,9 @@ impl Main {
         // Nothing of the server says that a snooze is over.
         if self.view.shell.wakes_due(now) {
             Arc::make_mut(&mut self.view.shell).wake(now);
+            if self.lists_short() {
+                self.list_news();
+            }
             changed = true;
         }
         self.offline_tick(now);
@@ -1715,6 +1726,7 @@ impl Main {
             forks: forks::State::default(),
             linked_threads: linked::State::default(),
             children: children::State::default(),
+            request_words: asks::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),

@@ -180,6 +180,7 @@ pub mod send;
 pub mod sent;
 pub mod settings;
 pub mod shell;
+pub mod short_list;
 pub mod shortcuts;
 pub mod side;
 pub mod sign_in;

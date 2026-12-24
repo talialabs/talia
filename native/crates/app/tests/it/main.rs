@@ -195,6 +195,8 @@ mod server_themes;
 mod settings;
 mod settings_chat;
 mod shelves;
+mod short_drag;
+mod short_list;
 mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
