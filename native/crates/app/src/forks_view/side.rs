@@ -3,7 +3,7 @@
 
 use rune::{
     ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
-    ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text,
+    ScrollSpec, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;

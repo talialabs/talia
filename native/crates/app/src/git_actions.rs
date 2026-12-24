@@ -68,8 +68,9 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         })
 }
 
-/// "Open in …" and all the editors, under the environment's row.
-pub fn editors(look: &Look, main: &Main) -> Option<El> {
+/// "Open in …" and all the editors, under the environment's row. Where they end their group, the
+/// card's line stands under them.
+pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
     if !main.commits.editors_open {
         return None;
     }
@@ -125,7 +126,7 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
             })
             .px(8.0)
             .py(6.0)
-            .border_sides([1.0, 0.0, 1.0, 0.0], look.line)
+            .border_sides([1.0, 0.0, if ends { 0.0 } else { 1.0 }, 0.0], look.line)
             .children(first)
             .child(
                 row()

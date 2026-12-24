@@ -1,7 +1,7 @@
 //! "Lineage" in the card: the thread's relatives, each a way there, the button that merges a fork
 //! back, and "Disconnect agent session".
 
-use rune::{Color, El, Icon, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Placement, Spinner};
 use talia_native_client::forks::lineage::Relation;
 use talia_native_client::thread::agent::{State as Doing, elapsed_compact};

@@ -8,6 +8,7 @@ use talia_native_client::browser::stream::Seen;
 use talia_native_client::details_card::load;
 use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::rewind::Scope;
+use talia_native_client::shell::ProjectAction;
 use talia_native_client::thread::RunStatus;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, News};
@@ -21,6 +22,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-servers-forwarded", |app| forwarded(app, false)),
     ("details-calm", |app| calm(app, false)),
     ("details-calm-dark", |app| calm(app, true)),
+    ("details-editors", |app| editors(app, false)),
+    ("details-editors-dark", |app| editors(app, true)),
+    ("details-long", |app| long(app, false)),
+    ("details-long-dark", |app| long(app, true)),
+    ("details-waiting", |app| waiting(app, false)),
+    ("details-waiting-dark", |app| waiting(app, true)),
     ("details-context", |app| context(app, false)),
     ("details-context-dark", |app| context(app, true)),
     ("details-automations", |app| automations(app, false)),
@@ -87,6 +94,47 @@ pub fn calm(app: &mut App, dark: bool) {
         serde_json::from_value::<ContextUsage>(usage),
     ) {
         Arc::make_mut(thread).context = Some(usage);
+    }
+}
+
+/// The same on a server whose machine has editors, so that the machine's row opens.
+pub fn editors(app: &mut App, dark: bool) {
+    calm(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = main.server_config().value().clone();
+    config["availableEditors"] = json!(["zed", "file-manager"]);
+    main.set_config(&config);
+}
+
+/// Names that do not fit their rows.
+pub fn long(app: &mut App, dark: bool) {
+    editors(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.environment = "The lighthouse keeper's workstation in the tower".into();
+    let branch = "feature/the-fog-signal-starts-before-the-lamp-is-lit-4821";
+    if let Some(changes) = main.view.changes.as_mut() {
+        changes.branch = Some(branch.into());
+        (changes.insertions, changes.deletions) = (104_382, 98_114);
+    }
+    let test = ProjectAction::new(
+        "Run the whole suite against the recorded weather of last winter",
+        "cargo test --workspace",
+        &[],
+    );
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.first_mut() {
+        Arc::make_mut(row).actions = Arc::new(vec![test.raw]);
+    }
+}
+
+/// Before the server has said what the folder is.
+pub fn waiting(app: &mut App, dark: bool) {
+    calm(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.view.changes = None;
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for row in &mut shell.threads {
+        Arc::make_mut(row).branch = None;
     }
 }
 

@@ -169,7 +169,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
                 if open_beside {
                     let line = line(look, &icons::CLOUD, &main.environment);
                     let mut all = vec![git_actions::environment(look, main, line)];
-                    all.extend(git_actions::editors(look, main));
+                    all.extend(git_actions::editors(look, main, true));
                     all
                 } else {
                     vec![still(look, &icons::CLOUD, &main.environment)]
@@ -178,7 +178,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
             "workspace" => vec![still(look, &icons::FOLDER, checkout)],
             "openIn" if !open_beside => {
                 let mut all = vec![git_actions::open_in(look, main)];
-                all.extend(git_actions::editors(look, main));
+                all.extend(git_actions::editors(look, main, false));
                 all
             }
             // Beside the environment's row, it has none of its own.
