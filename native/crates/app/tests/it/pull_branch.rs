@@ -18,11 +18,11 @@ thread_local! {
     static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
 
-fn timed(name: &str) -> Runtime<App> {
+pub(crate) fn timed(name: &str) -> Runtime<App> {
     scene_timed(name, || NOW + LATER.get())
 }
 
-fn pass(runtime: &mut Runtime<App>, time: i64) {
+pub(crate) fn pass(runtime: &mut Runtime<App>, time: i64) {
     LATER.set(LATER.get() + time);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
@@ -30,7 +30,7 @@ fn pass(runtime: &mut Runtime<App>, time: i64) {
     settle(runtime);
 }
 
-fn reach(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn reach(runtime: &mut Runtime<App>, key: &str) {
     // The buttons that bring a branch up stand in the folded row about conflicts.
     if key.starts_with("pull-update:") && runtime.find(key).is_none() {
         reach(runtime, "pull-conflicts");
@@ -49,7 +49,7 @@ fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refus
     settle(runtime);
 }
 
-fn read(runtime: &mut Runtime<App>, detail: Value) {
+pub(crate) fn read(runtime: &mut Runtime<App>, detail: Value) {
     answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
     answered(runtime, "pullRequests.detail", Ok(detail));
     answered(runtime, "pullRequests.activity", Ok(talk_activity()));
@@ -71,7 +71,7 @@ fn newest(runtime: &Runtime<App>) -> (String, String) {
     (title, text.unwrap_or_default())
 }
 
-fn sent(runtime: &Runtime<App>) -> Vec<Value> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<Value> {
     asked(runtime, "pullRequests.runAction")
 }
 
@@ -90,7 +90,7 @@ fn refusal(tag: &str, text: &str) -> Refusal {
     }
 }
 
-fn reference(action: &str) -> Value {
+pub(crate) fn reference(action: &str) -> Value {
     json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
         "number": 44, "action": action})
 }
