@@ -197,6 +197,27 @@ fn a_second_click_answers_nothing_nobody_read() {
     assert_eq!(answers(&runtime), [r#"{"station":"Fog","time":"Night"}"#]);
 }
 
+/// As in the web app, "Next" and "Submit answers" are off until something is chosen.
+#[test]
+fn the_button_of_a_question_waits_for_an_answer() {
+    let mut runtime = side_scene("tools");
+    let two = asked(&[("station", ["Fog", "Tides"]), ("time", ["Day", "Night"])]);
+    hear(&mut runtime, &[two], &waits());
+    let off = |runtime: &Runtime<App>| {
+        let mut shown = runtime.elements().into_iter();
+        let button = shown.find(|one| one.key.as_deref() == Some("side-answer"));
+        button.expect("the button").disabled
+    };
+    for (at, choice) in ["side-choice:0", "side-choice:1"].into_iter().enumerate() {
+        assert_eq!(part(&runtime), at);
+        assert!(off(&runtime), "question {at}");
+        press(&mut runtime, choice);
+        assert!(!off(&runtime), "question {at}, chosen");
+        press(&mut runtime, "side-answer");
+    }
+    assert_eq!(answers(&runtime).len(), 1);
+}
+
 #[test]
 fn a_digit_belongs_to_the_question_with_the_keyboard() {
     // The thread asks, and so does its side chat.
