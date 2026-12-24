@@ -4436,3 +4436,12 @@ words. Our items have no node, so its filter for the root node is not there.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
   and `assets/icon.svg` beside it. Tried without a window only.
 - Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.
+
+## The card's workspace row
+
+A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press
+on the row (also on "Local checkout") offers "Copy full path" alone, and the folder's path is its
+tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place on the card, as
+before, but not from this row.
+
+Missing: T3 Code's row has another icon for a worktree.
