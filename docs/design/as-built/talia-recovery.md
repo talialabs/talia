@@ -33,6 +33,23 @@ Afterwards the parent of a delegated task hears of a run that did not go on.
 Not upstream's: a turn of an imported thread is left alone while the other server may still run it
 (`ImportedWork`): until the thread has an agent session of its own here.
 
+## When only the agent's process ends
+
+`talia-sessions` (`released.rs`, `write_work_note`) stores the lost background work and asks for the same
+going on with `cause: "provider_exit"`, if background work was lost. Killed for real beside upstream (Claude
+2.1.353, Codex 0.177.3, a local model), both servers do the same:
+
+- In the middle of a turn: the turn fails and nothing goes on, with or without a background command or a
+  subagent; what is queued stays queued. Codex notes the lost work on the failed run, Claude does not
+  (`finalizeActiveTurnAfterQueryExit` only ends the turn). `continueRestartedRun` takes no failed run.
+- After the turn, while a command or a subagent still runs: goes on once, with a note that lists the work.
+- Killed again after each such turn: Codex stops after three. With Claude the limit may not hold, in upstream
+  too: the CLI that resumes closes the lost command with an empty turn of its own. If that comes before the
+  prompt it is a run between two that went on, and the count starts again. Upstream, slower to send the
+  prompt, had it every time; here it is chance.
+
+`parity/scenarios/88-claude-killed.mjs` and `88-codex-killed.mjs` keep this, with the scripted agents.
+
 The rules about such runs are in `talia-rules::restart`. `work.rs` still has its own copy of two of them.
 
 ## Works
@@ -48,8 +65,6 @@ The rules about such runs are in `talia-rules::restart`. `work.rs` still has its
 
 ## Not built
 
-- `cause: "provider_exit"`: upstream also goes on when only the agent's process ended
-  (`ProviderSessionManager.ts:1688`). The handler knows the cause, nothing stores it.
 - `Summary::retired_effects` leaves out threads where only effects were cancelled. It is for the log.
 - `prepare_for_shutdown` looks at the threads of `threads_to_recover`, more than upstream's query for it
   returns; the same runs are chosen.

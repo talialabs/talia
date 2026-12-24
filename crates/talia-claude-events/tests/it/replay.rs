@@ -647,6 +647,7 @@ recordings! {
     interrupted_text
     lifecycle_results
     limits
+    lost_command_closed_behind_the_prompt
     notices
     notified_in_the_turn
     only_a_result

@@ -1862,4 +1862,25 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       result(),
     ],
   },
+  {
+    // Seen of the real CLI 2.1.353: the process was killed between two turns, and the one that
+    // resumes the session closes the lost command with a turn of its own that asks the model
+    // nothing. Whether it is done with that before the next prompt is chance.
+    name: "lost_command_closed_behind_the_prompt",
+    steps: [
+      ...begin("Build it"),
+      ...inBackground("b1", "toolu_1"),
+      result(),
+      { exit: "broken" },
+      { turn: "Go on" },
+      ended("b1", { status: "stopped", summary: "Background shell command didn't finish before the previous session ended" }),
+      init(),
+      nothing(),
+      ...started(1),
+      init(),
+      says("msg_3", "Yes.", { user_message_uuid: "$prompt:1" }),
+      result({ user_message_uuid: "$prompt:1" }),
+      wait(1000),
+    ],
+  },
 ];
