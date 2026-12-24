@@ -246,17 +246,21 @@ fn a_diagram_is_shown_large_and_closed_again() {
     let small = labelled(&runtime, "button", "Expand diagram");
     runtime.click(&small.path);
     settle(&mut runtime);
-    let large = labelled(&runtime, "dialog", "Mermaid diagram");
+    let large = labelled(
+        &runtime,
+        "dialog",
+        "Expanded image preview: Mermaid diagram",
+    );
     assert!(
         large.rect[2] > small.rect[2],
         "{:?} {:?}",
         large.rect,
         small.rect
     );
-    let close = labelled(&runtime, "button", "Close preview").path;
+    let close = labelled(&runtime, "button", "Close image preview").path;
     runtime.click(&close);
     settle(&mut runtime);
-    assert!(runtime.find("large-diagram").is_none());
+    assert!(runtime.find("preview").is_none());
 }
 
 /// The payloads of the calls of one method that the app has asked for.

@@ -1017,6 +1017,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     short_list::top::menu(app, main, dark, &mut menus);
     small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
+    browse_view::head_menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
     // The card's own menu, whose press is of the pane the card is of.

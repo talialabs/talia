@@ -979,6 +979,23 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
         };
         rows.push(act("diff-all", words, false, Main::toggle_all_files));
     }
+    for (key, words, split) in [
+        ("diff-stacked", "Stacked view", false),
+        ("diff-side-by-side", "Split view", true),
+    ] {
+        rows.push(choice(
+            key.to_owned(),
+            words.to_owned(),
+            state.split == split,
+            look,
+            move |main| {
+                main.diff_mut().menu = None;
+                if main.changes.split != split {
+                    main.toggle_split();
+                }
+            },
+        ));
+    }
     rows.push(rule(look));
     rows.push(
         act(
@@ -1010,6 +1027,15 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
                     main.toggle_hide_tests();
                 },
             )
+            .role("menuitemcheckbox"),
+        );
+    }
+    if !files.is_empty() {
+        rows.push(
+            act("diff-tree", "File tree", state.tree, |main| {
+                main.diff_mut().menu = None;
+                main.changes.tree = !main.changes.tree;
+            })
             .role("menuitemcheckbox"),
         );
     }

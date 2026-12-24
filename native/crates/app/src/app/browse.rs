@@ -31,6 +31,7 @@ const DEEPEST: usize = 64;
 const MOST_LISTED: usize = 10_000;
 
 pub mod file;
+pub mod head;
 mod trees;
 
 #[derive(Default)]
@@ -44,6 +45,10 @@ pub struct State {
     picker: Option<Picker>,
     search: Option<Search>,
     menu: Option<EntryMenu>,
+    /// The list that is open in the head of a file.
+    head: Option<head::Head>,
+    /// The file whose steps each pane drew last.
+    steps: HashMap<super::pane::PaneId, String>,
 }
 
 /// The tree of one folder.
