@@ -64,19 +64,26 @@ fn open_thread(runtime: &Runtime<App>) -> Option<String> {
 }
 
 /// The menus, lists and dialogs that are open, and what floats over the window with the keyboard
-/// in it.
+/// in it. The sidebar's search results and a page's cards in the browser lie beside the
+/// conversation: they count with the keyboard in them.
 fn over(runtime: &Runtime<App>) -> Vec<String> {
+    let shown: Vec<_> = { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .collect();
+    let held = shown.iter().find(|one| one.focused);
+    let holds = |path: &str| held.is_some_and(|one| one.path.starts_with(&format!("{path}/")));
     let floats = |path: &str| {
         let part = path.split('/').nth(1);
         !matches!(part, Some("main-column" | "sidebar"))
     };
-    { runtime.elements().into_iter() }
-        .filter(|one| !one.exiting)
+    let beside = ["/search-results", "/browser-sign-in", "/browser-files"];
+    { shown.iter() }
         .filter(|one| {
-            matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog")
-                || one.focused && floats(&one.path)
+            let layer = matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog");
+            let covers = !beside.iter().any(|end| one.path.ends_with(end)) || holds(&one.path);
+            layer && covers || one.focused && floats(&one.path)
         })
-        .map(|one| one.path)
+        .map(|one| one.path.clone())
         .collect()
 }
 
@@ -236,6 +243,33 @@ fn a_digit_on_a_star_of_the_model_menu_answers_nothing() {
     });
     settle(&mut runtime);
     answers_only_when_closed(&mut runtime, "the model menu");
+}
+
+/// The settings of a project, whose page lies over the whole window.
+#[test]
+fn a_digit_in_the_settings_of_a_project_answers_nothing() {
+    let mut runtime = scene("question");
+    main_mut(&mut runtime).set_up_project("p1");
+    settle(&mut runtime);
+    answers_only_when_closed(&mut runtime, "the settings");
+}
+
+/// What lies beside the conversation for as long as one likes takes no digit from the question.
+#[test]
+fn a_digit_beside_search_results_or_a_pages_sign_in_answers() {
+    for (screen, part) in [
+        ("search", "search-results"),
+        ("browser-sign-in", "browser-sign-in"),
+    ] {
+        let mut runtime = scene(screen);
+        assert!(ask(&mut runtime), "{screen}: a question waits");
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        assert!(runtime.find(part).is_some(), "{screen}: it is shown");
+        let before = state(&runtime);
+        digit(&mut runtime, "1");
+        assert_ne!(state(&runtime), before, "{screen}");
+    }
 }
 
 /// The menu of another thread's row, and the question before that thread is deleted.

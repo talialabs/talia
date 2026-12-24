@@ -35,6 +35,10 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
 /// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR`).
 const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
 
+/// Those of them that lie beside the conversation for as long as one likes: the sidebar's search
+/// results and what a page asks for in the browser. They count while the keyboard is in them.
+const BESIDE: [&str; 3] = ["search-results", "browser-sign-in", "browser-files"];
+
 /// Does what a bare key answers, sends or writes, unless the key is for something else: a menu, a
 /// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
 /// window, or in another pane.
@@ -51,10 +55,15 @@ pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'stat
 
 fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
     let there = || shown.iter().filter(|one| !one.exiting);
-    if there().any(|one| LAYERS.contains(&one.role)) {
+    let held = there().find(|one| one.focused);
+    let covers = |one: &ElementInfo| {
+        let beside = one.key.as_deref().is_some_and(|key| BESIDE.contains(&key));
+        !beside || held.is_some_and(|held| held.path.starts_with(&format!("{}/", one.path)))
+    };
+    if there().any(|one| LAYERS.contains(&one.role) && covers(one)) {
         return true;
     }
-    let Some(held) = there().find(|one| one.focused) else {
+    let Some(held) = held else {
         return false;
     };
     // The message field is off while a question takes no words of one's own.
