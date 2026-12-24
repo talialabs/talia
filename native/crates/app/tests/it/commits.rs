@@ -596,7 +596,7 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
     });
     settle(&mut runtime);
     assert!(runtime.find("pull-page").is_none());
-    assert!(says(&runtime, "#12: Start the fog signal at once"));
+    assert!(says(&runtime, "#12 Start the fog signal at once"));
     click(&mut runtime, "thread-pull");
     assert!(runtime.find("pull-checks").is_some());
     assert_eq!(reads(&runtime), before);
