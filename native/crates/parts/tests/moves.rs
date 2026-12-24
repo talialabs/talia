@@ -271,21 +271,19 @@ fn leaves(runtime: &Runtime<Page>, name: &str) -> Option<[f32; 3]> {
 }
 
 #[test]
-fn a_first_row_that_leaves_drops() {
+fn a_first_row_that_leaves_fades_where_it_stood() {
     let mut runtime = window(&["a", "b", "c"]);
     let first = top(&runtime, "a");
     moved(&mut runtime, &["b", "c"]);
-    let mut pictures = 0;
     for frame in 0..12 {
         frames(&mut runtime, 1);
         near(top(&runtime, "b"), first + 50.0 * left(frame));
-        if let Some([at, _, seen]) = leaves(&runtime, "a").filter(|at| at[2] > 0.0) {
-            near(at, first + 40.0 * (1.0 - left(frame)));
+        if let Some([at, _, seen]) = leaves(&runtime, "a") {
+            near(at, first);
             near(seen, seen_leaving(frame));
-            pictures += 1;
         }
     }
-    assert!(pictures > 1, "{pictures}");
+    assert!(leaves(&runtime, "a").is_none());
     rest(&mut runtime);
 }
 
@@ -307,7 +305,7 @@ fn what_stands_at_the_foot_of_a_short_list_does_not_move() {
 }
 
 #[test]
-fn a_row_from_the_foot_of_a_long_list_goes_with_what_is_above_it() {
+fn a_row_from_the_foot_of_a_long_list_goes_to_its_top() {
     let mut runtime = window(&["a", "b", "c", "d", "e", "f"]);
     let first = top(&runtime, "a");
     told(&mut runtime, |page| {
@@ -328,12 +326,9 @@ fn a_row_from_the_foot_of_a_long_list_goes_with_what_is_above_it() {
         near(top(&runtime, "Settled"), first + 300.0 + on);
         // Its own place is taken by the row that comes above.
         near(top(&runtime, "t"), first + 400.0);
-        if let Some([at, ..]) = leaves(&runtime, "s").filter(|at| at[2] > 0.0) {
-            near(at, first + 350.0 + on);
-            pictures += 1;
-        }
+        pictures += usize::from(leaves(&runtime, "s").is_some());
     }
-    assert!(pictures > 1, "{pictures}");
+    assert!((1..4).contains(&pictures), "{pictures}");
     rest(&mut runtime);
     near(top(&runtime, "s"), first);
     // The other way it is in another part of the list: it fades, though it goes one place only.

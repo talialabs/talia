@@ -76,21 +76,13 @@ impl Default for Glide {
     }
 }
 
-/// A row that was on the window when the list changed.
+/// A row that stays, and was on the window when the list changed.
 struct Seen {
     name: Rc<str>,
     /// Where it was seen.
     at: f32,
     /// Where it is drawn now without an offset.
     now: f32,
-    goes: Goes,
-}
-
-enum Goes {
-    /// It stays, and glides to its place.
-    Home,
-    /// It fades on its way, which is that of the row above it; the first one drops.
-    With(Option<Rc<str>>, f32),
 }
 
 struct Order {
@@ -143,13 +135,6 @@ fn stack(rows: &mut [Row], room: f32) {
         row.top = top;
         top += row.height;
     }
-}
-
-/// Where the list a row is drawn in begins: the first one, or that of the foot.
-fn begins(rows: &[Row], foot: bool) -> Option<f32> {
-    rows.iter()
-        .find(|row| (row.block > 0) == foot)
-        .map(|row| row.top)
 }
 
 impl Order {
@@ -229,29 +214,15 @@ impl Order {
                 above.unwrap_or(-row.height.min(DROP))
             });
         }
-        let mut above: Option<Rc<str>> = None;
-        let mut seen = Vec::with_capacity(old.len());
-        for row in &old {
-            let at = row.top + self.remaining(&row.name);
-            let foot = row.block > 0;
-            if let Some(now) = stand.get(&*row.name) {
-                above = Some(Rc::clone(&row.name));
-                seen.push(Seen {
+        let seen = { old.iter() }
+            .filter_map(|row| {
+                Some(Seen {
                     name: Rc::clone(&row.name),
-                    at,
-                    now: *now,
-                    goes: Goes::Home,
-                });
-            } else if let (Some(was), Some(is)) = (begins(&old, foot), begins(&self.rows, foot)) {
-                // It leaves from where it stood in its list, which may begin elsewhere now.
-                seen.push(Seen {
-                    name: Rc::clone(&row.name),
-                    at,
-                    now: row.top + is - was,
-                    goes: Goes::With(above.clone(), row.height.min(DROP)),
-                });
-            }
-        }
+                    at: row.top + self.remaining(&row.name),
+                    now: *stand.get(&*row.name)?,
+                })
+            })
+            .collect();
         self.glides
             .retain(|name, _| before.contains_key(&**name) || stand.contains_key(&**name));
         for (row, from) in self.rows.iter_mut().zip(from) {
@@ -309,27 +280,16 @@ impl Order {
         let Some(seen) = self.seen.take() else {
             return;
         };
-        let mut ways: HashMap<Rc<str>, f32> = HashMap::new();
         for row in seen {
-            let by = (row.at - was) - (row.now - to);
-            let end = match &row.goes {
-                Goes::Home => {
-                    ways.insert(Rc::clone(&row.name), by);
-                    0.0
-                }
-                Goes::With(above, drop) => {
-                    let way = above.as_ref().and_then(|above| ways.get(above));
-                    by + way.map_or(*drop, |way| -way)
-                }
-            };
             let Some(Glide { offset, .. }) = self.glides.get(&row.name) else {
                 continue;
             };
-            if (by - end).abs() < 0.01 {
-                offset.snap([0.0, end]);
+            let by = (row.at - was) - (row.now - to);
+            if by.abs() < 0.01 {
+                offset.snap([0.0; 2]);
             } else {
                 // There at once, and on its way in the same moment.
-                offset.pulse([0.0, by], [0.0, end], Duration::ZERO);
+                offset.pulse([0.0, by], [0.0; 2], Duration::ZERO);
             }
         }
     }
@@ -427,7 +387,8 @@ impl Rows {
             // Its room is there and gone at once.
             .fold_glide(Spring::new(0.0001, 0.0))
             .fold_feather(0.0)
-            // It leaves on its glide, as those that stay.
+            // It fades where it stands: Rune takes the live offset from what leaves. The web app
+            // lets it go along with the row above it, which is seen in two pictures.
             .transition(Transition::asymmetric(comes, Transition::opacity()))
             .transition_motion(coming(), leaving())
             .enter_delay(UNSEEN)
