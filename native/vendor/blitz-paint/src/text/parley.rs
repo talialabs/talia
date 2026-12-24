@@ -39,9 +39,10 @@ pub(crate) struct TextPaintOptions {
     pub hint: bool,
 }
 
+/// Draws lines of text, each up to the place it is cut off at.
 pub(crate) fn stroke_text<'a>(
     scene: &mut impl PaintScene,
-    lines: impl Iterator<Item = Line<'a, TextBrush>>,
+    lines: impl Iterator<Item = (Line<'a, TextBrush>, f32)>,
     doc: &BaseDocument,
     transform: Affine,
     options: TextPaintOptions,
@@ -72,7 +73,7 @@ pub(crate) fn stroke_text<'a>(
     // ancestor chain on every run, we cache each node's resolved values here and,
     // for each run, only resolve styles for the nodes newly descended into (popping
     // as we ascend). `path_scratch` is a reusable buffer for the run's node path.
-    for line in lines {
+    for (line, end) in lines {
         // Decorations accumulated for this line, keyed by decorating box, so each box is
         // painted once (spanning all its runs) using its own font — matching Firefox, which
         // draws one decoration per box rather than one stepped segment per differently-sized
@@ -156,10 +157,11 @@ pub(crate) fn stroke_text<'a>(
             };
             let run_node_id = style.brush.id;
             let run_x0 = glyph_run.offset() as f64;
-            let run_x1 = run_x0 + glyph_run.advance() as f64;
+            let run_x1 = (run_x0 + glyph_run.advance() as f64).min(f64::from(end));
 
             for entry in stack.iter() {
-                if entry.decoration.is_none() {
+                // Characters that only hold an element's edge in its place are no text.
+                if entry.decoration.is_none() || run_x1 <= run_x0 {
                     continue;
                 }
                 let idx = match deco_boxes.iter().position(|d| d.node_id == entry.node_id) {
@@ -216,12 +218,13 @@ pub(crate) fn stroke_text<'a>(
                 transform,
                 options,
                 inline_root_id,
+                end,
             );
         }
 
         // Pass 3: the glyphs themselves.
         for (glyph_run, record) in glyph_runs(&line).zip(run_records.iter()) {
-            draw_glyph_run(scene, &glyph_run, record.fill_color, transform, hint);
+            draw_glyph_run(scene, &glyph_run, record.fill_color, transform, hint, end);
         }
 
         // Pass 4: decorations, on top of the glyphs.
@@ -260,14 +263,19 @@ pub(crate) fn glyph_runs<'a, 'b>(
     })
 }
 
-/// Draw a glyph run's glyphs in a single colour.
+/// Draw a glyph run's glyphs in a single colour, up to the place its line is cut off at.
 pub(crate) fn draw_glyph_run(
     scene: &mut impl PaintScene,
     glyph_run: &GlyphRun<'_, TextBrush>,
     color: Color,
     transform: Affine,
     hint: bool,
+    end: f32,
 ) {
+    // One that is cut off entirely has nothing to draw.
+    if glyph_run.offset() >= end {
+        return;
+    }
     let run = glyph_run.run();
     let font_size = run.font_size();
     // Zero-size text is invisible, but hinting can give its glyphs ink. Fully
@@ -306,13 +314,29 @@ pub(crate) fn draw_glyph_run(
         1.0,
         transform,
         glyph_xform,
-        glyph_run.positioned_glyphs().map(|glyph| anyrender::Glyph {
+        positioned_glyphs(glyph_run, end),
+        AntiAliasing::Enabled,
+    );
+}
+
+/// The glyphs of a run that lie before `end`.
+fn positioned_glyphs<'a>(
+    glyph_run: &GlyphRun<'a, TextBrush>,
+    end: f32,
+) -> impl Iterator<Item = anyrender::Glyph> + Clone + use<'a> {
+    let mut at = glyph_run.offset();
+    let glyphs = glyph_run.positioned_glyphs();
+    glyphs
+        .take_while(move |glyph| {
+            let is_shown = at < end - 0.01;
+            at += glyph.advance;
+            is_shown
+        })
+        .map(|glyph| anyrender::Glyph {
             id: glyph.id as _,
             x: glyph.x,
             y: glyph.y,
-        }),
-        AntiAliasing::Enabled,
-    );
+        })
 }
 
 /// The layout-space box covered by a glyph run: its advance horizontally and the font's

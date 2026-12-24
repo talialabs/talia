@@ -27,6 +27,11 @@ use crate::layout::resolve_calc_value;
 use crate::node::InlineLayoutBoxKind;
 use crate::text::parley::{Edge, edge_of, stylo_to_parley};
 
+/// How large the triangle of a `<summary>` is, and the space after it, in font sizes. As in
+/// Chromium.
+pub const TRIANGLE_SIZE: f32 = 0.66;
+const TRIANGLE_GAP: f32 = 0.4;
+
 /// Subtract a child's margins from the definite axes of the available space it is laid out in.
 /// Taffy's convention is that the parent subtracts a child's margins from the available space
 /// before passing it to the child, and that the child does not subtract them again.
@@ -564,6 +569,14 @@ impl LayoutPassState<'_> {
         for index in 0..inline_box_count {
             inline_layout.layout.edit_inline_box(index, |ibox| {
                 if let Some((id, edge)) = edge_of(ibox.id) {
+                    // The triangle of a `<summary>`
+                    if id == node_id {
+                        let size = self.nodes[id].primary_styles().map_or(16.0, |styles| {
+                            styles.get_font().font_size.computed_size().px()
+                        });
+                        ibox.width = (TRIANGLE_SIZE + TRIANGLE_GAP) * size * scale;
+                        return;
+                    }
                     let style = self.child_layout_style(&self.nodes[id]);
                     let within = inputs.parent_size;
                     let spaces = [
@@ -1392,6 +1405,7 @@ impl LayoutPassState<'_> {
 
         if perform_layout {
             inline_layout.span_cb_flags = span_cb_flags;
+            inline_layout.cut = self.cut_lines(node_id, &inline_layout, device_width);
         }
 
         // Restore the pre-measure inline layout state and put the layout back

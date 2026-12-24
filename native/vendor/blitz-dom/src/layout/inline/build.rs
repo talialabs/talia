@@ -43,6 +43,27 @@ fn has_edges(node: &crate::Node) -> bool {
     .any(|space| space.left != 0.0 || space.right != 0.0)
 }
 
+/// Leaves room for the start or end of the inline element `node`. Layout says how much.
+fn push_edge(
+    builder: &mut InlineBuilder<'_, TextBrush>,
+    node_id: NodeId,
+    edge: Edge,
+) -> InlineLayoutBox {
+    let inline_box = InlineBox {
+        id: edge_id(node_id, edge),
+        index: 0,
+        width: 0.0,
+        height: 0.0,
+        baseline: Some(0.0),
+        vertical_align: Default::default(),
+    };
+    InlineLayoutBox {
+        node_id,
+        text_index: builder.push_edge(edge, inline_box),
+        kind: InlineLayoutBoxKind::Edge,
+    }
+}
+
 pub(crate) fn build_inline_layout_into(
     nodes: &crate::NodeTree,
     layout_ctx: &mut LayoutContext<TextBrush>,
@@ -88,6 +109,9 @@ pub(crate) fn build_inline_layout_into(
         ));
     }
 
+    let boxes = &mut text_layout.boxes;
+    boxes.clear();
+
     // Render position-inside list items
     if let Some(ListItemLayout {
         marker,
@@ -99,10 +123,17 @@ pub(crate) fn build_inline_layout_into(
     {
         let marker_id = inline_context_root_node_id.as_u64();
         match marker {
+            // A triangle is a shape, not a letter: paint draws it into the room left here.
+            marker if marker.is_open().is_some() => {
+                boxes.push(push_edge(
+                    &mut builder,
+                    inline_context_root_node_id,
+                    Edge::Start,
+                ));
+            }
             // Bullet glyphs live in the bundled bullet font. The position-outside
-            // path already asks for it; without the same span here a marker like
-            // disclosure-closed (U+25B8) falls back to the element's own font and
-            // renders as a missing glyph.
+            // path already asks for it; without the same span here a marker
+            // falls back to the element's own font and renders as a missing glyph.
             Marker::Char(char) => {
                 builder.push_modified_span(
                     [parley::StyleProperty::FontFamily(BULLET_FONT_FAMILY.into())],
@@ -116,8 +147,6 @@ pub(crate) fn build_inline_layout_into(
     };
     // The marker is a separate box, so words in the content don't continue from it.
     builder.push_word_boundary();
-    let boxes = &mut text_layout.boxes;
-    boxes.clear();
 
     build_inline_children(&mut builder, boxes, nodes, root_node);
 
@@ -212,28 +241,13 @@ pub(crate) fn build_inline_layout_into(
                                     white_space_collapse: WhiteSpaceCollapse::Collapse,
                                     ..Default::default()
                                 });
-                            let mut push_edge = |builder: &mut Builder, edge| {
-                                let inline_box = InlineBox {
-                                    id: edge_id(node_id, edge),
-                                    index: 0,
-                                    width: 0.0,
-                                    height: 0.0,
-                                    baseline: Some(0.0),
-                                    vertical_align: Default::default(),
-                                };
-                                InlineLayoutBox {
-                                    node_id,
-                                    text_index: builder.push_edge(edge, inline_box),
-                                    kind: InlineLayoutBoxKind::Edge,
-                                }
-                            };
                             builder.push_span(style, text_transform);
                             if has_edges {
-                                boxes.push(push_edge(builder, Edge::Start));
+                                boxes.push(push_edge(builder, node_id, Edge::Start));
                             }
                             build_inline_children(builder, boxes, nodes, node);
                             if has_edges {
-                                boxes.push(push_edge(builder, Edge::End));
+                                boxes.push(push_edge(builder, node_id, Edge::End));
                             }
                             builder.pop_span();
                         }

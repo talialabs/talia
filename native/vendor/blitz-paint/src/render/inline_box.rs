@@ -4,10 +4,10 @@
 
 use super::ElementCx;
 use anyrender::PaintScene;
-use blitz_dom::node::{Edge, TextBrush, edge_of};
+use blitz_dom::node::{Edge, TextLayout, edge_of};
 use blitz_dom::{CopyStyleGetters, Node, NodeId};
 use kurbo::{Affine, Rect, Vec2};
-use parley::{Layout as TextLayout, PositionedLayoutItem};
+use parley::PositionedLayoutItem;
 use smallvec::SmallVec;
 use style::computed_values::visibility::T as Visibility;
 use style::properties::ComputedValues;
@@ -63,7 +63,7 @@ impl<'dom> ElementCx<'dom, '_> {
     pub(super) fn draw_inline_boxes(
         &self,
         scene: &mut impl PaintScene,
-        layout: &'dom TextLayout<TextBrush>,
+        text: &'dom TextLayout,
         transform: Affine,
     ) {
         let root = self.node.id;
@@ -81,7 +81,7 @@ impl<'dom> ElementCx<'dom, '_> {
         };
         let mut started: SmallVec<[NodeId; 4]> = SmallVec::new();
         let mut pieces: SmallVec<[Piece; 4]> = SmallVec::new();
-        for line in layout.lines() {
+        for line in text.layout.lines() {
             pieces.clear();
             let metrics = line.metrics();
             let line_end = f64::from(metrics.offset + metrics.advance - metrics.hanging_advance);
@@ -166,7 +166,7 @@ impl<'dom> ElementCx<'dom, '_> {
             }
             let middle = f64::from(metrics.block_min_coord + metrics.block_max_coord) / 2.0;
             for piece in &pieces {
-                self.draw_inline_piece(scene, layout, piece, middle, transform);
+                self.draw_inline_piece(scene, text, piece, middle, transform);
             }
         }
     }
@@ -174,7 +174,7 @@ impl<'dom> ElementCx<'dom, '_> {
     fn draw_inline_piece(
         &self,
         scene: &mut impl PaintScene,
-        layout: &'dom TextLayout<TextBrush>,
+        text: &'dom TextLayout,
         piece: &Piece,
         middle: f64,
         transform: Affine,
@@ -232,11 +232,33 @@ impl<'dom> ElementCx<'dom, '_> {
         if !piece.ends {
             (radii.top_right, radii.bottom_right) = (Vec2::ZERO, Vec2::ZERO);
         }
-        cx.text_of = Some((self.node.id, layout, transform));
+        cx.text_of = Some((self.node.id, text, transform));
+        // An inline element fades with those it is in. The root's own opacity is not its business.
+        let mut opacity = 1.0;
+        let mut next = Some(node);
+        while let Some(node) = next.filter(|node| node.id != self.node.id) {
+            if node.flags.is_inline_root() || self.node.parent == Some(node.id) {
+                break;
+            }
+            opacity *= node
+                .primary_styles()
+                .map_or(1.0, |styles| styles.get_effects().opacity);
+            next = node.parent.and_then(|id| self.context.dom.get_node(id));
+        }
+        if opacity < 1.0 {
+            let room = 64.0 * self.scale;
+            let clip = Rect::from_origin_size((0.0, 0.0), rect.size()).inflate(room, room);
+            let blend = peniko::Mix::Normal;
+            scene.push_layer(peniko::Fill::NonZero, blend, opacity, place, &clip, None, None);
+        }
         cx.draw_outset_box_shadow(scene);
         cx.draw_background(scene);
         cx.draw_inset_box_shadow(scene);
         cx.draw_border(scene);
         cx.draw_outline(scene);
+        if opacity < 1.0 {
+            scene.pop_layer();
+        }
     }
+
 }

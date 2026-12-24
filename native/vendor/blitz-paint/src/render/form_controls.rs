@@ -1,9 +1,12 @@
 use super::ElementCx;
-use crate::color::Color;
+use crate::color::{Color, ToColorColor as _};
+use crate::kurbo_css::NonUniformRoundedRectRadii;
 use anyrender::{AntiAliasing, PaintScene};
-use blitz_dom::local_name;
+use blitz_dom::{CopyStyleGetters as _, local_name};
+use blitz_traits::shell::ColorScheme;
 use kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Shape, Stroke};
 use peniko::Fill;
+use style::values::computed::{BorderStyle, Color as StyloColor};
 
 /// The colours browsers draw their own controls in.
 struct Colors {
@@ -25,6 +28,73 @@ const DARK: Colors = Colors {
 };
 
 impl ElementCx<'_, '_> {
+    /// Draws the box of a button or text field that the page gave neither a background nor a
+    /// border, as browsers do: rounded and with a thin edge, not the bevel its styles say.
+    /// Returns whether this is one.
+    pub(super) fn draw_plain_control(&self, scene: &mut impl PaintScene) -> bool {
+        let is_button = match &*self.element.name.local {
+            "button" => true,
+            "input" => match self.node.attr(local_name!("type")) {
+                Some("submit" | "reset" | "button") => true,
+                Some("checkbox" | "radio") => return false,
+                _ => false,
+            },
+            "textarea" => false,
+            _ => return false,
+        };
+        let border = self.style.get_border();
+        let (style, width) = match &*self.element.name.local {
+            "textarea" => (BorderStyle::Solid, 1.0),
+            _ if is_button => (BorderStyle::Outset, 2.0),
+            _ => (BorderStyle::Inset, 2.0),
+        };
+        let own_color = self.style.clone_color();
+        let color = |color: &StyloColor| color.resolve_to_absolute(&own_color).as_srgb_color();
+        let background = color(&self.style.get_background().background_color);
+        // The colours of the default styles
+        let plain = if is_button {
+            [
+                Color::from_rgb8(0xef, 0xef, 0xef),
+                Color::from_rgb8(0x6b, 0x6b, 0x6b),
+                Color::from_rgba8(239, 239, 239, 77),
+                Color::from_rgba8(19, 1, 1, 77),
+            ]
+        } else {
+            [
+                LIGHT.inside,
+                DARK.inside,
+                Color::from_rgba8(239, 239, 239, 77),
+                Color::from_rgba8(59, 59, 59, 77),
+            ]
+        };
+        let is_plain = border.border_top_style == style
+            && border.border_left_style == style
+            && self.frame.border_radii == NonUniformRoundedRectRadii::default()
+            && (self.frame.border_width.y0 - width * self.scale).abs() < 0.01
+            && plain.iter().any(|plain| {
+                let pairs = plain.components.iter().zip(background.components);
+                pairs.into_iter().all(|(a, b)| (a - b).abs() < 0.01)
+            });
+        if !is_plain {
+            return false;
+        }
+        let line = self.scale.max(1.0);
+        let radius = 2.0 * self.scale;
+        let shape = RoundedRect::from_rect(self.frame.border_box, radius);
+        self.fill_control(scene, &shape, background);
+        // A dark button has no edge.
+        if !(is_button && self.context.dom.viewport().color_scheme == ColorScheme::Dark) {
+            let edge = if is_button {
+                LIGHT.edge
+            } else {
+                color(&border.border_top_color)
+            };
+            let shape = RoundedRect::from_rect(self.frame.border_box.inset(-line / 2.0), radius);
+            self.stroke_control(scene, &shape, line, edge);
+        }
+        true
+    }
+
     pub(super) fn draw_input(&self, scene: &mut impl PaintScene) {
         if self.element.name.local != local_name!("input") {
             return;
@@ -33,8 +103,8 @@ impl ElementCx<'_, '_> {
             return;
         };
         let mut colors = match self.context.dom.viewport().color_scheme {
-            blitz_traits::shell::ColorScheme::Dark => DARK,
-            blitz_traits::shell::ColorScheme::Light => LIGHT,
+            ColorScheme::Dark => DARK,
+            ColorScheme::Light => LIGHT,
         };
         if self.node.attr(local_name!("disabled")).is_some() {
             colors.accent = colors.edge.multiply_alpha(0.5);

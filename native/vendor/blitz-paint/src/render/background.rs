@@ -1,6 +1,6 @@
 use super::{ALMOST_OPAQUE, ElementCx, to_image_quality, to_peniko_image};
 use crate::color::{Color, ToColorColor};
-use crate::gradient::to_peniko_gradient;
+use crate::gradient::{GradientAxis, gradient_axis, to_peniko_gradient};
 use anyrender::{AntiAliasing, NonUniformRoundedRect, PaintScene};
 use blitz_dom::{CopyStyleGetters, NodeId, TableCell};
 use blitz_dom::node::{ImageData, ImageResourceData, SpecialElementData};
@@ -208,7 +208,8 @@ impl ElementCx<'_, '_> {
             None,
         );
         if let Some((root, layout, transform)) = self.text_of {
-            self.context.stroke_mask(scene, root, layout, transform);
+            self.context
+                .draw_text(scene, root, layout, transform, Some(Color::BLACK));
         } else {
             self.context
                 .draw_text_mask(scene, self.node.id, self.transform, true);
@@ -610,7 +611,7 @@ impl ElementCx<'_, '_> {
 
         let BackgroundRepeat(repeat_x, repeat_y) = layer.repeat;
 
-        let x = gradient_axis_tiling(
+        let mut x = gradient_axis_tiling(
             *repeat_x,
             origin_rect.x0,
             origin_rect.width(),
@@ -619,7 +620,7 @@ impl ElementCx<'_, '_> {
             bg_pos.x,
             bg_size.width,
         );
-        let y = gradient_axis_tiling(
+        let mut y = gradient_axis_tiling(
             *repeat_y,
             origin_rect.y0,
             origin_rect.height(),
@@ -629,19 +630,24 @@ impl ElementCx<'_, '_> {
             bg_size.height,
         );
 
+        // Tiles that touch and look the same all along an axis are one: the lines of squared paper.
+        match gradient_axis(gradient) {
+            Some(GradientAxis::Vertical) => x.join(),
+            Some(GradientAxis::Horizontal) => y.join(),
+            None => {}
+        }
+
         // FIXME: https://wpt.live/css/css-backgrounds/background-size/background-size-near-zero-gradient.html
-        if x.count as u64 * y.count as u64 > 500 {
+        if x.count as u64 * y.count as u64 > MAX_TILES {
             return;
         }
 
         let tile_rect = Rect::new(0.0, 0.0, x.rect_len, y.rect_len);
-        let bounding_box = self.frame.border_box.bounding_box();
         let current_color = self.style.clone_color();
 
         let (gradient, gradient_transform) = to_peniko_gradient(
             gradient,
             tile_rect,
-            bounding_box,
             self.scale,
             &current_color,
         );
@@ -875,6 +881,19 @@ struct AxisTiling {
     /// Stride (in device pixels) between the starts of consecutive tiles
     stride: f64,
 }
+
+impl AxisTiling {
+    /// Makes tiles that touch each other a single one.
+    fn join(&mut self) {
+        if self.count > 1 && self.stride == self.rect_len {
+            self.rect_len *= f64::from(self.count);
+            self.count = 1;
+        }
+    }
+}
+
+/// So many copies of a gradient are still drawn: dotted paper on a page of the usual size.
+const MAX_TILES: u64 = 20_000;
 
 /// Per-axis placement and tiling for a raster image layer. `Repeat`/`Round`
 /// produce a single fill covering the whole positioning area (relying on the

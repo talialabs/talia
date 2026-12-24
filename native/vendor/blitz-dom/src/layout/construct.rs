@@ -519,6 +519,24 @@ fn collect_layout_children_with_wrap(
         }
     }
 
+    // Of a closed <details> only the first <summary> has a box. The UA stylesheet hides its other
+    // elements, but it can't hide text.
+    let node = &doc.nodes[container_node_id];
+    if node.data.is_element_with_tag_name(&local_name!("details"))
+        && node.attr(local_name!("open")).is_none()
+        && let Some(summary) = node.children.iter().copied().find(|child_id| {
+            doc.nodes[*child_id]
+                .data
+                .is_element_with_tag_name(&local_name!("summary"))
+        })
+        && doc.nodes[summary]
+            .display_style()
+            .is_some_and(|display| display.outside() == DisplayOutside::Block)
+    {
+        out.push(summary, doc);
+        return;
+    }
+
     let container_display = doc.nodes[container_node_id].display_style().unwrap_or(
         match doc.nodes[container_node_id].data.kind() {
             NodeKind::AnonymousBlock => Display::Block,
@@ -682,10 +700,15 @@ fn pe_content_text(style: &style::properties::ComputedValues) -> Option<String> 
             let mut has_string = false;
             for item in items {
                 // TODO: other types of content
-                if let ContentItem::String(owned_str) = item {
-                    text.push_str(owned_str);
-                    has_string = true;
-                }
+                let piece = match item {
+                    ContentItem::String(owned_str) => owned_str,
+                    // TODO: `quotes`, and the marks of a quote inside a quote
+                    ContentItem::OpenQuote => "“",
+                    ContentItem::CloseQuote => "”",
+                    _ => continue,
+                };
+                text.push_str(piece);
+                has_string = true;
             }
             has_string.then_some(text)
         }
@@ -985,6 +1008,18 @@ fn create_text_editor(
     // layout knows its width.
     if !is_multiline {
         editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
+    }
+
+    let node = &doc.nodes[input_element_id];
+    let text = node.attr(local_name!("placeholder")).map(str::to_owned);
+    let styles = node.primary_styles().map(|styles| (*styles).clone());
+    let placeholder = text.zip(styles).and_then(|(text, styles)| {
+        let style = stylo_to_parley::style(input_element_id, &styles);
+        super::inline::line_of(doc, input_element_id, style, &text)
+    });
+    let element = doc.nodes[input_element_id].element_data_mut();
+    if let Some(input) = element.and_then(|element| element.text_input_data_mut()) {
+        input.placeholder = placeholder.map(Box::new);
     }
 }
 

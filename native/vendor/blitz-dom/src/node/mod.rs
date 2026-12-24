@@ -33,6 +33,7 @@ pub use element::{
     SpecialElementType, Status,
 };
 pub use node::*;
+pub use crate::layout::inline::TRIANGLE_SIZE;
 pub use parley_web::Affinity;
 pub use scrollbar::{ScrollbarColor, ScrollbarRef, ScrollbarWidth};
 pub use stylo_data::ComputedStyleRef;

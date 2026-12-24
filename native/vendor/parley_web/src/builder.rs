@@ -1,14 +1,16 @@
 //! A builder for an inline formatting context that does CSS white space collapsing and
 //! `text-transform` as it goes.
 
+use std::range::Range;
+
 use parley::{
     BaseDirection, Brush, CHROMIUM_LINE_BREAK_OVERRIDE, DictionaryProvider, FloatedBox, InlineBox,
     Layout, LineBreakContext, LineBreakOverrideFn, StyleProperty, StyleRunBuilder, TextStyle,
 };
 
-use crate::collapse::{Collapser, SpanStyle, WhiteSpace};
+use crate::collapse::{Collapser, SpanStyle, WhiteSpace, is_collapsible, is_segment_break};
 use crate::{
-    CaseTransform, EDGE_CHAR, Edge, INLINE_BOX_CHAR, TextOffsetMap, TextTransformer,
+    CaseTransform, EDGE_CHAR, Edge, INLINE_BOX_CHAR, TextChange, TextOffsetMap, TextTransformer,
 };
 
 /// Where a line may break, unless the caller says otherwise: as in Chromium, and never between
@@ -23,6 +25,36 @@ fn line_breaks(at: LineBreakContext) -> Option<bool> {
         return Some(false);
     }
     CHROMIUM_LINE_BREAK_OVERRIDE(at)
+}
+
+/// Replaces each preserved tab of `text`, which follows `before`, with the spaces that reach the
+/// next tab stop. The stops are eight characters apart, which is exact where all letters have the
+/// same width: in code.
+fn expand_tabs(before: &str, text: &str) -> (String, Vec<TextChange>) {
+    const STOP: usize = 8;
+    let line = before.rsplit(is_segment_break).next().unwrap_or_default();
+    let mut column = line
+        .chars()
+        .filter(|c| !matches!(*c, EDGE_CHAR | INLINE_BOX_CHAR))
+        .count();
+    let mut expanded = String::with_capacity(text.len() + STOP);
+    let mut changes = Vec::new();
+    for (at, c) in text.char_indices() {
+        if c == '\t' {
+            let start = expanded.len();
+            let width = STOP - column % STOP;
+            expanded.extend(std::iter::repeat_n(' ', width));
+            changes.push(TextChange {
+                source: Range::from(at..at + 1),
+                text: Range::from(start..expanded.len()),
+            });
+            column += width;
+            continue;
+        }
+        column = if is_segment_break(c) { 0 } else { column + 1 };
+        expanded.push(c);
+    }
+    (expanded, changes)
 }
 
 /// Buffers an [`InlineBuilder`] reuses between inline formatting contexts. Keep one around and
@@ -169,6 +201,16 @@ impl<'a, B: Brush> InlineBuilder<'a, B> {
             self.collapser.text(),
             self.collapser.has_pending_whitespace(),
         );
+        let expanded;
+        let (text, changes) = if text.contains('\t')
+            && changes.is_empty()
+            && !is_collapsible(white_space.collapse, '\t')
+        {
+            expanded = expand_tabs(self.collapser.text(), text);
+            (expanded.0.as_str(), expanded.1.as_slice())
+        } else {
+            (text, changes)
+        };
         self.collapser.push_text(
             &mut self.runs,
             style,

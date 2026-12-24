@@ -30,6 +30,29 @@ impl Fonts {
         fonts
     }
 
+    /// Sets what `sans-serif` and `monospace` are, and every other generic name with the first.
+    /// The system's own choice need not be a font a page is meant to be read in.
+    #[must_use]
+    pub fn with_generic(mut self, sans: &[&str], mono: &[&str]) -> Self {
+        let collection = &mut self.0.collection;
+        let mut ids = |names: &[&str]| -> Vec<_> {
+            let found = names.iter().map(|name| collection.family_id(name));
+            found.flatten().collect()
+        };
+        let (sans, mono) = (ids(sans), ids(mono));
+        for generic in fontique::GenericFamily::all() {
+            let families = match generic {
+                fontique::GenericFamily::Monospace | fontique::GenericFamily::UiMonospace => &mono,
+                fontique::GenericFamily::Emoji => continue,
+                _ => &sans,
+            };
+            if !families.is_empty() {
+                collection.set_generic_families(*generic, families.iter().copied());
+            }
+        }
+        self
+    }
+
     fn from_files(system_fonts: bool, files: impl IntoIterator<Item = Arc<[u8]>>) -> Self {
         let mut collection = Collection::new(CollectionOptions {
             shared: true,

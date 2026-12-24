@@ -45,10 +45,32 @@ type ConicGradient<'a> = (
     GradientFlags,
 );
 
+/// The way the colours of a gradient change.
+pub(crate) enum GradientAxis {
+    Horizontal,
+    Vertical,
+}
+
+/// The axis along which a gradient's colours change, if they stay the same along the other.
+pub(crate) fn gradient_axis(gradient: &StyloGradient) -> Option<GradientAxis> {
+    let GenericGradient::Linear { direction, .. } = gradient else {
+        return None;
+    };
+    match direction {
+        LineDirection::Horizontal(_) => Some(GradientAxis::Horizontal),
+        LineDirection::Vertical(_) => Some(GradientAxis::Vertical),
+        LineDirection::Angle(angle) => match angle.degrees() {
+            0.0 | 180.0 => Some(GradientAxis::Vertical),
+            90.0 | 270.0 => Some(GradientAxis::Horizontal),
+            _ => None,
+        },
+        LineDirection::Corner(..) => None,
+    }
+}
+
 pub(crate) fn to_peniko_gradient(
     gradient: &StyloGradient,
     origin_rect: Rect,
-    bounding_box: Rect,
     scale: f64,
     current_color: &AbsoluteColor,
 ) -> (peniko::Gradient, Option<Affine>) {
@@ -63,7 +85,6 @@ pub(crate) fn to_peniko_gradient(
         } => linear_gradient(
             (direction, items, *flags),
             origin_rect,
-            bounding_box,
             scale,
             current_color,
         ),
@@ -88,13 +109,12 @@ pub(crate) fn to_peniko_gradient(
 fn linear_gradient(
     gradient: LinearGradient,
     rect: Rect,
-    bounding_box: Rect,
     scale: f64,
     current_color: &AbsoluteColor,
 ) -> (peniko::Gradient, Option<Affine>) {
     let (direction, items, flags) = gradient;
 
-    let center = bounding_box.center();
+    let center = rect.center();
     let (start, end) = match direction {
         LineDirection::Angle(angle) => {
             let angle = -angle.radians64() + std::f64::consts::PI;
@@ -320,6 +340,49 @@ fn resolve_length_color_stops(
 }
 
 #[inline]
+/// Where a gradient's stops and hints are, as the "color stop fixup" of CSS Images §3.4.3 says:
+/// none lies before an earlier one, and those without a place are spread between their neighbours.
+fn resolve_offsets<T>(
+    items: &[GradientItem<T>],
+    resolve: impl Fn(&T) -> Option<f32>,
+) -> smallvec::SmallVec<[f32; 8]> {
+    let last = items.len().saturating_sub(1);
+    let mut offsets: smallvec::SmallVec<[f32; 8]> = smallvec::SmallVec::new();
+    // The number of items before the current one that have no place yet.
+    let mut missing = 0;
+    for (idx, item) in items.iter().enumerate() {
+        let own = match item {
+            GenericGradientItem::SimpleColorStop(_) => None,
+            GenericGradientItem::ComplexColorStop { position, .. }
+            | GenericGradientItem::InterpolationHint(position) => resolve(position),
+        };
+        let own = own.or(if idx == 0 {
+            Some(0.0)
+        } else if idx == last {
+            Some(1.0)
+        } else {
+            None
+        });
+        let Some(own) = own else {
+            missing += 1;
+            offsets.push(0.0);
+            continue;
+        };
+        let known = idx - missing;
+        let before = known.checked_sub(1).map(|at| offsets[at]);
+        let own = before.map_or(own, |before| own.max(before));
+        if let Some(before) = before {
+            let step = (own - before) / (missing + 1) as f32;
+            for (nth, offset) in offsets[known..].iter_mut().enumerate() {
+                *offset = before + step * (nth + 1) as f32;
+            }
+        }
+        missing = 0;
+        offsets.push(own);
+    }
+    offsets
+}
+
 fn resolve_color_stops<T>(
     current_color: &AbsoluteColor,
     items: &[GradientItem<T>],
@@ -329,29 +392,16 @@ fn resolve_color_stops<T>(
     item_resolver: impl Fn(CSSPixelLength, &T) -> Option<f32>,
 ) -> (f32, f32) {
     let mut hint: Option<f32> = None;
+    let offsets = resolve_offsets(items, |position| item_resolver(gradient_length, position));
 
-    for (idx, item) in items.iter().enumerate() {
-        let (color, offset) = match item {
-            GenericGradientItem::SimpleColorStop(color) => {
-                let step = 1.0 / (items.len() as f32 - 1.0);
-                (
-                    color.resolve_to_absolute(current_color).as_dynamic_color(),
-                    step * idx as f32,
-                )
+    for (idx, (item, offset)) in items.iter().zip(offsets).enumerate() {
+        let color = match item {
+            GenericGradientItem::SimpleColorStop(color)
+            | GenericGradientItem::ComplexColorStop { color, .. } => {
+                color.resolve_to_absolute(current_color).as_dynamic_color()
             }
-            GenericGradientItem::ComplexColorStop { color, position } => {
-                let offset = item_resolver(gradient_length, position);
-                if let Some(offset) = offset {
-                    (
-                        color.resolve_to_absolute(current_color).as_dynamic_color(),
-                        offset,
-                    )
-                } else {
-                    continue;
-                }
-            }
-            GenericGradientItem::InterpolationHint(position) => {
-                hint = item_resolver(gradient_length, position);
+            GenericGradientItem::InterpolationHint(_) => {
+                hint = Some(offset);
                 continue;
             }
         };

@@ -35,6 +35,8 @@ pub struct TextInputData {
     /// The editor holding the input's value, selection and text layout
     pub editor: Box<TextEditor<TextBrush>>,
     wrap_width: Option<f32>,
+    /// What an empty input shows
+    pub placeholder: Option<Box<parley::Layout<TextBrush>>>,
     /// Whether the input is a singleline or multiline input
     pub is_multiline: bool,
     /// The scroll offset of the text content within the input, in CSS (unscaled) pixels.
@@ -62,6 +64,7 @@ impl TextInputData {
         Self {
             editor,
             wrap_width: None,
+            placeholder: None,
             is_multiline,
             scroll_offset: 0.0,
             content_box_subpixel_offset: taffy::Point::ZERO,

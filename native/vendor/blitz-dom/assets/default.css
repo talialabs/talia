@@ -69,11 +69,29 @@ input[type="hidden" i] {
     display: none !important;
 }
 
+/* The colours are Chromium's; blitz-paint compares with them (`form_controls.rs`). */
 input,
 textarea {
-    border: 1px solid #999;
+    border: 2px inset light-dark(#767676, #858585);
+    padding: 1px 2px;
+    color: light-dark(#000, #fff);
+    background-color: light-dark(#fff, #3b3b3b);
+    cursor: text;
+}
+
+textarea {
+    border-width: 1px;
+    border-style: solid;
     padding: 2px;
-    background-color: white;
+    white-space: pre-wrap;
+}
+
+input:disabled,
+textarea:disabled {
+    border-color: rgb(118 118 118 / .3);
+    color: light-dark(#545454, #aaa);
+    background-color: light-dark(rgb(239 239 239 / .3), rgb(59 59 59 / .3));
+    cursor: default;
 }
 
 /* The control itself is drawn by blitz-paint */
@@ -94,8 +112,9 @@ input[type="radio" i] {
 
 input,
 select,
-button {
-    font-family: system-ui, sans-serif;
+button,
+textarea {
+    font: 13.3333px Arial, sans-serif;
 }
 
 textarea {
@@ -137,14 +156,23 @@ button,
 input[type="submit"],
 input[type="reset"],
 input[type="button"] {
-    border: 1px solid #999;
-    border-radius: 1px;
+    box-sizing: border-box;
+    border: 2px outset light-dark(#000, #fff);
     padding: 1px 6px;
-    color: black;
-    background-color: #EFEFEF;
+    color: light-dark(#000, #fff);
+    background-color: light-dark(#efefef, #6b6b6b);
     text-align: center;
     display: inline-block;
     cursor: default;
+}
+
+button:disabled,
+input[type="submit"]:disabled,
+input[type="reset"]:disabled,
+input[type="button"]:disabled {
+    border-color: light-dark(rgb(118 118 118 / .3), rgb(195 195 195 / .3));
+    color: light-dark(rgb(16 16 16 / .3), rgb(255 255 255 / .3));
+    background-color: light-dark(rgb(239 239 239 / .3), rgb(19 1 1 / .3));
 }
 
 /* Button-flavored inputs clip their contents to the border box and never
@@ -734,8 +762,8 @@ nobr {
 }
 
 mark {
-    background: Mark;
-    color: MarkText;
+    background: #ff0;
+    color: #000;
 }
 
 /* titles */
@@ -768,6 +796,14 @@ ol {
     margin-block-start: 1em;
     margin-block-end: 1em;
     padding-inline-start: 40px;
+}
+
+ol[type="a" s] {
+    list-style-type: lower-alpha;
+}
+
+ol[type="A" s] {
+    list-style-type: upper-alpha;
 }
 
 li {

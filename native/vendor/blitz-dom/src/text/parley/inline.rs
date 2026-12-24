@@ -38,6 +38,9 @@ pub struct TextLayout {
     pub content_box_subpixel_offset: taffy::Point<f32>,
     /// Maps DOM offsets in the formatting context to byte offsets in `text`.
     pub offset_map: TextOffsetMap,
+    /// The lines `text-overflow` cuts short. Set by each `RunMode::PerformLayout` run of inline
+    /// layout.
+    pub cut: Option<Box<crate::layout::inline::CutLines>>,
 }
 
 impl TextLayout {
@@ -76,6 +79,20 @@ impl TextLayout {
             .iter()
             .find(|b| b.node_id == node_id && b.kind == InlineLayoutBoxKind::Inline)
             .map(|b| b.text_index)
+    }
+
+    /// The lines, each with the place where `text-overflow` cuts it: what is at or after it isn't
+    /// shown.
+    pub fn shown_lines(&self) -> impl Iterator<Item = (parley::Line<'_, TextBrush>, f32)> {
+        self.layout.lines().enumerate().map(|(index, line)| {
+            let end = self.cut.as_ref().and_then(|cut| cut.end_of(index));
+            (line, end.unwrap_or(f32::INFINITY))
+        })
+    }
+
+    /// Whether `node` is a box in a line that `text-overflow` cuts off before it.
+    pub fn hides(&self, node: NodeId) -> bool {
+        self.cut.as_ref().is_some_and(|cut| cut.hidden.contains(&node))
     }
 
     /// The byte index and node id of each box in document order.

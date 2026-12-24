@@ -337,16 +337,16 @@ impl LayoutPassState<'_> {
 
                     let cols = element_data
                         .attr(local_name!("cols"))
-                        .and_then(|val| val.parse::<f32>().ok());
+                        .and_then(|val| val.parse::<f32>().ok())
+                        .unwrap_or(20.0);
 
                     let output = compute_leaf_layout(
                         inputs,
                         &node.layout_style(),
                         resolve_calc_value,
                         |_known_size, _available_space| taffy::Size {
-                            width: cols
-                                .map(|cols| cols * font_size.unwrap_or(16.0) * 0.6)
-                                .unwrap_or(300.0),
+                            // As in Chromium, with room for a scroll bar
+                            width: cols * (font_size.unwrap_or(16.0) * 0.6).round() + 15.0,
                             height: resolved_line_height.unwrap_or(16.0) * rows,
                         },
                     );
@@ -411,17 +411,33 @@ impl LayoutPassState<'_> {
                         | Some(
                             "text" | "password" | "email" | "number" | "tel" | "url" | "search",
                         ) => {
+                            // Chromium takes the width of an average letter and of the widest one
+                            // from the font. These are near them for all usual fonts.
+                            let font_size = font_size.unwrap_or(16.0);
+                            let letters = element_data
+                                .attr(local_name!("size"))
+                                .and_then(|size| size.parse::<f32>().ok())
+                                .filter(|size| *size >= 1.0)
+                                .unwrap_or(20.0);
+                            let width = letters * (font_size * 0.6).round() + font_size * 1.26;
+                            let line_height = element_data
+                                .text_input_data()
+                                .and_then(|input| input.editor.try_layout())
+                                .map(|layout| layout.height() / layout.scale())
+                                .or(resolved_line_height);
+                            let style = node.layout_style();
+                            // One as wide as a part of its container may shrink with it.
+                            let shrinks = style.size().width.into_raw().uses_percentage();
                             return compute_leaf_layout(
                                 inputs,
-                                &node.layout_style(),
+                                &style,
                                 resolve_calc_value,
-                                |_known_size, _available_space| taffy::Size {
-                                    width: match inputs.available_space.width {
-                                        AvailableSpace::Definite(limit) => limit.min(300.0),
-                                        AvailableSpace::MinContent => 0.0,
-                                        AvailableSpace::MaxContent => 300.0,
+                                |_known_size, available_space| taffy::Size {
+                                    width: match available_space.width {
+                                        AvailableSpace::MinContent if shrinks => 0.0,
+                                        _ => width.round(),
                                     },
-                                    height: resolved_line_height.unwrap_or(16.0),
+                                    height: line_height.unwrap_or(16.0),
                                 },
                             );
                         }

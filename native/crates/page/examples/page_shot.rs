@@ -193,7 +193,8 @@ fn main() {
     let began = Instant::now();
     let mut tools = Tools {
         fonts: if files.is_empty() {
-            Fonts::new([])
+            // What Chromium takes on a Linux without fonts of its own
+            Fonts::new([]).with_generic(&["Liberation Sans"], &["Liberation Mono"])
         } else {
             Fonts::only(files)
         },

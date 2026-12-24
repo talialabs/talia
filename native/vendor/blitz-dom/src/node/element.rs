@@ -1028,6 +1028,17 @@ pub enum Marker {
     String(String),
 }
 
+impl Marker {
+    /// Which triangle this is, open or closed, if it is that of a `<summary>`.
+    pub fn is_open(&self) -> Option<bool> {
+        match self {
+            Self::Char('▾') => Some(true),
+            Self::Char('▸') => Some(false),
+            _ => None,
+        }
+    }
+}
+
 //Value depends on list-style-position, determining whether a seperate layout is created for it
 #[derive(Clone)]
 pub enum ListItemLayoutPosition {

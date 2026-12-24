@@ -50,6 +50,8 @@ const LOOPS: u64 = 20_000_000;
 pub enum Unsupported {
     #[error("it has a <{0}>")]
     Element(String),
+    #[error("its styles use {0}")]
+    Style(&'static str),
     #[error("it needs {0}")]
     Outside(String),
     #[error("a script failed: {0}")]
@@ -556,10 +558,66 @@ fn own_hint(doc: &BaseDocument, node: &Node) -> Option<String> {
 }
 
 /// Elements Blitz has no picture for.
-const UNKNOWN: [&str; 11] = [
-    "audio", "canvas", "embed", "frameset", "iframe", "math", "meter", "object", "progress",
-    "select", "video",
+const UNKNOWN: [&str; 16] = [
+    "audio",
+    "canvas",
+    "embed",
+    "filter",
+    "foreignObject",
+    "frameset",
+    "iframe",
+    "legend",
+    "math",
+    "meter",
+    "object",
+    "progress",
+    "ruby",
+    "select",
+    "textPath",
+    "video",
 ];
+
+/// What Blitz does not know in a style sheet, or draws otherwise than browsers.
+const UNKNOWN_STYLES: [&str; 25] = [
+    "-webkit-box",
+    "-webkit-line-clamp",
+    "@container",
+    "brightness(",
+    "column-count",
+    "column-width",
+    "columns",
+    "container-type",
+    "contrast(",
+    "field-sizing",
+    "grayscale(",
+    "hue-rotate(",
+    "initial-letter",
+    "invert(",
+    "line-clamp",
+    "perspective",
+    "preserve-3d",
+    "rotate3d(",
+    "rotateX(",
+    "rotateY(",
+    "saturate(",
+    "sepia(",
+    "shape-outside",
+    "translateZ(",
+    "writing-mode",
+];
+
+/// The first word in a style sheet that Blitz can't do as it should.
+fn unknown_style(css: &str) -> Option<&'static str> {
+    let belongs = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    UNKNOWN_STYLES.into_iter().find(|word| {
+        css.match_indices(word).any(|(at, _)| {
+            let is_start = !css[..at].ends_with(belongs) || word.starts_with(['-', '@']);
+            let is_end = word.ends_with('(') || !css[at + word.len()..].starts_with(belongs);
+            // A class may go by such a name.
+            is_start && is_end && !css[..at].ends_with(['.', '#'])
+        })
+    })
+}
 
 /// Kinds of `<input>` it draws as a line to write on, which they are not.
 const UNKNOWN_INPUTS: [&str; 8] = [
@@ -583,6 +641,11 @@ fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
         let name: &str = &element.name.local;
         if UNKNOWN.contains(&name) {
             return Err(Unsupported::Element(name.to_owned()));
+        }
+        let own = element.attr(local_name!("style")).and_then(unknown_style);
+        let all = (name == "style").then(|| unknown_style(&node.text_content()));
+        if let Some(style) = own.or(all.flatten()) {
+            return Err(Unsupported::Style(style));
         }
         if name == "input"
             && let Some(kind) = element.attr(local_name!("type"))

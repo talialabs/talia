@@ -24,7 +24,7 @@ use crate::{CustomWidgetSceneMap, SELECTION_COLOR};
 use anyrender::{AntiAliasing, PaintScene, Scene};
 use blitz_dom::node::{
     ListItemLayout, ListItemLayoutPosition, Marker, NodeData, RasterImageData, TextInputData,
-    TextBrush, TextNodeData,
+    TRIANGLE_SIZE, TextBrush, TextLayout, TextNodeData, edge_of,
 };
 use blitz_dom::{BaseDocument, ElementData, Node, NodeId, local_name};
 use blitz_traits::devtools::DevtoolSettings;
@@ -424,7 +424,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     + layout.block_offset as f64;
                 let text_transform =
                     transform * Affine::translate((x * self.scale, y * self.scale));
-                self.stroke_mask(scene, node.id, &layout.layout, text_transform);
+                self.draw_text(scene, node.id, layout, text_transform, Some(Color::BLACK));
             }
         }
         if let Some(children) = &*node.layout_children.borrow() {
@@ -441,27 +441,38 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         self.layer_manager.maybe_pop_layer(scene, pushed);
     }
 
-    /// Draws the text of an inline root all in black.
-    fn stroke_mask(
+    /// Draws the text of an inline root, and the ellipses its lines are cut short with. A `color`
+    /// given is that of all of it.
+    fn draw_text(
         &self,
         scene: &mut impl PaintScene,
         root: NodeId,
-        layout: &parley::Layout<TextBrush>,
+        text: &TextLayout,
         transform: Affine,
+        color: Option<Color>,
     ) {
-        crate::text::stroke_text(
-            scene,
-            layout.lines(),
-            self.dom,
-            transform,
-            TextPaintOptions {
-                scale: self.scale,
-                brush_override: Some(Color::BLACK),
-                hint: self.visual_zoom == 1.0,
-            },
-            root,
-            &mut self.draw_text_context.borrow_mut(),
-        );
+        let options = TextPaintOptions {
+            scale: self.scale,
+            brush_override: color,
+            hint: self.visual_zoom == 1.0,
+        };
+        let context = &mut self.draw_text_context.borrow_mut();
+        let lines = text.shown_lines();
+        crate::text::stroke_text(scene, lines, self.dom, transform, options, root, context);
+        let Some(cut) = &text.cut else {
+            return;
+        };
+        for (line, end) in &cut.ends {
+            let Some(line) = text.layout.get(*line) else {
+                continue;
+            };
+            for ellipsis in cut.ellipsis.lines() {
+                let down = line.metrics().baseline - ellipsis.metrics().baseline;
+                let place = transform * Affine::translate((f64::from(*end), f64::from(down)));
+                let line = std::iter::once((ellipsis, f32::INFINITY));
+                crate::text::stroke_text(scene, line, self.dom, place, options, root, context);
+            }
+        }
     }
 
     /// Renders a node, but is guaranteed that the node is an element
@@ -656,11 +667,6 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
         let paints_own_box = !node.is_inline_with_only_block_children();
 
-        cx.draw_outline(scene);
-        if paints_own_box {
-            cx.draw_outset_box_shadow(scene);
-        }
-
         // clip-path clip ayer
         self.layer_manager.maybe_with_layer(
             scene,
@@ -697,14 +703,17 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     .map(|f| f.expansion_rect())
                     .unwrap_or(Rect::ZERO);
 
-                let mut effect_layer_clip = border_box;
+                // Everything of the element fades or blurs together: what overflows it, its own
+                // shadow and outline, and those of its descendants, which nothing measures.
+                let room = 64.0 * self.scale;
+                let mut effect_layer_clip =
+                    overflow.union(border_box).inflate(room, room);
                 effect_layer_clip.x0 += filter_expansion_area.x0;
                 effect_layer_clip.y0 += filter_expansion_area.y0;
                 effect_layer_clip.x1 += filter_expansion_area.x1;
                 effect_layer_clip.y1 += filter_expansion_area.y1;
 
                 // Opacity/Filter layer if box has opacity or a filter.
-                // Clipped to border-box as it needs to include the background and borders.
                 self.layer_manager.maybe_with_layer(
                     scene,
                     has_opacity || filter.is_some() || backdrop_filter.is_some(),
@@ -715,6 +724,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     filter,
                     backdrop_filter,
                     |scene| {
+                        cx.draw_outline(scene);
+                        if paints_own_box {
+                            cx.draw_outset_box_shadow(scene);
+                        }
+                        let paints_own_box = paints_own_box && !cx.draw_plain_control(scene);
                         if paints_own_box {
                             cx.draw_background(scene);
                             cx.draw_inset_box_shadow(scene);
@@ -726,7 +740,6 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                         }
                         cx.stroke_devtools(scene);
 
-                        // TODO: allow layers with opacity to be unclipped (overflow: visible)
                         let clip = if is_text_input {
                             &cx.frame.text_input_clip_shape()
                         } else {
@@ -855,6 +868,13 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
     }
 }
 
+/// Lines of text that none is cut short of.
+fn whole_lines(
+    layout: &parley::Layout<TextBrush>,
+) -> impl Iterator<Item = (parley::Line<'_, TextBrush>, f32)> {
+    layout.lines().map(|line| (line, f32::INFINITY))
+}
+
 fn to_image_quality(image_rendering: ImageRendering) -> peniko::ImageQuality {
     match image_rendering {
         ImageRendering::Auto => peniko::ImageQuality::Medium,
@@ -907,7 +927,7 @@ struct ElementCx<'dom, 'a> {
     custom_widget_scene: Option<&'a Scene>,
     /// For the box of an inline element: the inline root its text is in, the root's text and
     /// where that is.
-    text_of: Option<(NodeId, &'dom parley::Layout<TextBrush>, Affine)>,
+    text_of: Option<(NodeId, &'dom TextLayout, Affine)>,
 }
 
 /// Converts parley BoundingBox into peniko Rect
@@ -1064,7 +1084,7 @@ impl ElementCx<'_, '_> {
 
             // Render inline element boxes (e.g. `<span style="background: ...">`)
             // behind the text and selection highlight.
-            self.draw_inline_boxes(scene, &text_layout.layout, transform);
+            self.draw_inline_boxes(scene, text_layout, transform);
 
             // Render text selection highlight (if any) using cached selection ranges
             if let Some(&(sel_start, sel_end)) = self.context.selection_ranges.get(&self.node.id) {
@@ -1077,22 +1097,54 @@ impl ElementCx<'_, '_> {
                 );
             }
 
-            // Render text
-            let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-            crate::text::stroke_text(
-                scene,
-                text_layout.layout.lines(),
-                self.context.dom,
-                transform,
-                TextPaintOptions {
-                    scale: self.scale,
-                    brush_override: None,
-                    hint: self.visual_zoom == 1.0,
-                },
-                self.node.id,
-                &mut draw_text_context,
-            );
+            self.context
+                .draw_text(scene, self.node.id, text_layout, transform, None);
+            self.draw_triangle(scene, text_layout, transform);
         }
+    }
+
+    /// Draws the triangle in front of a `<summary>`, in the shape Chromium gives it.
+    fn draw_triangle(&self, scene: &mut impl PaintScene, text: &TextLayout, transform: Affine) {
+        let Some(ListItemLayout {
+            marker,
+            position: ListItemLayoutPosition::Inside,
+            ..
+        }) = self.list_item
+        else {
+            return;
+        };
+        let (Some(is_open), Some(line)) = (marker.is_open(), text.layout.get(0)) else {
+            return;
+        };
+        let Some(x) = line.items().find_map(|item| match item {
+            parley::PositionedLayoutItem::InlineBox(ibox) => edge_of(ibox.id)
+                .is_some_and(|(id, _)| id == self.node.id)
+                .then_some(ibox.x),
+            parley::PositionedLayoutItem::GlyphRun(_) => None,
+        }) else {
+            return;
+        };
+        let font_size = self.style.get_font().font_size.computed_size().px();
+        let size = f64::from(font_size * TRIANGLE_SIZE) * self.scale;
+        let corner = Point::new(f64::from(x), f64::from(line.metrics().baseline) - size);
+        let corners = if is_open {
+            [(0.0, 0.07), (0.5, 0.93), (1.0, 0.07)]
+        } else {
+            [(0.0, 0.0), (0.86, 0.5), (0.0, 1.0)]
+        };
+        let mut triangle = kurbo::BezPath::new();
+        for (nth, (x, y)) in corners.into_iter().enumerate() {
+            let at = corner + Vec2::new(x * size, y * size);
+            if nth == 0 {
+                triangle.move_to(at);
+            } else {
+                triangle.line_to(at);
+            }
+        }
+        triangle.close_path();
+        let color = self.style.clone_color().as_srgb_color();
+        let edges = AntiAliasing::Enabled;
+        scene.fill(Fill::NonZero, transform, color, None, &triangle, edges);
     }
 
     fn draw_text_input_text(&self, scene: &mut impl PaintScene, pos: Point) {
@@ -1152,16 +1204,22 @@ impl ElementCx<'_, '_> {
                 };
             }
 
-            // Render text
+            // Render text, or what an empty input shows in its place
+            let placeholder = input_data.placeholder.as_deref();
+            let placeholder = placeholder.filter(|_| input_data.editor.raw_text().is_empty());
+            let layout = placeholder.or(input_data.editor.try_layout());
+            let Some(layout) = layout else {
+                return;
+            };
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
             crate::text::stroke_text(
                 scene,
-                input_data.editor.try_layout().unwrap().lines(),
+                whole_lines(layout),
                 self.context.dom,
                 transform,
                 TextPaintOptions {
                     scale: self.scale,
-                    brush_override: None,
+                    brush_override: placeholder.map(|_| Color::from_rgb8(117, 117, 117)),
                     hint: self.visual_zoom == 1.0,
                 },
                 self.node.id,
@@ -1216,7 +1274,7 @@ impl ElementCx<'_, '_> {
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
             crate::text::stroke_text(
                 scene,
-                layout.lines(),
+                whole_lines(layout),
                 self.context.dom,
                 transform,
                 TextPaintOptions {
@@ -1255,8 +1313,12 @@ impl ElementCx<'_, '_> {
         }
 
         // Regular children
+        let text = self.element.inline_layout_data.as_deref();
         if let Some(children) = &*self.node.paint_children.borrow() {
             for child_id in children {
+                if text.is_some_and(|text| text.hides(*child_id)) {
+                    continue;
+                }
                 // Fixed-position children of the root element are positioned against
                 // the viewport and do not scroll with it, so cancel out the viewport
                 // scroll (applied in `paint_scene`). A fixed box contained by a

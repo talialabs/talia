@@ -111,6 +111,8 @@ impl ResolvedDecoration {
 /// consecutive runs doesn't re-resolve them.
 pub(crate) struct DecorationStackEntry {
     pub(crate) node_id: NodeId,
+    /// How much of the text shows through the `opacity` of this inline element and those it is in.
+    pub(crate) opacity: f32,
     /// This node's (inherited) text fill colour, used for the glyphs of runs whose
     /// innermost node is this one.
     pub(crate) fill_color: Color,
@@ -147,19 +149,23 @@ pub(crate) fn resolve_decoration_entry(
     let Some(styles) = doc.get_node(node_id).and_then(|node| node.primary_styles()) else {
         return DecorationStackEntry {
             node_id,
+            opacity: 1.0,
             fill_color: Color::BLACK,
             decoration: None,
             text_shadows: None,
         };
     };
 
+    // The inline root fades as a whole, with a layer of its own.
+    let opacity = parent.map_or(1.0, |parent| parent.opacity * styles.get_effects().opacity);
     let itext = styles.get_inherited_text();
     let text = styles.get_text();
-    let text_color = itext.color.as_color_color();
+    let text_color = itext.color.as_color_color().multiply_alpha(opacity);
     let fill_color = itext
         ._webkit_text_fill_color
         .resolve_to_absolute(&itext.color)
-        .as_srgb_color();
+        .as_srgb_color()
+        .multiply_alpha(opacity);
 
     // `text-shadow` inherits, so the run's innermost node carries the effective list.
     // Lengths are in CSS pixels; glyph runs are laid out in device pixels, so scale here.
@@ -179,7 +185,8 @@ pub(crate) fn resolve_decoration_entry(
                 color: shadow
                     .color
                     .resolve_to_absolute(&itext.color)
-                    .as_srgb_color(),
+                    .as_srgb_color()
+                    .multiply_alpha(opacity),
             })
             .collect::<Arc<[_]>>()
     });
@@ -204,7 +211,7 @@ pub(crate) fn resolve_decoration_entry(
         let color = text
             .text_decoration_color
             .as_absolute()
-            .map(ToColorColor::as_color_color)
+            .map(|color| color.as_color_color().multiply_alpha(opacity))
             .unwrap_or(text_color);
 
         ResolvedDecoration {
@@ -225,6 +232,7 @@ pub(crate) fn resolve_decoration_entry(
 
     DecorationStackEntry {
         node_id,
+        opacity,
         fill_color,
         decoration,
         text_shadows,
@@ -680,6 +688,7 @@ pub(crate) fn draw_line_text_shadows(
     transform: Affine,
     options: TextPaintOptions,
     inline_root_id: NodeId,
+    cut_at: f32,
 ) {
     let line_metrics = line.metrics();
     let line_baseline = line_metrics.baseline;
@@ -751,7 +760,7 @@ pub(crate) fn draw_line_text_shadows(
 
             let shadow_transform = transform * Affine::translate(shadow.offset);
             for run in batch() {
-                draw_glyph_run(scene, &run, shadow.color, shadow_transform, options.hint);
+                draw_glyph_run(scene, &run, shadow.color, shadow_transform, options.hint, cut_at);
             }
             if has_decorations {
                 flush_line_decorations(
