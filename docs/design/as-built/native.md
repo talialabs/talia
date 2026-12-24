@@ -3418,9 +3418,35 @@ Missing or not tried:
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
 - Threads, Browser, Source control and Voice have the picker of a project
-  (`app::preferences::SCOPED_PAGES`). There is
-  none of a machine: a window talks to one server. Projects are listed one by one, not grouped by
+  (`app::preferences::SCOPED_PAGES`). Projects are the shown server's, one by one, not grouped by
   repository. A value that a project's `t3.json` gives is not shown as such.
+- **All environments** (`client/everywhere.rs`, `app/everywhere.rs`; `scopedSettings.ts`): Threads,
+  Browser, Source control, Voice, Labs, Worktrees and Maintenance (`everywhere::SHARED`) are about
+  every connected server until one is picked in the head, which then stays picked from one of these
+  pages to the next. The page is drawn from the shown server and changed there as ever. Whatever
+  saves a setting also calls `Main::share` with a `Change`, and `App::tend_everywhere` makes that
+  change on the others, each payload from that server's own settings (a project's entry is replaced
+  whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
+  have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
+  save a shared setting has to call `share`, with the project it is for.
+- Rules saved quickly one after the other: each server keeps the rules it was sent until it answers
+  (`hold_upkeep`), so the second is made from the first.
+- "Custom" for a project's cleanup starts on each server from the rules that hold for it there
+  (`Change::OwnRules`), never from the shown server's: those could delete worktrees on another.
+- Such a page may be drawn from a machine that is not on the window. Its text fields must be reached
+  with `App::field`, and Voice's tests are ticked by `App::tick_page_machine`. That machine's own
+  state is marked `alone` on every pass, whatever page it was left on.
+- Source control says whose tools and accounts it shows: those are of one machine.
+- Of Providers only "Advanced" is for all servers, whichever machine is picked; its rows say so.
+  Upstream keeps those to one environment. Accounts, secrets, tools, name and icon, the tunnel and
+  "Restore defaults" change one server.
+- A server that refuses a change, silently drops the key or has not the chosen model or account is
+  named in a message; the others keep the change. One that is **not connected** is skipped without a
+  word, as upstream, and nothing is sent later: the difference then stands at the row.
+- A row whose value is not the same everywhere says where, with "Use this everywhere" (upstream says
+  "Mixed" and has no button). Of a project it compares what the project has of its own. While a
+  change is under way nothing is compared, or every save would flash the line. A row that draws
+  itself says it with `preferences_view::source` or `differs`, and its key is in `everywhere::ROWS`.
 - A change the server refuses is said under the page's head, and a typed field shows again what
   holds.
 - A typed value is sent when its field, page or server is left and at a quit. While the server is
@@ -3557,11 +3583,12 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   rule written with the whole set as the web app does. A setting only all projects share says "Set
   for all projects" instead of its control. As in the web app, a project's Maintenance has no
   "Artifacts and logs", "Delete now", last run or database notice.
-- One machine (`upkeep_view/picker.rs`, `App::settings_of_machine`): with more than one, the head of
-  Worktrees, Maintenance and Diagnostics names the machine shown. Picking another one switches the
-  window to it and opens the same page there. A question that waits to be confirmed is dropped when
+- One machine (`upkeep_view/picker.rs`, `App::open_settings_of`): with more than one, the head of
+  Worktrees and Maintenance says "All environments" or the machine picked, that of Diagnostics the
+  machine. Under "All environments" the rules are for all, and the line above them names every machine
+  they delete on; "Delete now", the last run and the database stay the shown machine's, by name. A question that waits to be confirmed is dropped when
   the machine or the project changes, so it cannot delete somewhere else.
-- Unlike the web app there is no "All machines" and no level of one checkout.
+- Unlike the web app there is no level of one checkout.
 - Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
   project's save that is lost with the connection says only the error; two machines of the same name
   are told apart only in the open list.

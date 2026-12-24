@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, Dialog, TextInput};
 use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
 
 use crate::app::dictation::KeyForm;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 
@@ -148,13 +148,7 @@ fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
             .width(None)
             .height(30.0)
             .text_style(SMALL)
-            .on_edit(|app: &mut App| match &mut app.screen {
-                Screen::Main(main) => match main.key_field() {
-                    Some(field) => field,
-                    None => &mut app.nowhere,
-                },
-                Screen::Pairing(_) => &mut app.nowhere,
-            })
+            .on_edit(|app: &mut App| app.field(|main| main.key_field()))
             .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::save_key))
             .build(&look.kit)
             .key(FIELD);

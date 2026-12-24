@@ -310,6 +310,17 @@ pub fn set_pause(settings: &Value, pause: Pause, on: bool) -> Value {
     change(settings, pause.key(), json!(on))
 }
 
+/// All that is in force, for another server.
+#[must_use]
+pub fn whole(settings: &Value) -> Value {
+    let now = Activity::read(settings);
+    if now.custom() {
+        patch("custom", Some(now.profile), now.overrides())
+    } else {
+        choose(now.profile)
+    }
+}
+
 /// The seconds of the profile in force: what one interval goes back to.
 #[must_use]
 pub fn default_seconds(settings: &Value, interval: Interval) -> u64 {

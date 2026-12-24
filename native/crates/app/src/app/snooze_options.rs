@@ -3,6 +3,7 @@
 //! when the focus leaves the list.
 
 use rune::TextEdit;
+use talia_native_client::everywhere::Change;
 use talia_native_client::settings;
 use talia_native_client::snooze_options::{self as options, Choice, Day, LONGEST, MOST, Unit};
 use talia_native_client::time::Millis;
@@ -201,6 +202,7 @@ impl Main {
         let number = self.snooze_options.sends;
         let payload = settings::patch(options::KEY, options::written(&list));
         self.snooze_options.sent = Some(list);
+        self.share_for_all(Change::Patch(payload.clone()));
         self.change_settings_then(payload, move |main| {
             if main.snooze_options.sends == number {
                 main.snooze_options.sent = None;

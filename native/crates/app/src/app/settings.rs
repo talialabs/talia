@@ -12,6 +12,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, Follow, News, commits};
 
+use super::everywhere::SHARED;
 use super::{App, Main};
 
 /// A section of the settings page.
@@ -297,7 +298,14 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
-        self.open_settings_about(page, None);
+        // From one shared page to another, the machine that was picked stays picked.
+        let shared = |page: &Page| SHARED.contains(page);
+        let stays = self.everywhere.alone
+            && shared(&page)
+            && self.settings.page.as_ref().is_some_and(shared);
+        let about = self.settings.about.clone().filter(|_| stays);
+        self.open_settings_about(page, about);
+        self.everywhere.alone = stays;
     }
 
     pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
@@ -471,7 +479,9 @@ impl Main {
     ) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
+        self.everywhere.saving += 1;
         self.call(call, |main, answer| {
+            main.everywhere.saving -= 1;
             answered(main);
             match answer {
                 Ok(settings) => main.settings_saved(settings),

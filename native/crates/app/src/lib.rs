@@ -110,6 +110,7 @@ mod environments_page;
 mod events_scenes;
 mod events_view;
 mod everything_view;
+mod everywhere_scenes;
 pub mod failed;
 pub mod fault_reports_scenes;
 mod fault_reports_view;

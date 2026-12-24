@@ -9,12 +9,13 @@ use std::collections::HashMap;
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 use talia_native_client::browser_settings;
+use talia_native_client::everywhere::Change;
 use talia_native_client::layout_prefs;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
 use talia_native_client::shell::groups::{self, Mode, Rules};
 use talia_native_client::thread_pulls::Sort;
-use talia_native_client::{Store, limits, settings, time};
+use talia_native_client::{Store, limits, time};
 
 use super::settings::Page;
 use super::{App, Main};
@@ -293,43 +294,28 @@ impl Main {
         Some(store.device().value(key))
     }
 
-    /// Changes a setting of the server for the page's scope.
+    /// Changes a setting of the server for the page's scope, and with it that of the other servers
+    /// where the page is about all of them.
     pub fn change_scoped(&mut self, key: &str, value: Value) {
-        let head = preferences::head(key);
-        // A field of an object: all projects' patch names it alone, a project's entry is whole.
-        let field = key
-            .strip_prefix(head)
-            .and_then(|rest| rest.strip_prefix('.'));
-        let scope = self.settings_scope().filter(|_| preferences::scoped(key));
-        if let Some(project) = scope {
-            let value = match field {
-                Some(field) => {
-                    let held = preferences::effective(&self.held_settings(), Some(project));
-                    let mut whole = held[head].clone();
-                    whole[field] = value;
-                    whole
-                }
-                None => value,
-            };
-            self.change_project(head, Some(value));
+        let change = Change::value(key, value);
+        if self.settings_scope().is_some() && preferences::scoped(key) {
+            self.change_project(change);
         } else {
-            let value = match field {
-                Some(field) => [(field.to_owned(), value)]
-                    .into_iter()
-                    .collect::<serde_json::Map<_, _>>()
-                    .into(),
-                None => value,
-            };
-            self.change_settings(settings::patch(head, value));
+            let payload = change.payload(&self.held_settings(), None);
+            self.share_for_all(change);
+            self.change_settings(payload);
         }
     }
 
     /// Has the project of the page's scope take over `key` again.
     pub fn inherit(&mut self, key: &str) {
-        self.change_project(preferences::head(key), None);
+        self.change_project(Change::Inherit {
+            key: key.to_owned(),
+        });
     }
 
-    fn change_project(&mut self, key: &str, value: Option<Value>) {
+    /// Makes a change of the project the page is about.
+    pub(super) fn change_project(&mut self, change: Change) {
         let Some(project) = self.settings_scope().map(str::to_owned) else {
             return;
         };
@@ -338,7 +324,8 @@ impl Main {
             self.settings_failed("This project is no longer available.".to_owned());
             return;
         }
-        let payload = preferences::project_patch(&self.held_settings(), &project, key, value);
+        let payload = change.payload(&self.machine_settings(), Some(&project));
+        self.share(change, &project);
         self.send_project_entry(&project, payload);
     }
 

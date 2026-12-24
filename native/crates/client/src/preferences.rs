@@ -20,7 +20,7 @@
 //! A page in `app::preferences::SCOPED_PAGES` has the picker in its head: all projects, or one. A project
 //! can have its own value of the keys in [`SCOPED`]; its page shows what it takes over and leads
 //! back to it. The table does this by itself. A row of your own reads [`effective`], and writes with
-//! `Main::change_scoped` and `Main::inherit`. There is no choice of machine: a window has one.
+//! `Main::change_scoped` and `Main::inherit`. Which servers that is for is `app/everywhere.rs`.
 
 use std::io;
 use std::sync::OnceLock;

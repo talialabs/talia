@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
+use talia_native_client::everywhere::Change;
 use talia_native_client::time::Millis;
 use talia_native_client::turns::resume;
 
@@ -47,6 +48,7 @@ impl Main {
             return;
         }
         let patch = resume::patch(self.server_config().settings(), mode);
+        self.share_for_all(Change::Compaction(mode));
         self.change_settings(json!({ "patch": patch }));
     }
 

@@ -8,6 +8,7 @@ use talia_native::app::places::Step;
 use talia_native::app::settings::Page;
 use talia_native::app::upkeep::Field;
 use talia_native::{SIZE, host_with, settings_scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::preferences::{Return, setting};
 use talia_native_client::upkeep::background::Interval;
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -553,8 +554,7 @@ async fn served(home: &Home) -> (Server, String) {
     (server, link)
 }
 
-/// Types the days of a server's threads and leaves the field as it is.
-fn type_days(runtime: &mut Runtime<App>, days: &str) {
+fn open_days(runtime: &mut Runtime<App>) {
     until(runtime, "the project and the settings", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| {
@@ -569,6 +569,10 @@ fn type_days(runtime: &mut Runtime<App>, days: &str) {
     until(runtime, "the threads settings", |runtime| {
         runtime.find("set-days-before-auto-settle").is_some()
     });
+}
+
+/// Types the days of a server's threads and leaves the field as it is.
+fn type_days(runtime: &mut Runtime<App>, days: &str) {
     type_over(runtime, "set-days-before-auto-settle", days);
     assert_ne!(settings_of(runtime)["sidebarAutoSettleAfterDays"], 30);
 }
@@ -584,6 +588,7 @@ fn what_is_typed_before_a_quit_is_at_the_server_at_the_next_start() {
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
+    open_days(&mut runtime);
     type_days(&mut runtime, "30");
     runtime.request_quit(QuitReason::User);
     drop(runtime);
@@ -599,6 +604,17 @@ fn what_is_typed_before_a_quit_is_at_the_server_at_the_next_start() {
 
 #[test]
 fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
+    type_with_two_servers(true);
+}
+
+#[test]
+fn what_is_typed_for_all_servers_is_sent_to_both() {
+    type_with_two_servers(false);
+}
+
+/// Types days on the page of the second of two servers, picked there or for all, and shows the
+/// first.
+fn type_with_two_servers(picked: bool) {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let (first, second) = (Home::new(), Home::new());
     let (one, one_link) = tokio.block_on(served(&first));
@@ -623,6 +639,18 @@ fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
     });
     let later = runtime.state.machines.current.clone().expect("shown");
 
+    open_days(&mut runtime);
+    if picked {
+        runtime.update(|app, _| app.open_settings_of(&later, Page::Threads));
+        settle(&mut runtime);
+    }
+    until(&mut runtime, "the first server's settings", |runtime| {
+        let parked = runtime.state.machines.parked(&earlier);
+        parked.is_some_and(|main| {
+            matches!(main.view.connection, Connection::Connected { .. })
+                && main.server_config().loaded()
+        })
+    });
     type_days(&mut runtime, "30");
     runtime.update(|app, tx| app.switch_machine(&earlier, tx));
     until(&mut runtime, "the days, where they were typed", |runtime| {
@@ -634,7 +662,13 @@ fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.server_config().loaded())
     });
-    assert_ne!(settings_of(&runtime)["sidebarAutoSettleAfterDays"], 30);
+    if picked {
+        assert_ne!(settings_of(&runtime)["sidebarAutoSettleAfterDays"], 30);
+    } else {
+        until(&mut runtime, "the days at the other too", |runtime| {
+            settings_of(runtime)["sidebarAutoSettleAfterDays"] == 30
+        });
+    }
     drop(runtime);
     tokio.block_on(one.kill());
     tokio.block_on(two.kill());

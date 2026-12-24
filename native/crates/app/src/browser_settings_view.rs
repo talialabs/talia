@@ -9,7 +9,7 @@ use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
 use crate::app::settings::Choice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, section, way_back};
@@ -187,10 +187,7 @@ fn field(look: &Look, main: &Main, which: Field, label: &'static str, width: f32
 }
 
 fn edited(app: &mut App, which: Field) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.browser_field_mut(which),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.browser_field_mut(which)))
 }
 
 fn commit(app: &mut App, which: Field) {
@@ -279,10 +276,7 @@ fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
         .label(format!("Rename {}", one.name))
         .width(Some(200.0))
         .text_style(SMALL)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.profile_name_field_mut(&edited),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.field(|main| Some(main.profile_name_field_mut(&edited))))
         .on_change(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.profile_name_typed(&typed);

@@ -2,6 +2,7 @@
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
+use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 
 use super::{Field, back_to, edited, for_all, input_events, locked, policy, section};
@@ -9,8 +10,8 @@ use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
-use crate::preferences_view::marked;
-use crate::settings_page::{Pick, pick, setting, switch};
+use crate::preferences_view::{differs, marked};
+use crate::settings_page::{Pick, pick, setting, setting_noted, switch};
 
 pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let settings = &*main.upkeep_settings();
@@ -67,7 +68,9 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .collect();
     let reset = reset.filter(|_| main.settings_scope().is_none());
     let controls = for_all(look, main, "backgroundActivity", controls);
-    let profile = setting(look, "Background activity", &about, reset, controls).help(
+    let note = differs(look, main, BACKGROUND);
+    let title = "Background activity";
+    let profile = setting_noted(look, title, &about, note, reset, controls).help(
         "This shared policy gates background work such as Git refreshes and provider health \
              probes after their individual intervals elapse.",
     );
@@ -89,11 +92,12 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 main.set_keeps_awake(!awake);
             }
         });
-    let keep = setting(
+    let keep = setting_noted(
         look,
         "Keep awake while agents work",
         "Stop the computer from going to sleep while agents are working, and let it sleep once \
          they finish. Closing a laptop lid still puts it to sleep.",
+        differs(look, main, "keepAwakeWhileAgentsWork"),
         reset.filter(|_| main.settings_scope().is_none()),
         for_all(
             look,

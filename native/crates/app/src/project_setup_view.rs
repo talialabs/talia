@@ -25,10 +25,10 @@ use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::around;
+use crate::preferences_view::{around, differs, listed};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
-    switch,
+    setting_noted, switch,
 };
 use crate::sign_in_view::button;
 use crate::threads_page::mode_about;
@@ -230,8 +230,21 @@ fn detail(
         .child(heading(look, "Project"))
         .child(card(look, first))
         .child(heading(look, "Defaults"))
+        .children(also_changed(look, main))
         .child(defaults(look, main, layer, &id))
         .children(below)
+}
+
+/// The project is on other servers too, whose defaults change with these.
+fn also_changed(look: &Look, main: &Main) -> Option<El> {
+    let others = main.settings_go_to();
+    (!others.is_empty()).then(|| {
+        text(format!("Also changed on {}.", listed(others)))
+            .key("also-changed")
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+    })
 }
 
 fn title_lens(app: &mut App) -> &mut rune::TextEdit {
@@ -512,10 +525,11 @@ fn model_row(
         Some(note) => format!("Model for new threads in this project. {note}"),
         None => "Model for new threads in this project.".to_owned(),
     };
-    setting(
+    setting_noted(
         look,
         "Model",
         &about,
+        differs(look, main, rules::MODEL),
         inherited(look, main, project, rules::MODEL, "default model"),
         controls,
     )
@@ -659,17 +673,19 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
 
     let mut rows = vec![
         model,
-        setting(
+        setting_noted(
             look,
             "Workspace",
             "Where new threads in this project start.",
+            differs(look, main, rules::WORKSPACE),
             row_of(rules::WORKSPACE, "default workspace"),
             vec![workspace],
         ),
-        setting(
+        setting_noted(
             look,
             "Permissions",
             "Permissions for new threads in this project.",
+            differs(look, main, rules::ACCESS),
             row_of(rules::ACCESS, "default permissions"),
             vec![permissions],
         ),
@@ -681,10 +697,11 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             look,
             main,
             "automatic-pull",
-            setting(
+            setting_noted(
                 look,
                 "Automatically pull",
                 "Keep this project's default branch current when the checkout is clean.",
+                differs(look, main, rules::AUTO_PULL),
                 row_of(rules::AUTO_PULL, "automatic pull"),
                 vec![toggle(
                     look,
@@ -698,10 +715,11 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 )],
             ),
         ),
-        setting(
+        setting_noted(
             look,
             "Agent browser access",
             "Allow agents in this project to use the shared browser.",
+            differs(look, main, rules::BROWSER),
             row_of(rules::BROWSER, "browser access"),
             vec![toggle(
                 look,
@@ -715,18 +733,20 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             )],
         )
         .key("default-browser"),
-        setting(
+        setting_noted(
             look,
             "Default merge method",
             "Pull requests in this project start with this method.",
+            differs(look, main, rules::MERGE_METHOD),
             row_of(rules::MERGE_METHOD, "default merge method"),
             vec![merge],
         )
         .key("default-merge"),
-        setting(
+        setting_noted(
             look,
             "Submodules",
             "How new worktrees in this project populate git submodules.",
+            differs(look, main, rules::SUBMODULES),
             row_of(rules::SUBMODULES, "worktree submodules"),
             vec![submodules],
         )
