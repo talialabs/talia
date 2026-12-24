@@ -334,7 +334,12 @@ const states = () => [
   thread("failed", failed(ago(35)), unseen),
   thread("failed-wordless", failed(ago(34), { lastError: "``` \n```" }), unseen),
   thread("failed-seen", failed(ago(33)), { lastVisitedAt: ago(33) }),
-  thread("failed-without-a-run", { latestRunId: null }, failed(ago(32))),
+  thread("failed-without-a-run", failed(ago(32)), {
+    latestRunId: null,
+    latestRunRequestedAt: null,
+    latestRunStartedAt: null,
+    latestRunCompletedAt: null,
+  }),
   thread("limited", failed(ago(31), { lastErrorClass: "usage_limit" })),
   thread("plan", done(ago(29)), { interactionMode: "plan", hasActionableProposedPlan: true }),
   thread("plan-left", done(ago(28)), { hasActionableProposedPlan: true }),

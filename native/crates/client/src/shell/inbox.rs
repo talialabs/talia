@@ -245,6 +245,17 @@ pub fn sections<'a>(
         let kind = section_of(it.row, group(it).is_some(), how.list, how.before, how.now);
         parts.entry(kind).or_default().push(*it);
     }
+    if how.list == (List::Sections { working: false }) {
+        // What works came after the others: of two with one time, the user's order decides.
+        for kind in [Kind::NeedsYou, Kind::Idle, Kind::Group] {
+            if let Some(rows) = parts.get_mut(&kind) {
+                rows.sort_by(|a, b| {
+                    let key = |it: &Placed<'a>| (&it.row.made_sort, it.row.id.as_str(), it.server);
+                    key(a).cmp(&key(b))
+                });
+            }
+        }
+    }
     let mut of = |kind| parts.remove(&kind).unwrap_or_default();
 
     let mut pinned = of(Kind::Pinned);
@@ -298,13 +309,6 @@ pub fn sections<'a>(
         .collect();
     lifted.sort_by_key(|((why, at), _)| (*why, Reverse(*at)));
     let mut idle = of(Kind::Idle);
-    if how.list == (List::Sections { working: false }) {
-        // What works came after the others: of two that stirred at once, the user's order decides.
-        idle.sort_by(|a, b| {
-            let key = |it: &Placed<'a>| (&it.row.made_sort, it.row.id.as_str(), it.server);
-            key(a).cmp(&key(b))
-        });
-    }
     idle.sort_by_key(|it| Reverse(it.row.stirred));
     let mut working = of(Kind::Working);
     by_send(&mut working);
