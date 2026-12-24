@@ -118,6 +118,8 @@ fn group_menu(app: &mut App, dark: bool) {
 /// A second server, one of whose threads has the id of one of the first.
 fn servers(app: &mut App, dark: bool) {
     listed(app, dark);
+    // The shown server is this computer's own: its rows name no machine.
+    app.show_as_own();
     let mut other = Box::new(Main::new(Server::Scripted(Vec::new())));
     other.environment = "Build box".into();
     other.quotes.environment = ELSEWHERE.into();

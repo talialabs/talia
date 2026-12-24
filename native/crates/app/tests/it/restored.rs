@@ -171,8 +171,9 @@ fn restored_pull_requests_beside_the_list_are_read_when_each_server_connects() {
     });
 }
 
-/// The pane of a terminal, measured as its view does it.
+/// The pane of a terminal, measured as its view does it. The server has no shell of it.
 fn terminal(main: &mut Main) {
+    main.hear_terminals(&serde_json::json!({"type": "snapshot", "terminals": []}));
     main.open_surface(Surface::Terminal("term-1".to_owned()));
     main.terminal_cell("term-1", 8.0, 16.0);
     main.terminal_area("term-1", 480.0, 480.0, 16.0);

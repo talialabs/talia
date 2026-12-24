@@ -18,6 +18,7 @@ use crate::agent_sign;
 use crate::app::links::{Followed, Named, Read, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::composer;
 use crate::icons;
 use crate::issues_view::{avatar, state_sign};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -167,7 +168,8 @@ pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };
-    let opened = match main.follow_link(url, browser) {
+    let followed = composer::follow(main, tx, |main| main.follow_link(url, browser));
+    let opened = match followed {
         Followed::Done => true,
         Followed::Browser(url) => tx.open_url(&url).is_ok(),
         Followed::Nothing => false,
@@ -185,7 +187,7 @@ pub(crate) fn open_web(app: &mut App, url: &str, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return tx.open_url(url).is_ok();
     };
-    match main.follow_link(url, browser) {
+    match composer::follow(main, tx, |main| main.follow_link(url, browser)) {
         Followed::Done => true,
         Followed::Browser(url) => tx.open_url(&url).is_ok(),
         Followed::Nothing => false,

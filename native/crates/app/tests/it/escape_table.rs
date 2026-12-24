@@ -38,11 +38,16 @@ fn named(runtime: &mut Runtime<App>, name: &str) {
     settle(runtime);
 }
 
-const OPEN: [Open; 5] = [
+const OPEN: [Open; 6] = [
     Open {
         scene: "subagent-beside",
         opener: |runtime| click(runtime, "more"),
         shown: "option:cancel",
+    },
+    Open {
+        scene: "lineage",
+        opener: |runtime| click(runtime, "lineage-actions"),
+        shown: "disconnect-session",
     },
     Open {
         scene: "turns",

@@ -586,12 +586,16 @@ fn a_folder_is_published_to_a_real_server_s_scripted_github() {
     tokio.block_on(server.kill());
 }
 
-/// Has the streaming agent keep the address the server gives it for its tools, and on the prompt
-/// `show a page` call `html_render` there as an agent does, saying what came back.
+/// Has the streaming agent keep the address the server gives it for its tools. On the prompt
+/// `show a page` it calls `html_render` there as an agent does, saying what came back; on `send two
+/// messages` it calls `send_to_user` three times between its own words, once with nothing to send.
 const SHOWS: &str = r#"    if request.get("subtype") == "mcp_set_servers":
         TOOLS.update(request.get("servers", {}).get("t3-code", {}))
     if kind == "user" and prompt_of(frame) == "show a page":
         show_a_page()
+        continue
+    if kind == "user" and prompt_of(frame) == "send two messages":
+        send_two_messages()
         continue
 "#;
 
@@ -620,25 +624,79 @@ def tool(method, params, number=None):
 SESSION_HEADERS = {}
 
 
-def show_a_page():
-    page = {"html": "<h1>Lamp hours</h1><p>Seven tonight.</p>", "title": "Lamp hours", "height": 260}
+def connect():
     tool("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                         "clientInfo": {"name": "scripted", "version": "1"}}, 1)
     tool("notifications/initialized", {})
-    answer = tool("tools/call", {"name": "html_render", "arguments": page}, 2)
-    content = answer.get("result", {}).get("content", [{"type": "text", "text": json.dumps(answer)}])
     system("init", cwd=os.getcwd(), model="claude-sonnet-4-6", tools=[], mcp_servers=[],
            permissionMode="bypassPermissions", slash_commands=[], claude_code_version="2.1.353")
-    call = {"type": "tool_use", "id": "toolu_page", "name": "mcp__t3-code__html_render", "input": page}
-    turn_block(call, {"type": "input_json_delta", "partial_json": json.dumps(page)})
-    said = {"type": "tool_result", "tool_use_id": "toolu_page", "content": content}
+
+
+def use(number, name, given):
+    answer = tool("tools/call", {"name": name, "arguments": given}, number)
+    done = answer.get("result", {"isError": True})
+    content = done.get("content", [{"type": "text", "text": json.dumps(answer)}])
+    called = f"toolu_{number}"
+    call = {"type": "tool_use", "id": called, "name": "mcp__t3-code__" + name, "input": given}
+    turn_block(call, {"type": "input_json_delta", "partial_json": json.dumps(given)})
+    said = {"type": "tool_result", "tool_use_id": called, "content": content,
+            "is_error": bool(done.get("isError"))}
     say({"type": "user", "message": {"role": "user", "content": [said]}})
-    turn_block({"type": "text", "text": "There it is."}, {"type": "text_delta", "text": "There it is."})
+
+
+def words(text):
+    turn_block({"type": "text", "text": text}, {"type": "text_delta", "text": text})
+
+
+def show_a_page():
+    connect()
+    use(2, "html_render", {"html": "<h1>Lamp hours</h1><p>Seven tonight.</p>", "title": "Lamp hours", "height": 260})
+    words("There it is.")
     result("There it is.", False)
+
+
+def send_two_messages():
+    connect()
+    words("I look at the lamp first.")
+    use(2, "send_to_user", {"message": "**Draft** for the keeper:\n\n> The lamp is lit.\n\n- oil: full\n- wick: `new`"})
+    use(3, "send_to_user", {})
+    words("Now the log.")
+    use(4, "send_to_user", {"message": "The log has [seven nights](https://example.org/log)."})
+    words("Which of them do I send?")
+    result("Which of them do I send?", False)
 
 
 for line in sys.stdin:
 "#;
+
+/// The app on the first thread of a server whose agent calls the server's tools.
+fn with_tools(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
+    let path = home.path().join("claude.py");
+    let agent = std::fs::read_to_string(&path).expect("the agent");
+    let limit = "    if kind == \"user\" and prompt_of(frame) == \"meet the limit\":";
+    assert!(agent.contains(limit) && agent.contains("for line in sys.stdin:\n"));
+    let agent = agent
+        .replacen("for line in sys.stdin:\n", SHOW, 1)
+        .replacen(limit, &format!("{SHOWS}{limit}"), 1);
+    std::fs::write(&path, agent).expect("the agent");
+    repository(home);
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let mut runtime = app(home);
+    paired(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.frame(FRAME);
+    (server, runtime)
+}
 
 #[test]
 fn a_page_an_agent_shows_through_a_real_server_is_drawn_and_enlarged() {
@@ -649,30 +707,7 @@ fn a_page_an_agent_shows_through_a_real_server_is_drawn_and_enlarged() {
         eprintln!("no chrome-headless-shell here: skipped");
         return;
     }
-    let path = home.path().join("claude.py");
-    let agent = std::fs::read_to_string(&path).expect("the agent");
-    let limit = "    if kind == \"user\" and prompt_of(frame) == \"meet the limit\":";
-    assert!(agent.contains(limit) && agent.contains("for line in sys.stdin:\n"));
-    let agent = agent
-        .replacen("for line in sys.stdin:\n", SHOW, 1)
-        .replacen(limit, &format!("{SHOWS}{limit}"), 1);
-    std::fs::write(&path, agent).expect("the agent");
-    repository(&home);
-    let (server, link) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
-        let session = server.pair().await;
-        server.create_project(&home, &session).await;
-        server.create_thread(&session, "one", "First thread").await;
-        let link = server.new_pairing_url(&session).await;
-        (server, link)
-    });
-    let mut runtime = app(&home);
-    paired(&mut runtime, &link);
-    until(&mut runtime, "the thread", |runtime| {
-        let main = runtime.state.main();
-        main.is_some_and(|main| main.thread().is_some())
-    });
-    runtime.frame(FRAME);
+    let (server, mut runtime) = with_tools(&tokio, &home);
     runtime.click("composer");
     enter(&mut runtime, "show a page");
     until(&mut runtime, "the page's picture", |runtime| {
@@ -687,4 +722,66 @@ fn a_page_an_agent_shows_through_a_real_server_is_drawn_and_enlarged() {
         runtime.find("close-page").is_none()
     });
     drop(server);
+}
+
+#[test]
+fn messages_an_agent_sends_through_a_real_server_stand_as_its_own_words() {
+    use talia_native_client::thread::{Kind, Status};
+
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    let (server, mut runtime) = with_tools(&tokio, &home);
+    runtime.click("composer");
+    enter(&mut runtime, "send two messages");
+    until(&mut runtime, "the end of the turn", |runtime| {
+        has_answer(runtime, "Which of them do I send?")
+            && !runtime.state.main().is_some_and(|main| main.is_running())
+    });
+    settle(&mut runtime);
+
+    let main = runtime.state.main().expect("the main screen");
+    let items = &main.thread().expect("the thread").items;
+    let sent: Vec<(String, String)> = { items.iter() }
+        .filter_map(|item| match &item.kind {
+            Kind::SentMessage(text) => Some((item.id.clone(), text.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent.len(), 2, "{items:?}");
+    let failed = { items.iter() }.filter(|item| matches!(item.kind, Kind::Tool(_)));
+    let failed: Vec<Status> = failed.map(|item| item.status).collect();
+    assert_eq!(failed, [Status::Failed], "the empty one is a step");
+
+    // The turn is over and its steps are folded: what it sent stays, in order, over the answer.
+    let shown = |runtime: &Runtime<App>, words: &str| {
+        let all = runtime.elements();
+        let mut found = all.iter().filter(|one| {
+            let texts = [&one.accessible_name, &one.text, &one.label];
+            { texts.into_iter().flatten() }.any(|text| text.contains(words))
+        });
+        found.next().map(|one| one.rect[1])
+    };
+    let places = [
+        "Worked for",
+        "Draft for the keeper",
+        "seven nights",
+        "Which of them do I send?",
+    ]
+    .map(|words| shown(&runtime, words).unwrap_or_else(|| panic!("no {words}")));
+    assert!(places.is_sorted(), "{places:?}");
+    assert_eq!(shown(&runtime, "Sent a message"), None);
+    assert_eq!(shown(&runtime, "Now the log."), None, "it is folded");
+    assert_eq!(shown(&runtime, "**Draft**"), None, "it is Markdown");
+
+    // It is quoted as an answer is, by its item, which has no message.
+    let key = format!("text:{}", sent[0].0);
+    runtime.update(|_, tx| tx.select_all_text(&key));
+    until(&mut runtime, "what can be cited", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.citable().is_some())
+    });
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.citable().expect("a quote").message, sent[0].0);
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

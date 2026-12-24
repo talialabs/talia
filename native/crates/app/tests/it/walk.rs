@@ -34,13 +34,13 @@ fn under_the_header(element: &ElementInfo) -> bool {
 }
 
 /// What comes up over a page: the cards of a link or an issue while the pointer rests on it, and the
-/// lists of a page, such as a pull request's labels or people, those of the Diff tab and the card's
-/// other repositories. A control whose middle lies under such a list ("Comment on this line", "Copy
+/// lists of a page, such as a pull request's labels or people, those of the Diff tab, the card's
+/// other repositories and those of the message field, which stand over it. A control whose middle lies under such a list ("Comment on this line", "Copy
 /// file path") is not in reach while it is open: a press between its rows ends at the list. The
 /// scenes without a list press it.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 11] = [
+const OVER_THE_PAGE: [&str; 12] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
@@ -52,6 +52,7 @@ const OVER_THE_PAGE: [&str; 11] = [
     "views-menu",
     "repositories-picker",
     "device-tools",
+    "menu",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
@@ -486,6 +487,31 @@ fn a_screenshot_is_saved_when_the_tools_over_its_button_are_closed() {
     assert!(drawn(&runtime));
     assert!(in_reach(&runtime).is_none(), "the tools lie over it");
     runtime.click("device-tools-close");
+    settle(&mut runtime);
+    let here = in_reach(&runtime).expect("nothing lies over it");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
+/// The list of the models stands over the field and its buttons, and a press on it that none of its
+/// rows takes ends there. The button under it works once it is closed.
+#[test]
+fn files_are_attached_when_the_list_over_the_button_is_closed() {
+    let mut runtime = Screens {
+        screen: "model-favourites",
+    }
+    .open();
+    let attach = "button \"Attach files\"";
+    let drawn = |runtime: &Runtime<App>, what: &dyn Fn(&ElementInfo) -> bool| {
+        let all = runtime.elements().into_iter();
+        all.filter(|one| !one.exiting).find(|one| what(one))
+    };
+    let button = drawn(&runtime, &|one| name(one) == attach).expect("it is drawn");
+    let list = drawn(&runtime, &|one| one.key.as_deref() == Some("menu")).expect("a list");
+    println!("the button {:?}, the list {:?}", button.rect, list.rect);
+    let in_reach =
+        |runtime: &Runtime<App>| { controls(runtime).into_iter() }.find(|one| name(one) == attach);
+    assert!(in_reach(&runtime).is_none(), "the list lies over it");
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
     settle(&mut runtime);
     let here = in_reach(&runtime).expect("nothing lies over it");
     assert_eq!(press(&mut runtime, &here), Some(true));

@@ -362,7 +362,7 @@ pub fn answer_call(main: &mut Main) {
 /// The edit's row open, and the Diff tab at what it changed.
 pub(crate) fn call(app: &mut App) {
     let Some(main) = app.main_mut() else { return };
-    main.toggle("fold:first-words");
+    main.toggle("turn-fold:r1");
     main.toggle("group:thought");
     main.toggle("edit");
     let thread = main.thread_id().map(str::to_owned);

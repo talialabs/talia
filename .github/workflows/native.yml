@@ -3,9 +3,7 @@
 name: Native app
 
 on:
-  push:
-    branches: [main]
-    paths: ["native/**", "crates/talia-json/**", "crates/talia-contracts-rpc/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
+  # Not by a push to `main`: task.yml checks that as a whole, and a Mac for every merge would leave none for a version.
   # A commit on a branch that changes these: `gh workflow run native.yml --ref <branch>` (bin/away does it).
   # Pushes to ci/** would not do: those branches are pushed over each other, so a push counts as a change of
   # `native` when only the branch before it had none.
@@ -25,8 +23,7 @@ on:
 
 concurrency:
   group: native-${{ github.ref }}
-  # On `main` a run is finished before the newest one starts: a push every half hour cancelled the Mac build each time.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

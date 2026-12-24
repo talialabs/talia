@@ -7,17 +7,27 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::forks::Agents;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, poll};
+use talia_native::app::{App, Main, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::forks::Origins;
+use talia_native_client::forks::lineage::Sessions;
 use talia_native_client::shell::ShellView;
+use talia_native_client::tabs::Direction;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use super::{answered, asked};
+use crate::double_press::{middle, places, press, wait};
+use crate::held_keys::tab_to;
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, scene_timed, settle};
+
+fn change(runtime: &mut Runtime<App>, run: impl FnOnce(&mut Main) + 'static) {
+    runtime.update(move |app, _| run(app.main_mut().expect("the main screen")));
+    settle(runtime);
+}
 
 fn refusal() -> Refusal {
     Refusal {
@@ -88,6 +98,134 @@ fn every_session_is_disconnected_in_turn() {
     answered(&mut runtime, second, Err(refusal()));
     let said = toast("Could not disconnect agent session", "");
     assert_eq!(toasted(&runtime), said);
+}
+
+/// The menu of "Lineage actions" stands over the card: no row of it gives way, and what a press
+/// beside the menu was on is not pressed.
+#[test]
+fn the_menu_stands_over_the_card_and_a_press_beside_it_only_closes_it() {
+    let mut runtime = scene("lineage");
+    let before = runtime.find("relative-t4").expect("the fork");
+    let asked = actions(&runtime).len();
+    runtime.click("lineage-actions");
+    settle(&mut runtime);
+    assert!(runtime.find("disconnect-session").is_some());
+    assert_eq!(runtime.find("relative-t4"), Some(before));
+    let fork = middle(places(&runtime, "relative-t4")[0]);
+    press(&mut runtime, fork);
+    settle(&mut runtime);
+    assert!(runtime.find("disconnect-session").is_none());
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert_eq!(actions(&runtime).len(), asked);
+}
+
+#[test]
+fn the_second_of_two_quick_presses_does_not_disconnect() {
+    let mut runtime = scene("lineage");
+    let asked = actions(&runtime).len();
+    wait(&mut runtime, 1.0);
+    let dots = middle(places(&runtime, "lineage-actions")[0]);
+    press(&mut runtime, dots);
+    press(&mut runtime, dots);
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), asked);
+}
+
+/// And so does a second Return, though the first one has put the keyboard on the entry. Once the
+/// menu has stood, Return chooses it.
+#[test]
+fn return_twice_on_the_dots_does_not_disconnect() {
+    thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    let mut runtime = scene_timed("lineage", || scenes::NOW + PASSED.get());
+    let asked = actions(&runtime).len();
+    wait(&mut runtime, 1.0);
+    tab_to(&mut runtime, "lineage-actions");
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+    }
+    assert_eq!(actions(&runtime).len(), asked);
+    assert!(runtime.find("disconnect-session").is_some());
+    PASSED.set(1_000);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let (_, payload) = super::asked(&runtime);
+    assert_eq!(payload["type"], "provider-session.detach");
+    assert!(runtime.find("disconnect-session").is_none());
+}
+
+#[test]
+fn the_menu_is_not_up_again_after_the_thread_was_left() {
+    for away in [
+        |runtime: &mut Runtime<App>| change(runtime, |main| main.open_thread("t4")),
+        |runtime: &mut Runtime<App>| change(runtime, |main| main.open_thread("t2")),
+    ] {
+        let mut runtime = scene("lineage");
+        runtime.click("lineage-actions");
+        settle(&mut runtime);
+        away(&mut runtime);
+        assert!(runtime.find("disconnect-session").is_none());
+        change(&mut runtime, |main| main.open_thread("t1"));
+        assert!(runtime.find("lineage-actions").is_some());
+        assert!(runtime.find("disconnect-session").is_none());
+    }
+}
+
+/// The thread is taken away elsewhere while the menu is up with another conversation under it, and
+/// its pane closes with it: what was in that pane says nothing more.
+#[test]
+fn the_menu_of_a_pane_that_closed_is_not_up_again() {
+    let mut runtime = scene("lineage");
+    // One above the other, where the card keeps its place beside them.
+    change(&mut runtime, |main| main.open_beside("t4", Direction::Down));
+    change(&mut runtime, |main| main.open_thread("t1"));
+    let before = main_of(&runtime).view.clone();
+    runtime.click("lineage-actions");
+    settle(&mut runtime);
+    assert!(runtime.find("disconnect-session").is_some());
+    change(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id != "t1");
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    assert!(main_of(&runtime).pane_of("t1").is_none(), "its pane stays");
+    let back = before.clone();
+    change(&mut runtime, move |main| {
+        main.show_at_once(back);
+        main.open_thread("t1");
+    });
+    change(&mut runtime, move |main| main.show_at_once(before));
+    assert!(runtime.find("lineage-actions").is_some());
+    assert!(runtime.find("disconnect-session").is_none());
+}
+
+/// The sessions end while the menu is up, and there are new ones later.
+#[test]
+fn the_menu_goes_with_the_sessions_and_stays_away() {
+    let mut runtime = scene("lineage");
+    let sessions = |main: &mut Main, ids: &[&str]| {
+        let mut view = main.view.clone();
+        let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+        let open = ids.iter().map(|id| ((*id).to_owned(), "ready".to_owned()));
+        thread.origins = Arc::new(Origins {
+            sessions: Sessions {
+                sessions: open.collect(),
+                ..Sessions::default()
+            },
+            ..Origins::default()
+        });
+        main.show_at_once(view);
+    };
+    runtime.click("lineage-actions");
+    settle(&mut runtime);
+    change(&mut runtime, move |main| sessions(main, &[]));
+    assert!(runtime.find("disconnect-session").is_none());
+    assert!(runtime.find("lineage-actions").is_none());
+    change(&mut runtime, move |main| sessions(main, &["s2"]));
+    assert!(runtime.find("lineage-actions").is_some());
+    assert!(runtime.find("disconnect-session").is_none());
 }
 
 #[test]

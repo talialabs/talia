@@ -95,7 +95,8 @@ pub struct Queued {
     /// The id of the message that waits.
     pub message: String,
     pub text: String,
-    pub attachments: usize,
+    /// What it carries, as the server stores it.
+    pub attachments: Vec<Value>,
     /// A guest's message the owner can take away, not rewrite.
     pub editable: bool,
 }
@@ -197,6 +198,17 @@ pub struct Item {
     pub message: Option<String>,
 }
 
+impl Item {
+    /// What a quote names it by. A text sent with `send_to_user` has no message of its own.
+    #[must_use]
+    pub fn quoted_as(&self) -> Option<&str> {
+        match self.kind {
+            Kind::SentMessage(_) => Some(&self.id),
+            _ => self.message.as_deref(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// The app of an MCP server that a call shows, after the call's own row.
@@ -273,6 +285,8 @@ pub enum Kind {
     Page(Box<crate::html::Page>),
     /// A widget for a phone's home screen that the agent saved.
     HomeWidget,
+    /// Markdown the agent sent with `send_to_user`: its own words, and never a turn's answer.
+    SentMessage(String),
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -541,6 +555,10 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 |name: &str| crate::html::saved_home_widget(name, &item.output, &item.status);
             if name.as_deref().is_some_and(saved) {
                 return Some(Kind::HomeWidget);
+            }
+            let sent = |name: &str| crate::sent_message::of(name, &item.output, &item.status);
+            if let Some(text) = name.as_deref().and_then(sent) {
+                return Some(Kind::SentMessage(text));
             }
             let viewed = item.viewed_image_path.take();
             let viewed = viewed.as_deref().and_then(pictures::viewed_path);
@@ -968,7 +986,7 @@ pub struct Gap(pub String);
 /// What the queue needs of a message.
 struct Said {
     text: String,
-    attachments: usize,
+    attachments: Vec<Value>,
     editable: bool,
 }
 
@@ -1624,7 +1642,7 @@ impl ThreadFold {
                 run: run.id.clone(),
                 message: run.user_message_id.clone().unwrap_or_default(),
                 text: said.text.clone(),
-                attachments: said.attachments,
+                attachments: said.attachments.clone(),
                 editable: said.editable,
             })
         });
@@ -1713,7 +1731,7 @@ impl ThreadFold {
             let said = Said {
                 editable: message.context["guest"].is_null(),
                 text: message.text,
-                attachments: message.attachments.len(),
+                attachments: message.attachments.clone(),
             };
             self.said.insert(message.id, said);
         }

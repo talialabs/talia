@@ -15,6 +15,7 @@ use talia_native::{SIZE, pulls_scenes, scenes};
 use talia_native_client::client::Event;
 use talia_native_client::{Action, Refusal, Store};
 
+use crate::threads::wait_out_a_double_click;
 use crate::{scene_with, settle};
 
 const DESK: &str = "env-desk";
@@ -326,7 +327,8 @@ fn a_change_another_machine_may_have_made_is_not_called_a_failure() {
     );
 
     reach(&mut runtime, "pull-merge");
-    LATER.set(LATER.get() + 500);
+    LATER.set(LATER.get() + 800);
+    wait_out_a_double_click(&mut runtime);
     poll(&mut runtime);
     reach(&mut runtime, "pull-merge");
     drive(&mut runtime, &mut told);

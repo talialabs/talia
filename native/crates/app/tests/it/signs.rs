@@ -25,7 +25,6 @@ const PLACES: &[(&str, &str)] = &[
     ("settings_page.rs", "a provider and a model in the settings"),
     ("providers_view.rs", "a provider that is added"),
     ("row_samples_view.rs", "the sample rows of the settings"),
-    ("limits.rs", "the limits over the message field"),
     ("usage_view.rs", "the usage page"),
     ("usage_limits_view.rs", "the page of the limits"),
     (

@@ -23,6 +23,9 @@ each value stands the file and the line it is from. The colours are the app's (`
 - What a server says or a timer brings lands at once. The places whose change is to be seen ask
   for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
   still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
+- One exception: a surface that changes its size (`surface.rs`) glides also on a server's news, as
+  the pill above the composer does. Its content is at its new place at once, its bottom edge stays,
+  and `still_since` keeps a press off it while it moves.
 - Never moves: a list that is loaded, that comes whole again, or that is another server's; words
   that are streamed; anything while the person drags.
 - A menu floats. It never pushes what is under it.
@@ -46,3 +49,10 @@ each value stands the file and the line it is from. The colours are the app's (`
 4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
    point, or a tenth of opacity.
 5. Somebody other than its builder looks at the frames and writes down what they saw.
+
+## Approved pictures
+
+`pictures/` has each part in each state, and each change at its start, middle and end, as CI's Linux
+machine draws it. CI is red when a picture looks otherwise, or a part asks for a frame at rest. A
+look that changed on purpose brings its new pictures in the same commit; the lead who merges opens
+them and says so. How: `tools/parts-video/README.md`.

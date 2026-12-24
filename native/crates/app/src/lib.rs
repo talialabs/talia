@@ -130,6 +130,7 @@ mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
+pub mod front;
 pub mod git_actions;
 mod glance_card_view;
 mod glance_scenes;
@@ -176,6 +177,7 @@ mod mcp_sign_in_scenes;
 mod media;
 pub mod mentions;
 pub mod menu;
+mod meter_scenes;
 pub mod microphone;
 mod missing_folder_view;
 mod model_editor_view;
@@ -517,7 +519,9 @@ fn host_in(
         });
     })
     // What may have cost a connection, or brought a server back.
-    .on_visibility(|app: &mut App, visible, _| {
+    .on_visibility(|app: &mut App, visible, tx| {
+        app.unseen = !visible;
+        app.hold_pictures(tx);
         if visible {
             app.woke(Wake::Seen);
         }
@@ -852,7 +856,7 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
 /// Behind an open dialog the window's outermost element hears no press; this one does, so that a
 /// press that closes a dialog counts as the first of a double press too ([`steady`]).
 fn hears_every_press() -> El {
-    el().key("presses")
+    el().key(front::PALETTE_PLACE)
         .absolute(0.0, 0.0)
         .modal_exempt(true)
         .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
@@ -866,7 +870,9 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    broadcast_view::shown(app, drawn(app, cx))
+    let drawn = drawn(app, cx);
+    front::seen(app, &drawn);
+    broadcast_view::shown(app, drawn)
 }
 
 fn drawn(app: &App, cx: &mut Cx<App>) -> El {
@@ -880,6 +886,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
+    // Every `help` of this window.
+    cx.help_look(talia_native_parts::tooltip::look(look.paint()));
     let main = match &app.screen {
         Screen::Pairing(form) => {
             let page = pairing::view(app, form, dark).grow(1.0);
@@ -1000,10 +1008,19 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    short_list::top::menu(app, main, dark, &mut menus);
     small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
+    // The card's own menu, whose press is of the pane the card is of.
+    if let Some(talk) = talk.filter(|_| expanded) {
+        let mut card = Vec::new();
+        main.with_pane(talk, |main| {
+            forks_view::lineage_menu(app, main, dark, &mut card);
+        });
+        menus.extend(card.into_iter().map(|menu| pane_view::own(talk, menu)));
+    }
     if expanded {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -1060,6 +1077,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(beside.filter(|_| alone).and_then(card))
         .children(floating.into_iter().flatten())
         .children(talk.map(|_| panel::toggle(look, width, expanded)))
+        // What the parts float over the window, such as the lists of the message field: over the
+        // panes and the card, under every dialog.
+        .child(talia_native_parts::popover::layer())
         .children(plan::overlays(app, main, dark))
         .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))

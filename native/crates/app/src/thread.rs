@@ -42,6 +42,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
+                .child(pane_view::room(main))
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
                 .children(
@@ -298,7 +299,6 @@ pub(crate) fn row_at(
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
-    let before = index.checked_sub(1).and_then(|at| main.rows.get(at));
     let around = match &entry.row {
         Row::Item(item) => match &item.kind {
             Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
@@ -322,7 +322,6 @@ pub(crate) fn row_at(
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
-        joined: before.is_some_and(|before| rows::is_own(&before.row)),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -361,7 +360,7 @@ pub(crate) fn row_at(
         entry.version,
         (dark, shown.look.math, shown.look.stamp, written),
         now,
-        (tight, shown.joined),
+        tight,
         (
             drawn,
             around.clone(),
@@ -440,7 +439,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     match row {
         Row::Member(_) => 28.0,
         Row::Viewed { .. } => 176.0,
-        Row::Group { .. } => 32.0,
+        Row::Group { .. } => 36.0,
         Row::Item(item) => match &item.kind {
             Kind::User {
                 text, attachments, ..
@@ -448,7 +447,9 @@ pub(crate) fn estimate(row: &Row) -> f32 {
                 let media = if attachments.is_empty() { 0.0 } else { 200.0 };
                 lines(text, 75) * 22.0 + 68.0 + media
             }
-            Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
+            Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text) => {
+                lines(text, 95) * 26.0 + 12.0
+            }
             Kind::Page(page) => f32::from(u16::try_from(page.height).unwrap_or(u16::MAX)) + 12.0,
             Kind::HomeWidget => 70.0,
             // As tall as an app stands before it says.

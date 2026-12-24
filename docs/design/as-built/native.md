@@ -110,13 +110,15 @@ What `native/` does with a thread. The layout of the workspace is in
   is on the next part's choice, as in the web app.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
-  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
   guard: one press does nothing on a button that answers an approval or a question when that button
   has just come to where the pointer rests, by a new card, a list that closes, a new message or a
   card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
   (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
   so is one that was on the button before. The press is not given to what was there before.
   `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  Send, Stop and "Resume thread" take each other's place by themselves (a dictation that ends without
+  words, a turn that ends) and are marked too; their presses go through `keys::meant_here`.
   `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
 - Escape never takes the keyboard from a message field, the thread's or a side chat's
   (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
@@ -150,6 +152,19 @@ The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at 
 Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
 button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
 act there. A test counts the stops: a new button in a card belongs after the card.
+
+- What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
+  for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
+  anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
+  commit, scripts, tabs, recent threads), nor the same entry of a Mac's menu bar, which gets a key the window has left;
+  behind an `alertdialog` none at all. What works in a dialog is in `Main::passes_dialog`. The palette, the settings,
+  the usage page and the theme editor ask their own state. `keys::uncovered` stays for keys without a modifier: it
+  also knows menus, but answers after the key was taken. `tests/it/modal_keys.rs` opens every dialog of every scene
+  and presses every command.
+  Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
+  a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -288,6 +303,18 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- One that the server already runs is only attached to: `terminal.open` with another
+  folder or other surroundings would restart it and end what runs in it. So a tab that
+  is not new waits for the server's list (`subscribeTerminalMetadata`), or for the word
+  that there is none.
+- Every terminal the server lists for a thread on the screen has a tab, also one that
+  another client or an action of an older version left (`take_in_terminals`): next to
+  the thread's other terminals, else behind the conversation, where ⌘J puts them too. Its × ends the shell also when the tab was never looked at.
+- A project action runs in the thread's idle terminal, the one in front first, and shows
+  it (`terminal_for_an_action`). It gets a new one when all are busy, when the server's
+  list is not known, or when the action stops on settle; a setup script's shell is never
+  used. As in the web app, a second press before the server has said that the first one
+  runs goes to the same terminal.
 - A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
@@ -726,7 +753,9 @@ task).
   written in, above the threads and not while searching; the latest begun first,
   and the open one says what it said when it was opened. A thread with words or
   attachments not sent has a pen, a tint and "Discard draft", unless it is the
-  open one. "New thread" takes only an empty one, so a written one stays.
+  open one. "New thread" takes only an empty one, so a written one stays. One
+  that is not on the window then starts with the settings' model again, not with the
+  one picked in it before (`Main::start_over`); a picked access stays.
   Discarding moves what was written into the offer of "Undo" at the sidebar's
   foot (`app/notices/undo.rs`, with `thread.undo`), where it lives as long as
   the offer: the files on disk go at the next write, so a quit in those seconds
@@ -873,6 +902,22 @@ children of the card, keyed `slot-<block>`, so that a press or the focus is kept
 grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
 takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
 first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
+
+The session and week rows (`app/limits.rs`) come from `client/limits.rs` `details`, compared with the redesigned card's
+own code (`tests/upstream/details_limits.mjs`, which reads that checkout): the thread's login alone, or the hubs it goes
+through (pooled by `usage/pools.rs`), and no row where the server never reported limits. One provider with one account
+and at most two windows has plain rows; else a row folds them, shut at first where there is a week, remembered per
+server and login. "Set up" shows to a session that may allow the access: it opens the Usage page while that page's
+question is open, and else the login's card in the settings, which has the switch. Not drawn: the reset beside a short window's name (the web's row is too narrow
+for it too), the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
+where the agent compacts by itself (the threshold is on the wire and not read).
+
+The machine's row ends with the preferred editor's button and what opens the list of editors (`git_actions.rs`); where
+the order parts "Open in" from the machine, it has a row of its own with the same chooser. No editor's own icon is
+drawn (each would need its notice). An action row without an action reads "Add action" and keeps its chevron: the
+folder's `t3.json` is read only when that list opens, so the card cannot know whether it offers any. The Changes row
+draws no base: it is in the row's help and read out with the exact counts, which are shortened from 100,000 on
+(`details_card::change_total`, compared with the card's own rule in `tests/upstream/details_totals.mjs`).
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
@@ -965,7 +1010,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   app access.
 - Once a second machine is known, every step of "Add project" and its two forms say
   which machine they work on ("On Desk"), and say so when it is not connected
-  (`app/src/app/adding.rs`, `add_project::machine`).
+  (`add_project::machine`). It starts with the choice of that machine, from those
+  that are connected and may add one (for a new project, also have a folder for
+  them); if only one can, it is taken without asking, and named. The dialog and the
+  forms then are the chosen server's own, while the window goes on showing its
+  server, so no step can ask or tell another machine; the window goes to the
+  machine when the project is there. A machine that left in between is said to be
+  away, and none takes its place (`app/src/app/adding.rs`). Not as the web app has
+  it: a row has no environment id and no pin button (the shown machine is marked
+  "Shown now", pinned ones come first), "New project" of the palette asks for the
+  machine first instead of in its form, and with no machine left a sentence says so
+  instead of an offer to connect one. A session whose rights are not known yet
+  counts as one that may; the server then refuses. A part that has only one
+  server's screen opens it with `Main::ask_add_project`, and the app asks for the
+  machine at its next step.
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list
@@ -1145,7 +1203,7 @@ is said of a refusal; held against the web's code by
   inline in the web's components, so it is not held against its code.
 - Saving a title or description reads the host first and sends only over the text
   the rewriting began with; else it shows the new text and waits for a second
-  press. "Close with comment" takes a second press, not sooner than 400 ms and
+  press. "Close with comment" takes a second press, not sooner than 0.7 s and
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
@@ -1294,7 +1352,7 @@ timeline and body previews are held against the web's code by
   and files are kept, the oldest not on screen go first, and all of a pull
   request's when its page is left. Each is scaled to 1600 points and refused
   over 32 MB or 32 million pixels. A failed one stays failed until pressed.
-  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
+  HEIC and TIFF cannot be drawn here and are links, on Linux AVIF too.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -1385,6 +1443,10 @@ ended.
 - The provider's suggested next prompt stands as the field's placeholder
   (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
   that run's away.
+  It is not offered while a dictation for that field runs, as in the web app.
+- While a dictation for what the field holds runs, the round button is Send, never Stop or "Resume
+  thread": a press stops the recording and sends once the words are there. Words for something else than
+  the field holds now (a question came meanwhile) are shown in the box over it.
 
 ## What is written in the message field
 
@@ -1857,10 +1919,21 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 `app/src/dictation_view.rs` (the button, the live words, Settings → Voice).
 `client/tests/upstream/dictation.mjs` records the web app's own code.
 
-- The microphone is open exactly while the button says "Finish voice input".
+- The microphone is open exactly while the button says "Stop voice input".
   Stopping, sending, another thread or server, a settings page and a closed window
   close it, and the tick closes it for anything else the open screen does not show.
   On macOS the system's question comes first; nothing is open until it is allowed.
+- The button is 32 wide in every state, because Send stands beside it.
+- The words so far stand in the message field while its draft is empty
+  (`app/dictation/live_words.rs`, `dictation_view::in_field`), else in a box over
+  it; comments always have the box. They are a drawing in the field's place: the
+  draft does not have them, and what is sent is read from the draft, which gets
+  the final transcript. The field is pinned over their height and has no
+  placeholder and no caret meanwhile. Rune plays no entrance for what no key or
+  press caused, so the fade is reckoned from the clock and drawn at 30 pictures a
+  second, only while a word fades. One text with coloured ranges, not a box a word:
+  lines break as in the field and right-to-left words keep their order. With
+  reduced motion the words are there at once (refurnish shows none).
 - Words stay with what they were said for. If an agent has asked or a question
   has gone meanwhile, they are kept there or with the message, and not sent. A
   send that waits for them is dropped if an approval has appeared since. Return
@@ -2211,6 +2284,10 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
+  A link to a thread (`composer::follow`) gives the message field of that thread the caret, also
+  where it is open in another pane, as the web app does when it opens a thread. Without it the
+  caret stayed in the thread that was left, and Escape stopped its run (finding 603). Where that
+  thread has no field to write in, `note_link` leaves the caret nowhere.
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
@@ -3124,6 +3201,31 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
 
+## Pictures that move, and formats
+
+`app/src/app/moving.rs`; Rune's features `animated`, `avif`, `bmp` and `icc`.
+
+- GIF, animated WebP and animated PNG play in a message, an answer, a file's page, the viewer, a pull request and
+  over the message field (its tile). A still copy is shown first; the frames take its place once a thread of
+  their own has read them.
+- Only what is painted asks for its next frame, so one that is scrolled away, in a hidden tab or behind another page
+  costs no processor time. All stand still under reduced motion, while the window is covered or minimised, and under
+  the settings and the usage page. (The web app plays them under reduced motion too.) Once reduced motion is switched
+  off they go on with the next thing that draws the window.
+- Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file, two more frames and the canvas they
+  are drawn on. One of more than 4 million dots stands still (2560 x 1440 plays): Rune keeps at most 64 MiB of
+  canvases, eight bytes a dot, and reads neither to its end when two in view need more. The same can still happen
+  to three of 2560 x 1440 or five of 1920 x 1080 that are seen at once.
+- One that comes back into the message field because it could not be sent stands still in its tile.
+- Measured on GitHub's Mac with a GIF of 800 x 600 dots, 20 frames a second, 20 s, 6.2 MB: 28 % of a core in the
+  tile, 46 % in the viewer (the tile plays on beside it), nothing under the settings or minimised; 110 MB before
+  it, 193 MB at the end. That Mac has reduced motion switched on: `accessibilityDisplayShouldReduceMotion`.
+- The clipboard gets the first frame.
+- BMP is drawn. AVIF: a Mac's system reads it; on Linux an installed `libdav1d` or `libheif`, otherwise the picture is
+  shown as one that cannot be read. An AVIF that moves is not read. Colour profiles in the file are followed.
+- Not drawn, where the web app has a decoder of its own: HEIC and TIFF. Rune's `heif` wants a library that a Mac does
+  not come with, and it has no TIFF.
+
 ## A newer version of this app
 
 `client/src/releases.rs` reads the list of releases, `app/src/app/releases.rs` says when and what was found,
@@ -3966,9 +4068,14 @@ on this device (`sidebarThreadList`) and holds at once.
 - A wake by the clock and results that no longer count as unread move rows without any news from a
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
-- The search, its results, the top line and the project folders are those of the cards.
-- Not there: rows that slide to a new place, the fork's own top line, and the alarm clock of a snoozed
-  row.
+- The first row has search, the project filter and a new thread beside the ways (`short_list/top.rs`), in a
+  list of 256 and wider; a narrower one has the two rows of the cards. The mark stands there
+  only where there is room, so not at 256.
+- A difference from the fork: in a list under 318 the open field takes the place of Hide, Back and Forward
+  too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
+  field then shows one letter of what is typed, or none.
+- The results of a search and the project folders are those of the cards.
+- Not there: rows that slide to a new place.
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
   `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
 - `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
@@ -4381,6 +4488,11 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 - `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
   page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::SentMessage`: the text an agent sent with `send_to_user` (`client/src/sent_message.rs`, compared with
+  `sentMessageFromToolItem`). Only a call that is done and did not fail is one; any other is the tool's row. It draws as
+  an answer does (Markdown, links, pictures, skills) and can be cited, by its item since it has no message. It is no
+  answer: it ends no turn, has no copy button, fork or reading aloud, and no fold hides it. As in the web app the find in
+  the thread does not look in it. Unlike there, an "Insight" in it is a card, as in an answer.
 - `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
   upstream's phone app only.
 - `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app
@@ -4415,7 +4527,7 @@ of a thread's pull requests and the card over the one in the details.
 - A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
 - A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
 - A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
-- The microphone while it works: "Finish voice input", "Cancel voice input".
+- The microphone while it works: "Stop voice input", "Cancel voice input".
 - A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
 - A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 
@@ -4467,6 +4579,12 @@ A row of one that the thread has a record of has the hover card of `SubagentTool
 glance card's machine with a part of its own, and comes after 200 ms of a resting pointer or of the
 keyboard's focus. "Close right panel" puts the whole panel away and keeps its tabs. Unlike the web app:
 the card names a branch or folder in one line with no middle cut.
+
+"Lineage actions" (thread-55) is the app's usual menu under "⋯", over the card
+(`forks_view::actions_menu`), not a line in it: a line that came up there pushed the helper rows down,
+and a press meant for a helper ended the agent session. It is closed when the button leaves the window
+(an empty element in it, named by the thread, says so), so it is not up again on coming back. The web
+app calls the button "More thread actions"; ours kept its name.
 
 ## A long refusal stays on its dialog (226)
 
@@ -4524,6 +4642,34 @@ is taken down by itself does not send a secret typed in it, which was not finish
 secret typed in "Add provider" is named by the question before a quit. A quit the system forces
 (`quit` in `app.rs` without the request) waits for nothing.
 
+## One line per finished turn
+
+`timeline::Folds` says how work is folded, from two switches of this device:
+
+- `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
+  has one line above its last answer, however often it was steered. The answers before each steer stay
+  in sight.
+- With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
+  app has it by default.
+- `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
+
+`rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
+use too): one that runs, is held, or is the latest and was stopped, had something in it stopped, or
+failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+turn has the same rows with the setting and without (a test compares the running ones over the web
+app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
+cut off, until a newer turn begins. A turn that was cancelled before it started counts as held only while
+no later one has started. Refurnish keeps only a stopped turn open so; a failed one it folds
+at once, except its error and last answer.
+
+What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
+every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
+that failed; the line of a turn that failed only says so, and starts closed; "Run interrupted" is under the
+opened line; a turn that a
+subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
+is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
+went on to its end; more than three subagents are cut to three with the rest behind a press.
+
 ## Fold each turn's work
 
 The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
@@ -4541,8 +4687,13 @@ says "Limited at" with no words under it; the strip says them.
 
 Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
 by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
-rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
-failed setup or a waiting request.
+rows by estimated height, not a box that scrolls.
+
+At its end the "Working" line of a folded turn says one thing, the first of these: an approval that
+waits (a press goes to its card and answers nothing), a question that waits (a press opens it and gives
+the message field the keyboard), "Reconnecting", failed tests, a failed setup of the worktree, else the
+lines changed. The warnings stand before it. As in the web app, a request inside a subagent's own
+thread is not said there.
 
 ## Skipped runs kept
 
@@ -4570,7 +4721,7 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   shows nothing until the server does. "Try again" of an old message and what an app of an MCP
   server sends have no such row.
 - A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
-  has its mark and "waiting to be read".
+  has its three dots (below).
 - Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
   none blinks. A file's card says "Sending…" and cannot be saved.
 - `Main::hear` gives the row its time: a key's handler knows none.
@@ -4646,6 +4797,26 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
   (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
   "Check again".
 - Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
+## Lines of work in the conversation
+
+Refurnish's `WorkLog.tsx`: every line of the agent's work (a tool call, a group, a divider, a wake, a
+compaction, a fork marker, a notice) is `rows::work_line` (24 high, a 16 pt sign in a column of 24,
+`look::WORK`) with the space of `rows::apart` under it; none has a rule. A new kind of line uses
+both. The "Working" line keeps a rule only for a thread without a message field (one that runs under
+another), as refurnish does.
+
+Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
+fork lines (`plain` and `signed`) and the line of a context handoff (`context_handoff_view`) keep
+the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
+indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+counts can go (refurnish wraps it), and its duration is not in its label.
+
+A message not read yet, or still on its way, has three dots beside its bubble and no words
+(`events_view::pending` and `beside`); the words are in the help and the label. They are the one loop
+in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
+
+`turn_fold_view.rs` (the Labs switch) still has its own larger head with a rule under it.
 
 ## The logo
 

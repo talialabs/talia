@@ -54,6 +54,14 @@ const edit = (id, run, second) =>
   item("file_change", id, run, second, { fileName: "plan.md", additions: 4, deletions: 1, changes: [] });
 const tool = (id, run, second, toolName) =>
   item("dynamic_tool", id, run, second, { toolName, input: {}, output: "ok" });
+// A call that failed has words to send too, and is a step all the same.
+const sent = (id, run, second, rest = {}) =>
+  item("dynamic_tool", id, run, second, {
+    toolName: "mcp__t3-code__send_to_user",
+    input: { message: "The seeds are in the shed." },
+    output: { sentMessage: "The seeds are in the shed." },
+    ...rest,
+  });
 const stopped = (id, run, second) =>
   item("run_interrupt_result", id, run, second, { message: "Stopped", status: "interrupted" });
 const error = (id, run, second, failure) =>
@@ -359,6 +367,59 @@ const CASES = [
       { ...said("n2", "r1", 30, "The south bed is done."), delivery: "async" },
       command("c2", "r1", 45),
       said("a1", "r1", 90),
+    ],
+  },
+  {
+    name: "messages sent to the user",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      sent("m1", "r1", 10),
+      command("c2", "r1", 20),
+      sent("m2", "r1", 30, { status: "failed" }),
+      sent("m3", "r1", 40, { output: { sentMessage: "The seeds are in the shed.", isError: true } }),
+      sent("m4", "r1", 50),
+      command("c3", "r1", 60),
+      said("a1", "r1", 90),
+    ],
+  },
+  {
+    name: "a message sent to the user and no answer",
+    runs: [run("r1", 1, 0, 40), run("r2", 2, 100, 120)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      sent("m1", "r1", 30),
+      user("u2", "r2", 100),
+      sent("m2", "r2", 110),
+    ],
+  },
+  {
+    name: "a message sent to the user by a replaced attempt",
+    runs: [run("r1", 1, 0, 100)],
+    attempts: [attempt("a1", "r1", 1, "n1", "superseded", 0, 30), attempt("a2", "r1", 2, "n2", "completed", 30, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4, { nodeId: "n1" }),
+      sent("m1", "r1", 9, { nodeId: "n1" }),
+      user("u2", "r1", 30, "steer"),
+      command("c2", "r1", 45, { nodeId: "n2" }),
+      { ...said("a9", "r1", 90), nodeId: "n2" },
+    ],
+  },
+  {
+    name: "a replaced attempt that answered and then sent a message to the user",
+    runs: [run("r1", 1, 0, 100)],
+    attempts: [attempt("a1", "r1", 1, "n1", "superseded", 0, 30), attempt("a2", "r1", 2, "n2", "completed", 30, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4, { nodeId: "n1" }),
+      { ...said("a8", "r1", 7), nodeId: "n1" },
+      sent("m1", "r1", 9, { nodeId: "n1" }),
+      user("u2", "r1", 30, "steer"),
+      command("c2", "r1", 45, { nodeId: "n2" }),
+      { ...said("a9", "r1", 90), nodeId: "n2" },
     ],
   },
 ];

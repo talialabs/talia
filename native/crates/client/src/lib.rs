@@ -182,6 +182,7 @@ pub mod secret;
 pub mod secrets_page;
 pub mod send;
 pub mod sent;
+pub mod sent_message;
 pub mod settings;
 pub mod shell;
 pub mod short_list;

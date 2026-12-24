@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# The build folder of `rewrite` for whoever compiles something close to it: with the compiled workspace crates and the
+# The build folder of `main` for whoever compiles something close to it: with the compiled workspace crates and the
 # compiler's own incremental state, which GitHub's caches (rust-cache) leave out. As artifacts: caches are seen by one
 # branch only and have room for 10 GB.
-#   scripts/ci-warm get native|server    unpacks the newest one that fits. Exit code 1: there is none
-#   scripts/ci-warm pack native|server <folder>   packs the one here into <folder>/warm.tar.zst (warm.yml)
-#   scripts/ci-warm name native|server
+#   scripts/ci-warm get <area>            unpacks the newest one that fits. Exit code 1: there is none
+#   scripts/ci-warm pack <area> <folder>  packs the one here into <folder>/warm.tar.zst (warm.yml)
+#   scripts/ci-warm name <area>
+# Areas: native, server (what builds and tests need), native-check, server-check (what check and clippy need: less than half as much to fetch).
 # Cargo compiles a crate again when a source file is younger than the last build, and a checkout is always younger. So the
 # files whose text is the same as when it was built get an old time.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 area=$2 target=target
-[ "$area" != native ] || target=native/target
+[ "${area%-check}" != native ] || target=native/target
 # Not the lock file: cargo compiles anew what another version of a dependency touches, and most branches differ a little there.
 name() {
   { rustc --version; cat rust-toolchain.toml; uname -m; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"

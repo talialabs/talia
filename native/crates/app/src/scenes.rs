@@ -100,6 +100,7 @@ pub type Scene = fn(&mut App);
 const PARTS: &[&[(&str, Scene)]] = &[
     FIRST,
     crate::glance_scenes::ALL,
+    dictation_scenes::SCENES,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
@@ -162,6 +163,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
     crate::broadcast_scenes::ALL,
+    crate::meter_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -708,6 +710,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
+    ("lineage-menu", |app| forks_scenes::lineage_menu(app, false)),
+    ("lineage-menu-dark", |app| {
+        forks_scenes::lineage_menu(app, true)
+    }),
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
@@ -983,10 +989,7 @@ const FIRST: &[(&str, Scene)] = &[
             false,
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
-        open(
-            app,
-            &["fold:first-words", "group:thought", "run-tests", "edit"],
-        );
+        open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
@@ -2263,7 +2266,7 @@ fn run_failed_elsewhere(app: &mut App, dark: bool) {
     );
 }
 
-fn waiting(reply: Reply) -> Waiting {
+pub(crate) fn waiting(reply: Reply) -> Waiting {
     Waiting {
         pending: true,
         reply,
@@ -2272,7 +2275,7 @@ fn waiting(reply: Reply) -> Waiting {
     }
 }
 
-fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
+pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
     Kind::Approval(Approval {
         request: request.into(),
         what: what.into(),
@@ -2486,7 +2489,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         message: String::new(),
         text: "Then update the notes for the keeper.".into(),
-        attachments: 0,
+        attachments: Vec::new(),
         editable: true,
     }]
     .into();

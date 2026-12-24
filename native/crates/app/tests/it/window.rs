@@ -199,11 +199,11 @@ fn a_fold_opens_and_leaves_the_other_rows_as_they_are() {
     runtime.update(|app, _| {
         app.main_mut()
             .expect("the main screen")
-            .toggle("fold:first-words")
+            .toggle("turn-fold:r1")
     });
     let closed = versions(&runtime);
     assert_eq!(closed.len(), 3, "{closed:?}");
-    runtime.click("fold:first-words/fold");
+    runtime.click("turn-fold:r1/fold");
     settle(&mut runtime);
     let open = versions(&runtime);
     assert!(open.len() > 8, "{open:?}");
@@ -257,12 +257,18 @@ fn a_new_project_action_is_written_and_saved() {
     assert!(runtime.find("action-form").is_some());
 }
 
+/// The action that was started last; its terminal is opened after it.
+fn last_run(runtime: &Runtime<App>) -> Option<&Action> {
+    let mut all = actions(runtime).iter().rev();
+    all.find(|one| matches!(one, Action::Run(_)))
+}
+
 #[test]
 fn an_action_of_the_project_runs_and_its_output_goes_away_on_request() {
     let mut runtime = scene("actions");
     runtime.click("run-action");
     settle(&mut runtime);
-    let last = actions(&runtime).last();
+    let last = last_run(&runtime);
     assert!(
         matches!(last, Some(Action::Run(script)) if script.command == "cargo test"
             && script.cwd == "/work/lighthouse"),
@@ -273,7 +279,7 @@ fn an_action_of_the_project_runs_and_its_output_goes_away_on_request() {
     settle(&mut runtime);
     runtime.click("run-action-1");
     settle(&mut runtime);
-    let last = actions(&runtime).last();
+    let last = last_run(&runtime);
     assert!(
         matches!(last, Some(Action::Run(script)) if script.command == "cargo clippy"),
         "{last:?}"

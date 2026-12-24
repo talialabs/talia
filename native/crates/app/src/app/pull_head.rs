@@ -25,8 +25,6 @@ use super::pull_machines::Refused;
 const WITHIN: Duration = Duration::from_secs(120);
 /// How long "Approve" asks to be pressed again (the web app's).
 const ASKS_FOR: Millis = 3_000;
-/// A second press sooner than this is the same hand still pressing.
-const TOO_SOON: Millis = 400;
 const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 
 #[derive(Default)]
@@ -256,6 +254,10 @@ impl Main {
         })
     }
 
+    pub(crate) fn approval_asked(&self) -> Option<Millis> {
+        self.pull_head.armed.as_ref().map(|armed| armed.at)
+    }
+
     /// The first press asks, a second one while it asks approves the head that is shown.
     pub(crate) fn approve_pull(&mut self, page: &str, head: Option<&str>, now: Millis) {
         self.note_time(now);
@@ -271,19 +273,16 @@ impl Main {
             return;
         }
         let head = head.unwrap_or_default().to_owned();
-        let asked = { self.pull_head.armed.as_ref() }.filter(|armed| {
+        let asked = { self.pull_head.armed.as_ref() }.is_some_and(|armed| {
             armed.page == shown.key && armed.head == head && now < armed.at + ASKS_FOR
         });
-        let Some(asked) = asked.map(|armed| armed.at) else {
+        if !asked {
             self.disarm_pulls();
             self.pull_head.armed = Some(Armed {
                 page: shown.key,
                 head,
                 at: now,
             });
-            return;
-        };
-        if now < asked + TOO_SOON {
             return;
         }
         self.disarm_pulls();

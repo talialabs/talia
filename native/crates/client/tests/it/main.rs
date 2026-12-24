@@ -457,6 +457,7 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
     client.act(Action::Run(Script {
         thread: THREAD.to_owned(),
         terminal: "term-1".to_owned(),
+        reused: false,
         name: action.name.clone(),
         command: action.command.clone(),
         cwd: row.cwd.clone(),

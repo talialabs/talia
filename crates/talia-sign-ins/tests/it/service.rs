@@ -554,7 +554,16 @@ async fn nothing_uses_a_login_that_still_ends() {
     }
     assert!(world.admits("claudeAgent").is_ok());
     start("twin").await.unwrap();
-    world.sign_ins.close().await;
+    // This one too may ignore that it is asked to end, and time is the test's.
+    let close = world.sign_ins.close();
+    tokio::pin!(close);
+    loop {
+        tokio::select! {
+            biased;
+            () = &mut close => break,
+            () = world.clock.advance(Duration::from_secs(3)) => {}
+        }
+    }
 }
 
 /// Whether a reset costs credit twice depends on the key it is asked for with.

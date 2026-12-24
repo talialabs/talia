@@ -104,10 +104,10 @@ impl Worker {
                 }
                 let run = Run::new(script);
                 let payload = run.open();
-                let terminal = run.terminal.clone();
+                let (tag, input) = (run.tag(), run.input());
                 self.run = Some(run);
                 self.publish_run();
-                let origin = Origin::Terminal { terminal };
+                let origin = Origin::Terminal { tag, input };
                 self.call(link, "terminal.open", payload, origin).await
             }
             Action::HoldFamily {
@@ -123,11 +123,10 @@ impl Worker {
                     return Ok(());
                 };
                 self.publish_run();
-                if let Some(request) = run.request {
-                    link.interrupt(request).await?;
+                match run.request {
+                    Some(request) => link.interrupt(request).await,
+                    None => Ok(()),
                 }
-                self.call(link, "terminal.close", run.close(), Origin::Other)
-                    .await
             }
             Action::Details { item, open } => self.details(link, None, item, open).await,
             Action::DetailsOf { thread, item, open } => {

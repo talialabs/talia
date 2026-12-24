@@ -1,0 +1,68 @@
+# Some tests alone, on one commit: those that were red in a complete run, once more on the same commit or on a merge before it.
+# `~/talia-restart/bin/red-again` and `red-since` push a commit to ci-again/<run>-<n> with the tests in .github/again.json; scripts/ci-again
+# runs them and says of each what it did. The run is green when all of them were asked, whatever they answered.
+name: Again
+
+on:
+  push:
+    branches: ["ci-again/**"]
+
+concurrency:
+  group: again-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read # what earlier runs built
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_BUILD_JOBS: 4
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1"
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  areas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      areas: ${{ steps.areas.outputs.areas }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: areas
+        run: echo "areas=$(jq -c '[.tests[].area] | unique' .github/again.json)" >> "$GITHUB_OUTPUT"
+
+  again:
+    needs: areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        area: ${{ fromJSON(needs.areas.outputs.areas) }} # server, native, web
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: |
+          scripts/ci-warm get ${{ matrix.area == 'native' && 'native' || 'server' }} || true
+          name=server-$(scripts/ci-kept name)
+          if [ ${{ matrix.area }} != server ] && scripts/ci-kept get "$name" out; then mkdir -p target/debug && tar --zstd -xf out/server.tar.zst -C target/debug; echo SERVER=there >> "$GITHUB_ENV"; fi
+      - if: matrix.area == 'server'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - if: matrix.area == 'server'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: matrix.area == 'server'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-newest
+          restore-keys: chromium-${{ runner.os }}-
+      - if: matrix.area == 'web'
+        uses: ./.github/actions/upstream
+      - run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
+      - run: scripts/ci-again .github/again.json ${{ matrix.area }}

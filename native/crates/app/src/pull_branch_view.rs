@@ -11,6 +11,7 @@ use crate::app::notices::Notice;
 use crate::app::pull_branch::Drawn;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -43,10 +44,17 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
             let button = Button::new(words)
                 .variant(ButtonVariant::Neutral)
                 .disabled(busy)
-                .on_press(move |app: &mut App| {
-                    let now = app.time();
-                    act(app, |main| main.update_pull_branch(&drawn, &method, now));
-                })
+                .on_press(keys::confirms(
+                    move |main| {
+                        rebase
+                            .then(|| main.pull_action_asked("update-branch"))
+                            .flatten()
+                    },
+                    move |app: &mut App, _: &mut Tx| {
+                        let now = app.time();
+                        act(app, |main| main.update_pull_branch(&drawn, &method, now));
+                    },
+                ))
                 .build(&look.kit)
                 .key(key);
             // The other button of the two must not take the question back before it is asked.
@@ -165,16 +173,19 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
                 || unknown.is_some()
                 || main.pull_stack_held(),
         )
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            act(app, |main| {
-                if off {
-                    main.disable_pull_auto_merge(&drawn);
-                } else {
-                    main.enable_pull_auto_merge(&drawn, now);
-                }
-            });
-        })
+        .on_press(keys::confirms(
+            |main| main.pull_action_asked("enable-auto-merge"),
+            move |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                act(app, |main| {
+                    if off {
+                        main.disable_pull_auto_merge(&drawn);
+                    } else {
+                        main.enable_pull_auto_merge(&drawn, now);
+                    }
+                });
+            },
+        ))
         .build(&look.kit)
         .key(if off { "pull-auto-off" } else { "pull-auto" });
     // Only the button that asks: the rebase's question must survive this one.
@@ -243,10 +254,13 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
         .variant(ButtonVariant::Neutral)
         .icon(&icons::PLAY)
         .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            act(app, |main| main.press_pull_action(&drawn, ACTION, now));
-        })
+        .on_press(keys::confirms(
+            |main: &Main| main.pull_action_asked(ACTION),
+            move |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                act(app, |main| main.press_pull_action(&drawn, ACTION, now));
+            },
+        ))
         .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(220.0)
@@ -349,10 +363,13 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             let button = Button::new(words)
                 .variant(ButtonVariant::Ghost)
                 .disabled(busy || sent)
-                .on_press(move |app: &mut App| {
-                    let now = app.time();
-                    act(app, |main| main.press_pull_action(&drawn, action, now));
-                })
+                .on_press(keys::confirms(
+                    move |main: &Main| main.pull_action_asked(action),
+                    move |app: &mut App, _: &mut Tx| {
+                        let now = app.time();
+                        act(app, |main| main.press_pull_action(&drawn, action, now));
+                    },
+                ))
                 .build(&look.kit)
                 // As wide either way, so that the confirming press lands on it.
                 .min_w(if again.is_empty() { 0.0 } else { 180.0 })

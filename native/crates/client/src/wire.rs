@@ -445,7 +445,7 @@ pub struct Sent {
     pub text: String,
     /// The turn it is of.
     pub run_id: Option<String>,
-    pub attachments: Vec<serde::de::IgnoredAny>,
+    pub attachments: Vec<Value>,
     /// Quoted text, comments and the like, and who of a guest wrote it.
     pub context: Value,
     /// Set for what a finished task or a watch sends by itself.

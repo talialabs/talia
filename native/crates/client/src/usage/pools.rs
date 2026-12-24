@@ -59,6 +59,8 @@ pub struct Segment {
     pub restores: u8,
     /// Banked reset credits.
     pub credits: u64,
+    /// The login's window as it counts for the pool.
+    pub window: Window,
 }
 
 impl Segment {
@@ -103,6 +105,12 @@ pub enum Column {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PoolWindow {
     pub key: String,
+    /// The first login's window: its id, kind and name, as the provider gave them.
+    pub id: String,
+    pub kind: Kind,
+    pub name: String,
+    /// How much of the window's time is left, over the logins that have a clock.
+    pub time_left: Option<u8>,
     /// None where the window is the provider's only one and needs no name.
     pub label: Option<String>,
     pub description: Option<&'static str>,
@@ -668,7 +676,7 @@ fn family(window: &Window) -> (u8, String) {
     (2, key)
 }
 
-fn compare(driver: &str, left: &Window, right: &Window) -> std::cmp::Ordering {
+pub(crate) fn compare(driver: &str, left: &Window, right: &Window) -> std::cmp::Ordering {
     let kinds = kind_order(left.kind).cmp(&kind_order(right.kind));
     if driver != "antigravity" {
         return kinds;
@@ -853,9 +861,10 @@ fn pool_window(
         })
         .collect();
     let clock: f64 = clocked.iter().map(|one| one.2).sum();
-    let pace = (!clocked.is_empty()).then(|| {
+    let gone =
+        (!clocked.is_empty()).then(|| clocked.iter().map(|one| one.1 * one.2).sum::<f64>() / clock);
+    let pace = gone.map(|gone| {
         let used: f64 = clocked.iter().map(|one| one.0 * one.2).sum::<f64>() / clock;
-        let gone: f64 = clocked.iter().map(|one| one.1 * one.2).sum::<f64>() / clock;
         limits::pace_of(used, gone)
     });
     let mut resets: Vec<(&Member<'_>, Millis, u8)> = weighted
@@ -912,6 +921,7 @@ fn pool_window(
                 refills: reset.map_or(0.0, |_| one.refills),
                 restores: reset.map_or(0, |reset| reset.2),
                 credits: account.report.credits.unwrap_or_default(),
+                window: window.clone(),
             }))
         })
         .collect();
@@ -921,6 +931,10 @@ fn pool_window(
         .map(|reset| (reset.2, timed(reset.1, now)));
     Some(PoolWindow {
         key: pooled.id.clone(),
+        id: first.id.clone(),
+        kind,
+        name: first.label.clone(),
+        time_left: gone.map(|gone| round((1.0 - gone) * 100.0)),
         label: Some(first.label.clone()),
         description: None,
         remaining: round(100.0 - used.clamp(0.0, 100.0)),

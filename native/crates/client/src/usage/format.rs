@@ -49,7 +49,7 @@ pub(crate) fn fixed(value: f64, digits: usize, shortest: bool) -> String {
 }
 
 /// With commas between thousands.
-fn grouped(number: &str) -> String {
+pub(crate) fn grouped(number: &str) -> String {
     let (whole, rest) = number.split_once('.').unwrap_or((number, ""));
     let mut out = String::new();
     for (at, digit) in whole.chars().enumerate() {

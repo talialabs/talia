@@ -42,7 +42,6 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
-        joined: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -65,9 +64,7 @@ pub(super) fn view(
         // Its pictures are on the other machine.
         Row::Viewed { .. } => col(),
         Row::Item(item) => match own(&shown, read, item) {
-            Some(drawn) if rows::is_step(item) => {
-                col().pb(if tight { 0.0 } else { 8.0 }).child(drawn)
-            }
+            Some(drawn) if rows::is_step(item) => rows::apart(drawn, tight),
             Some(drawn) => drawn,
             None => rows::view(line, &shown),
         },
@@ -107,6 +104,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             .pb(10.0)
             .child(said(shown, &item.id, text, *streaming))
             .children(events_view::cut_off(look, item)),
+        Kind::SentMessage(text) => col().pb(10.0).child(said(shown, &item.id, text, false)),
         Kind::Plan { text, streaming } => plan(shown, item, text, *streaming),
         Kind::Agent(agent) => {
             let elsewhere = agent.remote.as_ref();
@@ -416,20 +414,32 @@ fn user(shown: &Shown, item: &Item) -> El {
         .items_center()
         .group_opacity(0.0, 1.0)
         .children(item.started.or(item.completed).map(|at| {
-            text(talia_native_client::time::clock(at, shown.now))
+            let time = text(talia_native_client::time::clock(at, shown.now))
                 .font(TINY)
-                .color(look.muted)
+                .color(look.muted);
+            match item.kind {
+                Kind::User {
+                    steer: Some(steer), ..
+                } => time.help(events_view::steer_about(steer)),
+                _ => time,
+            }
         }))
         .children(copy);
+    // A steer with no words has no bubble: its dots have a line of their own, under what was sent.
+    let dots = events_view::pending(look, item, shown.links);
+    let (bubble, bare) = match bubble {
+        Some(bubble) => (Some(events_view::beside(bubble, dots, 44.0)), None),
+        None => (None, dots.map(|dots| row().justify_end().child(dots))),
+    };
     col()
         .hover_group()
         .pt(24.0)
         .gap(8.0)
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
-        .children(events_view::steer_mark(look, item))
         .children(files)
         .children(bubble)
+        .children(bare)
         .children(events_view::ended(look, item))
         .child(meta)
 }

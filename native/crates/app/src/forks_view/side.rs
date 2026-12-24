@@ -17,7 +17,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
-use crate::details_card_view::{heading, section_body};
+use crate::details_card_view;
 use crate::dialogs;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
@@ -38,22 +38,19 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
         return None;
     }
     let running = lines.iter().filter(|line| line.running).count();
-    let heading = heading(look, "Side chats")
-        .key("side-chats-heading")
-        .children((running > 0).then(|| {
-            text(format!("{running} running"))
-                .font(TINY)
-                .color(look.muted)
-        }));
-    let listed = section_body().children(lines.into_iter().map(|line| entry(look, line)));
-    Some(
-        col()
-            .key("side-chats")
-            .role("group")
-            .label("Side chats")
-            .child(heading)
-            .child(listed),
-    )
+    let summary = match running {
+        0 => String::new(),
+        running => format!("{running} running"),
+    };
+    let rows = lines.into_iter().map(|line| entry(look, line)).collect();
+    Some(details_card_view::section(
+        look,
+        main,
+        "Side chats",
+        summary,
+        None,
+        rows,
+    ))
 }
 
 fn entry(look: &Look, line: SideLine) -> El {
@@ -211,13 +208,22 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 
 /// The field, and under it what the next message goes with: the composer's own line and lists.
 fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> El {
-    let list = choose::menu(look, main, now).filter(|_| main.menu_of() == Some(thread));
+    let before = pane_view::way_back(main, &format!("side-lists:{thread}"));
+    let list = choose::menu(look, main, now, before.clone(), false)
+        .filter(|_| main.menu_of() == Some(thread));
     col()
         .key("side-writing")
         .pb(6.0)
+        .child(el().key(before))
         .child(field(look, main, chat, thread))
-        .child(choose::line(look, main, Some(thread), true, false).mx(INSET))
-        .children(list)
+        // Before the line, whose other buttons stay over what closes a list. The line has a key, so
+        // that its buttons keep their place, and the keyboard, when a list comes or goes.
+        .children(list.into_iter().flatten())
+        .child(
+            choose::line(look, main, Some(thread), true, false)
+                .key("side-line")
+                .mx(INSET),
+        )
         .on_key(choose::key)
 }
 
@@ -442,7 +448,6 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
-        joined: (index.checked_sub(1).and_then(|at| chat.rows.get(at))).is_some_and(rows::is_own),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,

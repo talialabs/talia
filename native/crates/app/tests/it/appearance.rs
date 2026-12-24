@@ -565,7 +565,15 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
     assert!(!runtime.state.word_wrap());
     assert!(calls(&runtime, UPDATE).is_empty());
 
-    click(&mut runtime, "restore-defaults");
+    // A quick second press restores nothing, though the question would take an answer by then.
+    runtime.click("restore-defaults");
+    runtime.frame(crate::FRAME);
+    for pause in [0.1, 0.45] {
+        crate::double_press::wait(&mut runtime, pause);
+        runtime.click("restore-confirm");
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("restore-question").is_some() && !runtime.state.word_wrap());
     wait_out_a_double_click(&mut runtime);
     runtime.click("restore-confirm");
     settle(&mut runtime);
@@ -601,6 +609,7 @@ fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
         ("proactivePanelsEnabled", json!(true)),
         ("resizeImageAttachments", json!(false)),
         ("toolCallVisibility", json!("zen")),
+        ("oneFoldPerTurn", json!(false)),
         ("openThreadsAtLastUserMessage", json!(true)),
         ("screenReaderAnnouncements", json!("everything")),
         ("screenReaderWindowTitle", json!(true)),
@@ -622,7 +631,7 @@ fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
     let said = format!("{:?}", runtime.elements());
     let listed = "This will reset: Show usage consumed, Time format, Project Grouping, Project \
         order, Open subagents, pull requests, and changes panels proactively, Resize image \
-        attachments, Tool calls in chat, Open threads at your last message, Screen reader \
+        attachments, Tool calls in chat, One line per finished turn, Open threads at your last message, Screen reader \
         announcements, Screen reader window title, Archive confirmation.";
     assert!(said.contains(listed), "{said}");
     wait_out_a_double_click(&mut runtime);

@@ -89,6 +89,7 @@ fn side(name: &str) -> Runtime<App> {
     runtime
 }
 
+// The lists under the field are not here: they float over their buttons and move nothing.
 const WAYS: &[Way] = &[
     (
         "an approval comes",
@@ -106,23 +107,6 @@ const WAYS: &[Way] = &[
         "the list of More goes",
         || listed(scene("approval"), "more"),
         escape,
-        APPROVALS,
-    ),
-    (
-        "the composer's list goes",
-        || listed(low(), "effort"),
-        escape,
-        APPROVALS,
-    ),
-    (
-        "the composer's list comes",
-        low,
-        |runtime| {
-            runtime.update(|app, _| {
-                let main = app.main_mut().expect("a screen");
-                main.open_menu(talia_native::field::Menu::Options);
-            });
-        },
         APPROVALS,
     ),
     (

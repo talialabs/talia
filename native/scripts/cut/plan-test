@@ -16,8 +16,11 @@ if given[0] == "run":
     to = given[given.index("-D") + 1]; run = next(r for r in runs if r[0] == given[2]); os.makedirs(to, exist_ok=True)
     json.dump({"version": f"0.1.0-rehearsal.{run[0]}", "commit": run[2]}, open(f"{to}/about.json", "w")); sys.exit()
 path = given[-1].split("talia/", 1)[1].removeprefix("actions/")
-def lines(name): return [l.split() for l in open(f"{S}/{name}")]
-if path.startswith("activity?ref=refs/heads/rewrite&"): a = [{"ref": "refs/heads/rewrite", "after": l[0], "timestamp": f"2026-12-24T{i:02}:00:00Z"} for i, l in enumerate(lines("next"))][::-1]
+def lines(name): return [l.split() for l in open(f"{S}/{name}")] if os.path.exists(f"{S}/{name}") else []
+if path.startswith("activity?ref=refs/heads/"):
+    # $STATE/next, and $STATE/main: its pushes, all after those.
+    branch = path.split("refs/heads/")[1].split("&")[0]; day = {"rewrite": 24, "main": 25}[branch]; pushed = lines("next" if branch == "rewrite" else "main")
+    a = [{"ref": f"refs/heads/{branch}", "after": l[0], "timestamp": f"2026-12-{day}T{i // 60:02}:{i % 60:02}:00Z"} for i, l in enumerate(pushed)][::-1]
 elif path.startswith("workflows/task.yml"):
     a = {"workflow_runs": [{"id": int(l[0]), "head_sha": l[1], "event": "push", "head_branch": l[2], "status": "completed", "conclusion": l[3], "run_attempt": int(l[5]) if len(l) > 5 else 2, "run_started_at": f"2026-12-24T{l[0]}", "head_repository": {"full_name": "talialabs/talia"}} for l in lines("complete")]}
 elif path.startswith("runs/9"): a = {"jobs": [{"name": "result", "conclusion": next(l for l in lines("complete") if l[0] == path.split("/")[1])[4]}]}
@@ -41,6 +44,7 @@ git switch -q next; git merge -q --no-ff back -m "Merge back"; git merge-base --
 printf '%s\n' "$a" "$b" "$(git rev-parse HEAD)" >"$top/next"
 good() { printf '%b' "90 $a rewrite success success\n91 $b rewrite success success\n" >"$top/complete"; }
 good
+merge=0123456789012345678901234567890123456789; echo $merge >"$top/main"   # `main` gets merges of the line, without runs
 T=talialabs/talia all=about,warm,server,talia-mac-app-arm64
 count=0
 # is <branch> <runs> <the run it goes on from> <version> <warm> <server> <new>
@@ -87,6 +91,25 @@ printf '%b' "90 $a rewrite failure success\n" >"$top/complete"
 is cut "20 cut $a success $T $all\n" "" $V "" "" "$begins"
 is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 $V 21 21 "Nothing you can see"
 is cut-try/1 "20 cut $a success $T $all\n21 cut-try/2 $b success $T $all\n" "" $V "" "" "$begins"
+good
+# The switch: $head is the first commit of `main` as the line. The answers of `rewrite` count until `main` has one.
+sed -i.old '$d' "$top/next"; echo "$head" >"$top/main"
+of_head="20 cut $a success $T $all\n21 cut $b success $T $all\n22 cut $head success $T $all\n"
+for runs in "" "91 $head main success success" "91 $head main skipped skipped 1"; do
+  printf '%b' "90 $b rewrite success success\n$runs\n" | grep . >"$top/complete"
+  is cut "$two" 21 $V 21 21 "Nothing you can see"
+  is cut "$of_head" 22 $V 22 22 "Nothing you can see"
+done
+printf '%b' "90 $b rewrite success success\n91 $head main failure failure\n" >"$top/complete"
+is cut "$of_head" 21 $V 21 21 "Nothing you can see"
+printf '%b' "90 $a rewrite success success\n91 $head main failure failure\n" >"$top/complete"
+is cut "$of_head" 20 $V 20 20 "1 change: two"
+# A hundred pushes to `main`: what was before them is not known any more.
+for i in $(seq 99); do echo "x$i"; done >"$top/main"; echo "$head" >>"$top/main"; good
+is cut "$of_head" 22 $V 22 22 "Nothing you can see"
+is cut "$two" "" $V "" "" "$begins"
+: >"$top/main"; is cut "$two" "" $V "" "" "$begins"   # no list is no answer
+echo $merge >"$top/main"; mv "$top/next.old" "$top/next"
 good
 # GitHub has thrown the build folder away; and a cut that did not come to its end.
 is cut "20 cut $a success $T about,server\n" 20 $V "" 20 "1 change: two"
