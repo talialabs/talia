@@ -35,6 +35,9 @@ const IN_THE_PAGE: [&str; 1] = ["snap-shot-setup"];
 /// the page and not over the window (`ServerBrowserSurface.tsx`: none of them is modal).
 const OPTIONS: &str = "browser-options";
 
+/// The searches kept under the empty field: a part of the sidebar and no layer, as its results are.
+const SEARCHES: &str = "recent-searches";
+
 /// The window's child after which its dialogs lie over the palette.
 pub(crate) const PALETTE_PLACE: &str = "presses";
 
@@ -59,7 +62,7 @@ pub(crate) fn seen(app: &App, drawn: &El) {
 /// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR` finds in the web app. A card under the pointer is none.
 fn lists(el: &El) -> bool {
     let key = el.key.as_deref().unwrap_or_default();
-    if BESIDE.contains(&key) || key == OPTIONS {
+    if BESIDE.contains(&key) || key == OPTIONS || key == SEARCHES {
         return false;
     }
     let stands = ASKED_ELSEWHERE.contains(&key) || HOVERS.contains(&key);

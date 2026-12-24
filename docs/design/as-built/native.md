@@ -145,12 +145,11 @@ What `native/` does with a thread. The layout of the workspace is in
   without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
-<<<<<<< dbfef45936
 The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at each card before the card's own Snooze and
 Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
 button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
 act there. A test counts the stops: a new button in a card belongs after the card.
-=======
+
 - What is in front of the window is read from what was drawn (`app/src/front.rs`): `view` looks through its elements
   for one that is modal and no list, and keeps the answer in `Main::front`. A new dialog is known without being named
   anywhere, since every dialog is `modal`. Behind one no command of the thread or the list runs (send, stop, settle,
@@ -161,8 +160,8 @@ act there. A test counts the stops: a new button in a card belongs after the car
   and presses every command.
   Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
-  Under an open menu (not a dialog) settle and pin still act here, and there do not.
->>>>>>> b138717af1
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
