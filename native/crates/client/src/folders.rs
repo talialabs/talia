@@ -352,7 +352,7 @@ impl Store {
     pub fn keep_project_folders(&self, kept: &Kept) -> io::Result<()> {
         let _held = self.hold_choices()?;
         let kept = talia_json::stringify(&serde_json::json!(kept));
-        self.put_private(FILE, kept.as_bytes())
+        self.put_private_as::<Kept>(FILE, kept.as_bytes())
     }
 }
 

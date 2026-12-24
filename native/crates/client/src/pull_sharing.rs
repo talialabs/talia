@@ -85,6 +85,9 @@ impl Store {
         origin: &str,
         permission: Permission,
     ) -> io::Result<()> {
+        // Another running app may be taking a trust away: not to be given back from what was
+        // read before.
+        let _held = self.hold_choices()?;
         let mut trusted = self.pull_sharing();
         trusted.retain(|one| one.environment_id != environment_id);
         if permission != Permission::Off {
@@ -99,12 +102,21 @@ impl Store {
         self.write_pull_sharing(&trusted)
     }
 
-    /// For a machine that is removed: paired again, it starts untrusted.
+    /// For a machine that is removed: paired again, it starts untrusted. A file that is not the
+    /// list is set aside, with an empty one in its place.
     ///
     /// # Errors
     /// When the file cannot be written.
     pub fn forget_pull_sharing(&self, environment_id: &str) -> io::Result<()> {
-        let mut trusted = self.pull_sharing();
+        let _held = self.hold_choices()?;
+        let kept = match std::fs::read(self.folder().join(FILE)) {
+            Ok(kept) => kept,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let Ok(mut trusted) = serde_json::from_slice::<Vec<Trusted>>(&kept) else {
+            return self.write_pull_sharing(&[]);
+        };
         let held = trusted.len();
         trusted.retain(|one| one.environment_id != environment_id);
         if trusted.len() == held {
@@ -185,6 +197,33 @@ mod tests {
         let kept = |end: &str| std::fs::read_to_string(folder.path().join(format!("{FILE}{end}")));
         assert_eq!(kept(".bad").expect("set aside"), unread[0]);
         assert_eq!(kept(".2.bad").expect("set aside"), unread[1]);
+    }
+
+    /// A folder where the lock's file should be: the lock cannot be taken.
+    #[test]
+    fn trust_is_changed_only_under_the_lock_of_the_choices() {
+        let (folder, store) = store();
+        let kept = r#"[{"environmentId":"reef","connectionKey":"k","permission":"read"}]"#;
+        std::fs::write(folder.path().join(FILE), kept).expect("written");
+        std::fs::create_dir(folder.path().join("choices.lock")).expect("made");
+        store
+            .keep_pull_sharing("desk", "https://desk.example.net", Permission::Read)
+            .expect_err("no lock");
+        store.forget_pull_sharing("reef").expect_err("no lock");
+        let now = std::fs::read_to_string(folder.path().join(FILE));
+        assert_eq!(now.expect("the file"), kept);
+    }
+
+    #[test]
+    fn a_removed_machine_leaves_no_trust_in_a_file_that_cannot_be_read() {
+        let (folder, store) = store();
+        let half = r#"[{"environmentId":"reef","connectionKey":"#;
+        std::fs::write(folder.path().join(FILE), half).expect("written");
+        store.forget_pull_sharing("reef").expect("forgotten");
+        let now = std::fs::read_to_string(folder.path().join(FILE));
+        assert_eq!(now.expect("the file"), "[]");
+        let bad = std::fs::read_to_string(folder.path().join(format!("{FILE}.bad")));
+        assert_eq!(bad.expect("set aside"), half);
     }
 
     #[test]
