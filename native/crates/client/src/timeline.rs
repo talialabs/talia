@@ -243,8 +243,9 @@ fn is_silent(rows: &[Row], run: &str) -> bool {
 }
 
 /// Whether subagents at work are the last thing of the turn `run`, but for the replies with which
-/// it began to wait for them (`runningSubagentsAtRunTail`).
-fn waits_on_subagents(items: &[Arc<Item>], run: &str) -> bool {
+/// it began to wait for them (`runningSubagentsAtRunTail`). Work that is hidden counts too.
+fn waits_on_subagents(thread: &ThreadView, run: &str) -> bool {
+    let items = without_delegation_rows(thread.items.to_vec());
     { items.iter().rev() }
         .take_while(|item| {
             item.run.as_deref() == Some(run)
@@ -607,7 +608,7 @@ pub fn rows_folded(
         let moves = paused.is_none() && !compacting && !run.ended;
         if silent && moves && !has_only_compacted(thread, &run.id) {
             thinking = Some(Row::Thinking {
-                on_subagents: waits_on_subagents(&shown, &run.id),
+                on_subagents: waits_on_subagents(thread, &run.id),
             });
         }
         let history = window.map(|window| {
@@ -1913,6 +1914,23 @@ mod tests {
         assert_eq!(says(background, false), None);
         assert_eq!(says(vec![approval("may", "a", true, 300)], false), None);
         assert_eq!(says(vec![answer("said", "a")], true), None);
+    }
+
+    #[test]
+    fn a_turn_with_hidden_work_after_its_subagents_does_not_wait_for_them() {
+        let says = |after: Vec<Arc<Item>>, calls| {
+            let items = [vec![user("ask", "a"), agent("one", State::Running)], after].concat();
+            let view = thread(items, &[("a", RunStatus::Running)]);
+            let rows = rows_shown(&view, &HashSet::new(), false, &HashSet::new(), calls);
+            match rows.last() {
+                Some(Row::Thinking { on_subagents }) => Some(*on_subagents),
+                _ => None,
+            }
+        };
+        let ran = || vec![tool("ran", "a")];
+        assert_eq!(says(ran(), Calls::HideSuccessful), Some(false));
+        assert_eq!(says(vec![], Calls::HideSuccessful), Some(true));
+        assert_eq!(says(vec![], Calls::Zen), Some(true));
     }
 
     #[test]

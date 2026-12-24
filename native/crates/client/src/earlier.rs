@@ -41,8 +41,10 @@ struct Seen {
 #[derive(Debug, Default)]
 pub struct Earlier {
     seen: Option<Seen>,
-    /// The first item when a page was last asked for, and when that was.
-    asked: Option<(String, Millis)>,
+    /// The first item when a page was last asked for.
+    asked: Option<String>,
+    /// When that was, until the page is on its way.
+    since: Option<Millis>,
     in_a_row: u32,
     /// The reader has not turned back since then, and the page has not been seen to come.
     goes_on: bool,
@@ -88,7 +90,7 @@ impl Earlier {
         if !more {
             return false;
         }
-        let came = { self.asked.as_ref() }.is_some_and(|(asked, _)| asked != first);
+        let came = { self.asked.as_ref() }.is_some_and(|asked| asked != first);
         if came && std::mem::take(&mut self.goes_on) {
             let near = (place.height * STILL_NEAR.0).max(STILL_NEAR.1);
             if self.in_a_row < MOST_IN_A_ROW && place.offset <= near {
@@ -101,18 +103,26 @@ impl Earlier {
             && self.ask(first, place.now, 1)
     }
 
-    /// The first row is in sight, however it came there.
+    /// The first row is in sight, however it came there. No scroll goes on after that page.
     pub fn at_top(&mut self, first: &str, now: Millis) -> bool {
-        self.ask(first, now, 1)
+        let asks = self.ask(first, now, 1);
+        self.goes_on &= !asks;
+        asks
+    }
+
+    /// The page asked for is on its way: once there is one before it, that is another.
+    pub fn loading(&mut self) {
+        self.since = None;
     }
 
     fn ask(&mut self, first: &str, now: Millis, in_a_row: u32) -> bool {
-        let waits = { self.asked.as_ref() }
-            .is_some_and(|(asked, at)| asked == first && (0..LOST).contains(&(now - at)));
+        let waits = self.asked.as_deref() == Some(first) && { self.since }
+            .is_some_and(|since| (0..LOST).contains(&(now - since)));
         if waits {
             return false;
         }
-        self.asked = Some((first.to_owned(), now));
+        self.asked = Some(first.to_owned());
+        self.since = Some(now);
         self.in_a_row = in_a_row;
         self.goes_on = true;
         true
@@ -178,5 +188,17 @@ mod tests {
         assert!(earlier.scrolled(at(200.0, 4_300), true, "9", true));
         assert!(!earlier.scrolled(at(260.0, 4_400), true, "9", true));
         assert!(!earlier.scrolled(at(260.0, 4_500), false, "8", true));
+    }
+
+    #[test]
+    fn the_first_row_in_sight_asks_once_for_each_page() {
+        let mut earlier = Earlier::default();
+        assert!(earlier.at_top("b", 0));
+        assert!(!earlier.at_top("b", 100));
+        // A page of which nothing shows leaves the first item as it was.
+        earlier.loading();
+        assert!(earlier.at_top("b", 200));
+        // Nobody scrolled, so the one after it does not come by itself.
+        assert!(!earlier.scrolled(at(300.0, 300), false, "a", true));
     }
 }

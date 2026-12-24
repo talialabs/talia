@@ -1781,7 +1781,7 @@ impl ThreadFold {
                     stop_asked: stops.contains(run.id.as_str()),
                     limited: limited.as_deref() == Some(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
-                    ended: self.turn_ended(run),
+                    ended: run_status(run) == RunStatus::Running && self.turn_ended(run),
                     ..run_times(run)
                 })
                 .collect(),

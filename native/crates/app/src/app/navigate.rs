@@ -170,6 +170,9 @@ impl Main {
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
         }
+        if { self.thread() }.is_some_and(|thread| thread.older == Older::Loading) {
+            self.navigate.earlier.loading();
+        }
         let turns: Vec<usize> = (self.rows.iter().enumerate())
             .filter(|(_, entry)| {
                 matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. }))
@@ -242,10 +245,8 @@ impl Main {
     /// asked for.
     fn first_loaded(&self) -> Option<(String, bool)> {
         let thread = self.thread()?;
-        Some((
-            thread.items.first()?.id.clone(),
-            thread.older == Older::More,
-        ))
+        let first = thread.items.first().map(|item| item.id.clone());
+        Some((first.unwrap_or_default(), thread.older == Older::More))
     }
 
     /// "Open threads at your last message": once, when the opened thread's rows are there, its
