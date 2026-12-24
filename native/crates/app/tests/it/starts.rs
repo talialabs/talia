@@ -1195,6 +1195,55 @@ fn what_a_new_thread_asks_of_its_folder_is_asked_when_the_server_can_answer() {
     assert_eq!(strategy.get("baseRef"), None, "{strategy}");
 }
 
+/// The folder of threads without a project that an import left where it was is an ordinary project
+/// for the server, and a repository can lie in it.
+#[test]
+fn a_new_thread_without_a_project_gets_no_worktree_also_in_an_imported_folder() {
+    for root in ["/home/keeper/.talia/scratch", "/home/keeper/.t3/scratch"] {
+        let mut runtime = scene("new-thread");
+        let id = first_project(&runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.set_config(&json!({
+                "scratchWorkspaceRoot": "/home/keeper/.talia/scratch",
+                "settings": {"defaultThreadEnvMode": "worktree"},
+                "environment": {"capabilities": {"worktreeLaunchWithoutBaseRef": true}},
+            }));
+            let mut view = main.view.clone();
+            let mut shell = (*view.shell).clone();
+            for project in shell.projects.iter_mut().filter(|one| one.id == id) {
+                let project = Arc::make_mut(project);
+                project.workspace_root = root.into();
+                project.tracks_folders = true;
+            }
+            view.shell = Arc::new(shell);
+            main.show_at_once(view);
+            main.new_thread_in(&id);
+        });
+        settle(&mut runtime);
+        // Also before the server has said what the folder is.
+        assert_eq!(
+            main_of(&runtime).new_draft().unwrap().mode(),
+            Mode::Checkout
+        );
+        heard(
+            &mut runtime,
+            "vcs.listRefs",
+            Ok(json!({"isRepo": false, "refs": []})),
+        );
+        assert!(element(&runtime, "env-mode").is_none(), "{root}");
+        assert!(element(&runtime, "repositories").is_none(), "{root}");
+
+        runtime.click("message");
+        type_in(&mut runtime, "Trim the wick");
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        let launches = sent(&runtime, "orchestration.launchThread");
+        let strategy = &launches.last().expect("a launch").1["workspaceStrategy"];
+        assert_eq!(strategy["type"], "root", "{root}: {strategy}");
+    }
+}
+
 /// The lines of the open list of refs that stand out: the one Return takes.
 fn lit(runtime: &Runtime<App>) -> Vec<String> {
     let lines = runtime.elements().into_iter().filter(|one| !one.exiting);

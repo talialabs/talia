@@ -115,6 +115,8 @@ pub struct Draft {
     /// The project tracks a repository in one of its folders, so a new worktree can be asked
     /// for where its own folder is none.
     pub(super) tracks: bool,
+    /// It has no project: it works in its folder, whatever the settings say and whatever lies there.
+    no_project: bool,
     /// Which machine it is on, where new threads are spread.
     pub(super) route: Route,
     /// The tab it was given and what that showed: it comes back if this goes to another machine.
@@ -161,6 +163,9 @@ pub enum Stage {
 impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
+        if self.no_project {
+            return Mode::Checkout;
+        }
         // Each of several threads gets a worktree of its own.
         if self.several.is_some() && self.refs.as_ref().is_none_or(|refs| refs.is_repo) {
             return Mode::Worktree;
@@ -171,6 +176,11 @@ impl Draft {
             return Mode::Checkout;
         }
         self.mode.unwrap_or(self.defaults.mode)
+    }
+
+    #[must_use]
+    pub fn has_no_project(&self) -> bool {
+        self.no_project
     }
 
     #[must_use]
@@ -198,6 +208,8 @@ impl Draft {
     /// The row again, with what the project and the settings say.
     fn aim(&mut self, project: &Project, config: &Value, has_threads: bool) {
         self.defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
+        self.no_project =
+            talia_native_client::starts::without_project(config, &project.workspace_root);
         let model = { self.defaults.model.clone() }
             .or_else(|| self.carried.clone())
             .or_else(|| self.defaults.first_model.clone())
@@ -512,6 +524,7 @@ impl Main {
                 checkout: None,
                 several: None,
                 tracks: false,
+                no_project: false,
                 route: Route::default(),
                 instead_of: None,
                 begun: self.next_begun(),
@@ -1118,6 +1131,7 @@ impl Main {
             checkout: new.checkout.clone(),
             several: None,
             tracks: false,
+            no_project: false,
             route: Route::default(),
             instead_of: None,
             begun: new.begun,

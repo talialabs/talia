@@ -9,6 +9,7 @@ mod antigravity;
 mod error;
 mod files;
 mod legacy;
+mod no_project;
 mod park;
 mod place;
 mod report;
@@ -575,6 +576,7 @@ impl Plan {
     ) -> Result<(Shared, Parked, (i64, legacy::Counted))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
         let parked = park::stop_all(store, env).await?;
+        no_project::take_over(store, self.source.home(), &self.target).await?;
         // Threads of the first generation are converted when the server first
         // starts on the copy, which leaves out what does not read.
         let at = env.now();

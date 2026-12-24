@@ -277,8 +277,9 @@ impl Services {
     }
 
     /// A thread without a project gets an empty folder again, straight below
-    /// that project's own root (`recreateScratchFolder`). What fails is left to
-    /// the start, which finds the folder missing.
+    /// that project's own root (`recreateScratchFolder`), or below that of the
+    /// server it was imported from: the project has moved since, its threads
+    /// have not. What fails is left to the start, which finds the folder missing.
     async fn restore_scratch_folder(&self, thread: &Thread, folder: &str) {
         let folder = Path::new(folder);
         if resolve_path(folder, "") != folder || exists_or(folder, true).await {
@@ -287,21 +288,24 @@ impl Services {
         let Some(project) = self.project(&thread.project_id).await else {
             return;
         };
-        let parent = folder.parent();
-        if parent != Some(&*resolve_path(Path::new(&project.workspace_root), "")) {
+        let Some(parent) = folder.parent() else {
             return;
-        }
+        };
         let own = self.worktrees.parent().map(Path::to_owned);
+        let mut roots = Vec::new();
         for home in own.into_iter().chain(self.imported_home()) {
             let root = home.join("scratch");
-            let real = tokio::fs::canonicalize(&root).await.ok();
-            if parent == Some(&*root) || parent == real.as_deref() {
-                tracing::warn!(thread = %thread.id, folder = %folder.display(), "recreating a missing scratch folder");
-                if let Err(error) = tokio::fs::create_dir_all(folder).await {
-                    tracing::warn!(%error, "could not recreate a scratch folder");
-                }
-                return;
-            }
+            roots.extend(tokio::fs::canonicalize(&root).await);
+            roots.push(root);
+        }
+        let is_scratch = |folder: &Path| roots.iter().any(|root| root == folder);
+        if !is_scratch(parent) || !is_scratch(&resolve_path(Path::new(&project.workspace_root), ""))
+        {
+            return;
+        }
+        tracing::warn!(thread = %thread.id, folder = %folder.display(), "recreating a missing scratch folder");
+        if let Err(error) = tokio::fs::create_dir_all(folder).await {
+            tracing::warn!(%error, "could not recreate a scratch folder");
         }
     }
 
