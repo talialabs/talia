@@ -3,8 +3,12 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
+use talia_native::field::Menu;
 
-use crate::window::actions;
+use crate::answer_covered::aside;
+use crate::forks::side_faults::ASIDE;
+use crate::modal_keys::with;
+use crate::window::{actions, main_of};
 use crate::{FRAME, scene, settle};
 
 fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
@@ -145,5 +149,43 @@ fn tab_leaves_a_floated_list_for_its_button() {
         assert_eq!(open(&runtime), None, "{name}");
         let at = has_keyboard(&runtime);
         assert!(at.ends_with(button), "{name}: the keyboard is at {at:?}");
+    }
+}
+
+/// The tabs of the window, by their places.
+fn tabs(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "tab" && !one.exiting)
+        .map(|one| one.path)
+        .collect()
+}
+
+/// A floated list is not among the children of what draws it, and the app knows of it all the
+/// same: ⌘W closes no tab behind it.
+#[test]
+fn the_app_knows_of_each_list_that_floats_and_closes_no_tab_behind_it() {
+    let lists = [Menu::Model, Menu::Options, Menu::Access, Menu::Branch];
+    let close = with(Key::Command('w'), false, false, true);
+    for of in [None, Some(ASIDE)] {
+        for menu in lists {
+            let mut runtime = aside(false);
+            assert!(!main_of(&runtime).is_listed_over(), "{of:?}");
+            runtime.update(|app, _| {
+                app.main_mut().expect("a screen").open_menu_of(of, menu);
+            });
+            settle(&mut runtime);
+            let name = open(&runtime).unwrap_or_else(|| panic!("no list of {of:?}"));
+            assert!(main_of(&runtime).is_listed_over(), "{of:?}: {name}");
+            let before = tabs(&runtime);
+            runtime.key(close.clone());
+            settle(&mut runtime);
+            assert_eq!(tabs(&runtime), before, "{of:?}: {name}");
+            runtime.update(|app, _| app.main_mut().expect("a screen").close_menu());
+            settle(&mut runtime);
+            assert!(!main_of(&runtime).is_listed_over(), "{of:?}: {name} closed");
+            runtime.key(close.clone());
+            settle(&mut runtime);
+            assert_ne!(tabs(&runtime), before, "{of:?}: with nothing open");
+        }
     }
 }

@@ -45,6 +45,12 @@ pub fn floated(owner: &mut El) -> impl Iterator<Item = &mut El> {
         .flat_map(|portals| portals.portals.iter_mut().map(|one| &mut one.content))
 }
 
+/// The same for who only looks.
+pub fn floating(owner: &El) -> impl Iterator<Item = &El> {
+    let portals = { owner.cold.rare_get() }.and_then(|rare| rare.portal.as_deref());
+    { portals.into_iter() }.flat_map(|portals| portals.portals.iter().map(|one| &one.content))
+}
+
 /// Where a popover stands.
 pub struct At {
     /// The key of what it stands beside.
