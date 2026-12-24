@@ -386,3 +386,30 @@ fn a_held_return_answers_once() {
         assert_eq!(answers(&runtime), once, "{scene_}");
     }
 }
+
+/// The lists under the side chat's field come and go before the line of their buttons: the button
+/// that opened one is the same one all along (`still::watch`), and no key is taken for an answer.
+#[test]
+fn a_list_of_the_side_chat_leaves_its_button_where_it_was() {
+    for asks in [false, true] {
+        for button in ["side-effort", "side-model", "side-access"] {
+            let mut runtime = aside(asks);
+            if asks {
+                click(&mut runtime, "side-choice:0");
+            }
+            runtime.frame(1.0);
+            let before = answers(&runtime);
+            runtime.update(move |_, tx| tx.focus(button, true));
+            settle(&mut runtime);
+            assert!(is_at(&runtime, button), "{button}");
+            key(&mut runtime, Key::Enter, false);
+            assert!(over(&runtime), "{button}: its list is open");
+            key(&mut runtime, Key::Escape, false);
+            assert!(!over(&runtime), "{button}: closed");
+            for press in [Key::Text("x".to_owned()), Key::Text(" ".to_owned())] {
+                key(&mut runtime, press, false);
+            }
+            assert_eq!(answers(&runtime), before, "{button}, {asks}");
+        }
+    }
+}
