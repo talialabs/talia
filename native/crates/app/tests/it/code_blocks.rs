@@ -410,7 +410,7 @@ fn words(runtime: &Runtime<App>) -> Vec<String> {
 
 #[test]
 fn a_table_too_wide_to_be_drawn_says_so_and_is_copied_whole() {
-    let mut runtime = scene("big-tables");
+    let mut runtime = scene("wide-table");
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
     let said = "128 of 200 columns are shown. “Copy table” has all of them.";
@@ -431,7 +431,7 @@ fn a_table_too_wide_to_be_drawn_says_so_and_is_copied_whole() {
 
 #[test]
 fn a_long_table_has_its_last_row() {
-    let runtime = scene("big-tables");
+    let runtime = scene("long-table");
     let words = words(&runtime);
     let cut = words.iter().find(|words| words.contains("more row"));
     assert_eq!(cut, None);
