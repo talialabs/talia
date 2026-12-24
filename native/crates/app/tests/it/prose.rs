@@ -70,6 +70,11 @@ fn the_fields_for_prose_are_checked_and_those_for_code_are_not() {
         ("actions-edit", "action-command", false),
     ] {
         let mut runtime = scene(name);
+        if name == "issue" {
+            // The button that opens the field.
+            runtime.click("issue-comment");
+            settle(&mut runtime);
+        }
         runtime.click(field);
         typed(&mut runtime, " wrnog ");
         let written = runtime
