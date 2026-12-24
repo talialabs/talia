@@ -37,7 +37,11 @@ struct Place {
     kept: bool,
 }
 
-fn change(runtime: &mut Runtime<App>, thread: &'static str, to: impl Fn(ThreadRow) -> ThreadRow) {
+pub(crate) fn change(
+    runtime: &mut Runtime<App>,
+    thread: &'static str,
+    to: impl Fn(ThreadRow) -> ThreadRow,
+) {
     let main = runtime.state.main_mut().expect("the main screen");
     let mut shell = (*main.view.shell).clone();
     for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
@@ -49,7 +53,7 @@ fn change(runtime: &mut Runtime<App>, thread: &'static str, to: impl Fn(ThreadRo
     settle(runtime);
 }
 
-fn snoozed(row: ThreadRow) -> ThreadRow {
+pub(crate) fn snoozed(row: ThreadRow) -> ThreadRow {
     row.snoozed(scenes::NOW + 3 * 3_600_000)
 }
 
@@ -145,7 +149,7 @@ type Way = (
     fn(&mut Runtime<App>, &Place),
 );
 
-fn go(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn go(runtime: &mut Runtime<App>, thread: &str) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_thread(thread);
     settle(runtime);
@@ -237,7 +241,7 @@ const WAYS: &[Way] = &[
 ];
 
 /// The headings that begin so: the way to each, and whether it is open.
-fn heading(runtime: &Runtime<App>, begins: &str) -> Option<(String, bool)> {
+pub(crate) fn heading(runtime: &Runtime<App>, begins: &str) -> Option<(String, bool)> {
     let elements = runtime.elements().into_iter();
     let mut found = elements.filter_map(|one| {
         let named = one.accessible_name.as_deref()?.starts_with(begins);

@@ -539,6 +539,10 @@ task).
   list, ends that. How a person left a place holds again once the thread is left. The web app
   keeps only the row. How the places were left is kept over a start, but the thread that is open
   then opens its own.
+- The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
+  thread when it is opened or moves to another section, unless the pointer is on the list
+  (`App::reveal_row`, `App::show_shelf`).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
