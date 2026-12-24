@@ -630,3 +630,108 @@ fn undo_is_an_icon_where_its_word_has_no_room() {
         }
     }
 }
+
+/// Time goes by, and the window hears it as from a timer: nobody pressed. It is not at rest yet.
+fn by_itself(runtime: &mut Runtime<App>, millis: Millis) {
+    NOW.set(NOW.get() + millis);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+}
+
+fn after(runtime: &mut Runtime<App>, count: usize) {
+    for _ in 0..count {
+        runtime.frame(FRAME);
+    }
+}
+
+fn message(runtime: &Runtime<App>, id: u64) -> Option<ElementInfo> {
+    let key = format!("notice-{id}");
+    { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some(&key))
+}
+
+/// A message that a server or a timer brings comes from the window's edge, and goes back to it when
+/// its time is over; what it says while it goes takes no press.
+#[test]
+fn a_message_slides_in_and_out_though_nobody_pressed() {
+    let mut runtime = window();
+    { runtime.state.main_mut().expect("a window") }.notify(Notice::info("The branch was deleted"));
+    by_itself(&mut runtime, 0);
+    after(&mut runtime, 1);
+    let of = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }.find(|one| {
+            one.key
+                .as_deref()
+                .is_some_and(|key| key.starts_with("notice-"))
+        })
+    };
+    let edge = of(&runtime).expect("the message").rect;
+    assert!(edge[0] + edge[2] > SIZE.0 + 100.0, "{edge:?}");
+    after(&mut runtime, 5);
+    let half = of(&runtime).expect("the message").rect;
+    after(&mut runtime, 30);
+    let rest = of(&runtime).expect("the message").rect;
+    assert!(rest[0] + 10.0 < half[0] && half[0] < edge[0], "{half:?}");
+    assert!(rest[0] + rest[2] < SIZE.0, "{rest:?}");
+    settle(&mut runtime);
+
+    by_itself(&mut runtime, 60_000);
+    after(&mut runtime, 3);
+    let leaves = of(&runtime).expect("the message that leaves");
+    assert!(leaves.exiting, "{leaves:?}");
+    assert!(leaves.opacity > 0.05 && leaves.opacity < 0.95, "{leaves:?}");
+    settle(&mut runtime);
+    assert!(of(&runtime).is_none());
+}
+
+#[test]
+fn with_reduced_motion_a_message_does_not_slide() {
+    let mut runtime = window();
+    runtime.set_system_reduced_motion(true);
+    runtime.frame(FRAME);
+    let id = { runtime.state.main_mut().expect("a window") }.notify(Notice::info("Here"));
+    by_itself(&mut runtime, 0);
+    after(&mut runtime, 1);
+    let at = message(&runtime, id).expect("the message").rect;
+    settle(&mut runtime);
+    assert_eq!(message(&runtime, id).expect("the message").rect, at);
+}
+
+/// A message that comes does not carry what stands beside it.
+#[test]
+fn what_is_written_stands_still_while_a_message_comes() {
+    let mut runtime = window();
+    let field = |runtime: &Runtime<App>| keyed_by(runtime, "message").rect;
+    let stood = field(&runtime);
+    { runtime.state.main_mut().expect("a window") }.notify(Notice::info("Here"));
+    by_itself(&mut runtime, 0);
+    for _ in 0..20 {
+        runtime.frame(FRAME);
+        assert_eq!(field(&runtime), stood);
+    }
+    settle(&mut runtime);
+}
+
+#[test]
+fn the_offer_to_undo_fades_when_its_time_is_over() {
+    let mut runtime = window();
+    done(&mut runtime, "t4", RowAction::Settle);
+    let offer = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some("undo-notice"))
+    };
+    let stood = offer(&runtime).expect("the offer").rect;
+    by_itself(&mut runtime, 5_000);
+    after(&mut runtime, 2);
+    let goes = offer(&runtime).expect("the offer that fades");
+    assert!(goes.exiting && goes.rect == stood, "{goes:?}");
+    assert!(goes.opacity > 0.05 && goes.opacity < 0.95, "{goes:?}");
+    // It takes no press any more.
+    let before = types(&runtime).len();
+    let (x, y) = (stood[0] + stood[2] - 10.0, stood[1] + stood[3] / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(types(&runtime).len(), before);
+    assert!(offer(&runtime).is_none());
+}

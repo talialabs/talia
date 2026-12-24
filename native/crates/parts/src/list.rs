@@ -7,30 +7,37 @@ use std::hash::Hash;
 
 use rune::{Curve, El, Spring, Transition};
 
-use crate::values::{MOVE, out};
-
-/// The part of the time in which a row that leaves is still seen, and after which one that comes is
-/// (`EXIT_FADE_END`, `ENTRY_FADE_START`).
-const GONE: f32 = 0.4;
-const HERE: f32 = 0.6;
-
-/// So many rows come and go with a movement at once (`MAX_ANIMATED_FADE_ROWS`).
-pub const MOST: usize = 40;
+pub use crate::values::MOST;
+use crate::values::{GONE, HERE, SHIFT, USUAL, even, out};
 
 /// The rows move on this.
 #[must_use]
 pub fn curve() -> Curve {
-    out(MOVE)
+    out(SHIFT)
 }
 
 /// One row, whatever is in it: the outermost element of what the list draws for its key.
 #[must_use]
 pub fn row(row: El) -> El {
-    row.fold_glide(Spring::new(MOVE, 0.0))
+    row.fold_glide(Spring::new(SHIFT, 0.0))
         .fold_feather(0.0)
         .transition(Transition::opacity())
-        .transition_motion(out(MOVE * (1.0 - HERE)), out(MOVE * GONE))
-        .enter_delay(MOVE * HERE)
+        .transition_motion(out(SHIFT * (1.0 - HERE)), out(SHIFT * GONE))
+        .enter_delay(SHIFT * HERE)
+}
+
+/// What a row shows only under the pointer, or while the keyboard is in it: its buttons.
+#[must_use]
+pub fn over(part: El) -> El {
+    part.group_opacity(0.0, 1.0)
+        .group_motion(even(USUAL), even(USUAL))
+}
+
+/// What stands where the buttons come, and makes way for them.
+#[must_use]
+pub fn under(part: El) -> El {
+    part.group_opacity(1.0, 0.0)
+        .group_motion(even(USUAL), even(USUAL))
 }
 
 /// How a list gets from one order to the next.
