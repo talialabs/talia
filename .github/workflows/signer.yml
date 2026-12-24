@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: native/scripts/cut/signer/sign-test
-      - run: native/scripts/cut/good-cut-test && native/scripts/sign-mac-test
+      - run: native/scripts/cut/good-cut-test && native/scripts/sign-mac-test && native/scripts/cut/server-key-test
       # As GitHub gives it out, of the newest cut that has one. Without any, of a run that is named here, packed as a cut's is.
       - name: The package of a cut
         env:
