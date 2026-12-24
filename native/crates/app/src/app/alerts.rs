@@ -222,7 +222,8 @@ impl Main {
         let notice = notice
             .text(alert.body)
             .no_copy()
-            .action("Open thread", move |main| main.alerts.go = Some(there));
+            .action("Open thread", move |main| main.alerts.go = Some(there))
+            .action_goes();
         let notice = self.notify(notice);
         self.alerts.toasts.push(Toast {
             of,

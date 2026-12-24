@@ -96,6 +96,7 @@ impl Main {
         if !self.raw_audio() {
             let told = Notice::info(TOLD)
                 .action("Voice settings", |main| main.open_settings(Page::Voice))
+                .action_goes()
                 .lasting(8_000);
             self.notify(told);
         }
