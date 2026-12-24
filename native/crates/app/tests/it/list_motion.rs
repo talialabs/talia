@@ -310,7 +310,7 @@ fn a_list_of_thousands_moves_as_a_short_one_does() {
     told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
     for frame in 0..14 {
         runtime.frame(FRAME);
-        let rows = { runtime.elements().iter() }
+        let rows = { runtime.elements().into_iter() }
             .filter(|one| one.role == "listitem")
             .count();
         assert!(rows < 60, "{rows} rows in picture {frame}");
