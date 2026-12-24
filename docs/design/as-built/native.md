@@ -4601,7 +4601,7 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   shows nothing until the server does. "Try again" of an old message and what an app of an MCP
   server sends have no such row.
 - A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
-  has its mark and "waiting to be read".
+  has its three dots (below).
 - Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
   none blinks. A file's card says "Sending…" and cannot be saved.
 - `Main::hear` gives the row its time: a key's handler knows none.
@@ -4677,6 +4677,26 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
   (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
   "Check again".
 - Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
+## Lines of work in the conversation
+
+Refurnish's `WorkLog.tsx`: every line of the agent's work (a tool call, a group, a divider, a wake, a
+compaction, a fork marker, a notice) is `rows::work_line` (24 high, a 16 pt sign in a column of 24,
+`look::WORK`) with the space of `rows::apart` under it; none has a rule. A new kind of line uses
+both. The "Working" line keeps a rule only for a thread without a message field (one that runs under
+another), as refurnish does.
+
+Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
+fork lines (`plain` and `signed`) and the line of a context handoff (`context_handoff_view`) keep
+the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
+indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+counts can go (refurnish wraps it), and its duration is not in its label.
+
+A message not read yet, or still on its way, has three dots beside its bubble and no words
+(`events_view::pending` and `beside`); the words are in the help and the label. They are the one loop
+in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
+
+`turn_fold_view.rs` (the Labs switch) still has its own larger head with a rule under it.
 
 ## The logo
 

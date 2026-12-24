@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native_client::connection;
@@ -164,6 +164,13 @@ fn png() -> Picture {
     Picture::new("pasted.png", b"\x89PNG\r\n\x1a\n".to_vec()).expect("a picture")
 }
 
+/// The element under a key, with its place and name.
+fn keyed(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+        .expect("an element under the key")
+}
+
 #[test]
 fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
     let mut runtime = scene("tools");
@@ -181,6 +188,27 @@ fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
     );
     server_says(&mut runtime, |view| row_of(view, "theirs", &message));
     assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+}
+
+#[test]
+fn a_message_on_its_way_has_three_dots_and_stays_where_it_is_as_they_go() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    let bubble = |runtime: &Runtime<App>| {
+        let bubbles = (runtime.elements().into_iter())
+            .filter(|one| one.key.as_deref() == Some("bubble") && !one.exiting);
+        bubbles
+            .map(|one| one.rect)
+            .max_by(|a, b| a[1].total_cmp(&b[1]))
+            .expect("a bubble")
+    };
+    let dots = keyed(&runtime, "pending");
+    assert_eq!(dots.label.as_deref(), Some("Sending message"));
+    let was = bubble(&runtime);
+    server_says(&mut runtime, |view| row_of(view, "theirs", &message));
+    assert!(runtime.find("pending").is_none());
+    let is = bubble(&runtime);
+    assert_eq!([is[0], is[2], is[3]], [was[0], was[2], was[3]]);
 }
 
 #[test]
@@ -601,7 +629,7 @@ fn a_second_message_stands_behind_the_first() {
 }
 
 #[test]
-fn a_steer_stands_in_the_conversation_with_its_mark() {
+fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
     let mut runtime = scene("streaming");
     let message = send(&mut runtime, "Now");
     assert!(!message.queue);
@@ -614,7 +642,8 @@ fn a_steer_stands_in_the_conversation_with_its_mark() {
             ..
         }
     ));
-    assert!(runtime.find("steer").is_some());
+    let dots = keyed(&runtime, "pending");
+    assert_eq!(dots.label.as_deref(), Some("Sending message"));
     // It comes after the work that runs.
     let last = main_of(&runtime).rows.last().expect("rows");
     assert_eq!(last.row.key(), message.id);

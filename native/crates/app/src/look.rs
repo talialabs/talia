@@ -97,6 +97,9 @@ pub const SMALL: TextStyle = TextStyle::new(13.0, 400.0);
 pub const SMALL_MEDIUM: TextStyle = TextStyle::new(13.0, 500.0);
 pub const TINY: TextStyle = TextStyle::new(12.0, 400.0);
 pub const TINY_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0);
+/// A line of the agent's work in the conversation (`text-xs leading-relaxed`).
+pub const WORK: TextStyle = TINY.lh(19.5);
+pub const WORK_MEDIUM: TextStyle = TINY_MEDIUM.lh(19.5);
 /// Above and under a paragraph, a list, a code block or a table (`0.65rem`).
 pub const PARAGRAPH: f32 = 10.4;
 pub const HEADING: TextStyle = TextStyle::new(18.0, 600.0);
