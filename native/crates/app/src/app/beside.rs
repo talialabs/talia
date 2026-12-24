@@ -675,6 +675,7 @@ impl Main {
         let mut said = None;
         self.every_pane(|main| said = said.take().or(main.leave_watched_page()));
         self.close_live_pages();
+        self.stop_own_pages();
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
         self.commit_typed();

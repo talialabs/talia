@@ -1,0 +1,102 @@
+// Writes beside each page here what Chromium makes of it: where every element is.
+//
+//   node native/crates/page/tests/pages/record.mjs <chrome-headless-shell>
+//
+// The letters are Inter's, from the copy of Rune that cargo has, so that the tests need no font of
+// the machine. Run it after a change of a page, or of the browser `crates/talia-preview` takes.
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const here = import.meta.dirname;
+const chrome = process.argv[2];
+if (!chrome) throw new Error("say where the browser is");
+
+const metadata = JSON.parse(
+  execFileSync("cargo", ["metadata", "--format-version=1", "--offline"], {
+    cwd: path.join(here, "../../../.."),
+    maxBuffer: 1 << 28,
+  }),
+);
+const fonts = metadata.packages.find((one) => one.name === "rune-text-fonts").manifest_path;
+const face = (file, weight) => {
+  const bytes = fs.readFileSync(path.join(path.dirname(fonts), "assets", file));
+  const source = `url(data:font/ttf;base64,${bytes.toString("base64")})`;
+  return `@font-face{font-family:Inter;font-weight:${weight};src:${source}}`;
+};
+const faces = `<style>${face("Inter-Regular.ttf", 400)}${face("Inter-Medium.ttf", 500)}${face("Inter-SemiBold.ttf", 600)}</style>`;
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "talia-pages-"));
+const child = spawn(
+  chrome,
+  ["--headless", "--remote-debugging-port=0", `--user-data-dir=${scratch}/profile`, "--no-sandbox", "--hide-scrollbars", "--force-device-scale-factor=2", "--font-render-hinting=none", "about:blank"],
+  { stdio: ["ignore", "ignore", "pipe"] },
+);
+const address = await new Promise((resolve) => {
+  let said = "";
+  child.stderr.on("data", (data) => {
+    said += data;
+    const found = /ws:\S+/.exec(said);
+    if (found) resolve(found[0]);
+  });
+});
+const socket = new WebSocket(address);
+await new Promise((resolve) => (socket.onopen = resolve));
+let last = 0;
+const waiting = new Map();
+let loaded = () => {};
+socket.onmessage = ({ data }) => {
+  const message = JSON.parse(data);
+  if (message.method === "Page.loadEventFired") loaded();
+  waiting.get(message.id)?.(message);
+  waiting.delete(message.id);
+};
+const send = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    waiting.set(++last, ({ error, result }) => (error ? reject(new Error(JSON.stringify(error))) : resolve(result)));
+    socket.send(JSON.stringify({ id: last, method, params, sessionId }));
+  });
+
+const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+const page = (method, params) => send(method, params, sessionId);
+await page("Page.enable");
+await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+
+const MEASURE = `document.fonts.ready.then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const round = (value) => Math.round(value * 100) / 100;
+  resolve(JSON.stringify({
+    height: round(document.documentElement.getBoundingClientRect().height),
+    places: [...document.querySelectorAll("body, body *")].map((one) => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+      return [one.tagName.toLowerCase(), ...[x, y, width, height].map(round)];
+    }),
+  }));
+}))))`;
+
+for (const file of fs.readdirSync(here).filter((name) => name.endsWith(".html"))) {
+  const html = fs.readFileSync(path.join(here, file), "utf8");
+  const name = path.basename(file, ".html");
+  // The server names the fonts of its own machine; the tests give Inter for them, too.
+  const text = html.replaceAll(/"Liberation (Sans|Mono)"/g, "Inter");
+  fs.writeFileSync(path.join(scratch, file), text.replace("<head>", () => `<head>${faces}`));
+  const widths = {};
+  for (const width of [360, 728]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height: 600, deviceScaleFactor: 0, mobile: false });
+    const arrival = new Promise((resolve) => (loaded = resolve));
+    await page("Page.navigate", { url: `file://${scratch}/${file}` });
+    await arrival;
+    const { result } = await page("Runtime.evaluate", { expression: MEASURE, awaitPromise: true, returnByValue: true });
+    widths[width] = JSON.parse(result.value);
+  }
+  const lines = Object.entries(widths).map(([width, { height, places }]) => {
+    const rows = places.map((one) => `   ${JSON.stringify(one)}`).join(",\n");
+    return ` "${width}": {"height": ${height}, "places": [\n${rows}\n ]}`;
+  });
+  fs.writeFileSync(path.join(here, `${name}.json`), `{\n${lines.join(",\n")}\n}\n`);
+  console.log(name, Object.values(widths).map(({ height }) => height).join(" "));
+}
+socket.close();
+child.kill();
+child.on("exit", () => fs.rmSync(scratch, { recursive: true, force: true }));

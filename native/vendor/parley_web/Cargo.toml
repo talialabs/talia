@@ -1,0 +1,29 @@
+# Blitz's manifest for `parley_web`, with each `workspace = true` written out so that it builds
+# outside Blitz's workspace. See README.md.
+[package]
+name = "parley_web"
+description = "CSS text-transform, white space collapsing and form control text editing for Parley, with a map between source and layout text offsets"
+version = "0.2.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/dioxuslabs/blitz"
+publish = false
+
+[lib]
+doctest = false
+
+# Cargo caps the warnings of a crate from git, not of one in the tree.
+[lints.rust]
+warnings = "allow"
+
+[features]
+default = ["text-transform-icu"]
+text-transform-icu = ["dep:icu_casemap", "dep:writeable"]
+
+[dependencies]
+parley = { version = "0.14", default-features = false, features = ["std"] }
+icu_casemap = { version = "2.3", default-features = false, features = ["compiled_data"], optional = true }
+icu_locale_core = { version = "2.3", default-features = false }
+icu_properties = { version = "2.3", default-features = false, features = ["compiled_data"] }
+icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
+writeable = { version = "0.6", default-features = false, optional = true }
