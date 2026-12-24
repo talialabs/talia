@@ -1,7 +1,7 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: what is drawn.
 
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Held, Item, Setting, TABLE};
@@ -172,12 +172,74 @@ pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
         }
         Some(_) => return None,
         None => match preferences::overriding(&settings, key) {
-            0 => return None,
+            0 => return differs(look, main, key),
             1 => "1 project override".to_owned(),
             count => format!("{count} project overrides"),
         },
     };
-    Some(text(words).font(TINY).color(look.faint))
+    let words = text(words).font(TINY).color(look.faint);
+    Some(noted(Some(words), said_differs(look, main, key)))
+}
+
+/// Where a setting is not on every server what it is here, and the button that makes it so. None
+/// where it is the same, or the page is about one server.
+pub(crate) fn differs(look: &Look, main: &Main, key: &str) -> Option<El> {
+    let said = said_differs(look, main, key)?;
+    Some(noted(None, Some(said)))
+}
+
+/// The two lines a row can have under its words. The box is there with either, so that the button
+/// is the same one when the other line comes or goes.
+fn noted(from: Option<El>, differs: Option<El>) -> El {
+    let from = from.map(|from| from.key("from"));
+    col().key("note").gap(3.0).children(from).children(differs)
+}
+
+fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
+    let names = main.differs_on(key);
+    if names.is_empty() {
+        return None;
+    }
+    let said = format!("Different on {}", listed(names));
+    let key = key.to_owned();
+    let button = Button::new("Use this everywhere")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small);
+    let id = format!("everywhere-{key}");
+    let button = button.on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.use_everywhere(&key);
+        }
+    });
+    Some(
+        row()
+            .key("differs")
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .child(text(said).font(TINY).color(look.muted))
+            .child(button.build(&look.kit).key(id)),
+    )
+}
+
+/// On a page about all servers, a part that is of the shown one alone says so.
+pub(crate) fn only_here(look: &Look, main: &Main, what: &str) -> Option<El> {
+    (!main.settings_go_to().is_empty()).then(|| {
+        text(format!("{what} {} only.", main.machine_name()))
+            .key("only-here")
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+    })
+}
+
+/// `a`, `a and b`, `a, b and c`.
+pub(crate) fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
 }
 
 /// In a project, a setting that only all projects share: said instead of its control.

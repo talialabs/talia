@@ -54,6 +54,7 @@ pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
 pub mod everything;
+pub mod everywhere;
 mod families;
 pub mod fault_reports;
 pub mod favicons;
@@ -284,6 +285,7 @@ pub struct App {
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
+    pub(crate) sight: crate::sight::Sight,
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
     /// How often the looks were made anew.
@@ -661,6 +663,7 @@ pub struct Main {
     pub preferences: preferences::State,
     pub browser_settings: browser_settings::State,
     pub snooze_options: snooze_options::State,
+    pub everywhere: everywhere::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
@@ -840,6 +843,7 @@ impl App {
             speaker: None,
             editors_here: None,
             tasks_due: None,
+            sight: Default::default(),
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
             restyles: 0,
@@ -1435,6 +1439,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
         }
         false
     });
+    // What was typed on a page about all servers goes to the others too.
+    app.hand_out_settings();
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
@@ -1531,6 +1537,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         });
     }
     // After the servers, shown or not, were heard.
+    changed |= app.tend_everywhere();
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
@@ -1611,6 +1618,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             changed
         })
     });
+    changed |= app.tick_page_machine(now, tx);
     changed |= app.each_on_window(|app| {
         let way = app.main_mut().and_then(Main::take_voice_enable);
         if let Some(way) = way {
@@ -1947,6 +1955,7 @@ impl Main {
             preferences: preferences::State::default(),
             browser_settings: browser_settings::State::default(),
             snooze_options: snooze_options::State::default(),
+            everywhere: everywhere::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),

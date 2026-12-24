@@ -72,7 +72,10 @@ pub struct Look {
     /// ([`Self::versioned`]).
     pub(crate) stamp: u64,
     /// The user is in another app, as the last frame was told: signs that something runs hold still.
+    /// They also do in a row that is out of sight, while that is drawn (`sight.rs`).
     pub(crate) away: std::cell::Cell<bool>,
+    /// A sign that moves was drawn with this look, at rest or not.
+    pub(crate) signs: std::cell::Cell<bool>,
     /// Links, and the chips of quotes in the message field.
     pub link: Color,
     /// What one point of the app is drawn as, by the interface's font size.
@@ -690,6 +693,7 @@ impl Look {
             math: false,
             stamp: 0,
             away: false.into(),
+            signs: false.into(),
             markdown,
             link,
         };

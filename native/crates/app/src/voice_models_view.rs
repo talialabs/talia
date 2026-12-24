@@ -10,7 +10,7 @@ use talia_native_client::dictation::{Model, Models};
 use talia_native_client::pull_edit::fold;
 
 use crate::app::dictation::Pick;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::voice_device_view::{entry, list};
@@ -54,10 +54,7 @@ fn language_list(look: &Look, main: &Main, spoken: &[String], chosen: &[String])
         .width(None)
         .height(28.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.model_language_search_mut(),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| Some(main.model_language_search_mut())))
         .build(&look.kit)
         .key("speech-language-search");
     let toggle = |code: Option<&str>| {
@@ -163,10 +160,7 @@ pub fn toolbar(
         .width(None)
         .height(30.0)
         .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.model_search_mut(),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| Some(main.model_search_mut())))
         .build(&look.kit)
         .key("speech-model-search");
     let mut search = col().grow(1.0).min_w(0.0).child(field);

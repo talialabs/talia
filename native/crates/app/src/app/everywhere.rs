@@ -1,0 +1,302 @@
+//! The settings of every connected server at once ("All environments" of the web app's settings,
+//! `scopedSettings.ts`). The page is drawn from the shown server and a change is made there as
+//! ever; the same change is then made on the others, each from its own settings
+//! (`talia_native_client::everywhere`). A server that is not connected does not get it. Which
+//! settings are not the same everywhere stands at their rows, with the button that makes them so.
+
+use std::collections::BTreeMap;
+
+use talia_native_client::Call;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::everywhere::{self, Change, Other};
+use talia_native_client::preferences;
+use talia_native_client::settings::UPDATE;
+use talia_native_client::wire::ModelSelection;
+
+use super::notices::Notice;
+use super::settings::Page;
+use super::{App, Main, Screen};
+
+/// The pages whose settings are those of all servers, unless one is picked. The other pages of a
+/// server are about one: its accounts, its secrets, its tools.
+pub(crate) const SHARED: &[Page] = &[
+    Page::Threads,
+    Page::Browser,
+    Page::SourceControl,
+    Page::Voice,
+    Page::Labs,
+    Page::Worktrees,
+    Page::Maintenance,
+];
+
+const NO_MODEL: &str = "This model is unavailable there. Select that environment to choose its \
+                        model separately.";
+const NOT_KNOWN: &str = "This environment does not support this setting. Update it.";
+
+/// What a server's screen knows of this.
+#[derive(Default)]
+pub struct State {
+    /// One server was picked: what is changed on the shared pages stays there.
+    pub(crate) alone: bool,
+    /// Changes the others are still to be told of, each with the project it is for.
+    outbox: Vec<(Change, Option<String>)>,
+    /// Why a change that came from another server's page was not made here.
+    refused: Vec<String>,
+    /// Changes of the settings that are not answered.
+    pub(super) saving: usize,
+    /// The names of the servers that also get what is changed on the page.
+    others: Vec<String>,
+    varied: BTreeMap<&'static str, Vec<String>>,
+    /// The project that was compared, none for all. While a change is not answered nothing is
+    /// compared, and the page may be about another by then.
+    compared: Option<String>,
+}
+
+impl App {
+    /// "All environments" of the picker: the page is the shown server's, for all of them.
+    pub(crate) fn open_settings_everywhere(&mut self, page: Page) {
+        if let Some(main) = self.main_mut() {
+            main.open_settings_about(page, None);
+            main.everywhere.alone = false;
+        }
+        self.tend_page_machine();
+        self.tend_everywhere();
+    }
+
+    /// Tells the other servers what was changed, says what one of them did not take, and looks at
+    /// what is not the same on all. For every `poll`.
+    pub(super) fn tend_everywhere(&mut self) -> bool {
+        let mut changed = self.hand_out_settings();
+        changed |= self.say_refused_settings();
+        changed | self.compare_settings()
+    }
+
+    /// Makes each change of the settings on the other connected servers.
+    pub(super) fn hand_out_settings(&mut self) -> bool {
+        let servers = self.all_servers();
+        let mut changed = false;
+        for from in &servers {
+            let Some(main) = self.server_mut(from) else {
+                continue;
+            };
+            for (change, project) in std::mem::take(&mut main.everywhere.outbox) {
+                for (to, project) in self.others_with(from, project.as_deref()) {
+                    if let Some(main) = self.server_mut(&to) {
+                        main.take_shared(&change, project.as_deref());
+                        changed = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    /// The other servers that can be told, for a project those that have it, with its id there.
+    fn others_with(&self, from: &str, project: Option<&str>) -> Vec<(String, Option<String>)> {
+        let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
+        match project {
+            Some(project) => (self.machines_with_that_of(from, project).into_iter())
+                .filter(|one| one.environment != from && there(&one.environment))
+                .map(|one| (one.environment, Some(one.project)))
+                .collect(),
+            None => (self.all_servers().into_iter())
+                .filter(|id| id != from && there(id))
+                .map(|id| (id, None))
+                .collect(),
+        }
+    }
+
+    fn say_refused_settings(&mut self) -> bool {
+        let mut said = Vec::new();
+        for id in self.all_servers() {
+            let Some(main) = self.server_mut(&id) else {
+                continue;
+            };
+            let mut why = std::mem::take(&mut main.everywhere.refused);
+            why.dedup();
+            let name = main.environment.clone();
+            said.extend(why.into_iter().map(|why| (name.clone(), why)));
+        }
+        let any = !said.is_empty();
+        if let Some(main) = self.main_mut() {
+            for (name, why) in said {
+                main.notify(Notice::error(format!("Setting not saved on {name}")).text(why));
+            }
+        }
+        any
+    }
+
+    fn compare_settings(&mut self) -> bool {
+        let Screen::Main(main) = &self.screen else {
+            return false;
+        };
+        // The page may be drawn from another server, which then is the one that is compared.
+        let about = main.settings_about().unwrap_or(self.fronted()).to_owned();
+        let Some(subject) = self.server_screen(&about) else {
+            return false;
+        };
+        let compared = subject.shared_project().map(str::to_owned);
+        let (others, varied) = if subject.shares_settings() {
+            let project = subject.shared_project();
+            let others = self.others_with(&about, project);
+            let others: Vec<(&Main, Option<String>)> = others
+                .into_iter()
+                .filter_map(|(id, project)| Some((self.server_screen(&id)?, project)))
+                .collect();
+            // Between the answers of two servers they differ for a moment.
+            let saving = |main: &Main| main.everywhere.saving > 0;
+            if saving(subject) || others.iter().any(|(main, _)| saving(main)) {
+                return false;
+            }
+            let held: Vec<_> = { others.iter() }
+                .map(|(main, _)| main.machine_settings())
+                .collect();
+            let seen: Vec<Other<'_>> = { others.iter().zip(&held) }
+                .map(|((main, project), settings)| Other {
+                    name: &main.environment,
+                    settings: settings.as_ref(),
+                    project: project.as_deref(),
+                })
+                .collect();
+            let varied = everywhere::varied(&subject.machine_settings(), project, &seen);
+            let names = seen.iter().map(|one| one.name.to_owned()).collect();
+            (names, varied)
+        } else {
+            (Vec::new(), BTreeMap::new())
+        };
+        let Some(subject) = self.server_mut(&about) else {
+            return false;
+        };
+        let state = &mut subject.everywhere;
+        if state.others == others && state.varied == varied && state.compared == compared {
+            return false;
+        }
+        state.others = others;
+        state.varied = varied;
+        state.compared = compared;
+        true
+    }
+}
+
+impl Main {
+    /// Whether what is changed on the open page is for every server. Of the page of providers
+    /// these are the settings under "Advanced", which are of no account.
+    fn shares_settings(&self) -> bool {
+        match self.settings_page() {
+            Some(Page::Providers) => true,
+            // What a project has instead of the settings; the rest of its page is its checkout's.
+            Some(Page::Projects) => self.project_page().is_some(),
+            Some(page) => SHARED.contains(&page) && !self.everywhere.alone,
+            None => false,
+        }
+    }
+
+    /// The project whose own settings the page is about.
+    fn shared_project(&self) -> Option<&str> {
+        if self.settings_page() == Some(Page::Projects) {
+            return self.project_page().map(|(_, project)| project.id.as_str());
+        }
+        self.settings_scope()
+    }
+
+    /// Has the other servers told of a change of `project` that is made here now.
+    pub(super) fn share(&mut self, change: Change, project: &str) {
+        if self.shares_settings() {
+            let project = Some(project.to_owned());
+            self.everywhere.outbox.push((change, project));
+        }
+    }
+
+    /// The same for a setting that only all projects share, whichever the page is about.
+    pub(super) fn share_for_all(&mut self, change: Change) {
+        if self.shares_settings() {
+            self.everywhere.outbox.push((change, None));
+        }
+    }
+
+    /// Whether the server is there and has said what its settings are.
+    fn takes_settings(&self) -> bool {
+        matches!(self.view.connection, Connection::Connected { .. })
+            && self.server_config().settings().is_object()
+    }
+
+    /// Makes a change here that was made on the page of another server.
+    fn take_shared(&mut self, change: &Change, project: Option<&str>) {
+        if change.model().is_some_and(|model| !self.has_model(&model)) {
+            self.everywhere.refused.push(NO_MODEL.to_owned());
+            return;
+        }
+        let before = self.machine_settings().into_owned();
+        let payload = change.payload(&before, project);
+        let held = project.map(|project| {
+            let number = self.hold_project_entry(project, &payload);
+            (project.to_owned(), number)
+        });
+        // The next rule is made from this one, also before the answer.
+        let rule = project.is_none() && matches!(change, Change::Rule { .. });
+        let rule = rule.then(|| self.hold_upkeep(&payload));
+        let sent = payload.clone();
+        self.everywhere.saving += 1;
+        self.call(Call::change(UPDATE, payload), move |main, answer| {
+            main.everywhere.saving -= 1;
+            if let Some((project, number)) = held {
+                main.release_project_entry(&project, number);
+            }
+            if let Some(number) = rule {
+                main.release_upkeep(number);
+            }
+            match answer {
+                Ok(settings) => {
+                    if everywhere::dropped(&sent, &before, &settings) {
+                        main.everywhere.refused.push(NOT_KNOWN.to_owned());
+                    }
+                    main.settings_saved(settings);
+                }
+                Err(refusal) => main.everywhere.refused.push(refusal.text),
+            }
+            main.sync_fields();
+            main.fill_upkeep();
+        });
+    }
+
+    fn has_model(&self, wanted: &ModelSelection) -> bool {
+        let id = &wanted.instance_id;
+        let generators = self.generators();
+        if let Some(generator) = generators.iter().find(|one| one.id == *id) {
+            return generator.enabled();
+        }
+        let provider = self.catalog().provider(id);
+        provider.is_some_and(|one| {
+            let mut models = one.models.iter().chain(&one.legacy);
+            models.any(|model| model.slug == wanted.model)
+        })
+    }
+
+    /// The servers besides this one that get what is changed on the page.
+    #[must_use]
+    pub(crate) fn settings_go_to(&self) -> &[String] {
+        &self.everywhere.others
+    }
+
+    /// The servers where the setting of a row is not what it is here.
+    #[must_use]
+    pub(crate) fn differs_on(&self, key: &str) -> &[String] {
+        let of_page = self.everywhere.compared.as_deref() == self.shared_project();
+        let names = self.everywhere.varied.get(key).filter(|_| of_page);
+        names.map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// Gives the other servers what this one has under the key of a row.
+    pub(crate) fn use_everywhere(&mut self, key: &str) {
+        if self.differs_on(key).is_empty() {
+            return;
+        }
+        let project = self.shared_project().filter(|_| preferences::scoped(key));
+        let project = project.map(str::to_owned);
+        let change = everywhere::align(&self.machine_settings(), project.as_deref(), key);
+        match project {
+            Some(project) => self.share(change, &project),
+            None => self.share_for_all(change),
+        }
+    }
+}

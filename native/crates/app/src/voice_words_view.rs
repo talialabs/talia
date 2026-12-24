@@ -10,7 +10,7 @@ use talia_native_client::wire::ModelSelection;
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::settings::Choice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
@@ -88,13 +88,7 @@ fn word(look: &Look, main: &Main, book: Book, one: &Word, off: bool) -> El {
     });
     let typing = alias.filter(|_| !off).map(|(_, edit)| {
         field(edit, &format!("Alias for {term}"), "Misspelling")
-            .on_edit(move |app: &mut App| match &mut app.screen {
-                Screen::Main(main) => match main.alias_field(book) {
-                    Some(field) => field,
-                    None => &mut app.nowhere,
-                },
-                Screen::Pairing(_) => &mut app.nowhere,
-            })
+            .on_edit(move |app: &mut App| app.field(|main| main.alias_field(book)))
             .on_submit(move |app: &mut App, _: &mut Tx| app.add_alias(book))
             .build(&look.kit)
             .key(format!("voice-{mine}alias"))
@@ -132,10 +126,7 @@ fn dictionary(
         Book::Shared => "Add a word or phrase to the shared dictionary",
     };
     let entry = field(typed, label, "Add words, separated by commas")
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.word_field(book),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.field(|main| Some(main.word_field(book))))
         .on_submit(move |app: &mut App, _: &mut Tx| app.add_words(book))
         .build(&look.kit)
         .key(format!("voice-{mine}word"));
@@ -396,10 +387,7 @@ fn instructions(look: &Look, main: &Main) -> El {
             .label("Cleanup instructions")
             .width(None)
             .rows(6)
-            .on_edit(|app: &mut App| match &mut app.screen {
-                Screen::Main(main) => main.instructions_field(),
-                Screen::Pairing(_) => &mut app.nowhere,
-            })
+            .on_edit(|app: &mut App| app.field(|main| Some(main.instructions_field())))
             .on_change(|app: &mut App, _: &mut Tx| app.keep_instructions())
             .build(&look.kit)
             .prose()
@@ -413,10 +401,7 @@ fn instructions(look: &Look, main: &Main) -> El {
 
 fn cue(look: &Look, main: &Main) -> El {
     let entry = field(main.typed_cue(), "Correction cue", "sorry")
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.cue_field(),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| Some(main.cue_field())))
         .on_change(|app: &mut App, _: &mut Tx| app.keep_cue())
         .build(&look.kit)
         .key("voice-cue");

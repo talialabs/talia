@@ -6,10 +6,10 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextInp
 use talia_native_client::snooze_options::{self as options, Choice, Day, MOST, Preview, Unit};
 
 use crate::app::snooze_options::Row;
-use crate::app::{App, Main, Screen, settings};
+use crate::app::{App, Main, settings};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
-use crate::preferences_view::marked;
+use crate::preferences_view::{differs, marked};
 use crate::settings_page::{card, heading, setting_noted};
 
 const ID: &str = "snooze-options";
@@ -35,7 +35,7 @@ pub(crate) fn section(
         "Snooze options",
         "Choices in every snooze menu, listed soonest first. Weekdays mean the next one after \
          today.",
-        None,
+        differs(look, main, options::KEY),
         back,
         Vec::new(),
     );
@@ -350,13 +350,7 @@ fn edited(
     key: u64,
     of: fn(&mut Main, u64) -> Option<&mut TextEdit>,
 ) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match of(main, key) {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| of(main, key))
 }
 
 /// A typed field of a row: taken on Return and when it is left, put back by Escape.

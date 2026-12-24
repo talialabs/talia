@@ -330,10 +330,10 @@ paste_these() {
   fi
   if [ -z "$way" ]; then error "finder: $what copied by $by: not in the message in any way:$missing"
   else note "        finder: $what copied by $by: in the message ($*) $way"; fi
-  # Their names, which Finder puts beside them as text, are not among the words. Only drafts are looked at: the app
-  # keeps the conversations there too, and those say "one" themselves.
-  find "$dir/finder/Library/Application Support" -path '*/drafts/*.json' -exec grep -qsE '"text":"[^"]*(one|two|three|words)' {} \; -print | grep -q . \
-    && error "finder: $what: their names were pasted into the words"
+  # Their names, which Finder puts beside them as text, are not among the words.
+  if ! "$here/scripts/loose-names-test" >> "$out/capture.log" 2>&1; then error "finder: $what: loose-names does not find a loose name (capture.log)"
+  elif ! name=$("$here/scripts/loose-names" "$dir/finder/Library/Application Support" 'one|two|three|words'); then error "finder: $what: the drafts could not be read"
+  elif [ -n "$name" ]; then error "finder: $what: their names were pasted into the words"; fi
   return 0
 }
 

@@ -1,10 +1,13 @@
 //! What the window draws while nobody touches it: nothing where nothing moves, and where a sign
 //! moves that sign alone. (The whole of it, with a server and on a real Mac: `scripts/frames`.)
 
+use std::sync::Arc;
+
 use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::scenes;
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 
 use crate::forks::side_faults::{hear, side_scene};
 use crate::window::main_of;
@@ -66,4 +69,60 @@ fn a_side_chat_at_work_counts_its_seconds() {
     assert!(!main_of(&runtime).counts_beside());
     hear(&mut runtime, &[], &json!([]));
     assert!(main_of(&runtime).counts_beside());
+}
+
+/// Whether each sign of work in the list moves, by its height in the window.
+fn signs(runtime: &Runtime<App>) -> Vec<(f32, bool)> {
+    let elements = runtime.elements().into_iter();
+    let signs = elements.filter(|one| one.path.contains("/sidebar/"));
+    signs
+        .filter_map(|one| {
+            let moves = one.path.ends_with("/pulses");
+            (moves || one.path.ends_with("/rests")).then_some((one.rect[1], moves))
+        })
+        .collect()
+}
+
+/// A list builds some rows beyond its edges too, and a sign that moves there would have the whole
+/// window drawn for something nobody sees.
+#[test]
+fn a_sign_out_of_sight_rests_until_it_is_scrolled_to() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let like = shell.threads[0].clone();
+        for at in 0..60 {
+            let id = format!("busy-{at}");
+            let mut row = ThreadRow::sample(&id, &id, &like.project, ThreadState::Working, like.at);
+            row.project_id.clone_from(&like.project_id);
+            row.section = Section::Active;
+            shell.threads.push(Arc::new(row));
+        }
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let look = |runtime: &Runtime<App>| {
+        let signs = signs(runtime);
+        let bottom = talia_native::SIZE.1;
+        for (y, moves) in &signs {
+            assert!(!moves || (0.0..bottom).contains(y), "one moves at {y}");
+            // The list ends above the foot of the sidebar and begins below its head.
+            assert!(
+                *moves || !(200.0..bottom - 200.0).contains(y),
+                "one rests at {y}"
+            );
+        }
+        let moving = signs.iter().filter(|(_, moves)| *moves).count();
+        (moving, signs.len() - moving)
+    };
+    let (moving, resting) = look(&runtime);
+    assert!(moving > 3 && resting > 0, "{moving} move, {resting} rest");
+    for _ in 0..4 {
+        runtime.wheel(100.0, 400.0, 450.0);
+        settle(&mut runtime);
+        let (moving, resting) = look(&runtime);
+        assert!(moving > 3 && resting > 0, "{moving} move, {resting} rest");
+    }
 }

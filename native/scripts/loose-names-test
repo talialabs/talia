@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# loose-names with drafts made here: chips are none, names among the words are.
+#
+#   native/scripts/loose-names-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd) top=$(mktemp -d) count=0
+trap 'rm -rf "${top:?}"' EXIT
+mkdir -p "$top/a b/drafts" "$top/a b/threads"
+draft="$top/a b/drafts/1.json"
+wrong() { echo "loose-names-test: $*" >&2; exit 1; }
+ask() { "$here/loose-names" "$top" 'one|two|three|words'; }
+none() { printf '%s' "$1" >"$draft"; count=$((count + 1)); [ -z "$(ask)" ] || wrong "a loose name in $1"; }
+loose() { printf '%s' "$1" >"$draft"; count=$((count + 1)); [ "$(ask)" = "$draft" ] || wrong "no loose name in $1"; }
+one='![one.png](t3-context://v1/image/image_97d2-5f)' words='[words.txt](t3-context://v1/file/file_da93)'
+none '{"text":"Look at these ","pictures":[]}'
+# As the app wrote it on GitHub's Mac on Dec 24.
+none "{\"text\":\"Look at these $one ![three.png](t3-context://v1/image/i) ![two.jpg](t3-context://v1/image/j) $words \",\"pictures\":[{\"tag\":\"x\",\"name\":\"one.png\"}],\"files\":[{\"name\":\"words.txt\"}]}"
+none "{\"text\": \"$words\"}"
+loose '{"text":"Look at these one","pictures":[{"name":"one.png"}]}'
+loose '{"text": "three\rtwo\rwords.txt"}'
+# Beside a chip, before, between and after.
+loose "{\"text\":\"one $one\"}"
+loose "{\"text\":\"$one one.png $words\"}"
+loose "{\"text\":\"$one$words words\"}"
+# In brackets, and a link to somewhere else.
+loose '{"text":"[one.png]"}'
+loose '{"text":"![one.png](https://example.com/x)"}'
+# A conversation says what it likes.
+none '{"text":""}'; printf '{"text":"one two"}' >"$top/a b/threads/1.json"; [ -z "$(ask)" ] || wrong "a conversation counts"
+# A long draft of many lines, with the name at its beginning.
+{ echo '{"text":"one",'; for _ in $(seq 20000); do echo '"more": "and more of it, so that nobody reads it to its end",'; done; echo '"x":1}'; } >"$draft"; [ "$(ask)" = "$draft" ] || wrong "a long draft is passed over"
+# One that cannot be read is no yes. (A folder of that name, because root reads everything.)
+rm "$draft"; mkdir "$draft"; ! ask >/dev/null 2>&1 || wrong "a draft that cannot be read is passed over"
+echo "loose-names-test: $((count + 3)) passed"

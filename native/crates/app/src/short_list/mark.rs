@@ -22,7 +22,8 @@ pub(super) fn sign(look: &Look, mark: Mark) -> El {
         Mark::Working | Mark::Waiting => {
             let works = mark == Mark::Working;
             let top = if works { RING_ARC } else { RING_INK };
-            // It rests while the user is in another app. The other key makes it another element: one
+            look.signs.set(look.signs.get() || works);
+            // It rests while the user is in another app and in a row that is out of sight. The other key makes it another element: one
             // that loses its turning goes on asking Rune for frames.
             let turns = works && !look.away.get();
             // Each part turns by itself: Rune steps a picture alone, and draws a whole frame for each
