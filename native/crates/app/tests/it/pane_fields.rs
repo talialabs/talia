@@ -66,6 +66,18 @@ fn of_two_threads(open: fn(&mut App)) -> Panes {
     (runtime, panes)
 }
 
+/// The client gives every thread that is shown the status of its folder; the scene gives only the
+/// front one its.
+fn folders_known(app: &mut App) {
+    let main = app.main_mut().expect("main");
+    let mut view = main.view.clone();
+    let changes = view.changes.clone();
+    for beside in std::sync::Arc::make_mut(&mut view.beside).values_mut() {
+        beside.changes.clone_from(&changes);
+    }
+    main.show_at_once(view);
+}
+
 /// The tab just opened stays, in a pane of its own: the next one neither takes its place nor
 /// covers it. A tab that is alone in its pane has one already.
 fn beside(app: &mut App) {
@@ -198,9 +210,9 @@ fn an_address_is_its_own_panes() {
 }
 
 #[test]
-#[ignore = "the second pane's diff gets no files in this setup"]
 fn a_comment_on_a_line_is_its_own_panes() {
     let open = |app: &mut App| {
+        folders_known(app);
         diff_scenes::commented(app);
         beside(app);
     };

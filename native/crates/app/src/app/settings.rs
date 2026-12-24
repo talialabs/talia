@@ -40,6 +40,8 @@ pub enum Page {
     Secrets,
     Maintenance,
     Diagnostics,
+    /// Faults in talia itself; the web app has no such page.
+    Reports,
     /// What is still tried out.
     Labs,
     About,
@@ -79,6 +81,7 @@ impl Page {
             Self::Secrets => "secrets",
             Self::Maintenance => "maintenance",
             Self::Diagnostics => "diagnostics",
+            Self::Reports => "reports",
             Self::About => "about",
             Self::Archived => "archived",
             Self::Links => "links",
@@ -111,6 +114,7 @@ impl Page {
             Self::Secrets => "Secrets",
             Self::Maintenance => "Maintenance",
             Self::Diagnostics => "Diagnostics",
+            Self::Reports => "Reports",
             Self::About => "About",
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
@@ -339,6 +343,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_fault_reports();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
@@ -366,6 +371,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_fault_reports();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();

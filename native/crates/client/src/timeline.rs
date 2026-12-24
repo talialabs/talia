@@ -1014,6 +1014,7 @@ mod tests {
                 .collect(),
             older: Older::None,
             loaded: true,
+            behind: false,
             problem: None,
             queued: std::sync::Arc::default(),
             rewind: Default::default(),

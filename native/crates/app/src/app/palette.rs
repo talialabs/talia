@@ -1929,7 +1929,7 @@ impl App {
         let row = row.filter(|_| main.palette().is_some());
         let groups = row.map_or_else(Vec::new, |row| {
             let has = row.group.as_deref().map(|member| member.group.id.as_str());
-            self.groups_to_join(main, has)
+            self.groups_to_join(main, &[has])
         });
         let known = main.palette().map(|_| self.machines.known.as_slice());
         let machines: Vec<(String, String)> = (known.unwrap_or_default().iter())

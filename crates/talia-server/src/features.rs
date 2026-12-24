@@ -80,6 +80,8 @@ pub fn features(private_network_only: bool, serves: bool) -> Vec<Box<dyn Feature
         Box::new(talia_peers::PeersFeature::default()),
         Box::new(talia_handoff::HandoffFeature),
         Box::new(talia_feedback::FeedbackFeature::default()),
+        Box::new(talia_report_names::ReportNamesFeature),
+        Box::new(talia_report_sender::ReportSenderFeature),
         Box::new(talia_storage::StorageFeature::from_environment()),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_limit_sources::LimitSourcesFeature),

@@ -8,6 +8,7 @@ use talia_native::app::{App, Main};
 use talia_native_client::Action;
 use talia_native_testing::Home;
 
+use crate::attached_words::words;
 use crate::settings_chat::{hold_pictures, wait_for_pictures};
 use crate::window::{actions, main_of};
 use crate::{enter_text, scene, settle};
@@ -128,7 +129,14 @@ fn copied_files_are_attached_in_their_order_and_their_names_are_not_pasted() {
             let (are, rest) = attached(&runtime, &thread);
             assert_eq!(are, pictures, "{names:?}");
             assert_eq!(rest, others, "{names:?}");
-            assert_eq!(&*main_of(&runtime).draft.text, "Look at", "{names:?}");
+            // Each stands in the words, in the order of the list.
+            let mut expected = "Look at".to_owned();
+            let kept = |name: &&&str| pictures.contains(name) || others.contains(name);
+            for name in names.iter().filter(kept) {
+                let gap = if expected.ends_with(' ') { "" } else { " " };
+                expected.push_str(&format!("{gap}<{name}> "));
+            }
+            assert_eq!(words(&runtime), expected, "{names:?}");
             assert_eq!(main_of(&runtime).notice.as_deref(), said, "{names:?}");
         }
     }
@@ -149,7 +157,8 @@ fn a_file_goes_before_the_picture_and_the_words_beside_it() {
     paste(&mut runtime, content.with_image(icon));
     let expected = (vec!["one.png".to_owned()], vec!["notes.txt".to_owned()]);
     assert_eq!(attached(&runtime, &thread), expected);
-    assert_eq!(&*main_of(&runtime).draft.text, "");
+    // As in the web app a picture has no chip while the message has no words of its own.
+    assert_eq!(words(&runtime), "<notes.txt> ");
 }
 
 /// A queued message's words take no attachments: there the names are what is pasted.
@@ -227,7 +236,7 @@ fn files_pasted_into_a_side_chat_go_with_its_message() {
     assert_eq!(pictures.last().map(String::as_str), Some("one.png"));
     assert_eq!(others.last().map(String::as_str), Some("a.txt"));
     let chat = main_of(&runtime).side_chat("aside").expect("the side chat");
-    assert_eq!(&*chat.field.text, "");
+    assert_eq!(&*chat.field.text, "a.txt · 10 B ");
     assert!(
         !attached(&runtime, &thread)
             .0
@@ -289,7 +298,7 @@ fn a_file_that_goes_while_it_is_read_is_named_and_takes_the_message_back() {
     assert!(!main_of(&runtime).sending_is_held());
     assert!(!{ actions(&runtime).iter() }.any(|one| matches!(one, Action::Send { .. })));
     assert_eq!(attached(&runtime, &thread).1, ["a.txt"]);
-    assert_eq!(&*main_of(&runtime).draft.text, "Both.");
+    assert_eq!(words(&runtime), "<a.txt> Both.");
     let shown = format!("{:?}", runtime.elements());
     assert!(shown.contains("'one.png' is empty or could not be read."));
 }

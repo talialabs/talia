@@ -886,6 +886,40 @@ fn save_again_is_heard_on_a_server_beside() {
     assert!(!there.save_again);
 }
 
+/// A server that was left while its message stood says it from out of sight.
+#[test]
+fn save_again_is_heard_on_a_server_out_of_sight() {
+    let mut runtime = crate::scene("light");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "light")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::warning("Not saved").action("Save again", |main| {
+            main.save_again = true;
+        }));
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    // The window stays where it is.
+    assert_eq!(runtime.state.machines.current.as_deref(), Some("env"));
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    assert!(!far.save_again);
+    // Nothing waits there for when it is shown again.
+    runtime.update(|app, tx| {
+        app.switch_machine("env-far", tx);
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!runtime.state.main_mut().expect("Far").save_again);
+}
+
 /// Presses the secondary button on what stands in this server's pane.
 fn secondary(two: &mut Two, at: usize, path: &str) {
     let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));

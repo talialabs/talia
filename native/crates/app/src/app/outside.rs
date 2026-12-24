@@ -756,7 +756,7 @@ impl Main {
         then: impl FnOnce(&mut Main, &mut Tx) + 'static,
     ) {
         let notice = Notice::warning(title).text(words).action_tx(yes, then);
-        self.ask_question(notice.stays());
+        self.ask_question(notice.action_goes().stays());
     }
 
     /// Puts a question of a link to the person. One stands at a time, so that no other takes the
@@ -800,7 +800,7 @@ impl Main {
     }
 
     /// The same before the shown server is left, which wipes the cards of every pane.
-    fn being_written_anywhere(&self) -> Option<&'static str> {
+    pub(super) fn being_written_anywhere(&self) -> Option<&'static str> {
         let cards = || self.of_panes(Main::typed_in_card).into_iter().flatten();
         self.being_written().or_else(|| cards().next())
     }

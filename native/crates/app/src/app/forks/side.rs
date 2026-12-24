@@ -22,7 +22,7 @@ use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
-use crate::app::quotes::{put, written};
+use crate::app::quotes::{in_words, put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
@@ -411,6 +411,27 @@ impl Main {
         Some(&mut self.forks.side.chats.get_mut(thread)?.field)
     }
 
+    /// Its own words while the field holds an answer to a question.
+    pub(in crate::app) fn side_words_aside(&self, thread: &str) -> Option<&str> {
+        let ask = self.side_chat(thread)?.ask.as_ref()?;
+        Some(&ask.kept)
+    }
+
+    /// Changes its own words, wherever they are.
+    pub(in crate::app) fn in_side_words(
+        &mut self,
+        thread: &str,
+        change: impl FnOnce(&mut TextEdit),
+    ) {
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
+        match &mut chat.ask {
+            Some(ask) => in_words(&mut ask.kept, change),
+            None => change(&mut chat.field),
+        }
+    }
+
     /// Something runs in it, which "Stop" ends.
     #[must_use]
     pub fn side_running(&self, thread: &str) -> bool {
@@ -424,6 +445,7 @@ impl Main {
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.
     pub fn side_typed(&mut self, thread: &str) {
         self.chips_in_side(thread);
+        self.follow_chips(thread);
     }
 
     /// What was written goes: as a message, or as the answer while a question waits.

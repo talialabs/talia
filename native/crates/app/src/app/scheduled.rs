@@ -4,7 +4,9 @@
 use crate::app::notices::Notice;
 use std::collections::HashSet;
 
+use rune::{Tx, WakeKey};
 use serde_json::Value;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Author;
 use talia_native_client::scheduled::{self, List, Task};
 use talia_native_client::thread::Kind;
@@ -12,10 +14,13 @@ use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 use talia_native_client::{Call, Follow, NOT_REACHED, News};
 
-use super::Main;
 use super::deliveries::Deliveries;
 use super::schedule_form::Editor;
 use super::settings::Page;
+use super::{App, Main};
+
+/// Wakes the app when a time of another machine's task reads differently.
+const WAKE: WakeKey = WakeKey::new(181);
 
 /// What a refused change of the page is called.
 const FAILED: &str = "Could not update scheduled task";
@@ -34,6 +39,10 @@ pub struct State {
     menu: Option<String>,
     /// The task whose deletion is asked about.
     deleting: Option<String>,
+    /// The task of another machine whose deletion is asked about here.
+    deleting_there: Option<(String, String)>,
+    /// The page of another machine's screen is shown, and lists this server's tasks.
+    watched: bool,
     /// Why the last change was not made.
     problem: Option<String>,
     /// The dialog of a new or edited task, while it is open.
@@ -51,19 +60,23 @@ impl Main {
     /// while a thread on screen shows the message of a task, which is told by the task's name.
     pub(super) fn sync_scheduled(&mut self) {
         let page = self.own_settings_page() == Some(Page::Scheduled);
+        // Listed there, or on the page of another machine's screen.
+        let listed = page || self.scheduled.watched;
         // Its buttons ask what this session may do.
-        if page {
+        if listed {
             self.ask_what_is_allowed();
         }
         if !page {
-            self.scheduled.menu = None;
-            self.scheduled.deleting = None;
             self.scheduled.editor = None;
             self.scheduled.deliveries = None;
-            self.scheduled.problem = None;
+            self.scheduled.deleting_there = None;
             self.scheduled.linked = None;
         }
-        let wanted = page || self.wants_automations() || self.shows_a_task();
+        if !listed {
+            self.scheduled.menu = None;
+            self.scheduled.deleting = None;
+        }
+        let wanted = listed || self.wants_automations() || self.shows_a_task();
         if wanted == self.scheduled.following.is_some() {
             return;
         }
@@ -207,16 +220,30 @@ impl Main {
 
     pub fn ask_delete_task(&mut self, id: &str) {
         self.scheduled.menu = None;
+        self.scheduled.deleting_there = None;
         self.scheduled.deleting = Some(id.to_owned());
     }
 
     pub fn answer_delete_task(&mut self, yes: bool) {
+        // "No" also answers the question about another machine's task.
+        self.scheduled.deleting_there = None;
         let Some(id) = self.scheduled.deleting.take() else {
             return;
         };
         if yes {
-            self.change_task(&id, scheduled::DELETE, scheduled::task(&id), FAILED);
+            self.delete_task(&id);
         }
+    }
+
+    fn delete_task(&mut self, id: &str) {
+        self.change_task(id, scheduled::DELETE, scheduled::task(id), FAILED);
+    }
+
+    /// The machine and the task of another machine that the person is asked about.
+    #[must_use]
+    pub(crate) fn deleting_there(&self) -> Option<(&str, &str)> {
+        let asked = self.scheduled.deleting_there.as_ref();
+        asked.map(|(environment, id)| (environment.as_str(), id.as_str()))
     }
 
     /// One change at a time for each task. What it changed comes over the stream. `failed` is what
@@ -248,7 +275,7 @@ impl Main {
                 format!("{failed}: {}", refusal.text)
             };
             // A closed page says nothing, and the change would be taken as made.
-            if main.own_settings_page() != Some(Page::Scheduled) {
+            if main.own_settings_page() != Some(Page::Scheduled) && !main.scheduled.watched {
                 main.notify(if refusal.tag == NOT_REACHED {
                     Notice::error(format!("\"{title}\": {said}"))
                 } else {
@@ -265,7 +292,8 @@ impl Main {
     #[must_use]
     pub(super) fn scheduled_changes_at(&self, now: Millis) -> Option<Millis> {
         let card = self.wants_automations() && !self.automations().is_empty();
-        if self.own_settings_page() != Some(Page::Scheduled) && !card {
+        let listed = self.own_settings_page() == Some(Page::Scheduled) || self.scheduled.watched;
+        if !listed && !card {
             return None;
         }
         let copied = (self.task_editor()).and_then(|editor| editor.hook.changes_at(now));
@@ -278,5 +306,136 @@ impl Main {
             .chain(copied)
             .chain(delivery)
             .min()
+    }
+}
+
+/// A machine on the page, where there is more than one.
+pub(crate) struct Listed<'a> {
+    /// None: the shown one.
+    pub elsewhere: Option<&'a str>,
+    pub label: String,
+    /// None where this device has no screen of it.
+    pub screen: Option<&'a Main>,
+}
+
+impl App {
+    /// The machines of the page, in the known order; none where there is one only.
+    pub(crate) fn listed_machines<'a>(&'a self, main: &'a Main) -> Vec<Listed<'a>> {
+        if self.machines.known.len() < 2 {
+            return Vec::new();
+        }
+        let shown = self.fronted();
+        let listed = self.machines.known.iter().map(|known| {
+            let environment = known.environment_id.as_str();
+            let elsewhere = (environment != shown).then_some(environment);
+            let screen = elsewhere.map_or(Some(main), |there| self.screen_of(there));
+            let label = screen.map_or_else(
+                || known.label.clone(),
+                |screen| self.machine_name(environment, screen),
+            );
+            Listed {
+                elsewhere,
+                label,
+                screen,
+            }
+        });
+        listed.collect()
+    }
+
+    /// The screen that a row of the page belongs to: what is done with a task is told to its own
+    /// machine.
+    pub(crate) fn task_screen(&mut self, elsewhere: Option<&str>) -> Option<&mut Main> {
+        match elsewhere {
+            None => self.main_mut(),
+            Some(there) => self.screen_of_mut(there),
+        }
+    }
+
+    /// Shows the machine a task lives on, for what opens a dialog: it is then about that machine.
+    pub(crate) fn show_task_machine(
+        &mut self,
+        elsewhere: Option<&str>,
+        tx: &mut Tx,
+    ) -> Option<&mut Main> {
+        if let Some(there) = elsewhere {
+            self.settings_of_machine(there, Page::Scheduled, tx);
+            if self.fronted() != there {
+                return None;
+            }
+        }
+        self.main_mut()
+    }
+
+    /// One menu of a task is open at a time, whichever machine's.
+    pub(crate) fn close_task_menus(&mut self) {
+        for main in self.machines.every_parked() {
+            main.close_task_menu();
+        }
+        if let Some(main) = self.main_mut() {
+            main.close_task_menu();
+        }
+    }
+
+    /// Asks before a task of another machine is deleted.
+    pub(crate) fn ask_delete_there(&mut self, environment: &str, id: &str) {
+        self.close_task_menus();
+        if let Some(main) = self.main_mut() {
+            main.scheduled.deleting = None;
+            main.scheduled.deleting_there = Some((environment.to_owned(), id.to_owned()));
+        }
+    }
+
+    /// The person said yes to that question.
+    pub(crate) fn delete_there(&mut self) {
+        let asked = self.main_mut();
+        let Some((environment, id)) = asked.and_then(|main| main.scheduled.deleting_there.take())
+        else {
+            return;
+        };
+        if let Some(there) = self.screen_of_mut(&environment) {
+            there.delete_task(&id);
+        }
+    }
+
+    /// While the page is shown, every other connected machine's tasks are followed too. True when
+    /// that changed, or a time of one of them reads differently now.
+    pub(crate) fn tasks_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        let shown = (self.main()).is_some_and(|main| main.settings_page() == Some(Page::Scheduled));
+        let mut changed = false;
+        // What was watched from elsewhere may have come to the screen.
+        if let Some(main) = self.main_mut()
+            && std::mem::take(&mut main.scheduled.watched)
+        {
+            main.sync_scheduled();
+            changed = true;
+        }
+        // What was refused is said until the page is left, also of a machine that went away
+        // meanwhile: a run that got no answer would else look as if it had never been asked.
+        if !shown {
+            if let Some(main) = self.main_mut() {
+                changed |= main.scheduled.problem.take().is_some();
+            }
+            for main in self.machines.every_parked() {
+                changed |= main.scheduled.problem.take().is_some();
+            }
+        }
+        let mut due = None;
+        for main in self.machines.every_parked() {
+            let watch = shown && matches!(main.view.connection, Connection::Connected { .. });
+            if main.scheduled.watched != watch {
+                main.scheduled.watched = watch;
+                main.sync_scheduled();
+                changed = true;
+            }
+            if watch {
+                due = due.into_iter().chain(main.scheduled_changes_at(now)).min();
+            }
+        }
+        changed |= self.tasks_due.is_some_and(|then| now >= then);
+        self.tasks_due = due;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(WAKE, due);
+        }
+        changed
     }
 }

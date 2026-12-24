@@ -480,7 +480,8 @@ fn a_queued_message_that_is_edited_is_not_the_draft() {
     assert_eq!(main(&runtime).draft_words(), edited);
     assert_eq!(main(&runtime).pictures().len(), 1);
     change(&mut runtime, Main::cancel_queued_edit);
-    assert_eq!(main(&runtime).draft_words(), "My own");
+    let own = crate::attached_words::told(&main(&runtime).draft_words());
+    assert_eq!(own, "My own <lamp.png> ");
 }
 
 fn reply(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
