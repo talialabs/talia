@@ -248,7 +248,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .on_drop_files(tidy_view::dropped)
         .on_drop_hover(tidy_view::held_over)
         .children(tidy_view::drop_cover(look, main, wide))
-        .child(tidy_view::handle(wide, window))
+        .child(tidy_view::handle(look, main, wide, window))
 }
 
 /// A row of the list says "Working".
