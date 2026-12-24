@@ -4,12 +4,16 @@
   native/scripts/cut/plan <out file>
 
 A good cut is a run of cut.yml on the branch `cut` whose job `app` passed.
-SECURITY: what it left is built into this version, which is signed because ITS commit is green and on main. So the
-signer would have to take that cut too: its commit is in the history of this one, was the head of the branch `rewrite`
-(GitHub's own list of pushes says so: neither a tag of that name nor a commit that was merged later with others is in it),
-and its complete run passed. A trial (`cut-try/**`) goes on from trials of its own branch, and nothing goes on from a trial.
-It gives what is new (the commits since) and the run whose
-server and build folder are taken. Writes `about.json`'s fields as lines name=value. Needs gh and some history.
+SECURITY: what it left is built into this version, which is signed because ITS commit is on main after a green complete
+run. So the cut before has to be of a commit that could have been signed too: it is in the history of this one, was the
+head of the branch `rewrite` (GitHub's own list of pushes says so: neither a tag of that name nor a commit that was merged
+later with others is in it), and the first complete run of it or of what was pushed after it is not red. Else what a red
+commit left would stay in the versions after the repair. A trial (`cut-try/**`) goes on from trials of its own branch,
+and nothing goes on from a trial.
+It gives what is new (the commits since) and the run whose server and build folder are taken. Writes `about.json`'s fields
+as lines name=value. Needs gh and some history.
+The number is one more than the highest there was: of the versions that lie in the user's folder, by whatever way they were
+made (`cut` keeps the highest of them at GitHub as refs/published/<version>), and of the cuts before this one.
 """
 import json
 import os
@@ -38,40 +42,70 @@ def passed(run, job):
     return len(jobs) == 1 and jobs[0]["conclusion"] == "success"
 
 
-def was_green_next(sha):
-    if not any(p["ref"] == f"refs/heads/{LINE}" and p["after"] == sha
-               for p in api(f"activity?ref=refs/heads/{LINE}&per_page=100")):
+def was_next(sha):
+    """Whether it was pushed to the line, and the first answer of a complete run from it on is not red."""
+    pushes = sorted((p for p in api(f"activity?ref=refs/heads/{LINE}&per_page=100") if p["ref"] == f"refs/heads/{LINE}"),
+                    key=lambda p: p["timestamp"])
+    after = [p["after"] for p in pushes]
+    if sha not in after:
         return False
-    runs = [r for r in api(f"actions/workflows/task.yml/runs?head_sha={sha}&event=push&branch={LINE}&per_page=100")["workflow_runs"]
-            if r["head_sha"] == sha and r["event"] == "push" and r["head_branch"] == LINE
-            and r["head_repository"]["full_name"] == REPO]
-    newest = max(runs, key=lambda r: r["id"], default=None)
-    return newest is not None and newest["conclusion"] == "success" and passed(newest["id"], "result")
+    runs = [r for r in api(f"actions/workflows/task.yml/runs?event=push&branch={LINE}&per_page=100")["workflow_runs"]
+            if r["event"] == "push" and r["head_branch"] == LINE and r["head_repository"]["full_name"] == REPO
+            # As in signer/sign: these say nothing yet.
+            and not (r["run_attempt"] <= 2 and (r["status"] != "completed" or r["conclusion"] in ("cancelled", "skipped")))]
+    for commit in after[after.index(sha):]:
+        newest = max((r for r in runs if r["head_sha"] == commit), key=lambda r: r["run_started_at"], default=None)
+        if newest:
+            return newest["conclusion"] == "success" and passed(newest["id"], "result")
+    return True
+
+
+def about_of(run):
+    folder = os.path.join(os.environ["RUNNER_TEMP"], f"about-{run['id']}")
+    if not os.path.exists(folder):
+        out("gh", "run", "download", str(run["id"]), "-R", REPO, "-n", "about", "-D", folder)
+    return json.load(open(f"{folder}/about.json"))
+
+
+def kept_of(run):
+    return {a["name"] for a in api(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"] if not a["expired"]}
+
+
+def earlier():
+    """The runs of this branch before this one, the newest first."""
+    runs = api("actions/workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"]
+    return [run for run in sorted(runs, key=lambda run: run["id"], reverse=True)
+            if str(run["id"]) != os.environ["GITHUB_RUN_ID"] and run["head_branch"] == BRANCH
+            and run["head_repository"]["full_name"] == REPO]
+
+
+def highest(name):
+    """The highest number of a version of this name, published or cut."""
+    there = [line.split("refs/published/", 1)[1] for line in out("git", "ls-remote", "origin", "refs/published/*").splitlines()]
+    if not there and BRANCH == "cut":
+        sys.exit("plan: which versions are published is not known (refs/published)")
+    cut = next((run for run in earlier() if "about" in kept_of(run)), None)
+    if cut:
+        there.append(about_of(cut)["version"])
+    return max([0] + [int(v[len(name) + 1:]) for v in there if re.fullmatch(re.escape(name) + r"\.\d+", v)])
 
 
 def last_good():
     """The newest good cut and its about.json."""
-    runs = api("actions/workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"]
-    for run in sorted(runs, key=lambda run: run["id"], reverse=True):
-        if str(run["id"]) == os.environ["GITHUB_RUN_ID"] or run["head_branch"] != BRANCH:
-            continue
-        if run["head_repository"]["full_name"] != REPO:
-            continue
+    for run in earlier():
         sha = run["head_sha"]
         if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
             print(f"plan: nothing is taken from run {run['id']}: {sha} is not in the history of this commit")
             continue
         if not passed(run["id"], "app"):
             continue
-        if not BRANCH.startswith("cut-try/") and not was_green_next(sha):
-            print(f"plan: nothing is taken from run {run['id']}: {sha} was never next with a green complete run")
+        if not BRANCH.startswith("cut-try/") and not was_next(sha):
+            print(f"plan: nothing is taken from run {run['id']}: {sha} was never next, or what came of it is red")
             continue
-        kept = {a["name"] for a in api(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"] if not a["expired"]}
+        kept = kept_of(run)
         if "about" not in kept:
             continue
-        folder = os.path.join(os.environ["RUNNER_TEMP"], "about")
-        out("gh", "run", "download", str(run["id"]), "-R", REPO, "-n", "about", "-D", folder)
-        return run, json.load(open(f"{folder}/about.json")), kept
+        return run, about_of(run), kept
     return None, None, set()
 
 
@@ -89,10 +123,8 @@ def new_since(commit):
 
 def main():
     head = out("git", "rev-parse", "HEAD").strip()
-    # GitHub counts the runs of cut.yml, trials too: a number never comes twice and never goes back, whatever became of
-    # the cuts before. The file has the name and what is added, to go on after the versions that were made by hand.
-    name, more = open(f"{HERE}/version").read().split()
-    version = f"{name}.{int(more) + int(os.environ['GITHUB_RUN_NUMBER'])}"
+    name = open(f"{HERE}/version").read().strip()
+    version = f"{name}.{highest(name) + 1}"
     run, about, kept = last_good()
     if run is None:
         new = "What came since the version before"

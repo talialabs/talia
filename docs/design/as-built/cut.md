@@ -1,20 +1,36 @@
 # The hourly cut: versions of the Mac app from `next`
 
-Every hour the newest commit of `next` whose complete run is green becomes the next version,
-0.1.0-rehearsal.N, in the folder a Mac takes its updates from. Nothing new or nothing green: no version. A
-cut is never published; releases (release.md) stay as they are. The clock itself, `cut`, is a tool of the
-coordinator's machine and not in this repository.
+Every hour the newest merged commit of `next` becomes the next version, 0.1.0-rehearsal.N, in the folder a Mac takes its
+updates from. The whole suite (`task.yml`) runs every four hours only, so a version may have passed no more than the
+short trial of its package; while the last complete run is red there is none. A cut is never published; releases
+(release.md) stay as they are. The clock itself, `cut`, is a tool of the coordinator's machine and not in this repository.
+
+**The last complete run** is that of the newest pushed commit that has an answer, not the one that was started last: a
+green one of an older commit, started again, does not cover a red one after it. Every push leaves an empty run
+(everything skipped) and the clock starts the newest one again, as its second attempt. Passed over are: skipped,
+cancelled, still at work. But from the third attempt on such a run stops everything, because it may hide a red one.
+So when the newest were only cancelled, the last finished one counts, until what was pushed first after it is ten hours
+old: then nothing is made or signed until there is an answer. A repair gets a version when its own complete run is green,
+or the red one is, tried again.
+
+**"The app takes the next update"** is not in the short trial: a version takes only what is signed with the real key, so
+it needs an app of its own (`mac-update-trial`, 11 minutes and two builds). Instead `cut` compares the commit with the
+last one whose update-trial.yml was green, in all of `native/scripts/update-trial-paths` and in the Mac's build image,
+and makes no version when one differs, when that trial is red, or older than 36 hours. That trial has to be of a commit of
+the line and to build everything out of it. Only `cut` asks this, the signer does not. The trial does not run sign-mac,
+mac-dmg, release.yml or the signer: a change there only makes it run once more.
 
 - `.github/workflows/cut.yml` runs on a push of **the bare commit** to the branch `cut` (`cut-try/**` for a
   trial). Nothing is added to the commit and nothing is passed in, so the workflow and the scripts that made
   a version are the ones that were merged. `native/scripts/cut/plan` finds the last good cut on GitHub and
   takes from it what is new (the commits of the app and the server since), the build folder and
   the server. It goes on only from a cut that the signer would have taken: its commit is in
-  its own history, was the head of `rewrite` once, and its complete run is green. Else a commit with a changed workflow,
-  pushed to `cut` and taken back before the merge, could leave a server in a version that is signed. A trial goes on
+  its own history, was the head of `rewrite` once, and the first complete run of it or of what came after it is not
+  red. Else a commit with a changed workflow, pushed to `cut` and taken back before the merge, could leave a server in a
+  version that is signed, and what a red commit left would outlive its repair. A trial goes on
   only from trials of its own branch, and nothing goes on from a trial. (`plan-test`.)
-  The number is GitHub's own count of the runs of cut.yml, trials too, plus what `version` says: so numbers are left
-  out, and none comes twice.
+  The number is one more than the highest there was: of the cuts before, and of what lies in the person's folder, also
+  when it was made by hand. GitHub cannot see that folder, so `cut` keeps the highest of it as `refs/published/<version>`.
   - Job `app`: builds the app, packs it (`assemble`) and tries the package (`trial`): opened as with a double
     click, it connects to the server inside it and shows a thread. A cut is good when this passed.
   - Job `long`, beside the signing: `mac-run` and the measuring. Red is told and takes nothing back.
@@ -33,8 +49,8 @@ A program of macOS on the Mac with the key, installed by the owner's own hand. I
 whose keychain holds a copy of the key; its files belong to root, and it does not run when they do not. Whoever wants
 something signed puts the package of a run into `/var/db/talia-signer/in/<run>.zip`. The number is all it takes from
 them; the rest it asks GitHub without any sign-in: a cut of our repository whose job `app` passed; its commit in `main`
-now; that commit once the head of `rewrite`; the complete run of exactly that commit green (`task.yml`, a push to
-`rewrite`, the job `result`); the sum of the file; newer, by number and by commit, than what was signed last. No answer:
+now; that commit once the head of `rewrite`; the last complete run of `rewrite` green (`task.yml`, a push to it, the job
+`result`) and the commit not older than the one that run was of; the sum of the file; newer, by number and by commit, than what was signed last. No answer:
 no signature. The notary stays: Apple asks for it on quarantined software only (WWDC 2019, session 701), which an update
 that an app fetches itself is not, but leaving it out would save three minutes for a weaker check in the updater.
 
@@ -48,8 +64,8 @@ that others can write, nor where `sudo` asks for no password. `/Library/TaliaSig
 Apple's `notarytool` and `stapler` are taken from the Command Line Tools: an administrator can move Xcode away and
 put another there without a password; those belong to root.
 
-What it does not protect from: whoever can put code on `rewrite` and `main` with a green complete run gets it signed,
-because the workflows that say "green" are in that code too. And as long as the key is in the owner's login
+What it does not protect from: whoever can put code on `rewrite` and `main` gets it signed, up to ten hours before any
+complete run has seen it. The workflows that say "green" are in that code too. And as long as the key is in the owner's login
 keychain as well, programs of the owner can use it there without the signer.
 
 ## Tried and not tried

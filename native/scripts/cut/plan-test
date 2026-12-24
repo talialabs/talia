@@ -17,9 +17,9 @@ if given[0] == "run":
     json.dump({"version": f"0.1.0-rehearsal.{run[0]}", "commit": run[2]}, open(f"{to}/about.json", "w")); sys.exit()
 path = given[-1].split("talia/", 1)[1].removeprefix("actions/")
 def lines(name): return [l.split() for l in open(f"{S}/{name}")]
-if path.startswith("activity?ref=refs/heads/rewrite&"): a = [{"ref": "refs/heads/rewrite", "after": l[0]} for l in lines("next")]
+if path.startswith("activity?ref=refs/heads/rewrite&"): a = [{"ref": "refs/heads/rewrite", "after": l[0], "timestamp": f"2026-12-24T{i:02}:00:00Z"} for i, l in enumerate(lines("next"))][::-1]
 elif path.startswith("workflows/task.yml"):
-    a = {"workflow_runs": [{"id": int(l[0]), "head_sha": l[1], "event": "push", "head_branch": l[2], "conclusion": l[3], "head_repository": {"full_name": "talialabs/talia"}} for l in lines("complete")]}
+    a = {"workflow_runs": [{"id": int(l[0]), "head_sha": l[1], "event": "push", "head_branch": l[2], "status": "completed", "conclusion": l[3], "run_attempt": int(l[5]) if len(l) > 5 else 2, "run_started_at": f"2026-12-24T{l[0]}", "head_repository": {"full_name": "talialabs/talia"}} for l in lines("complete")]}
 elif path.startswith("runs/9"): a = {"jobs": [{"name": "result", "conclusion": next(l for l in lines("complete") if l[0] == path.split("/")[1])[4]}]}
 elif path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]}} for r in runs]}
 else:
@@ -29,8 +29,8 @@ else:
 print(json.dumps(a))
 S2
 chmod +x "$top/bin/gh"
-export STATE=$top PATH=$top/bin:$PATH GITHUB_REPOSITORY=talialabs/talia GITHUB_RUN_ID=99 GITHUB_RUN_NUMBER=31 RUNNER_TEMP=$top/temp
-cd "$top/repo"; git init -q -b next .; git config user.name x; git config user.email x@example.com
+export STATE=$top PATH=$top/bin:$PATH GITHUB_REPOSITORY=talialabs/talia GITHUB_RUN_ID=99 RUNNER_TEMP=$top/temp
+git init -q --bare "$top/origin"; cd "$top/repo"; git init -q -b next .; git remote add origin "$top/origin"; git config user.name x; git config user.email x@example.com
 commit() { mkdir -p native/crates/app/src docs; echo "$1" >"$2"; git add -A; git commit -qm "$1"; git rev-parse HEAD; }
 a=$(commit "native: one" native/crates/app/src/a.rs)
 git switch -q -c past; past=$(commit "native: never merged" native/crates/app/src/past.rs); git switch -q next
@@ -46,37 +46,54 @@ count=0
 # is <branch> <runs> <the run it goes on from> <version> <warm> <server> <new>
 is() {
   count=$((count + 1)); printf '%b' "$2" >"$top/runs"; : >"$top/out"
+  rm -rf "${top:?}/temp"; mkdir "$top/temp"
   GITHUB_REF_NAME=$1 "$here/plan" "$top/out" >"$top/said" 2>&1 || { cat "$top/said"; exit 1; }
   local wanted; wanted=$(printf '%s\n' "version=$4" "commit=$(git rev-parse HEAD)" "new=$7" "before=$3" "warm=$5" "server=$6")
   [ "$(cat "$top/out")" = "$wanted" ] || { echo "plan-test: $count: not as it should be:"; diff <(echo "$wanted") "$top/out"; exit 1; }
 }
-# The number is GitHub's own count of the runs and not that of the cut before.
+# The number: after the highest that is published, by hand too, and after the last cut.
+published() { git push -q origin "HEAD:refs/published/$1"; }
 begins="What came since the version before"
-is cut "" "" 0.1.0-rehearsal.41 "" "" "$begins"
-is cut "20 cut $a success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 21 0.1.0-rehearsal.41 21 21 "Nothing you can see"
-is cut "20 cut $a success $T $all\n21 cut $b failure $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
+printf '' >"$top/runs"; ! GITHUB_REF_NAME=cut "$here/plan" "$top/out" >"$top/said" 2>&1 && grep -q "is not known" "$top/said" || { echo "plan-test: it gives a number without knowing one"; exit 1; }
+published 0.1.0-rehearsal.9; published 0.1.0-rehearsal.14; published 0.2.0-beta.70
+is cut "" "" 0.1.0-rehearsal.15 "" "" "$begins"
+is cut "20 cut $a success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
+is cut "20 cut $a success $T $all\n21 cut $b failure $T $all\n" 20 0.1.0-rehearsal.22 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $b failure $T warm\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+published 0.1.0-rehearsal.30
+is cut "20 cut $a success $T $all\n" 20 0.1.0-rehearsal.31 20 20 "1 change: two"
+V=0.1.0-rehearsal.31
 # SECURITY: a commit past next, another repository, a trial.
-is cut "20 cut $a success $T $all\n21 cut $past success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
-is cut "21 cut 1234567890123456789012345678901234567890 success $T $all\n" "" 0.1.0-rehearsal.41 "" "" "$begins"
-is cut "20 cut $a success $T $all\n21 cut $b success somebody/talia $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
-is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 0.1.0-rehearsal.41 21 21 "Nothing you can see"
-is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $past success $T $all\n" 20 $V 20 20 "1 change: two"
+is cut "21 cut 1234567890123456789012345678901234567890 success $T $all\n" "" $V "" "" "$begins"
+is cut "20 cut $a success $T $all\n21 cut $b success somebody/talia $all\n" 20 $V 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 20 $V 20 20 "1 change: two"
+is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 $V 21 21 "Nothing you can see"
+is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 $V 20 20 "1 change: two"
 printf '92 %s rewrite success success\n' "$back" >>"$top/complete"   # a tag `rewrite` on it: a run, but no push to the branch
-is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
-for run in "91 $b rewrite failure success" "91 $b rewrite success skipped" "91 $b ci-task/1 success success" "91 $a rewrite success success"; do
-  printf '%b' "90 $a rewrite success success\n$run\n" >"$top/complete"
-  is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 $V 20 20 "1 change: two"
+# What came of a commit: the first complete run from it on. Nothing yet: it may be taken.
+two="20 cut $a success $T $all\n21 cut $b success $T $all\n" head=$(git rev-parse HEAD)
+for runs in "" "91 $b rewrite skipped skipped 1" "91 $b rewrite cancelled skipped" "91 $b ci-task/1 failure failure" "91 $head rewrite success success" "91 $b rewrite success success\n92 $head rewrite failure failure"; do
+  printf '%b' "90 $a rewrite success success\n$runs\n" | grep . >"$top/complete"
+  is cut "$two" 21 $V 21 21 "Nothing you can see"
 done
-printf '%b' "90 $a rewrite success success\n91 $b rewrite success success\n93 $b rewrite failure success\n" >"$top/complete"
-is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
-: >"$top/complete"
-is cut "20 cut $a success $T $all\n" "" 0.1.0-rehearsal.41 "" "" "$begins"
-is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 0.1.0-rehearsal.41 21 21 "Nothing you can see"
-is cut-try/1 "20 cut $a success $T $all\n21 cut-try/2 $b success $T $all\n" "" 0.1.0-rehearsal.41 "" "" "$begins"
+for runs in "91 $b rewrite failure success" "91 $b rewrite success skipped" "91 $b rewrite cancelled skipped 3" "91 $head rewrite failure success" "91 $b rewrite success success\n93 $b rewrite failure success"; do
+  printf '%b' "90 $a rewrite success success\n$runs\n" >"$top/complete"
+  is cut "$two" 20 $V 20 20 "1 change: two"
+done
+printf '%b' "90 $a rewrite failure success\n" >"$top/complete"
+is cut "20 cut $a success $T $all\n" "" $V "" "" "$begins"
+is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 $V 21 21 "Nothing you can see"
+is cut-try/1 "20 cut $a success $T $all\n21 cut-try/2 $b success $T $all\n" "" $V "" "" "$begins"
 good
 # GitHub has thrown the build folder away; and a cut that did not come to its end.
-is cut "20 cut $a success $T about,server\n" 20 0.1.0-rehearsal.41 "" 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut $b success $T warm,server\n" 20 0.1.0-rehearsal.41 20 20 "1 change: two"
+is cut "20 cut $a success $T about,server\n" 20 $V "" 20 "1 change: two"
+is cut "20 cut $a success $T $all\n21 cut $b success $T warm,server\n" 20 $V 20 20 "1 change: two"
+# Every path of the list is there: one that was given another name would no longer stop a version.
+paths=$(grep -v '^#' "$here/../update-trial-paths" | grep .)
+while IFS= read -r path; do
+  [ -n "$(git -C "$here" ls-tree --full-tree HEAD "$path")" ] || [ "$path" = native/scripts/update-trial-paths ] || { echo "plan-test: native/scripts/update-trial-paths names $path, which is not there"; exit 1; }
+done <<<"$paths"
 echo "plan-test: $count passed"

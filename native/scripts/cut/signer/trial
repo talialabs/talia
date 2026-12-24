@@ -56,9 +56,15 @@ answer actions_runs_7 "{\"id\":7,\"path\":\".github/workflows/cut.yml\",\"event\
 answer actions_runs_7_jobs '{"jobs":[{"name":"app","status":"completed","conclusion":"success"}]}'
 answer git_ref_heads_main "{\"ref\":\"refs/heads/main\",\"object\":{\"sha\":\"$main\",\"type\":\"commit\"}}"
 answer "compare_$main...$sha" '{"status":"behind"}'
-answer activity "[{\"ref\":\"refs/heads/rewrite\",\"before\":\"$before\",\"after\":\"$sha\"}]"
+# As a commit that came after the last complete run: that one was of $green, and the push of this one left an empty run.
+green=3333333333333333333333333333333333333333
+answer activity "[{\"ref\":\"refs/heads/rewrite\",\"after\":\"$sha\",\"timestamp\":\"$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ)\"},{\"ref\":\"refs/heads/rewrite\",\"after\":\"$green\",\"timestamp\":\"2026-12-24T08:00:00Z\"}]"
+answer "compare_$green...$sha" '{"status":"ahead"}'
 answer "compare_$before...$sha" '{"status":"ahead"}'
-answer actions_workflows_task.yml_runs "{\"workflow_runs\":[{\"id\":8,\"path\":\".github/workflows/task.yml\",\"event\":\"push\",\"head_branch\":\"rewrite\",\"head_sha\":\"$sha\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_repository\":{\"full_name\":\"talialabs/talia\"}}]}"
+complete() { # <number> <commit> <attempt> <conclusion>
+  printf '{"id":%s,"path":".github/workflows/task.yml","event":"push","head_branch":"rewrite","head_sha":"%s","run_attempt":%s,"status":"completed","conclusion":"%s","run_started_at":"2026-12-24T08:00:00Z","head_repository":{"full_name":"talialabs/talia"}}' "$@"
+}
+answer actions_workflows_task.yml_runs "{\"workflow_runs\":[$(complete 9 "$sha" 1 skipped),$(complete 8 $green 2 failure)]}"
 answer actions_runs_8_jobs '{"jobs":[{"name":"result","status":"completed","conclusion":"failure"}]}'
 answer actions_runs_7_artifacts "{\"artifacts\":[{\"name\":\"talia-mac-app-arm64\",\"expired\":false,\"digest\":\"sha256:$(shasum -a 256 "$artifact" | cut -d' ' -f1)\"}]}"
 cat >serve.py <<'P'
@@ -143,7 +149,9 @@ ask() { # puts the file there as the sender does, and waits for the answer
   wrong "no answer in two minutes"
 }
 step "refused, and then signed when GitHub says something else"
-said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: the complete run 8 "* ]] || wrong "not refused"
+said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: the last complete run of rewrite is not green (completed failure 8 "* ]] || wrong "not refused"
+answer actions_workflows_task.yml_runs "{\"workflow_runs\":[$(complete 9 "$sha" 1 skipped),$(complete 8 $green 2 success)]}"
+said=$(ask 7 "$artifact"); echo "$said"; [[ $said == "refused: the last complete run of rewrite, 8, did not pass"* ]] || wrong "not refused"
 answer actions_runs_8_jobs '{"jobs":[{"name":"result","status":"completed","conclusion":"success"}]}'
 SECONDS=0; said=$(ask 7 "$artifact"); echo "$said ($SECONDS s)"; [ "$said" = "signed $version" ] || wrong "not signed"
 (cd "$home/out/$version" && ls -l && shasum -a 256 -c SHA256SUMS && cat new.txt)

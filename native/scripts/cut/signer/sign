@@ -1,6 +1,7 @@
 #!/bin/bash
 # The signer of a Mac with a key: a program of macOS (launchd) under a hidden user of its own, `_taliasign`, whose
-# keychain holds the key. `install` puts it into /Library/TaliaSigner, where only root can change it.
+# keychain holds the key. A version it signs may have passed only the short trial of the package (it opens, connects, shows
+# a thread), and none is signed while the last complete run is red. `install` puts it into /Library/TaliaSigner, where only root can change it.
 #
 # Asked for with one file, in/<run>.zip: the artifact of a run of cut.yml, as GitHub gives it out. The number in its
 # name is all that is taken from whoever asks. What may be signed is asked of GitHub here, each time:
@@ -8,7 +9,11 @@
 #   - its commit is in `main` now;
 #   - it was the head of the branch `rewrite` (the public name of next) once, by GitHub's own list of pushes: so the
 #     workflows that ran were the ones everybody saw there, not of a commit that was taken back before it was merged;
-#   - the complete run of exactly this commit (task.yml, a push to `rewrite`, the job `result`) passed;
+#   - the last complete run of `rewrite` (task.yml, a push to it, the job `result`) passed, and this commit is the one
+#     it was of or comes after that one. The last is that of the newest pushed commit which has an answer: one that was
+#     cancelled, left empty or still works is none and is passed over, but from its third attempt on it may hide a red one
+#     and stops all. No such run among the last hundred pushes counts as red too.
+#     What was pushed first after it is not older than ten hours: else the complete runs have stopped;
 #   - the file is the one that run made (GitHub's own sum of it);
 #   - it is newer, by its number and by its commit, than what was signed last.
 # Branches are asked for by their full name and compared by the number of their commit: a tag can have the same name.
@@ -70,7 +75,7 @@ request() {
   rm -rf "$work"; mkdir -m 700 "$work" || exit 1
   # However this ends, the keychain is locked again.
   trap 'security lock-keychain "$own/signer.keychain-db" 2>/dev/null; rm -rf "$own/work"' EXIT
-  local about sha main where all is app folder version last new size to
+  local about sha main where all is app folder version last new size to full green age
   # A copy of our own: what is looked at below is what gets signed.
   size=$(stat -f %z "$home/in/$run.zip") || fail "the file cannot be read"
   [ "$size" -lt 1000000000 ] || refuse "the file is too large"
@@ -93,17 +98,29 @@ request() {
   ask "activity?ref=refs/heads/$line&per_page=100"
   all=$(said --arg sha "$sha" --arg ref "refs/heads/$line" 'any(.[]; .ref == $ref and .after == $sha)') || exit 9
   [ "$all" = true ] || refuse "$sha was not the head of $line in its last 100 pushes"
+  mv "$work/answer" "$work/pushes" || fail "it could not be kept"
 
-  ask "actions/workflows/task.yml/runs?head_sha=$sha&event=push&branch=$line&per_page=100"
-  all=$(said --arg sha "$sha" --arg line "$line" --arg r "$repository" '[.workflow_runs[] | select(.path == ".github/workflows/task.yml"
-    and .event == "push" and .head_branch == $line and .head_sha == $sha and .head_repository.full_name == $r)] | max_by(.id) // {}
-    | "\(.id) \(.status) \(.conclusion)"') || exit 9
+  ask "actions/workflows/task.yml/runs?event=push&branch=$line&per_page=100"
+  all=$(said --arg line "$line" --arg r "$repository" --slurpfile pushes "$work/pushes" '
+    ($pushes[0] | map(select(.ref == "refs/heads/" + $line)) | sort_by(.timestamp) | reverse) as $p
+    | [.workflow_runs[] | select(.path == ".github/workflows/task.yml" and .event == "push" and .head_branch == $line and .head_repository.full_name == $r)
+      | select((.run_attempt | type == "number" and . <= 2) and (.status != "completed" or .conclusion == "cancelled" or .conclusion == "skipped") | not)] as $answers
+    | [range($p | length) as $i | ($answers | map(select(.head_sha == $p[$i].after)) | max_by(.run_started_at)) | select(. != null)
+      | "\(.status) \(.conclusion) \(.id) \(.head_sha) \(if $i == 0 then 0 else now - ($p[$i - 1].timestamp | fromdateiso8601) | floor end)"]
+    | first // "none"') || exit 9
   case $all in
-    "null "*) refuse "$sha has no complete run" ;;
-    *" completed success") passed "${all%% *}" result || refuse "the complete run ${all%% *} of $sha did not pass (its job result)" ;;
-    *" completed "*) refuse "the complete run of $sha is red ($all)" ;;
-    *) refuse "the complete run of $sha is not done ($all)" ;;
+    none) refuse "none of the last pushes to $line has a complete run" ;;
+    "completed success "*) ;;
+    *) refuse "the last complete run of $line is not green ($all)" ;;
   esac
+  read -r _ _ full green age <<<"$all"
+  passed "$full" result || refuse "the last complete run of $line, $full, did not pass (its job result)"
+  [ "$age" -lt 36000 ] || refuse "what came after $green has waited $((age / 3600)) hours for a complete run"
+  if [ "$green" != "$sha" ]; then
+    ask "compare/$green...$sha?per_page=1"
+    where=$(said .status) || exit 9
+    [ "$where" = ahead ] || refuse "$sha does not come after $green, the last with a green complete run ($where)"
+  fi
 
   ask "actions/runs/$run/artifacts?name=$name&per_page=100"
   is=$(said --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false) | .digest] | join(",")') || exit 9
