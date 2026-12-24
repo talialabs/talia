@@ -16,7 +16,7 @@ use crate::{FRAME, enter_text, scene, scene_in, settle};
 
 type Scene = fn() -> Runtime<App>;
 
-fn wait(runtime: &mut Runtime<App>, seconds: f64) {
+pub(crate) fn wait(runtime: &mut Runtime<App>, seconds: f64) {
     let mut left = seconds;
     while left > 0.0 {
         runtime.frame(FRAME);
@@ -321,6 +321,47 @@ fn a_double_press_on_one_approval_does_not_answer_the_one_that_comes_up() {
     }
     println!("the other card's button was under the pointer {under} times");
     assert!(under > 0, "the other card comes up to it");
+}
+
+/// Who presses again and again without a rest answers the first request alone, however long that
+/// goes on. After a rest a press is for what is there now.
+#[test]
+fn a_row_of_presses_answers_one_request() {
+    for button in ["approve", "decline"] {
+        for pause in [0.12, 0.25, 0.6] {
+            let mut runtime = beside(another);
+            only_approvals(&mut runtime, "");
+            settle(&mut runtime);
+            let at = middle(places(&runtime, button)[0]);
+            press(&mut runtime, at);
+            assert_eq!(done(&runtime), ["decided delete"]);
+            only_approvals(&mut runtime, "delete");
+            for _ in 0..7 {
+                wait(&mut runtime, pause);
+                press(&mut runtime, at);
+            }
+            assert_eq!(done(&runtime), ["decided delete"], "{button}, {pause} s");
+            assert!(has(places(&runtime, button)[0], at), "it is under it");
+            wait(&mut runtime, 0.8);
+            press(&mut runtime, at);
+            assert_eq!(done(&runtime).len(), 2, "{button}, {pause} s, after a rest");
+        }
+    }
+}
+
+/// Stop is heard in a row of presses, as soon as the time of the first is over.
+#[test]
+fn stop_is_heard_in_a_row_of_presses() {
+    let mut runtime = scene("queue");
+    runtime.click("message");
+    enter_text(&mut runtime, "Only the oldest ones.");
+    settle(&mut runtime);
+    let at = middle(places(&runtime, "send")[0]);
+    for _ in 0..5 {
+        press(&mut runtime, at);
+        wait(&mut runtime, 0.25);
+    }
+    assert_eq!(done(&runtime)[..2], ["sent", "stopped"]);
 }
 
 /// While the agent works, Send is where Stop is as soon as the field is empty.

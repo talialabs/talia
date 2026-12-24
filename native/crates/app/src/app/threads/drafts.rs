@@ -76,7 +76,7 @@ struct New {
 impl Main {
     /// The words of the thread's own message, wherever they are: its field may hold the answer to
     /// a question or the words of a queued message.
-    fn own_words(&self, thread: &str) -> String {
+    pub(crate) fn own_words(&self, thread: &str) -> String {
         let shown = self.pane_of(thread).and_then(|pane| {
             self.with_pane(pane, |main| {
                 match (main.own_words_while_editing(), &main.asking) {
@@ -89,7 +89,7 @@ impl Main {
         shown.unwrap_or_else(|| self.drafts.get(thread).cloned().unwrap_or_default())
     }
 
-    fn set_own_words(&mut self, thread: &str, words: &str) {
+    pub(crate) fn set_own_words(&mut self, thread: &str, words: &str) {
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
                 if let Some(own) = main.kept_while_editing() {
@@ -240,9 +240,13 @@ impl Main {
         let files = self.take_files(thread);
         let comments = self.take_line_comments(thread, &words);
         let doubt = self.doubts.remove(thread);
+        self.forget_gone_draft(thread);
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
-                if doubt.is_some() && main.notice == doubt {
+                let line = main.notice.as_ref();
+                if (doubt.as_ref())
+                    .is_some_and(|doubt| line.is_some_and(|line| line.contains(doubt)))
+                {
                     main.notice = None;
                 }
                 main.mark_line_comments();

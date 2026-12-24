@@ -133,6 +133,7 @@ impl Main {
         self.draft.replace_text("");
         self.notice = None;
         self.doubts.remove(&parent);
+        self.forget_gone_draft(&parent);
         // It is kept on disk until it has gone or come back.
         if let Some(first) = &first {
             self.sending(&parent, &first.typed);

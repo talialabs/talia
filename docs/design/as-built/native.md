@@ -93,6 +93,11 @@ What `native/` does with a thread. The layout of the workspace is in
   without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
+The list of threads without a mouse (`app/tests/it/list_keys.rs`): Tab stops at each card before the card's own Snooze and
+Settle, as in the web app; Return and Space press what has the keyboard, and it keeps it: hiding the sidebar moves it to the
+button that shows it. The menu of the open thread's row says the keys that act on it; another row's does not, as they would not
+act there. A test counts the stops: a new button in a card belongs after the card.
+
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
 the themes' two (their builder wires them), a thread's own window, and the web app's scrolling workspaces (a Labs feature
@@ -531,6 +536,18 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
+- The open thread's shelf, group and folder are open (`app/selected_place.rs`): opening a
+  thread opens what it lies in, however it is opened and also what was closed by hand, and so
+  does its move to another section while it is open. What a person closes while the thread is
+  open stays closed and shows that one row, also when the thread leaves it and comes back (a
+  message in a closed Working); opening another thread, or this one again from outside the
+  list, ends that. How a person left a place holds again once the thread is left. The web app
+  keeps only the row. How the places were left is kept over a start, but the thread that is open
+  then opens its own.
+- The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
+  with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
+  thread when it is opened or moves to another section, unless the pointer is on the list
+  (`App::reveal_row`, `App::show_shelf`).
 - Snoozed threads have a shelf; the window wakes them when their time comes,
   which the server does not tell. "Custom…" takes a length, or a day and a time
   typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
@@ -1482,7 +1499,9 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
+  row of places (`Trail`) is the window's and each place has its server: one of another server
+  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
 - Each server has its own tabs. Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
@@ -2299,6 +2318,25 @@ app does not update itself).
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
 
+## The system's file dialogs
+
+`dialogs.rs` is the only place that opens one: `open_one`, `open_several`, `save`. They hand on what was
+chosen; cancelled they say nothing; a dialog that cannot be shown is told as "Unable to open the file
+dialog" with the reason (on Linux: no desktop portal). Seven places use it: a message's files, a side
+chat's, a page's file picker in the browser, a project's icon (one picture, in the project's folder), a
+theme brought in (`.json`, several, from VS Code's extensions where they are) and written out, a picture
+saved. What a file cannot be used for is said by the place that takes it.
+
+- Until Dec 24 no dialog ever opened: Rune was compiled without its feature `native-file-dialog`, answers
+  every request with an error then, and six of the seven places dropped the error. `dialogs.rs` names
+  something that exists only with the feature, so the app does not compile without it.
+- The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
+- Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
+  keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
+- Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
+  folders itself.
+
 ## Two servers on the window
 
 `app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
@@ -3026,6 +3064,34 @@ Missing or not tried:
 - A new version that is quit within two seconds at both of its first two starts goes back at the third.
 - If the screen shows no frame of the new version within a minute (a locked Wayland session may not), it counts as not
   starting and the version before comes back.
+
+### Out of a folder on this computer
+
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
+`native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
+
+- It is the second `Source` of `fetch.rs`: only the bytes come from elsewhere. The archive is copied into the updater's own
+  folder and its sum taken there; everything after that is the way of a download, up to the watcher. Folder and files have to be
+  the user's own, writable by nobody else, and no links. The later of GitHub's newest and the folder's is offered.
+- What lies ready is asked with `--release-version` what it needs. It answers `talia-needs protocol <n>` on stderr (stdout is
+  compared whole by the versions before). Another protocol than a connected server's, or a server in the app whose
+  `service last-migration` differs from the one that runs, is refused aloud (`Needs::refusal`). A server that is not connected
+  at that moment is not known, so nothing is said of it.
+- One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
+  no agent has worked for five seconds.
+- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
+  before the swap. For the version that runs it is only said.
+- **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
+  the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
+  fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+  (`swap::PATIENCE`), in which there is no app.
+- **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
+  (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
+  app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
+  arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
+  `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
 
 ## Settings: general, chat, threads and diffs (row 67)
 

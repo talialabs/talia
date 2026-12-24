@@ -134,10 +134,11 @@ fn fix(look: &Look, main: &Main, page: &str, index: usize, check: &Check) -> Opt
     let button = Button::new(words)
         .variant(ButtonVariant::Ghost)
         .disabled(!here && (main.pull_preparing() || !may))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.fix_pull_check(&page, &run);
             }
+            app.hand_over(tx);
         })
         .build(&look.kit)
         .key(format!("pull-fix:{index}"))

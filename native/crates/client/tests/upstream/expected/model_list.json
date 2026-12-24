@@ -2897,6 +2897,434 @@
   {
    "name": "",
    "initials": ""
+  },
+  {
+   "name": "🚀 Rocket",
+   "initials": "🚀R"
+  },
+  {
+   "name": "Team 🚀",
+   "initials": "T🚀"
+  },
+  {
+   "name": "👩‍💻 Dev",
+   "initials": "👩‍💻D"
+  },
+  {
+   "name": "🇪🇸 Spain",
+   "initials": "🇪🇸S"
+  },
+  {
+   "name": "👍🏽",
+   "initials": "👍🏽"
+  },
+  {
+   "name": "Éclair local",
+   "initials": "ÉL"
+  },
+  {
+   "name": "straße",
+   "initials": "ST"
+  },
+  {
+   "name": "ﬁne print",
+   "initials": "FIP"
+  },
+  {
+   "name": "Ünal Öz",
+   "initials": "ÜÖ"
+  },
+  {
+   "name": "Дом работа",
+   "initials": "ДР"
+  },
+  {
+   "name": "仕事 アカウント",
+   "initials": "仕ア"
+  },
+  {
+   "name": "#️⃣ Work",
+   "initials": "WO"
+  },
+  {
+   "name": "́",
+   "initials": ""
+  },
+  {
+   "name": "’quoted’ name",
+   "initials": "QN"
+  },
+  {
+   "name": "O'Brien",
+   "initials": "O'"
+  },
+  {
+   "name": "Ilya – lab",
+   "initials": "IL"
+  },
+  {
+   "name": "aBcDe",
+   "initials": "AB"
+  },
+  {
+   "name": "iPhone",
+   "initials": "IP"
+  },
+  {
+   "name": "한글",
+   "initials": "한글"
+  },
+  {
+   "name": "한글",
+   "initials": "한글"
+  }
+ ],
+ "teams": [
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Job Harness · Owen",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Job Harness · Angel",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "OW",
+    "AN"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Job Harness · Owen",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Job Harness · Omar",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Job Harness · Olga",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "OW",
+    "OM",
+    "OL"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Work",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Work",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Workshop",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "WO",
+    "WO",
+    "WO"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Claude Work",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Claude Web",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Claude Wide",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i3",
+     "displayName": "CW",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "CW",
+    "CW",
+    "CW",
+    "CW"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Acme Lab",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Acme Lab Two",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Acme Lab Three",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "AL",
+    "TW",
+    "TH"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Me Account",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Me Again",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Other",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "AC",
+    "AG",
+    "OT"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Red Team",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Red Tape",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "TE",
+    "TA"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "ClaudeProx",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Claude Personal",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "PR",
+    "PE"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Team 🚀 Alpha",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Team 🚀 Avocado",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Team 🚀 Beta",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "AL",
+    "AV",
+    "BE"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Shop Night",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Shop North",
+     "driverKind": "claudeAgent",
+     "enabled": false
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Shop Noon",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "NI",
+    "NO",
+    "NO"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Shop Night",
+     "driverKind": "claudeAgent",
+     "enabled": false
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Shop North",
+     "driverKind": "claudeAgent",
+     "enabled": false
+    }
+   ],
+   "letters": [
+    "NI",
+    "NO"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Shop Night",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Shop North",
+     "driverKind": "codex",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "SN",
+    "SN"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Box One",
+     "driverKind": "acpRegistry",
+     "enabled": true,
+     "acpRegistryAgentId": "a"
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Box Other",
+     "driverKind": "acpRegistry",
+     "enabled": true,
+     "acpRegistryAgentId": "b"
+    },
+    {
+     "instanceId": "i2",
+     "displayName": "Box Only",
+     "driverKind": "acpRegistry",
+     "enabled": true,
+     "acpRegistryAgentId": "a"
+    }
+   ],
+   "letters": [
+    "ON",
+    "BO",
+    "BO"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "instanceId": "i0",
+     "displayName": "Work",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    },
+    {
+     "instanceId": "i1",
+     "displayName": "Home",
+     "driverKind": "claudeAgent",
+     "enabled": true
+    }
+   ],
+   "letters": [
+    "WO",
+    "HO"
+   ]
   }
  ],
  "ready": [

@@ -104,6 +104,20 @@ fn group(app: &mut App, tx: &mut Tx, thread: &str, way: GroupWay) {
     }
 }
 
+/// Add, rename and remove of a saved server: they are the app's, not the shown server's.
+fn of_environments(app: &mut App, tx: &mut Tx, command: Command) {
+    let Some(main) = app.main_mut() else { return };
+    close(main, tx);
+    if let Command::RenameEnvironment(id) = &command {
+        return app.ask_to_rename(id);
+    }
+    main.open_settings(crate::app::settings::Page::Environments);
+    match command {
+        Command::RemoveEnvironment(id) => app.ask_to_remove(Some(&id)),
+        _ => app.add_environment(None),
+    }
+}
+
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::There(server, command) = command {
@@ -129,6 +143,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
+    if let Command::AddEnvironment | Command::RenameEnvironment(_) | Command::RemoveEnvironment(_) =
+        command
+    {
+        return of_environments(app, tx, command);
+    }
     // A greyed row does nothing, and the palette stays.
     if matches!(command, Command::Off(_)) {
         return;
@@ -138,6 +157,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     let now = app.now;
     let snapshot = command == Command::TakeSnapShot;
+    let update = command == Command::UpdateTalia;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
@@ -250,6 +270,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Setting(id) => main.open_setting(id, tx),
         // Taken below: it needs the system's way, which the app holds.
         Command::TakeSnapShot
+        | Command::UpdateTalia
         | Command::There(..)
         | Command::ChooseProject
         | Command::ChooseAppearance
@@ -266,10 +287,16 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::Ports(_)
         | Command::ChooseTheme
         | Command::Theme(_)
-        | Command::ThemeEditor => {}
+        | Command::ThemeEditor
+        | Command::AddEnvironment
+        | Command::RenameEnvironment(_)
+        | Command::RemoveEnvironment(_) => {}
     }
     if snapshot {
         app.take_snapshot();
+    }
+    if update {
+        app.press_update();
     }
 }
 
@@ -366,7 +393,7 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 
 /// The keys bound to `command` while the list of models is open.
 pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
-    let all = rules(&main.server_config().value()["keybindings"]);
+    let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
     let context = shortcuts::Context {
         mac,
@@ -381,7 +408,7 @@ pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
 
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
-    let all = rules(&main.server_config().value()["keybindings"]);
+    let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
     Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
 }
@@ -407,6 +434,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
         Command::TakeSnapShot => &icons::CAMERA,
+        Command::UpdateTalia => &icons::UPDATE,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::BlackChrome => &icons::APP_WINDOW,
         Command::Appearance(appearance) => match appearance.dark() {
@@ -447,6 +475,9 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::PinProject(_, true) => &icons::PIN,
         Command::PinProject(_, false) => &icons::PIN_OFF,
         Command::Setting(_) => &icons::SETTINGS,
+        Command::AddEnvironment | Command::RenameEnvironment(_) | Command::RemoveEnvironment(_) => {
+            &icons::SERVER
+        }
     }
 }
 
@@ -459,16 +490,14 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 /// The provider's mark, as on the sidebar's rows.
 pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     let drawn = el().size(16.0, 16.0).center();
-    if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
-        return drawn.child(own);
-    }
-    let entry = main.catalog().list.provider(provider);
-    let (sign, ink) = if entry.map_or(provider, |one| one.driver.as_str()) == "claudeAgent" {
-        (&icons::CLAUDE, look.claude)
-    } else {
-        (&icons::AGENT, look.muted)
-    };
-    drawn.child(icon(sign, 14.0).color(ink))
+    let driver = agent_sign::driver(main, provider);
+    drawn.child(agent_sign::of_agent(
+        look,
+        main,
+        Some(provider),
+        driver,
+        14.0,
+    ))
 }
 
 fn title(look: &Look, entry: &Entry) -> El {
@@ -514,8 +543,17 @@ pub(crate) fn keycap(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
 }
 
-fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
-    let name = entry.name();
+fn line(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    entry: &Entry,
+    query: &str,
+    index: usize,
+    lit: bool,
+) -> El {
+    let look = app.look(dark);
+    let name = entry.spoken();
     let mut line = row()
         .key(row_key(index, &entry.command))
         .role("option")
@@ -537,6 +575,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             keys,
             more,
         } => {
+            let under = match &entry.machine {
+                Some(machine) if under.is_empty() => machine,
+                _ => under,
+            };
             let words = grow()
                 .child(title(look, entry))
                 .children((!under.is_empty()).then(|| dim(look, under)));
@@ -550,12 +592,21 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 )
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
-        Shape::Project { root } => line
-            .child(match &entry.command {
-                Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
+        Shape::Project { root } => {
+            // A project of another server has its icon there.
+            let (of, command) = match &entry.command {
+                Command::There(server, command) => (app.server_screen(server), &**command),
+                command => (Some(main), command),
+            };
+            let mark = match (of, command) {
+                (Some(of), Command::Project(id) | Command::NewThread(id)) => {
+                    icon::of(look, of, id, 16.0)
+                }
                 _ => el(),
-            })
-            .child(grow().child(title(look, entry)).child(dim(look, root))),
+            };
+            line.child(mark)
+                .child(grow().child(title(look, entry)).child(dim(look, root)))
+        }
         Shape::Recent {
             provider,
             branch,
@@ -682,7 +733,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
         for entry in &group.entries {
             let lit = at == highlighted;
-            list.push(line(look, main, entry, &listed.hit_query, at, lit));
+            list.push(line(app, main, dark, entry, &listed.hit_query, at, lit));
             at += 1;
         }
     }

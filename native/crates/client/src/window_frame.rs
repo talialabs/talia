@@ -129,13 +129,13 @@ impl Store {
     ///
     /// When the file cannot be written.
     pub fn keep_window(&self, kept: Kept) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _held = self.hold_choices()?;
         let value = json!({
             "frame": kept.frame.map(|frame| frame.written()),
             "zoom": kept.zoom.0,
             "confirmQuit": kept.confirm.word(),
         });
-        std::fs::write(self.folder().join(FILE), talia_json::stringify(&value))
+        self.put_private(FILE, talia_json::stringify(&value).as_bytes())
     }
 }
 
@@ -353,6 +353,35 @@ mod tests {
         assert_eq!(Zoom::default().larger().larger().factor(), 1.2);
         assert_eq!(Zoom::new(100), Zoom::new(LARGEST));
         assert_eq!(Zoom::new(SMALLEST).smaller(), Zoom::new(SMALLEST));
+    }
+
+    #[test]
+    fn the_window_is_not_written_in_place_nor_over_half_a_file() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        let file = folder.path().join(FILE);
+        let half = r#"{"zoom":3,"confirmQ"#;
+        std::fs::write(&file, half).expect("written");
+        store.keep_window(Kept::default()).expect("kept");
+        let aside = folder.path().join("window.json.bad");
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+        // A second name of the same file sees only what is written into it.
+        let held = folder.path().join("held");
+        std::fs::hard_link(&file, &held).expect("a link");
+        let before = std::fs::read(&held).expect("read");
+        let zoomed = Kept {
+            zoom: Zoom::new(2),
+            ..Kept::default()
+        };
+        store.keep_window(zoomed).expect("kept");
+        assert_eq!(std::fs::read(held).expect("read"), before);
+        assert_eq!(store.window(), zoomed);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(file).expect("there").permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
     }
 
     #[test]

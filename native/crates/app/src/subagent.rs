@@ -12,6 +12,7 @@ use talia_native_client::thread::agent_model;
 use talia_native_client::time::Millis;
 use talia_native_client::workflows::tool::Member;
 
+use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, WORK};
@@ -29,14 +30,8 @@ pub struct Told {
     pub title: String,
     pub about: String,
     pub places: Vec<String>,
-}
-
-pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
-    if driver == "claudeAgent" {
-        icon(&icons::CLAUDE, size).color(look.claude)
-    } else {
-        icon(&icons::AGENT, size).color(look.muted)
-    }
+    /// Which account its sign stands for, where the logo alone does not say.
+    pub account: Option<Kept>,
 }
 
 /// The account a workflow's agents work with: that of the record of the workflow.
@@ -62,6 +57,7 @@ pub(crate) fn member_hover(
     let told = Told {
         title: member.label.clone(),
         about: agent_model::hover_model(provider, instance, model, selection.as_ref()),
+        account: agent_sign::plain(&main.catalog().list, instance).map(Account::keep),
         ..Told::default()
     };
     let preview = agent_model::preview(
@@ -78,13 +74,30 @@ pub(crate) fn member_hover(
     hover(line, &told, state, spent, preview)
 }
 
-/// The provider's sign with how it is doing at its corner.
-pub(crate) fn avatar(look: &Look, driver: &str, state: State) -> El {
-    let corner = el().absolute(11.0, 11.0).child(state_mark(look, state));
+/// The provider's sign, 14 points square, with its account's tab at the lower corner and how it is
+/// doing at another (`SubagentAvatar`). `tabbed`: whether any account of that machine has a tab,
+/// which lifts the state to the upper corner, so that every row of a list has it in one place.
+pub(crate) fn avatar(
+    look: &Look,
+    sign: El,
+    account: Option<Account>,
+    tabbed: bool,
+    state: State,
+) -> El {
+    let (left, top) = if tabbed { (14.0, -3.0) } else { (11.0, 11.0) };
+    let corner = el().absolute(left, top).child(state_mark(look, state));
+    let room = if account.is_some() { 12.0 } else { 0.0 };
+    // Beside the sign, not over it.
+    let tab = account.map(|account| {
+        let tab = agent_sign::tab(look, account, look.window);
+        tab.pin(Some(14.5), None, None, Some(-1.0))
+    });
     el().size(25.0, 25.0)
+        .mr(room)
         .center()
-        .child(sign(look, driver, 14.0))
+        .child(sign)
         .child(corner)
+        .children(tab)
 }
 
 fn state_mark(look: &Look, state: State) -> El {
@@ -114,8 +127,10 @@ pub(crate) fn hover(
         Some(took) => format!("{state} · {took}"),
         None => state.to_owned(),
     };
-    let rows = [told.about.clone(), state]
+    let account = told.account.as_ref().map(|account| account.name.clone());
+    let rows = [Some(told.about.clone()), account, Some(state)]
         .into_iter()
+        .flatten()
         .chain(told.places.iter().cloned())
         .chain(preview);
     rows.fold(line.help(told.title.as_str()), El::help_row)
@@ -142,6 +157,9 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .font_features([(*b"tnum", 1)])
     };
     let model = told.map(|told| told.model.clone()).unwrap_or_default();
+    let account = told.and_then(|told| told.account.as_ref()).map(Kept::lend);
+    let logo = agent_sign::logo(look, &agent.driver, 16.0);
+    let sign = agent_sign::beside(look, logo, account, look.window);
     let line = row()
         .key("subagent")
         .h(24.0)
@@ -149,12 +167,8 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .pr(6.0)
         .items_center()
         .radius(6.0)
-        .child(
-            row()
-                .w(24.0)
-                .center()
-                .child(sign(look, &agent.driver, 16.0)),
-        )
+        // Wider than its column only with an account's tab.
+        .child(row().min_w(24.0).center().child(sign))
         .child(
             text(agent.title.as_str())
                 .font(WORK)
@@ -349,8 +363,8 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
 }
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
-/// messages (`ProviderSubagentBar`).
-pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
+/// messages (`ProviderSubagentBar`). `sign`: with its account's tab.
+pub(crate) fn bar(look: &Look, model: &str, sign: El, parent: Option<&str>) -> El {
     let open = parent.map(str::to_owned).map(|parent| {
         row()
             .key("open-parent")
@@ -383,7 +397,7 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
             .items_center()
             .radius(12.0)
             .border(1.0, look.line)
-            .child(sign(look, driver, 16.0))
+            .child(sign)
             .child(
                 text(model)
                     .font(SMALL_MEDIUM)
