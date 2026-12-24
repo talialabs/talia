@@ -110,8 +110,10 @@ fn up_at_the_oldest_message_loads_the_page_before_it() {
     assert_eq!(written(&runtime), "first");
 
     // What was typed meanwhile stays.
+    // A conversation this short asks for the page before it by itself, too.
+    let before = asked(&runtime);
     key(&mut runtime, Key::Up);
-    assert_eq!(asked(&runtime), before + 2);
+    assert_eq!(asked(&runtime), before + 1);
     key(&mut runtime, Key::Text("x".to_owned()));
     view(&mut runtime, |thread| {
         says(thread, &["older", "first", "second"], Older::None);
