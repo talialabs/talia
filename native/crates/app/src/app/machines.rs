@@ -1035,7 +1035,6 @@ impl Main {
         old.hear_closing();
         old.hear_behind();
         old.hear_pictures();
-        self.field.coming = std::mem::take(&mut old.field.coming);
         let untold = old.tidy_let_go("The connection was replaced.");
         // The tabs of the last time bring back what was shown. Without them a file's thread is
         // where its text can be found again.
@@ -1078,6 +1077,7 @@ impl Main {
         // What the chips of those drafts point at.
         self.review = old.review;
         self.browser_mark.take_over(&mut old.browser_mark);
+        // With what is still being read or made ready, which goes on.
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
