@@ -1,5 +1,7 @@
 //! The mark and the drawn name: at the top of the list, on the first screens and on About.
 
+use std::sync::Arc;
+
 use rune::{ElementInfo, Runtime};
 use talia_native::app::App;
 use talia_native_client::shell::ThreadState;
@@ -73,8 +75,8 @@ fn the_mark_is_open_only_while_agents_work() {
         (ThreadState::Completed, false),
     ] {
         let main = runtime.state.main_mut().expect("the main screen");
-        for row in &mut main.view.shell.threads {
-            std::sync::Arc::make_mut(row).state = state;
+        for row in &mut Arc::make_mut(&mut main.view.shell).threads {
+            Arc::make_mut(row).state = state;
         }
         settle(&mut runtime);
         let shown = all(&runtime);
