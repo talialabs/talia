@@ -205,7 +205,20 @@ impl Main {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             return Some("Not connected to the server.".to_owned());
         }
-        // The restart would end an installer that runs there.
+        if let Some(what) = self.what_installs() {
+            return Some(format!("Wait for {what}"));
+        }
+        let why = match &self.updates.session {
+            Some(session) if session.maintain => return None,
+            Some(_) => "This session may not update the server.",
+            None if self.updates.unread => "Could not read what this session may do. Trying again.",
+            None => "Checking what this session may do…",
+        };
+        Some(why.to_owned())
+    }
+
+    /// "the installation of Antigravity": the restart would end an installer that runs there.
+    pub(super) fn what_installs(&self) -> Option<String> {
         let mut names: Vec<String> = Vec::new();
         let mut updating = false;
         for one in self.installing() {
@@ -216,18 +229,11 @@ impl Main {
                 names.push(name);
             }
         }
-        if !names.is_empty() {
-            let what = if updating { "update" } else { "installation" };
-            let names = update::listed(&names);
-            return Some(format!("Wait for the {what} of {names}"));
+        if names.is_empty() {
+            return None;
         }
-        let why = match &self.updates.session {
-            Some(session) if session.maintain => return None,
-            Some(_) => "This session may not update the server.",
-            None if self.updates.unread => "Could not read what this session may do. Trying again.",
-            None => "Checking what this session may do…",
-        };
-        Some(why.to_owned())
+        let what = if updating { "update" } else { "installation" };
+        Some(format!("the {what} of {}", update::listed(&names)))
     }
 
     /// The programs that "Update all" asks for: none of an agent of which one is being installed.

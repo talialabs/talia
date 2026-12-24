@@ -228,7 +228,9 @@ fn a_failed_look_leaves_a_sign_that_looks_again() {
     assert!(says(&runtime, "Check for updates: "));
     runtime.click("release");
     pressed(&mut runtime);
-    assert!(runtime.find("release").is_none());
+    // This app's look went well; the machine still looks for newer programs.
+    assert!(!says(&runtime, "Check for updates: "));
+    assert!(says(&runtime, "Checking for updates…"));
 }
 
 #[test]

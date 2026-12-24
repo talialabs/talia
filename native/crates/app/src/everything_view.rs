@@ -56,7 +56,12 @@ pub fn arrow(app: &App, look: &Look) -> Option<El> {
 }
 
 fn line(words: impl Into<String>, color: Color) -> El {
-    text(words.into()).font(SMALL.lh(18.0)).color(color).wrap()
+    let words = words.into();
+    text(words.clone())
+        .label(words)
+        .font(SMALL.lh(18.0))
+        .color(color)
+        .wrap()
 }
 
 fn cell(wide: Option<f32>) -> El {
@@ -83,6 +88,7 @@ fn machine(look: &Look, at: usize, one: &Row) -> El {
         1 => Some("1 thread runs".to_owned()),
         many => Some(format!("{many} threads run")),
     };
+    let after = { one.after.as_ref() }.map(|what| line(format!("Waits for {what}"), look.muted));
     row()
         .key(format!("updates-row:{at}"))
         .role("row")
@@ -99,7 +105,8 @@ fn machine(look: &Look, at: usize, one: &Row) -> El {
                 .children(
                     (!one.programs.is_empty()).then(|| line(one.programs.join(", "), look.text)),
                 )
-                .children(threads.map(small)),
+                .children(threads.map(small))
+                .children(after),
         )
 }
 
@@ -126,7 +133,9 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
         let words = "Updating. Its server restarts…".to_owned();
         (spins(), words, look.muted)
     } else if one.is_open() {
-        (spins(), "Waiting…".to_owned(), look.muted)
+        let words = { one.after.as_ref() }.map(|what| format!("Waits for {what}…"));
+        let words = words.unwrap_or_else(|| "Waiting…".to_owned());
+        (spins(), words, look.muted)
     } else {
         let mark = icon(&icons::CIRCLE_CHECK, 14.0).color(look.done);
         (mark, "Updated".to_owned(), look.muted)
@@ -144,12 +153,7 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
                 .min_w(0.0)
                 .gap(8.0)
                 .child(el().h(18.0).center().child(mark))
-                .child(
-                    line(words.clone(), color)
-                        .label(words)
-                        .role("status")
-                        .min_w(0.0),
-                ),
+                .child(line(words, color).role("status").min_w(0.0)),
         )
 }
 
@@ -274,7 +278,7 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
     body.extend(skipped(app, look, plan));
     let ends = interrupted(plan);
     let has_threads = ends.is_some();
-    body.extend(ends.map(|words| line(words.clone(), look.muted).role("status").label(words)));
+    body.extend(ends.map(|words| line(words, look.muted).role("status")));
 
     let mut buttons = Vec::new();
     if state.waits() {

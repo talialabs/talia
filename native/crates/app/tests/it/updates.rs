@@ -304,12 +304,14 @@ fn a_failed_update_says_why_and_can_be_tried_again_or_put_away() {
 #[test]
 fn a_server_that_cannot_update_itself_gives_the_command() {
     let mut runtime = scene("update-copy");
-    assert!(runtime.find("update-server").is_none());
+    runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::About));
+    settle(&mut runtime);
+    assert!(runtime.find("about-update-server").is_none());
     assert_eq!(
-        label(&runtime, "copy-update").as_deref(),
+        label(&runtime, "about-copy-update").as_deref(),
         Some("Copy relaunch command")
     );
-    press(&mut runtime, "copy-update");
+    press(&mut runtime, "about-copy-update");
     assert_eq!(
         toasted(&runtime).map(|(title, _)| title).as_deref(),
         Some("Relaunch command copied")
@@ -536,6 +538,9 @@ fn a_session_that_could_not_be_read_is_read_again() {
         });
         hear(&mut runtime, Event::Fetched { number, file });
     }
+    runtime.update(|app, _| app.open_updates());
+    settle(&mut runtime);
+    press(&mut runtime, "updates-skipped");
     assert!(says(&runtime, "Could not read what this session may do."));
     pass(&mut runtime, 0);
     pass(&mut runtime, 11_000);
@@ -701,7 +706,9 @@ fn an_installation_is_followed_after_the_page_and_holds_the_restart() {
             .any(|one| matches!(one, Action::Unfollow { number: n } if *n == number))
     };
     assert!(!dropped(&runtime), "it runs");
-    assert!(says(&runtime, "Wait for the installation of Antigravity"));
+    press(&mut runtime, "release");
+    assert!(says(&runtime, "Waits for the installation of Antigravity"));
+    press(&mut runtime, "updates-close");
     update_server(&mut runtime);
     assert!(nothing_was_started(&runtime), "the restart kills it");
     // Once it has ended and nobody looks at it, it is left alone.
@@ -724,7 +731,9 @@ fn an_installation_nobody_looks_at_outlives_a_lost_connection() {
             .iter()
             .any(|one| matches!(one, Action::Unfollow { number: n } if *n == number))
     );
-    assert!(says(&runtime, "Wait for the installation of Antigravity"));
+    runtime.update(|app, _| app.open_updates());
+    settle(&mut runtime);
+    assert!(says(&runtime, "Waits for the installation of Antigravity"));
 }
 
 #[test]

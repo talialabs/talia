@@ -153,6 +153,7 @@ fn run(programs: &Part, itself: &Part) -> Run {
         label: label.to_owned(),
         programs: programs.clone(),
         itself: itself.clone(),
+        after: None,
     };
     Run {
         steps: vec![

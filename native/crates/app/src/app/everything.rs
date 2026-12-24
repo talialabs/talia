@@ -59,6 +59,8 @@ pub struct Row {
     /// Threads whose run the restart ends, and whether they go on by themselves after it.
     pub running: usize,
     pub continues: bool,
+    /// What its restart waits for: "the installation of Antigravity".
+    pub after: Option<String>,
 }
 
 impl Row {
@@ -150,6 +152,8 @@ pub struct Step {
     pub programs: Part,
     /// Its server, or the desktop app it is in.
     pub itself: Part,
+    /// What its restart waits for.
+    pub after: Option<String>,
 }
 
 impl Step {
@@ -309,6 +313,7 @@ impl App {
                     row.running = screen.running_threads();
                     row.continues = offer.continues;
                     row.to = Some(offer.to.clone());
+                    row.after = screen.what_installs();
                     None
                 }
                 (None, Way::Run { .. }) => screen.why_not_even_later(),
@@ -536,6 +541,7 @@ impl App {
                 label: row.label.clone(),
                 programs,
                 itself: if itself { Part::Waits } else { Part::No },
+                after: None,
             });
         }
         // One that is not fetched yet is, while the others are updated.
@@ -644,6 +650,7 @@ impl Row {
             skipped: Vec::new(),
             running: 0,
             continues: false,
+            after: None,
         }
     }
 }
@@ -683,6 +690,7 @@ impl Main {
         if step.programs.is_open() {
             return;
         }
+        step.after = self.what_installs();
         match step.itself {
             // The end of an installer is heard a moment after its answer.
             Part::Waits if !self.is_installing() => {
