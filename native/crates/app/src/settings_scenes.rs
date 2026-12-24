@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::time::Millis;
+use talia_native_client::usage::iso;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
@@ -68,8 +69,13 @@ pub fn limits(app: &mut App, dark: bool, session: u8) {
 }
 
 /// Several accounts of one provider, one of them a connection without limits.
-fn several(main: &mut Main) {
+fn several(main: &mut Main, now: Millis) {
     let mut config = config(86);
+    // From the app's own clock, which is not that of the scenes where they are drawn into a file.
+    for (index, minutes) in [95, 3 * 24 * 60, 3 * 24 * 60].into_iter().enumerate() {
+        config["providers"][0]["usageLimits"]["windows"][index]["resetsAt"] =
+            json!(iso(now + minutes * MINUTE));
+    }
     let first = config["providers"][0].clone();
     let mut second = first.clone();
     second["instanceId"] = json!("claude_spare");
@@ -93,8 +99,9 @@ fn several(main: &mut Main) {
 /// `/usage-limits`: the limits over the message field.
 pub fn limits_panel(app: &mut App, dark: bool) {
     limits(app, dark, 86);
+    let now = app.time();
     if let Some(main) = app.main_mut() {
-        several(main);
+        several(main, now);
         main.open_limits_panel();
     }
 }
@@ -102,8 +109,9 @@ pub fn limits_panel(app: &mut App, dark: bool) {
 /// The same under the share of the low-usage notice.
 pub fn shares(app: &mut App, dark: bool) {
     limits(app, dark, 86);
+    let now = app.time();
     if let Some(main) = app.main_mut() {
-        several(main);
+        several(main, now);
         main.toggle_low();
     }
 }
