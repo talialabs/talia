@@ -8,6 +8,8 @@ use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 
+use crate::attached_words::words;
+use crate::window::main_of;
 use crate::{scene, scene_timed, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
@@ -117,16 +119,7 @@ fn a_page_is_recorded_into_the_downloads_and_offered_to_the_chat() {
         .file_name()
         .and_then(|name| name.to_str())
         .expect("a name");
-    let named = |runtime: &Runtime<App>| {
-        let of = |element: &&rune::ElementInfo| {
-            [element.text.as_deref(), element.label.as_deref()]
-                .into_iter()
-                .flatten()
-                .any(|words| words.contains(name))
-        };
-        runtime.elements().iter().filter(of).count()
-    };
-    let before = named(&runtime);
+    assert_eq!(words(&runtime), "");
     let button = runtime
         .elements()
         .into_iter()
@@ -137,7 +130,11 @@ fn a_page_is_recorded_into_the_downloads_and_offered_to_the_chat() {
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     settle(&mut runtime);
-    assert!(named(&runtime) > before, "{before}");
+    // It stands in the words as its chip, once, and goes with them.
+    assert_eq!(words(&runtime), format!("<{name}> "));
+    let files = main_of(&runtime).files();
+    let files: Vec<_> = files.iter().map(|one| &*one.name).collect();
+    assert_eq!(files, [name]);
 }
 
 /// ⌥⌘B, or Alt+Ctrl+B elsewhere.
