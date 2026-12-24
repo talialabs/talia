@@ -234,6 +234,78 @@ pub const NEW: f32 = 0.18;
 /// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:394`
 pub const NEW_LOWER: f32 = 2.0;
 
+// A tooltip.
+
+/// How long the pointer rests before it opens.
+///
+/// `Base UI 1.9.0, tooltip/utils/constants.mjs:1`
+pub const TIP_WAIT: f32 = 0.6;
+
+/// For this long after one closed, the next opens at once.
+///
+/// `Base UI 1.9.0, tooltip/provider/TooltipProvider.mjs:18`
+pub const TIP_AGAIN: f32 = 0.4;
+
+/// Between it and what it names.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:157`
+pub const TIP_GAP: f32 = 4.0;
+
+/// How far it keeps inside the window.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:17`
+pub const TIP_MARGIN: f32 = 5.0;
+
+/// The widest it grows before its words wrap.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:192`
+pub const TIP_WIDE: f32 = 320.0;
+
+/// Beside its words.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:201`
+pub const TIP_PAD_WIDE: f32 = 8.0;
+
+/// Over and under its words.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:201`
+pub const TIP_PAD_HIGH: f32 = 4.0;
+
+/// Its corner: `rounded-md`, which is `--radius` less 2.
+///
+/// `refurnish, apps/web/src/index.css:1339`
+pub const TIP_ROUND: f32 = 6.0;
+
+/// The size of its words, `text-meta`.
+///
+/// `refurnish, apps/web/src/index.css:3062`
+pub const TIP_TEXT: f32 = 11.0;
+
+/// Its lines are this much of the size apart, `leading-snug`.
+///
+/// `Tailwind 4.3.3, theme.css:392`
+pub const TIP_LEADING: f32 = 1.375;
+
+/// A keycap, and its least width.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:16`
+pub const KEY_HIGH: f32 = 20.0;
+
+/// Beside what a keycap says.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:16`
+pub const KEY_PAD: f32 = 4.0;
+
+/// Between two keycaps.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:16`
+pub const KEY_GAP: f32 = 4.0;
+
+/// How much of the words' colour a keycap's ground is.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:19`
+pub const KEY_GROUND: f32 = 0.07;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -344,4 +416,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// ff593d93a89de724bc6ab99680d0e5d760aca0e315c3ed010be05660706fbf5d
+// 9b6e174716cf0b30c93d817955d952c80f349632b597bebe850c26e5130f67be
