@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""ci-result   the last job of .github/workflows/task.yml: green when no job failed, else what failed and why, and nothing more."""
+import json, os, re, subprocess, sys
+
+needs = json.loads(os.environ["NEEDS"])
+repo, run, attempt = (os.environ[f"GITHUB_{n}"] for n in ("REPOSITORY", "RUN_ID", "RUN_ATTEMPT"))
+
+
+def gh(*a):
+    return subprocess.run(["gh", "api", *a], stdout=subprocess.PIPE, text=True, errors="replace").stdout
+
+
+jobs = json.loads(gh(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100") or "{}").get("jobs", [])
+FAILED = re.compile(r"error(\[|:)|^\s*--> |\bFAIL\b|panicked at|\.\.\. FAILED|^Diff in|^source rules:|^DIED |TIMEOUT|^warning: no test")
+SAID = re.compile(r"^\s*Summary \[.*|FLAKY .*|test result: .*|^PASS: .*|warning: no test.*|\d+ of \d+ tests|^changed files: .*")
+lines = []
+for job in jobs:
+    if job["name"] == "result" or job["conclusion"] in (None, "skipped"):
+        continue
+    text = gh("--allow-escape-sequences", f"repos/{repo}/actions/jobs/{job['id']}/logs") or ""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", re.sub(r"(?m)^\ufeff?\S+Z ", "", text)).splitlines()
+    if job["conclusion"] == "success":
+        found = [m[0].strip() for m in map(SAID.search, text) if m]
+        lines.append(f"ok      {job['name']}" + (": " + "; ".join(dict.fromkeys(found))[:400] if found else ""))
+        continue
+    lines.append(f"FAILED  {job['name']} ({job['conclusion']})  {job['html_url']}")
+    shown = 0
+    for at, line in enumerate(text):
+        if FAILED.search(line) and not line.startswith("##[") and shown < 60:
+            # What a panic says stands on the lines after it.
+            more = text[at + 1:at + 5] if "panicked at" in line else text[at + 1:at + 2] if line.startswith("error") else []
+            for one in dict.fromkeys([line, *more]):
+                lines.append("        " + one[:400])
+                shown += 1
+seen = set()
+print("=== result begins")
+for line in lines:
+    if not line.startswith("        ") or line not in seen:
+        print(line)
+    seen.add(line)
+bad = [name for name, job in needs.items() if job["result"] not in ("success", "skipped")]
+print(f"=== {'GREEN' if not bad else 'RED: ' + ', '.join(bad)}")
+sys.exit(bool(bad))

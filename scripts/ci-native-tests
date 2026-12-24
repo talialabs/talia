@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The tests of the native app's own, from programs that another machine built (task.yml):
+#   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n | named> [words...]
+# i/n: part i of all tests of `it`; the first part has the walk through every control, which alone takes as long as the others.
+# named: everything but `it`, a trial of the program itself, and the tests of `it` whose names contain one of the words.
+set -uo pipefail
+programs=$(cd "$1" && pwd); part=$2; shift 2
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+export RUST_MIN_STACK=8388608 TALIA_AGENT_SCOPES= RUST_BACKTRACE=1
+failed=0
+app() { (cd "$root/native/crates/app" && CARGO_MANIFEST_DIR="$PWD" "$@"); }
+if [ "$part" != named ]; then
+  i=${part%/*} n=${part#*/}
+  app "$programs/it" --list --format terse | sed -n 's/: test$//p' > "$programs/all"
+  if [ "$i" = 1 ]; then grep '^walk::' "$programs/all" > "$programs/mine"
+  else grep -v '^walk::' "$programs/all" | awk -v i="$i" -v n="$n" 'NR % (n - 1) == i - 2' > "$programs/mine"; fi
+  echo "$(wc -l < "$programs/mine") of $(wc -l < "$programs/all") tests"
+  [ -s "$programs/mine" ] || { echo "error: no tests in this part"; exit 1; }
+  mapfile -t names < "$programs/mine"
+  app "$programs/it" --exact "${names[@]}"
+  exit
+fi
+(cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-lib") || failed=1
+(cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-it") || failed=1
+app "$programs/lib" || failed=1
+# The trial: the program itself starts and draws, and works with a real server (the tests that are named so).
+for scene in light dark settings; do
+  if ! app "$programs/talia-native" --snap "$programs/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 1; then
+    echo "error: the app did not draw the scene $scene"; failed=1
+  fi
+done
+app "$programs/it" real_rows:: server:: || failed=1
+if [ $# -gt 0 ]; then
+  said=$(mktemp)
+  app "$programs/it" "$@" 2>&1 | tee "$said"
+  [ "${PIPESTATUS[0]}" = 0 ] || failed=1
+  grep -qE '^running [1-9]' "$said" || echo "warning: no test of the app has a name with: $*"
+fi
+exit $failed

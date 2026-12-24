@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# What an earlier run built from exactly the same sources, of whatever branch: GitHub's caches are seen by one branch
+# only and have room for 10 GB, artifacts have neither limit.
+#   scripts/ci-kept name             the name for what the server's sources are in this commit
+#   scripts/ci-kept get <name> <to>  fetches and unpacks the newest such artifact. Exit code 1: there is none.
+# Only of runs of this repository's own branches: anybody may open a pull request and name an artifact.
+set -euo pipefail
+case $1 in
+  name)
+    for path in crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo; do git rev-parse "HEAD:$path"; done | sha256sum | cut -c1-20 ;;
+  get)
+    id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$2&per_page=20" --jq \
+      '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)][0] | "\(.id) \(.workflow_run.id)"')
+    [ "$id" != "null null" ] && [ -n "$id" ] || exit 1
+    mkdir -p "$3"
+    gh run download "${id#* }" -R "$GITHUB_REPOSITORY" -n "$2" -D "$3" || exit 1
+    echo "$2 is from run ${id#* }" ;;
+  *) exit 2 ;;
+esac

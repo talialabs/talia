@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""ci-plan   what .github/workflows/task.yml has to run for a commit: one `name=value` a line, for $GITHUB_OUTPUT.
+
+.github/task.json, which bin/ci-task puts into the commit it pushes, says what is asked for:
+  {"commit": the agent's own commit, "base": what it is compared with, "all": false,
+   "walk": [words of a step], "parity": [scenario], "tests": [words in the names of the native app's tests]}
+Without that file (a push to main, a pull request) it is everything, and on main only what saves the caches."""
+import json, os, re, subprocess, sys
+
+TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 6
+# More crates than this are built once and tested on several machines.
+FEW = 6
+
+
+def git(*a):
+    return subprocess.run(["git", *a], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+try:
+    ask = json.load(open(".github/task.json"))
+except OSError:
+    ask = {"all": True}
+everything = ask.get("all", False)
+main = os.environ.get("GITHUB_REF") == "refs/heads/main"
+out = {}
+words = []
+if everything:
+    changed = []
+    scope = "--workspace"
+    native = True
+else:
+    changed = git("diff", "--no-renames", "--name-only", ask["base"], ask["commit"]).splitlines()
+    listed = subprocess.run(
+        ["scripts/check-changed.sh", "--base", ask["base"], "--dependents", "--list"],
+        check=True, stdout=subprocess.PIPE, text=True).stdout
+    names = re.search(r"^checking: (.*)$", listed, re.M)
+    scope = "--workspace" if "whole workspace" in listed else " ".join(f"-p {n}" for n in names[1].split()) if names else ""
+    # The app is made of these crates of the server's workspace too, and reads its contract.
+    native = any(re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc)/|crates/talia-thread-stream/src/command_output/", p)
+                 for p in changed)
+    modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")} - {"main"}
+    for path in changed:
+        m = re.match(r"native/crates/app/(?:tests/it|src/app|src)/([^/.]+)", path)
+        name = m and re.sub(r"_(view|scenes)$", "", m[1])
+        if name in modules and f"{name}::" not in words:
+            words.append(f"{name}::")
+    words += [w for w in ask.get("tests", []) if w not in words]
+crates = len(scope.split()) // 2
+wide = scope == "--workspace" or crates > FEW
+walk, parity = ask.get("walk", []), ask.get("parity", [])
+rust = [a for a, on in (("server", scope), ("native", native)) if on]
+out["lint"] = rust
+out["scope"] = scope
+out["few"] = bool(scope) and not wide and not main
+out["wide"] = wide and not main
+out["test_parts"] = list(range(1, TEST_PARTS + 1))
+out["walks"] = list(range(1, WALKS + 1)) if everything and not main else []
+out["parity_parts"] = [f"{i}/{PARITY_PARTS}" for i in range(1, PARITY_PARTS + 1)] if everything and not main else []
+out["chosen"] = bool(walk or parity) and not everything
+out["walk"] = "\n".join(walk)
+out["parity"] = "\n".join(parity)
+out["native"] = native and not main
+# Everything in parts; for a task the tests of what it changed on one machine.
+out["native_parts"] = [f"{i}/{NATIVE_PARTS}" for i in range(1, NATIVE_PARTS + 1)] if everything else ["named"]
+out["native_tests"] = " ".join(words)
+out["server"] = bool(out["native"] or out["walks"] or out["chosen"])
+out["main"] = main
+with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
+    for name, value in out.items():
+        if name in ("walk", "parity"):
+            f.write(f"{name}<<END-OF-{name}\n{value}\nEND-OF-{name}\n")
+        else:
+            f.write(f"{name}={value if isinstance(value, str) else json.dumps(value)}\n")
+print(f"changed files: {len(changed) if changed else 'all'}; server: {scope or 'nothing'}; native: "
+      f"{'nothing' if not native else 'everything' if everything else 'lint, client, library, a trial and ' + (' '.join(words) or 'no named test')}", file=sys.stderr)
