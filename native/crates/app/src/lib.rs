@@ -107,6 +107,8 @@ pub mod environments;
 mod events_scenes;
 mod events_view;
 pub mod failed;
+pub mod fault_reports_scenes;
+mod fault_reports_view;
 mod favicons_scenes;
 pub mod field;
 mod file_icons;
