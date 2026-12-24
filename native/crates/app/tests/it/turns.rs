@@ -515,6 +515,30 @@ fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
     assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
 }
 
+/// A waiting message of several lines is one line until it is opened.
+#[test]
+fn a_queued_message_of_several_lines_can_be_read_in_full() {
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    queued[1].text = "Run the tests.\n\nThen say what failed.".into();
+    thread.queued = queued.into();
+    settle(&mut runtime);
+    let says = |runtime: &Runtime<App>, words: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.text.as_deref() == Some(words))
+    };
+    // The breaks are spaces on the one line, so nothing of it looks to be all.
+    assert!(says(&runtime, "Run the tests. Then say what failed."));
+    runtime.click("r3/show-queued");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Run the tests.\n\nThen say what failed."));
+    runtime.click("r3/show-queued");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Run the tests. Then say what failed."));
+}
+
 /// The type and payload of every command a scene's window has asked for.
 fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
     { actions(runtime).iter() }

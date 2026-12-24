@@ -1,7 +1,7 @@
 //! What is done with a turn: plan mode, compacting, the queue, going back, forks: the state, and what
 //! changes it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use rune::TextEdit;
@@ -38,6 +38,8 @@ pub struct State {
     edits: HashMap<String, QueueEdit>,
     /// All of a long queue is shown.
     pub queue_all: bool,
+    /// The queued messages that are shown in full, by message.
+    pub queue_open: HashSet<String>,
     /// The queued message being dragged, and the place it would be dropped at.
     queue_drag: Option<(String, usize)>,
     pub banners: super::banners::State,
