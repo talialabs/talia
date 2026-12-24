@@ -2991,9 +2991,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   over the message field (its tile). A still copy is shown first; the frames take its place once a thread of
   their own has read them.
 - Only what is painted asks for its next frame, so one that is scrolled away, in a hidden tab or behind another page
-  costs no processor time. All stand still under reduced motion and while the window is covered or minimised. (The web
-  app plays them under reduced motion too.)
-- Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file and two more frames.
+  costs no processor time. All stand still under reduced motion, while the window is covered or minimised, and under
+  the settings and the usage page. (The web app plays them under reduced motion too.) Once reduced motion is switched
+  off they go on with the next thing that draws the window.
+- Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file, two more frames and the canvas they
+  are drawn on. One of more than 32 million dots stands still: a small file would take over a gigabyte.
 - The clipboard gets the first frame.
 - BMP is drawn. AVIF: a Mac's system reads it; on Linux an installed `libdav1d` or `libheif`, otherwise the picture is
   shown as one that cannot be read. An AVIF that moves is not read. Colour profiles in the file are followed.

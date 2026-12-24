@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rune::Runtime;
+use talia_native::app::right::Surface;
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::send::Picture;
@@ -134,6 +136,43 @@ fn an_attached_picture_moves_in_its_tile() {
     drawn(&mut runtime);
     drawn(&mut runtime);
     assert!(!plays(&runtime));
+}
+
+/// A file's page is a pane without a conversation: its frames too are heard of, or it would stand
+/// still until something else draws the window. Under the settings nothing of it runs.
+#[test]
+fn a_files_picture_moves_by_itself_and_not_under_the_settings() {
+    let mut runtime = scene_timed("tools", talia_native::clock);
+    let news = |runtime: &mut Runtime<App>| {
+        let mut news = false;
+        runtime.update(|app, tx| news = talia_native::app::poll(app, 0.0, tx));
+        news
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_surface(Surface::File("shots/buoy.gif".to_owned()));
+    drawn(&mut runtime);
+    drawn(&mut runtime);
+    assert!(!news(&mut runtime), "something else is new");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_file_picture_of("shots/buoy.gif", &gif(64, 3));
+    let start = Instant::now();
+    while !news(&mut runtime) {
+        assert!(start.elapsed().as_secs() < 20, "nobody hears of its frames");
+        std::thread::yield_now();
+    }
+    settle(&mut runtime);
+    assert!(plays(&runtime));
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    drawn(&mut runtime);
+    drawn(&mut runtime);
+    assert!(!plays(&runtime));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    drawn(&mut runtime);
+    drawn(&mut runtime);
+    assert!(plays(&runtime));
 }
 
 /// One frame is a picture like another.

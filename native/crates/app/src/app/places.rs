@@ -1082,6 +1082,16 @@ impl Main {
         });
     }
 
+    /// The tile of a picture that was sent or taken away is not seen again: its frames go.
+    pub(crate) fn still_sent_tiles(&mut self) {
+        for one in &mut self.places.attached.thumbnails {
+            let mut written = self.field.pictures.values().flatten();
+            if one.moving.is_some() && !written.any(|kept| Arc::ptr_eq(&kept.bytes, &one.of)) {
+                one.moving = None;
+            }
+        }
+    }
+
     #[must_use]
     pub fn thumbnail(&self, picture: &Picture) -> Option<&Pixels> {
         let mut thumbnails = self.places.attached.thumbnails.iter();
