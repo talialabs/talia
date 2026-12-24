@@ -980,6 +980,22 @@ fn escape_in_what_the_server_runs_saves_nothing() {
 }
 
 #[test]
+fn escape_in_a_providers_name_saves_it_and_closes_the_settings() {
+    let mut runtime = tall("providers-second");
+    let sent = calls_made(&runtime);
+    type_in(&mut runtime, "provider-name", "Lamp room");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(calls_made(&runtime), sent + 1);
+    let saved = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { call, .. } => Some(call.payload.to_string()),
+        _ => None,
+    });
+    assert!(saved.is_some_and(|saved| saved.contains("\"displayName\":\"Lamp room\"")));
+}
+
+#[test]
 fn a_window_that_is_none_says_why_it_is_not_saved() {
     let mut runtime = tall("providers-second");
     assert!(runtime.find("provider-window-error").is_none());

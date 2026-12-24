@@ -149,6 +149,15 @@ impl RowDraft {
         self.acked || self.saved.is_some()
     }
 
+    /// Whether something stands typed in it that is not saved. A secret has its own rule.
+    fn is_typed(&self) -> bool {
+        let Some(saved) = &self.saved else {
+            return !self.name.text.trim().is_empty();
+        };
+        let value = !self.sensitive && self.from.is_none() && self.value.text != saved.value;
+        self.name.text != saved.name || value
+    }
+
     /// Whether the row holds back every edit of the variables.
     #[must_use]
     pub fn blocks(&self) -> bool {
@@ -197,6 +206,13 @@ fn env_of(driver: &str) -> &'static [providers::EnvField] {
 
 fn fields_of(driver: &str) -> &'static [Field] {
     providers::driver(driver).map_or(&[], |one| one.fields)
+}
+
+/// The fields that say what the server runs. Escape leaves these as they were, and what stands half
+/// typed in them goes only by Return or by leaving the field.
+#[must_use]
+pub fn is_run(key: &str) -> bool {
+    ["binaryPath", "commandPath", "launchArgs"].contains(&key)
 }
 
 fn secrets_of(driver: &str) -> impl Iterator<Item = &'static Field> {
@@ -1379,6 +1395,48 @@ impl Main {
         if blocked {
             self.say_typed_lost();
         }
+    }
+
+    /// Sends what stands typed anywhere in the card, but for what the server runs (`is_run`, and
+    /// the arguments): the settings go, by Escape too, and its field was not left first.
+    pub(super) fn commit_provider_fields(&mut self) {
+        // Before the secrets: what comes after one waits for its answer.
+        for at in self.sources_of_card() {
+            self.commit_reference(at);
+        }
+        let mut blocked = false;
+        self.edit_shown(|entry, editor| {
+            blocked = !write_typed_secrets(entry, editor);
+            if editor.name.text != text_of(&editor.seen, "displayName") {
+                providers::set_name(entry, &editor.name.text);
+            }
+            let fields = fields_of(&editor.driver).iter();
+            for field in fields.filter(|one| one.control == Control::Text && !is_run(one.key)) {
+                let edit = editor.fields.iter().find(|(key, _)| *key == field.key);
+                let saved = providers::config_value(&editor.seen, field.key);
+                if let Some((_, edit)) = edit.filter(|(_, edit)| edit.text != saved) {
+                    providers::set_field(entry, field, &edit.text);
+                }
+            }
+            if editor.rows.iter().any(RowDraft::is_typed) {
+                send_rows(entry, editor);
+            }
+        });
+        if blocked {
+            self.say_typed_lost();
+        }
+    }
+
+    /// The paths to secrets that the card has.
+    fn sources_of_card(&self) -> Vec<SourceAt> {
+        let Some(editor) = &self.providers.editor else {
+            return Vec::new();
+        };
+        let env = (0..editor.env_sources.len()).map(SourceAt::Env);
+        let config = { editor.config_sources.iter() };
+        let config = config.map(|(key, _)| SourceAt::Config(Scope::Detail, key));
+        let rows = editor.rows.iter().map(|row| SourceAt::Row(row.id));
+        env.chain(config).chain(rows).collect()
     }
 
     /// The shown card is taken down, its instance no longer the shown one. What stands typed in

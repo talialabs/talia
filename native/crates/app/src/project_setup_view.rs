@@ -10,7 +10,7 @@ mod lucide;
 mod picker;
 mod places;
 
-use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{ButtonVariant, SelectOption, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
@@ -278,9 +278,6 @@ fn name_row(
             if let Some(main) = app.main_mut() {
                 main.save_project_title();
             }
-        })
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape && app.main_mut().is_some_and(Main::revert_project_title)
         })
         .build(&look.kit)
         .key("project-name");

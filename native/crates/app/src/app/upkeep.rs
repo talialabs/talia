@@ -373,6 +373,16 @@ impl Main {
         }
     }
 
+    /// Sends what was typed in the fields of the pages: they go. Days are not among them, for they
+    /// decide what is deleted: only Return and leaving their row save them.
+    pub(super) fn commit_upkeep_fields(&mut self) {
+        for field in Field::ALL {
+            if !matches!(field, Field::Days(_)) {
+                self.upkeep_commit(field);
+            }
+        }
+    }
+
     /// Return in a field of days saves what was typed there. While there is no rule it saves the
     /// number shown, typed or not; where there is one, an untyped field only repeats it, and saving
     /// that could bring back an older number.

@@ -145,22 +145,10 @@ fn changes_that_are_not_answered_yet_keep_each_other() {
 }
 
 #[test]
-fn a_name_is_saved_when_it_is_left_and_escape_takes_it_back() {
+fn a_name_is_saved_when_it_is_left_and_by_escape() {
     let mut runtime = page_of_p1();
     runtime.click("project-name");
     settle(&mut runtime);
-    enter_words(&mut runtime, " two");
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
-    assert!(
-        !actions(&runtime).iter().any(
-            |one| matches!(one, Action::Call { call, .. } if call.method == "projects.mutate")
-        )
-    );
-    assert!(
-        runtime.find("project-name").is_some(),
-        "Escape closed the page"
-    );
     enter_words(&mut runtime, " two");
     runtime.click("projects-back");
     settle(&mut runtime);

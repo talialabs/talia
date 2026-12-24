@@ -460,9 +460,6 @@ pub(crate) fn control(
             .on_edit(move |app: &mut App| typed(app, one.id))
             .on_change(move |app: &mut App, _: &mut Tx| touched(app, one))
             .on_submit(move |app: &mut App, _: &mut Tx| commit(app, one))
-            .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                reverted(app, one, event)
-            })
             .build(&look.kit)
             .key(key)
             .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
@@ -480,9 +477,6 @@ pub(crate) fn control(
             .rows(4)
             .on_edit(move |app: &mut App| typed(app, one.id))
             .on_change(move |app: &mut App, _: &mut Tx| touched(app, one))
-            .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                reverted(app, one, event)
-            })
             .build(&look.kit)
             .prose()
             .key(key)
@@ -511,9 +505,11 @@ fn commit(app: &mut App, one: &'static Setting) {
     }
 }
 
-/// Escape drops what was typed, before it closes the page.
+/// Escape saves what was typed and closes the page, as leaving a field does. Only the days until a
+/// thread settles are taken back by it, and the page stays (`AutoSettleDaysInput`).
 fn reverted(app: &mut App, one: &'static Setting, event: &KeyEvent) -> bool {
     event.key == Key::Escape
+        && one.id == "days-before-auto-settle"
         && app
             .main_mut()
             .is_some_and(|main| main.revert_setting(one.id))
