@@ -38,6 +38,7 @@ talia-model = { path = "../talia-model" }
 talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-reports = { path = "../talia-reports" }
 talia-rules = { path = "../talia-rules" }
 talia-run-output = { path = "../talia-run-output" }
 talia-schema = { path = "../talia-schema" }

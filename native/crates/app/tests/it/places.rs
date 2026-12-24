@@ -53,7 +53,7 @@ fn press(runtime: &mut Runtime<App>, key: Key) {
 }
 
 /// The requests of `method`, oldest first.
-fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     let calls = actions(runtime).iter().filter_map(|action| match action {
         Action::Call { number, call } if call.method == method => {
             Some((*number, call.payload.clone()))
@@ -347,7 +347,7 @@ fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
     reply(runtime, number, Ok(value));
 }
 
-fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+pub(crate) fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             main.heard(Event::Answered { number, answer });
@@ -429,9 +429,13 @@ fn a_file_the_server_refuses_can_be_sent_again_or_taken_away() {
     runtime.click(&format!("retry-file-{tag}"));
     settle(&mut runtime);
     assert_eq!(asked(&runtime, "attachments.createUploadUrl").len(), 2);
-    runtime.click(&format!("remove-file-{tag}"));
-    settle(&mut runtime);
+    // Under way again it is a chip in the words, and goes with it.
+    assert!(runtime.find(&format!("remove-file-{tag}")).is_none());
+    runtime.click("message");
+    press(&mut runtime, Key::Backspace);
+    press(&mut runtime, Key::Backspace);
     assert!(main_of(&runtime).files().is_empty());
+    assert_eq!(&*main_of(&runtime).draft.text, "");
 }
 
 /// A window whose clock the test turns, with a file that the server has as `a1`.

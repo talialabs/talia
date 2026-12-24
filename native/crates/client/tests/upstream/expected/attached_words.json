@@ -1,0 +1,1376 @@
+{
+ "attached": [
+  {
+   "attached": {
+    "type": "image",
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "name": "shot.png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "previewUrl": "",
+    "file": null
+   },
+   "link": "![shot.png](t3-context://v1/image/image_550e8400-e29b-41d4-a716-446655440000)"
+  },
+  {
+   "attached": {
+    "type": "image",
+    "id": "p2",
+    "name": "Bildschirmfoto [2] um\\neun.png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "previewUrl": "",
+    "file": null
+   },
+   "link": "![Bildschirmfoto 2 um neun.png](t3-context://v1/image/image_p2)"
+  },
+  {
+   "attached": {
+    "type": "image",
+    "id": "p3",
+    "name": "   ",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "previewUrl": "",
+    "file": null
+   },
+   "link": "![image](t3-context://v1/image/image_p3)"
+  },
+  {
+   "attached": {
+    "type": "image",
+    "id": "with.dots",
+    "name": "long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name .png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "previewUrl": "",
+    "file": null
+   },
+   "link": "![long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name](t3-context://v1/image/image_with-dots-f8c7b08f56cbb3ec)"
+  },
+  {
+   "attached": {
+    "type": "image",
+    "id": "p5",
+    "name": "window.png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "previewUrl": "",
+    "file": null,
+    "source": {
+     "kind": "snap-shot",
+     "appName": "Harbour",
+     "windowTitle": "Tides"
+    }
+   },
+   "link": "![window.png](t3-context://v1/image/image_p5)"
+  },
+  {
+   "attached": {
+    "type": "file",
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "name": "notes.txt",
+    "mimeType": "text/plain",
+    "sizeBytes": 12,
+    "file": null
+   },
+   "link": "[notes.txt](t3-context://v1/file/file_550e8400-e29b-41d4-a716-446655440000)"
+  },
+  {
+   "attached": {
+    "type": "file",
+    "id": "f2",
+    "name": "a [b].csv",
+    "mimeType": "text/csv",
+    "sizeBytes": 100000,
+    "file": null
+   },
+   "link": "[a b .csv](t3-context://v1/file/file_f2)"
+  },
+  {
+   "attached": {
+    "type": "file",
+    "id": "f3",
+    "name": "recording-1700000000001.wav",
+    "mimeType": "audio/wav",
+    "sizeBytes": 32044,
+    "file": null
+   },
+   "link": "[Voice](t3-context://v1/file/file_f3)"
+  }
+ ],
+ "context": {
+  "version": 1,
+  "records": [
+   {
+    "version": 1,
+    "contextId": "image_550e8400-e29b-41d4-a716-446655440000",
+    "label": "shot.png",
+    "attachmentId": "stored-0",
+    "name": "shot.png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "kind": "image"
+   },
+   {
+    "version": 1,
+    "contextId": "image_p2",
+    "label": "Bildschirmfoto 2 um neun.png",
+    "attachmentId": "stored-1",
+    "name": "Bildschirmfoto [2] um\\neun.png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "kind": "image"
+   },
+   {
+    "version": 1,
+    "contextId": "image_p3",
+    "label": "image",
+    "attachmentId": "stored-2",
+    "name": "   ",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "kind": "image"
+   },
+   {
+    "version": 1,
+    "contextId": "image_with-dots-f8c7b08f56cbb3ec",
+    "label": "long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name",
+    "attachmentId": "stored-3",
+    "name": "long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name .png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "kind": "image"
+   },
+   {
+    "version": 1,
+    "contextId": "image_p5",
+    "label": "window.png",
+    "attachmentId": "stored-4",
+    "name": "window.png",
+    "mimeType": "image/png",
+    "sizeBytes": 2048,
+    "kind": "image",
+    "source": {
+     "kind": "snap-shot",
+     "appName": "Harbour",
+     "windowTitle": "Tides"
+    }
+   },
+   {
+    "version": 1,
+    "contextId": "file_550e8400-e29b-41d4-a716-446655440000",
+    "label": "notes.txt",
+    "attachmentId": "stored-5",
+    "name": "notes.txt",
+    "mimeType": "text/plain",
+    "sizeBytes": 12,
+    "kind": "file"
+   },
+   {
+    "version": 1,
+    "contextId": "file_f2",
+    "label": "a b .csv",
+    "attachmentId": "stored-6",
+    "name": "a [b].csv",
+    "mimeType": "text/csv",
+    "sizeBytes": 100000,
+    "kind": "file"
+   },
+   {
+    "version": 1,
+    "contextId": "file_f3",
+    "label": "recording-1700000000001.wav",
+    "attachmentId": "stored-7",
+    "name": "recording-1700000000001.wav",
+    "mimeType": "audio/wav",
+    "sizeBytes": 32044,
+    "kind": "file"
+   }
+  ]
+ },
+ "words": [
+  {
+   "words": "",
+   "ids": [],
+   "saysSomething": false,
+   "without": "",
+   "ensured": "![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) ",
+     41
+    ]
+   ]
+  },
+  {
+   "words": " ",
+   "ids": [],
+   "saysSomething": false,
+   "without": " ",
+   "ensured": " ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) ",
+     41
+    ],
+    [
+     1,
+     " ![image](t3-context://v1/image/image_p3) ",
+     42
+    ]
+   ]
+  },
+  {
+   "words": "Look here",
+   "ids": [],
+   "saysSomething": true,
+   "without": "Look here",
+   "ensured": "Look here ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) Look here",
+     41
+    ],
+    [
+     1,
+     "L ![image](t3-context://v1/image/image_p3) ook here",
+     43
+    ],
+    [
+     2,
+     "Lo ![image](t3-context://v1/image/image_p3) ok here",
+     44
+    ],
+    [
+     3,
+     "Loo ![image](t3-context://v1/image/image_p3) k here",
+     45
+    ],
+    [
+     4,
+     "Look ![image](t3-context://v1/image/image_p3) here",
+     46
+    ],
+    [
+     5,
+     "Look ![image](t3-context://v1/image/image_p3) here",
+     46
+    ],
+    [
+     6,
+     "Look h ![image](t3-context://v1/image/image_p3) ere",
+     48
+    ],
+    [
+     7,
+     "Look he ![image](t3-context://v1/image/image_p3) re",
+     49
+    ],
+    [
+     8,
+     "Look her ![image](t3-context://v1/image/image_p3) e",
+     50
+    ],
+    [
+     9,
+     "Look here ![image](t3-context://v1/image/image_p3) ",
+     51
+    ]
+   ]
+  },
+  {
+   "words": "Look here ",
+   "ids": [],
+   "saysSomething": true,
+   "without": "Look here ",
+   "ensured": "Look here ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) Look here ",
+     41
+    ],
+    [
+     1,
+     "L ![image](t3-context://v1/image/image_p3) ook here ",
+     43
+    ],
+    [
+     2,
+     "Lo ![image](t3-context://v1/image/image_p3) ok here ",
+     44
+    ],
+    [
+     3,
+     "Loo ![image](t3-context://v1/image/image_p3) k here ",
+     45
+    ],
+    [
+     4,
+     "Look ![image](t3-context://v1/image/image_p3) here ",
+     46
+    ],
+    [
+     5,
+     "Look ![image](t3-context://v1/image/image_p3) here ",
+     46
+    ],
+    [
+     6,
+     "Look h ![image](t3-context://v1/image/image_p3) ere ",
+     48
+    ],
+    [
+     7,
+     "Look he ![image](t3-context://v1/image/image_p3) re ",
+     49
+    ],
+    [
+     8,
+     "Look her ![image](t3-context://v1/image/image_p3) e ",
+     50
+    ],
+    [
+     9,
+     "Look here ![image](t3-context://v1/image/image_p3) ",
+     51
+    ],
+    [
+     10,
+     "Look here ![image](t3-context://v1/image/image_p3) ",
+     51
+    ]
+   ]
+  },
+  {
+   "words": "Look  here",
+   "ids": [],
+   "saysSomething": true,
+   "without": "Look  here",
+   "ensured": "Look  here ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) Look  here",
+     41
+    ],
+    [
+     1,
+     "L ![image](t3-context://v1/image/image_p3) ook  here",
+     43
+    ],
+    [
+     2,
+     "Lo ![image](t3-context://v1/image/image_p3) ok  here",
+     44
+    ],
+    [
+     3,
+     "Loo ![image](t3-context://v1/image/image_p3) k  here",
+     45
+    ],
+    [
+     4,
+     "Look ![image](t3-context://v1/image/image_p3)  here",
+     46
+    ],
+    [
+     5,
+     "Look ![image](t3-context://v1/image/image_p3) here",
+     46
+    ],
+    [
+     6,
+     "Look  ![image](t3-context://v1/image/image_p3) here",
+     47
+    ],
+    [
+     7,
+     "Look  h ![image](t3-context://v1/image/image_p3) ere",
+     49
+    ],
+    [
+     8,
+     "Look  he ![image](t3-context://v1/image/image_p3) re",
+     50
+    ],
+    [
+     9,
+     "Look  her ![image](t3-context://v1/image/image_p3) e",
+     51
+    ],
+    [
+     10,
+     "Look  here ![image](t3-context://v1/image/image_p3) ",
+     52
+    ]
+   ]
+  },
+  {
+   "words": "Line\n",
+   "ids": [],
+   "saysSomething": true,
+   "without": "Line\n",
+   "ensured": "Line\n![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) Line\n",
+     41
+    ],
+    [
+     1,
+     "L ![image](t3-context://v1/image/image_p3) ine\n",
+     43
+    ],
+    [
+     2,
+     "Li ![image](t3-context://v1/image/image_p3) ne\n",
+     44
+    ],
+    [
+     3,
+     "Lin ![image](t3-context://v1/image/image_p3) e\n",
+     45
+    ],
+    [
+     4,
+     "Line ![image](t3-context://v1/image/image_p3) \n",
+     46
+    ],
+    [
+     5,
+     "Line\n![image](t3-context://v1/image/image_p3) ",
+     46
+    ]
+   ]
+  },
+  {
+   "words": "a\nb",
+   "ids": [],
+   "saysSomething": true,
+   "without": "a\nb",
+   "ensured": "a\nb ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) a\nb",
+     41
+    ],
+    [
+     1,
+     "a ![image](t3-context://v1/image/image_p3) \nb",
+     43
+    ],
+    [
+     2,
+     "a\n![image](t3-context://v1/image/image_p3) b",
+     43
+    ],
+    [
+     3,
+     "a\nb ![image](t3-context://v1/image/image_p3) ",
+     45
+    ]
+   ]
+  },
+  {
+   "words": "```\ncode\n```",
+   "ids": [],
+   "saysSomething": true,
+   "without": "```\ncode\n```",
+   "ensured": "```\ncode\n```\n![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) ```\ncode\n```",
+     41
+    ],
+    [
+     1,
+     "` ![image](t3-context://v1/image/image_p3) ``\ncode\n```",
+     43
+    ],
+    [
+     2,
+     "`` ![image](t3-context://v1/image/image_p3) `\ncode\n```",
+     44
+    ],
+    [
+     3,
+     "``` ![image](t3-context://v1/image/image_p3) \ncode\n```",
+     45
+    ],
+    [
+     4,
+     "```\n![image](t3-context://v1/image/image_p3) code\n```",
+     45
+    ],
+    [
+     5,
+     "```\nc ![image](t3-context://v1/image/image_p3) ode\n```",
+     47
+    ],
+    [
+     6,
+     "```\nco ![image](t3-context://v1/image/image_p3) de\n```",
+     48
+    ],
+    [
+     7,
+     "```\ncod ![image](t3-context://v1/image/image_p3) e\n```",
+     49
+    ],
+    [
+     8,
+     "```\ncode ![image](t3-context://v1/image/image_p3) \n```",
+     50
+    ],
+    [
+     9,
+     "```\ncode\n![image](t3-context://v1/image/image_p3) ```",
+     50
+    ],
+    [
+     10,
+     "```\ncode\n` ![image](t3-context://v1/image/image_p3) ``",
+     52
+    ],
+    [
+     11,
+     "```\ncode\n`` ![image](t3-context://v1/image/image_p3) `",
+     53
+    ],
+    [
+     12,
+     "```\ncode\n```\n![image](t3-context://v1/image/image_p3) ",
+     54
+    ]
+   ]
+  },
+  {
+   "words": "**bold**",
+   "ids": [],
+   "saysSomething": true,
+   "without": "**bold**",
+   "ensured": "**bold** ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) **bold**",
+     41
+    ],
+    [
+     1,
+     "* ![image](t3-context://v1/image/image_p3) *bold**",
+     43
+    ],
+    [
+     2,
+     "**![image](t3-context://v1/image/image_p3) bold**",
+     43
+    ],
+    [
+     3,
+     "**b ![image](t3-context://v1/image/image_p3) old**",
+     45
+    ],
+    [
+     4,
+     "**bo ![image](t3-context://v1/image/image_p3) ld**",
+     46
+    ],
+    [
+     5,
+     "**bol ![image](t3-context://v1/image/image_p3) d**",
+     47
+    ],
+    [
+     6,
+     "**bold ![image](t3-context://v1/image/image_p3) **",
+     48
+    ],
+    [
+     7,
+     "**bold* ![image](t3-context://v1/image/image_p3) *",
+     49
+    ],
+    [
+     8,
+     "**bold** ![image](t3-context://v1/image/image_p3) ",
+     50
+    ]
+   ]
+  },
+  {
+   "words": "hi **bold**",
+   "ids": [],
+   "saysSomething": true,
+   "without": "hi **bold**",
+   "ensured": "hi **bold** ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) hi **bold**",
+     41
+    ],
+    [
+     1,
+     "h ![image](t3-context://v1/image/image_p3) i **bold**",
+     43
+    ],
+    [
+     2,
+     "hi ![image](t3-context://v1/image/image_p3) **bold**",
+     44
+    ],
+    [
+     3,
+     "hi ![image](t3-context://v1/image/image_p3) **bold**",
+     44
+    ],
+    [
+     4,
+     "hi * ![image](t3-context://v1/image/image_p3) *bold**",
+     46
+    ],
+    [
+     5,
+     "hi **![image](t3-context://v1/image/image_p3) bold**",
+     46
+    ],
+    [
+     6,
+     "hi **b ![image](t3-context://v1/image/image_p3) old**",
+     48
+    ],
+    [
+     7,
+     "hi **bo ![image](t3-context://v1/image/image_p3) ld**",
+     49
+    ],
+    [
+     8,
+     "hi **bol ![image](t3-context://v1/image/image_p3) d**",
+     50
+    ],
+    [
+     9,
+     "hi **bold ![image](t3-context://v1/image/image_p3) **",
+     51
+    ],
+    [
+     10,
+     "hi **bold* ![image](t3-context://v1/image/image_p3) *",
+     52
+    ],
+    [
+     11,
+     "hi **bold** ![image](t3-context://v1/image/image_p3) ",
+     53
+    ]
+   ]
+  },
+  {
+   "words": "hi\n**bold** *it* ~~no~~",
+   "ids": [],
+   "saysSomething": true,
+   "without": "hi\n**bold** *it* ~~no~~",
+   "ensured": "hi\n**bold** *it* ~~no~~ ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) hi\n**bold** *it* ~~no~~",
+     41
+    ],
+    [
+     1,
+     "h ![image](t3-context://v1/image/image_p3) i\n**bold** *it* ~~no~~",
+     43
+    ],
+    [
+     2,
+     "hi ![image](t3-context://v1/image/image_p3) \n**bold** *it* ~~no~~",
+     44
+    ],
+    [
+     3,
+     "hi\n![image](t3-context://v1/image/image_p3) **bold** *it* ~~no~~",
+     44
+    ],
+    [
+     4,
+     "hi\n* ![image](t3-context://v1/image/image_p3) *bold** *it* ~~no~~",
+     46
+    ],
+    [
+     5,
+     "hi\n**![image](t3-context://v1/image/image_p3) bold** *it* ~~no~~",
+     46
+    ],
+    [
+     6,
+     "hi\n**b ![image](t3-context://v1/image/image_p3) old** *it* ~~no~~",
+     48
+    ],
+    [
+     7,
+     "hi\n**bo ![image](t3-context://v1/image/image_p3) ld** *it* ~~no~~",
+     49
+    ],
+    [
+     8,
+     "hi\n**bol ![image](t3-context://v1/image/image_p3) d** *it* ~~no~~",
+     50
+    ],
+    [
+     9,
+     "hi\n**bold ![image](t3-context://v1/image/image_p3) ** *it* ~~no~~",
+     51
+    ],
+    [
+     10,
+     "hi\n**bold* ![image](t3-context://v1/image/image_p3) * *it* ~~no~~",
+     52
+    ],
+    [
+     11,
+     "hi\n**bold** ![image](t3-context://v1/image/image_p3) *it* ~~no~~",
+     53
+    ],
+    [
+     12,
+     "hi\n**bold** ![image](t3-context://v1/image/image_p3) *it* ~~no~~",
+     53
+    ],
+    [
+     13,
+     "hi\n**bold** *![image](t3-context://v1/image/image_p3) it* ~~no~~",
+     54
+    ],
+    [
+     14,
+     "hi\n**bold** *i ![image](t3-context://v1/image/image_p3) t* ~~no~~",
+     56
+    ],
+    [
+     15,
+     "hi\n**bold** *it ![image](t3-context://v1/image/image_p3) * ~~no~~",
+     57
+    ],
+    [
+     16,
+     "hi\n**bold** *it* ![image](t3-context://v1/image/image_p3) ~~no~~",
+     58
+    ],
+    [
+     17,
+     "hi\n**bold** *it* ![image](t3-context://v1/image/image_p3) ~~no~~",
+     58
+    ],
+    [
+     18,
+     "hi\n**bold** *it* ~ ![image](t3-context://v1/image/image_p3) ~no~~",
+     60
+    ],
+    [
+     19,
+     "hi\n**bold** *it* ~~![image](t3-context://v1/image/image_p3) no~~",
+     60
+    ],
+    [
+     20,
+     "hi\n**bold** *it* ~~n ![image](t3-context://v1/image/image_p3) o~~",
+     62
+    ],
+    [
+     21,
+     "hi\n**bold** *it* ~~no ![image](t3-context://v1/image/image_p3) ~~",
+     63
+    ],
+    [
+     22,
+     "hi\n**bold** *it* ~~no~ ![image](t3-context://v1/image/image_p3) ~",
+     64
+    ],
+    [
+     23,
+     "hi\n**bold** *it* ~~no~~ ![image](t3-context://v1/image/image_p3) ",
+     65
+    ]
+   ]
+  },
+  {
+   "words": "`code`",
+   "ids": [],
+   "saysSomething": true,
+   "without": "`code`",
+   "ensured": "`code` ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) `code`",
+     41
+    ],
+    [
+     1,
+     "`![image](t3-context://v1/image/image_p3) code`",
+     42
+    ],
+    [
+     2,
+     "`c ![image](t3-context://v1/image/image_p3) ode`",
+     44
+    ],
+    [
+     3,
+     "`co ![image](t3-context://v1/image/image_p3) de`",
+     45
+    ],
+    [
+     4,
+     "`cod ![image](t3-context://v1/image/image_p3) e`",
+     46
+    ],
+    [
+     5,
+     "`code ![image](t3-context://v1/image/image_p3) `",
+     47
+    ],
+    [
+     6,
+     "`code` ![image](t3-context://v1/image/image_p3) ",
+     48
+    ]
+   ]
+  },
+  {
+   "words": "a**b** `c d`",
+   "ids": [],
+   "saysSomething": true,
+   "without": "a**b** `c d`",
+   "ensured": "a**b** `c d` ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) a**b** `c d`",
+     41
+    ],
+    [
+     1,
+     "a ![image](t3-context://v1/image/image_p3) **b** `c d`",
+     43
+    ],
+    [
+     2,
+     "a* ![image](t3-context://v1/image/image_p3) *b** `c d`",
+     44
+    ],
+    [
+     3,
+     "a** ![image](t3-context://v1/image/image_p3) b** `c d`",
+     45
+    ],
+    [
+     4,
+     "a**b ![image](t3-context://v1/image/image_p3) ** `c d`",
+     46
+    ],
+    [
+     5,
+     "a**b* ![image](t3-context://v1/image/image_p3) * `c d`",
+     47
+    ],
+    [
+     6,
+     "a**b** ![image](t3-context://v1/image/image_p3) `c d`",
+     48
+    ],
+    [
+     7,
+     "a**b** ![image](t3-context://v1/image/image_p3) `c d`",
+     48
+    ],
+    [
+     8,
+     "a**b** `![image](t3-context://v1/image/image_p3) c d`",
+     49
+    ],
+    [
+     9,
+     "a**b** `c ![image](t3-context://v1/image/image_p3) d`",
+     51
+    ],
+    [
+     10,
+     "a**b** `c ![image](t3-context://v1/image/image_p3) d`",
+     51
+    ],
+    [
+     11,
+     "a**b** `c d ![image](t3-context://v1/image/image_p3) `",
+     53
+    ],
+    [
+     12,
+     "a**b** `c d` ![image](t3-context://v1/image/image_p3) ",
+     54
+    ]
+   ]
+  },
+  {
+   "words": "``x`` ~y~",
+   "ids": [],
+   "saysSomething": true,
+   "without": "``x`` ~y~",
+   "ensured": "``x`` ~y~ ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) ``x`` ~y~",
+     41
+    ],
+    [
+     1,
+     "` ![image](t3-context://v1/image/image_p3) `x`` ~y~",
+     43
+    ],
+    [
+     2,
+     "`` ![image](t3-context://v1/image/image_p3) x`` ~y~",
+     44
+    ],
+    [
+     3,
+     "``x ![image](t3-context://v1/image/image_p3) `` ~y~",
+     45
+    ],
+    [
+     4,
+     "``x` ![image](t3-context://v1/image/image_p3) ` ~y~",
+     46
+    ],
+    [
+     5,
+     "``x`` ![image](t3-context://v1/image/image_p3) ~y~",
+     47
+    ],
+    [
+     6,
+     "``x`` ![image](t3-context://v1/image/image_p3) ~y~",
+     47
+    ],
+    [
+     7,
+     "``x`` ~ ![image](t3-context://v1/image/image_p3) y~",
+     49
+    ],
+    [
+     8,
+     "``x`` ~y ![image](t3-context://v1/image/image_p3) ~",
+     50
+    ],
+    [
+     9,
+     "``x`` ~y~ ![image](t3-context://v1/image/image_p3) ",
+     51
+    ]
+   ]
+  },
+  {
+   "words": "```\n**bold**\n```",
+   "ids": [],
+   "saysSomething": true,
+   "without": "```\n**bold**\n```",
+   "ensured": "```\n**bold**\n```\n![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) ```\n**bold**\n```",
+     41
+    ],
+    [
+     1,
+     "` ![image](t3-context://v1/image/image_p3) ``\n**bold**\n```",
+     43
+    ],
+    [
+     2,
+     "`` ![image](t3-context://v1/image/image_p3) `\n**bold**\n```",
+     44
+    ],
+    [
+     3,
+     "``` ![image](t3-context://v1/image/image_p3) \n**bold**\n```",
+     45
+    ],
+    [
+     4,
+     "```\n![image](t3-context://v1/image/image_p3) **bold**\n```",
+     45
+    ],
+    [
+     5,
+     "```\n* ![image](t3-context://v1/image/image_p3) *bold**\n```",
+     47
+    ],
+    [
+     6,
+     "```\n** ![image](t3-context://v1/image/image_p3) bold**\n```",
+     48
+    ],
+    [
+     7,
+     "```\n**b ![image](t3-context://v1/image/image_p3) old**\n```",
+     49
+    ],
+    [
+     8,
+     "```\n**bo ![image](t3-context://v1/image/image_p3) ld**\n```",
+     50
+    ],
+    [
+     9,
+     "```\n**bol ![image](t3-context://v1/image/image_p3) d**\n```",
+     51
+    ],
+    [
+     10,
+     "```\n**bold ![image](t3-context://v1/image/image_p3) **\n```",
+     52
+    ],
+    [
+     11,
+     "```\n**bold* ![image](t3-context://v1/image/image_p3) *\n```",
+     53
+    ],
+    [
+     12,
+     "```\n**bold** ![image](t3-context://v1/image/image_p3) \n```",
+     54
+    ],
+    [
+     13,
+     "```\n**bold**\n![image](t3-context://v1/image/image_p3) ```",
+     54
+    ],
+    [
+     14,
+     "```\n**bold**\n` ![image](t3-context://v1/image/image_p3) ``",
+     56
+    ],
+    [
+     15,
+     "```\n**bold**\n`` ![image](t3-context://v1/image/image_p3) `",
+     57
+    ],
+    [
+     16,
+     "```\n**bold**\n```\n![image](t3-context://v1/image/image_p3) ",
+     58
+    ]
+   ]
+  },
+  {
+   "words": "重要**だ**",
+   "ids": [],
+   "saysSomething": true,
+   "without": "重要**だ**",
+   "ensured": "重要**だ** ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) 重要**だ**",
+     41
+    ],
+    [
+     3,
+     "重 ![image](t3-context://v1/image/image_p3) 要**だ**",
+     45
+    ],
+    [
+     6,
+     "重要 ![image](t3-context://v1/image/image_p3) **だ**",
+     48
+    ],
+    [
+     7,
+     "重要* ![image](t3-context://v1/image/image_p3) *だ**",
+     49
+    ],
+    [
+     8,
+     "重要**![image](t3-context://v1/image/image_p3) だ**",
+     49
+    ],
+    [
+     11,
+     "重要**だ ![image](t3-context://v1/image/image_p3) **",
+     53
+    ],
+    [
+     12,
+     "重要**だ* ![image](t3-context://v1/image/image_p3) *",
+     54
+    ],
+    [
+     13,
+     "重要**だ** ![image](t3-context://v1/image/image_p3) ",
+     55
+    ]
+   ]
+  },
+  {
+   "words": "- **a *b* c**",
+   "ids": [],
+   "saysSomething": true,
+   "without": "- **a *b* c**",
+   "ensured": "- **a *b* c** ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) - **a *b* c**",
+     41
+    ],
+    [
+     1,
+     "- ![image](t3-context://v1/image/image_p3) **a *b* c**",
+     43
+    ],
+    [
+     2,
+     "- ![image](t3-context://v1/image/image_p3) **a *b* c**",
+     43
+    ],
+    [
+     3,
+     "- * ![image](t3-context://v1/image/image_p3) *a *b* c**",
+     45
+    ],
+    [
+     4,
+     "- **![image](t3-context://v1/image/image_p3) a *b* c**",
+     45
+    ],
+    [
+     5,
+     "- **a ![image](t3-context://v1/image/image_p3) *b* c**",
+     47
+    ],
+    [
+     6,
+     "- **a ![image](t3-context://v1/image/image_p3) *b* c**",
+     47
+    ],
+    [
+     7,
+     "- **a *![image](t3-context://v1/image/image_p3) b* c**",
+     48
+    ],
+    [
+     8,
+     "- **a *b ![image](t3-context://v1/image/image_p3) * c**",
+     50
+    ],
+    [
+     9,
+     "- **a *b* ![image](t3-context://v1/image/image_p3) c**",
+     51
+    ],
+    [
+     10,
+     "- **a *b* ![image](t3-context://v1/image/image_p3) c**",
+     51
+    ],
+    [
+     11,
+     "- **a *b* c ![image](t3-context://v1/image/image_p3) **",
+     53
+    ],
+    [
+     12,
+     "- **a *b* c* ![image](t3-context://v1/image/image_p3) *",
+     54
+    ],
+    [
+     13,
+     "- **a *b* c** ![image](t3-context://v1/image/image_p3) ",
+     55
+    ]
+   ]
+  },
+  {
+   "words": "![shot.png](t3-context://v1/image/image_a) ",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": false,
+   "without": "",
+   "ensured": "![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "Look ![shot.png](t3-context://v1/image/image_a) here",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": true,
+   "without": "Look here",
+   "ensured": "Look ![shot.png](t3-context://v1/image/image_a) here [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "Look ![shot.png](t3-context://v1/image/image_a)",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": true,
+   "without": "Look",
+   "ensured": "Look ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "![shot.png](t3-context://v1/image/image_a) ![shot.png](t3-context://v1/image/image_a) ",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": false,
+   "without": "",
+   "ensured": "![shot.png](t3-context://v1/image/image_a) ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "![shot.png](t3-context://v1/image/image_a) ![shot.png](t3-context://v1/image/image_a)",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": false,
+   "without": "",
+   "ensured": "![shot.png](t3-context://v1/image/image_a) ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "![shot.png](t3-context://v1/image/image_a)![shot.png](t3-context://v1/image/image_a)",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": false,
+   "without": "",
+   "ensured": "![shot.png](t3-context://v1/image/image_a)![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "x![shot.png](t3-context://v1/image/image_a)y",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": true,
+   "without": "xy",
+   "ensured": "x![shot.png](t3-context://v1/image/image_a)y [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": " ![shot.png](t3-context://v1/image/image_a)  [notes.txt](t3-context://v1/file/file_b) ",
+   "ids": [
+    "image_a",
+    "file_b"
+   ],
+   "saysSomething": false,
+   "without": "  [notes.txt](t3-context://v1/file/file_b) ",
+   "ensured": " ![shot.png](t3-context://v1/image/image_a)  [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "See [notes.txt](t3-context://v1/file/file_b) and ![shot.png](t3-context://v1/image/image_a), then [notes.txt](t3-context://v1/file/file_b).",
+   "ids": [
+    "file_b",
+    "image_a"
+   ],
+   "saysSomething": true,
+   "without": "See [notes.txt](t3-context://v1/file/file_b) and, then [notes.txt](t3-context://v1/file/file_b).",
+   "ensured": "See [notes.txt](t3-context://v1/file/file_b) and ![shot.png](t3-context://v1/image/image_a), then [notes.txt](t3-context://v1/file/file_b).",
+   "put": []
+  },
+  {
+   "words": "```\n![shot.png](t3-context://v1/image/image_a)\n```",
+   "ids": [],
+   "saysSomething": true,
+   "without": "```\n![shot.png](t3-context://v1/image/image_a)\n```",
+   "ensured": "```\n![shot.png](t3-context://v1/image/image_a)\n```\n![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "Look ![shot.png](t3-context://v1/image/image_a) ",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": true,
+   "without": "Look",
+   "ensured": "Look ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "\n![shot.png](t3-context://v1/image/image_a)\n",
+   "ids": [
+    "image_a"
+   ],
+   "saysSomething": false,
+   "without": "\n\n",
+   "ensured": "\n![shot.png](t3-context://v1/image/image_a)\n[notes.txt](t3-context://v1/file/file_b) ",
+   "put": []
+  },
+  {
+   "words": "é 😀 end",
+   "ids": [],
+   "saysSomething": true,
+   "without": "é 😀 end",
+   "ensured": "é 😀 end ![shot.png](t3-context://v1/image/image_a) [notes.txt](t3-context://v1/file/file_b) ",
+   "put": [
+    [
+     0,
+     "![image](t3-context://v1/image/image_p3) é 😀 end",
+     41
+    ],
+    [
+     2,
+     "é ![image](t3-context://v1/image/image_p3) 😀 end",
+     44
+    ],
+    [
+     3,
+     "é ![image](t3-context://v1/image/image_p3) 😀 end",
+     44
+    ],
+    [
+     7,
+     "é 😀 ![image](t3-context://v1/image/image_p3) end",
+     49
+    ],
+    [
+     8,
+     "é 😀 ![image](t3-context://v1/image/image_p3) end",
+     49
+    ],
+    [
+     9,
+     "é 😀 e ![image](t3-context://v1/image/image_p3) nd",
+     51
+    ],
+    [
+     10,
+     "é 😀 en ![image](t3-context://v1/image/image_p3) d",
+     52
+    ],
+    [
+     11,
+     "é 😀 end ![image](t3-context://v1/image/image_p3) ",
+     53
+    ]
+   ]
+  }
+ ]
+}

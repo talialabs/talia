@@ -2,8 +2,11 @@
 //! read. Rune presses nothing for a repeated key; what is left to the app is where the keyboard
 //! is when the question is there.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
+use talia_native_client::thread::Kind;
 
 use crate::appearance::click;
 use crate::window::{actions, main_of};
@@ -36,7 +39,8 @@ pub(crate) fn has_the_keyboard(runtime: &Runtime<App>, key: &str) -> bool {
     let focused = elements.iter().find(|element| element.focused);
     focused.is_some_and(|element| {
         let last = element.path.rsplit('/').next().unwrap_or_default();
-        last.starts_with(key)
+        // A key with a slash stands escaped in a path.
+        last.strip_prefix("#!").unwrap_or(last).starts_with(key)
     })
 }
 
@@ -280,4 +284,63 @@ fn a_held_return_does_not_answer_a_workflows_question() {
     assert_eq!(actions(&runtime).len(), before);
     stroke(&mut runtime, ENTER, false);
     assert!(actions(&runtime).len() > before);
+}
+
+/// An approval that has only just come, or that is next after one answered by a key, takes no
+/// key; a held key answers nothing at all.
+#[test]
+fn a_held_or_second_key_does_not_answer_the_next_approval() {
+    let mut runtime = scene("approval");
+    runtime.state.bare_keys_approve = true;
+    runtime.update(|_, tx| tx.blur());
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 0, "it has only just come");
+    runtime.frame(1.0);
+    stroke(&mut runtime, ENTER, true);
+    assert_eq!(decided(&runtime), 0, "a held key");
+    // A second one behind it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let mut thread = view.thread.as_deref().expect("a thread").clone();
+    let mut items = thread.items.to_vec();
+    let first = items
+        .iter()
+        .find(|item| item.id == "delete")
+        .expect("the approval");
+    let mut second = (**first).clone();
+    second.id = "delete-2".into();
+    if let Kind::Approval(approval) = &mut second.kind {
+        approval.request = "delete-2".into();
+    }
+    items.push(Arc::new(second));
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+    runtime.frame(1.0);
+    settle(&mut runtime);
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 1);
+    // The server has answered for the first: the second is next.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let mut thread = view.thread.as_deref().expect("a thread").clone();
+    let mut items = thread.items.to_vec();
+    items.retain(|item| item.id != "delete");
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+    runtime.update(|_, tx| tx.blur());
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 1, "it is only now next");
+    runtime.frame(1.0);
+    runtime.update(|_, tx| tx.blur());
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 2);
+}
+
+fn decided(runtime: &Runtime<App>) -> usize {
+    let decide = |one: &&talia_native_client::Action| {
+        matches!(one, talia_native_client::Action::Decide { .. })
+    };
+    actions(runtime).iter().filter(decide).count()
 }

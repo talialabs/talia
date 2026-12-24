@@ -1,11 +1,12 @@
 //! The first start: what is drawn of the server on this computer.
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::first_run::Status;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
 use talia_native_client::time::{self, Millis};
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
@@ -336,7 +337,7 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
                             .label("Also show my usage stats from these agents, which can read their sign-in to check limits")
                             .wrap()
                             .on_toggle(on_main(Main::welcome_usage))
-                            .build(&look.kit)
+                            .build(look.paint())
                             .key("usage-too"),
                     ),
             )
@@ -396,7 +397,7 @@ fn found(app: &App, look: &Look, main: &Main, welcome: &Welcome, scan: &Scan, so
             let which = if none { Pick::Usual } else { Pick::None };
             main.welcome_pick_all(which, now);
         }))
-        .build(&look.kit)
+        .build(look.paint())
         .key("import-all");
     let review = if welcome.all {
         "Hide".to_owned()
@@ -482,7 +483,7 @@ fn folder(look: &Look, one: &Candidate, on: bool, busy: bool, now: Millis) -> El
                 .wrap()
                 .disabled(busy)
                 .on_toggle(on_main(move |main| main.welcome_pick(&path, now)))
-                .build(&look.kit)
+                .build(look.paint())
                 .key("pick"),
         )
         .child(el().grow(1.0))

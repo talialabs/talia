@@ -10,6 +10,7 @@ use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::dictation::Press;
 use crate::app::{App, Main};
+use crate::diff_comments::SUBMIT_KEYS;
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::keys;
@@ -288,6 +289,8 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         "Submit review"
     })
     .variant(ButtonVariant::Contrast)
+    .shortcut(SUBMIT_KEYS)
+    .show_shortcut()
     .disabled(
         // While it records, the button sends what will have been said.
         busy || preparing

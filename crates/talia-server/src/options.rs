@@ -115,9 +115,10 @@ Usage: talia [start|serve] [options] [cwd]
   comes back after a crash. The options are those of `serve`; install again to
   change them. update installs the package in a folder, as `scripts/package.sh`
   makes one, and restarts with it; when that does not start, the version from before runs
-  again. restart takes what is installed. protect (Linux) keeps the server's
-  memory for it when agents fill the machine's: it shows what it adds to systemd's
-  settings, asks, and uses sudo; --undo removes that, --yes asks nothing.
+  again. restart takes what is installed, and starts it when it is stopped.
+  protect (Linux) keeps the server's memory for it when agents fill the
+  machine's: it shows what it adds to systemd's settings, asks, and uses sudo;
+  --undo removes that, --yes asks nothing.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
@@ -611,6 +612,12 @@ fn service(
         "finish-update" => return finish(&arguments),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
+        "start" => {
+            return Err(UsageError(
+                "service has no start: `talia service restart` also starts it when it is stopped"
+                    .to_owned(),
+            ));
+        }
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
     let flags = Flags::read(arguments.iter().cloned())?;
@@ -1976,6 +1983,7 @@ mod tests {
             ("service install --no-browser", "does not take --no-browser"),
             ("service install /work", "unexpected argument /work"),
             ("service restart --port 5", "does not take --port"),
+            ("service start", "`talia service restart` also starts it"),
         ] {
             let refused = read(wrong).unwrap_err();
             assert!(refused.contains(why), "{wrong}: {refused}");

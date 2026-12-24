@@ -103,6 +103,8 @@ pub struct State {
     pressed: HashMap<(String, String), Vec<Pressed>>,
     /// The "add a reaction" menu that is open: its page and its button's key.
     reacting: Option<(String, String)>,
+    /// The page whose review is open at "Finish review", over the page.
+    finishing: Option<String>,
     pub(super) store: Option<Store>,
     environment: String,
     /// The drafts as they were last written.
@@ -259,9 +261,9 @@ impl Main {
         left | disarmed | self.write_pull_drafts()
     }
 
-    /// True when it had to be said that they could not be written.
-    fn write_pull_drafts(&mut self) -> bool {
-        let held = &mut self.pull_talk;
+    /// The drafts as they are on this screen.
+    pub(super) fn pull_drafts_now(&self) -> Drafts {
+        let held = &self.pull_talk;
         let mut drafts = Drafts::new();
         for (page, comment) in &held.drafts {
             if !comment.text.trim().is_empty() {
@@ -327,6 +329,13 @@ impl Main {
                 || draft.mode.as_deref() == Some("approve");
             draft.review_unsure = something && held.maybe.contains(&at);
         }
+        drafts
+    }
+
+    /// True when it had to be said that they could not be written.
+    fn write_pull_drafts(&mut self) -> bool {
+        let drafts = self.pull_drafts_now();
+        let held = &mut self.pull_talk;
         // Words that were taken back doubt nothing that is typed after them.
         held.maybe.retain(|(page, slot)| {
             drafts.get(page).is_some_and(|draft| match slot {
@@ -386,6 +395,21 @@ impl Main {
             .and_then(|key| self.pull_talk.summaries.get(&key));
         summary.is_some_and(|summary| !summary.text.trim().is_empty())
             || !self.pull_held().is_empty()
+    }
+
+    pub(crate) fn open_pull_review(&mut self) {
+        self.pull_talk.finishing = self.talk_key();
+    }
+
+    pub(crate) fn close_pull_review(&mut self) {
+        self.pull_talk.finishing = None;
+    }
+
+    /// The review of the page that is shown is open at "Finish review": the composer is there and
+    /// not under the conversation.
+    #[must_use]
+    pub(crate) fn pull_review_at_button(&self) -> bool {
+        self.pull_talk.finishing.is_some() && self.pull_talk.finishing == self.talk_key()
     }
 
     /// Whether the composer holds a review's summary rather than a comment.
@@ -1234,6 +1258,10 @@ impl Main {
             // Those the host has taken; one written since stays.
             if !sent.is_empty() {
                 main.remove_pull_held(&key, &sent);
+            }
+            // What was opened at "Finish review" has done what it was opened for.
+            if main.pull_talk.finishing.as_deref() == Some(key.as_str()) {
+                main.close_pull_review();
             }
             if !plain {
                 main.pull_talk.doubted.remove(&key);

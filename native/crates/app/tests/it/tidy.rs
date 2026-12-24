@@ -26,7 +26,7 @@ const CTRL: Mods = Mods {
     alt: false,
     logo: false,
 };
-const SHIFT: Mods = Mods {
+pub(crate) const SHIFT: Mods = Mods {
     cmd: false,
     shift: true,
     ctrl: false,
@@ -34,18 +34,18 @@ const SHIFT: Mods = Mods {
     logo: false,
 };
 
-fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
+pub(crate) fn click_holding(runtime: &mut Runtime<App>, key: &str, mods: Mods) {
     runtime.physical_input(PhysicalInput::Modifiers(mods));
     runtime.click(key);
     runtime.physical_input(PhysicalInput::Modifiers(Mods::default()));
     settle(runtime);
 }
 
-fn pick(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn pick(runtime: &mut Runtime<App>, thread: &str) {
     click_holding(runtime, &format!("{thread}/card"), CTRL);
 }
 
-fn picked(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn picked(runtime: &Runtime<App>) -> Vec<String> {
     let all = main_of(runtime).picked().into_iter();
     let mut all: Vec<String> = all.map(|one| one.thread).collect();
     all.sort();
@@ -53,7 +53,7 @@ fn picked(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// The commands sent so far, with the numbers their answers go by.
-fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     let mut all = Vec::new();
     for action in actions(runtime) {
         if let Action::Call { number, call } = action
@@ -70,16 +70,16 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     all
 }
 
-fn commands(runtime: &Runtime<App>) -> Vec<Value> {
+pub(crate) fn commands(runtime: &Runtime<App>) -> Vec<Value> {
     sent(runtime).into_iter().map(|(_, value)| value).collect()
 }
 
-fn command(kind: &str, thread: &str) -> Value {
+pub(crate) fn command(kind: &str, thread: &str) -> Value {
     json!({"type": kind, "threadId": thread})
 }
 
 /// Answers the command for `thread`: well, or with these words.
-fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
+pub(crate) fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     let all = sent(runtime);
     let found = all
         .iter()
@@ -98,7 +98,7 @@ fn answer_for(runtime: &mut Runtime<App>, thread: &str, refused: Option<&str>) {
     settle(runtime);
 }
 
-fn entries(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn entries(runtime: &Runtime<App>) -> Vec<String> {
     let mut all = Vec::new();
     for one in runtime.elements() {
         if one.role == "menuitem"
@@ -110,7 +110,7 @@ fn entries(runtime: &Runtime<App>) -> Vec<String> {
     all
 }
 
-fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+pub(crate) fn toasts(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let all = main_of(runtime).notices_said().into_iter();
     all.map(|(_, title, text)| (title, text.unwrap_or_default()))
         .collect()
@@ -925,6 +925,116 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
     assert_eq!(added[0].payload["type"], "project.create");
     assert_eq!(added[0].payload["workspaceRoot"], json!(first));
     assert_eq!(added[0].payload["createWorkspaceRootIfMissing"], false);
+}
+
+/// What a test can say of the ends of a drag: Rune hears of the drop and of the leaving, and a drag
+/// given up with Escape is a leaving too. That the system says so in each case is its own word;
+/// where it says nothing, the pointer's next move or press ends it.
+#[test]
+fn the_cover_for_folders_goes_with_every_end_of_a_drag() {
+    let mut runtime = scene("several");
+    let folder = tempfile::tempdir().expect("a folder");
+    let over = Some((100.0, 26.0));
+    let row = row_at(&runtime, "t3");
+    let covered = |runtime: &Runtime<App>| runtime.find("folder-drop").is_some();
+    let hold = |runtime: &mut Runtime<App>, at| {
+        runtime.drag_files(vec![folder.path().to_owned()], at);
+        files_settle(runtime);
+    };
+
+    hold(&mut runtime, over);
+    assert!(covered(&runtime));
+    // It is there as long as the files are moved about, but for a row, which takes them itself.
+    runtime.drag_files_to(Some((120.0, 30.0)));
+    files_settle(&mut runtime);
+    assert!(covered(&runtime));
+    runtime.drag_files_to(row);
+    files_settle(&mut runtime);
+    assert!(!covered(&runtime));
+    assert_eq!(main_of(&runtime).files_over_row(), Some("t3"));
+    runtime.drag_files_to(over);
+    files_settle(&mut runtime);
+    assert!(covered(&runtime));
+    assert_eq!(main_of(&runtime).files_over_row(), None);
+    runtime.drag_files_leave();
+    files_settle(&mut runtime);
+    assert!(!covered(&runtime), "leaving, and given up with Escape");
+
+    // Another app comes to the front: for Rune the drag is over with that.
+    hold(&mut runtime, over);
+    assert!(covered(&runtime));
+    runtime.window_focus(false);
+    files_settle(&mut runtime);
+    assert!(!runtime.dragging_files());
+    assert!(!covered(&runtime), "another app");
+    runtime.window_focus(true);
+    files_settle(&mut runtime);
+    assert!(!covered(&runtime));
+
+    // Nobody says that the drag is over, as while a dropped file is still being written.
+    hold(&mut runtime, over);
+    assert!(covered(&runtime));
+    runtime.pointer_move(700.0, 300.0);
+    files_settle(&mut runtime);
+    assert!(!covered(&runtime), "a move");
+    runtime.drag_files_leave();
+    files_settle(&mut runtime);
+
+    hold(&mut runtime, over);
+    assert!(covered(&runtime));
+    runtime.pointer_down(700.0, 300.0);
+    files_settle(&mut runtime);
+    assert!(!covered(&runtime), "a press");
+    runtime.pointer_up(700.0, 300.0);
+    runtime.drag_files_leave();
+    files_settle(&mut runtime);
+
+    hold(&mut runtime, row);
+    assert_eq!(main_of(&runtime).files_over_row(), Some("t3"));
+    runtime.pointer_move(700.0, 310.0);
+    files_settle(&mut runtime);
+    assert_eq!(main_of(&runtime).files_over_row(), None);
+}
+
+/// Files come over the list of one server and leave while another one's thread is open.
+#[test]
+fn the_cover_for_folders_does_not_stay_on_the_server_it_began_on() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    runtime.drag_files(vec![own.path().to_owned()], Some((100.0, 26.0)));
+    files_settle(&mut runtime);
+    assert!(runtime.find("folder-drop").is_some());
+    crate::keyboard::step(&mut runtime, false);
+    until(&mut runtime, "the other server's thread", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let began = |runtime: &Runtime<App>| {
+        let main = runtime.state.machines.parked(&id_b);
+        main.expect("the first server").files_over_list()
+    };
+    assert!(began(&runtime));
+    runtime.drag_files_leave();
+    files_settle(&mut runtime);
+    assert!(!began(&runtime));
+    crate::keyboard::step(&mut runtime, true);
+    until(&mut runtime, "back again", |runtime| {
+        open(runtime) == Some("two")
+    });
+    assert!(runtime.find("folder-drop").is_none());
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
 }
 
 /// More than a start of the app may be given at once: each is taken, and one that fails is named.

@@ -3,6 +3,7 @@
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::changes::base::Choice;
+use talia_native_parts::switch::{Size, Switch};
 
 use crate::app::changes::Menu;
 use crate::app::{App, Main, Screen};
@@ -161,34 +162,18 @@ fn remote(look: &Look, choice: &Choice, chosen: Option<&str>) -> El {
     };
     let on = chosen == Some(other.as_str());
     let next = if on { local.clone() } else { other.clone() };
-    let knob = el()
-        .size(10.0, 10.0)
-        .radius(5.0)
-        .fill(if on { look.panel } else { look.muted });
-    let track = row()
+    let turn = Switch::new(on)
+        .size(Size::Tiny)
+        .build(look.paint())
         .key("remote")
-        .role("switch")
-        .focusable(true)
         .preserve_focus_on_press(true)
         .label(format!("Use remote version of {}", choice.label))
-        .checked(on)
-        .w(24.0)
-        .h(14.0)
-        .px(2.0)
-        .radius(7.0)
-        .items_center()
-        .border(1.0, look.edge)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.set_diff_base(Some(next.clone()));
             }
         });
-    let track = if on {
-        track.justify_end().fill(look.working)
-    } else {
-        track
-    };
-    column.child(track.child(knob))
+    column.child(turn)
 }
 
 /// The rows of the list, under its search field.

@@ -162,7 +162,7 @@ impl Main {
         let wanted = match &self.sign_in.dialog {
             Some(dialog) => Some(dialog.instance.clone()),
             None if self.codex_account_instance().is_some() => self.codex_account_instance(),
-            None if self.settings_page() == Some(Page::Providers) => {
+            None if self.own_settings_page() == Some(Page::Providers) => {
                 self.picked_provider().filter(has_account)
             }
             None => None,

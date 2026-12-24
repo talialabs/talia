@@ -12,6 +12,7 @@ use talia_native_client::writing::{self, language_label};
 
 use crate::app::writing::Language;
 use crate::app::{App, Main};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{composer, icons, keys, pane_view};
 
@@ -93,6 +94,11 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
             .children(rows.into_iter().map(|one| language(look, one)));
         col()
             .key("language-list")
+            .closes_when_left(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_languages();
+                }
+            })
             .on_escape(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.close_languages();
@@ -280,6 +286,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             // The clipboard was asked for in this thread.
             if main.thread_id() == thread.as_deref() {
                 main.paste_plain(content.text());
+                if let Some(thread) = &thread {
+                    main.follow_chips(thread);
+                }
                 main.typed(now);
             }
         });

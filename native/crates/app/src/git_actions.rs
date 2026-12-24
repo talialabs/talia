@@ -6,14 +6,19 @@ pub mod pull;
 pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Spinner, TextArea};
+use rune_kit::{Button, ButtonVariant, Dialog, Spinner, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
+use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::commits::Success;
+use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::prose::Prose as _;
 
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
@@ -26,7 +31,11 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
     line.key("environment")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(format!("Run on: {}", main.environment))
         .radius(8.0)
         .hover_fill(look.hover)
@@ -37,10 +46,11 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         })
 }
 
-/// The open thread's folder can be opened in an editor of the server's machine.
+/// "Open in …" is there for the open thread's folder. For a folder of another computer also where
+/// its server has no editor, and where it says why it cannot be opened.
 pub fn opens(main: &Main) -> bool {
     let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
-    folder && !main.editors().is_empty()
+    folder && (main.folder_reach() != Reach::Here || !main.editors().is_empty())
 }
 
 /// The row that lists the editors, where "Open in" does not stand beside the environment.
@@ -50,7 +60,11 @@ pub fn open_in(look: &Look, main: &Main) -> El {
         .key("open-in")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(words)
         .h(28.0)
         .pl(10.0)
@@ -102,7 +116,7 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                 }
             })
     };
-    let preferred = main.preferred_editor();
+    let preferred = main.folder_preferred();
     let first = preferred.map(|(_, name)| {
         let words = if name == "Files" || name == "Finder" || name == "File Explorer" {
             "Open in editor".to_owned()
@@ -112,7 +126,7 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
         line("open-preferred".to_owned(), words, true, None)
     });
     let all = main
-        .editors()
+        .folder_editors()
         .into_iter()
         .map(|(id, name)| line(format!("open-in:{id}"), name.to_owned(), false, Some(id)));
     Some(
@@ -136,12 +150,34 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                     .child(text("Open in…").font(TINY).color(look.muted)),
             )
             .children(all)
-            .on_escape(|app: &mut App, _: &mut Tx| {
+            .children(
+                main.folder_unreachable()
+                    .map(|why| note(look, "open-unreachable", why)),
+            )
+            .children(main.folder_hint().map(|hint| note(look, "open-hint", hint)))
+            .closes(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.commits.editors_open = false;
                 }
             }),
     )
+}
+
+/// A line of the list that only says something.
+fn note(look: &Look, key: &str, words: String) -> El {
+    row()
+        .key(key.to_owned())
+        .px(8.0)
+        .py(4.0)
+        .label(words.clone())
+        .child(
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        )
 }
 
 /// Escape ends the question of a merge.
@@ -198,7 +234,11 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
     };
     let more = square("git-options", "Git action options")
         .focusable(true)
-        .expanded(main.commits.menu)
+        .opens_list(main.commits.menu, "git-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_git_menus();
+            }
+        })
         .hover_fill(look.hover)
         .help("Git action options")
         .on_press(|app: &mut App| {
@@ -226,10 +266,11 @@ fn square(key: &str, name: &str) -> El {
 /// The linked pull requests, which need no repository.
 pub fn pulls(look: &Look, main: &Main) -> Vec<El> {
     let mut rows = Vec::new();
-    rows.extend(
-        main.thread_pull()
-            .map(|pull| crate::pullwork_view::card(look, main, pull::card_row(look, &pull))),
-    );
+    let read = main.pullwork_detail(At::Card);
+    rows.extend(main.thread_pull().map(|pull| {
+        let line = pull::card_row(look, &pull, read);
+        crate::pullwork_view::card(look, main, line)
+    }));
     rows.extend(crate::thread_pulls_view::card(look, main));
     rows
 }
@@ -471,7 +512,7 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             main.git_error_in(cwd)
                 .map(|words| warning(words.to_owned(), look.failed)),
         )
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_git_menus();
             }
@@ -665,7 +706,6 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .child(file_list(look, main, status));
 
     let message = TextArea::new(&dialog.message)
-        .spellcheck(true)
         .label("Commit message (optional)")
         .placeholder("Leave empty to auto-generate")
         .width(None)
@@ -686,6 +726,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
+        .prose()
         .key(MESSAGE);
 
     let words = if dialog.new_branch {
@@ -822,7 +863,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
                     main.toggle_commit_file(&path);
                 }
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key("include");
         let count = |sign: &str, lines: u64, color| {
             (lines > 0).then(|| {

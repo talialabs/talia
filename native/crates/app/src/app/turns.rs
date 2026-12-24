@@ -86,6 +86,7 @@ impl Main {
             supported,
             compactable: self.thread().is_some_and(compact::has_conversation),
             other: self.turns.compacting
+                || self.missing_folder().is_some()
                 || !matches!(self.view.connection, Connection::Connected { .. }),
         })
     }
@@ -244,6 +245,8 @@ impl Main {
             self.set_draft_words(&kept.text);
         } else if kept.text.trim() != kept.original.trim() {
             self.put_back(&id, kept.text);
+            // What went with the queued message went with it: its chips would name nothing.
+            self.follow_chips(&id);
             self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
         }
     }
@@ -454,6 +457,9 @@ impl Main {
 
     /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
     pub fn send_queued(&mut self, run: &str) {
+        if self.missing_folder().is_some() {
+            return;
+        }
         let Some(thread) = self.thread() else {
             return;
         };

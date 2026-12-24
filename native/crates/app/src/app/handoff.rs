@@ -489,7 +489,7 @@ impl Main {
     /// Asks which machines are linked. Every time the page is shown: asking probes them.
     pub(super) fn links_opened(&mut self) {
         self.links_left();
-        if self.settings_page() != Some(Page::Links) {
+        if self.own_settings_page() != Some(Page::Links) {
             return;
         }
         self.handoff.listed += 1;
@@ -540,6 +540,9 @@ impl App {
 
     /// Shows the moved thread where it went on.
     pub fn open_moved(&mut self, environment_id: &str, thread: &str, tx: &mut Tx) {
+        // Opened there and then shown: what that server had open is no stop of Back.
+        self.open_there(environment_id, tx, |main| main.open_thread(thread));
+        // One that has no screen yet is switched to first.
         self.go_to_machine(environment_id, tx);
         if self.machines.current.as_deref() == Some(environment_id)
             && let Some(main) = self.main_mut()

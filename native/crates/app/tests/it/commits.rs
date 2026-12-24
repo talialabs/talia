@@ -23,7 +23,7 @@ fn actions(runtime: &Runtime<App>) -> &[Action] {
 }
 
 /// The number and the payload of the last action of the git that was started.
-fn started(runtime: &Runtime<App>) -> (u64, Value) {
+pub(crate) fn started(runtime: &Runtime<App>) -> (u64, Value) {
     let found = actions(runtime)
         .iter()
         .rev()
@@ -36,7 +36,7 @@ fn started(runtime: &Runtime<App>) -> (u64, Value) {
     found.expect("an action of git")
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
@@ -49,7 +49,7 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
         .any(|one| one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words))
 }
 
-fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.heard(Event::Streamed { number, news });
@@ -58,14 +58,14 @@ fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
 }
 
 /// The server says what the checkout is like now.
-fn status(runtime: &mut Runtime<App>, event: Value) {
+pub(crate) fn status(runtime: &mut Runtime<App>, event: Value) {
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").heard_git(&event);
     });
     settle(runtime);
 }
 
-fn on_main(changes: bool, ahead: u64) -> Value {
+pub(crate) fn on_main(changes: bool, ahead: u64) -> Value {
     let files = if changes {
         json!([{"path": "a.rs", "insertions": 1, "deletions": 0}])
     } else {
@@ -596,7 +596,7 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
     });
     settle(&mut runtime);
     assert!(runtime.find("pull-page").is_none());
-    assert!(says(&runtime, "#12: Start the fog signal at once"));
+    assert!(says(&runtime, "#12 Start the fog signal at once"));
     click(&mut runtime, "thread-pull");
     assert!(runtime.find("pull-checks").is_some());
     assert_eq!(reads(&runtime), before);

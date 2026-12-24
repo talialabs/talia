@@ -779,7 +779,7 @@ impl Main {
                 self.say_unsent(Said::Notice(UPDATE_FAILED), why);
             }
         }
-        if self.settings_page() != Some(Page::Providers) {
+        if self.own_settings_page() != Some(Page::Providers) {
             self.providers.editor = None;
             self.providers.adding = None;
             self.providers.asking = None;
@@ -789,7 +789,7 @@ impl Main {
             if self.providers.open_source != Some(SourceAt::Forge) {
                 self.providers.open_source = None;
             }
-            if self.settings_page() != Some(Page::SourceControl) {
+            if self.own_settings_page() != Some(Page::SourceControl) {
                 self.providers.checks.clear();
             }
             self.leave_generators();
@@ -1073,7 +1073,7 @@ impl Main {
         let gone = instance != driver && !providers::is_saved(self.server_config(), instance);
         // With the settings closed there is no page to say it on.
         let said = match waiting.said {
-            Said::Page if self.settings_page().is_none() => Said::Notice(UPDATE_FAILED),
+            Said::Page if self.own_settings_page().is_none() => Said::Notice(UPDATE_FAILED),
             said => said,
         };
         if (lost || gone) && !providers::typed_secrets(&waiting.mine).is_empty() {
@@ -1819,7 +1819,7 @@ impl Main {
                 let own = open.is_some();
                 if done && own {
                     main.providers.adding = None;
-                    if main.settings_page() == Some(Page::Providers) {
+                    if main.own_settings_page() == Some(Page::Providers) {
                         main.show_provider(&id);
                     }
                 } else if let Some(adding) = open {

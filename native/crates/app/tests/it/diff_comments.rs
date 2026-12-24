@@ -9,6 +9,7 @@ use talia_native_client::Action;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 
+use crate::environments_page::lost_on_removal;
 use crate::window::actions;
 use crate::{beside, enter, scene, settle};
 
@@ -468,4 +469,14 @@ fn a_press_on_an_empty_place_of_a_comments_card_keeps_it_open() {
     runtime.pointer_up(x, y);
     settle(&mut runtime);
     assert!(runtime.find("comment-peek").is_some());
+}
+
+/// Removing the server takes a comment being typed on a line of a thread's changes with it.
+#[test]
+fn the_question_about_removal_names_a_comment_typed_on_a_line() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    enter_field(&mut runtime, "half");
+    let loses = lost_on_removal(&mut runtime);
+    assert!(loses.contains("1 unfinished line comment"), "{loses}");
 }

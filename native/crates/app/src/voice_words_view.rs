@@ -14,6 +14,7 @@ use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
+use crate::prose::Prose as _;
 use crate::settings_page::{card, setting, switch};
 use crate::trackers_writing_view::{Own, able, model_row, seed};
 
@@ -401,6 +402,7 @@ fn instructions(look: &Look, main: &Main) -> El {
             })
             .on_change(|app: &mut App, _: &mut Tx| app.keep_instructions())
             .build(&look.kit)
+            .prose()
             .key("voice-instructions")
     });
     col()

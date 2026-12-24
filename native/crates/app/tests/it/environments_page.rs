@@ -1,10 +1,11 @@
 //! Settings, "Environments": every saved server and what is done to it there.
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::pull_talk::Draft;
 use talia_native_testing::{Home, Server};
 
 use crate::machines::{draft, edit_file, hit, open, serve_two, show, tab_to, type_letter, write};
@@ -55,6 +56,14 @@ fn asks(runtime: &Runtime<App>, words: &str) -> bool {
         one.path.contains("remove-question")
             && one.text.as_deref().is_some_and(|text| text.contains(words))
     })
+}
+
+/// What the question says is lost, asked of the server that is shown.
+pub(crate) fn lost_on_removal(runtime: &mut Runtime<App>) -> String {
+    let shown = runtime.state.machines.current.clone().unwrap_or_default();
+    runtime.update(|app, _| app.ask_to_remove(Some(&shown)));
+    let loses = runtime.state.machines.removing_loses.clone();
+    loses.unwrap_or_default()
 }
 
 #[test]
@@ -357,6 +366,57 @@ fn the_question_about_removal_names_what_was_written_and_not_sent() {
     press(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
     let words = "Not sent, and lost: what is written for \u{201c}First thread\u{201d}";
     assert!(asks(&two.runtime, words));
+    two.end();
+}
+
+/// Drafts of pull requests are read from the disk when the screen is made, and go with it.
+#[test]
+fn the_question_about_removal_names_drafts_of_pull_requests() {
+    let mut two = two();
+    let draft = Draft {
+        text: "looks good".into(),
+        ..Draft::default()
+    };
+    drop(two.runtime);
+    let drafts = [("p:github.com/a/b#1".to_owned(), draft)].into();
+    two.store
+        .keep_pull_drafts(&two.id_a, &drafts)
+        .expect("kept");
+    two.runtime = started(&two.store);
+    // One is shown and the other stands beside it: then both screens are there.
+    until(&mut two.runtime, "both again", |runtime| {
+        let machines = &runtime.state.machines;
+        machines.parked(&two.id_a).is_some() || machines.parked(&two.id_b).is_some()
+    });
+    page(&mut two.runtime);
+    press(&mut two.runtime, &format!("machine-remove:{}", two.id_a));
+    let words = "a review of 1 pull request";
+    assert!(asks(&two.runtime, words));
+    two.end();
+}
+
+/// What is written while the question stands is named before it is deleted, and a question that
+/// was left with the settings is not there on the way back.
+#[test]
+fn an_old_question_about_removal_deletes_nothing_it_did_not_name() {
+    let mut two = two();
+    let shown = two.runtime.state.machines.current.clone().expect("shown");
+    press(&mut two.runtime, &format!("machine-remove:{shown}"));
+    two.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.write_comment("issue");
+        main.issues.comment = TextEdit::new("half a comment");
+    });
+    settle(&mut two.runtime);
+    press(&mut two.runtime, "remove-confirm");
+    settle(&mut two.runtime);
+    assert_eq!(two.store.machines().len(), 2);
+    assert!(asks(&two.runtime, "what is written on 1 issue"));
+
+    two.runtime
+        .update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut two.runtime);
+    assert_eq!(two.runtime.state.machines.removing, None);
     two.end();
 }
 
