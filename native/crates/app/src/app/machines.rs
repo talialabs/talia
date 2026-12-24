@@ -11,6 +11,7 @@ use crate::app::settings::Page;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Session, Store};
@@ -64,9 +65,9 @@ pub struct State {
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
-    /// The open thread, with its server, as the list last saw it, and whether it is still to
-    /// scroll to its row.
-    pub(super) opened_row: Option<(String, String, bool)>,
+    /// The open thread, with its server and where it lay, as the list last saw it, and whether it
+    /// is still to scroll to its row.
+    pub(super) opened_row: Option<(String, String, Option<Section>, bool)>,
 }
 
 struct Unkept {

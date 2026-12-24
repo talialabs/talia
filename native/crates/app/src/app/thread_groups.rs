@@ -22,6 +22,7 @@ use talia_native_client::threads::snooze::{self, Preset};
 use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
+use super::selected_place::Fold;
 use super::tidy::working_shelf;
 use super::{App, Main};
 use crate::app::notices::Notice;
@@ -455,7 +456,8 @@ impl App {
                 let it = &of[at];
                 !it.there && main.thread_id() == Some(it.row.id.as_str())
             };
-            for line in thread_groups::outline(part, &groups, open, self.toggled_groups()) {
+            let closed = |group: &str, holds| self.group_closed(main, part, group, holds);
+            for line in thread_groups::outline_with(&groups, open, closed) {
                 lines.push(match line {
                     Line::Row(at) => Entry::Row(range.start + at),
                     Line::Heading(heading) => {
@@ -483,8 +485,27 @@ impl App {
         Some(lines.into())
     }
 
-    /// Opens a closed group and closes an open one; it stays so on this device.
-    pub fn toggle_group(&mut self, part: Part, group: &str) {
+    /// Whether a group is closed in this part of the list. The one that `holds` the open thread is
+    /// open, unless it was closed over it.
+    pub(super) fn group_closed(&self, main: &Main, part: Part, group: &str, holds: bool) -> bool {
+        let opened = holds && !main.is_shut(&Fold::Group(part, group.to_owned()));
+        !opened && thread_groups::closed(part, group, self.toggled_groups())
+    }
+
+    /// Opens a closed group and closes an open one, as it was drawn; it stays so on this device.
+    pub(crate) fn turn_group(&mut self, head: &Head) {
+        let (part, group) = (head.part, &head.group.id);
+        let close = !head.closed;
+        if let Some(main) = self.main() {
+            let fold = Fold::Group(part, group.clone());
+            main.keep_shut(fold, close);
+        }
+        if thread_groups::closed(part, group, self.toggled_groups()) != close {
+            self.toggle_group(part, group);
+        }
+    }
+
+    fn toggle_group(&mut self, part: Part, group: &str) {
         let mut toggled = self.toggled_groups().to_vec();
         thread_groups::toggle(&mut toggled, part, group);
         let kept = self.store.keep_toggled_groups(&toggled);

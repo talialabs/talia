@@ -22,9 +22,9 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
-use crate::app::shift_guard;
 use crate::app::thread_groups::Entry as Line;
 use crate::app::{App, Main};
+use crate::app::{selected_place, shift_guard};
 
 /// What the window knows of the selection.
 #[derive(Default)]
@@ -42,6 +42,8 @@ pub struct Window {
     folders: folders::Window,
     /// Which rows have just moved under the pointer.
     guard: shift_guard::Guard,
+    /// Where the open thread is, and what was closed over it.
+    pub(super) selected: selected_place::Window,
 }
 
 /// One [`Window`] for the screens of every server.
@@ -154,29 +156,33 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
     rows
 }
 
-/// Whether a shelf of these rows is open: as asked, or because the open thread is in it.
+/// Whether a shelf with these rows is open, and those of them that it shows: a closed one shows
+/// the open thread's own, and Settled comes a page at a time. For whatever draws, counts or walks
+/// the list.
 #[must_use]
-pub(crate) fn shelf_open(main: &Main, rows: &[Listed], asked: Option<bool>) -> bool {
-    let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
-    asked.unwrap_or_else(|| rows.iter().any(open))
+pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, Vec<Listed>) {
+    let chosen = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
+    let open = main.shelf_open(section, rows.iter().any(chosen));
+    let rows = if !open {
+        rows.into_iter().filter(chosen).collect()
+    } else if section == Section::Settled {
+        main.settled_listed(rows)
+    } else {
+        rows
+    };
+    (open, rows)
 }
 
-/// What each shelf is asked to be, and whether it is open: Working, Snoozed, Settled.
-fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
-    [
-        (Section::Working, main.working_open),
-        (Section::Snoozed, main.snoozed_open),
-        (Section::Settled, main.settled_open),
-    ]
-    .map(|(section, asked)| {
-        let rows = all.iter().filter(|it| it.row.section == section);
-        let mut rows: Vec<Listed> = rows.cloned().collect();
+/// The shelves of the list, whether each is open, and the rows that it shows: Working, Snoozed,
+/// Settled.
+pub(super) fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
+    [Section::Working, Section::Snoozed, Section::Settled].map(|section| {
         // Without its shelf the working ones are above, and there is none to open.
-        let gone = section == Section::Working && !working_shelf(main);
-        let open = !gone && shelf_open(main, &rows, asked);
-        if section == Section::Settled {
-            rows = main.settled_listed(rows);
+        if section == Section::Working && !working_shelf(main) {
+            return (section, false, Vec::new());
         }
+        let rows = all.iter().filter(|it| it.row.section == section);
+        let (open, rows) = shelf(main, section, rows.cloned().collect());
         (section, open, rows)
     })
 }
@@ -250,10 +256,8 @@ pub fn drawn(app: &App) -> Vec<Pick> {
     } else {
         of(top_rows(&all, working_shelf(main)), Section::Active)
     };
-    for (section, open, shelf) in shelves(main, &all) {
-        if open {
-            rows.extend(of(shelf, section));
-        }
+    for (section, _, shelf) in shelves(main, &all) {
+        rows.extend(of(shelf, section));
     }
     { rows.into_iter() }
         .map(|it| Pick {
@@ -597,6 +601,14 @@ impl Main {
         locked(&self.tidy.window).guard.press(server, thread, now)
     }
 
+    /// What the window knows of the open thread's place in the list.
+    pub(super) fn selected_window<T>(
+        &self,
+        with: impl FnOnce(&mut selected_place::Window) -> T,
+    ) -> T {
+        with(&mut locked(&self.tidy.window).selected)
+    }
+
     /// What the window knows of the folders.
     pub(crate) fn folder_window<T>(&self, with: impl FnOnce(&mut folders::Window) -> T) -> T {
         with(&mut locked(&self.tidy.window).folders)
@@ -631,7 +643,7 @@ impl Main {
     }
 
     /// The environment of this screen's server.
-    fn server(&self) -> &str {
+    pub(super) fn server(&self) -> &str {
         &self.quotes.environment
     }
 
@@ -760,10 +772,9 @@ impl Main {
         self.lists(&row.project_id, narrowed)
             && match row.section {
                 Section::Active => true,
-                Section::Working => self.working_open == Some(true) || !working_shelf(self),
-                Section::Snoozed => self.snoozed_open == Some(true),
-                Section::Settled => self.settled_open == Some(true),
+                Section::Working if !working_shelf(self) => true,
                 Section::Unlisted => false,
+                section => self.shelf_open_here(section),
             }
     }
 

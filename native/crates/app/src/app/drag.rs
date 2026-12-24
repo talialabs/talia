@@ -433,7 +433,8 @@ impl App {
         let every = self.every_row(main);
         let every = borrowed(&every);
         let current = self.shown_server();
-        let toggled = self.toggled_groups();
+        let open =
+            |it: &Listed| *it.server == *current && main.thread_id() == Some(it.row.id.as_str());
         let world = groups::world(
             &shown,
             &every,
@@ -443,7 +444,13 @@ impl App {
                 } else {
                     Part::Active
                 };
-                thread_groups::closed(part, group, toggled)
+                let holds = rows.iter().any(|it| {
+                    let within = it.pinned == (part == Part::Pinned)
+                        && it.group.as_deref() == Some(group)
+                        && it.row.section == Section::Active;
+                    within && open(it)
+                });
+                self.group_closed(main, part, group, holds)
             },
             |it| *it.server == *current && main.thread_id() == Some(it.row.id.as_str()),
             |server| {

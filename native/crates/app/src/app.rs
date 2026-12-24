@@ -154,6 +154,7 @@ mod search_history;
 pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
+pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod shortcuts;
@@ -1445,6 +1446,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
+    app.follow_selected();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
