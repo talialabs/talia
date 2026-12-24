@@ -2,16 +2,19 @@
 //! and a computer that cannot show one.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rune::{FileDialogKind, FileDialogOptions, Runtime};
 use talia_native::app::App;
+use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 use talia_native_client::themes;
+use talia_native_client::themes::open_vsx::Extension;
 
 use crate::appearance::click;
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 const WHY: &str = "no portal answers";
 
@@ -262,4 +265,51 @@ fn a_page_of_the_browser_is_told_nothing_when_no_dialog_opens() {
         runtime.find("browser-files:choose").is_some(),
         "it is still asked"
     );
+}
+
+fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    { runtime.elements().iter() }
+        .find(|one| !one.exiting && one.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("no {key}"))
+        .rect
+}
+
+/// What does not fit scrolls inside the dialog. On a real Mac the themes that were found ran over
+/// its edge.
+#[test]
+fn the_themes_that_are_found_stay_inside_the_dialog() {
+    let mut runtime = scene_in("appearance", (1000.0, 700.0), || scenes::NOW);
+    click(&mut runtime, "theme-bring");
+    runtime.state.open_theme_search();
+    let found = { 0..30 }
+        .map(|one| Extension::made_up("keeper", &format!("Harbour {one}"), "", 12.0))
+        .collect();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_theme_results("harbour", found);
+    settle(&mut runtime);
+    let (card, body) = (
+        rect(&runtime, "add-theme"),
+        rect(&runtime, "add-theme-body"),
+    );
+    assert!(card[1] + card[3] <= 700.0, "{card:?}");
+    assert!(body[1] + body[3] <= card[1] + card[3], "{card:?} {body:?}");
+    let list = rect(&runtime, "theme-results");
+    assert!(list[3] > body[3], "nothing to scroll: {list:?}");
+}
+
+/// The chosen icon's path is one long word, which ran under the buttons beside it.
+#[test]
+fn a_long_path_of_an_icon_takes_several_lines() {
+    let mut runtime = crate::project_setup::page_of_p1();
+    let path = "a".repeat(300);
+    let view = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut view.view.shell);
+    for project in &mut shell.projects {
+        Arc::make_mut(project).favicon_path = Some(path.clone());
+    }
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let words = all.iter().find(|one| one.text.as_deref() == Some(&*path));
+    let words = words.expect("the path").rect;
+    assert!(words[3] > 40.0, "{words:?}");
 }

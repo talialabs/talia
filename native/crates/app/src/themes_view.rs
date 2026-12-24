@@ -557,6 +557,7 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             col()
                 .key("add-theme-body")
                 .scroll(ScrollSpec::default())
+                .shrink()
                 .min_h(0.0)
                 .gap(14.0)
                 .children(body),
@@ -856,6 +857,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
                 col()
                     .key("theme-editor-body")
                     .scroll(ScrollSpec::default())
+                    .shrink()
                     .min_h(0.0)
                     .px(14.0)
                     .py(4.0)
