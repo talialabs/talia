@@ -43,6 +43,8 @@ pub struct Look {
     /// Ages and other words that only say when.
     pub faint: Color,
     pub line: Color,
+    /// The line of the sidebar's edge (`--sidebar-border`).
+    pub(crate) sidebar_line: Color,
     pub hover: Color,
     /// Headings of the sidebar's shelves.
     pub section: Color,
@@ -628,6 +630,7 @@ impl Look {
             muted,
             faint: contrast.words(faint),
             line,
+            sidebar_line: contrast.line(of("sidebarBorder", "#0000001a", "#ffffff14")),
             hover: text.alpha(0.06),
             section: contrast.words(of("sidebarMutedForeground", "#71717a", "#a3a3a3")),
             claude: color("#d97757"),

@@ -364,6 +364,7 @@ impl App {
     }
 
     pub(crate) fn lift_folder(&mut self, key: &str) {
+        self.carry(true);
         if let Some(main) = self.main() {
             main.folder_window(|window| window.dragged = Some(key.to_owned()));
         }
@@ -376,6 +377,7 @@ impl App {
     }
 
     pub(crate) fn end_folder_drag(&mut self) {
+        self.carry(false);
         if let Some(main) = self.main() {
             main.folder_window(|window| {
                 window.dragged = None;

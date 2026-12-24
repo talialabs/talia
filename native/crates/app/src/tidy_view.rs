@@ -16,12 +16,20 @@ use crate::app::threads::menu::{RowMenu, Submenu};
 use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::find_view::choice;
-use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
 use crate::{composer, icons, pane_view, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
-pub fn handle(wide: f32, window: f32) -> El {
+pub fn handle(look: &Look, main: &Main, wide: f32, window: f32) -> El {
+    // The web app's rail: a line under the pointer, and while it is dragged.
+    let line = main.edge_lit().then(|| {
+        el().key("list-edge")
+            .absolute(EDGE - 2.0, 0.0)
+            .w(2.0)
+            .h_full()
+            .fill(look.sidebar_line)
+    });
     el().key("list-resize")
         .absolute(wide - EDGE, 0.0)
         .w(EDGE)
@@ -29,8 +37,15 @@ pub fn handle(wide: f32, window: f32) -> El {
         .role("separator")
         .label("Resize Sidebar")
         .cursor(Cursor::ResizeColumn)
+        .children(line)
+        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.point_edge(on);
+            }
+        })
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             let Some(main) = app.main_mut() else { return };
+            main.hold_edge(!matches!(drag.phase, Phase::Up));
             match drag.phase {
                 Phase::Down if drag.clicks == 2 => main.reset_list_width(),
                 Phase::Down => drag.data = wide,
@@ -43,6 +58,8 @@ pub fn handle(wide: f32, window: f32) -> El {
 }
 
 const EDGE: f32 = 6.0;
+/// How high the row with the window's buttons is.
+const HEADER: f32 = 52.0;
 
 /// Files of the system's file manager were dropped on the list: each folder becomes a project, as
 /// with `talia <folder>`, the last of them left open (`SidebarFolderDrop`).
@@ -236,23 +253,34 @@ pub fn drop_cover(look: &Look, main: &Main, wide: f32) -> Option<El> {
     if !main.files_over_list() {
         return None;
     }
-    let cover = col()
+    let said = col()
         .key("folder-drop")
-        .absolute(6.0, 6.0)
-        .w(wide - 12.0)
-        .h(96.0)
+        .w_full()
+        .grow(1.0)
         .items_center()
         .justify_center()
         .gap(8.0)
-        .radius(8.0)
-        .fill(look.raised)
-        .border(1.0, look.link)
+        .px(16.0)
+        .radius(10.0)
+        .fill(look.window.alpha(0.9))
+        .border(1.0, look.kit.c.bg_accent.alpha(0.7))
         .child(icon(&icons::FOLDER_PLUS, 20.0).color(look.muted))
         .child(
             text("Drop folders to add projects")
-                .font(SMALL)
+                .font(BODY)
                 .color(look.text),
         );
+    // Over all of the list under its header, 6 points in from each edge. It takes no press and
+    // no drop: a row under it still takes its files.
+    let cover = col()
+        .absolute(0.0, 0.0)
+        .w(wide)
+        .h_full()
+        .pt(HEADER + 6.0)
+        .px(6.0)
+        .pb(6.0)
+        .inert()
+        .child(said);
     Some(cover)
 }
 
