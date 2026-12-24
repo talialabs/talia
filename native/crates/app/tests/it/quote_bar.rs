@@ -76,13 +76,19 @@ fn cited(runtime: &Runtime<App>) -> bool {
 #[test]
 fn a_third_click_selects_the_paragraph_and_cites_nothing() {
     let first = text(&scene("cite"), FIRST);
-    // On the first word, in the middle, and near the end of the line.
-    for x in [6.0, first[2] / 2.0, first[2] - 24.0] {
+    let mut words = std::collections::BTreeSet::new();
+    // Along the whole line: at the end of a word it came up under the pointer.
+    for step in 0..40_u8 {
         let mut runtime = scene("cite");
-        let at = [first[0] + x, first[1] + 10.0];
+        let at = [first[0] + 6.0 + 11.0 * f32::from(step), first[1] + 10.0];
         double_click(&mut runtime, at);
-        let word = selected(&runtime);
-        assert!(!word.is_empty() && FIRST.contains(word.trim()), "{word:?}");
+        let word = selected(&runtime).trim().to_owned();
+        assert!(FIRST.contains(&word), "{word:?}");
+        // Between two words.
+        if word.is_empty() {
+            continue;
+        }
+        words.insert(word);
         let shown = bar(&runtime).expect("the bar is there after a double click");
         assert!(!covers(shown, at), "{shown:?} is under the pointer {at:?}");
         click(&mut runtime, at);
@@ -90,6 +96,7 @@ fn a_third_click_selects_the_paragraph_and_cites_nothing() {
         assert!(!cited(&runtime));
         assert!(!covers(bar(&runtime).expect("the bar"), at));
     }
+    assert!(words.len() > 8, "{words:?}");
 }
 
 #[test]
