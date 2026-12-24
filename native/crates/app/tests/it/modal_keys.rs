@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native::app::shortcuts::{WAITS_FOR_LISTS, behind_a_dialog};
 use talia_native::app::{App, Main};
 use talia_native::front::Front;
-use talia_native::{SIZE, menu, scenes};
+use talia_native::{SIZE, keys, menu, scenes};
 use talia_native_client::shortcuts;
 
 use crate::escape::run_a_turn;
@@ -392,6 +392,27 @@ fn under_an_open_menu_the_thread_is_neither_settled_nor_pinned() {
         assert!(!main_of(&runtime).is_listed_over());
         press(&mut runtime, with(key.clone(), true, false, true));
         assert!(actions(&runtime).len() > before, "{key:?}, nothing open");
+    }
+}
+
+/// Rune closes the window, and with it the app, for a ⌘W that nobody took.
+#[test]
+fn the_key_that_closes_a_tab_is_never_left_to_the_window() {
+    let mut menu = scene("queue");
+    press(&mut menu, with(Key::Command('m'), true, false, true));
+    assert!(main_of(&menu).is_listed_over());
+    let mut question = scene("environments");
+    question.click("remove-environment:laptop");
+    settle(&mut question);
+    assert_eq!(main_of(&question).in_front(), Front::Question);
+    for mut runtime in [searching(), menu, question, scene("settings")] {
+        let before = shown(&runtime);
+        let mut taken = false;
+        let key = with(Key::Command('w'), false, false, true);
+        runtime.update(|app, tx| taken = keys::key(app, &key, tx));
+        settle(&mut runtime);
+        assert!(taken, "{before}");
+        assert_eq!(shown(&runtime), before);
     }
 }
 

@@ -327,6 +327,20 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    taken(app, event, tx) || keeps_window(app, event)
+}
+
+/// ⌘W closes a tab and never the window (`DesktopApplicationMenu.ts`), also where no tab may be
+/// closed, as behind a dialog. Rune asks the window to close for one that nobody took, and with
+/// the window the app ends.
+fn keeps_window(app: &App, event: &KeyEvent) -> bool {
+    let Mods {
+        cmd, shift, alt, ..
+    } = event.mods;
+    letter(event) == Some('w') && cmd && !shift && !alt && app.main().is_some()
+}
+
+fn taken(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // A question has the keyboard to itself; the window keeps its zoom.
     if app.main().is_some_and(Main::is_questioned) {
         return crate::app::window_frame::key(app, event);
