@@ -1,14 +1,14 @@
-//! What a picture is made of before it is attached (`resizeImageAttachments`).
-
 //! What a picture is made of before it is attached (`resizeImageAttachments`). Decoding one and
 //! writing it smaller takes long, so a window does it on a thread of its own, one at a time and in
 //! the order the pictures were given.
 
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use rune::Waker;
+use talia_native_client::places::files::Kind;
 use talia_native_client::send::{LARGEST_PICTURE, Picture};
 
 use super::Main;
@@ -22,15 +22,31 @@ pub type Gate = Arc<dyn Fn() + Send + Sync>;
 struct Job {
     tag: u64,
     name: String,
-    bytes: Vec<u8>,
+    from: Given,
     resize: bool,
     source: Option<Arc<Value>>,
+}
+
+/// Where what is attached comes from.
+enum Given {
+    Picture(Vec<u8>),
+    /// A file of this computer that is not read yet. One on another machine's disk or in a cloud
+    /// can take long.
+    Path(PathBuf, Kind),
 }
 
 struct Made {
     tag: u64,
     name: String,
-    picture: Option<Picture>,
+    what: What,
+}
+
+enum What {
+    Picture(Picture),
+    File(Vec<u8>),
+    /// A picture that cannot be brought to what the server takes.
+    Refused,
+    Unread,
 }
 
 struct Worker {
@@ -38,7 +54,7 @@ struct Worker {
     done: Receiver<Made>,
 }
 
-/// The pictures that are not ready yet.
+/// The pictures that are not ready yet, and the files that are not read.
 #[derive(Default)]
 pub(crate) struct Coming {
     /// Without one there is no window to keep drawing, and the work is done at once.
@@ -63,10 +79,10 @@ impl Worker {
                 let made = Made {
                     tag: job.tag,
                     // A decoder that gives up must not leave a message waiting for ever.
-                    picture: std::panic::catch_unwind(|| {
-                        ready(&job.name, job.bytes, job.resize, job.source)
+                    what: std::panic::catch_unwind(|| {
+                        make(&job.name, job.from, job.resize, job.source)
                     })
-                    .unwrap_or(None),
+                    .unwrap_or(What::Refused),
                     name: job.name,
                 };
                 if answer.send(made).is_err() {
@@ -77,6 +93,20 @@ impl Worker {
         });
         Self { jobs, done }
     }
+}
+
+fn make(name: &str, from: Given, resize: bool, source: Option<Arc<Value>>) -> What {
+    let (bytes, kind) = match from {
+        Given::Picture(bytes) => (bytes, Kind::Picture),
+        Given::Path(path, kind) => match std::fs::read(path) {
+            Ok(bytes) if !bytes.is_empty() => (bytes, kind),
+            _ => return What::Unread,
+        },
+    };
+    if kind == Kind::File {
+        return What::File(bytes);
+    }
+    ready(name, bytes, resize, source).map_or(What::Refused, What::Picture)
 }
 
 /// The picture to attach. None where it cannot be brought to what the server takes.
@@ -123,6 +153,11 @@ fn is_scaled(file: &[u8]) -> bool {
         && longest_side(file) > EDGE
 }
 
+/// What is said of a file that is not there, is empty or is not for this person to read.
+pub(super) fn unread(name: &str) -> String {
+    format!("'{name}' is empty or could not be read.")
+}
+
 fn cannot(name: &str) -> String {
     format!(
         "'{name}' could not be attached: it cannot be read, or is too large even after compression."
@@ -157,6 +192,51 @@ impl Main {
         self.field.coming.waiting.retain(|(_, of)| of != thread);
     }
 
+    fn make_ready(
+        &mut self,
+        thread: &str,
+        name: &str,
+        from: Given,
+        source: Option<Arc<Value>>,
+        waker: Waker,
+    ) {
+        let resize = self.device().on("resizeImageAttachments");
+        let coming = &mut self.field.coming;
+        coming.tags += 1;
+        let tag = coming.tags;
+        coming.waiting.push((tag, thread.to_owned()));
+        let gate = coming.gate.clone();
+        let worker = (coming.worker).get_or_insert_with(|| Worker::start(waker, gate));
+        let name = name.to_owned();
+        // The thread ends only with the screen.
+        let _ = worker.jobs.send(Job {
+            tag,
+            name,
+            from,
+            resize,
+            source,
+        });
+    }
+
+    /// Reads a file of this computer beside the window and puts it into the message of `thread`
+    /// then. False where there is no window: the caller reads it.
+    pub(super) fn read_beside(
+        &mut self,
+        thread: &str,
+        name: &str,
+        path: &Path,
+        kind: Kind,
+    ) -> bool {
+        let Some(waker) = self.field.coming.waker.clone() else {
+            return false;
+        };
+        if self.room_for(thread) {
+            let from = Given::Path(path.to_owned(), kind);
+            self.make_ready(thread, name, from, None, waker);
+        }
+        true
+    }
+
     /// Puts a picture into the message of `thread`, at once or as soon as it is made ready.
     pub(crate) fn take_picture(
         &mut self,
@@ -174,21 +254,7 @@ impl Main {
         if (behind || takes_work(&bytes, resize))
             && let Some(waker) = self.field.coming.waker.clone()
         {
-            let coming = &mut self.field.coming;
-            coming.tags += 1;
-            let tag = coming.tags;
-            coming.waiting.push((tag, thread.to_owned()));
-            let gate = coming.gate.clone();
-            let worker = (coming.worker).get_or_insert_with(|| Worker::start(waker, gate));
-            let name = name.to_owned();
-            // The thread ends only with the screen.
-            let _ = worker.jobs.send(Job {
-                tag,
-                name,
-                bytes,
-                resize,
-                source,
-            });
+            self.make_ready(thread, name, Given::Picture(bytes), source, waker);
             return true;
         }
         match ready(name, bytes, resize, source) {
@@ -205,7 +271,8 @@ impl Main {
         }
     }
 
-    /// Takes the pictures that have been made ready. True when there was one.
+    /// Takes the pictures that have been made ready and the files that have been read. True when
+    /// there was one.
     pub(super) fn hear_pictures(&mut self) -> bool {
         let mut heard = false;
         while let Some(made) =
@@ -217,8 +284,8 @@ impl Main {
             };
             let (_, thread) = waiting.remove(at);
             heard = true;
-            match made.picture {
-                Some(picture) => {
+            match made.what {
+                What::Picture(picture) => {
                     // A message that waits for it goes with it, if the person had added it when
                     // they pressed. A snapshot is never taken along: they have not seen it.
                     if picture.source.is_some() {
@@ -230,10 +297,24 @@ impl Main {
                     }
                     self.put_picture(&thread, picture);
                 }
-                None => {
+                What::File(bytes) => {
+                    let late = self.added_since_sent(&thread, made.tag);
+                    if late {
+                        self.take_back_held(&thread, FILE_ADDED_LATE);
+                    }
+                    let tag = self.attach_typed(&thread, &made.name, bytes, None);
+                    if let Some(tag) = tag {
+                        self.held_gets_file(&thread, tag);
+                    }
+                }
+                What::Refused | What::Unread => {
                     // And does not go without it.
                     self.cancel_held(&thread);
-                    self.notify(Notice::error(cannot(&made.name)));
+                    let why = match made.what {
+                        What::Unread => unread(&made.name),
+                        _ => cannot(&made.name),
+                    };
+                    self.notify(Notice::error(why));
                 }
             }
         }
@@ -243,6 +324,8 @@ impl Main {
 
 /// Why a message that waited was taken back.
 const ADDED_LATE: &str = "A picture was added after you pressed send. Look at it, then send again.";
+const FILE_ADDED_LATE: &str =
+    "A file was added after you pressed send. Look at it, then send again.";
 const SNAPSHOT_NOT_READY: &str =
     "A snapshot was not ready when you pressed send. Look at it, then send again.";
 

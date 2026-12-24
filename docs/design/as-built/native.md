@@ -1275,6 +1275,15 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- Files copied in a file manager and pasted are attached in their order, as dropped
+  ones are, and go before the names or the picture that stand beside them on the
+  clipboard (`writing_view::files_of`, also in a side chat). The web app does so only
+  where the text is the files' names. While a queued message is edited the names are
+  pasted: it takes no attachments. A window reads the files of a paste, a drop and
+  the dialog beside itself, on the thread that makes pictures ready
+  (`settings_chat.rs`); a message sent meanwhile waits for them. HEIC and HEIF are
+  refused by name, where the web app converts them. `scripts/mac-run` copies files in
+  Finder and pastes them into the app.
 - A paste keeps the addresses of the links in the clipboard's HTML,
   `[words](url)`, when the HTML and the plain text say the same words
   (`client/src/pasted_links.rs`, compared with the web app's code by
@@ -1283,8 +1292,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   picture goes with the words, or instead of them, as the HTML says. Different:
   our own HTML reader knows the common character references only, and a page it
   cannot read to the end keeps its plain text; which `$` of a link's words gets a
-  backslash follows the table copy's simpler rule. Not done: files on the
-  clipboard are not attached. Nobody has pasted from a real browser.
+  backslash follows the table copy's simpler rule. Nobody has pasted from a
+  real browser.
 - Return (with Shift where Return sends) goes on with a list, a checkbox or a
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
