@@ -783,6 +783,11 @@ fn press_on_row(runtime: &mut Runtime<App>, thread: &str, words: &str) {
 #[test]
 fn the_buttons_of_a_row_do_what_its_menu_does() {
     let mut runtime = scene("tools");
+    // No command here is answered, so a shut shelf would not list the row that is on its way.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        (main.snoozed_open, main.settled_open) = (Some(true), Some(true));
+    });
     press_on_row(&mut runtime, "t1", "Settle thread");
     assert_eq!(
         commands(&runtime),
