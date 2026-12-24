@@ -3,12 +3,13 @@
 //! several, or to send later ones by themselves.
 
 use rune::{El, col, row, text};
-use rune_kit::ButtonVariant;
+use rune_kit::{Button, ButtonVariant};
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
 
 use crate::about_view::link_button;
 use crate::app::Main;
+use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::{alert, button, words};
@@ -198,18 +199,19 @@ fn exact(look: &Look, public: &Public) -> El {
 fn press(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
     let sending = main.sending_report().is_some();
     let id = one.id.clone();
-    button(
-        look,
-        "report-send",
-        if sending {
-            "Sending…"
-        } else {
-            "Send to GitHub"
-        },
-        ButtonVariant::Submit,
-        sending || list.left == 0,
-        move |main| main.send_report(&id),
-    )
+    let label = if sending {
+        "Sending…"
+    } else {
+        "Send to GitHub"
+    };
+    Button::new(label)
+        .variant(ButtonVariant::Submit)
+        .disabled(sending || list.left == 0)
+        // A double press on "Look at it" of the report below closes this text and brings the
+        // button of that one to where the pointer is. Its second press sends nothing.
+        .on_press(meant_for(move |main| main.send_report(&id)))
+        .build(&look.kit)
+        .key("report-send")
 }
 
 fn failure(look: &Look, main: &Main, id: &str) -> Option<El> {

@@ -14,7 +14,14 @@ use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
+/// The page is long: who presses scrolls there first. Two presses at one place would be a double one,
+/// so some time goes by between them.
 fn click(runtime: &mut Runtime<App>, key: &str) {
+    for _ in 0..90 {
+        runtime.frame(FRAME);
+    }
+    runtime.update(|_, tx| tx.scroll_into_view(key.to_owned()));
+    settle(runtime);
     runtime.click(key);
     settle(runtime);
 }
@@ -101,6 +108,58 @@ fn a_report_is_sent_with_the_text_in_view_by_one_press() {
     answer(&mut runtime, LIST, Ok(list));
     assert!(!there(&runtime, "report-send"));
     assert!(there(&runtime, "report-issue"));
+}
+
+/// The first press on "Look at it" of the second report closes the text of the first, and all below
+/// it goes up: the button that sends the second comes to where the pointer still is.
+#[test]
+fn a_double_press_on_look_at_it_sends_nothing() {
+    let mut reached = 0;
+    // How many lines longer the second text is decides what comes under the pointer.
+    for lines in 0..6 {
+        let mut runtime = scene("settings-reports");
+        let mut list = reports();
+        let mut second = list["reports"][0].clone();
+        second["id"] = "second".into();
+        let body = second["body"].as_str().expect("a text");
+        second["body"] = format!("{body}{}", "\nmore".repeat(lines)).into();
+        list["reports"] = json!([list["reports"][0], second]);
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.show_reports(&list);
+        settle(&mut runtime);
+        click(&mut runtime, "report-look-picture");
+        runtime.update(|_, tx| tx.scroll_into_view("report-look-second"));
+        settle(&mut runtime);
+
+        let [x, y, width, height] = place(&runtime, "report-look-second");
+        let at = [x + width / 2.0, y + height / 2.0];
+        press(&mut runtime, at);
+        runtime.frame(FRAME);
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.open_report(), Some("second"));
+        let [x, y, width, height] = place(&runtime, "report-send");
+        let under = (x..=x + width).contains(&at[0]) && (y..=y + height).contains(&at[1]);
+        reached += usize::from(under);
+        press(&mut runtime, at);
+        settle(&mut runtime);
+        assert!(asked(&runtime, SEND).is_empty(), "{lines} lines more");
+    }
+    assert!(reached > 0, "the button never came under the pointer");
+}
+
+/// Down and up as a hand does it.
+fn press(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y);
+    runtime.frame(FRAME);
+}
+
+fn place(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let mut all = runtime.elements().into_iter();
+    let found = all.find(|one| one.key.as_deref() == Some(key) && !one.exiting);
+    found.unwrap_or_else(|| panic!("no {key}")).rect
 }
 
 #[test]
