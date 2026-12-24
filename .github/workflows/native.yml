@@ -67,6 +67,9 @@ jobs:
       - if: matrix.part == 0
         run: cargo clippy --all-targets --locked -- -D warnings
         working-directory: native
+      - name: The shared parts have the web app's values, and nobody typed them
+        if: matrix.part == 0
+        run: native/scripts/part-values --check
       - name: Signing by hand, with stand-ins for Apple
         if: matrix.part == 0
         run: native/scripts/sign-mac-test

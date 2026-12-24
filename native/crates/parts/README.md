@@ -1,0 +1,44 @@
+# The app's shared parts
+
+A button, a menu, a switch or a list is made here once and looks and moves the same wherever it
+stands. The crate knows no thread and no server. `rune-kit` is under it: where the kit has a part,
+that is used, and only its look is set here.
+
+## Values
+
+`src/values.rs` is written by `native/scripts/part-values`, never by hand. The script reads each
+value out of the web app's own code at the commit the app follows; refurnish lies on top for what it
+adds (the heights 28 and 32, 100 ms under the pointer, 160 ms to open, the soft shadow). Behind
+each value stands the file and the line it is from. The colours are the app's (`Paint`).
+
+- A new value: a line in the script's list, then run it. A size or a time that is written out in
+  a part is a mistake, unless the comment beside it says why the web app has none.
+- `ease-out` is two curves: the browser's (`out`) and the class of that name (`quick`).
+- `part-values --check` runs in CI. It is red when the file was changed by hand, and when a
+  comparison with the web app is at another commit than the values.
+
+## What moves, and when
+
+- What the person does (a press, a key, the pointer) moves by itself.
+- What a server says or a timer brings lands at once. The places whose change is to be seen ask
+  for it in one place of the app (`app/news.rs`), and in that drawing everything else is held
+  still (`news::News`). Those are the list of threads, the messages over the window, and the offer to undo.
+- Never moves: a list that is loaded, that comes whole again, or that is another server's; words
+  that are streamed; anything while the person drags.
+- A menu floats. It never pushes what is under it.
+- What approves, sends, stops or deletes takes no press while it moves, and never comes under the
+  pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
+- A row that would cross the others fades out where it was and in where it lands.
+- "Reduce motion" is the system's, and is followed: things are there at once, or fade.
+- A window in which nothing happens draws nothing.
+
+## A new part
+
+1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
+   the caller sets its key, its name and what a press does.
+2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end.
+3. A page in the gallery with every state: at rest, under the pointer, pressed, with the keyboard, chosen,
+   switched off, loading, open; light and dark; long words; narrow.
+4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one
+   point, or a tenth of opacity.
+5. Somebody other than its builder looks at the frames and writes down what they saw.

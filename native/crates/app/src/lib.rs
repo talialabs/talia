@@ -835,6 +835,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    app::news::drawing(app);
     // The Mac's alone, and in full screen they are the system's.
     if cfg!(target_os = "macos") {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
@@ -949,11 +950,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let window = drag_view::takes_rows(row());
     // News of the threads move their list, and nothing the pointer may be over.
-    let window = if app.list_moves.take() {
-        talia_native_parts::news::still(window)
-    } else {
-        window
-    };
+    let window = app.news.places.window(window);
     window
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
         .on_any_press(|app: &mut App, _, _, _: &mut Tx| {

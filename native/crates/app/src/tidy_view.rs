@@ -10,6 +10,7 @@ use rune::{
 use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::outside;
 use talia_native_client::tidy::{self, Pick, Several};
+use talia_native_parts::list;
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
@@ -324,11 +325,7 @@ pub fn project_pin(
                 }
             }
         });
-    Some(if pinned {
-        button
-    } else {
-        button.group_opacity(0.0, 1.0)
-    })
+    Some(if pinned { button } else { list::over(button) })
 }
 
 /// Whether one of these projects is pinned: its line stands first.

@@ -86,6 +86,7 @@ mod message;
 pub mod model_editor;
 pub mod model_picker;
 pub mod navigate;
+pub(crate) mod news;
 pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
@@ -348,8 +349,8 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
-    /// The next drawing moves the list of threads, and nothing beside it ([`list_motion`]).
-    pub(crate) list_moves: std::cell::Cell<bool>,
+    /// What the next drawing moves although nobody pressed anything.
+    pub(crate) news: news::News,
     pub(crate) list_scrolled: list_motion::Scrolled,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
@@ -786,7 +787,7 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
-            list_moves: std::cell::Cell::new(false),
+            news: news::News::default(),
             list_scrolled: list_motion::Scrolled::default(),
             network: None,
             dragging: drag::State::default(),
@@ -1448,6 +1449,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
+    news::tick(app, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
