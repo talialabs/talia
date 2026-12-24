@@ -2,7 +2,7 @@
 
 # talia
 
-A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. In development: `main` gets the code after each full check, the newest is on [`rewrite`](../../tree/rewrite).
+A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. The code is on [`main`](../../tree/main); this branch has only what is drawn about it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
@@ -36,5 +36,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 24 December 2026, 09:01 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 280/0/5926/5630/app-a-thread-dark.png,app-a-thread-light.png/313 -->
+<sub>Updated every half hour while work goes on. Last change: 24 December 2026, 18:31 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 280/0/5926/6470/app-a-thread-dark.png,app-a-thread-light.png/313 -->
