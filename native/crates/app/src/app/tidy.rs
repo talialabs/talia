@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::glance;
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
@@ -43,6 +44,29 @@ pub struct Window {
     folders: folders::Window,
     /// Which rows have just moved under the pointer.
     guard: shift_guard::Guard,
+    /// Where the short list has drawn its rows since a question about deleting several was
+    /// answered, until the last of them is gone. It closes other sections than the cards do.
+    drawn_in_short: Vec<(Pick, Place)>,
+}
+
+/// What the section of the short list goes by that a row is in.
+#[derive(PartialEq)]
+struct Place {
+    section: Section,
+    mark: Option<glance::Mark>,
+    pinned: bool,
+    group: Option<String>,
+}
+
+impl Place {
+    fn of(row: &ThreadRow) -> Self {
+        Self {
+            section: row.section,
+            mark: glance::shown(row, None).mark,
+            pinned: row.pinned,
+            group: row.group.as_deref().map(|member| member.group.id.clone()),
+        }
+    }
 }
 
 /// One [`Window`] for the screens of every server.
@@ -300,12 +324,45 @@ fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {
     shell.threads.iter().find(|row| row.id == pick.thread)
 }
 
+/// Notes where the rows of the short list are, while several threads are deleted one by one.
+fn note_drawn_in_short(app: &App, main: &Main) {
+    let rows: Vec<(Pick, Place)> = { app.short_list(main).picks().into_iter() }
+        .filter_map(|pick| {
+            let place = Place::of(row(app, &pick)?);
+            Some((pick, place))
+        })
+        .collect();
+    let mut window = locked(&main.tidy.window);
+    for one in rows {
+        if !window.drawn_in_short.contains(&one) {
+            window.drawn_in_short.push(one);
+        }
+    }
+}
+
+/// The same at each turn of the app, and forgets it once the last is gone.
+pub(super) fn follow_deletion_in_short(app: &App) {
+    let Some(main) = app.main() else { return };
+    let deletes = |(_, screen): (&str, &Main)| screen.tidy.deletion.is_some();
+    if app.every_screen(main).any(deletes) {
+        if short_list::on(main) {
+            note_drawn_in_short(app, main);
+        }
+    } else {
+        locked(&main.tidy.window).drawn_in_short.clear();
+    }
+}
+
 /// The shelves stay as they are, also when the thread that held one open is gone: on the screens
-/// of the servers of `picks` too.
+/// of the servers of `picks` too. The short list has none of them, and its rows are noted.
 fn keep_shelves(app: &mut App, picks: &[Pick]) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
+    if short_list::on(main) {
+        note_drawn_in_short(app, main);
+        return app.narrowed(main);
+    }
     let all = app.one_list(main);
     let [working, snoozed, settled] = shelves(main, &all).map(|(_, open, _)| Some(open));
     let narrowed = app.narrowed(main);
@@ -779,6 +836,15 @@ impl Main {
 
     /// Whether the list still draws the row of this thread, as far as its screen knows.
     fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
+        if short_list::on(self) {
+            let place = Place::of(row);
+            let window = locked(&self.tidy.window);
+            let mut drawn = window.drawn_in_short.iter();
+            return self.lists(&row.project_id, narrowed)
+                && drawn.any(|(pick, at)| {
+                    pick.thread == row.id && *pick.server == *self.server() && *at == place
+                });
+        }
         self.lists(&row.project_id, narrowed)
             && match row.section {
                 Section::Active => true,

@@ -155,6 +155,7 @@ impl App {
     pub(super) fn tend_short_list(&mut self, visible: bool, now: Millis) -> bool {
         let on = self.main().is_some_and(short_list::on);
         self.follow_all_asks(on, now);
+        super::tidy::follow_deletion_in_short(self);
         if !on {
             return false;
         }

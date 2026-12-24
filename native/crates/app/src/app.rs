@@ -1537,6 +1537,9 @@ impl Main {
         // Nothing of the server says that a snooze is over.
         if self.view.shell.wakes_due(now) {
             Arc::make_mut(&mut self.view.shell).wake(now);
+            if short_list::on(self) {
+                self.list_news();
+            }
             changed = true;
         }
         self.offline_tick(now);

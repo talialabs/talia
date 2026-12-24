@@ -181,6 +181,10 @@ impl App {
         }
         let changed = kept.unread_before() != self.short_kept().unread_before();
         self.keep_short(|old| *old = kept);
+        if changed && let Some(main) = self.main() {
+            // No press of the user's moves these rows: the guard takes it for a server's news.
+            main.list_news();
+        }
         changed
     }
 

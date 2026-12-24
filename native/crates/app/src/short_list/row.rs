@@ -522,7 +522,7 @@ impl It<'_> {
             .h(TITLE_LINE)
             .children(self.draft.then(|| {
                 let discard = control(look, "row-discard", "Discard draft");
-                discards(look, discard, self.server, &self.thread.id, true)
+                discards(look, discard, self.server, &self.thread.id)
             }))
             .children(snooze)
             .children(settle)
@@ -726,8 +726,8 @@ fn control(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover.alpha(0.0))
 }
 
-/// "Discard draft"; `guarded`: the list may have moved the row under the pointer.
-fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str, guarded: bool) -> El {
+/// "Discard draft", but not on a row that the list has just moved under the pointer.
+fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = (Arc::clone(server), thread.to_owned());
     button
         .child(
@@ -736,7 +736,7 @@ fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str, guarded: b
                 .group_color(look.title),
         )
         .on_press(meant(move |app: &mut App, tx: &mut Tx| {
-            if guarded && !counts(app, &of, &id, tx) {
+            if !counts(app, &of, &id, tx) {
                 return;
             }
             if let Some(main) = app.server_mut(&of) {
@@ -798,7 +798,7 @@ pub(super) fn draft(
         ),
         None => {
             let discard = control(look, "draft-discard", "Discard draft").px(DISCARD_IN);
-            let discard = discards(look, discard, server, &draft.id, false);
+            let discard = discards(look, discard, server, &draft.id);
             let over = row().absolute(0.0, -1.0).w_full().justify_end();
             let place = el().child(word(0.0)).child(over.child(discard));
             title_line((title(false), word(1.0)), Some((title(true), place)), false)

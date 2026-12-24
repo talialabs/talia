@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::Store;
 use crate::shell::inbox::{Expiry, Kind};
-use crate::store::write_whole;
 use crate::time::Millis;
 
 const FILE: &str = "short-list.json";
@@ -91,10 +90,10 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_short_list(&self, kept: &Kept) -> io::Result<()> {
-        self.make_folder()?;
+        let _held = self.hold_choices()?;
         let kept = serde_json::to_value(kept).map_err(io::Error::other)?;
         let kept = talia_json::stringify(&kept);
-        write_whole(&self.folder().join(FILE), kept.as_bytes())
+        self.put_private(FILE, kept.as_bytes())
     }
 }
 
