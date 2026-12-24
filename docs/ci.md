@@ -45,7 +45,8 @@ Not on GitHub: the walk of the redesigned web app (not public), whatever needs a
 - Without either, the older way: `rust-cache`, dependencies only, saved on `main` only.
 
 Artifacts and not caches: a cache is seen by its own branch and `main` only, and all of them together have 10 GB. Artifacts
-of forks are never used.
+of forks are never used. A run of `rewrite`, whose green decides what is signed, takes only what earlier runs of `rewrite` left, of
+commits that GitHub's list of pushes names as its head (`scripts/ci-kept`).
 
 All of it runs on Ubuntu 24.04, as the shared machine: a program built on a newer one does not start there.
 
