@@ -104,6 +104,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             .pb(10.0)
             .child(said(shown, &item.id, text, *streaming))
             .children(events_view::cut_off(look, item)),
+        Kind::SentMessage(text) => col().pb(10.0).child(said(shown, &item.id, text, false)),
         Kind::Plan { text, streaming } => plan(shown, item, text, *streaming),
         Kind::Agent(agent) => {
             let elsewhere = agent.remote.as_ref();

@@ -420,7 +420,7 @@ impl Main {
             })
         };
         let item = thread.items.iter().find(|item| of(first, item))?;
-        let Kind::Assistant { text, .. } = &item.kind else {
+        let (Kind::Assistant { text, .. } | Kind::SentMessage(text)) = &item.kind else {
             return None;
         };
         if !parts.iter().all(|(path, _)| of(path, item)) {
@@ -435,7 +435,7 @@ impl Main {
         Some(Quote {
             environment: self.quotes.environment.clone(),
             thread: thread.id.clone(),
-            message: item.message.clone()?,
+            message: item.quoted_as()?.to_owned(),
             selector: self.selector(text, &parts)?,
             comment: None,
         })

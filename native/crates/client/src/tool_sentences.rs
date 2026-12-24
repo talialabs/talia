@@ -187,7 +187,7 @@ fn definition(name: &str, input: &Value) -> Option<&'static Def> {
 }
 
 /// What an answer holds, and whether it says that the call failed (`readResult`).
-fn result(value: &Value, depth: u8) -> (Option<Map<String, Value>>, bool) {
+pub(crate) fn result(value: &Value, depth: u8) -> (Option<Map<String, Value>>, bool) {
     if depth > 4 {
         return (None, false);
     }

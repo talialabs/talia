@@ -100,7 +100,7 @@ impl Main {
                     _ => {}
                 }
             }
-            Kind::Assistant { text, .. } => {
+            Kind::Assistant { text, .. } | Kind::SentMessage(text) => {
                 let skill = |name: &str| self.called(name);
                 let (_, names) = sent::answered(text, &skill);
                 told.named = (names.into_iter())

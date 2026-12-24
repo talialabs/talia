@@ -79,9 +79,9 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
             .child(text(words.as_str()).font(TINY).color(ink).wrap_anywhere())
     });
     let body = if cut {
-        rows::said(look, &item.id, &plan::preview(words), false, shown)
+        rows::said(look, &item.id, &plan::preview(words), false, true, shown)
     } else {
-        rows::said(look, &item.id, &plan::shown(words), streaming, shown)
+        rows::said(look, &item.id, &plan::shown(words), streaming, true, shown)
     };
     // The same depth cut or whole: what is in the text keeps its place.
     let held = col().child(body);

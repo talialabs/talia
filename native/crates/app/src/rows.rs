@@ -331,9 +331,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 shown,
                 &item.id,
                 text,
-                said(look, &item.id, text, *streaming, shown),
+                said(look, &item.id, text, *streaming, true, shown),
             ))
             .children(events_view::cut_off(look, item)),
+        // The find does not look in it, as the web app's does not, so its marks stay out too.
+        Kind::SentMessage(text) => col().pb(10.0).child(events_view::answered(
+            shown,
+            &item.id,
+            text,
+            said(look, &item.id, text, false, false, shown),
+        )),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -536,7 +543,15 @@ pub fn action_button(
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
+/// `searched` tells whether the find in the thread looks in it.
+pub fn said(
+    look: &Look,
+    id: &str,
+    words: &str,
+    streaming: bool,
+    searched: bool,
+    shown: &Shown,
+) -> El {
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     // Codex's citations and follow-ups are written out first.
@@ -551,7 +566,8 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
     let count = answer::texts(&written).len();
     // What the find in the thread looks for, and which of this item's hits it is at.
     // It looks in the thread, not in what stands beside it.
-    let find = main.navigate.find.as_ref().filter(|_| beside.is_none());
+    let find = main.navigate.find.as_ref();
+    let find = find.filter(|_| searched && beside.is_none());
     let looked = find.and_then(|find| find.marked());
     let at = find
         .filter(|find| find.row.as_deref() == Some(id))
@@ -758,7 +774,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
             shown,
             &item.id,
             words,
-            said(look, &item.id, words, false, shown),
+            said(look, &item.id, words, false, true, shown),
         ))
         .child(meta)
 }

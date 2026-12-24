@@ -368,7 +368,7 @@ impl Main {
             return;
         };
         let is_it = |item: &Arc<talia_native_client::thread::Item>| {
-            item.message.as_deref() == Some(&target.message)
+            item.quoted_as() == Some(&target.message)
         };
         let Some(at) = thread.items.iter().position(is_it) else {
             match thread.older {

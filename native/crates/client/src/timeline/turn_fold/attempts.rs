@@ -93,6 +93,7 @@ pub(super) fn folds(
                 | Kind::Page(_)
                 | Kind::App(_)
                 | Kind::HomeWidget
+                | Kind::SentMessage(_)
                 | Kind::McpSignIn(_)
                 | Kind::Notice { sign_in: true, .. }
         );
