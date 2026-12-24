@@ -11,6 +11,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::forks::lineage::{self, Kin, Relation, Relative};
 use talia_native_client::thread::agent::Remote;
 use talia_native_client::thread::panel::Elsewhere;
+use talia_native_client::time::Millis;
 use talia_native_client::wire::{ModelSelection, Thread};
 
 use rune::Tx;
@@ -34,8 +35,8 @@ pub struct State {
     more: Option<(String, usize)>,
     /// What is under way, and for which thread.
     busy: Option<(String, Busy)>,
-    /// The thread whose "Lineage actions" are open.
-    actions: Option<String>,
+    /// The thread whose menu of "Lineage actions" is up, and since when.
+    actions: Option<(String, Millis)>,
     /// The relatives the list does not have, by id.
     named: HashMap<String, Named>,
     /// The archived threads, as last asked for: the list has them not, and an archived fork is
@@ -136,7 +137,7 @@ pub struct Section {
     pub shown: usize,
     pub folded: bool,
     pub merge: Option<Merge>,
-    /// "Lineage actions" is there, and whether it is open and busy.
+    /// "Lineage actions" is there, and whether its menu is up and whether it is busy.
     pub actions: Option<(bool, bool)>,
     /// The thread's subagents.
     pub agents: Agents,
@@ -215,7 +216,7 @@ impl Main {
             folded: state.folded,
             merge,
             actions: disconnects.then(|| {
-                let open = state.actions.as_deref() == Some(&thread.id);
+                let open = self.lineage_menu_of() == Some(&thread.id) && busy.is_none();
                 (open, busy.is_some())
             }),
         })
@@ -372,14 +373,35 @@ impl Main {
             (section.shown < section.lines.len()).then(|| (thread, section.shown + PAGE));
     }
 
-    pub fn lineage_actions(&mut self) {
+    /// "⋯": puts the menu up, at `now`, or takes it down.
+    pub fn lineage_actions(&mut self, now: Millis) {
         let thread = self.thread_id().map(str::to_owned);
-        let state = &mut self.forks.lineage;
-        state.actions = if state.actions == thread {
-            None
-        } else {
-            thread
-        };
+        let up = self.lineage_menu_of() == thread.as_deref();
+        self.forks.lineage.actions = thread.filter(|_| !up).map(|thread| (thread, now));
+    }
+
+    fn lineage_menu_of(&self) -> Option<&str> {
+        let actions = self.forks.lineage.actions.as_ref();
+        actions.map(|(thread, _)| thread.as_str())
+    }
+
+    /// Since when the menu of "Lineage actions" is up.
+    #[must_use]
+    pub fn lineage_menu_since(&self) -> Option<Millis> {
+        self.forks.lineage.actions.as_ref().map(|(_, since)| *since)
+    }
+
+    pub fn close_lineage_actions(&mut self) {
+        self.forks.lineage.actions = None;
+    }
+
+    /// Whether the menu of "Lineage actions" is up for the open thread.
+    #[must_use]
+    pub fn lineage_menu_up(&self) -> bool {
+        // Asked first: the section is much to put together.
+        let asked = self.forks.lineage.actions.is_some();
+        let actions = || self.lineage().and_then(|section| section.actions);
+        asked && actions().is_some_and(|(open, _)| open)
     }
 
     /// "Merge back": hands what the fork did to the thread it came from, and goes there.

@@ -4570,6 +4570,12 @@ glance card's machine with a part of its own, and comes after 200 ms of a restin
 keyboard's focus. "Close right panel" puts the whole panel away and keeps its tabs. Unlike the web app:
 the card names a branch or folder in one line with no middle cut.
 
+"Lineage actions" (thread-55) is the app's usual menu under "⋯", over the card
+(`forks_view::actions_menu`), not a line in it: a line that came up there pushed the helper rows down,
+and a press meant for a helper ended the agent session. It is closed when the button leaves the window
+(an empty element in it, named by the thread, says so), so it is not up again on coming back. The web
+app calls the button "More thread actions"; ours kept its name.
+
 ## A long refusal stays on its dialog (226)
 
 Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only

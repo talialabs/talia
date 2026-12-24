@@ -279,6 +279,8 @@ impl Main {
 
     /// Leaves the open thread; what was being written stays with it.
     pub(super) fn put_away(&mut self) {
+        // Also of a pane that closes, whose card says nothing more.
+        self.close_lineage_actions();
         self.dictation_leaves();
         // The field holds an answer: keep it with its question and take the message back.
         self.park();

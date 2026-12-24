@@ -1,8 +1,8 @@
 //! "Lineage" in the card: the thread's relatives, each a way there, the button that merges a fork
-//! back, and "Disconnect agent session".
+//! back, and the menu with "Disconnect agent session".
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{HoverCard, Placement, Spinner};
+use rune_kit::{HoverCard, Menu, MenuItem, Placement, Spinner};
 use talia_native_client::forks::lineage::Relation;
 use talia_native_client::thread::agent::{State as Doing, elapsed_compact};
 use talia_native_client::thread::agent_model::Speed;
@@ -16,7 +16,12 @@ use crate::app::{App, Main};
 use crate::details_card_view::{heading, section_body};
 use crate::glance_card_view;
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::steady::SHOWN_FOR;
+
+/// The menu of "Lineage actions", by its name in Rune.
+const ACTIONS: &str = "lineage-menu";
 
 /// The section, which a thread with no relatives and no subagents does not have.
 pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
@@ -25,11 +30,11 @@ pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
         .key("lineage")
         .role("group")
         .label("Lineage")
-        .child(head(look, &section));
+        .child(head(look, &section, main.thread_id()));
     Some(column.children((!section.folded).then(|| body(look, app, &section, now))))
 }
 
-fn head(look: &Look, section: &Section) -> El {
+fn head(look: &Look, section: &Section, thread: Option<&str>) -> El {
     let running = section.agents.running();
     let count = match running {
         0 => (section.folded).then(|| {
@@ -51,23 +56,9 @@ fn head(look: &Look, section: &Section) -> El {
             }
         })
         .children(count.map(|count| text(count).font(TINY).color(look.muted)));
-    let actions = section.actions.map(|(open, _)| {
-        el().key("lineage-actions")
-            .role("button")
-            .focusable(true)
-            .label("Lineage actions")
-            .expanded(open)
-            .size(28.0, 28.0)
-            .radius(7.0)
-            .center()
-            .hover_fill(look.hover)
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.lineage_actions();
-                }
-            })
-            .child(icon(&icons::DOTS, 14.0).color(look.muted))
-    });
+    let actions = section
+        .actions
+        .map(|(open, busy)| dots(look, thread.unwrap_or_default(), open, busy));
     let panel = section.panel.map(|open| {
         let words = if open {
             "Close right panel"
@@ -94,11 +85,87 @@ fn head(look: &Look, section: &Section) -> El {
     row().child(heading).children(panel).children(actions)
 }
 
+/// "⋯", which puts up the menu of "Lineage actions". Off while something is under way.
+fn dots(look: &Look, thread: &str, open: bool, busy: bool) -> El {
+    // It goes with the card, its section or its thread, and the menu with it: that is not up
+    // again when they are back.
+    let gone = el()
+        .key(format!("lineage-actions-of:{thread}"))
+        .a11y_hidden()
+        .absolute(0.0, 0.0)
+        .size(0.0, 0.0)
+        .on_unmount(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_lineage_actions();
+            }
+        });
+    let button = el()
+        .key("lineage-actions")
+        .role("button")
+        .focusable(true)
+        .label("Lineage actions")
+        .expanded(open)
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .child(icon(&icons::DOTS, 14.0).color(look.muted))
+        .child(gone);
+    let button = if busy {
+        button.aria_disabled(true).opacity(0.45)
+    } else {
+        button.hover_fill(look.hover)
+    };
+    let menu = Menu::new(ACTIONS).trigger(button).open(open);
+    let menu = if busy {
+        menu
+    } else {
+        menu.on_toggle(|app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.lineage_actions(now);
+            }
+        })
+    };
+    menu.build_trigger(&look.kit)
+}
+
+/// The menu of "Lineage actions", over everything else (`ThreadRelationshipsControl.tsx`).
+pub fn actions_menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    if !main.lineage_menu_up() {
+        return;
+    }
+    // The keyboard is on the entry as soon as the menu is up, and a second Return was meant for
+    // "⋯": a key is heard once the menu has stood. The pointer's entry is at another place than
+    // "⋯", so of its presses only the second of two at one place is not heard. The menu stays
+    // where nothing was.
+    let chosen = keys::meant_for(Main::disconnect_session);
+    let disconnect = MenuItem::new("Disconnect agent session")
+        .key("disconnect-session")
+        .icon(&icons::UNPLUG)
+        .close_on_select(false)
+        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            let since = app.main().and_then(Main::lineage_menu_since);
+            let age = since.map(|since| app.time() - since);
+            let young = age.is_some_and(|age| (0..SHOWN_FOR).contains(&age));
+            if !(tx.by_keys() && young) {
+                chosen(app, tx);
+            }
+        });
+    Menu::new(ACTIONS)
+        .label("Lineage actions")
+        .placement(Placement::BottomEnd)
+        .min_width(240.0)
+        .open(true)
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_lineage_actions();
+            }
+        })
+        .item(disconnect)
+        .build_overlay(&app.look(dark).kit, layer);
+}
+
 fn body(look: &Look, app: &App, section: &Section, now: Millis) -> El {
-    let menu = section
-        .actions
-        .filter(|(open, _)| *open)
-        .map(|(_, busy)| disconnect(look, busy));
     let lines = section.lines.iter().take(section.shown).map(|line| {
         let merge = { section.merge.as_ref() }.filter(|merge| merge.into == line.thread);
         relative(look, line, merge)
@@ -120,7 +187,6 @@ fn body(look: &Look, app: &App, section: &Section, now: Millis) -> El {
     });
     let preparing = (agents.preparing > 0).then(|| preparing(look, agents.preparing));
     section_body()
-        .children(menu)
         .children(section.parent.as_ref().map(|one| delegator(look, one)))
         .children(lines)
         .children(related)
@@ -634,35 +700,6 @@ fn back(look: &Look, merge: &Merge) -> El {
     button.hover_fill(look.hover).on_press(|app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.merge_back();
-        }
-    })
-}
-
-fn disconnect(look: &Look, busy: bool) -> El {
-    let entry = row()
-        .key("disconnect-session")
-        .role("button")
-        .focusable(true)
-        .label("Disconnect agent session")
-        .h(28.0)
-        .pl(10.0)
-        .pr(8.0)
-        .gap(10.0)
-        .items_center()
-        .radius(7.0)
-        .child(icon(&icons::UNPLUG, 14.0).color(look.muted))
-        .child(
-            text("Disconnect agent session")
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .truncate(),
-        );
-    if busy {
-        return entry.aria_disabled(true).opacity(0.45);
-    }
-    entry.hover_fill(look.hover).on_press(|app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.disconnect_session();
         }
     })
 }
