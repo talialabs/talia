@@ -874,7 +874,7 @@ fn files_settle(runtime: &mut Runtime<App>) {
 }
 
 /// The scene's server, made to have its data in `folder`, so that its paths are this machine's.
-fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
+pub fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
     std::fs::write(folder.join("environment-id"), "here").expect("written");
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_config(&json!({

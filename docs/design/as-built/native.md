@@ -2318,6 +2318,25 @@ app does not update itself).
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
 
+## The system's file dialogs
+
+`dialogs.rs` is the only place that opens one: `open_one`, `open_several`, `save`. They hand on what was
+chosen; cancelled they say nothing; a dialog that cannot be shown is told as "Unable to open the file
+dialog" with the reason (on Linux: no desktop portal). Seven places use it: a message's files, a side
+chat's, a page's file picker in the browser, a project's icon (one picture, in the project's folder), a
+theme brought in (`.json`, several, from VS Code's extensions where they are) and written out, a picture
+saved. What a file cannot be used for is said by the place that takes it.
+
+- Until Dec 24 no dialog ever opened: Rune was compiled without its feature `native-file-dialog`, answers
+  every request with an error then, and six of the seven places dropped the error. `dialogs.rs` names
+  something that exists only with the feature, so the app does not compile without it.
+- The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
+- Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
+  keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
+- Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
+  folders itself.
+
 ## Two servers on the window
 
 `app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of

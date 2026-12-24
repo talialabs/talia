@@ -582,7 +582,8 @@ pub(crate) fn setting_noted(
                     text(about.to_owned())
                         .font(SMALL.lh(18.0))
                         .color(look.muted)
-                        .wrap(),
+                        // A file's path is one long word.
+                        .wrap_anywhere(),
                 )
                 .children(note),
         )
