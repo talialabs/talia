@@ -30,6 +30,10 @@ pub enum PairingError {
     NoCode,
     #[error("The server this link names is not an address.")]
     BadHost,
+    #[error("Enter a backend host.")]
+    NoHost,
+    #[error("Enter a pairing code.")]
+    CodeMissing,
 }
 
 impl Pairing {
@@ -50,14 +54,61 @@ impl Pairing {
             Some(host) => named(&host)?,
             None => url,
         };
-        let origin = server.origin().ascii_serialization();
-        // The socket's schemes stand for the same server.
-        let origin = match origin.split_once("://") {
-            Some(("ws", rest)) => format!("http://{rest}"),
-            Some(("wss", rest)) => format!("https://{rest}"),
-            _ => origin,
-        };
-        Ok(Self { origin, code })
+        Ok(Self {
+            origin: origin_of(&server),
+            code,
+        })
+    }
+
+    /// The two fields of the web app's form (`parseRemotePairingFields`): a whole link in the
+    /// first, or the server's address there and its code in the second. Without a scheme either
+    /// is meant as `https`.
+    ///
+    /// # Errors
+    /// When they name no server, or no code.
+    pub fn from_fields(host: &str, code: &str) -> Result<Self, PairingError> {
+        let host = host.trim();
+        if host.is_empty() {
+            return Err(PairingError::NoHost);
+        }
+        match Self::parse(&with_scheme(host)) {
+            // No link with a code: the two fields.
+            Err(PairingError::NotALink | PairingError::NoCode) => {}
+            link => return link,
+        }
+        let code = code.trim();
+        if code.is_empty() {
+            return Err(PairingError::CodeMissing);
+        }
+        Ok(Self {
+            origin: origin_of(&named(host)?),
+            code: code.to_owned(),
+        })
+    }
+}
+
+/// `https` where the text names no scheme of its own.
+fn with_scheme(text: &str) -> String {
+    let scheme = text.split_once("://").is_some_and(|(name, _)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    });
+    if scheme {
+        text.to_owned()
+    } else {
+        format!("https://{}", text.trim_start_matches('/'))
+    }
+}
+
+/// Scheme, host and port. The socket's schemes stand for the same server.
+fn origin_of(server: &Url) -> String {
+    let origin = server.origin().ascii_serialization();
+    match origin.split_once("://") {
+        Some(("ws", rest)) => format!("http://{rest}"),
+        Some(("wss", rest)) => format!("https://{rest}"),
+        _ => origin,
     }
 }
 

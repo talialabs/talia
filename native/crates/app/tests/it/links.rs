@@ -12,6 +12,7 @@ use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes, scenes};
 use talia_native::{pull_code_scenes, pull_guide_scenes, pull_timeline_scenes};
 use talia_native_client::client::Event;
+use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Store, preferences};
 use talia_native_testing::{Home, Server, call};
 
@@ -657,4 +658,45 @@ fn an_issues_words_show_where_their_links_lead() {
     for place in ["body", "comment"] {
         shows_address(&mut runtime, place);
     }
+}
+
+#[test]
+fn a_linear_link_is_read_when_the_configuration_comes_after_the_answer() {
+    let mut runtime = scene("links-details");
+    let trackers = |runtime: &Runtime<App>| {
+        (actions(runtime).iter())
+            .filter(|action| {
+                matches!(action, Action::Call { call, .. } if call.method == "issueTrackers.list")
+            })
+            .count()
+    };
+    let issues = |runtime: &mut Runtime<App>, on: bool| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["issues"] = on.into();
+        main.set_config(&config);
+        settle(runtime);
+    };
+    issues(&mut runtime, false);
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        for item in &mut items {
+            let mut one = (**item).clone();
+            if let Kind::Assistant { text, .. } = &mut one.kind {
+                *text = "See https://linear.app/harbour/issue/SEA-12/lamp".into();
+            }
+            *item = std::sync::Arc::new(one);
+        }
+        thread.items = items.into();
+        view.thread = Some(std::sync::Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(trackers(&runtime), 0);
+    // The server's configuration says late that it reads issues.
+    issues(&mut runtime, true);
+    assert_eq!(trackers(&runtime), 1);
 }

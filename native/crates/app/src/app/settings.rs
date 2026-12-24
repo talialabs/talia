@@ -507,6 +507,8 @@ impl Main {
             self.sync_updates();
             // It says whether the list leaves threads out, and may come after the list.
             self.read_families();
+            // And whether it reads issues, which an answer's link to Linear needs.
+            self.each_pane(Self::follow_links);
             self.fill_upkeep();
             self.reseed_forge_source();
             self.usage_settings_arrived();

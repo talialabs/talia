@@ -841,3 +841,57 @@ fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
     ));
     assert!(!recorded(&runtime));
 }
+
+#[test]
+fn a_compaction_that_is_refused_says_why() {
+    let mut runtime = scene("compact");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let done = |id: &str| id != "third" && id != "going";
+        thread.items = { thread.items.iter() }
+            .filter(|item| done(&item.id))
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        thread.runs = { thread.runs.iter() }
+            .filter(|run| run.id != "r4")
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        view.thread = Some(Arc::new(thread));
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).turn_over = true;
+        }
+        view.shell = shell.into();
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).compact_unavailable(), None);
+    runtime.update(|app, _| app.main_mut().expect("the main screen").compact());
+    let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "orchestration.dispatchCommand" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let number = number.expect("the command");
+    runtime.update(|app, _| {
+        let refusal = Refusal {
+            tag: String::new(),
+            text: "This login may only read.".into(),
+        };
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("This login may only read.")
+    );
+}

@@ -6,7 +6,7 @@ use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
 use talia_native_client::{Call, background};
 
-use super::threads::{Draft, Stage};
+use super::threads::{Draft, STARTED_BEFORE, Stage, UNKNOWN_LAUNCH};
 use super::ways::Then;
 use super::*;
 
@@ -15,6 +15,8 @@ use super::*;
 const STOP_PENDING_MAX: Millis = 10_000;
 /// The web app's words when a Stop is refused without any.
 const INTERRUPT_FAILED: &str = "Failed to interrupt the current turn.";
+
+const NOT_KNOWN_SENT: &str = "It is not known whether the message was sent.";
 
 /// A Stop of a turn that was pressed.
 pub(super) struct TurnStop {
@@ -61,13 +63,24 @@ impl Main {
     /// The server may have a message whose words are in its field again: that is said for as long
     /// as they are there.
     pub(super) fn doubt_message(&mut self, thread: &str, reason: &str) -> String {
-        let said = format!(
-            "It is not known whether the message was sent. {reason} Look at the thread before you \
-             send it again."
-        );
+        let said =
+            format!("{NOT_KNOWN_SENT} {reason} Look at the thread before you send it again.");
         let (at, kept) = self.heard_where(thread, said.clone());
         self.doubts.insert(at, kept);
         said
+    }
+
+    /// Whether what stands written for `thread` may have arrived already, as was said of it: that
+    /// is kept with the words, so that a start says it again.
+    pub(super) fn may_have_arrived(&self, thread: &str) -> bool {
+        [NOT_KNOWN_SENT, UNKNOWN_LAUNCH, STARTED_BEFORE]
+            .iter()
+            .any(|start| {
+                let (at, start) = self.heard_where(thread, (*start).to_owned());
+                self.doubts
+                    .get(&at)
+                    .is_some_and(|said| said.starts_with(&start))
+            })
     }
 
     /// Puts a message that did not arrive back into its thread's field.

@@ -264,6 +264,7 @@ impl Main {
             of(&mut all, thread).sending.push(message(outgoing));
         }
         for (thread, one) in &mut all {
+            one.unsure = !one.written.is_empty() && self.may_have_arrived(thread);
             let messages = [&one.written].into_iter().chain(&one.asked);
             let texts: Vec<&str> = { messages.chain(&one.sending) }
                 .map(|message| message.text.as_str())
@@ -286,7 +287,7 @@ impl Main {
         }
         self.keep_records(one.records);
         self.restore_line_comments(&thread, one.comments);
-        let unsent = !one.sending.is_empty();
+        let unsent = !one.sending.is_empty() || one.unsure;
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
         let mut texts = Vec::new();

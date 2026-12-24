@@ -133,6 +133,7 @@ pub struct State {
     pub(super) may_write: Option<bool>,
     /// And may read the server's files.
     may_files: Option<bool>,
+    may_write_files: Option<bool>,
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
@@ -179,6 +180,7 @@ impl Default for State {
             may_answer: None,
             may_write: None,
             may_files: None,
+            may_write_files: None,
             prices: None,
             price_writes: std::collections::BTreeMap::new(),
             price_tries: 0,
@@ -317,6 +319,7 @@ impl Main {
         self.usage.picked = None;
         self.usage.may_write = None;
         self.usage.may_files = None;
+        self.usage.may_write_files = None;
         self.usage.filtering = false;
         self.usage.picking = None;
         self.usage.many.opened();
@@ -369,6 +372,12 @@ impl Main {
         self.usage.may_answer == Some(false)
     }
 
+    /// The server has said that this session may not write files: an open one is only read.
+    #[must_use]
+    pub fn files_read_only(&self) -> bool {
+        self.usage.may_write_files == Some(false)
+    }
+
     /// The session may read the server's files, as far as the server has said.
     #[must_use]
     pub fn may_read_files(&self) -> bool {
@@ -399,6 +408,7 @@ impl Main {
             main.usage.may_answer = session.as_ref().map(usage::may_answer);
             main.usage.may_write = session.as_ref().map(usage::may_write_settings);
             main.usage.may_files = session.as_ref().map(usage::may_read_files);
+            main.usage.may_write_files = session.as_ref().map(usage::may_write_files);
             main.session_answered();
         });
     }
@@ -415,6 +425,7 @@ impl Main {
                 main.usage.may_answer = Some(usage::may_answer(session));
                 main.usage.may_write = Some(usage::may_write_settings(session));
                 main.usage.may_files = Some(usage::may_read_files(session));
+                main.usage.may_write_files = Some(usage::may_write_files(session));
                 main.session_answered();
             }
         });

@@ -76,7 +76,7 @@ impl Day {
         let link = self.tokio.block_on(server.new_pairing_url(&self.session));
         // With nothing in the field, the button says why nothing comes of it.
         self.press("button", "Connect");
-        self.sees("This is not a link.");
+        self.sees("Enter a backend host.");
         self.press("textbox", "Pairing link");
         self.type_in(&link);
         self.press("button", "Connect");
@@ -1090,6 +1090,66 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
         day.written() == "count the boats"
     });
     assert_eq!(day.attached(), ["boats.png"]);
+    day.end();
+}
+
+/// The words stand in the field through any number of starts, and so does the warning that the
+/// server may have them.
+#[test]
+fn the_warning_that_a_message_may_have_arrived_is_there_after_a_second_start() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.until("the models", |day| day.shows("button", "Model:"));
+    day.server.as_ref().expect("a server").freeze();
+    enter(&mut day.runtime, "ring the bell");
+    day.until("it is on disk", |day| {
+        day.saved()
+            .contains("\"sending\":[{\"text\":\"ring the bell\"")
+    });
+    day.killed();
+    day.restart();
+    let warned = "It is not known whether the message was sent. talia was closed before the \
+         server answered. Look at the thread before you send it again.";
+    for start in ["the first", "the second"] {
+        day.open("First thread");
+        day.until(start, |day| day.written() == "ring the bell");
+        day.sees(warned);
+        day.until("the words kept as the field's", |day| {
+            let saved = day.saved();
+            saved.contains("ring the bell") && !saved.contains("\"sending\"")
+        });
+        day.killed();
+    }
+    day.end();
+}
+
+#[test]
+fn a_wrong_pairing_code_is_refused_in_the_webs_words() {
+    let mut day = Day::start(Home::new(), &[]);
+    let server = day.server.as_ref().expect("a server");
+    let link = day.tokio.block_on(server.new_pairing_url(&day.session));
+    day.press("textbox", "Pairing link");
+    day.type_in(&format!("{link}X"));
+    day.press("button", "Connect");
+    day.sees("The environment credential is invalid.");
+    day.end();
+}
+
+/// The web app's two fields: where the server is, and the code it printed.
+#[test]
+fn a_server_is_added_by_its_address_and_a_pairing_code() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    let server = day.server.as_ref().expect("a server");
+    let link = day.tokio.block_on(server.new_pairing_url(&day.session));
+    let (origin, code) = link.split_once("/pair#token=").expect("a link");
+    day.press("textbox", "Pairing link");
+    day.type_in(origin);
+    day.press("textbox", "Pairing code");
+    day.type_in(code);
+    day.press("button", "Connect");
+    day.until("the thread list", |day| day.shows("navigation", "Threads"));
     day.end();
 }
 

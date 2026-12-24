@@ -102,6 +102,14 @@ fn two_servers_are_switched_between_and_removed() {
     runtime.click("cancel-pairing");
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
+    // Escape is that way back too, from the field as well.
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
     runtime.click("environments");
     runtime.click("add-environment");
     runtime.click("link");
@@ -174,6 +182,69 @@ fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
     assert!(runtime.find("remove-confirm").is_none());
     runtime.click("remove-environment:laptop");
     assert!(runtime.find("remove-confirm").is_some());
+}
+
+/// The web app's cases (`parseRemotePairingFields`).
+#[test]
+fn the_two_pairing_fields_are_read_as_the_web_reads_them() {
+    let read = |host, code| {
+        talia_native_client::Pairing::from_fields(host, code)
+            .map(|one| (one.origin, one.code))
+            .map_err(|error| error.to_string())
+    };
+    let both = |origin: &str, code: &str| Ok((origin.to_owned(), code.to_owned()));
+    let refused = |words: &str| Err(words.to_owned());
+    assert_eq!(
+        read("box.example", " CODE "),
+        both("https://box.example", "CODE")
+    );
+    assert_eq!(
+        read("localhost:4773", "A"),
+        both("https://localhost:4773", "A")
+    );
+    assert_eq!(
+        read("http://127.0.0.1:4773/", "A"),
+        both("http://127.0.0.1:4773", "A")
+    );
+    // A link goes before the code field, also a hosted one and one without a scheme.
+    assert_eq!(
+        read("http://127.0.0.1:4773/pair#token=LINK", "OTHER"),
+        both("http://127.0.0.1:4773", "LINK")
+    );
+    assert_eq!(
+        read("app.example/pair?host=box.example#token=X", "OTHER"),
+        both("https://box.example", "X")
+    );
+    assert_eq!(
+        read(
+            "app.example/pair?host=http://box.example:4773#token=X",
+            "OTHER"
+        ),
+        both("http://box.example:4773", "X")
+    );
+    // A hosted link that names no server is not taken for the server itself.
+    assert_eq!(
+        read(
+            "https://app.example/pair?host=ftp%3A%2F%2Fbox#token=X",
+            "OTHER"
+        ),
+        refused("The server this link names is not an address.")
+    );
+    assert_eq!(read(" ", "A"), refused("Enter a backend host."));
+    assert_eq!(read("", ""), refused("Enter a backend host."));
+    assert_eq!(read("box.example", "  "), refused("Enter a pairing code."));
+}
+
+#[test]
+fn the_question_about_forgetting_a_server_says_where_it_is() {
+    let mut runtime = scene("environments");
+    runtime.click("remove-environment:laptop");
+    settle(&mut runtime);
+    let says_where = runtime.elements().iter().any(|one| {
+        one.path.contains("remove-question") && { one.accessible_name.as_deref() }
+            .is_some_and(|name| name.contains("127.0.0.1:4773"))
+    });
+    assert!(says_where);
 }
 
 /// Tab, until the control with this key has the keyboard.
