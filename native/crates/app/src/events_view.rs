@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use rune::{Cycle, El, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
