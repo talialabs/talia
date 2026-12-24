@@ -413,7 +413,14 @@ pub(crate) fn card_branches(look: &Look, main: &Main, now: Millis) -> El {
 /// The open list of the message field, if there is one, and what closes it on a press beside it.
 /// It floats over the button that opened it. A press on what is drawn after these two, such as the
 /// buttons of the line, is that thing's own; `before` is the key of something drawn before them.
-pub fn menu(look: &Look, main: &Main, now: Millis, before: String) -> Option<[El; 2]> {
+/// `details`: the card stands beside the conversation, so the field's line has no branch button.
+pub fn menu(
+    look: &Look,
+    main: &Main,
+    now: Millis,
+    before: String,
+    details: bool,
+) -> Option<[El; 2]> {
     let menu = main.menu()?;
     let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
@@ -506,11 +513,14 @@ pub fn menu(look: &Look, main: &Main, now: Millis, before: String) -> Option<[El
     } else {
         ""
     };
+    // Without a button, the branches' list was opened by the keys.
+    let button = menu != Menu::Branch || main.menu_of().is_some() || !details;
+    let opener = button.then(|| format!("{prefix}{}", name.to_lowercase()));
     let panel = popover::popover::<App>(look.paint(), at, "menu")
         .key("menu")
         .label(name)
         .w(width)
-        .returns_when_left(close, format!("{prefix}{}", name.to_lowercase()))
+        .returns_when_left(close, opener)
         .child(body);
     // The arrows move among a list's lines and Return takes one, which Rune does for a group that
     // says it is a menu. The model picker's search keeps the keys to itself.

@@ -110,13 +110,15 @@ What `native/` does with a thread. The layout of the workspace is in
   is on the next part's choice, as in the web app.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
-  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
   guard: one press does nothing on a button that answers an approval or a question when that button
   has just come to where the pointer rests, by a new card, a list that closes, a new message or a
   card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
   (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
   so is one that was on the button before. The press is not given to what was there before.
   `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  Send, Stop and "Resume thread" take each other's place by themselves (a dictation that ends without
+  words, a turn that ends) and are marked too; their presses go through `keys::meant_here`.
   `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
 - Escape never takes the keyboard from a message field, the thread's or a side chat's
   (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
@@ -301,6 +303,18 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- One that the server already runs is only attached to: `terminal.open` with another
+  folder or other surroundings would restart it and end what runs in it. So a tab that
+  is not new waits for the server's list (`subscribeTerminalMetadata`), or for the word
+  that there is none.
+- Every terminal the server lists for a thread on the screen has a tab, also one that
+  another client or an action of an older version left (`take_in_terminals`): next to
+  the thread's other terminals, else behind the conversation, where ⌘J puts them too. Its × ends the shell also when the tab was never looked at.
+- A project action runs in the thread's idle terminal, the one in front first, and shows
+  it (`terminal_for_an_action`). It gets a new one when all are busy, when the server's
+  list is not known, or when the action stops on settle; a setup script's shell is never
+  used. As in the web app, a second press before the server has said that the first one
+  runs goes to the same terminal.
 - A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
@@ -2268,6 +2282,10 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
+  A link to a thread (`composer::follow`) gives the message field of that thread the caret, also
+  where it is open in another pane, as the web app does when it opens a thread. Without it the
+  caret stayed in the thread that was left, and Escape stopped its run (finding 603). Where that
+  thread has no field to write in, `note_link` leaves the caret nowhere.
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave

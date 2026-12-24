@@ -32,7 +32,7 @@ fn name(path: &str) -> String {
 }
 
 /// What may let a press through, by a part of its path without digits, and why.
-const MAY: [(&str, &str); 6] = [
+const MAY: [(&str, &str); 7] = [
     (
         "drag-overlay",
         "it follows a drag: nothing is pressed while it is there",
@@ -45,6 +45,10 @@ const MAY: [(&str, &str); 6] = [
     ("snap-shot-details", "a part of the picture it stands on"),
     ("/well", "the sign of the switch's own row"),
     ("/device-stage", "the ground the device's screen stands on"),
+    (
+        "/dictation-words",
+        "the live words stand in the message field, and a press on them is one into it",
+    ),
 ];
 /// What a press may always reach: it only ends there, or closes what is open.
 const ENDS: [&str; 2] = ["scrim", "surface-shield"];
