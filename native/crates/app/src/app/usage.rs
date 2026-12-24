@@ -225,6 +225,7 @@ impl State {
         self.picking
     }
 
+    #[must_use]
     pub fn filtering(&self) -> bool {
         self.filtering
     }

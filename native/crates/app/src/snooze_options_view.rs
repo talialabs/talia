@@ -14,10 +14,10 @@ use crate::settings_page::{card, heading, setting_noted};
 
 const ID: &str = "snooze-options";
 
-/// The section; none for one project, which cannot have choices of its own.
 /// Below this a row has its preview and remove button on a line of their own.
 const ONE_LINE: f32 = 592.0;
 
+/// The section; none for one project, which cannot have choices of its own.
 pub(crate) fn section(
     look: &Look,
     app: &App,
