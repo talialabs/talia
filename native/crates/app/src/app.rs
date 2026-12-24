@@ -351,7 +351,7 @@ pub struct App {
     pub(crate) still: std::cell::Cell<bool>,
     /// What the next drawing moves although nobody pressed anything.
     pub(crate) news: news::News,
-    pub(crate) list_scrolled: list_motion::Scrolled,
+    pub(crate) lists: list_motion::Lists,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -788,7 +788,7 @@ impl App {
             away: false,
             still: std::cell::Cell::new(false),
             news: news::News::default(),
-            list_scrolled: list_motion::Scrolled::default(),
+            lists: list_motion::Lists::default(),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),

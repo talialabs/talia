@@ -672,6 +672,8 @@ fn a_real_server_keeps_a_groups_icon_and_takes_a_dragged_thread() {
     until(&mut runtime, "the group", |runtime| {
         !dialog_open(runtime) && heading(runtime, "Fog, 1").is_some()
     });
+    // The heading has pushed the thread down, and a press is for what is seen under the pointer.
+    settle(&mut runtime);
     heading_menu(&mut runtime, "Fog, 1");
     choose(&mut runtime, "Edit group");
     for key in [

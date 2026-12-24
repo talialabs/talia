@@ -299,7 +299,12 @@ fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
     runtime.update(|_, _| ());
     for _ in 0..600 {
-        if !runtime.frame(FRAME) {
+        // A row that comes waits for its turn to be seen, and Rune sleeps until then.
+        let waits = |runtime: &Runtime<App>| {
+            let next = runtime.next_wake();
+            next.is_some_and(|next| next < std::time::Duration::from_millis(100))
+        };
+        if !runtime.frame(FRAME) && !waits(runtime) {
             still::watch(runtime);
             return;
         }

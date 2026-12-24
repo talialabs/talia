@@ -81,16 +81,16 @@ fn a_thread_that_leaves_fades_and_the_next_close_up() {
     full_list(&mut runtime, &[]);
     let first = top(&runtime, "t30");
     told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
-    frames(&mut runtime, 1);
+    frames(&mut runtime, 2);
     let [stays, leaves] = cards(&runtime, "t29");
     assert!(stays.is_none());
     let leaves = leaves.expect("it is seen leaving");
-    assert!(leaves.opacity < 1.0 && leaves.opacity > 0.2, "{leaves:?}");
+    assert!(leaves.opacity < 1.0 && leaves.opacity > 0.05, "{leaves:?}");
     between(top(&runtime, "t28"), first + 2.0 * PITCH, first + PITCH);
     // Nothing above it moves.
     at(top(&runtime, "t30"), first);
-    // Gone at 40 % of the time, the others still on their way.
-    frames(&mut runtime, 4);
+    // Gone at 40 % of the way, the others still on theirs.
+    frames(&mut runtime, 2);
     let [_, leaves] = cards(&runtime, "t29");
     assert!(leaves.is_none_or(|one| one.opacity < 0.05));
     between(top(&runtime, "t28"), first + 2.0 * PITCH, first + PITCH);
@@ -143,20 +143,70 @@ fn a_thread_that_goes_to_the_top_does_not_slide_over_the_others() {
     full_list(&mut runtime, &[]);
     let first = top(&runtime, "t30");
     told(&mut runtime, |shell| pin(shell, "t27"));
-    frames(&mut runtime, 1);
+    frames(&mut runtime, 2);
     let [comes, leaves] = cards(&runtime, "t27");
     let (comes, leaves) = (
         comes.expect("in its new place"),
         leaves.expect("in its old"),
     );
     assert!(comes.opacity < 0.05, "{comes:?}");
-    at(comes.rect[1], first);
+    // It drops in at the top.
+    assert!(comes.rect[1] <= first && comes.rect[1] > first - 40.0);
     assert!(leaves.rect[1] > first + 2.0 * PITCH, "{leaves:?}");
     between(top(&runtime, "t30"), first, first + PITCH);
     frames(&mut runtime, 12);
     at(top(&runtime, "t27"), first);
     at(top(&runtime, "t30"), first + PITCH);
     settle(&mut runtime);
+}
+
+/// Every row of the list from its top, whatever it is, by its name in it.
+fn lines(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+    let mut all: Vec<_> = { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .filter_map(|one| {
+            let (list, name) = one.path.rsplit_once('/')?;
+            let row = list.ends_with("/threads") && !name.contains('/');
+            row.then(|| (name.to_owned(), one.rect[1]))
+        })
+        .collect();
+    all.sort_by(|a, b| a.1.total_cmp(&b.1));
+    all
+}
+
+/// The list counts with a height for each kind of row. Were one wrong, the rows below it would
+/// jump by the difference before they glide.
+#[test]
+fn every_kind_of_row_starts_from_where_it_stood() {
+    for name in ["several", "folders", "folders-two-lines", "thread-groups"] {
+        let mut runtime = scene(name);
+        settle(&mut runtime);
+        let stood = lines(&runtime);
+        assert!(stood.len() > 2, "{name}: {stood:?}");
+        let gone = {
+            let main = runtime.state.main().expect("the main screen");
+            let open = main.thread_id().map(str::to_owned);
+            let mut rows = main.view.shell.threads.iter();
+            let one = rows.find(|row| {
+                let id = Some(&row.id) != open.as_ref();
+                id && row.section == Section::Active && stood.iter().any(|one| one.0 == row.id)
+            });
+            one.expect("a thread of the list").id.clone()
+        };
+        told(&mut runtime, |shell| put(shell, &gone, Section::Settled));
+        frames(&mut runtime, 1);
+        let starts = lines(&runtime);
+        let mut same = 0;
+        for (row, top) in &starts {
+            if let Some((_, was)) = stood.iter().find(|one| one.0 == *row) {
+                assert!((top - was).abs() < 0.75, "{name}, {row}: {top}, not {was}");
+                same += 1;
+            }
+        }
+        assert!(same > 1, "{name}: {starts:?}");
+        settle(&mut runtime);
+        assert_ne!(lines(&runtime), stood);
+    }
 }
 
 #[test]

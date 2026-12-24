@@ -6,10 +6,10 @@ use rune::{
     El, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, Tx, col, el, icon, row, row_reverse, text,
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
+use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::notice;
 
 use crate::app::beside::Block;
-use crate::app::news;
 use crate::app::notices::{Kind, Notice, Place};
 use crate::app::{App, Main};
 use crate::icons;
@@ -143,10 +143,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
         card.pin(Some(narrower), Some(down), Some(narrower), Some(-down))
             .paint_order(VISIBLE_ORDER - i16::try_from(place).unwrap_or(VISIBLE_ORDER))
     });
-    let places = &app.news.places;
     Some(
-        places
-            .moves(&news::Place::Messages, col().key(NOTICES))
+        notice::stack(comes_and_goes(col().key(NOTICES)), INSET)
             .role("region")
             .label("Notifications")
             .pin(None, Some(top(main)), Some(INSET), None)
@@ -262,8 +260,7 @@ pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
         );
     // Where not even the icon has room, the whole offer goes to the line that is cut away.
     // It has a key, because the buttons before it in the foot are not the same on every page.
-    let places = &app.news.places;
-    let undo = places.moves(&news::Place::Undo, row().key("undo"));
+    let undo = comes_and_goes(row().key("undo"));
     Some(
         notice::offer(undo)
             .grow(1.0)
@@ -300,7 +297,7 @@ fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El 
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow);
-    let card = notice::message(card);
+    let card = notice::message(card, INSET);
     // One that peeks has no width of its own: the pins that hold it make it narrower.
     if !whole {
         // Not a button, which something that takes a press would be by itself.

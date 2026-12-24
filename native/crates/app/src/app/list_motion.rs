@@ -7,71 +7,43 @@
 //! that is dragged. Everything beside the list still lands at once ([`super::news`]): what
 //! is streamed, and the buttons of a question, never move under the pointer.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
-use rune::{El, ScrollPos, Tx, el};
-use talia_native_client::tidy::Pick;
-use talia_native_parts::list;
+use rune::Tx;
+use talia_native_parts::list::{self, Rows};
 
 use super::news::Place;
-use super::{App, Main, tidy};
-use crate::sidebar::{LIST_TOP, PITCH};
+use super::{App, tidy};
 
-/// How far the list and its shelves are scrolled, by the name of each.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Scrolled(Rc<[Cell<f32>; 4]>);
+/// The list of threads and its shelves, each with its rows.
+#[derive(Clone, Default)]
+pub(crate) struct Lists {
+    pub threads: Rows,
+    pub working: Rows,
+    pub snoozed: Rows,
+    pub settled: Rows,
+}
 
-const PLACES: [&str; 4] = [LIST_TOP, "Working", "Snoozed", "Settled"];
-
-impl Scrolled {
-    fn of(&self, place: &str) -> Option<&Cell<f32>> {
-        let at = PLACES.iter().position(|one| *one == place)?;
-        self.0.get(at)
+impl Lists {
+    fn all(&self) -> [&Rows; 4] {
+        [&self.threads, &self.working, &self.snoozed, &self.settled]
     }
 
-    /// Of a shelf: its start, which stays in its place while rows come below it.
-    pub(crate) fn start(place: &str) -> El {
-        el().key(format!("{place}-start")).h(0.0)
-    }
-
-    /// Hears where `viewport` is scrolled to.
-    pub(crate) fn heard(&self, place: &'static str, viewport: El) -> El {
-        let all = self.clone();
-        viewport.on_scroll_offset(move |at: ScrollPos| {
-            if let Some(cell) = all.of(place) {
-                cell.set(at.offset[1]);
-            }
-        })
-    }
-
-    fn at(&self, place: &str) -> f32 {
-        self.of(place).map_or(0.0, Cell::get)
-    }
-
-    /// Rune opens the room of a row that comes only in a list that is told what keeps its place:
-    /// the start where the person sees it, else the first row they see.
-    fn hold(&self, main: &Main, order: &[Pick], tx: &mut Tx) {
-        for shelf in PLACES.iter().skip(1) {
-            if self.at(shelf) < 1.0 {
-                tx.keep_on_screen(format!("{shelf}-start"));
-            }
-        }
-        let scrolled = self.at(LIST_TOP);
-        if scrolled < 1.0 {
-            tx.keep_on_screen(LIST_TOP);
-            return;
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a number of rows"
-        )]
-        let first = (scrolled / PITCH).ceil() as usize;
-        if let Some(row) = order.iter().skip(first).find(|row| main.stays_in_list(row)) {
-            tx.keep_on_screen(main.row_key(&row.server, &row.thread, &row.thread));
+    /// None of them is on the window.
+    pub(crate) fn away(&self) {
+        for rows in self.all() {
+            rows.away();
         }
     }
+
+    /// The key in the window of the row that is known by `row`.
+    pub(crate) fn key_of(&self, row: &str) -> String {
+        let known = self.all().into_iter().find_map(|rows| rows.key_of(row));
+        known.unwrap_or_else(|| row.to_owned())
+    }
+}
+
+/// Whether anything moves in this window's list now.
+pub(crate) fn may_move(app: &App) -> bool {
+    !app.still.get() && !app.away && !app.is_dragging_row()
 }
 
 /// After every server on the window was heard: a list the news changed moves. Whether it does.
@@ -79,17 +51,13 @@ pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    if app.still.get() || app.away || main.sidebar_hidden || app.is_dragging_row() {
-        return false;
-    }
-    if !main.list_is_told() {
+    if !may_move(app) || main.sidebar_hidden || !main.list_is_told() {
         return false;
     }
     let order = tidy::drawn(app);
     let moves = main.list_would_move(&order, tidy::open_shelves(app));
     if moves {
         app.news.places.ask(Place::Threads, tx, list::curve());
-        app.list_scrolled.hold(main, &order, tx);
     }
     moves
 }

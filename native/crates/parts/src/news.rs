@@ -45,6 +45,12 @@ impl<P: PartialEq> News<P> {
         self.drawing.replace(self.asked.take());
     }
 
+    /// Whether `place` asked to move in this drawing.
+    #[must_use]
+    pub fn asked(&self, place: &P) -> bool {
+        self.drawing.borrow().contains(place)
+    }
+
     /// The whole window: in a drawing that news move, all of it lands at once but what [`moves`].
     ///
     /// [`moves`]: Self::moves
@@ -60,10 +66,18 @@ impl<P: PartialEq> News<P> {
     /// The part of the window that is `place`: it moves also where the rest is still, if it asked.
     #[must_use]
     pub fn moves(&self, place: &P, part: El) -> El {
-        if self.drawing.borrow().contains(place) {
+        if self.asked(place) {
             part.animated_changes()
         } else {
             part
         }
     }
+}
+
+/// A part that is itself gone when it has nothing to show. Rune asks what is gone how it was drawn
+/// last whether it may be seen going, so this one always says yes; it comes and goes where its
+/// place asked, and where a press moves the window.
+#[must_use]
+pub fn comes_and_goes(part: El) -> El {
+    part.animated_changes()
 }

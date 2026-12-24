@@ -667,6 +667,9 @@ fn a_message_slides_in_and_out_though_nobody_pressed() {
     };
     let edge = of(&runtime).expect("the message").rect;
     assert!(edge[0] + edge[2] > SIZE.0 + 100.0, "{edge:?}");
+    // It is seen whole from the start.
+    let seen = of(&runtime).expect("the message").opacity;
+    assert!(seen > 0.99, "{seen}");
     after(&mut runtime, 5);
     let half = of(&runtime).expect("the message").rect;
     after(&mut runtime, 30);
@@ -679,7 +682,9 @@ fn a_message_slides_in_and_out_though_nobody_pressed() {
     after(&mut runtime, 3);
     let leaves = of(&runtime).expect("the message that leaves");
     assert!(leaves.exiting, "{leaves:?}");
-    assert!(leaves.opacity > 0.05 && leaves.opacity < 0.95, "{leaves:?}");
+    // Also the last one goes out over the edge.
+    assert!(leaves.rect[0] > rest[0] + 60.0, "{leaves:?}");
+    assert!(leaves.opacity > 0.05 && leaves.opacity < 0.99, "{leaves:?}");
     settle(&mut runtime);
     assert!(of(&runtime).is_none());
 }

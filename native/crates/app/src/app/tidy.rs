@@ -599,22 +599,13 @@ impl Main {
         locked(&self.tidy.window).guard.moves(order, shelves)
     }
 
-    /// The row was in the list that stands.
-    pub(crate) fn stays_in_list(&self, row: &Pick) -> bool {
-        locked(&self.tidy.window).guard.is_drawn(row)
-    }
-
     pub(crate) fn own_input(&self) {
         locked(&self.tidy.window).guard.own();
     }
 
-    pub(crate) fn list_seen(&self, order: Vec<Pick>, shelves: [bool; 3], now: Millis) {
-        locked(&self.tidy.window).guard.seen(order, shelves, now);
-    }
-
-    /// The name of a row in the list, from the one it is known by.
-    pub(crate) fn row_key(&self, server: &Arc<str>, thread: &str, key: &str) -> String {
-        locked(&self.tidy.window).guard.row_key(server, thread, key)
+    /// Whether a change from the list before may be seen moving.
+    pub(crate) fn list_seen(&self, order: Vec<Pick>, shelves: [bool; 3], now: Millis) -> bool {
+        locked(&self.tidy.window).guard.seen(order, shelves, now)
     }
 
     /// Whether a press of the pointer on a row counts: not one on a row that just moved.
