@@ -4281,7 +4281,7 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   shows nothing until the server does. "Try again" of an old message and what an app of an MCP
   server sends have no such row.
 - A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
-  has its mark and "waiting to be read".
+  has its three dots (below).
 - Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
   none blinks. A file's card says "Sending…" and cannot be saved.
 - `Main::hear` gives the row its time: a key's handler knows none.
@@ -4324,3 +4324,17 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+
+## Lines of work in the conversation
+
+Refurnish's `WorkLog.tsx`: every line of the agent's work (a tool call, a group, a divider, a wake, a
+compaction, a fork marker, a notice) is `rows::work_line` (24 high, a 16 pt sign in a column of 24,
+`look::WORK`) with the space of `rows::apart` under it; none has a rule. A new kind of line uses
+both. The "Working" line keeps a rule only for a thread without a message field (one that runs under
+another), as refurnish does.
+
+A message not read yet, or still on its way, has three dots beside its bubble and no words
+(`events_view::pending` and `beside`); the words are in the help and the label. They are the one loop
+in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
+
+`turn_fold_view.rs` (the Labs switch) still has its own larger head with a rule under it.
