@@ -220,7 +220,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .children(above.map(|above| above.key("side-above")))
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
-        .children(ask::card(look, main, thread))
+        .children(ask::card(look, main, thread, app.in_field))
         .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
@@ -598,6 +598,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 .grow(1.0)
                 .flex_basis(composer::FIELD_LEAST)
                 .min_w(0.0)
+                .on_focus_within_change(composer::notes_field)
                 .child(input),
         )
         .child(

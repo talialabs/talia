@@ -81,6 +81,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     }
 }
 
+/// The keyboard came into a message field, or left it: the digits on a question's choices say so.
+pub(crate) fn notes_field(app: &mut App, within: bool, _: &mut Tx) {
+    app.in_field = within;
+}
+
 /// The least width of the message field beside its buttons.
 pub(crate) const FIELD_LEAST: f32 = 140.0;
 
@@ -167,7 +172,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .filter(|_| main.editing_queued().is_none())
                 .and_then(|thread| attachments::view(look, main, thread)),
         )
-        .children(ask::panel(look, main))
+        .children(ask::panel(look, main, app.in_field))
         .children(notice)
         .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
@@ -194,6 +199,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .grow(1.0)
                         .flex_basis(FIELD_LEAST)
                         .min_w(0.0)
+                        .on_focus_within_change(notes_field)
                         .child(field),
                 )
                 .child(

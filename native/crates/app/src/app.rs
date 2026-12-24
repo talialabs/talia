@@ -286,6 +286,8 @@ pub struct App {
     pub(crate) rename_next: Option<(Arc<str>, String)>,
     /// The control that the last press of the pointer was on ([`crate::keys::notes_control`]).
     pub(crate) pressed_control: Option<String>,
+    /// A message field has the keyboard, a pane's or a side chat's: digits are typed there.
+    pub(crate) in_field: bool,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
@@ -794,6 +796,7 @@ impl App {
             presses: crate::steady::Presses::default(),
             rename_next: None,
             pressed_control: None,
+            in_field: false,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
