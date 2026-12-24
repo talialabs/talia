@@ -13,7 +13,7 @@ use crate::pull_review::{reach, typed};
 use crate::pulls::says;
 use crate::server::{now, until};
 use crate::window::main_of;
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, settle};
 
 /// What GitHub was asked, by its name: a GraphQL operation, or method and path.
 pub(crate) fn name_of(name: &str, body: &Value) -> String {
@@ -296,8 +296,53 @@ impl Real {
         until(&mut self.runtime, words, |runtime| says(runtime, words));
     }
 
+    /// Closes, by its cross, a message that lies over what is to be pressed, as a person does: the
+    /// message takes a press there itself.
+    fn uncovers(&mut self, key: &str) {
+        loop {
+            let (x, y) = self.runtime.find(key).expect("just seen");
+            let all: Vec<_> = self.runtime.elements().into_iter().collect();
+            let over = all.iter().find(|one| {
+                let [left, top, wide, high] = one.rect;
+                one.key
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with("notice-"))
+                    && !one.exiting
+                    && (left..left + wide).contains(&x)
+                    && (top..top + high).contains(&y)
+            });
+            let Some(over) = over else { return };
+            // One that only peeks out from under another has no cross: that one goes first.
+            let cross = { all.iter() }
+                .filter(|one| one.key.as_deref() == Some("close") && !one.exiting)
+                .filter(|one| one.path.starts_with("#0/notices/"))
+                .max_by_key(|one| one.path.starts_with(&over.path));
+            let cross = cross.expect("a cross on the message in front");
+            let ([left, top, wide, high], cross) = (cross.rect, cross.path.clone());
+            // Its time may just run out. With the pointer on it the time stands still, so what is
+            // there after this stays until it is closed.
+            self.runtime
+                .pointer_move(left + wide / 2.0, top + high / 2.0);
+            settle(&mut self.runtime);
+            let stands = |runtime: &Runtime<App>| {
+                { runtime.elements().into_iter() }.any(|one| one.path == cross && !one.exiting)
+            };
+            if !stands(&self.runtime) {
+                continue;
+            }
+            self.runtime.click(&cross);
+            settle(&mut self.runtime);
+            assert!(!stands(&self.runtime), "{cross} closes it");
+            // Its place takes a press for a moment longer.
+            until(&mut self.runtime, "its place free", |runtime| {
+                runtime.find("message-gone").is_none()
+            });
+        }
+    }
+
     pub(crate) fn press(&mut self, key: &str) {
         self.sees(key);
+        self.uncovers(key);
         reach(&mut self.runtime, key);
     }
 
