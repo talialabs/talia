@@ -69,8 +69,6 @@ pub(crate) const CARD_TOP: f32 = 4.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
-/// An open shelf shows this much of itself and scrolls.
-const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 /// The lines of a block that has group headings.
@@ -149,14 +147,14 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let line = app.dragged_to(marker);
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
+    // After the last card, and scrolled with it. In a short list they stand at the foot.
     let shelves = listing.then(|| {
-        col().key("shelves").px(8.0).children(
-            [
-                (Shelf::Working, Section::Working),
-                (Shelf::Snoozed, Section::Snoozed),
-                (Shelf::Settled, Section::Settled),
-            ]
-            .into_iter()
+        let shelves = [
+            (Shelf::Working, Section::Working),
+            (Shelf::Snoozed, Section::Snoozed),
+            (Shelf::Settled, Section::Settled),
+        ];
+        let shelves = { shelves.into_iter() }
             .filter(|(_, section)| shelved || *section != Section::Working)
             .filter_map(|(which, section)| {
                 let threads = these(&|row| row.section == section);
@@ -166,8 +164,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 });
                 shelf(app, main, which, threads, settled, &hints, dark)
             })
-            .flatten(),
-        )
+            .flatten();
+        let room = el().key("above-shelves").grow(1.0);
+        [room, col().key("shelves").children(shelves)]
     });
     let wide = width(main, window);
     col()
@@ -204,9 +203,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                         .flatten(),
                 )
                 .child(list)
-                .children(empty(Marker::ActivePlaceholder)),
+                .children(empty(Marker::ActivePlaceholder))
+                .children(shelves.into_iter().flatten()),
         )
-        .children(shelves)
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(
@@ -881,9 +880,12 @@ fn shelf(
     // A closed one says with its number how many there are.
     let hidden = if open { count - threads.len() } else { 0 };
     let lines = { open.then(|| app.group_lines(main, &threads, section)) }.flatten();
-    let press = move |app: &mut App, _: &mut Tx| {
+    let press = move |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.turn_shelf(section, !open);
+        }
+        if !open {
+            app.show_shelf(section, name, tx);
         }
     };
     let heading = row()
@@ -907,7 +909,14 @@ fn shelf(
                 .font(TINY_MEDIUM)
                 .color(look.section),
         )
-        .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
+        .child({
+            let arrow = if open {
+                &icons::CHEVRON_DOWN
+            } else {
+                &icons::CHEVRON
+            };
+            icon(arrow, 12.0).color(look.section)
+        });
     let heading = match settled {
         Some((_, line)) => takes_place(
             heading.children(line.map(|line| drop_line(look, &line, 33.0))),
@@ -917,42 +926,15 @@ fn shelf(
     };
     // A closed one shows the open thread, as the web app does.
     let body = if open || holds {
-        let pitch = match which {
-            Shelf::Working => PITCH,
-            Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
-        };
-        #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let all: f32 = match &lines {
-            Some(lines) => { lines.iter() }
-                .map(|line| match line {
-                    Entry::Head(_) => thread_groups_view::HEADING,
-                    _ => pitch,
-                })
-                .sum(),
-            None => match which {
-                Shelf::Working => { threads.iter() }
-                    .map(|it| app.card_pitch(&it.server, &it.row))
-                    .sum(),
-                Shelf::Snoozed | Shelf::Settled => threads.len() as f32 * pitch,
-            },
-        };
-        let more = if hidden > 0 { SLIM_PITCH } else { 0.0 };
-        let height = (all + more).min(SHELF);
-        col()
-            .key(format!("{name}-threads"))
-            .h(height)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .child(cards(
-                name,
-                threads,
-                lines,
-                hidden,
-                arranged(main),
-                hints,
-                dark,
-            ))
+        col().key(format!("{name}-threads")).child(cards(
+            name,
+            threads,
+            lines,
+            hidden,
+            arranged(main),
+            hints,
+            dark,
+        ))
     } else {
         el()
     };
@@ -1489,6 +1471,28 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .on_press(entry)
 }
 
+/// The corner of one that rests: when it wakes, with an alarm clock, or how old it is.
+fn rests(look: &Look, thread: &ThreadRow, when: &str) -> El {
+    if thread.pending {
+        waits_to_sync(look)
+    } else if thread.section == Section::Snoozed && when != DELETING {
+        wakes(look, when)
+    } else {
+        text(when).font(TINY).color(look.faint)
+    }
+}
+
+/// When a snoozed thread wakes, which is no age: a clock says so.
+pub(crate) fn wakes(look: &Look, when: &str) -> El {
+    row()
+        .gap(4.0)
+        .items_center()
+        .role("img")
+        .label(format!("Snoozed until {when}"))
+        .child(icon(&icons::ALARM, 12.0).color(look.working))
+        .child(text(when).font(TINY).color(look.working))
+}
+
 fn slim(
     look: &Look,
     sign: El,
@@ -1551,11 +1555,7 @@ fn slim(
                             .items_center()
                             .justify_end()
                             .group_opacity(1.0, 0.0)
-                            .child(if thread.pending {
-                                waits_to_sync(look)
-                            } else {
-                                text(when).font(TINY).color(look.faint)
-                            }),
+                            .child(rests(look, thread, when)),
                     )
                     .child(
                         row()
@@ -1569,11 +1569,7 @@ fn slim(
                             .child(button),
                     ),
                 None => {
-                    let words = if thread.pending {
-                        waits_to_sync(look)
-                    } else {
-                        text(when).font(TINY).color(look.faint)
-                    };
+                    let words = rests(look, thread, when);
                     match hint {
                         Some(keys) => jump_hint(look, words, keys),
                         None => words,

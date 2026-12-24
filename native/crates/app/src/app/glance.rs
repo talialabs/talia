@@ -17,7 +17,7 @@ pub mod card;
 use super::right::Surface;
 use crate::app::Main;
 
-/// An open shelf shows four rows at a time; more of one is not asked about.
+/// So many rows of the open shelves are asked about: they come after all others in the list.
 const SHELF_ASKED: usize = 30;
 
 #[derive(Default)]

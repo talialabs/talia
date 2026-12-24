@@ -44,7 +44,7 @@ pub(crate) struct Window {
 impl Main {
     /// Where the list has this thread: without a Working shelf, and in a group, one that runs is
     /// among the active ones.
-    fn drawn_section(&self, row: &ThreadRow) -> Section {
+    pub(super) fn drawn_section(&self, row: &ThreadRow) -> Section {
         let grouped = row.group.is_some() && thread_groups::enabled(self.server_config().value());
         match row.section {
             Section::Working if grouped || !working_shelf(self) => Section::Active,

@@ -520,7 +520,8 @@ impl App {
     }
 
     /// The list scrolls to a thread that was opened, by whatever way (`sidebar/routeReveal.ts`):
-    /// once, when its row is there, and not while the pointer is on the row.
+    /// once, when its row is there, and not while the pointer is on the row. So it does when the
+    /// thread has moved to another section, unless the pointer is on the list then.
     pub(super) fn reveal_row(&mut self, tx: &mut Tx) {
         let Screen::Main(main) = &self.screen else {
             return;
@@ -530,8 +531,11 @@ impl App {
         };
         let server = self.shown_server();
         let seen = self.machines.opened_row.as_ref();
+        let section = main.thread_row().map(|row| main.drawn_section(row));
         let pending = match seen {
-            Some((of, thread, pending)) if of == server && thread == open => *pending,
+            Some((of, thread, was, pending)) if of == server && thread == open => {
+                *pending || section.is_some() && *was != section && !tx.is_hovered("thread-list")
+            }
             _ => true,
         };
         // A new thread that is being written has no row, and is not looked for once it has one.
@@ -546,6 +550,7 @@ impl App {
         let seen = (
             server.to_owned(),
             open.to_owned(),
+            section,
             pending && !draft && key.is_none(),
         );
         self.machines.opened_row = Some(seen);
@@ -555,6 +560,29 @@ impl App {
         {
             tx.scroll_into_view_in("sidebar", key);
         }
+    }
+
+    /// A shelf that was opened is in sight: as far as its last row, and its heading in any case
+    /// (`revealSidebarShelf`).
+    pub(crate) fn show_shelf(&self, section: Section, heading: &str, tx: &mut Tx) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let all = self.one_list(main);
+        let count = all.iter().filter(|it| it.row.section == section).count();
+        let rows = shelves(main, &all).into_iter();
+        let rows = { rows.filter(|(of, ..)| *of == section) }.flat_map(|(.., rows)| rows);
+        let rows: Vec<Listed> = rows.collect();
+        let last = if rows.len() < count {
+            // The row that shows more of them.
+            Some("settled-more".to_owned())
+        } else {
+            rows.last().map(|it| it.key.clone())
+        };
+        if let Some(last) = last {
+            tx.scroll_into_view_in("sidebar", last);
+        }
+        tx.scroll_into_view_in("sidebar", heading);
     }
 
     /// Narrows the list to `only`, or with none of them shows every project.

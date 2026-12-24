@@ -188,6 +188,7 @@ mod server;
 mod server_themes;
 mod settings;
 mod settings_chat;
+mod shelves;
 mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
