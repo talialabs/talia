@@ -7,6 +7,7 @@ use talia_native::app::notices::Kind;
 use talia_native::app::pull_edit::Part;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
+use talia_native_client::workflows::Pull;
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 
 use crate::pulls::{asked, press, row, says};
@@ -414,6 +415,34 @@ fn a_refused_review_keeps_its_words_and_one_never_sent_says_so() {
     reach(&mut runtime, "pull-send");
     answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
     assert_eq!(main_of(&runtime).pull_mode(), Some("comment"));
+}
+
+/// A link can write the repository in other letters than the list does: the unsent words are the
+/// same pull request's.
+#[test]
+fn a_pull_request_has_one_draft_however_its_address_is_written() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "Not sent yet");
+    let of = |repository: &str| Pull {
+        project: "p1".to_owned(),
+        host: Some("GitHub.com".to_owned()),
+        repository: repository.to_owned(),
+        number: 44,
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_pull_page(of("harbour/lighthouse"));
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pull_draft().text, "Not sent yet");
+    typed(&mut runtime, "pull-draft", ", and more");
+    turn_to(&mut runtime, 42);
+    assert_eq!(main_of(&runtime).pull_draft().text, "");
+    turn_to(&mut runtime, 44);
+    assert_eq!(
+        main_of(&runtime).pull_draft().text,
+        "Not sent yet, and more"
+    );
 }
 
 #[test]
