@@ -266,7 +266,9 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
     assert!(!before.contains(&at), "{at} in {before:?}");
     let (path, name) = chip(&runtime);
     assert_eq!(name, "Approve git push. Scroll to approval");
-    runtime.click(&path);
+    // `click` would first take the conversation back to its end, where the card is.
+    let (x, y) = runtime.find(&path).expect("the chip");
+    crate::double_press::press(&mut runtime, [x, y]);
     settle(&mut runtime);
     let waits = main_of(&runtime).thread().is_some_and(|thread| {
         { thread.items.iter() }
