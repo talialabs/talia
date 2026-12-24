@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Tries sign-requests with stand-ins for sign-mac and put-version, which have tests of their own.
+#   native/scripts/quick/sign-requests-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d)
+trap 'rm -rf "$top"' EXIT
+mkdir -p "$top/s/quick"
+cp "$here/sign-requests" "$top/s/quick/"
+export STATE=$top/state to="$top/a place"
+mkdir -p "$STATE" "$to/.quick/requests"
+cat >"$top/s/sign-mac" <<'S'
+#!/usr/bin/env bash
+echo "sign-mac $*" >>"$STATE/calls"
+[ ! -f "$STATE/refused" ] || exit 3
+if [ "$1" = --resume ]; then exit 0; fi
+mkdir -p "signed/run-$3"; echo "version $(cat "$STATE/built" 2>/dev/null || echo "0.1.0-rehearsal.11.$3")" >"signed/run-$3/about"
+S
+cat >"$top/s/put-version" <<'S'
+#!/usr/bin/env bash
+echo "put-version $2" >>"$STATE/calls"
+v=$(sed -n 's/^version //p' "$1/about"); mkdir -p "$3/$v"; echo sum >"$3/$v/SHA256SUMS"; echo "$2" >"$3/$v/new.txt"
+S
+chmod +x "$top/s/sign-mac" "$top/s/put-version"
+c=0123456789012345678901234567890123456789
+ask() { printf '%s\n%s\n%s\n' "$2" "${3:-$c}" "${4:-Lists scroll}" >"$to/.quick/requests/$1"; }
+run() { local wanted=$1 code=0; "$BASH" "$top/s/quick/sign-requests" "$to" >"$STATE/said" 2>&1 || code=$?; [ $code = "$wanted" ] || { echo "ended with $code"; cat "$STATE/said"; exit 1; }; }
+calls() { [ "$(cat "$STATE/calls" 2>/dev/null | tr '\n' ';')" = "$1" ] || { echo "called: $(cat "$STATE/calls")"; echo "not:    $1"; exit 1; }; : >"$STATE/calls"; }
+ask 1 0.1.0-rehearsal.11.1
+run 1; grep -q "into" "$STATE/said"; calls ""
+[ -f "$to/.quick/requests/1" ]
+printf 'Developer ID Application: Somebody (ABCDE12345)\nprofile\n' >"$to/.quick/signer"
+run 0; calls "sign-mac --quick $c 1 Developer ID Application: Somebody (ABCDE12345) profile;put-version Lists scroll;"
+[ -f "$to/0.1.0-rehearsal.11.1/new.txt" ] && [ ! -e "$to/.quick/work/signed/run-1" ] && [ -f "$to/.quick/done/1" ]
+# Two at once: the newer is signed, the older is not needed any more. 10 is after 9.
+ask 9 0.1.0-rehearsal.11.9; ask 10 0.1.0-rehearsal.11.10
+run 1; grep -q "11.9 is not needed any more: 0.1.0-rehearsal.11.10" "$STATE/said"; [ "$(grep -c ^sign-mac "$STATE/calls")" = 1 ]; : >"$STATE/calls"
+[ ! -e "$to/0.1.0-rehearsal.11.9" ] && [ -f "$to/.quick/failed/9" ]
+# After the next release its own are later, whatever their number.
+mkdir -p "$to/0.1.0-rehearsal.12"; touch "$to/0.1.0-rehearsal.12/SHA256SUMS"
+ask 20 0.1.0-rehearsal.11.20; run 1; calls ""
+ask 21 0.1.0-rehearsal.12.21; echo 0.1.0-rehearsal.12.21 >"$STATE/built"; run 0; : >"$STATE/calls"
+# What does not look like a request is not signed.
+ask 22 "0.1.0-rehearsal.12.22; rm x"; run 1; ask 22 0.1.0-rehearsal.12.22 abc; run 1; ask 22 0.1.0-rehearsal.12.22 $c " "; run 1
+ask "x y" 0.1.0-rehearsal.12.22; run 1; ask 22 0.1.0; run 1; calls ""
+# The run built something else than was said.
+echo 0.1.0-rehearsal.12.99 >"$STATE/built"; ask 23 0.1.0-rehearsal.12.23; run 1; ! grep -q put-version "$STATE/calls"; : >"$STATE/calls"
+# Refused by Apple: nothing is put anywhere.
+echo 0.1.0-rehearsal.12.24 >"$STATE/built"; touch "$STATE/refused"; ask 24 0.1.0-rehearsal.12.24; run 1; [ ! -e "$to/0.1.0-rehearsal.12.24" ]
+rm "$STATE/refused"; : >"$STATE/calls"
+# Broken off before: goes on, and does not sign twice.
+mkdir -p "$to/.quick/work/signed/run-24"; echo "version 0.1.0-rehearsal.12.24" >"$to/.quick/work/signed/run-24/about"
+ask 24 0.1.0-rehearsal.12.24; run 0; calls "sign-mac --resume $to/.quick/work/signed/run-24;put-version Lists scroll;"
+mkdir "$to/.quick/lock"; ask 25 0.1.0-rehearsal.12.25; run 0; calls ""; [ -f "$to/.quick/requests/25" ]
+echo "sign-requests-test: all as it should be"
