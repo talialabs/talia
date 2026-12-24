@@ -372,9 +372,7 @@ fn mover(
         return button.disabled(true);
     }
     let run = one.run.clone();
-    button.on_press(move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.move_queued(&run, down);
-        }
-    })
+    button.on_press(crate::keys::meant_for(move |main| {
+        main.move_queued(&run, down);
+    }))
 }
