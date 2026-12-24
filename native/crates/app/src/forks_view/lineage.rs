@@ -302,7 +302,9 @@ pub(crate) fn hover_card(
         .width(320.0)
         .label("About this subagent")
         .on_hover_tx(glance_card_view::hover_card_itself)
-        .child(about(look, &one, card, app.now))
+        .child(glance_card_view::keeps_presses(about(
+            look, &one, card, app.now,
+        )))
         .build_overlay(&look.kit, layer);
 }
 
