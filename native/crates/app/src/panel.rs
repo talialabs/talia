@@ -3,12 +3,14 @@
 //! context is, with the provider's limits above that.
 
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
+use talia_native_client::details_card::change_total;
 use talia_native_client::media_reference;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
 use crate::app::small_menu::Act;
 use crate::app::{App, Main};
+use crate::diff_stat::grouped;
 use crate::field::Menu;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
@@ -455,17 +457,23 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
         (changes.base.as_ref())
             .map_or_else(|| "Uncommitted".to_owned(), |base| format!("vs {base}"))
     });
-    let count = |words: String| text(words).font(SMALL_MEDIUM.mono()).color(look.muted);
-    let said = changes.zip(base.as_ref()).map_or_else(
-        || "Changes".to_owned(),
-        |(changes, base)| {
-            format!(
-                "Changes {base}: {} additions, {} deletions",
-                changes.insertions, changes.deletions
-            )
-        },
-    );
-    row()
+    let total = |sign: &str, lines: u64, ink: Color| {
+        let ink = if lines > 0 { ink } else { look.muted };
+        let words = format!("{sign}{}", change_total(lines));
+        text(words).font(SMALL_MEDIUM.mono()).color(ink)
+    };
+    // What it is against and the exact counts are not drawn: they are read out, and shown on
+    // resting on the row.
+    let exact = changes.zip(base.as_ref()).map(|(changes, base)| {
+        format!(
+            "{base}: {} additions, {} deletions",
+            grouped(changes.insertions),
+            grouped(changes.deletions)
+        )
+    });
+    let said =
+        (exact.as_ref()).map_or_else(|| "Changes".to_owned(), |exact| format!("Changes {exact}"));
+    let line = row()
         .h(28.0)
         .px(10.0)
         .items_center()
@@ -487,16 +495,13 @@ fn changed(look: &Look, changes: Option<&Changes>) -> El {
                 .color(look.title)
                 .ml(10.0),
         )
-        .child(
-            text(base.unwrap_or_default())
-                .font(SMALL_MEDIUM)
-                .color(look.muted)
-                .ml(6.0)
-                .grow(1.0)
-                .truncate(),
-        )
-        .children(changes.map(|changes| count(format!("+{}", changes.insertions))))
-        .children(changes.map(|changes| count(format!("-{}", changes.deletions)).ml(7.0)))
+        .child(el().grow(1.0))
+        .children(changes.map(|changes| total("+", changes.insertions, look.added)))
+        .children(changes.map(|changes| total("-", changes.deletions, look.removed).ml(8.0)));
+    match exact {
+        Some(exact) => line.help(exact),
+        None => line,
+    }
 }
 
 /// Compacts the context. While it cannot, it says why when the pointer rests on it.
@@ -519,18 +524,17 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
         .radius(6.0)
         .items_center()
         .justify_center()
-        .child(icon(&icons::MINIMIZE, 14.0).color(ink));
+        .fill(look.text.alpha(0.06))
+        .child(icon(&icons::MINIMIZE, 13.0).color(ink));
     if reason.is_some() {
         return button.disabled(true);
     }
+    // It asks the agent for work: the second press of a double one is not another. It stands in the
+    // card that may float over the window, so a key is taken there too.
     button
         .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.compact();
-            }
-        })
+        .hover_fill(look.text.alpha(0.1))
+        .on_press(crate::keys::meant_for(Main::compact))
 }
 
 /// What is in the card while that lies over the window.

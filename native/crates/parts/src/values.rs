@@ -192,6 +192,125 @@ pub const DIMMED: f32 = 0.64;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:31`
 pub const MIXED: f32 = 0.7;
 
+// A surface that changes its size: the pill above the composer.
+
+/// Its width glides; so does the way it comes from.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:52`
+pub const GROW_WIDE: f32 = 0.26;
+
+/// Its height glides.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:58`
+pub const GROW_HIGH: f32 = 0.24;
+
+/// Its corner turns.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:59`
+pub const GROW_CORNER: f32 = 0.22;
+
+/// It fades in.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:55`
+pub const SURFACE_SEEN: f32 = 0.15;
+
+/// It goes.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:68`
+pub const SURFACE_GONE: f32 = 0.14;
+
+/// How far below its place it comes from and goes to.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:64`
+pub const SURFACE_LOWER: f32 = 3.0;
+
+/// How small it is there.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:64`
+pub const SURFACE_SMALLER: f32 = 0.94;
+
+/// What is new in it fades in.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:388`
+pub const NEW: f32 = 0.18;
+
+/// How far below its place what is new comes from.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:394`
+pub const NEW_LOWER: f32 = 2.0;
+
+// A tooltip.
+
+/// How long the pointer rests before it opens.
+///
+/// `Base UI 1.9.0, tooltip/utils/constants.mjs:1`
+pub const TIP_WAIT: f32 = 0.6;
+
+/// For this long after one closed, the next opens at once.
+///
+/// `Base UI 1.9.0, tooltip/provider/TooltipProvider.mjs:18`
+pub const TIP_AGAIN: f32 = 0.4;
+
+/// Between it and what it names.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:157`
+pub const TIP_GAP: f32 = 4.0;
+
+/// How far it keeps inside the window.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:17`
+pub const TIP_MARGIN: f32 = 5.0;
+
+/// The widest it grows before its words wrap.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:192`
+pub const TIP_WIDE: f32 = 320.0;
+
+/// Beside its words.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:201`
+pub const TIP_PAD_WIDE: f32 = 8.0;
+
+/// Over and under its words.
+///
+/// `refurnish, apps/web/src/components/ui/tooltip.tsx:201`
+pub const TIP_PAD_HIGH: f32 = 4.0;
+
+/// Its corner: `rounded-md`, which is `--radius` less 2.
+///
+/// `refurnish, apps/web/src/index.css:1339`
+pub const TIP_ROUND: f32 = 6.0;
+
+/// The size of its words, `text-meta`.
+///
+/// `refurnish, apps/web/src/index.css:3062`
+pub const TIP_TEXT: f32 = 11.0;
+
+/// Its lines are this much of the size apart, `leading-snug`.
+///
+/// `Tailwind 4.3.3, theme.css:392`
+pub const TIP_LEADING: f32 = 1.375;
+
+/// A keycap, and its least width.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:16`
+pub const KEY_HIGH: f32 = 20.0;
+
+/// Beside what a keycap says.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:16`
+pub const KEY_PAD: f32 = 4.0;
+
+/// Between two keycaps.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:16`
+pub const KEY_GAP: f32 = 4.0;
+
+/// How much of the words' colour a keycap's ground is.
+///
+/// `refurnish, apps/web/src/components/ui/kbd.tsx:19`
+pub const KEY_GROUND: f32 = 0.07;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -259,6 +378,14 @@ pub fn slide(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.22, 1.0, 0.36, 1.0))
 }
 
+/// A surface that changes its size.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:52`
+#[must_use]
+pub fn glide(time: f32) -> Curve {
+    Curve::tween(time, Easing::cubic(0.2, 0.8, 0.2, 1.0))
+}
+
 /// The dash of a checkbox, on a square of 24.
 ///
 /// `refurnish, apps/web/src/components/ui/checkbox.tsx:48`
@@ -294,4 +421,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// fd9fc4c5400da9fd329a9e6b2b91c447f3200281d3890aa1af729e0216b3ff0b
+// 185999e485ff517a450ac3018c91ba283379e22c538d70664a7cc1a9ff813df0

@@ -7,12 +7,18 @@
 
 use std::collections::HashMap;
 
+use talia_native_client::time::Millis;
+
 /// How far apart two presses at one place are, in points of the window.
 const NEAR: f32 = 8.0;
 
 /// What a list closes and a card glides in, in seconds. A double click may take longer than that,
 /// as the system says it.
 const GLIDE: f64 = 0.7;
+
+/// What came up by itself, under a resting pointer or a hand on its way, takes no press for this
+/// long.
+pub(crate) const SHOWN_FOR: Millis = 700;
 
 /// The longest rest an answer needs after the last press, in seconds. The system's double click
 /// can be set to several, and then the button of an impatient hand would seem dead.

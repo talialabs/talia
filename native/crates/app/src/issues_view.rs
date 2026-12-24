@@ -23,6 +23,7 @@ use crate::app::{App, Main, Screen};
 use crate::diff_comments::SUBMIT_KEYS;
 use crate::icons;
 use crate::issue_links_view;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
@@ -2275,7 +2276,10 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .shortcut(SUBMIT_KEYS)
         .show_shortcut()
         .disabled(locked || empty)
-        .on_press(|app: &mut App| act(app, Main::post_comment))
+        // It stands where the button that opened the box was.
+        .on_press(keys::meant(|app: &mut App, _: &mut Tx| {
+            act(app, Main::post_comment)
+        }))
         .build(&look.kit)
         .key("issue-send");
     col()

@@ -18,11 +18,16 @@ pub fn reorder(command: &str, thread: &str, run: &str, before: Option<&str>) -> 
         "beforeRunId": before})
 }
 
-/// Gives the message other words. Its files stay: the command leaves them out.
+/// Gives the message other words. `files`, when its files are to change, is all it carries from
+/// now on: left out, the message keeps what it has.
 #[must_use]
-pub fn edit(command: &str, thread: &str, run: &str, text: &str) -> Value {
-    json!({"type": "queued-run.edit", "commandId": command, "threadId": thread, "runId": run,
-        "text": text})
+pub fn edit(command: &str, thread: &str, run: &str, text: &str, files: Option<Value>) -> Value {
+    let mut edit = json!({"type": "queued-run.edit", "commandId": command, "threadId": thread,
+        "runId": run, "text": text});
+    if let Some(files) = files {
+        edit["attachments"] = files;
+    }
+    edit
 }
 
 /// Where a move takes the run at `index` of the queue (`queuedRunMoves`): the run it goes before,

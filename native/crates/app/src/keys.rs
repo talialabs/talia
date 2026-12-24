@@ -4,8 +4,10 @@
 use std::rc::Rc;
 
 use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx, el};
+use talia_native_client::time::Millis;
 
 use crate::app::{App, Main, shortcuts};
+use crate::steady::SHOWN_FOR;
 use crate::{
     ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
@@ -46,7 +48,7 @@ pub(crate) const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"
 
 /// Those of them that lie beside the conversation for as long as one likes: the sidebar's search
 /// results and what a page asks for in the browser. They count while the keyboard is in them.
-const BESIDE: [&str; 4] = [
+pub(crate) const BESIDE: [&str; 4] = [
     "found",
     "browser-sign-in",
     "browser-files",
@@ -55,7 +57,7 @@ const BESIDE: [&str; 4] = [
 
 /// The cards that come up under the pointer. A digit is still for the question, as in the web app;
 /// any other key keeps to what one can see, and a card may hide it.
-const HOVERS: [&str; 5] = [
+pub(crate) const HOVERS: [&str; 5] = [
     "thread-card-card",
     "agent-card-card",
     "issue-card-card",
@@ -280,6 +282,24 @@ pub(crate) fn meant(
     }
 }
 
+/// A press of a button that asks first and does it on the second. From the pointer neither is
+/// heard in a row of quick presses at one place, as with [`answers`]: [`meant`] waits out the
+/// system's whole double click, which, set slow, outlasts a question that ends by itself. Nor does
+/// a press, of a key either, answer what was asked a moment ago: `asked` says since when it asks.
+pub(crate) fn confirms(
+    asked: impl Fn(&Main) -> Option<Millis> + 'static,
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        let followed = tx.press_point().is_some() && app.presses.follows();
+        let now = app.time();
+        let since = app.main().and_then(&asked);
+        if !followed && !since.is_some_and(|since| (0..SHOWN_FOR).contains(&(now - since))) {
+            act(app, tx);
+        }
+    }
+}
+
 /// [`meant`], for a press that needs the server's screen alone.
 pub(crate) fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     meant(move |app, _| {
@@ -338,8 +358,22 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    taken(app, event, tx) || keeps_window(app, event)
+}
+
+/// ⌘W closes a tab and never the window (`DesktopApplicationMenu.ts`), also where no tab may be
+/// closed, as behind a dialog. Rune asks the window to close for one that nobody took, and with
+/// the window the app ends.
+fn keeps_window(app: &App, event: &KeyEvent) -> bool {
+    let Mods {
+        cmd, shift, alt, ..
+    } = event.mods;
+    letter(event) == Some('w') && cmd && !shift && !alt && app.main().is_some()
+}
+
+fn taken(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // A question has the keyboard to itself; the window keeps its zoom.
-    if app.main().is_some_and(Main::question_has_the_keyboard) {
+    if app.main().is_some_and(Main::is_questioned) {
         return crate::app::window_frame::key(app, event);
     }
     // Behind the welcome nothing is seen, so only the window's own keys do something there.

@@ -89,7 +89,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
             false,
             |main| {
                 main.close_settings();
-                main.open_add_project();
+                main.ask_add_project();
             },
         )
     };
