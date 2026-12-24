@@ -3,6 +3,7 @@
 use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use std::sync::Arc;
+use talia_native::SIZE;
 use talia_native::app::App;
 use talia_native_client::Action;
 use talia_native_client::send::Picture;
@@ -382,8 +383,16 @@ fn a_file_dropped_on_the_conversation_goes_to_its_message() {
     std::fs::write(&note, "x").expect("written");
     let shown = runtime.elements();
     let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
-    let [x, y, w, _] = rows.expect("the conversation").rect;
-    runtime.drop_files(vec![note], Some((x + w / 2.0, y + 40.0)));
+    let [x, _, w, _] = rows.expect("the conversation").rect;
+    // In the middle of the window's height, which the conversation fills.
+    let over = Some((x + w / 2.0, SIZE.1 / 2.0));
+    // As a drag from outside goes: it comes over, then is let go. A step of it waits for the
+    // next build, hence a frame before what settles.
+    runtime.drag_files(vec![note.clone()], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    runtime.drop_files(vec![note], over);
+    runtime.frame(FRAME);
     settle(&mut runtime);
     let files: Vec<&str> = { main_of(&runtime).files().iter() }
         .map(|file| file.name.as_str())

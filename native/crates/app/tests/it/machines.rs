@@ -822,6 +822,8 @@ fn a_file_of_pairings_that_cannot_be_read_is_said() {
         let host = host_with(Store::in_home(&home), standing);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         runtime.frame(FRAME);
+        // The session is gone on with after the first frame, and drawn in the next.
+        crate::settle(&mut runtime);
         assert_eq!(says(&runtime, UNREAD), said, "{held:?}");
     }
 }
