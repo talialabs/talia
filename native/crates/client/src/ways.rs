@@ -131,6 +131,7 @@ mod tests {
             stop_asked: false,
             limited: false,
             retry_preparation: false,
+            ended: false,
         };
         let next = suggested(&json!({"runId": "two", "text": "Run the tests"})).unwrap();
         let mut runs = vec![

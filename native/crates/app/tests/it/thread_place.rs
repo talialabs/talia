@@ -6,7 +6,9 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native_client::Action;
+use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, ThreadView};
 
 use crate::window::actions;
@@ -130,7 +132,7 @@ fn a_thread_keeps_its_place_when_page_up_reached_the_top() {
     runtime.update(|_, tx| tx.blur());
     runtime.pointer_move(OVER.0, OVER.1);
     for _ in 0..40 {
-        if asked(&runtime) > 0 {
+        if runtime.find("earlier").is_some() {
             break;
         }
         runtime.key(KeyEvent::from(Key::PageUp));
@@ -214,4 +216,55 @@ fn a_thread_loads_earlier_messages_by_a_press_and_by_return() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert_eq!(asked(&runtime), so_far + 2);
+}
+
+/// How far the end of the last answer is above the lower edge of the conversation; under zero it
+/// is out of sight.
+fn room_under(runtime: &Runtime<App>) -> f32 {
+    let elements = runtime.elements();
+    let rect = |key: &str| {
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let ([_, top, _, height], last) = (rect("timeline"), rect("answer-39"));
+    top + height - (last[1] + last[3])
+}
+
+#[test]
+fn a_thread_at_its_end_stays_there_when_something_opens_beside_it() {
+    for near in [false, true] {
+        for what in ["terminal", "file", "thread"] {
+            let mut runtime = scene("turns");
+            drawn(&mut runtime);
+            if near {
+                runtime.wheel(OVER.0, OVER.1, 900.0);
+                drawn(&mut runtime);
+                runtime.wheel(OVER.0, OVER.1, -880.0);
+                drawn(&mut runtime);
+            }
+            let before = room_under(&runtime);
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("the main screen");
+                match what {
+                    "terminal" => main.new_terminal(),
+                    "file" => main.open_surface(Surface::File("src/signal.rs".into())),
+                    _ => {
+                        let own = main.thread_id().expect("a thread").to_owned();
+                        let threads = &main.view.shell.threads;
+                        let other = threads.iter().find(|one| one.id != own);
+                        let other = other.expect("another").id.clone();
+                        main.open_beside(&other, Direction::Right);
+                    }
+                }
+            });
+            for _ in 0..3 {
+                runtime.frame(FRAME);
+            }
+            let (soon, _) = (room_under(&runtime), drawn(&mut runtime));
+            let after = room_under(&runtime);
+            let told = format!("{what}, near {near}: {before} was {soon} and became {after}");
+            assert!((0.0..80.0).contains(&soon), "{told}");
+            assert!((0.0..80.0).contains(&after), "{told}");
+        }
+    }
 }

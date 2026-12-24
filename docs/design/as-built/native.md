@@ -38,6 +38,17 @@ What `native/` does with a thread. The layout of the workspace is in
   (`rows::heads` with `El::no_scroll_anchor`, in the thread and in a linked one). Rune's
   `scroll_anchor_off_top` holds nothing at the very top, so the view stays there and asks for
   every page in turn; the lists do not use it.
+- That page is asked for ahead of a reader who scrolls up, further ahead the faster they go, and
+  small pages are followed by up to three more (`client/src/earlier.rs`, the web's
+  `threadHistoryAutoLoad.ts`). The first row in sight asks too, however it came there; after a
+  failure only a press on it does.
+- A conversation within 40 points of its end counts as at its end when its size changes
+  (`Main::lost_end`): Rune holds the end only within half a point, and lets the rows glide to it.
+  A lower message field of a line or so keeps that glide.
+- "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
+  "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
+  web folds it under that line. While the user is waited for there is none; the web shows it
+  beside a question.
 - What the server sends may hold a row newer than the app, or a `null` where
   upstream writes `undefined`. The lists of the thread list and of a
   conversation are read row by row (`client/src/wire.rs`): a row that cannot
