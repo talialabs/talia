@@ -96,16 +96,144 @@ fn a_turn_a_limit_ended_says_so_once() {
             .map(str::to_owned)
             .collect()
     };
-    for switch in [false, true] {
+    for (one, labs) in [(false, false), (true, false), (false, true)] {
         runtime.update(|app, _| {
             let main = app.main_mut().expect("main");
-            main.keep_preference("turnWorkFoldEnabled", switch.into());
+            main.keep_preference("oneFoldPerTurn", one.into());
+            main.keep_preference("turnWorkFoldEnabled", labs.into());
         });
         settle(&mut runtime);
         let shown = shown(&runtime).join("\n");
         assert!(runtime.find("limit-line").is_some());
-        assert_eq!(shown.contains("Limited at"), switch, "{shown}");
+        // Without work to fold there is a line only in Labs.
+        assert_eq!(shown.contains("Limited at"), labs, "{shown}");
         assert!(!shown.contains("rate limit reached"), "{shown}");
         assert!(!shown.contains("This turn is paused"), "{shown}");
+    }
+}
+
+fn keep(runtime: &mut Runtime<App>, key: &str, value: bool) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference(key, value.into());
+    });
+    settle(runtime);
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> usize {
+    let elements = runtime.elements();
+    { elements.iter() }
+        .filter(|one| {
+            one.text
+                .as_deref()
+                .is_some_and(|text| text.starts_with(words))
+        })
+        .count()
+}
+
+#[test]
+fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
+    let home = tempfile::tempdir().expect("a folder");
+    let tall = (SIZE.0, 2_000.0);
+    let mut runtime = scene_with(home.path().to_path_buf(), "one-fold", tall, || scenes::NOW);
+    let one = [
+        "ask",
+        "drawn",
+        "blue",
+        "coloured",
+        "legend",
+        "turn-fold:r1",
+        "done",
+    ];
+    assert_eq!(rows(&runtime), one);
+    assert_eq!(
+        (says(&runtime, "Worked for"), says(&runtime, "Continued")),
+        (1, 0)
+    );
+    runtime.click("turn-fold:r1/fold");
+    settle(&mut runtime);
+    let open = rows(&runtime);
+    let at = |key: &str| open.iter().position(|row| row == key);
+    assert!(
+        at("turn-fold:r1") < at("plan") && at("plan") < at("done"),
+        "{open:?}"
+    );
+    assert!(at("coloured") < at("turn-fold:r1"), "{open:?}");
+    runtime.click("turn-fold:r1/fold");
+    settle(&mut runtime);
+    assert_eq!(rows(&runtime), one);
+
+    keep(&mut runtime, "oneFoldPerTurn", false);
+    assert_eq!(
+        (says(&runtime, "Worked for"), says(&runtime, "Continued")),
+        (1, 2)
+    );
+}
+
+/// The running turn's rows are the same with one line for each finished turn and without.
+#[test]
+fn only_finished_turns_change_with_the_setting() {
+    let home = tempfile::tempdir().expect("a folder");
+    let tall = (SIZE.0, 2_000.0);
+    let scene = "one-fold-endings";
+    let mut runtime = scene_with(home.path().to_path_buf(), scene, tall, || scenes::NOW);
+    let running = |runtime: &Runtime<App>| {
+        let rows = &main_of(runtime).rows;
+        let from = rows.iter().position(|entry| entry.row.key() == "ask-4");
+        let rows = rows[from.expect("its message")..].iter();
+        rows.map(|entry| entry.row.clone()).collect::<Vec<_>>()
+    };
+    let on = running(&runtime);
+    assert!(on.len() > 3);
+    // Those before it say how they ended.
+    for words in [
+        "Worked for",
+        "Stopped at",
+        "Stopped by you.",
+        "Failed after",
+    ] {
+        assert_eq!(says(&runtime, words), 1, "{words}");
+    }
+    // The error keeps its row, and what was stopped is told in full under the opened line.
+    let has = |runtime: &Runtime<App>, key: &str| rows(runtime).iter().any(|row| row == key);
+    assert!(has(&runtime, "broke") && !has(&runtime, "send"));
+    assert!(!has(&runtime, "stop"));
+    runtime.click("turn-fold:r2/fold");
+    settle(&mut runtime);
+    assert!(has(&runtime, "stop") && has(&runtime, "draw"));
+    keep(&mut runtime, "oneFoldPerTurn", false);
+    assert_eq!(running(&runtime), on);
+    assert_eq!(says(&runtime, "Stopped at"), 0);
+    keep(&mut runtime, "turnWorkFoldEnabled", true);
+    assert_ne!(running(&runtime), on);
+}
+
+/// An answer between two steers is there without opening anything; work is opened to.
+#[test]
+fn a_message_of_a_steered_turn_is_gone_to_where_it_stands() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_with(home.path().to_path_buf(), "one-fold", SIZE, || scenes::NOW);
+    let main = runtime.state.main_mut().expect("main");
+    let mut view = main.view.clone();
+    let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+    let mut items = thread.items.to_vec();
+    for item in &mut items {
+        let id = item.id.clone();
+        std::sync::Arc::make_mut(item).message = Some(format!("message-{id}"));
+    }
+    thread.items = items.into();
+    let id = thread.id.clone();
+    view.thread = Some(std::sync::Arc::new(thread));
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let shut = rows(&runtime);
+    for (item, opens) in [("coloured", false), ("plan", true)] {
+        let main = runtime.state.main_mut().expect("main");
+        main.open_at(&id, Some(format!("message-{item}")));
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).found_row(), Some(item));
+        let now = rows(&runtime);
+        assert!(now.iter().any(|row| row == item), "{now:?}");
+        assert_eq!(now != shut, opens, "{item}");
     }
 }
