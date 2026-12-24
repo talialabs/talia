@@ -14,6 +14,7 @@ use talia_native_client::places::actions::address;
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::copy_button;
 use crate::{browser_extras, browser_extras_more, browser_float_view, icons, pane_view};
@@ -893,7 +894,7 @@ fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .key("browser-options")
             .role("listbox")
             .label("Page select options")
-            .on_escape(|app: &mut App, _: &mut Tx| {
+            .closes(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.close_browser_choices();
                 }

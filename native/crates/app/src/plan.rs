@@ -9,6 +9,7 @@ use talia_native_client::turns::plan;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::{self, Shown};
 
@@ -39,9 +40,12 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
         .focusable(true)
         .label("Plan actions")
         .fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_plan_menu(&id);
+                if main.turns.plan_menu.is_some() {
+                    tx.focus_when_shown("plan-copy", false);
+                }
             }
         })
         .child(icon(&icons::DOTS, 16.0).color(look.text));
@@ -256,7 +260,7 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.turns.plan_menu = None;
             }

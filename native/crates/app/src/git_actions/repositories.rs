@@ -13,6 +13,7 @@ use crate::details_card_view::more;
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::scrolls;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
@@ -85,7 +86,15 @@ fn other(look: &Look, main: &Main) -> El {
         return line.aria_disabled(true);
     }
     line.focusable(true)
-        .expanded(main.repository_picker_open())
+        .opens_list(
+            main.repository_picker_open(),
+            "repositories-picker",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_git_menus();
+                }
+            },
+        )
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -115,7 +124,10 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .py(6.0)
             .child(text(words.to_owned()).font(SMALL).color(look.muted).wrap())
     };
-    let entries: Vec<El> = match main.pinnable_repositories() {
+    let all = main.pinnable_repositories();
+    // Words alone are nothing for the keyboard, so the list has it itself.
+    let bare = !matches!(&all, Some(Ok(all)) if !all.is_empty());
+    let entries: Vec<El> = match all {
         None => vec![said("Loading repositories...")],
         Some(Err(why)) => vec![said(why)],
         Some(Ok(all)) if all.is_empty() => vec![said("No other repositories")],
@@ -124,6 +136,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
     let list = col()
         .key("repositories-picker")
         .surface("menu")
+        .focusable(bare)
         .label("Other repositories")
         .w(250.0)
         .max_h(420.0)
@@ -133,7 +146,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_git_menus();
             }

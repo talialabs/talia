@@ -6,7 +6,7 @@ use talia_native_client::requests::{self, Reply};
 
 use crate::app::Main;
 use crate::app::pasted::Place;
-use crate::ask::option;
+use crate::ask::{left, named, option, reached, seen};
 use crate::keys;
 use crate::look::{Look, TINY};
 
@@ -14,6 +14,8 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let (asked, ask, question, answer) = main.side_asked(thread)?;
     let total = asked.questions.len();
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
+    let side = Some(thread.to_owned());
+    let name = named(asked, ask.index);
     let many = question.multi_select == Some(true);
     // Digits choose here only while this pane has the keyboard.
     let badges = !off && main.side_has_keyboard() == Some(thread);
@@ -36,10 +38,14 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             return row;
         }
         let thread = thread.to_owned();
-        row.on_press(keys::answers(move |app| {
+        let row = keys::comes(reached(row), format!("{name}:{index}"));
+        row.on_press(keys::answers_question(side.clone(), move |app, by_key| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.side_pick(&thread, &value, now);
+                if by_key {
+                    main.follow_pick();
+                }
             }
         }))
     });
@@ -49,17 +55,19 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
         let thread = thread.to_owned();
         // While a key waits in the field, the answer does not go and the field stays.
         let held = key == "side-answer" && blocked.is_some() || key == "side-previous" && saving;
-        Button::new(label)
+        let button = Button::new(label)
             .variant(variant)
             .control_size(ControlSize::Small)
             .disabled(off || held)
-            .on_press(keys::answers(move |app| {
+            .on_press(keys::answers_question(side.clone(), move |app, _| {
                 if let Some(main) = app.main_mut() {
                     what(main, &thread);
                 }
             }))
             .build(&look.kit)
             .key(key)
+            .press_on_return();
+        keys::comes(button, format!("{name}:{key}"))
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let next = if ask.index + 1 < total {
@@ -115,9 +123,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .role("alert")
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
+    let box_ =
+        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
     Some(
-        col()
-            .key("side-question")
+        box_.key("side-question")
+            .child(seen(Some(thread), asked, ask.index, question, &answer))
             .role("group")
             .label("Question")
             .mx(12.0)
