@@ -12,6 +12,7 @@ use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::settings_chat::hold_pictures;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, many, scene, settle};
 
@@ -619,6 +620,7 @@ fn what_an_edit_added_stays_when_its_message_starts() {
 #[test]
 fn an_edit_with_a_picture_on_its_way_is_not_closed_by_return() {
     let mut runtime = scene("queue");
+    let gate = hold_pictures(&mut runtime);
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_picture_waker(Some(Arc::new(|| {})));
     let run = main.view.thread.as_ref().expect("a thread").queued[1]
@@ -635,6 +637,7 @@ fn an_edit_with_a_picture_on_its_way_is_not_closed_by_return() {
     let main = runtime.state.main_mut().expect("the main screen");
     assert_eq!(main.editing_queued(), Some(run.as_str()));
     assert_eq!(main.pictures_coming(&key), 1);
+    drop(gate);
 }
 
 /// A waiting message of several lines is one line until it is opened.
