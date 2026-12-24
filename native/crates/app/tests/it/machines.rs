@@ -1216,6 +1216,9 @@ fn this_machine_is_said_only_of_the_server_whose_data_is_here() {
     until(&mut runtime, "both servers' threads", |runtime| {
         runtime.find("one/card").is_some() && runtime.find("two/card").is_some()
     });
+    // The filter is at the foot of the list of projects.
+    runtime.click("project-list");
+    settle(&mut runtime);
     runtime.click("machines-filter");
     settle(&mut runtime);
     let elements = runtime.elements();
