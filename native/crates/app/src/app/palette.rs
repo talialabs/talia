@@ -33,6 +33,7 @@ use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
+use crate::composer;
 use crate::labs_view;
 use crate::surfaces::beside;
 
@@ -1259,17 +1260,20 @@ impl Main {
         } else {
             Command::NewThread
         };
-        // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`).
+        // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`). "No
+        // project" has a row of its own where a thread is started.
         let here = self.thread_row().map(|row| row.project_id.as_str());
         let mut projects = self.pickable_projects();
+        projects.retain(|one| opens || !self.is_scratch(one));
         projects.sort_by_key(|one| (Some(one.id.as_str()) != here, !one.pinned));
         projects
             .into_iter()
             .map(|project| {
+                let current = !opens && Some(project.id.as_str()) == here;
                 project_offer(
                     command(project.id.clone()),
                     &project.title,
-                    &project.workspace_root,
+                    &under(current, None, &project.workspace_root),
                     vec![rank::path_term(&project.workspace_root)],
                 )
             })
@@ -1282,13 +1286,18 @@ impl Main {
         let shown = over.servers[0].0;
         let here = self.project_here();
         let threads = opens.then(|| self.candidates(Some(over)));
+        let used = |group: &Repository| {
+            let id = self.thread_row().map(|row| &row.project_id);
+            let mut members = group.members.iter();
+            members.any(|member| member.server == shown && id == Some(&member.project.id))
+        };
         let offer = |group: &Repository| {
             let here = group.members.iter().find(|member| {
                 let id = here.as_ref().map(|(id, _)| id);
                 member.server == shown && id == Some(&member.project.id)
             });
             // A new thread goes to a checkout that is not archived.
-            let open = |member: &&Member| !member.project.archived;
+            let open = |member: &&Member| offered(over, member, opens);
             let target = here
                 .filter(open)
                 .or_else(|| Some(&group.representative).filter(open))
@@ -1331,21 +1340,24 @@ impl Main {
                 let server = over.servers.iter().find(|(id, _)| *id == member.server);
                 terms.extend(server.map(|(_, screen)| screen.environment.clone()));
             }
-            let mut offer = project_offer(command, &group.label, &project.workspace_root, terms);
-            offer.entry.machine = over.machine(server);
+            // Where it is, after its machine; in a list that only chooses, "Current" before both.
+            let machine = over.machine(server);
+            let current = !opens && used(group);
+            let place = under(current, machine.as_deref(), &project.workspace_root);
+            let mut offer = project_offer(command, &group.label, &place, terms);
+            offer.entry.machine = machine;
             offer
         };
         // As in the list of one server: the one in use leads, then the pinned ones.
         let mut groups: Vec<&Repository> = { over.groups.iter() }
-            .filter(|group| group.members.iter().any(|member| !member.project.archived))
+            .filter(|group| {
+                let mut members = group.members.iter();
+                members.any(|member| offered(over, member, opens))
+            })
             .collect();
         groups.sort_by_key(|group| {
-            let used = group.members.iter().any(|member| {
-                let id = self.thread_row().map(|row| &row.project_id);
-                member.server == shown && id == Some(&member.project.id)
-            });
             let pinned = group.members.iter().any(|member| member.project.pinned);
-            (!used, !pinned)
+            (!used(group), !pinned)
         });
         groups.into_iter().map(offer).collect()
     }
@@ -1612,6 +1624,14 @@ impl Main {
                 Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
+            if palette.page == Page::NewThreadIn && self.can_start_without_project() {
+                let at = self.no_project_at(over, offers.len());
+                let terms = ["no project", "without project", "none"];
+                let mut none = action(Command::WithoutProject, "No project", &terms);
+                // It is begun on the shown server.
+                none.entry.machine = over.and_then(|over| over.machine(over.servers[0].0));
+                offers.insert(at, none.keys("chat.newWithoutProject"));
+            }
             if offers.is_empty() && palette.page == Page::NewThreadIn {
                 offers.push(add_project());
             }
@@ -1639,6 +1659,33 @@ impl Main {
             return listed;
         }
         self.palette_search(over, palette, &typed, appearance, now, around)
+    }
+
+    /// Where "No project" stands among `listed` projects (`newThreadNoProjectIndex`): first where
+    /// it is in use, else after the one in use and the pinned ones.
+    fn no_project_at(&self, over: Option<&Over>, listed: usize) -> usize {
+        let used = self.thread_row().map(|row| row.project_id.as_str());
+        let mut projects = self.view.shell.projects.iter();
+        let used = projects.find(|project| Some(project.id.as_str()) == used);
+        if used.is_some_and(|project| self.is_scratch(project)) {
+            return 0;
+        }
+        let pinned = match over {
+            Some(over) => { over.groups.iter() }
+                .filter(|group| {
+                    let mut members = group.members.iter();
+                    members.any(|one| offered(over, one, false) && one.project.pinned)
+                })
+                .count(),
+            None => {
+                let projects = self.pickable_projects();
+                let mine = projects
+                    .iter()
+                    .filter(|one| one.pinned && !self.is_scratch(one));
+                mine.count()
+            }
+        };
+        listed.min(pinned + 1)
     }
 
     /// Opens the newest thread of a project, or starts one.
@@ -1775,6 +1822,47 @@ fn pulls_terms() -> [&'static str; 20] {
 }
 
 impl App {
+    /// "New thread", by the sidebar's button or `chat.new` (`handleNewThreadClick`): at once where
+    /// there is one project it can be, else the projects of every server are offered.
+    pub(crate) fn new_thread_asked(&mut self, tx: &mut Tx) {
+        let asks = self.main().is_some_and(|main| self.asks_project(main));
+        let now = self.now;
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if asks {
+            main.open_palette(now);
+            main.palette_enter(Page::NewThreadIn);
+        } else {
+            main.new_thread();
+            composer::focus(main, tx);
+        }
+    }
+
+    fn asks_project(&self, main: &Main) -> bool {
+        // With a machine filtered out, the open thread may be one of its own.
+        if !main.hidden_servers().is_empty() {
+            return true;
+        }
+        // A filter on one project says which (`resolveScopedNewThreadProjectRef`).
+        if !folders::on(main) && main.scoped_projects().len() == 1 {
+            return false;
+        }
+        let screens: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        let without = |member: &Member| {
+            let mut screens = screens.iter();
+            screens.any(|(id, screen)| *id == member.server && screen.is_scratch(member.project))
+        };
+        let groups = self.project_groups(main);
+        let open = |group: &&Repository, scratch: bool| {
+            let mut members = group.members.iter();
+            members.any(|one| !one.project.archived && without(one) == scratch)
+        };
+        let projects = groups.iter().filter(|group| open(group, false)).count();
+        let none = groups.iter().any(|group| open(&group, true));
+        projects + usize::from(none) > 1
+    }
+
     /// The rows of the palette of `main`, the shown server's screen, as they are now: with more
     /// than one server, the threads and projects of all of them.
     pub(crate) fn palette_rows(&self, main: &Main, now: Millis) -> Listed {
@@ -1807,6 +1895,28 @@ impl App {
         };
         main.listed_over(over.as_ref(), self.appearance(), now, around)
     }
+}
+
+/// Whether a thread is offered for this checkout: not archived, and where one is started not the
+/// folder of threads without a project, which has a row of its own.
+fn offered(over: &Over, member: &Member, opens: bool) -> bool {
+    let scratch = || {
+        let mut servers = over.servers.iter();
+        servers.any(|(id, screen)| *id == member.server && screen.is_scratch(member.project))
+    };
+    !member.project.archived && (opens || !scratch())
+}
+
+/// What stands under a project's name: where it is, after its machine where there are several
+/// (`ProjectLocationDescription`).
+fn under(current: bool, machine: Option<&str>, root: &str) -> String {
+    let current = current.then_some("Current");
+    let parts = [current, machine, Some(root)];
+    parts
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
 }
 
 /// A project's row: found by its name, then by `others`.

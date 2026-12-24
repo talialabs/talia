@@ -39,6 +39,7 @@ pub(crate) fn write(runtime: &mut Runtime<App>, text: &str) {
 /// Starts a new thread and waits until a message would start it. Its id.
 fn begin(runtime: &mut Runtime<App>) -> String {
     runtime.click("new-thread");
+    crate::take_the_current(runtime);
     until(runtime, "the new thread's page", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| {

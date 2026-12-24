@@ -276,10 +276,12 @@ fn drafts_stand_at_the_head_of_the_list_and_open() {
     assert_eq!(says(&runtime), [first.to_owned(), format!("{PAINT}!")]);
     // "New thread" takes only an empty one, so both stay.
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     let new = main(&runtime).thread_id().map(str::to_owned);
     assert_eq!(main(&runtime).draft_words(), "");
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     assert_eq!(main(&runtime).thread_id().map(str::to_owned), new);
     assert_eq!(drafts(&runtime).len(), 2);
@@ -475,6 +477,7 @@ fn reply(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal
 fn open_draft_of_a_discarded_draft_opens_nothing() {
     let mut runtime = scene("tools");
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     let id = main(&runtime).thread_id().expect("a new one").to_owned();
     enter(&mut runtime, "Light the lamp");
     runtime.key(KeyEvent::from(Key::Enter));
@@ -513,6 +516,7 @@ fn a_draft_behind_a_new_tab_is_left_when_discarded() {
 fn undo_does_not_bring_back_words_that_the_started_thread_has() {
     let mut runtime = scene("tools");
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     let id = main(&runtime).thread_id().expect("a new one").to_owned();
     enter(&mut runtime, "Light the lamp");
     runtime.key(KeyEvent::from(Key::Enter));
@@ -598,6 +602,7 @@ fn an_upload_from_before_the_discard_does_not_spoil_the_file() {
 fn a_draft_that_comes_back_knows_the_branches_of_its_folder() {
     let mut runtime = scene("tools");
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     let id = main(&runtime).thread_id().expect("a new one").to_owned();
     enter(&mut runtime, "Light the lamp");
     settle(&mut runtime);
@@ -622,6 +627,7 @@ fn a_draft_that_comes_back_knows_the_branches_of_its_folder() {
 fn a_draft_that_comes_back_has_the_pull_request_checked_out_for_it() {
     let mut runtime = scene("tools");
     press(&mut runtime, "new-thread");
+    crate::take_the_current(&mut runtime);
     let id = main(&runtime).thread_id().expect("a new one").to_owned();
     enter(&mut runtime, "Light the lamp");
     let address = "https://github.com/keeper/lamp/pull/42";
