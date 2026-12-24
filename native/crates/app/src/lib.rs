@@ -1054,6 +1054,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(pull_checks_view::overlay(look, main).into_iter().flatten())
+        .children(pull_head_view::review(look, main))
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))

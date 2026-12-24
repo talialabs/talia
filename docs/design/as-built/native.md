@@ -4472,6 +4472,24 @@ the same. That also gives 8 MB to the threads the app starts for itself, such as
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
 
+## "Finish review" in a pull request's head
+
+The head's button opens the review at the button, over the page, with the keyboard on its field.
+Escape, a press beside it and its "×" close it; a review that was sent closes it too. While it is
+open the field of the Summary tab is not drawn, so there is one field and one draft. What is sent is
+unchanged. T3 Code's redesigned web app opens its composer's popover from a floating comment button
+in the detail's bottom corner (`WorkItemComposerPopover.tsx`), which "Finish review" opens too; the
+app has no such button, so the popover opens at the button that was pressed.
+
+Missing: the guide's "Finish review" (the last card of the review guide) still only goes to the
+Summary tab; T3 Code opens the same popover there.
+
+Known from the review and not repaired (read in the code, not tried): in a split view the popover
+lies in no pane, so with another pull request's composer beside it the keyboard may not be on the
+popover's field until that is clicked, and its microphone does not give the keyboard back to it.
+"Close with comment" and "Reopen with comment" leave the popover open. With two servers on the
+window, going to the other one while it is open can leave it to open again on the way back.
+
 ## A failed run is said once
 
 The row of the failed run says it, with its time and "Retry"; "Run failed" over
