@@ -557,3 +557,62 @@ fn with_the_repository_on_one_machine_no_machine_is_asked_about() {
     press(&mut runtime, "pull-checkout-worktree");
     assert_eq!(asked(&runtime, PREPARE).len(), 1);
 }
+
+fn off(runtime: &Runtime<App>, key: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| one.key.as_deref() == Some(key));
+    one.unwrap_or_else(|| panic!("no {key}")).disabled
+}
+
+/// A check of the page on two machines, one of which may do nothing: "Tower" is chosen.
+fn fix_with_a_viewer_on(viewer: &str) -> Runtime<App> {
+    let mut runtime = scene("pull-head");
+    pull_head_scenes::two_machines_of(&mut runtime.state, |app| {
+        pull_checks_scenes::open(app, false, &pull_checks_scenes::detail(), &[]);
+    });
+    let none = json!({"authenticated": true, "permissions": []});
+    let state = &mut runtime.state;
+    if viewer == "env-desk" {
+        state
+            .main_mut()
+            .expect("the main screen")
+            .note_pull_session(&none);
+    } else {
+        state
+            .scripted_aside(viewer)
+            .expect("its screen")
+            .note_pull_session(&none);
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    press(&mut runtime, "pull-more-actions");
+    reach(&mut runtime, "pull-checks");
+    runtime
+}
+
+#[test]
+fn a_fix_on_the_page_is_offered_by_the_rights_of_the_chosen_machine() {
+    let runtime = fix_with_a_viewer_on("env-tower");
+    assert!(off(&runtime, "pull-fix:1"));
+    let mut runtime = fix_with_a_viewer_on("env-desk");
+    assert!(!off(&runtime, "pull-fix:1"));
+    reach(&mut runtime, "pull-fix:1");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    assert_eq!(asked(&runtime, PREPARE).len(), 1);
+}
+
+#[test]
+fn a_chosen_machine_that_may_no_longer_check_out_says_why_nothing_started() {
+    let mut runtime = two_machines();
+    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-machine:env-tower");
+    // What it may do is heard of after the menu was drawn, and the press comes first.
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    tower.note_pull_session(&json!({"authenticated": true, "permissions": []}));
+    press(&mut runtime, "pull-checkout-worktree");
+    assert_eq!(shown_machine(&runtime), "env-tower");
+    assert!(says(&runtime, "This session may not check out on Tower"));
+    assert!(main_of(&runtime).new_draft().is_none());
+    assert!(asked(&runtime, PREPARE).is_empty());
+}
