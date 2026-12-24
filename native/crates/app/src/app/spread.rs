@@ -219,6 +219,15 @@ impl App {
             })
     }
 
+    /// The machine of this screen and whether it is connected, where another one is known: with one
+    /// machine there is nothing to tell apart.
+    pub(crate) fn only_machine(&self, main: &Main) -> Option<(String, bool)> {
+        self.several_servers().then(|| {
+            let connected = matches!(main.view.connection, Connection::Connected { .. });
+            (self.machine_name(self.shown_server(), main), connected)
+        })
+    }
+
     /// The machines that have this project of the shown server, by name; only itself where there
     /// is no other, and none for a thread without a project.
     fn machines_with(&self, project: &str) -> Vec<Choice> {
@@ -822,7 +831,7 @@ impl Main {
     /// Why the new thread cannot leave now: something of it would not come along.
     fn stays_behind(&self, id: &str) -> Option<&'static str> {
         if self.pictures_coming(id) > 0 {
-            Some("Wait for the picture to be ready.")
+            Some("Wait for the picture or file to be ready.")
         } else if self.files_coming(id) > 0 {
             Some("Wait for the dropped thread to be read.")
         } else if self.awaits_spoken_words(id) {

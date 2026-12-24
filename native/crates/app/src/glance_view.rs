@@ -27,6 +27,23 @@ const PULSE: Cycle = Cycle {
     fps: 10.0,
 };
 
+/// The colour of a word.
+pub(crate) fn ink_of(look: &Look, mark: Mark) -> Color {
+    sign(look, mark).1
+}
+
+/// `picture` as a sign that something runs. It is a picture and no more, or Rune paints a whole frame
+/// at each of its steps instead of the picture alone: what it says for a screen reader stands beside
+/// it. It holds still while the user is in another app.
+fn pulsing(look: &Look, picture: El) -> El {
+    let picture = picture.a11y_hidden();
+    if look.away.get() {
+        picture
+    } else {
+        picture.cycle(PULSE)
+    }
+}
+
 /// The web app's sign and colour of each word.
 fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
     let dark = look.kit.dark;
@@ -65,7 +82,7 @@ pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
         .gap(4.0)
         .items_center()
         .child(if matches!(mark, Mark::Working | Mark::Goal) {
-            picture.cycle(PULSE)
+            pulsing(look, picture)
         } else {
             picture
         })
@@ -119,7 +136,10 @@ pub(crate) fn marks(
             (server, thread),
             Main::open_row_terminal,
         )
-        .child(icon(&icons::TERMINAL, 12.0).color(look.added).cycle(PULSE))
+        .child(pulsing(
+            look,
+            icon(&icons::TERMINAL, 12.0).color(look.added),
+        ))
     });
     let subagents = (subagents > 0).then(|| {
         let s = if subagents == 1 { "" } else { "s" };
@@ -198,7 +218,12 @@ pub(crate) fn marks(
 
 /// The sign of the server's machine, before its name on a card (`EnvironmentMachineIcon`).
 pub(crate) fn machine(look: &Look, kind: Machine) -> El {
-    let sign = match kind {
+    el().key(format!("machine-{}", kind.wire()))
+        .child(icon(machine_sign(kind), 14.0).color(look.muted))
+}
+
+pub(crate) fn machine_sign(kind: Machine) -> &'static Icon {
+    match kind {
         Machine::Server => &icons::SERVER,
         Machine::Cloud => &icons::CLOUD,
         Machine::Linux => &icons::LINUX,
@@ -206,9 +231,7 @@ pub(crate) fn machine(look: &Look, kind: Machine) -> El {
         Machine::Laptop => &icons::LAPTOP,
         Machine::MacMini => &icons::MAC_MINI,
         Machine::MacStudio => &icons::MAC_STUDIO,
-    };
-    el().key(format!("machine-{}", kind.wire()))
-        .child(icon(sign, 14.0).color(look.muted))
+    }
 }
 
 /// The web app's colour of what was merged or done.
@@ -230,6 +253,7 @@ fn pressed(
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(label)
         .h(16.0)
         .px(2.0)

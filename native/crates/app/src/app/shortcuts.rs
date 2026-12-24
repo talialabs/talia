@@ -36,7 +36,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
 use crate::app::ways::Then;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::{
     browse_view, browser_mark_view, composer, model_picker_view, navigate_view, palette_view,
@@ -55,6 +55,9 @@ pub struct State {
     settings: settings::State,
     /// The rules whose keys the menu bar shows.
     in_menu: Option<Rc<[Rule]>>,
+    /// The bindings of this computer's server, where this one is another: keys are the same
+    /// whatever is open, as in the web app, whose are its primary environment's.
+    followed: Option<Rc<Value>>,
 }
 
 /// The end of the wait before the rows show the keys that open them.
@@ -302,7 +305,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.commit_push_by_key()
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
-        let there = main.preferred_editor().is_some();
+        let there = main.folder_preferred().is_some();
         if there {
             main.open_folder(None);
         }
@@ -762,6 +765,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
+    if command == "chat.new" && main.reaches(&command, Reach::List) {
+        if !tx.key_repeat() {
+            app.new_thread_asked(tx);
+        }
+        return true;
+    }
     if command == "themeEditor.toggle" {
         if !tx.key_repeat() {
             app.toggle_theme_editor();
@@ -884,8 +893,8 @@ impl Main {
     }
 
     /// Whether the settings are waiting for the keys of a binding.
-    fn records(&self, tx: &Tx) -> bool {
-        self.settings_page() == Some(SettingsPage::Keybindings)
+    pub(crate) fn records(&self, tx: &Tx) -> bool {
+        self.own_settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)
     }
@@ -924,7 +933,7 @@ impl Main {
 
     /// The rules in effect now.
     pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
-        let sent = &self.server_config().value()["keybindings"];
+        let sent = self.keybindings();
         if let Some((of, rules)) = &self.shortcuts.rules
             && of == sent
         {
@@ -934,6 +943,13 @@ impl Main {
         let rules: Rc<[Rule]> = shortcuts::rules(&sent).into();
         self.shortcuts.rules = Some((sent, rules.clone()));
         rules
+    }
+
+    /// The bindings that keys follow and that are shown beside what they do, as the server
+    /// sent them. The Keybindings page shows the server's own instead: it changes those.
+    pub(crate) fn keybindings(&self) -> &Value {
+        let own = &self.server_config().value()["keybindings"];
+        self.shortcuts.followed.as_deref().unwrap_or(own)
     }
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
@@ -946,9 +962,7 @@ impl Main {
             composer_focus: tx.focus_within(composer::FIELD),
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
-            composer_empty: self.draft.text.is_empty()
-                && self.pictures().is_empty()
-                && self.files().is_empty(),
+            composer_empty: self.is_message_empty(),
             turn_running: self.is_running(),
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
@@ -956,6 +970,17 @@ impl Main {
             preview_focus: tx.focus_within(PAGE) || tx.focus_within(ADDRESS),
             assistant_selection: self.citable().is_some(),
         }
+    }
+
+    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).
+    fn is_message_empty(&self) -> bool {
+        let coming = |thread| self.is_awaited(thread) || self.is_dictating_for(thread);
+        self.draft.text.trim().is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+            && self.editing_queued().is_none()
+            && self.question().is_none()
+            && !self.thread_id().is_some_and(coming)
     }
 
     /// Whether a command of this name and reach can be run where the app is.
@@ -1093,6 +1118,26 @@ impl App {
                 None => menu_bar(false, shortcuts::defaults()),
             }
         }
+    }
+
+    /// Gives every server's screen this computer's bindings. Where this computer has no server,
+    /// or it has not said yet, each keeps its own. For every `poll`, so they are compared where
+    /// they lie and copied only when they changed.
+    pub(crate) fn follow_bindings(&mut self) {
+        let theirs = (self.this_computer())
+            .and_then(|id| self.server_screen(id))
+            .filter(|main| main.server_config().loaded())
+            .map(|main| &main.server_config().value()["keybindings"]);
+        if theirs != self.bindings_here.as_deref() {
+            self.bindings_here = theirs.map(|sent| Rc::new(sent.clone()));
+        }
+        let follow = |main: &mut Main| {
+            main.shortcuts.followed.clone_from(&self.bindings_here);
+        };
+        if let Screen::Main(main) = &mut self.screen {
+            follow(main);
+        }
+        self.machines.every_parked().for_each(follow);
     }
 
     /// The menu bar is put up anew when the server's bindings changed.

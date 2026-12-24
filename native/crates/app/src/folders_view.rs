@@ -11,6 +11,7 @@ use talia_native_client::glance::Shown;
 use talia_native_client::row_layout::Layout;
 use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
+use talia_native_parts::{fold, list};
 
 use crate::app::drag::DISTANCE;
 use crate::app::folders::{Folder, Tree};
@@ -106,17 +107,12 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             .radius(3.0)
             .fill(color)
     });
-    let chevron = if folder.open {
-        &icons::CHEVRON_DOWN
-    } else {
-        &icons::CHEVRON
-    };
     let picture = app
         .server_screen(&folder.server)
         .map(|main| project_icon::of(look, main, &folder.project, 16.0));
-    let toggled = key.clone();
+    let toggled = Arc::clone(folder);
     let menu = key.clone();
-    let turned = key.clone();
+    let turned = Arc::clone(folder);
     let line = row()
         .key("folder")
         .w_full()
@@ -127,10 +123,13 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .radius(8.0)
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(said)
         .expanded(folder.open)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.toggle_folder(&toggled))
+        .on_press(move |app: &mut App| {
+            app.turn_folder(&toggled, !toggled.open);
+        })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.open_folder_menu(&menu, at);
         })
@@ -139,8 +138,8 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             let mods = event.mods;
             let plain = !(mods.alt || mods.ctrl || mods.cmd || mods.logo || mods.shift);
             match event.key {
-                Key::Right if plain => app.set_folder(&turned, true),
-                Key::Left if plain => app.set_folder(&turned, false),
+                Key::Right if plain => app.turn_folder(&turned, true),
+                Key::Left if plain => app.turn_folder(&turned, false),
                 _ => false,
             }
         })
@@ -161,13 +160,19 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         }))
         .children(dot)
         .children(count.map(|count| {
-            text(count.to_string())
-                .key("folder-count")
-                .font(TINY)
-                .color(look.faint)
-                .group_opacity(1.0, 0.0)
+            list::under(
+                text(count.to_string())
+                    .key("folder-count")
+                    .font(TINY)
+                    .color(look.faint),
+            )
         }))
-        .child(icon(chevron, 12.0).color(look.faint));
+        .child(fold::chevron(
+            &icons::CHEVRON,
+            12.0,
+            look.faint,
+            folder.open,
+        ));
     let new = {
         let folder = Arc::clone(folder);
         el().key("folder-new")
@@ -176,6 +181,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             .center()
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(format!("New thread in {name}"))
             .hover_fill(look.hover)
             .child(icon(&icons::PLUS, 14.0).color(look.muted))
@@ -189,7 +195,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .pr(24.0)
         .items_center()
         .justify_end()
-        .child(new.group_opacity(0.0, 1.0));
+        .child(list::over(new));
     let moves = app.main().is_some_and(|main| app.folders_move(main));
     let line = if moves { movable(line, folder) } else { line };
     let line = if folder.lifted {
@@ -288,6 +294,7 @@ pub(crate) fn more(look: &Look, folder: &Arc<Folder>) -> El {
             .radius(8.0)
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(words.clone())
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| app.toggle_folder_all(&key))
@@ -378,7 +385,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     let corner = match hint {
         Some(keys) => sidebar::jump_hint(look, corner, keys),
         None if held => corner.opacity(0.0),
-        None => corner.group_opacity(1.0, 0.0),
+        None => list::under(corner),
     };
     // One that rests is taken back, one that does not is put away.
     // (A folder has no rows of those that rest: they are below the folders.)
@@ -396,7 +403,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     } else if held {
         buttons
     } else {
-        buttons.group_opacity(0.0, 1.0)
+        list::over(buttons)
     };
     let one = second.is_none();
     let (beside, under) = second.unwrap_or_default();

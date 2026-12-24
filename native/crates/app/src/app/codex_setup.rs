@@ -70,11 +70,11 @@ impl Main {
 
     /// Follows the install of the managed Codex the window shows, if it shows one.
     pub(super) fn sync_codex_setup(&mut self) {
-        if self.settings_page() != Some(Page::Providers) {
+        if self.own_settings_page() != Some(Page::Providers) {
             self.codex_setup.account = None;
         }
         let wanted = self.codex_account_instance().or_else(|| {
-            (self.settings_page() == Some(Page::Providers))
+            (self.own_settings_page() == Some(Page::Providers))
                 .then(|| self.picked_provider())
                 .flatten()
                 .filter(|id| {

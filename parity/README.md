@@ -172,6 +172,10 @@ It is left out on both sides: talia has the two writers too (`write_lost_work` i
 `crates/talia-sessions/src/released.rs` ends the open calls while the run may still be storing
 what the adapter had queued), so it can write that end a second time by the same chance.
 
+A command lost with its agent's process is ended by the session's release, with its node, or first by the
+run, and then its node stays `running` for good. That too is chance on both sides. A scenario where it
+happens says why in `racingNodeEnds`; the node's end is then not compared (`lib/run/nodeends.mjs`).
+
 A delegated task's thread is named by chance, so the ids of its runs, nodes and
 provider threads, which are hashes of that name, differ. A scenario with such a
 task says why in `derived`, and those hashes are then paired up like any id

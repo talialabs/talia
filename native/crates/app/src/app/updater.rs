@@ -20,7 +20,7 @@ use talia_native_client::updater::fetch::Source;
 use talia_native_client::updater::signature;
 use talia_native_client::updater::states::{Action, Status, Update};
 use talia_native_client::updater::swap::{self, Here, NotApplied, Start, Watcher};
-use talia_native_client::updater::versions::{Needs, needs, withdrawn};
+use talia_native_client::updater::versions::{Needs, needs};
 use talia_native_client::updater::{self, Failure, Package, Ready, attempts};
 
 use super::App;
@@ -96,7 +96,8 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
         return Some(ExitCode::FAILURE);
     };
     let from = std::io::stdin().lock();
-    match swap::finish(*package, app, this, from, &Here(*package)) {
+    let world = Here::new(*package).idle(rune::system_idle_time);
+    match swap::finish(*package, app, this, from, &world) {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
         swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
             Some(ExitCode::SUCCESS)
@@ -490,7 +491,7 @@ impl App {
                 &source,
                 (*package, app),
                 (this, &version),
-                &Here(*package),
+                &Here::new(*package),
                 &given_up,
                 &mut heard,
             );
@@ -531,16 +532,15 @@ impl App {
             state.preparing = false;
             return;
         };
-        let release = state.release.as_ref();
-        let folder = release.and_then(|release| release.folder.clone());
         self.update_job("update-prepare", move |_| {
             let Installed { package, app, this } = &installed;
-            let withdrawn = folder.and_then(|folder| withdrawn(&folder, &ready.version));
-            if let Some(why) = withdrawn {
-                let why = format!("It was withdrawn. {why}");
-                return Heard::Prepared(Err(Failure::Versions(why)));
-            }
-            Heard::Prepared(swap::prepare(*package, app, this, &ready, &Here(*package)))
+            Heard::Prepared(swap::prepare(
+                *package,
+                app,
+                this,
+                &ready,
+                &Here::new(*package),
+            ))
         });
     }
 
@@ -589,6 +589,7 @@ impl App {
             notice = notice.action_tx("Open downloads", move |main, tx| {
                 open_page_in(main, &page, tx);
             });
+            notice = notice.action_goes();
         }
         main.notify(notice);
     }
@@ -637,7 +638,7 @@ impl App {
             }
             // The watcher of the last update is about to end: this is looked for again.
             Err(Failure::Busy) if is_local && !pressed => {
-                update.withdrawn();
+                update.forget_offer();
                 self.releases.in_folder = None;
             }
             Err(why) => {

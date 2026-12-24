@@ -11,9 +11,10 @@ use talia_native_client::catalog;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Outgoing;
 use talia_native_client::store::Store;
-use talia_native_client::unsent::{Editing, Lost, Message, Shelf, Unsent, over_limit};
+use talia_native_client::unsent::{Editing, Lost, Message, Shelf, Unsent, file_name, over_limit};
 
 use super::Main;
+use super::attached_words;
 use super::notices::Notice;
 
 /// Writing waits for a pause as long as this one, as the web app's does.
@@ -40,6 +41,9 @@ pub struct State {
     /// Queued messages that were being written anew when the app ended or was paired again, by
     /// thread, until the thread's queue is here.
     pub(super) edits: HashMap<String, Editing>,
+    /// What did not come back of the draft of a thread, by the name of its file, until a message
+    /// is sent from there.
+    gone: HashMap<String, Lost>,
     warned: bool,
 }
 
@@ -54,6 +58,7 @@ impl State {
         self.uploads = old.uploads;
         self.stash = old.stash;
         self.edits = old.edits;
+        self.gone = old.gone;
     }
 
     pub(super) fn stashed(&self) -> &[Unsent] {
@@ -205,6 +210,9 @@ impl Main {
     pub fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
         let (shelf, found) = Shelf::open(store, server);
         let lost = restore.then(|| lost_words(shelf.lost())).flatten();
+        if restore {
+            self.unsent.gone.clone_from(shelf.gone());
+        }
         for one in found.into_iter().filter(|_| restore) {
             if one.stashed.is_some() {
                 self.unsent.stash.push(one);
@@ -216,10 +224,17 @@ impl Main {
         }
         let stash = &mut self.unsent.stash;
         stash.sort_by_key(|one| std::cmp::Reverse(one.stashed));
+        // Over the window, which a restored layout of tabs does not take away, and over the field
+        // of each thread it is about whenever that is brought.
         if let Some(lost) = lost {
-            let said = self.notice.take();
-            self.notice = Some(said.map_or(lost.clone(), |said| format!("{said} {lost}")));
+            self.notify(Notice::error(lost).stays());
         }
+        self.every_pane(|main| {
+            let said = main.selected.as_deref().and_then(|id| main.field_says(id));
+            if said.is_some() {
+                main.notice = said;
+            }
+        });
         self.unsent.keeper = Some(Keeper::start(shelf));
     }
 
@@ -302,6 +317,22 @@ impl Main {
         all.into_values().filter(|one| !one.is_empty()).collect()
     }
 
+    /// What stands over the field of a thread when it is brought: what is not known of a message
+    /// of it, and what did not come back of its draft.
+    pub(super) fn field_says(&self, thread: &str) -> Option<String> {
+        let doubt = self.doubts_of(thread);
+        let gone = self.unsent.gone.get(&file_name(thread));
+        match (gone.copied().and_then(lost_words), doubt) {
+            (Some(gone), Some(doubt)) => Some(format!("{gone} {doubt}")),
+            (gone, doubt) => gone.or(doubt),
+        }
+    }
+
+    /// A message was sent from the thread, or it is gone: what did not come back is done with.
+    pub(super) fn forget_gone_draft(&mut self, thread: &str) {
+        self.unsent.gone.remove(&file_name(thread));
+    }
+
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
@@ -325,14 +356,21 @@ impl Main {
             pictures.append(&mut message.pictures);
             files.append(&mut message.files);
         }
+        // Their chips say what they are, so they are known before the words are shown.
+        let pictures: Vec<_> = { pictures.into_iter() }
+            .map(|picture| self.name_picture(picture))
+            .collect();
+        attached_words::note_all(&pictures, &files);
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
         }
         // What was on its way may have arrived.
         if unsent {
             let said = self.doubt_message(&thread, CLOSED);
-            let pane = self.pane_of(&thread).unwrap_or(self.pane());
-            self.in_pane(pane, |main| main.notice = Some(said));
+            // It is that thread's: one that is not shown says it when it is brought.
+            if let Some(pane) = self.pane_of(&thread) {
+                self.in_pane(pane, |main| main.notice = Some(said));
+            }
         }
         for picture in &pictures {
             self.make_thumbnail(picture);
@@ -422,11 +460,13 @@ impl Main {
         self.forget_sent(thread);
         self.side_forget(thread);
         self.unsent.edits.remove(thread);
-        self.doubts.remove(thread);
+        self.forget_doubt(thread);
+        self.forget_gone_draft(thread);
         self.fresh.remove(thread);
         self.forget_line_comments(thread);
         self.forget_keys(thread);
         self.field.forget(thread);
+        self.forget_gone(thread);
         self.field.take(thread);
         let files = self.take_files(thread);
         self.release_uploads(&files);
@@ -545,12 +585,69 @@ mod tests {
         std::fs::write(drafts.join("0.json"), "{\"version\":1,\"thr").expect("a file");
         let mut main = Main::new(Server::Scripted(Vec::new()));
         main.keep_unsent_of(&store, "server1", true);
-        let said = main.notice.clone().expect("a sentence");
+        let said = &main.notices_said()[0].1;
         assert!(
             said.starts_with("A saved draft could not be read"),
             "{said}"
         );
         assert!(drafts.join("0.json.bad").exists());
+    }
+
+    /// Half a draft of the thread "two", in the folder of `store`.
+    fn damaged(folder: &std::path::Path) -> std::path::PathBuf {
+        let drafts = folder.join("app/servers/server1/drafts");
+        std::fs::create_dir_all(&drafts).expect("a folder");
+        let file = drafts.join(file_name("two"));
+        std::fs::write(file, "{\"version\":1,\"thr").expect("a file");
+        drafts
+    }
+
+    #[test]
+    fn what_did_not_come_back_is_said_over_the_field_of_its_thread() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        damaged(folder.path());
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.keep_unsent_of(&store, "server1", true);
+        assert_eq!(main.notice, None);
+        main.switch("one");
+        assert_eq!(main.notice, None);
+        for _ in 0..2 {
+            main.switch("two");
+            let said = main.notice.clone().expect("a sentence");
+            assert!(
+                said.starts_with("A saved draft could not be read"),
+                "{said}"
+            );
+            main.switch("one");
+            assert_eq!(main.notice, None);
+        }
+    }
+
+    #[test]
+    fn what_is_not_known_to_be_sent_is_said_of_its_own_thread_only() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let one = Unsent {
+            thread: "one".to_owned(),
+            sending: vec![Message {
+                text: "Is it on?".to_owned(),
+                ..Message::default()
+            }],
+            ..Unsent::default()
+        };
+        let (mut shelf, _) = Shelf::open(&store, "server1");
+        shelf.keep(&[one]).expect("kept");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.selected = Some("two".to_owned());
+        main.keep_unsent_of(&store, "server1", true);
+        assert_eq!(main.notice, None);
+        main.switch("one");
+        let said = main.notice.clone().expect("a sentence");
+        assert!(said.starts_with("It is not known whether"), "{said}");
+        assert_eq!(main.draft_words(), "Is it on?");
+        main.switch("two");
+        assert_eq!(main.notice, None);
     }
 
     #[test]
@@ -575,6 +672,7 @@ mod tests {
         }
         let mut again = Main::new(Server::Scripted(Vec::new()));
         again.keep_unsent_of(&store, "server1", true);
+        again.switch("one");
         let said = again.notice.clone().expect("a sentence");
         assert!(
             said.starts_with("A picture or a file of a saved draft could not be read"),

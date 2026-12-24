@@ -48,6 +48,8 @@ pub(super) enum PageError {
     Unexpected(&'static str),
     #[error("the page could not be opened")]
     NotOpened,
+    #[error("the page crashed")]
+    Crashed,
 }
 
 async fn answer(
@@ -229,6 +231,8 @@ pub(super) struct Page {
     /// How often the page was given to this tab.
     answered: usize,
     loaded: bool,
+    /// The tab's renderer died: no load and no answer of the page is coming.
+    crashed: bool,
     console: Console,
     /// Somebody looks at this page as it runs: what it says to them is kept here.
     live: Option<Vec<Event>>,
@@ -263,12 +267,15 @@ impl Page {
             body,
             answered: 0,
             loaded: false,
+            crashed: false,
             console: Console::default(),
             live: None,
             dropped: None,
             app: false,
             left: false,
         };
+        // So that a tab that crashes says so (`Inspector.targetCrashed`).
+        page.call("Inspector.enable", json!({})).await?;
         page.call("Page.enable", json!({})).await?;
         page.call("Runtime.enable", json!({})).await?;
         page.call("Log.enable", json!({})).await?;
@@ -367,6 +374,7 @@ impl Page {
     fn heard(&mut self, event: &Event) {
         match event.method.as_str() {
             "Page.loadEventFired" => self.loaded = true,
+            "Inspector.targetCrashed" => self.crashed = true,
             "Fetch.requestPaused" => self.paused(&event.params),
             // The web app's frame may show no dialog, so each is turned down at once.
             "Page.javascriptDialogOpening" if self.live.is_some() => {
@@ -483,12 +491,21 @@ impl Page {
 
     /// One call to the page, attending to what it says meanwhile.
     pub async fn call(&mut self, method: &'static str, params: Value) -> Result<Value, PageError> {
+        // A crash already heard (in `attend`, say): no answer of the tab is coming.
+        if self.crashed {
+            return Err(PageError::Crashed);
+        }
         let reply = answer(self.connection.send(&self.session, method, params), method);
         tokio::pin!(reply);
         loop {
             tokio::select! {
                 biased;
-                Some(event) = self.events.recv() => self.heard(&event),
+                Some(event) = self.events.recv() => {
+                    self.heard(&event);
+                    if self.crashed {
+                        return Err(PageError::Crashed);
+                    }
+                }
                 done = &mut reply => return done,
             }
         }
@@ -506,6 +523,9 @@ impl Page {
             return Err(PageError::NotOpened);
         }
         while !self.loaded {
+            if self.crashed {
+                return Err(PageError::Crashed);
+            }
             let event = self.events.recv().await.ok_or(PageError::Gone)?;
             self.heard(&event);
         }
@@ -640,6 +660,73 @@ mod tests {
             read[20],
             ("warning", "3 more console messages were omitted.")
         );
+    }
+
+    /// A browser that answers every call, and whose tab crashes once it is sent to the page.
+    async fn crashing_browser(theirs: tokio::io::DuplexStream) -> std::io::Result<()> {
+        use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+        let (reader, mut writer) = tokio::io::split(theirs);
+        let mut reader = BufReader::new(reader);
+        let mut message = Vec::new();
+        loop {
+            message.clear();
+            if reader.read_until(0, &mut message).await? == 0 {
+                return Ok(());
+            }
+            message.pop();
+            let Ok(call) = serde_json::from_slice::<Value>(&message) else {
+                continue;
+            };
+            let result = match call["method"].as_str().unwrap_or_default() {
+                "Target.createTarget" => json!({ "targetId": "T" }),
+                "Target.attachToTarget" => json!({ "sessionId": "S" }),
+                "Page.navigate" => json!({ "frameId": "T", "loaderId": "L" }),
+                _ => json!({}),
+            };
+            let mut out = json!({ "id": call["id"], "result": result }).to_string();
+            out.push('\0');
+            if call["method"] == "Page.navigate" {
+                let crashed =
+                    json!({ "method": "Inspector.targetCrashed", "sessionId": "S", "params": {} });
+                out.push_str(&crashed.to_string());
+                out.push('\0');
+            }
+            writer.write_all(out.as_bytes()).await?;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_picture_of_a_page_whose_tab_crashes_as_it_loads_fails_at_once_as_a_crash() {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let (reader, writer) = tokio::io::split(ours);
+        let connection = Connection::start(reader, writer);
+        tokio::spawn(crashing_browser(theirs));
+        let body = Encoded::of(b"<img src='http://127.0.0.1:1/x'>");
+        let mut page = Page::open(&connection, "C", body, 400, 1, "dark")
+            .await
+            .unwrap();
+        // Far less than the 20 s a picture is given.
+        let loaded = tokio::time::timeout(std::time::Duration::from_secs(1), page.load("")).await;
+        let failed = loaded.expect("the load still waits for a tab that crashed");
+        assert!(matches!(failed, Err(PageError::Crashed)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_live_page_whose_tab_crashed_fails_its_next_call_at_once_as_a_crash() {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let (reader, writer) = tokio::io::split(ours);
+        let connection = Connection::start(reader, writer);
+        tokio::spawn(crashing_browser(theirs));
+        let body = Encoded::of(b"<p>hi</p>");
+        let mut page = Page::open(&connection, "C", body, 400, 1, "dark")
+            .await
+            .unwrap();
+        let _ = page.load("").await;
+        // The browser would still answer, but a crashed tab is not asked again.
+        let called = page
+            .call("Runtime.evaluate", json!({ "expression": "1" }))
+            .await;
+        assert!(matches!(called, Err(PageError::Crashed)));
     }
 
     #[test]

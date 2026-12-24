@@ -1,10 +1,12 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
+use crate::tables;
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
-use talia_native_client::commits::pulls::{self, Detail, PullRef};
+use rune_kit::{Button, ButtonVariant, Markdown};
+use talia_native_client::commits::pulls::{self, Detail, PullRef, checks_words};
 use talia_native_client::pull_branch;
+use talia_native_client::pullwork;
 use talia_native_client::workflows::about;
 
 use crate::app::commits::pulls::{Page, Stack};
@@ -27,30 +29,64 @@ pub(crate) fn web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
-/// `#12: Title`, which opens the page.
-pub fn card_row(look: &Look, pull: &PullRef) -> El {
+/// The row of the thread's pull request, which opens the page. Once the request has been read,
+/// its title is the request's, and what its checks came to stands under it.
+pub fn card_row(look: &Look, pull: &PullRef, read: Option<&Detail>) -> El {
     let url = pull.url.clone();
-    let label = pull.label();
-    row()
-        .key("thread-pull")
-        .role("button")
-        .focusable(true)
-        .label(label.clone())
-        .h(28.0)
-        .px(8.0)
+    // A draft's checks and those of one in conflict are not what is to be done about it.
+    let checks = read
+        .filter(|detail| !detail.is_draft && !pullwork::conflicting(detail))
+        .and_then(|detail| {
+            let state = pull_branch::checks_state(&detail.checks)?;
+            Some((state, checks_words(&detail.checks)))
+        });
+    let headed = read.filter(|detail| checks.is_some() || pullwork::action(detail).is_some());
+    let label = headed.map_or_else(
+        || pull.label(),
+        |detail| format!("#{} {}", pull.number, detail.title),
+    );
+    let title = row()
+        .h(if checks.is_some() { 20.0 } else { 28.0 })
         .gap(8.0)
-        .radius(7.0)
         .items_center()
-        .hover_fill(look.hover)
         .child(icon(&icons::PULL_REQUEST, 14.0).color(colour(look, pull.state.as_deref())))
         .child(
-            text(label)
+            text(label.clone())
                 .font(SMALL)
                 .color(look.text)
                 .grow(1.0)
                 .min_w(0.0)
                 .truncate(),
-        )
+        );
+    let said = checks
+        .as_ref()
+        .map_or_else(|| label.clone(), |(_, words)| format!("{label}, {words}"));
+    let checks = checks.map(|(state, words)| {
+        let (sign, color) = match state {
+            "passing" => (&icons::CIRCLE_CHECK, look.done),
+            "failing" => (&icons::FAILED, look.failed),
+            _ => (&icons::CIRCLE_DOT, look.waiting),
+        };
+        // Under the title, past the request's sign and its gap.
+        row()
+            .h(18.0)
+            .pl(22.0)
+            .gap(5.0)
+            .items_center()
+            .child(icon(sign, 13.0).color(color))
+            .child(text(words).font(TINY).color(look.muted).truncate())
+    });
+    col()
+        .key("thread-pull")
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .px(8.0)
+        .py(if checks.is_some() { 1.0 } else { 0.0 })
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(title)
+        .children(checks)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let Some(main) = app.main_mut() else { return };
             if main.opens_pulls_here() {
@@ -117,7 +153,7 @@ pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
 }
 
 fn linked(look: &Look, key: String, words: &str) -> Markdown {
-    look.typeset(Markdown::new(words), words)
+    look.typeset(tables::markdown(words, false), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
@@ -149,7 +185,7 @@ pub(crate) fn waiting(look: &Look, words: &str) -> El {
     row()
         .gap(8.0)
         .items_center()
-        .child(Spinner::new().size(14.0).color(look.muted).build(&look.kit))
+        .child(look.spinner(14.0, look.muted))
         .child(text(words.to_owned()).font(SMALL).color(look.muted))
 }
 
@@ -240,7 +276,11 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
             page,
             detail,
         ))
-        .children(crate::pull_talk_view::composer(look, main, detail))
+        .children(
+            // Not twice: it is open at the button.
+            crate::pull_talk_view::composer(look, main, detail)
+                .filter(|_| !main.pull_review_at_button()),
+        )
 }
 
 /// The workflow runs about it (`WorkflowRunsAbout`).

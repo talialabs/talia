@@ -1,0 +1,65 @@
+# What can break that the Mac app takes the next version by itself. When one of these is not as it was in the last green
+# run of update-trial.yml, `cut` makes no version of the commit until that run is green for it. Folders count whole. In
+# doubt something belongs here.
+# Not here, because nearly every commit changes them, and then every version would wait for the trial:
+# native/crates/app/src/app.rs, native/crates/app/src/lib.rs, app/dictation and Cargo.lock of the server. The trial that runs
+# every day has them. Also not a path: the build image of the Mac, which `cut` compares by itself.
+
+# The updater, what it offers, the first start, how the app starts, ends and comes back.
+native/crates/client/src/updater.rs
+native/crates/client/src/updater
+native/crates/client/src/releases.rs
+# Its download, and the team whose signature it takes.
+native/crates/client/src/transport.rs
+native/crates/client/src/store.rs
+native/crates/client/src/first_run.rs
+native/crates/client/src/first_run
+native/crates/client/src/command_link.rs
+native/crates/app/src/main.rs
+native/crates/app/src/app/updater.rs
+native/crates/app/src/app/updater
+native/crates/app/src/app/releases.rs
+native/crates/app/src/app/first_run.rs
+native/crates/app/src/app/outside.rs
+native/crates/app/src/app/file_tools/quit.rs
+native/crates/app/src/app/trial.rs
+native/crates/app/src/updater_view.rs
+native/crates/app/src/release_view.rs
+# The server inside the app: its start, its end, the words that say its version.
+crates/talia-server/src/main.rs
+crates/talia-server/src/lib.rs
+crates/talia-server/src/run.rs
+crates/talia-server/src/options.rs
+crates/talia-server/src/version.rs
+crates/talia-server/src/bootstrap.rs
+crates/talia-server/src/launcher.rs
+crates/talia-server/src/runtime_state.rs
+crates/talia-server/src/service.rs
+crates/talia-server/src/service_env.rs
+crates/talia-service
+crates/talia-mac
+# Packing and signing.
+native/icon
+native/scripts/mac-app
+native/scripts/mac-app.entitlements
+native/scripts/mac-icon
+native/scripts/sign-mac
+native/scripts/check-version
+native/scripts/put-version
+native/scripts/server-programs
+native/scripts/cut
+scripts/release
+.github/workflows/cut.yml
+.github/workflows/release.yml
+# Rune, what else is built in, the toolchain and cargo's settings.
+native/vendor
+native/Cargo.toml
+native/Cargo.lock
+native/.cargo
+.cargo
+Cargo.toml
+rust-toolchain.toml
+# The trial itself.
+.github/workflows/update-trial.yml
+native/scripts/mac-update-trial
+native/scripts/update-trial-paths

@@ -1,6 +1,7 @@
 //! The rows of the open thread: from the view, with what the user has opened.
 
 use super::*;
+use crate::agent_sign::{self, Account};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::agent::{Agent, title};
 use talia_native_client::thread::agent_model::{self, Place};
@@ -211,12 +212,25 @@ impl Main {
         let places = self.thread_row().zip(child).map_or_else(Vec::new, |pair| {
             agent_model::elsewhere(place(pair.0), place(pair.1))
         });
+        // A linked machine's accounts are not known here.
+        let account = match agent.remote {
+            Some(_) => None,
+            None => agent_sign::plain(&self.catalog().list, instance).map(Account::keep),
+        };
         subagent::Told {
+            account,
             attention,
             model,
             title: child.map_or_else(|| agent.title.clone(), |child| title(&child.title)),
             about,
             places,
+        }
+    }
+
+    /// Closes it if it is open.
+    pub(crate) fn fold(&mut self, key: &str) {
+        if self.open.contains(key) {
+            self.toggle(key);
         }
     }
 

@@ -25,7 +25,21 @@ const DETAILS: f32 = 40.0;
 /// The tiles, then the rows; nothing when there is nothing attached.
 pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let (pictures, files) = (main.pictures_for(thread), main.files_for(thread));
-    if pictures.is_empty() && files.is_empty() {
+    // The chip of a file in the words says what its row would, but for the reason it did not arrive.
+    let rows = files.iter().filter_map(|file| {
+        // A voice message is a player, any other file a row.
+        match voice_duration(&file.name, file.mime, file.bytes.len()) {
+            Some(total) => Some(recording_view::chip(look, main, thread, file, total)),
+            None if !matches!(file.upload, Upload::Failed(_))
+                && main.stands_in_words(thread, file) =>
+            {
+                None
+            }
+            None => Some(line(look, thread, file)),
+        }
+    });
+    let rows: Vec<El> = rows.collect();
+    if pictures.is_empty() && rows.is_empty() {
         return None;
     }
     let tiles = pictures.iter().enumerate();
@@ -39,19 +53,13 @@ pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .gap(8.0)
             .children(tiles)
     });
-    let rows = (!files.is_empty()).then(|| {
+    let rows = (!rows.is_empty()).then(|| {
         col()
             .key("files")
             .role("list")
             .label("Attached files")
             .gap(4.0)
-            .children(files.iter().map(|file| {
-                // A voice message is a player, any other file a row.
-                match voice_duration(&file.name, file.mime, file.bytes.len()) {
-                    Some(total) => recording_view::chip(look, main, thread, file, total),
-                    None => line(look, thread, file),
-                }
-            }))
+            .children(rows)
     });
     Some(
         col()

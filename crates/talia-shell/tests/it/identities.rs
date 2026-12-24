@@ -14,6 +14,7 @@ use talia_kernel::Cause;
 use talia_kernel::testing::FakeSink;
 use talia_shell::{Form, ProjectChange, ProjectShells, ShellReader, Trims};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::fixture::{Filled, projects};
 
@@ -48,6 +49,16 @@ impl ProjectShells for Looked {
     async fn enriched(&self) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
         let resolved = locked(&self.resolved).clone();
         Ok((self.list().await?, resolved))
+    }
+
+    fn identify_known(&self, project: &mut OrchestrationProjectShell) {
+        let listed = locked(&self.listed);
+        if let Some(known) = listed
+            .iter()
+            .find(|it| it.workspace_root == project.workspace_root)
+        {
+            project.repository_identity = known.repository_identity.clone();
+        }
     }
 
     fn resolutions(&self) -> BoxStream<'static, String> {
@@ -158,6 +169,71 @@ async fn a_snapshot_holds_what_is_known_and_frames_follow() -> Result<()> {
     assert_eq!(client.next().await?, theirs[3]);
     client.resolve(root).await?;
     assert_eq!(client.next().await?, numbered(&theirs[4]));
+    Ok(())
+}
+
+/// A project changes before its repository is looked up, and the lookup ends
+/// `lookup` later: the two frames that are sent for it, and how long after the
+/// change each came.
+async fn after_a_change(lookup: u64) -> Result<Vec<(Value, u128)>> {
+    let fixture = recorded()?;
+    let mut client = Client::subscribe(json!({})).await?;
+    for _ in 0..2 {
+        client.next().await?;
+    }
+    let project = projects(&fixture["projects"])?.remove(2);
+    let changed = Instant::now();
+    client.change.send(ProjectChange {
+        sequence: 8,
+        project_id: project.id.as_str().to_owned(),
+        project: Some(project),
+    })?;
+    // The lookup ends on its own, so that each frame is taken as it comes.
+    let later = projects(&fixture["later"])?;
+    let (looked, resolve) = (Arc::clone(&client.projects), client.resolve.clone());
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(lookup)).await;
+        *locked(&looked.listed) = later;
+        resolve.send("/work/unasked".to_owned())
+    });
+    let mut sent = Vec::new();
+    for _ in 0..2 {
+        let item = client.next().await?;
+        sent.push((item, changed.elapsed().as_millis()));
+    }
+    Ok(sent)
+}
+
+/// The kind of each frame and when it came, and whether the project's row holds
+/// its repository.
+fn told(sent: &[(Value, u128)]) -> (Vec<(&str, u128)>, bool) {
+    let kinds = sent
+        .iter()
+        .map(|(item, at)| (item["kind"].as_str().unwrap_or_default(), *at));
+    let identified = sent.iter().any(|(item, _)| {
+        item["kind"] == "project.updated" && item["project"]["repositoryIdentity"].is_object()
+    });
+    (kinds.collect(), identified)
+}
+
+// As `ws.ts` has it: the rows wait 50 ms and the lookups 25 ms of their own, and
+// what is ready first goes first. A client drops a lookup's frame for a project
+// it does not know yet, so the row holds what is known when it is sent.
+#[tokio::test(start_paused = true)]
+async fn a_lookup_that_is_ready_before_the_project_goes_first() -> Result<()> {
+    let sent = after_a_change(10).await?;
+    let expected = vec![("snapshot", 35), ("project.updated", 50)];
+    assert_eq!(told(&sent), (expected, true));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lookup_that_is_ready_after_the_project_follows_it() -> Result<()> {
+    let sent = after_a_change(60).await?;
+    let expected = vec![("project.updated", 50), ("snapshot", 85)];
+    assert_eq!(told(&sent), (expected, false));
+    let brought = &sent[1].0["snapshot"]["projects"][0]["repositoryIdentity"];
+    assert!(brought.is_object());
     Ok(())
 }
 

@@ -42,7 +42,7 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 use crate::access;
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
-use crate::catalog::{self, Branch, Catalog};
+use crate::catalog::{self, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::details_card::forward::{self, Forward};
@@ -60,6 +60,7 @@ use crate::shell::{ShellFold, ShellView};
 use crate::snapshot;
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::threads::Ref;
 use crate::time::Millis;
 use crate::transport::Trust;
 use crate::vcs::{self, Changes};
@@ -230,6 +231,8 @@ pub enum Action {
         folder: PathBuf,
         name: String,
         bytes: Arc<[u8]>,
+        /// In place of a file of this name: the person was asked about it. Else beside it.
+        over: bool,
     },
     /// Takes a picture of a window ([`crate::snapshot`]). Answered by an [`Event::Answered`].
     SnapShot {
@@ -364,7 +367,7 @@ pub struct View {
     /// What a message can be run with. The app fills it from the configuration it follows.
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
-    pub branches: Arc<(String, Vec<Branch>)>,
+    pub branches: Arc<(String, Vec<Ref>)>,
 }
 
 pub struct Client {
@@ -772,7 +775,8 @@ impl Worker {
                         folder,
                         name,
                         bytes,
-                    } => self.save(number, folder, name, bytes),
+                        over,
+                    } => self.save(number, folder, name, bytes, over),
                     Action::SnapShot {
                         number,
                         desktop,
@@ -879,7 +883,8 @@ impl Worker {
                         folder,
                         name,
                         bytes,
-                    } => self.save(number, folder, name, bytes),
+                        over,
+                    } => self.save(number, folder, name, bytes, over),
                     Action::SnapShot {
                         number,
                         desktop,
@@ -1131,10 +1136,15 @@ impl Worker {
     }
 
     /// Writes a downloaded file beside the socket: a disk can be slow.
-    fn save(&self, number: u64, folder: PathBuf, name: String, bytes: Arc<[u8]>) {
+    fn save(&self, number: u64, folder: PathBuf, name: String, bytes: Arc<[u8]>, over: bool) {
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::task::spawn_blocking(move || {
-            let answer = match crate::browse::write_new(&folder, &name, &bytes) {
+            let written = if over {
+                crate::browse::write_over(&folder.join(&name), &bytes)
+            } else {
+                crate::browse::write_new(&folder, &name, &bytes)
+            };
+            let answer = match written {
                 Ok(path) => Ok(Value::String(path.display().to_string())),
                 Err(error) => Err(Refusal {
                     tag: String::new(),

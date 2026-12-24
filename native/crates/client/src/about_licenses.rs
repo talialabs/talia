@@ -175,6 +175,7 @@ mod tests {
             "tokio",
             "rune",
             "T3 Code",
+            "refurnish",
             "Fonts and grammars that Rune brings",
         ] {
             assert!(all.iter().any(|entry| entry.name == name), "{name}");

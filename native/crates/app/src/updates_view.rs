@@ -8,7 +8,7 @@ mod install;
 pub(crate) use install::install;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Spinner};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 
@@ -226,7 +226,7 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                 row()
                     .gap(8.0)
                     .items_center()
-                    .child(Spinner::new().size(12.0).color(look.muted).build(&look.kit))
+                    .child(look.spinner(12.0, look.muted))
                     .child(text("Updating").font(SMALL_MEDIUM).color(look.text)),
             )
             .child(
@@ -239,43 +239,17 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
     }
 }
 
-/// The server's part of the sidebar: an update of it, or that one is due.
+/// The server's part of the sidebar: an update of it that was begun on its page, or failed.
 fn server(look: &Look, main: &Main) -> Option<El> {
-    if let Some(run) = main.updates.run() {
-        return Some(frame(look, "server-update").child(run_block(look, main, run, "")));
-    }
-    let offer = main.server_offer()?;
-    let from_to = format!("{}: {} → {}", main.server_label(), offer.from, offer.to);
-    let restart = matches!(offer.way, Way::Run { .. } if offer.denial.is_none()).then(|| {
-        line(
-            restarts(main.running_threads(), offer.continues),
-            look.muted,
-        )
-    });
-    let words = format!("Update to {}", offer.to);
-    Some(
-        frame(look, "server-update")
-            .role("group")
-            .label("Server update available")
-            .child(
-                text("Server update available")
-                    .font(SMALL_MEDIUM)
-                    .color(look.text),
-            )
-            .child(line(from_to, look.muted))
-            .children(restart.map(|restart| restart.key("server-update-restarts")))
-            .child(action(look, main, &offer, "", &words)),
-    )
+    let run = main.updates.run()?;
+    Some(frame(look, "server-update").child(run_block(look, main, run, "")))
 }
 
-/// What became of the updates of the programs, or which are behind.
+/// What became of the updates of the programs.
 fn programs(look: &Look, main: &Main) -> Option<El> {
     if let Some(pill) = main.update_pill() {
         let (mark, color) = match pill.tone {
-            Tone::Loading => (
-                Spinner::new().size(12.0).color(look.muted).build(&look.kit),
-                look.text,
-            ),
+            Tone::Loading => (look.spinner(12.0, look.muted), look.text),
             Tone::Warning => (icon(&icons::WARNING, 14.0).color(look.waiting), look.text),
             Tone::Error => (icon(&icons::WARNING, 14.0).color(look.failed), look.failed),
             Tone::Success => (icon(&icons::CIRCLE_CHECK, 14.0).color(look.done), look.text),
@@ -316,37 +290,7 @@ fn programs(look: &Look, main: &Main) -> Option<El> {
                 .child(row().gap(6.0).items_center().child(open).children(dismiss)),
         );
     }
-    let behind = update::outdated(main.providers_said());
-    let first = behind.first()?["instanceId"].as_str()?.to_owned();
-    let names: Vec<String> = { behind.iter() }
-        .map(|one| driver_name(one["driver"].as_str().unwrap_or_default()).to_owned())
-        .collect();
-    let words = format!("Agent update available: {}", update::listed(&names));
-    Some(
-        frame(look, "provider-updates").child(
-            row()
-                .key("update-outdated")
-                .role("button")
-                .focusable(true)
-                .label(words.clone())
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted))
-                .child(
-                    text(words)
-                        .font(TINY)
-                        .color(look.text)
-                        .wrap()
-                        .min_w(0.0)
-                        .grow(1.0),
-                )
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.show_outdated(&first);
-                    }
-                }),
-        ),
-    )
+    None
 }
 
 /// What the sidebar says about updates, if anything.
@@ -582,6 +526,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     col()
         .key("about-page")
         .gap(10.0)
+        .child(crate::logo::whole(look).mb(14.0))
         .child(heading(look, "App"))
         .child(
             card(

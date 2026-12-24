@@ -3,13 +3,14 @@
 
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
+use crate::left::Left as _;
 use crate::opened::opened_in_pane;
+use crate::prose::Prose as _;
+use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{
-    Button, ButtonVariant, ControlSize, Markdown, SegmentedControl, TextArea, TextInput,
-};
+use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
@@ -19,6 +20,7 @@ use talia_native_client::workflows::Pull;
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Rewriting, Sub, Wording};
 use crate::app::pages::Page;
 use crate::app::{App, Main, Screen};
+use crate::diff_comments::SUBMIT_KEYS;
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -187,7 +189,9 @@ pub(crate) fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> 
 fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
     let open = main.issues.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "issue-menu", |app: &mut App| {
+            act(app, Main::close_issue_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
 }
 
@@ -211,6 +215,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .surface("menu")
+        .focus_group()
         .label(label.to_owned())
         .w(250.0)
         .max_h(420.0)
@@ -222,7 +227,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .box_shadow(look.raised_shadow)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_issue_menu))
+        .closes(|app: &mut App| act(app, Main::close_issue_menu))
         .children(rows)
 }
 
@@ -232,6 +237,11 @@ pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> 
         el().w(14.0)
             .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
     });
+    led_entry(look, key, words, on, tick)
+}
+
+/// A line of a list with `lead`, a tick's place or a sign, before its words.
+fn led_entry(look: &Look, key: String, words: &str, on: Option<bool>, lead: Option<El>) -> El {
     let line = row()
         .key(key)
         .role(match on {
@@ -246,7 +256,7 @@ pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> 
         .radius(7.0)
         .items_center()
         .hover_fill(look.hover)
-        .children(tick)
+        .children(lead)
         .child(
             text(words.to_owned())
                 .font(SMALL)
@@ -271,7 +281,7 @@ fn head(look: &Look, words: &str) -> El {
 }
 
 /// The page in its pane, which is `wide` points across.
-pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
     let list = [Some(controls(look, main)), page_notice(look, main)];
     let list = list.into_iter().flatten().chain([col()
@@ -302,7 +312,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 app,
                 main,
                 dark,
-                pages_view::beside_width(wide),
+                pages_view::beside_width(window, wide),
             )),
     });
     let beside = pull.or_else(|| {
@@ -323,7 +333,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         app,
         main,
         dark,
-        wide,
+        (window, wide),
         ("issues-page", "issues-column", Page::Issues),
         list,
         beside,
@@ -1226,22 +1236,42 @@ fn linked(look: &Look, main: &Main, opened: &Opened) -> [El; 2] {
 
 fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
     let of = id.to_owned();
-    let mut rows = vec![
-        entry(look, "issue-reload".to_owned(), "Refresh", None).on_press(move |app: &mut App| {
-            act(app, |main| {
-                main.close_issue_menu();
-                main.load_issue(&of, true);
-            });
-        }),
-    ];
+    let signed = |key: String, words: &str, sign: &'static Icon, color: Color| {
+        let sign = icon(sign, 14.0).color(color);
+        led_entry(look, key, words, None, Some(sign))
+    };
+    let rule = |key: &str| {
+        el().key(key.to_owned())
+            .h(1.0)
+            .mx(4.0)
+            .my(4.0)
+            .fill(look.line)
+    };
+    let refresh = signed(
+        "issue-reload".to_owned(),
+        "Refresh",
+        &icons::RESET,
+        look.muted,
+    );
+    let mut rows = vec![refresh.on_press(move |app: &mut App| {
+        act(app, |main| {
+            main.close_issue_menu();
+            main.load_issue(&of, true);
+        });
+    })];
     if let Some(detail) = &opened.detail {
-        for next in detail.moves() {
+        // Each state with its sign, set apart: one press moves the issue there.
+        let moves = detail.moves();
+        rows.extend((!moves.is_empty()).then(|| rule("issue-rule-moves")));
+        for next in moves {
             let (of, name) = (id.to_owned(), next.name.clone());
+            let (sign, color) = state_sign(look, next);
             rows.push(
-                entry(look, format!("move:{name}"), &next.name, None)
+                signed(format!("move:{name}"), &next.name, sign, color)
                     .on_press(move |app: &mut App| act(app, |main| main.move_issue(&of, &name))),
             );
         }
+        rows.push(rule("issue-rule-host"));
         let entry_words = format!(
             "Open {} on {}",
             detail.entry.display_key,
@@ -1249,17 +1279,21 @@ fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
         );
         let url = detail.entry.url.clone();
         rows.push(
-            entry(look, "issue-open-host".to_owned(), &entry_words, None).on_press(
-                move |app: &mut App, tx: &mut Tx| {
-                    let refused = tx.open_url(&url).is_err();
-                    act(app, |main| {
-                        main.close_issue_menu();
-                        if refused {
-                            main.notify(Notice::error("Unable to open link").text(url.to_string()));
-                        }
-                    });
-                },
-            ),
+            signed(
+                "issue-open-host".to_owned(),
+                &entry_words,
+                &icons::EXTERNAL,
+                look.muted,
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let refused = tx.open_url(&url).is_err();
+                act(app, |main| {
+                    main.close_issue_menu();
+                    if refused {
+                        main.notify(Notice::error("Unable to open link").text(url.to_string()));
+                    }
+                });
+            }),
         );
     }
     dropdown(look, main, "issue-actions", "Actions", rows)
@@ -1580,7 +1614,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
     let words = &*talia_native_client::pull_html::readable(words);
-    look.typeset(Markdown::new(words), words)
+    look.typeset(tables::markdown(words, false), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
@@ -1729,6 +1763,7 @@ fn heading(look: &Look, id: &str, opened: &Opened, detail: &Detail, title: &str)
             true
         })
         .build(&look.kit)
+        .prose()
         .key(TITLE_FIELD);
     let empty = editor.field.text.trim().is_empty();
     col()
@@ -1810,6 +1845,7 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
                 true
             })
             .build(&look.kit)
+            .prose()
             .key(BODY_FIELD)
     };
     col()
@@ -1947,7 +1983,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
         .size(24.0, 22.0)
-        .expanded(open)
+        .opens_list(open, "issue-menu", move |app: &mut App| act(app, close))
         .on_press(move |app: &mut App| act(app, |main| toggle(main, &toggled)));
     let menu = open.then(|| {
         let scrim = crate::floats::scrim(
@@ -1983,7 +2019,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .fill(look.raised)
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
-            .on_escape(move |app: &mut App, _: &mut Tx| act(app, close))
+            .closes(move |app: &mut App| act(app, close))
             .children(choices)
             .anchored(
                 pane_view::way_back(how.main, &key),
@@ -2197,7 +2233,6 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let locked = blocked.is_some() || opened.posting;
     let empty = main.issues.comment.text.trim().is_empty();
     let field = TextArea::new(&main.issues.comment)
-        .spellcheck(true)
         .label("Add a comment")
         .placeholder(blocked.unwrap_or("Leave a comment"))
         .width(None)
@@ -2208,6 +2243,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .on_edit(comment_field)
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::post_comment))
         .build(&look.kit)
+        .prose()
         .key(COMMENT);
     let audience = detail.comment_audiences.then(|| {
         let public = main.issues.goes_public(id);
@@ -2236,6 +2272,8 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let send = Button::new("Comment")
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
+        .shortcut(SUBMIT_KEYS)
+        .show_shortcut()
         .disabled(locked || empty)
         .on_press(|app: &mut App| act(app, Main::post_comment))
         .build(&look.kit)

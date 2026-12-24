@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{El, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::shell::ThreadRow;
+use talia_native_parts::list;
 
 use crate::app::one_list::RowHints;
 use crate::app::threads::drafts::DraftRow;
@@ -95,14 +96,14 @@ fn one(
     let buttons = row().absolute(0.0, 0.0).w_full().h(20.0).justify_end();
     let buttons = match &hint {
         Some(keys) => buttons.child(sidebar::jump_hint(look, el().size(20.0, 20.0), keys)),
-        None => buttons.group_opacity(0.0, 1.0).child(discard),
+        None => list::over(buttons).child(discard),
     };
     let hinted = hint.is_some();
     let cornered = move |mark: El| {
         if hinted {
             mark.opacity(0.0)
         } else {
-            mark.group_opacity(1.0, 0.0)
+            list::under(mark)
         }
     };
     let pieces = Pieces {
@@ -131,6 +132,10 @@ fn one(
         .role("listitem")
         .label(format!("{}, Unsent draft, {project}", draft.preview))
         .focus_selected(draft.open)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .hover_group()
         .radius(8.0)
         .fill(fill)

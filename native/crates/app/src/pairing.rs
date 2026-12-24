@@ -1,14 +1,32 @@
 //! The first screen: the link a server prints when it starts.
 
-use rune::{El, Tx, col, text};
+use rune::{El, Key, KeyEvent, Mods, Tx, col, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Pairing, Phase, Screen};
 use crate::environments;
+use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 
 pub const FIELD: &str = "link";
+
+/// Escape puts away "Add environment", as it closes the web app's dialog: what "Cancel" does,
+/// and only where that button is. Not under a question that lies over the page.
+pub(crate) fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let offered = matches!(&app.screen, Screen::Pairing(pairing)
+        if !matches!(pairing.phase, Phase::Unopened { .. } | Phase::Replace { .. }));
+    let asked = app.ssh.asked().is_some()
+        || app.quit_question().is_some()
+        || app.parting().is_some()
+        || (app.updater.asking() && app.updater.update().is_some());
+    let leaves = offered && !asked && event.key == Key::Escape && event.mods == Mods::NONE;
+    let leaves = leaves && !tx.key_repeat() && app.can_go_back();
+    if leaves {
+        app.leave_pairing(tx);
+    }
+    leaves
+}
 
 pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     let look = app.look(dark);
@@ -63,6 +81,14 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .wrap(),
         )
         .child(code);
+    let wanted = pairing.expected.as_ref().map(|(_, name)| {
+        text(format!(
+            "Give the code of {name}. Another server is refused."
+        ))
+        .font(TINY)
+        .color(look.muted)
+        .wrap()
+    });
     // Not for a field that a link filled: a Return on its way would connect to where it leads.
     let field = if pairing.filled.is_none() {
         opened(field, FIELD)
@@ -166,6 +192,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .radius(16.0)
                 .fill(look.raised)
                 .box_shadow(look.raised_shadow)
+                .children((!more).then(|| logo::large(look)))
                 .child(text(title).role("heading").font(HEADING).color(look.text))
                 .children(
                     (!more)
@@ -176,6 +203,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(saved)
                 .children(said)
                 .children(unsaved)
+                .children(wanted)
                 .child(field)
                 .child(or_code)
                 .children(linked)

@@ -237,6 +237,24 @@ fn a_question_given_up_adds_nothing_and_is_not_asked_again_by_itself() {
     assert!(runtime.find("ssh-add").is_some());
 }
 
+/// "Pair again" of a machine that is reached over SSH says what to do, with its form filled in.
+#[test]
+fn pairing_an_ssh_machine_again_fills_in_how_it_is_reached() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    let id = added(&mut runtime);
+    runtime.update(|app, tx| app.pair_machine_again(&id, tx));
+    crate::settle(&mut runtime);
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    assert_eq!(form.host.text.to_string(), "devbox");
+    let said = runtime.state.machines.said().unwrap_or_default();
+    assert!(
+        said.contains("press \u{201c}Add environment\u{201d}"),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_broken_connection_is_signed_in_again() {
     let machines = Machines::new();
@@ -272,16 +290,22 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     let id = question.question.id;
     assert!(question.question.words.contains("SHA256:of-the-test"));
 
-    // Return trusts nothing.
+    // Return trusts nothing: the keyboard is on "Cancel", which it presses.
     runtime.frame(FRAME);
     runtime.key(KeyEvent::from(Key::Enter));
     crate::settle(&mut runtime);
-    let still = runtime
-        .state
-        .ssh
-        .asked()
-        .map(|(asked, _)| asked.question.id);
-    assert_eq!(still, Some(id));
+    assert!(!asked(&runtime) && !runtime.state.ssh.adding());
+    assert!(Saved::read(&store).machines.is_empty());
+
+    // The host's name is still in the form.
+    runtime.click("ssh-add");
+    until(&mut runtime, "the question again", asked);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    // After a "yes" the script would have gone on to the password, and signed in.
+    assert!(question.question.words.contains("SHA256:of-the-test"));
+    assert!(!machines.folder.path().join("master").exists());
+    assert_ne!(question.question.id, id);
+    let id = question.question.id;
 
     // A press at once is nobody's who has read it.
     runtime.frame(FRAME);

@@ -117,7 +117,7 @@ impl Main {
 
     /// Called when a page of the settings is opened or left.
     pub(super) fn sync_diagnostics(&mut self) {
-        let shown = self.settings_page() == Some(Page::Diagnostics);
+        let shown = self.own_settings_page() == Some(Page::Diagnostics);
         let was = self.upkeep.diagnostics.access.is_some() || self.upkeep.diagnostics.due.is_some();
         if !shown {
             if let Some(number) = self.upkeep.diagnostics.live.take() {
@@ -135,7 +135,7 @@ impl Main {
             Source::Own(SESSION.to_owned()),
             |_| None,
             |main, file| {
-                if main.settings_page() != Some(Page::Diagnostics) {
+                if main.own_settings_page() != Some(Page::Diagnostics) {
                     return;
                 }
                 let session = file
@@ -462,7 +462,7 @@ impl Main {
                 }
             }
         }
-        if self.settings_page() == Some(Page::Diagnostics) {
+        if self.own_settings_page() == Some(Page::Diagnostics) {
             self.ask_processes();
         }
     }
@@ -651,7 +651,7 @@ impl Main {
         self.upkeep.diagnostics.saved = None;
         let payload = settings::patch("observability", Value::Object(changed));
         self.save_settings(payload, |main, refused| {
-            if main.settings_page() != Some(Page::Diagnostics) {
+            if main.own_settings_page() != Some(Page::Diagnostics) {
                 return;
             }
             main.upkeep.diagnostics.saving = false;

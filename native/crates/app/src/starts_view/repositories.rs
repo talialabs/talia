@@ -97,6 +97,7 @@ pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
             let inside = one.inside.as_ref().filter(|inside| **inside != one.name);
             line(
                 look,
+                main,
                 format!("repository:{}", one.path),
                 one.name.clone(),
                 Some(on),
@@ -147,7 +148,7 @@ pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
             .child(field(look, input, "repository-base"))
     });
     let every = |key: &str, name: &'static str, all: bool, done: bool| {
-        line(look, key.to_owned(), name.into(), None)
+        line(look, main, key.to_owned(), name.into(), None)
             .child(words(look, name))
             .disabled(done)
             .on_press(move |app: &mut App, _: &mut Tx| {

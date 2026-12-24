@@ -1,11 +1,13 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
+use std::rc::Rc;
+
 use rune::{
-    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration, Tx,
-    col, el, icon, row, text,
+    El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration,
+    TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Spinner, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
@@ -13,24 +15,28 @@ use talia_native_client::time::Millis;
 use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
+use talia_native_client::shortcuts::Context;
 use talia_native_client::turns::resume;
 
 use crate::app::continuation::Resume;
+use crate::app::missing_folder::MISSING;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
+use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
-    pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
 
 /// Escape in the field comes after every menu, card and dialog.
-const LAST: EscapeBand = EscapeBand::new("message", -100);
+pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
@@ -71,6 +77,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
+    } else if link.contains("](t3-context://v1/image/") {
+        // Of one that is not here: what is has its own (`attached_words.rs`).
+        Some(&icons::PICTURE)
+    } else if link.contains("](t3-context://v1/file/") {
+        Some(&icons::FILE)
     } else if link.starts_with('$') {
         Some(&icons::ZAP)
     } else if link.starts_with('@') || link.starts_with('[') && !link.contains("](t3-") {
@@ -80,6 +91,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     }
 }
 
+/// The keyboard came into a message field, or left it: the digits on a question's choices say so.
+pub(crate) fn notes_field(app: &mut App, within: bool, _: &mut Tx) {
+    app.in_field = within;
+}
+
 /// The least width of the message field beside its buttons.
 pub(crate) const FIELD_LEAST: f32 = 140.0;
 
@@ -87,8 +103,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
+    let thread = main.thread_id().unwrap_or_default();
+    let signs = Rc::new(main.attached_signs(look, thread));
+    let pictures = Rc::clone(&signs);
     let field = TextArea::new(&main.draft)
-        .spellcheck(true)
         .label("Message")
         .placeholder(
             main.prompt_suggestion()
@@ -101,6 +119,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Delete takes out the chip behind the caret, which stays where it is.
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && let Some(thread) = main.thread_id().map(str::to_owned)
+            {
+                main.follow_chips(&thread);
+            }
+        })
         // Also a press that moves no caret is the person's.
         .on_input_press(|app: &mut App, _, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -111,13 +137,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
+        .pill_image(move |link| pictures.picture(link))
+        .pill_style(move |link| signs.style(link))
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(crate::app::quotes::copy_of)
         .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
             };
-            if main.open_mention(link) {
+            let thread = main.thread_id().map(str::to_owned);
+            if main.open_mention(link)
+                || thread.is_some_and(|thread| main.open_attached(&thread, link))
+            {
                 return true;
             }
             let opened = main.open_comment(link, [press.x, press.y]);
@@ -129,6 +160,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
+        .prose()
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
@@ -154,6 +186,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
@@ -166,7 +199,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .filter(|_| main.editing_queued().is_none())
                 .and_then(|thread| attachments::view(look, main, thread)),
         )
-        .children(ask::panel(look, main))
+        .children(ask::panel(look, main, app.in_field))
         .children(notice)
         .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
@@ -193,6 +226,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .grow(1.0)
                         .flex_basis(FIELD_LEAST)
                         .min_w(0.0)
+                        .on_focus_within_change(notes_field)
                         .child(field),
                 )
                 .child(
@@ -214,7 +248,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .child(action(look, main, app.now)),
                 ),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
+        .children(
+            choose::menu(look, main, app.now).filter(|_| !elsewhere && main.menu_of().is_none()),
+        );
     let card = col()
         .key("composer")
         .w_full()
@@ -278,15 +314,120 @@ fn typed(app: &mut App, _: &mut Tx) {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.chips_for_links();
+        if let Some(thread) = main.thread_id().map(str::to_owned) {
+            main.follow_chips(&thread);
+        }
         main.typed(now);
     }
+}
+
+/// What is typed or pasted while nothing has the keyboard, such as after a press on the
+/// conversation, goes to the end of the message, whose field has the keyboard from then on
+/// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
+pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_some() {
+        return false;
+    }
+    let mods = event.mods;
+    let pastes = mods.cmd && !mods.alt && keys::letter(event) == Some('v');
+    let letter = match &event.key {
+        Key::Text(typed) if !(mods.cmd || mods.ctrl || mods.alt || mods.logo) => {
+            Some(typed.clone()).filter(|typed| typed.chars().count() == 1)
+        }
+        _ => None,
+    };
+    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+        return false;
+    };
+    // Beside a diff or a page it is the message of the same thread.
+    let pane = main.talk_pane();
+    let written = main.with_pane(pane, |main| {
+        let answered = main.ask().is_some_and(|ask| ask.responding);
+        let takes = main.is_drawn() && takes_text(main) && !answered;
+        main.thread_id().filter(|_| takes).map(str::to_owned)
+    });
+    let Some(thread) = written.flatten() else {
+        return false;
+    };
+    if main.meant_for_gone() || !main.takes_thread_keys() {
+        return false;
+    }
+    let Some(letter) = letter else {
+        let event = event.clone();
+        keys::uncovered_beside(tx, move |app, tx| {
+            pasted_beside(app, pane, thread, &event, tx)
+        });
+        return true;
+    };
+    // The digits of a question, the letters of a new tab, and the one command whose key a letter
+    // can be. The button that had the keyboard may have gone with a question's answer, and the
+    // second of two presses of Space was meant for that.
+    if ask::takes_digit(main, &letter)
+        || surfaces::opens_with(main, event)
+        || letter == " " && main.question().is_some()
+        || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
+    {
+        return false;
+    }
+    keys::uncovered_beside(tx, move |app, tx| {
+        at_end(app, pane, &thread, tx, |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.draft.insert(&letter);
+            }
+        });
+    });
+    true
+}
+
+/// ⌘V beside the field: as in it, but at the end of the message.
+fn pasted_beside(app: &mut App, pane: PaneId, thread: String, event: &KeyEvent, tx: &mut Tx) {
+    if paste(app, event, &thread) {
+        return at_end(app, pane, &thread, tx, |_, _| {});
+    }
+    let plain = event.mods.shift;
+    tx.read_clipboard(move |app: &mut App, content, tx| {
+        if content.text().is_empty() && content.image().is_none() {
+            return;
+        }
+        at_end(app, pane, &thread, tx, |app, tx| {
+            if !plain && crate::writing_view::pasted(app, content, tx) {
+                return;
+            }
+            if let Some(main) = app.main_mut() {
+                main.paste_plain(content.text());
+            }
+        });
+    });
+}
+
+/// Writes at the end of the message of `thread`, if its pane still shows that, and gives the
+/// field the keyboard.
+fn at_end(
+    app: &mut App,
+    pane: PaneId,
+    thread: &str,
+    tx: &mut Tx,
+    write: impl FnOnce(&mut App, &mut Tx),
+) {
+    pane_view::act_in(app, pane, |app| {
+        let Some(main) = { app.main_mut() }.filter(|main| main.thread_id() == Some(thread)) else {
+            return;
+        };
+        let end = main.draft.text.len();
+        main.draft.set_caret(end);
+        pane_view::focus_now(main, tx, FIELD, false);
+        write(app, tx);
+        typed(app, tx);
+    });
 }
 
 /// The keys the field does not take as text: those of an open list, the other way of sending, and
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
+        && (main.suggestion_key(event, tx)
+            || crate::ways_view::key(main, event)
+            || crate::new_thread::field_key(main, event, tx))
     {
         return true;
     }
@@ -307,14 +448,22 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     thread.is_some_and(|thread| paste(app, event, &thread))
 }
 
-/// Escape in the field, when nothing that lies over the window was there to be closed
-/// (`deferEscapeStop` in `useChatShortcuts.ts`). The field alone would only lose the keyboard:
-/// here Escape also stops the turn.
-fn escape(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = { app.main_mut() }.filter(|main| main.editing_queued().is_some()) {
-        main.cancel_queued_edit();
-    } else if !keys::key(app, &KeyEvent::from(Key::Escape), tx) {
-        tx.blur();
+/// Escape in a message field, also a side chat's, when nothing that lies over the window was there
+/// to be closed (`deferEscapeStop` in `useChatShortcuts.ts`). The thread's own stops the turn, but
+/// only while it is empty. The field keeps the keyboard, whatever comes of it: it would lose it by
+/// itself, and the next Escape would then stop a turn while words stand in it.
+pub(crate) fn escape(app: &mut App, tx: &mut Tx) {
+    let several = app.main_mut().is_some_and(|main| {
+        let side = main.side_has_keyboard().map(str::to_owned);
+        let field = match &side {
+            Some(thread) => main.side_field(thread),
+            None => Some(&mut main.draft),
+        };
+        field.is_some_and(TextEdit::clear_extra_carets)
+    });
+    // More than one caret becomes one again, as in every field of this app.
+    if !several {
+        keys::key(app, &KeyEvent::from(Key::Escape), tx);
     }
 }
 
@@ -354,6 +503,15 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let does = main.return_does(command, shift);
+    // A held Return approved, say, and the field has the keyboard since: that sends no draft.
+    if matches!(does, Return::Send { .. }) && tx.key_repeat() {
+        return true;
+    }
+    // Nor does the second of two presses, the first of which answered what was here before.
+    let (clock, wait) = (tx.clock(), tx.double_click_interval());
+    if matches!(does, Return::Send { .. }) && !main.return_settled(None, clock, wait) {
+        return true;
+    }
     // A link's words are not sent by a key until the person has touched them.
     if matches!(does, Return::Send { .. }) && main.holds_linked() {
         return true;
@@ -398,21 +556,18 @@ fn attach(look: &Look, main: &Main, on: bool) -> El {
 pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
     let asked_from = app.place();
     let pane = app.main().map(Main::pane);
-    tx.open_files(
-        FileDialogOptions::default(),
-        move |app: &mut App, chosen, _: &mut Tx| {
-            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                return;
-            };
-            // The files were chosen for the thread the button was pressed on.
-            if app.place() == asked_from
-                && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
-            {
-                main.attach_files(&paths);
-            }
-            app.leave_pane(entered);
-        },
-    );
+    dialogs::open_several(tx, FileDialogOptions::default(), move |app, paths| {
+        let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+            return;
+        };
+        // The files were chosen for the thread the button was pressed on.
+        if app.place() == asked_from
+            && let Some(main) = app.main_mut()
+        {
+            main.attach_files(&paths);
+        }
+        app.leave_pane(entered);
+    });
 }
 
 /// What the empty field says.
@@ -431,7 +586,6 @@ fn placeholder(main: &Main) -> &'static str {
     match waiting.map(|one| one.waiting.reply) {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
-        None if main.is_running() => "Add to what it is doing",
         None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }
@@ -468,6 +622,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     // being rewound. While files are on their way it can be pressed all the same, and goes when
     // they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
+    // Nor into one whose folder is gone; a waiting message can be changed all the same.
+    let missing = (!editing && main.missing_folder().is_some()).then_some(MISSING);
+    let held = missing.or(held);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
@@ -478,7 +635,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
     let can = can && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
-    let queues = main.follow_up_queues(false);
+    let by_default = main.follow_up_queues(false);
+    // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
+    let queues = main.follow_up_queues(main.command_held);
     // While the history is offered for compaction, Send does that first.
     let offer = main
         .compaction_offer()
@@ -507,17 +666,40 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if queues => send.help(format!("{} with Return steers instead", keys::MOD)),
-        None if main.is_running() => {
-            send.help(format!("{} with Return queues it instead", keys::MOD))
-        }
+        None if main.is_running() => send.help(other_way(main, by_default)),
         None => send,
     };
     if can {
-        send.on_press(keys::meant(|app, tx| sends(app, tx, Main::send)))
+        send.on_press(keys::meant(|app, tx| {
+            // With ⌘ (Ctrl) the other of queue and steer (`handleSubmitMessage`).
+            let other = tx.mods().cmd;
+            sends(app, tx, move |main, tx| {
+                main.send_as(tx, main.follow_up_queues(other));
+            });
+        }))
     } else {
         send
     }
+}
+
+/// `dispatchTooltip`: what a click does while a turn runs, and what does the other.
+fn other_way(main: &Main, by_default: bool) -> String {
+    let (click, other) = if by_default {
+        ("queue", "steer")
+    } else {
+        ("steer", "queue")
+    };
+    // As the keys are bound while the field has the keyboard and a turn runs.
+    let context = Context {
+        mac: cfg!(target_os = "macos"),
+        composer_focus: true,
+        turn_running: true,
+        composer_requires_modifier: matches!(main.return_does(false, false), Return::Line),
+        ..Context::default()
+    };
+    let keys = palette_view::keys_while(main, "composer.sendAlternate", context)
+        .map_or_else(String::new, |keys| format!(" or {keys}"));
+    format!("Click to {click}, {}-click{keys} to {other}", keys::MOD)
 }
 
 /// "Resume thread", in the place of the button that sends.
@@ -529,7 +711,7 @@ fn resume(look: &Look, offer: &Resume) -> El {
         "Resume thread"
     };
     let button = if offer.busy {
-        let spinner = Spinner::new().size(14.0).color(look.muted);
+        let spinner = look.spinner(14.0, look.muted);
         el().key("resume")
             .role("button")
             .label(name)
@@ -538,7 +720,7 @@ fn resume(look: &Look, offer: &Resume) -> El {
             .radius(10.0)
             .center()
             .fill(look.code)
-            .child(spinner.build(&look.kit))
+            .child(spinner)
     } else {
         round(look, "resume", name, &icons::RESUME, on)
     };

@@ -5,14 +5,19 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
+use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::tabs::Direction;
 
-use crate::{scene, settle};
+use crate::attached_words::told;
+use crate::{scene, scene_in, settle};
 
 const RESOURCES: &str = "server.getHostResources";
+const PERSIST: &str = "assets.persistChatAttachments";
+const LAUNCH: &str = "orchestration.launchThread";
 
 fn main_of<'a>(app: &'a mut App, machine: &str) -> &'a mut talia_native::app::Main {
     app.screen_of_mut(machine).expect("the machine")
@@ -168,19 +173,39 @@ fn a_machine_chosen_by_hand_keeps_the_thread_and_takes_its_attachments() {
     runtime.click("run-on:env-tower");
     settle(&mut runtime);
     assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(words(&runtime), "paint the rail");
-    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
+    // The picture stands in the words as a chip, there too.
+    assert_eq!(words(&runtime), "paint the rail rail.png · 8 B ");
+    let main = runtime.state.main().expect("main");
+    assert_eq!((main.draft.pills().count(), main.pictures().len()), (1, 1));
     assert_eq!(label(&runtime), "Tower");
     // Nothing moves it again, and its send does not wait.
     refs(&mut runtime, "env-tower");
     send(&mut runtime);
     no_commands(&mut runtime, "env-tower");
     assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(
-        asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
-            + asked(&mut runtime, "env-tower", "assets.persistChatAttachments").len(),
-        1
-    );
+    // The picture goes there once, then the message that names it, and nothing to the other.
+    let stored = asked(&mut runtime, "env-tower", PERSIST);
+    assert_eq!(stored.len(), 1);
+    let pictures = stored[0].1["attachments"].as_array().expect("pictures");
+    let names: Vec<_> = pictures.iter().map(|one| &one["name"]).collect();
+    assert_eq!(names, ["rail.png"]);
+    let kept = json!({"type": "image", "id": "kept", "name": "rail.png",
+        "mimeType": "image/png", "sizeBytes": 8});
+    let kept = json!({"attachments": [kept]});
+    answer(&mut runtime, "env-tower", PERSIST, kept);
+    settle(&mut runtime);
+    let started = asked(&mut runtime, "env-tower", LAUNCH);
+    assert_eq!(started.len(), 1);
+    let message = &started[0].1["initialMessage"];
+    let sent = message["attachments"].as_array().expect("attachments");
+    let ids: Vec<_> = sent.iter().map(|one| &one["id"]).collect();
+    assert_eq!(ids, ["kept"]);
+    let text = told(message["text"].as_str().expect("words"));
+    assert_eq!(text.trim(), "paint the rail <rail.png>");
+    assert_eq!(asked(&mut runtime, "env-tower", PERSIST).len(), 1);
+    for method in [PERSIST, LAUNCH] {
+        assert!(asked(&mut runtime, "env-desk", method).is_empty());
+    }
 }
 
 #[test]
@@ -272,8 +297,83 @@ fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
     settle(&mut runtime);
     for machine in ["env-desk", "env-tower"] {
         go_to(&mut runtime, machine);
-        assert_eq!(runs_on(&runtime), ["Run on: Desk"], "{machine}");
+        assert_eq!(
+            runs_on(&runtime),
+            ["Run on: Desk", "Run on: Tower"],
+            "{machine}"
+        );
+        assert_eq!(choices(&runtime), ["Run on: Desk"], "{machine}");
     }
+}
+
+/// Of what says the machine, only what can be pressed.
+fn choices(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    let buttons = elements.filter(|one| one.focusable && one.role == "button");
+    let labels = buttons.filter_map(|one| one.label);
+    labels
+        .filter(|label| label.starts_with("Run on: "))
+        .collect()
+}
+
+/// The first message starts an agent there, so the machine is named also where there is nothing
+/// to choose (list-20).
+#[test]
+fn the_machine_is_named_where_a_project_is_on_one_of_two() {
+    let mut runtime = scene("spread-one");
+    assert_eq!(runs_on(&runtime), ["Run on: Desk"]);
+    assert_eq!(choices(&runtime), [""; 0]);
+    assert!(read(&runtime).lines().any(|line| line == "Desk"));
+
+    runtime.update(|app, _| {
+        main_of(app, "env-desk").view.connection = Connection::Waiting {
+            failures: 2,
+            reason: String::new(),
+        };
+    });
+    settle(&mut runtime);
+    assert_eq!(runs_on(&runtime), ["Run on: Desk (offline)"]);
+}
+
+/// Of the line under the field the branch gives way, not the machine.
+#[test]
+fn in_a_narrow_pane_the_machine_keeps_its_name() {
+    let width = |runtime: &Runtime<App>, end: &str| {
+        let elements = runtime.elements().into_iter();
+        { elements.filter(|one| one.path.ends_with(end)) }
+            .map(|one| (one.rect[0], one.rect[2]))
+            .next()
+            .unwrap_or_else(|| panic!("no {end}"))
+    };
+    let wide = scene_in("spread-one", (1360.0, 860.0), || scenes::NOW);
+    let narrow = scene_in("spread-one", (520.0, 620.0), || scenes::NOW);
+    let name = width(&wide, "/run-on-only").1;
+    assert!(name > 20.0, "{name}");
+    assert_eq!(width(&narrow, "/run-on-only").1, name);
+    let (left, branch) = width(&narrow, "/base-branch");
+    assert!(branch < width(&wide, "/base-branch").1);
+    assert!(left + branch <= 520.0, "{left} {branch}");
+}
+
+#[test]
+fn a_thread_without_a_project_names_its_machine_too() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let folder = main.new_draft().expect("a new thread").row.root.clone();
+        let mut config = main.server_config().value().clone();
+        config["scratchWorkspaceRoot"] = json!(folder);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(runtime.state.main().expect("main").draft_is_scratch());
+    assert_eq!(runs_on(&runtime), ["Run on: Desk"]);
+    assert_eq!(choices(&runtime), [""; 0]);
+}
+
+#[test]
+fn with_one_machine_known_none_is_named() {
+    assert_eq!(runs_on(&scene("new-thread")), [""; 0]);
 }
 
 /// Everything the window says.

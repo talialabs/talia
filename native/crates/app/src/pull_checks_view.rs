@@ -3,7 +3,7 @@
 //! (`PullRequestReadinessCard`). The merge button under them is `git_actions::pull`'s.
 
 use rune::{Align, El, Side, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Spinner};
+use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pull_checks;
@@ -14,6 +14,7 @@ use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened;
 use crate::{icons, pane_view};
@@ -87,10 +88,7 @@ fn sign(shape: &'static rune::Icon, color: rune::Color) -> El {
 }
 
 fn spinner(look: &Look) -> El {
-    Spinner::new()
-        .size(14.0)
-        .color(look.waiting)
-        .build(&look.kit)
+    look.spinner(14.0, look.waiting)
 }
 
 fn line(look: &Look, words: &str) -> El {
@@ -128,16 +126,15 @@ fn fix(look: &Look, main: &Main, page: &str, index: usize, check: &Check) -> Opt
     }
     let here = main.hands_off();
     let words = if here { "Fix in this thread" } else { "Fix" };
-    // A new thread gets a checkout of its own, which takes both rights.
-    let may = main.pull_may_write() && main.pull_may_operate();
     let (page, run) = (page.to_owned(), Run::of(check));
     let button = Button::new(words)
         .variant(ButtonVariant::Ghost)
-        .disabled(!here && (main.pull_preparing() || !may))
-        .on_press(move |app: &mut App| {
+        .disabled(!here && main.pull_fix_off())
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.fix_pull_check(&page, &run);
             }
+            app.hand_over(tx);
         })
         .build(&look.kit)
         .key(format!("pull-fix:{index}"))
@@ -428,7 +425,15 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
         .build(&look.kit)
         .key(WAYS)
         .label(said)
-        .expanded(main.pull_methods_open());
+        .opens_list(
+            main.pull_methods_open(),
+            "pull-methods-menu",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_pull_methods();
+                }
+            },
+        );
     pane_view::opens(main, WAYS, button)
 }
 
@@ -481,6 +486,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
     let list = col()
         .key("pull-methods-menu")
         .surface("menu")
+        .focus_group()
         .label("Merge method")
         .w(220.0)
         .padding(4.0)
@@ -488,7 +494,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_pull_methods();
             }

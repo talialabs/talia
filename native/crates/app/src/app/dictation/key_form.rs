@@ -172,7 +172,7 @@ impl Main {
 
     pub(super) fn key_saved(&mut self, number: u64, done: Result<(), KeyFailure>) {
         // Seen only on the page of the screen that is shown.
-        let looked_at = !self.aside && self.settings_page() == Some(Page::Voice);
+        let looked_at = !self.aside && self.own_settings_page() == Some(Page::Voice);
         let environment = self.environment.clone();
         let form = self.dictation.key_form.as_mut();
         let Some(form) = form.filter(|form| form.saving == Some(number)) else {
@@ -217,7 +217,7 @@ impl Main {
 
     /// A settings page that is not looked at holds nothing of a key. True when something went.
     pub(super) fn forget_typed_key(&mut self) -> bool {
-        if self.settings_page() == Some(Page::Voice) {
+        if self.own_settings_page() == Some(Page::Voice) {
             return false;
         }
         let words = self.wipe_words();

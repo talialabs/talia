@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
-use crate::{settings_page, usage_limits_view, usage_model_view};
+use crate::{agent_sign, settings_page, usage_limits_view, usage_model_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -634,21 +634,11 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
         let sign = if ask.driver == "claudeAgent" {
             mark(look, Provider::Claude, 18.0)
         } else {
-            icon(&icons::AGENT, 18.0).color(look.muted)
+            agent_sign::logo(look, &ask.driver, 18.0)
         };
-        let switch = row()
+        let switch = settings_page::switch(look, on)
             .key(format!("usage-allow-{}", ask.instance))
-            .role("switch")
-            .focusable(true)
-            .label(name.as_str())
-            .checked(on)
-            .w(34.0)
-            .h(20.0)
-            .padding(2.0)
-            .radius(10.0)
-            .fill(if on { look.title } else { look.line })
-            .children(on.then(|| el().grow(1.0)))
-            .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised));
+            .label(name.as_str());
         let switch = if saving {
             switch.aria_disabled(true).opacity(0.5)
         } else {
@@ -881,10 +871,12 @@ fn active(usage: &Usage) -> Vec<Provider> {
 }
 
 pub(crate) fn mark(look: &Look, provider: Provider, size: f32) -> El {
+    let sign = agent_sign::logo(look, provider.driver(), size);
     if provider == Provider::Claude {
-        icon(&icons::CLAUDE, size).color(hex("#d97757").unwrap_or(look.claude))
+        // The colour of the brand, on the charts and beside them.
+        sign.color(hex("#d97757").unwrap_or(look.claude))
     } else {
-        icon(&icons::AGENT, size).color(look.muted)
+        sign
     }
 }
 

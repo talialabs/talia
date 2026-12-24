@@ -7,6 +7,7 @@ use talia_native::app::pull_edit::Part;
 use talia_native::issues_scenes;
 use talia_native_client::Refusal;
 
+use crate::environments_page::lost_on_removal;
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
@@ -189,4 +190,25 @@ fn a_box_ticked_in_a_body_that_changed_is_not_written_over_it() {
     // Nothing of the old body is left to be saved.
     assert!(main_of(&runtime).pull_field(Part::Body).is_none());
     assert!(says(&runtime, "tick again"));
+}
+
+/// Removing the server takes a title being rewritten with it.
+#[test]
+fn the_question_about_removal_names_a_rewritten_title() {
+    let mut runtime = scene("pull-description");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_pull(Part::Title);
+    settle(&mut runtime);
+    // Opened and left as it was, it holds no word of the person's.
+    let loses = lost_on_removal(&mut runtime);
+    assert!(!loses.contains("title"), "{loses}");
+
+    let mut boxes = runtime.elements().into_iter();
+    let found = boxes.find(|one| one.path.ends_with("/pull-title-field"));
+    runtime.click(&found.expect("the field").path);
+    runtime.key(rune::KeyEvent::from(rune::Key::Text("7".to_owned())));
+    settle(&mut runtime);
+    let loses = lost_on_removal(&mut runtime);
+    let words = "a new title or description for 1 pull request";
+    assert!(loses.contains(words), "{loses}");
 }

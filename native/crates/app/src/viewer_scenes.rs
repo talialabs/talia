@@ -8,7 +8,7 @@ use serde_json::json;
 use talia_native_client::attached::{File, Source};
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Kind, RunStatus, Status, ToolKind};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::app::viewer::Origin;
 use crate::app::{App, Main, Server};
@@ -20,6 +20,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("answer-players-dark", |app| playing(app, true)),
     ("answer-pictures", |app| answered(app, false)),
     ("answer-pictures-dark", |app| answered(app, true)),
+    ("table-pictures", |app| saying(app, false, LINED)),
+    ("table-pictures-dark", |app| saying(app, true, LINED)),
     ("tool-pictures", |app| looked(app, false)),
     ("tool-pictures-dark", |app| looked(app, true)),
     ("drawing", |app| drawn(app, false)),
@@ -45,6 +47,27 @@ const PLAYED: &str = "First the horn, as it was recorded:\n\n\
 ![The horn](media/horn.mp3)\n\nThen the run of the lamp:\n\n![The run](charts/run.mp4)\n\n\
 And from the quay:\n\n- in the morning ![The quay](charts/quay.mp4)\n- nothing at night\n\n\
 Both start sooner now.";
+
+/// Pictures in the cells of a table, in lists and in lines of text; one of them is not to be had.
+const LINED: &str = "Before and after, side by side:\n\n\
+| Page | Before | After |\n|---|---|---|\n\
+| Curves | ![The old curves](/work/lighthouse/charts/before.png) | ![The new curves](charts/curves.png) |\n\
+| Harbour | ![The harbour](https://pictures.invalid/harbour.png) | ![The lost one](charts/gone.png) |\n\n\
+The sign ![lamp](signs/lamp.png) stands for a lamp that is lit.\n\n\
+- ![lamp](signs/lamp.png) the north lamp\n- the harbour from the quay: ![The quay](charts/quay.png)\n";
+
+/// An answer of these words, with what it names.
+pub fn saying(app: &mut App, dark: bool, words: &str) {
+    let items = vec![
+        user("ask", "r1", "Show me the pages before and after."),
+        answer("said", "r1", words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    if let Some(main) = app.main_mut() {
+        main.want_answer_media("said");
+        serve(main);
+    }
+}
 
 /// An answer that is still being said, with a sound and two videos among its words.
 fn playing(app: &mut App, dark: bool) {
@@ -82,6 +105,7 @@ fn named(path: &str) -> Vec<u8> {
     match path.rsplit('/').next().unwrap_or_default() {
         "curves.png" => picture(640, 360, 0),
         "harbour.png" => picture(400, 300, 1),
+        "lamp.png" => picture(16, 16, 1),
         _ => picture(320, 320, 2),
     }
 }
@@ -110,6 +134,17 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let name = (resource["path"].as_str())
                         .and_then(|path| path.rsplit('/').next())
                         .unwrap_or("output.png");
+                    if name == "gone.png" {
+                        let refusal = Refusal {
+                            tag: String::new(),
+                            text: "No such file.".into(),
+                        };
+                        main.heard(Event::Answered {
+                            number,
+                            answer: Err(refusal),
+                        });
+                        continue;
+                    }
                     main.heard(Event::Answered {
                         number,
                         answer: Ok(json!({

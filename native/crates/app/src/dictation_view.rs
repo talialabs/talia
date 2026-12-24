@@ -2,7 +2,7 @@
 //! the settings page where the user says where their sound may go.
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
+use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::dictation::{Chosen, Way};
 
 use crate::app::dictation::{Dictating, LINE, Phase};
@@ -109,9 +109,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
 pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
     match shown.map(|shown| (shown.phase, shown.levels)) {
         Some((Phase::Recording, levels)) => bars(look, levels),
-        Some((Phase::Preparing | Phase::Transcribing, _)) => {
-            Spinner::new().size(16.0).color(look.muted).build(&look.kit)
-        }
+        Some((Phase::Preparing | Phase::Transcribing, _)) => look.spinner(16.0, look.muted),
         Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
         Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
         None => icon(&icons::MIC, 16.0).color(look.muted),

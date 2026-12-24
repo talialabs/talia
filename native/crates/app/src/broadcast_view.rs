@@ -48,6 +48,11 @@ pub(crate) fn frame(app: &App) {
     HIDING.set(on(app));
 }
 
+/// Whether names are being hidden in what is built now.
+pub(crate) fn hiding() -> bool {
+    HIDING.get()
+}
+
 /// A Markdown keeps its blocks in memos of its own, which the walk cannot look into. A hook on
 /// its words that captures something and has no key makes it keep none, so while the switch is
 /// on every block is built where the walk finds it. The hook itself adds nothing.

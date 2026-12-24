@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""Writes crates/parts/src/values.rs: the sizes and times of the app's shared parts, read out of
+the web app's own code at the commit the app follows, and out of refurnish, which lies on top.
+
+  native/scripts/part-values           reads both checkouts and writes the file
+  native/scripts/part-values --check   red when the file was changed by hand, or when a comparison
+                                       with the web app (`const WEB` in native/) is at another commit;
+                                       and, where the checkouts are, when they say something else
+  native/scripts/part-values --table   how the same names differ in the pinned web app, for people
+
+TALIA_UPSTREAM and REFURNISH say where the checkouts are. They are only read (`git show`).
+"""
+
+import hashlib, math, os, re, subprocess, sys
+from pathlib import Path
+
+NATIVE = Path(__file__).resolve().parent.parent
+FILE = NATIVE / "crates/parts/src/values.rs"
+HOME = Path.home()
+WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e"
+CALM = "121103fdb09f1065995f0f7fc9e53e7369c20656"
+PIN = re.search(r'UPSTREAM_COMMIT="(\w+)"', (NATIVE.parent / "scripts/upstream-pin.sh").read_text())[1]
+UPSTREAM = Path(os.environ.get("TALIA_UPSTREAM", HOME / f"code/t3code-{PIN[:7]}"))
+REFURNISH = Path(os.environ.get("REFURNISH", HOME / "code/refurnish"))
+# Of Tailwind, at the version the web app's workspace names.
+TAILWIND = "4.3.3"
+
+CSS = "apps/web/src/index.css"
+UI = "apps/web/src/components/ui/"
+SIDE = "apps/web/src/components/"
+
+ms = lambda one: float(one) / 1000
+rem = lambda one: float(one) * 16
+step = lambda one: float(one) * 4
+same = float
+part = lambda one: float(one) / 100
+
+# The name, what it is, the layer and file it is in, what to look for there, and what it means.
+VALUES = [
+    ("# Times, in seconds."),
+    ("SHIFT", "What moves in its place: a row of a list.", "web", SIDE + "Sidebar.motion.ts", r'duration: (\d+), easing: "ease-out"', ms),
+    ("USUAL", "A transition that names no time of its own.", "tailwind", "theme.css", r"--default-transition-duration: (\d+)ms", ms),
+    ("KNOB", "The knob of a switch.", "calm", UI + "switch.tsx", r"\[transition:translate_(\.\d+)s", same),
+    ("UNFOLD", "What folds open and shut.", "web", UI + "collapsible.tsx", r"transition-\[height\] duration-(\d+)", ms),
+    ("SLIDE", "A message over the window comes and goes.", "web", UI + "toast.tsx", r"transform_(\.\d+)s_cubic-bezier", same),
+    ("OFFER", "The offer to undo fades in and out.", "web", SIDE + "sidebar/SidebarThreadUndoNotice.tsx", r"transition-opacity duration-(\d+) ease-out", ms),
+    ("HOVER", "A control under the pointer.", "calm", CSS, r"--duration-hover: (\d+)ms", ms),
+    ("OPEN", "Something that opens beside what opened it.", "calm", CSS, r"--duration-open: (\d+)ms", ms),
+    ("# A list whose rows come and go."),
+    ("GONE", "The part of the time in which a row that leaves is still seen.", "web", SIDE + "Sidebar.motion.ts", r"EXIT_FADE_END = ([\d.]+)", same),
+    ("HERE", "The part of the time after which a row that comes is seen.", "web", SIDE + "Sidebar.motion.ts", r"ENTRY_FADE_START = ([\d.]+)", same),
+    ("DROP", "How far, at most, a row comes down or goes down that has none above it to go with.", "web", SIDE + "Sidebar.motion.ts", r"rowTravel = \(height: number\) => Math.min\(height, (\d+)\)", same),
+    ("FAR", "A row that would slide further than this many rows fades out and in instead.", "web", SIDE + "Sidebar.motion.ts", r"MAX_SLIDE_ROWS = ([\d.]+)", same),
+    ("MOST", "So many rows come and go with a movement at once.", "web", SIDE + "Sidebar.motion.ts", r"MAX_FADED_ROWS_PER_UPDATE = (\d+)", int),
+    ("# Corners, by what has them."),
+    ("KBD", "A key, and a checkbox.", "web", CSS, r"--radius-kbd: (\d+)px", same),
+    ("BADGE", "A badge.", "web", CSS, r"--radius-badge: (\d+)px", same),
+    ("CHIP", "A row in a panel, and a chip.", "web", CSS, r"--radius-row: (\d+)px", same),
+    ("ITEM", "One of several beside each other, and a tooltip.", "web", CSS, r"--radius-item: (\d+)px", same),
+    ("CONTROL", "A button, a field, and a row of a menu.", "web", CSS, r"--control-radius: ([\d.]+)rem", rem),
+    ("CARD", "A card, a menu, and what else floats.", "web", CSS, r"--radius-card: (\d+)px", same),
+    ("PANE", "A dialog, and a pane.", "web", CSS, r"--radius-pane: (\d+)px", same),
+    ("# Heights and sizes, in points."),
+    ("CONTROL_HIGH", "A button, a field, and a row of a menu.", "calm", CSS, r"--control-height: ([\d.]+)rem", rem),
+    ("ROW_HIGH", "A row of a list.", "calm", CSS, r"--row-height: ([\d.]+)rem", rem),
+    ("THUMB", "A switch is this and 2 high; its knob is 2 smaller.", "calm", UI + "switch.tsx", r'sm:\[--thumb-size:--spacing\((\d+)\)\]",\n', step),
+    ("THUMB_SMALL", "The same of a small switch.", "calm", UI + "switch.tsx", r'size === "sm"[^:]*\? "[^"]*sm:\[--thumb-size:--spacing\(([\d.]+)\)\]"', step),
+    ("THUMB_TINY", "The same of the small one in the head of the diff.", "calm", SIDE + "DiffPanel.tsx", r"\[--thumb-size:--spacing\(([\d.]+)\)\]", step),
+    ("SWITCH_EDGE", "The room around the knob of a switch.", "calm", UI + "switch.tsx", r" p-\[(\d+)px\]", same),
+    ("CHECKBOX", "The side of a checkbox.", "calm", UI + "checkbox.tsx", r"sm:size-([\d.]+)", step),
+    ("RING", "The ring around what the keyboard is at: how wide.", "calm", UI + "switch.tsx", r"focus-visible:ring-(\d+) ", same),
+    ("FOCUS_INK", "How much of the words' colour that ring has.", "calm", CSS, r"--focus-ring: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
+    ("CHECK_ICON", "The mark in a checkbox.", "calm", UI + "checkbox.tsx", r"text-current sm:size-([\d.]+)", step),
+    ("CHECK_DARK", "How much of the input colour an unticked box is filled with in a dark window.", "calm", UI + "checkbox.tsx", r"dark:not-data-checked:bg-input/(\d+)", part),
+    ("INPUT_DARK", "How much white the track of a switch that is off has in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--input: --alpha\(var\(--color-white\) / (\d+)%\)", part),
+    ("# How much of a thing is seen."),
+    ("DIMMED", "A control that is switched off.", "calm", UI + "switch.tsx", r"data-disabled:opacity-(\d+)", part),
+    ("MIXED", "The knob of a switch that is on for some.", "calm", UI + "switch.tsx", r"translate-x-\[calc\(\(var\(--thumb-size\)-4px\)/2\)\] opacity-(\d+)", part),
+    ("# How small something is before it comes, and after it went."),
+    ("SMALLER", "A popover and a tooltip.", "web", UI + "popover.tsx", r"data-starting-style:scale-(\d+)", part),
+]
+CURVES = [
+    ("out", "The browser's `ease-out`, which movement written in code has.", "web", SIDE + "Sidebar.motion.ts", r'easing: "(ease-out)"'),
+    ("ease", "The browser's `ease`, which a transition written by hand without a curve has.", "calm", UI + "switch.tsx", r"\[transition:(translate)_\.15s\]"),
+    ("quick", "The class `ease-out`, which is another curve than the browser's.", "tailwind", "theme.css", r"--ease-out: cubic-bezier\(([^)]+)\)"),
+    ("even", "The class `ease-in-out`, and a transition that names no curve.", "tailwind", "theme.css", r"--default-transition-timing-function: cubic-bezier\(([^)]+)\)"),
+    ("drawer", "What is drawn in from an edge.", "web", CSS, r"--ease-drawer: cubic-bezier\(([^)]+)\)"),
+    ("slide", "A message over the window.", "web", UI + "toast.tsx", r"transform_\.5s_cubic-bezier\(([^)]+)\)"),
+]
+# The curves CSS itself names (css-easing-1).
+NAMED = {"ease-out": "0, 0, 0.58, 1", "translate": "0.25, 0.1, 0.25, 1"}
+# A part of a movement: the web app sets when it is over, or when it begins, by how far the whole has
+# come and not by the clock. The name, what it is, and from where to where.
+PIECES = [
+    ("leaving", "What is seen of a row that leaves: the first part of the list's movement.", None, "EXIT_FADE_END"),
+    ("coming", "What is seen of a row that comes: the last part of the list's movement.", "ENTRY_FADE_START", None),
+]
+SHADOW = r"--float-shadow: 0 (\d+)px (\d+)px -(\d+)px rgb\(0 0 0 / (\d+)%\)"
+
+
+def git(where, commit, file):
+    said = subprocess.run(["git", "-C", where, "show", f"{commit}:{file}"], capture_output=True, text=True)
+    if said.returncode:
+        sys.exit(f"{where} has no {file} at {commit[:10]}: {said.stderr.strip()}")
+    return said.stdout
+
+
+def source(layer, file, web=WEB):
+    if layer == "calm":
+        return git(REFURNISH, CALM, file), f"refurnish, {file}"
+    if layer == "web":
+        return git(UPSTREAM, web, file), file
+    if f"tailwindcss: {TAILWIND}\n" not in git(UPSTREAM, web, "pnpm-workspace.yaml"):
+        sys.exit(f"the web app is not at Tailwind {TAILWIND} any more: see TAILWIND here")
+    theme = UPSTREAM / f"node_modules/.pnpm/tailwindcss@{TAILWIND}/node_modules/tailwindcss/theme.css"
+    return theme.read_text(), f"Tailwind {TAILWIND}, theme.css"
+
+
+def find(layer, file, pattern, web=WEB):
+    text, said = source(layer, file, web)
+    found = list(re.finditer(pattern, text))
+    if not found:
+        return None
+    line = text.count("\n", 0, found[0].start(1)) + 1
+    return found, f"{said}:{line}"
+
+
+def number(value):
+    if isinstance(value, int):
+        return "usize", str(value)
+    short = f"{value:.4f}".rstrip("0")
+    return "f32", short + "0" if short.endswith(".") else short
+
+
+def wanted(name, layer, file, pattern):
+    got = find(layer, file, pattern)
+    if got is None:
+        sys.exit(f"{name}: {file} has nothing like {pattern!r} any more")
+    return got
+
+
+def written():
+    out = [
+        "// Written by native/scripts/part-values. Not to be changed by hand.",
+        "//! The named values the parts are built from, read out of the web app's code; refurnish",
+        "//! (MIT) lies on top. Behind each stands where it is from. The colours are the app's own.",
+        "",
+        "use rune::{Curve, Easing};",
+        "",
+        "/// The web app's commit they were read at.",
+        f'pub const WEB: &str = "{WEB}";',
+    ]
+    for one in VALUES:
+        if isinstance(one, str):
+            out += ["", "//" + one[1:]]
+            continue
+        name, what, layer, file, pattern, means = one
+        found, place = wanted(name, layer, file, pattern)
+        kind, value = number(means(found[0][1]))
+        out += ["", f"/// {what}", "///", f"/// `{place}`", f"pub const {name}: {kind} = {value};"]
+    found, place = wanted("FLOAT", "calm", CSS, SHADOW)
+    for name, what, one in zip(("FLOAT", "FLOAT_DARK"), ("light", "dark"), found):
+        down, blur, less, ink = one.groups()
+        out += ["", f"/// The shadow under what floats, in a {what} window: how far down, how soft, how much",
+                "/// smaller than what throws it, and how dark.", "///", f"/// `{place}`",
+                f"pub const {name}: [f32; 4] = [{down}.0, {blur}.0, -{less}.0, {number(int(ink) / 100)[1]}];"]
+    for name, what, layer, file, pattern in CURVES:
+        found, place = wanted(name, layer, file, pattern)
+        points = NAMED.get(found[0][1], found[0][1])
+        points = ", ".join(number(float(one))[1] for one in points.split(","))
+        out += ["", f"/// {what}", "///", f"/// `{place}`", "#[must_use]", f"pub fn {name}(time: f32) -> Curve {{",
+                f"    Curve::tween(time, Easing::cubic({points}))", "}"]
+    out += marks()
+    out += pieces()
+    text = "\n".join(out) + "\n"
+    return text + f"// {digest(text)}\n"
+
+
+def piece(points, low, high):
+    """The part of the curve where it goes from `low` to `high`: when it begins and ends, and the
+    points of a curve that goes from 0 to 1 there."""
+    ends = [(0.0, 0.0), points[:2], points[2:], (1.0, 1.0)]
+
+    def split(curve, at):
+        rows = [curve]
+        while len(rows[-1]) > 1:
+            rows.append([tuple(a + (b - a) * at for a, b in zip(*pair)) for pair in zip(rows[-1], rows[-1][1:])])
+        return [row[0] for row in rows], [row[-1] for row in reversed(rows)]
+
+    def reaches(curve, height):
+        near, far = 0.0, 1.0
+        for _ in range(60):
+            middle = (near + far) / 2
+            if split(curve, middle)[0][-1][1] < height:
+                near = middle
+            else:
+                far = middle
+        return near
+
+    curve = split(ends, reaches(ends, high))[0] if high < 1 else ends
+    if low > 0:
+        curve = split(curve, reaches(curve, low))[1]
+    (left, down), (right, up) = curve[0], curve[-1]
+    inside = [((x - left) / (right - left), (y - down) / (up - down)) for x, y in curve[1:3]]
+    return left, right, [one for point in inside for one in point]
+
+
+def marks():
+    """The checkbox's two marks, and the input colour of a light window."""
+    box, said = source("calm", UI + "checkbox.tsx")
+    out = []
+    width = re.search(r'strokeWidth="(\d+)"', box)
+    paths = re.findall(r'<path d="([^"]+)" />', box)
+    if not width or len(paths) < 2:
+        sys.exit(f"{said} draws its marks another way")
+    drawn = {"DASH": next(one for one in paths if "h" in one), "TICK": next(one for one in paths if "h" not in one)}
+    for name, path in drawn.items():
+        line = box.count("\n", 0, box.index(path)) + 1
+        body = (f'<path d="{path}" fill="none" stroke="currentColor" stroke-width="{width[1]}" '
+                'stroke-linecap="round" stroke-linejoin="round"/>')
+        out += ["", f"/// The {name.lower()} of a checkbox, on a square of 24.", "///", f"/// `{said}:{line}`",
+                f'pub const {name}: &str = r#"{body}"#;']
+    css, _ = source("calm", CSS)
+    named = re.search(r"--input: var\(--color-([\w-]+)\);", css)
+    theme, at = source("tailwind", "theme.css")
+    found = named and re.search(rf"--color-{named[1]}: oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)", theme)
+    if not found:
+        sys.exit("the input colour of a light window is not a colour of Tailwind's any more")
+    line = theme.count("\n", 0, found.start()) + 1
+    out += ["", "/// The track of a switch that is off, and the edge of a box, in a light window.", "///",
+            f"/// `{at}:{line}` ({named[1]})",
+            f'pub const INPUT: &str = "{srgb(float(found[1]) / 100, float(found[2]), float(found[3]))}";']
+    return out
+
+
+def srgb(light, chroma, hue):
+    """An `oklch` colour as the eight-bit sRGB a browser draws."""
+    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+    cones = [(light + p * a + q * b) ** 3 for p, q in
+             ((0.3963377774, 0.2158037573), (-0.1055613458, -0.0638541728), (-0.0894841775, -1.2914855480))]
+    rows = ((4.0767416621, -3.3077115913, 0.2309699292), (-1.2684380046, 2.6097574011, -0.3413193965),
+            (-0.0041960863, -0.7034186147, 1.7076147010))
+    linear = [sum(k * c for k, c in zip(row, cones)) for row in rows]
+    curve = lambda one: 12.92 * one if one <= 0.0031308 else 1.055 * one ** (1 / 2.4) - 0.055
+    return "#" + "".join(f"{round(255 * min(1.0, max(0.0, curve(one)))):02x}" for one in linear)
+
+
+def pieces():
+    file = SIDE + "Sidebar.motion.ts"
+    long = float(wanted("SHIFT", "web", file, r'duration: (\d+), easing: "ease-out"')[0][0][1]) / 1000
+    points = [float(one) for one in NAMED["ease-out"].split(",")]
+    out = []
+    for name, what, begins, ends in PIECES:
+        ways = [wanted(name, "web", file, one + r" = ([\d.]+)") if one else None for one in (begins, ends)]
+        low, high = (float(one[0][0][1]) if one else other for one, other in zip(ways, (0, 1)))
+        place = next(one[1] for one in ways if one)
+        start, end, inside = piece(points, low, high)
+        if start > 0:
+            out += ["", f"/// How long a row that comes is not seen yet, in seconds.", "///", f"/// `{place}`",
+                    f"pub const UNSEEN: f32 = {number(start * long)[1]};"]
+        inside = ", ".join(number(one)[1] for one in inside)
+        out += ["", f"/// {what}", "///", f"/// `{place}`", "#[must_use]", f"pub fn {name}() -> Curve {{",
+                f"    Curve::tween({number((end - start) * long)[1]}, Easing::cubic({inside}))", "}"]
+    return out
+
+
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def check():
+    text = FILE.read_text()
+    body, _, last = text.rstrip("\n").rpartition("\n")
+    if last != f"// {digest(body + chr(10))}":
+        sys.exit(f"{FILE.name} was changed by hand: change native/scripts/part-values and run it")
+    if f'"{WEB}"' not in body:
+        sys.exit("native/scripts/part-values names another commit of the web app than the values: run it")
+    for file in sorted(NATIVE.glob("crates/*/tests/upstream/*.mjs")):
+        at = re.search(r'const WEB = "(\w+)"', file.read_text())
+        if at and at[1] != WEB:
+            sys.exit(f"{file.relative_to(NATIVE)} compares with {at[1][:10]}, the values are of {WEB[:10]}: "
+                     "move WEB in native/scripts/part-values, run it, and look at what changed")
+    if UPSTREAM.is_dir() and REFURNISH.is_dir():
+        if written() != text:
+            sys.exit("the web app's code says something else: run native/scripts/part-values")
+        print("the parts' values are those of the web app's code")
+    else:
+        print("the parts' values are as they were written (the web app's code is not here)")
+
+
+def table():
+    print("| Value | web app at", WEB[:10], "| at the pin", PIN[:10], "| refurnish | the parts take |\n|---|---|---|---|---|")
+    for name, _, layer, file, pattern, means in (one for one in VALUES if not isinstance(one, str)):
+        def of(layer, web=WEB):
+            try:
+                got = find(layer, file, pattern, web)
+            except SystemExit:
+                got = None
+            return number(means(got[0][0][1]))[1] if got else "not there"
+        if layer == "tailwind":
+            both = of("tailwind")
+            print(f"| {name} | {both} | {both} | {both} | web |")
+        else:
+            print(f"| {name} | {of('web')} | {of('web', PIN)} | {of('calm')} | {'refurnish' if layer == 'calm' else 'web'} |")
+
+
+if sys.argv[1:] == ["--check"]:
+    check()
+elif sys.argv[1:] == ["--table"]:
+    table()
+elif not sys.argv[1:]:
+    FILE.write_text(written())
+else:
+    sys.exit(__doc__)

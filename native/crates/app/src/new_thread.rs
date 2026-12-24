@@ -1,13 +1,17 @@
 //! A thread that is being written: the projects it can be in, the message field, and where it will
 //! work. The web app's `DraftHeroHeadline` above its composer.
 
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::text::MiddleTruncate;
+use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::middle;
+use talia_native_client::quotes::chips;
+use talia_native_client::thread_groups;
 use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{choose, composer, icons, project_setup_view, starts_view, tabs_view};
+use crate::{choose, composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -65,8 +69,15 @@ fn message(app: &App, main: &Main, dark: bool, words: &str) -> El {
     col().key("sent-message").children(rows)
 }
 
-/// Only its words: what was asked for before the app was closed.
+/// Only its words, each chip as what it says: what was asked for before the app was closed.
 fn said(look: &Look, words: &str) -> El {
+    let (mut out, mut at) = (String::new(), 0);
+    for (range, name) in chips(words) {
+        out.push_str(&words[at..range.start]);
+        out.push_str(&name);
+        at = range.end;
+    }
+    out.push_str(&words[at..]);
     row().justify_end().child(
         col()
             .key("sent-message")
@@ -76,7 +87,7 @@ fn said(look: &Look, words: &str) -> El {
             .radius(14.0)
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
-            .child(text(words.to_owned()).font(SMALL).color(look.text).wrap()),
+            .child(text(out).font(SMALL).color(look.text).wrap()),
     )
 }
 
@@ -113,6 +124,91 @@ fn short(root: &str) -> String {
     }
 }
 
+/// Where a project is, cut in the middle, so that its folder's name stays.
+pub(crate) fn folder(look: &Look, root: &str) -> El {
+    let path = short(root);
+    let words = text(path.clone()).font(TINY).color(look.muted);
+    match middle::tail(&path) {
+        Some(tail) => words.truncate_middle_with(MiddleTruncate {
+            tail_graphemes: Some(tail),
+            ..MiddleTruncate::default()
+        }),
+        None => words.truncate(),
+    }
+    .help_when_truncated(path)
+}
+
+/// The rows of the list of projects by their keys, as they stand.
+fn lines(main: &Main) -> Vec<String> {
+    let projects = starts_view::listed(main).map(|project| format!("project:{}", project.id));
+    let none = main.scratch_root().map(|_| starts_view::NO_PROJECT.into());
+    projects
+        .chain(none)
+        .chain([starts_view::ADD_PROJECT.into()])
+        .collect()
+}
+
+/// Gives the keyboard to a row, which comes into sight.
+fn stand(main: &Main, line: &str, tx: &mut Tx) {
+    pane_view::focus_now(main, tx, line, true);
+    tx.scroll_into_view_in(main.pane_key(), line);
+}
+
+/// The row an arrow goes to from `at`, round the ends (the web app's `moveLauncherFocus`).
+pub(crate) fn next(at: Option<usize>, down: bool, count: usize) -> usize {
+    match (at, down) {
+        (Some(at), true) => (at + 1) % count,
+        (Some(at), false) => (at + count - 1) % count,
+        (None, true) => 0,
+        (None, false) => count - 1,
+    }
+}
+
+/// Up and Down in the message field go to the list over it, from the chosen project on. The web
+/// app's screen has this only without a message field (`NewTabLauncher`), so a field that holds
+/// anything keeps its arrows.
+pub(crate) fn field_key(main: &Main, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let writing = { main.new_draft() }.filter(|draft| draft.stage == Stage::Writing);
+    let arrow = matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default();
+    let Some(draft) = writing.filter(|_| arrow && main.draft.text.is_empty()) else {
+        return false;
+    };
+    let lines = lines(main);
+    let chosen = if main.draft_is_scratch() {
+        starts_view::NO_PROJECT.to_owned()
+    } else {
+        format!("project:{}", draft.row.project_id)
+    };
+    let at = lines.iter().position(|line| *line == chosen);
+    stand(
+        main,
+        &lines[next(at, event.key == Key::Down, lines.len())],
+        tx,
+    );
+    true
+}
+
+/// The keys of the list while one of its rows has the keyboard. Return is the row's own.
+fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main().filter(|_| event.mods == Mods::default()) else {
+        return false;
+    };
+    if event.key == Key::Escape {
+        composer::focus(main, tx);
+        return true;
+    }
+    let lines = lines(main);
+    let at = lines.iter().position(|line| Some(&**line) == tx.focused());
+    let to = match event.key {
+        Key::Up | Key::Down => next(at, event.key == Key::Down, lines.len()),
+        Key::Home => 0,
+        Key::End => lines.len() - 1,
+        _ => return false,
+    };
+    stand(main, &lines[to], tx);
+    true
+}
+
 fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
     let rows = starts_view::listed(main).map(|project| {
         let chosen = project.id == draft.row.project_id;
@@ -121,33 +217,30 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .key(format!("project:{}", project.id))
             .role("listitem")
             .focusable(true)
+            .press_on_return()
             .label(project.title.clone())
+            .focus_ring(2.0, -2.0, look.kit.c.border_focus)
             .focus_selected(chosen)
             .h(34.0)
             .px(10.0)
             .gap(10.0)
             .items_center()
             .radius(8.0)
-            .fill(if chosen {
-                look.card
-            } else {
-                look.card.alpha(0.0)
-            })
+            .fill(starts_view::chosen_fill(look, chosen))
             .hover_fill(look.hover)
             .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(
                 text(project.title.clone())
                     .font(SMALL_MEDIUM)
-                    .color(look.text)
+                    .color(if chosen { look.title } else { look.text })
                     .truncate(),
             )
             .child(
-                row().grow(1.0).min_w(0.0).justify_end().child(
-                    text(short(&project.workspace_root))
-                        .font(TINY)
-                        .color(look.muted)
-                        .truncate(),
-                ),
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .justify_end()
+                    .child(folder(look, &project.workspace_root)),
             )
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -172,7 +265,26 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         })
         .children(rows)
         .children(starts_view::no_project(look, main))
-        .children([starts_view::add_project(look)]);
+        .children([starts_view::add_project(look)])
+        .on_key_preview(list_key);
+    // Where the groups are off the thread starts in none.
+    let on = thread_groups::enabled(main.server_config().value());
+    let group = draft.row.group.as_ref().filter(|_| on).map(|member| {
+        row()
+            .key("in-group")
+            .max_w(PROJECTS)
+            .pt(8.0)
+            .gap(6.0)
+            .items_center()
+            .justify_center()
+            .child(icon(&icons::LIST_TREE, 16.0).color(look.muted))
+            .child(
+                text(format!("In group {}", member.group.name))
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate(),
+            )
+    });
     col()
         .shrink()
         .min_h(0.0)
@@ -180,6 +292,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .px(COLUMN_PAD)
         .pb(16.0)
         .child(list)
+        .children(group)
 }
 
 /// Where the thread will work: the folder or a new worktree, and the branch.
@@ -199,7 +312,13 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .radius(6.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(text(words).font(TINY_MEDIUM).color(look.muted))
+            .child(
+                text(words.clone())
+                    .font(TINY_MEDIUM)
+                    .color(look.muted)
+                    .truncate()
+                    .help_when_truncated(words),
+            )
             .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -270,6 +389,9 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             Mode::Checkout => button("branch", Menu::Base, name, draft.branch_words()),
         }
         .on_secondary_press(copies)
+        // Of all that stands here only a branch can be long, so it gives way.
+        .shrink()
+        .min_w(0.0)
     });
     let line = row()
         .key("strip-line")
@@ -289,4 +411,23 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .children(starts_view::menu(app, look, main, draft))
             .child(line),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Look, folder};
+
+    /// How many letters of the end stay in sight.
+    fn stays(root: &str) -> Option<usize> {
+        let path = folder(&Look::new(false), root);
+        let cold = path.text.as_ref().expect("a text").cold.get()?;
+        cold.middle_truncate.as_ref()?.tail_graphemes
+    }
+
+    #[test]
+    fn a_projects_folder_keeps_its_name() {
+        let root = "/home/keeper/work/checkouts/september/harbour-map";
+        assert_eq!(stays(root), Some("harbour-map".len()));
+        assert_eq!(stays("/home/keeper/work"), None);
+    }
 }

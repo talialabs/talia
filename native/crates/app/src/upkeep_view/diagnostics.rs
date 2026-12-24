@@ -13,7 +13,7 @@ use talia_native_client::usage;
 
 use super::note;
 use crate::app::upkeep::diagnostics::From;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::marked;
@@ -1761,10 +1761,7 @@ fn older_chart(look: &Look, history: &figures::OldHistory) -> El {
 }
 
 fn edited(app: &mut App, signal: Signal) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.export_field_mut(signal),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.export_field_mut(signal)))
 }
 
 fn address(look: &Look, main: &Main, signal: Signal) -> El {

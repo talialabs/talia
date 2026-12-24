@@ -15,7 +15,8 @@
 //!    until that has shown its window. If it does not, the watcher swaps them back.
 //!
 //! Whatever fails before the swap deletes what was fetched and leaves the app as it is. The version
-//! before stays in the folder beside the app until the next update.
+//! before lies in the folder beside the app until the new one has shown its window, and is deleted
+//! then.
 
 pub mod attempts;
 pub mod fetch;
@@ -133,6 +134,10 @@ pub enum Failure {
     Signature(String),
     #[error("Version {0} does not start on this computer. The version before is back.")]
     DoesNotStart(String),
+    #[error(
+        "Version {0} showed no window within a minute, and the version before is back. If the screen was locked or asleep meanwhile, that is why: install it again."
+    )]
+    Unseen(String),
     #[error("The update to {0} was cut off, and the version before stayed.")]
     CutOff(String),
     #[error("Stopped.")]

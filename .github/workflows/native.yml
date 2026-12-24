@@ -16,6 +16,11 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          workspaces: native
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -26,11 +31,15 @@ jobs:
           gh run download 51565134632 -n talia-mac-arm64 -D earlier
           ls -la earlier; cd earlier; unzip -q -o ./*.zip; find . -path '*MacOS*' -type f -exec ls -la {} \;
           server=$(find "$PWD" -path '*MacOS/talia' -type f | head -1); test -x "$server"; "$server" --version
-      - name: The app that counts, and motion on
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - run: cargo build --release --locked -p talia-native --features frame-log
+        working-directory: native
+      - run: native/scripts/mac-app native/target/release/talia-native out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-that-counts
+          path: out/talia.zip
+      - name: Motion on
         run: |
-          gh run download 51606242915 -n app-that-counts -D app && cd app && unzip -q ./*.zip && ls
           echo 'import AppKit; print("reduce motion:", NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "transparency:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)' > ../m.swift; swift ../m.swift
           defaults write com.apple.universalaccess reduceMotion -bool false || sudo defaults write com.apple.universalaccess reduceMotion -bool false
           killall cfprefsd || true; sleep 3; swift ../m.swift | tee motion; grep -q "motion: false" motion
@@ -38,7 +47,7 @@ jobs:
         timeout-minutes: 45
         run: |
           server=$(find "$PWD/earlier" -path '*MacOS/talia' -type f | head -1)
-          native/scripts/frames "$PWD/app/talia.app/Contents/MacOS/talia-native" "$server" counted
+          native/scripts/frames "$PWD/out/talia.app/Contents/MacOS/talia-native" "$server" counted
       - uses: actions/upload-artifact@v4
         if: always()
         with:

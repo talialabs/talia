@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::attached::words;
 use talia_native_client::events::Author;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
@@ -90,6 +91,10 @@ impl Main {
             self.show_own_picture(id.clone(), Arc::clone(&picture.bytes));
             pictures.push(id);
         }
+        // The server is told of them once it has them; until then their chips open what is here.
+        let ours: Vec<Value> = pictures.iter().map(|id| json!({"id": id})).collect();
+        let context = message.context.clone();
+        let context = words::bound(context, &message.pictures, &ours.into(), &message.files);
         attachments.extend(message.files.iter().filter_map(|file| {
             let mut file = file.named()?;
             file["sending"] = true.into();
@@ -103,13 +108,14 @@ impl Main {
             } else {
                 Status::Done
             },
+            ending: None,
             started: None,
             completed: None,
             kind: Kind::User {
                 steer: steers.then_some(Steer::Sent),
                 text: message.text.clone(),
                 attachments,
-                context: message.context.clone().unwrap_or_default(),
+                context: context.unwrap_or_default(),
                 retried: false,
                 author: Author::You,
                 fresh: false,
@@ -174,6 +180,7 @@ impl Main {
 
     /// What the view shows by now leaves.
     pub(super) fn settle_sent(&mut self, view: &ThreadView) {
+        self.settle_came_back(view);
         for (ours, theirs) in self.on_its_way.settle(view) {
             match theirs {
                 Some(theirs) => self.hand_picture_on(&ours, theirs),
@@ -219,7 +226,7 @@ impl Main {
         !threads.is_empty()
     }
 
-    fn refold_sent(&mut self, thread: &str) {
+    pub(super) fn refold_sent(&mut self, thread: &str) {
         match self.pane_of(thread) {
             Some(pane) => {
                 self.in_pane(pane, Self::refold);

@@ -123,6 +123,15 @@ impl Main {
         }
     }
 
+    /// The app has put a chip into the words of a message, or taken one out: one that waits with
+    /// these words goes with the change.
+    pub(super) fn held_says(&mut self, thread: &str, before: &str, after: &str) {
+        let held = self.ways.held.iter_mut();
+        for held in held.filter(|held| held.thread == thread && held.message.words == before) {
+            after.clone_into(&mut held.message.words);
+        }
+    }
+
     /// Whether a message of the thread waits that was sent off before this picture was begun.
     pub(super) fn added_since_sent(&self, thread: &str, picture: u64) -> bool {
         let mut held = self.ways.held.iter();
@@ -265,7 +274,8 @@ impl Main {
                 self.notify(
                     Notice::warning("Not sent")
                         .text("You left the new thread before its files were uploaded.")
-                        .action("Open draft", move |main| main.open_draft(&thread)),
+                        .action("Open draft", move |main| main.open_draft(&thread))
+                        .action_goes(),
                 );
             }
         }
@@ -295,6 +305,8 @@ impl Main {
             fresh: self.fresh.remove(thread),
         };
         self.doubts.remove(thread);
+        self.forget_gone_draft(thread);
+        self.came_back.remove(thread);
         self.message_sent_off(thread);
         self.sending(thread, &message);
         self.show_sent(thread, &message);
@@ -332,7 +344,8 @@ impl Main {
             let thread = thread.to_owned();
             self.notify(
                 Notice::success("Started in background")
-                    .action("Open", move |main| main.open_thread(&thread)),
+                    .action("Open", move |main| main.open_thread(&thread))
+                    .action_goes(),
             );
         }
     }
@@ -352,7 +365,8 @@ impl Main {
         self.notify(
             notice
                 .text(reason)
-                .action("Open draft", move |main| main.open_draft(&thread)),
+                .action("Open draft", move |main| main.open_draft(&thread))
+                .action_goes(),
         );
         true
     }

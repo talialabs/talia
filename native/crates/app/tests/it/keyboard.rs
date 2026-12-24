@@ -1,17 +1,24 @@
 //! The keys for threads: next, previous, by number; the arrows in the search.
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use std::sync::Arc;
+
+use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native::composer::FIELD;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::requests::Decision;
 use talia_native_client::shell::Section;
+use talia_native_client::thread::ThreadView;
+use talia_native_client::{Action, Machine, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::gone::{without, writing};
+use crate::held_keys::{stroke, tab_to};
 use crate::server::{now, until};
-use crate::window::main_of;
-use crate::{FRAME, enter, scene, settle};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, scene_in, settle};
 
 /// ⌘ on macOS, Control elsewhere, as the window system reports it.
 pub(crate) fn primary() -> Mods {
@@ -211,6 +218,41 @@ fn the_users_own_keys_from_the_server_are_honoured() {
     assert_eq!(open(&runtime), order[2]);
 }
 
+/// The keys are this computer's, whatever server the thread in front is of.
+#[test]
+fn a_binding_of_this_computer_holds_while_another_server_has_the_keyboard() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-here");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "tools")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env-far");
+        let known = |id: &str, origin: &str| Machine {
+            environment_id: id.to_owned(),
+            label: id.to_owned(),
+            origin: origin.to_owned(),
+            current: id == "env-far",
+        };
+        app.machines.known = vec![
+            known("env-far", "https://far.example.test"),
+            known("env-here", "http://127.0.0.1:4000"),
+        ];
+        let here = app.scripted_aside("env-here").expect("this computer");
+        here.set_config(
+            &json!({"keybindings": [{"command": "appearance.cycle", "shortcut": {
+            "key": "f9", "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": false, "modKey": false}}]}),
+        );
+    });
+    settle(&mut runtime);
+    let before = (runtime.state.appearance(), runtime.state.black_chrome());
+    press(&mut runtime, Key::Function(9), Mods::default());
+    let after = (runtime.state.appearance(), runtime.state.black_chrome());
+    assert_ne!(after, before, "the key bound on this computer");
+}
+
 #[test]
 fn return_in_the_message_field_still_sends_after_a_jump() {
     let mut runtime = scene("tools");
@@ -381,4 +423,442 @@ fn held_modifiers_show_on_each_row_the_keys_that_open_it_after_a_moment() {
     let row = keyed(&format!("draft-{draft}"))[0];
     let within = |hint: &[f32; 4]| hint[1] >= row[1] && hint[1] + hint[3] <= row[1] + row[3];
     assert!(keyed("jump-hint").iter().any(within), "on the draft's row");
+}
+
+/// Types each letter by itself, as a person does.
+fn types(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        press(runtime, Key::Text(letter.to_string()), Mods::default());
+    }
+}
+
+/// `composerFocusRedirect.ts`: what is typed after a press on the conversation is the message's.
+#[test]
+fn words_typed_after_a_press_on_the_conversation_go_to_the_end_of_the_message() {
+    for (scene_name, beside) in [
+        ("tools", false),
+        ("tools", true),
+        ("beside-streaming", false),
+        ("beside-streaming", true),
+    ] {
+        let mut runtime = scene(scene_name);
+        runtime.click("message");
+        types(&mut runtime, "one ");
+        press(&mut runtime, Key::Home, Mods::default());
+        // Words of the conversation, and the empty ground beside them.
+        let asked = { runtime.elements().into_iter() }
+            .find(|one| one.path.contains("/rows/ask/") && one.role == "text")
+            .expect("what was asked");
+        let [x, y, wide, high] = asked.rect;
+        let (x, y) = (
+            if beside { x - 12.0 } else { x + wide / 2.0 },
+            y + high / 2.0,
+        );
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert_eq!(focused(&runtime), "", "{scene_name}");
+        types(&mut runtime, "two 3");
+        assert_eq!(main_of(&runtime).draft_words(), "one two 3", "{scene_name}");
+        assert!(focused(&runtime).contains("message"), "{scene_name}");
+    }
+}
+
+/// The same for ⌘V; with Shift a link is pasted as its bare words.
+#[test]
+fn a_paste_after_a_press_on_the_conversation_goes_to_the_end_of_the_message() {
+    let paste = |runtime: &mut Runtime<App>, words: &str, mods: Mods| {
+        let board = rune::clipboard::memory();
+        board.set_text(words);
+        runtime.use_clipboard(&board);
+        press(runtime, Key::Text("v".to_owned()), mods);
+        settle(runtime);
+    };
+    let plain = Mods {
+        shift: true,
+        ..primary()
+    };
+    for mods in [primary(), plain] {
+        let mut runtime = scene("tools");
+        runtime.click("message");
+        types(&mut runtime, "one ");
+        press(&mut runtime, Key::Home, Mods::default());
+        blurred(&mut runtime);
+        // An empty clipboard moves nothing.
+        paste(&mut runtime, "", mods);
+        assert_eq!(focused(&runtime), "");
+        paste(&mut runtime, "two", mods);
+        types(&mut runtime, " three");
+        assert_eq!(main_of(&runtime).draft_words(), "one two three");
+        // In the field it is the field's own, once.
+        paste(&mut runtime, "!", mods);
+        assert_eq!(main_of(&runtime).draft_words(), "one two three!");
+    }
+    // Not under a list.
+    let mut runtime = scene("tools");
+    listed(&mut runtime);
+    paste(&mut runtime, "two", primary());
+    assert_eq!(main_of(&runtime).draft_words(), "");
+}
+
+/// The browser gives the keyboard to a button that is pressed, so letters after it write nothing.
+/// Once the keyboard was somewhere else, they do again, though the button is still there.
+#[test]
+fn a_pressed_button_keeps_the_letters_only_until_the_keyboard_goes_on() {
+    let mut runtime = scene("tools");
+    blurred(&mut runtime);
+    runtime.click("details-toggle");
+    settle(&mut runtime);
+    assert_eq!(focused(&runtime), "");
+    types(&mut runtime, "x");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    // As a shortcut does it.
+    runtime.update(|_, tx| tx.focus(FIELD, true));
+    settle(&mut runtime);
+    press(&mut runtime, Key::Left, Mods::default());
+    blurred(&mut runtime);
+    types(&mut runtime, "two");
+    assert_eq!(main_of(&runtime).draft_words(), "two");
+}
+
+/// While a question waits its digits choose, and what is no digit of it is an answer of one's
+/// own. Space does nothing: it may be the second press of a button that has gone.
+#[test]
+fn a_letter_beside_a_question_is_the_own_answer_and_its_digits_choose() {
+    let mut runtime = scene("question");
+    runtime.frame(1.0);
+    blurred(&mut runtime);
+    press(&mut runtime, Key::Text(" ".to_owned()), Mods::default());
+    assert_eq!(focused(&runtime), "");
+    let picked = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        (main.ask().map(|ask| ask.index), main.answer())
+    };
+    let before = picked(&runtime);
+    press(&mut runtime, Key::Text("1".to_owned()), Mods::default());
+    settle(&mut runtime);
+    assert_ne!(picked(&runtime), before);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    blurred(&mut runtime);
+    types(&mut runtime, "none 1");
+    assert_eq!(main_of(&runtime).draft_words(), "none 1");
+}
+
+fn blurred(runtime: &mut Runtime<App>) {
+    runtime.update(|_, tx| tx.blur());
+    settle(runtime);
+}
+
+/// A list lies over the window and has not got the keyboard.
+fn listed(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.open_title_menu(&thread, None, scenes::NOW);
+    });
+    settle(runtime);
+    blurred(runtime);
+}
+
+#[test]
+fn a_letter_goes_to_no_message_from_a_page_a_list_or_with_a_command_key() {
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    let mut runtime = scene("tools");
+    blurred(&mut runtime);
+    for mods in [
+        Mods {
+            alt: true,
+            ..Mods::default()
+        },
+        Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+    ] {
+        press(&mut runtime, Key::Text("x".to_owned()), mods);
+    }
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(words(&runtime), "");
+    // A list lies over the window.
+    listed(&mut runtime);
+    types(&mut runtime, "x");
+    assert_eq!(words(&runtime), "");
+    // The settings are in front of the thread.
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("a screen")
+            .open_settings(Page::General)
+    });
+    settle(&mut runtime);
+    blurred(&mut runtime);
+    types(&mut runtime, "x");
+    assert_eq!(words(&runtime), "");
+}
+
+/// What the window shows, has the keyboard and has sent after `code` on the button `opener`.
+fn pressed(
+    name: &str,
+    opener: &str,
+    code: Option<PhysicalKeyCode>,
+) -> (Vec<String>, String, usize) {
+    let mut runtime = scene(name);
+    // What has only just come takes no key.
+    runtime.frame(1.0);
+    tab_to(&mut runtime, opener);
+    if let Some(code) = code {
+        stroke(&mut runtime, code, false);
+    }
+    let shown = runtime.elements().into_iter().map(|one| one.path);
+    (shown.collect(), focused(&runtime), actions(&runtime).len())
+}
+
+/// Return presses a focused button wherever Space does, as in a web page.
+#[test]
+fn return_presses_a_focused_button() {
+    for (name, opener) in [
+        ("queue", "send-queued"),
+        ("approval", "approve"),
+        ("pulls", "pull:"),
+        ("lineage", "lineage-heading"),
+        ("lineage", "lineage-actions"),
+        ("subagent-panel", "subagent-main:"),
+    ] {
+        let space = pressed(name, opener, Some(PhysicalKeyCode::Space));
+        assert!(
+            space != pressed(name, opener, None),
+            "{name} {opener}: Space does nothing"
+        );
+        assert!(
+            space == pressed(name, opener, Some(PhysicalKeyCode::Enter)),
+            "{name} {opener}"
+        );
+    }
+}
+
+fn answers(runtime: &Runtime<App>) -> Vec<Decision> {
+    let said = |one: &Action| match one {
+        Action::Decide { decision, .. } => Some(*decision),
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(said).collect()
+}
+
+/// The approval of the scene "approval", there long enough to be read.
+fn asked_to() -> Runtime<App> {
+    let mut runtime = scene("approval");
+    runtime.state.bare_keys_approve = true;
+    runtime.frame(1.0);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn return_approves_and_escape_declines_with_the_keyboard_nowhere() {
+    for (key, decision) in [
+        (Key::Enter, Decision::Accept),
+        (Key::Escape, Decision::Decline),
+    ] {
+        let mut runtime = asked_to();
+        press(&mut runtime, key.clone(), Mods::default());
+        assert_eq!(answers(&runtime), [decision]);
+        // Under way: nothing more is sent.
+        runtime.frame(1.0);
+        press(&mut runtime, key, Mods::default());
+        assert_eq!(answers(&runtime), [decision]);
+    }
+    // With a modifier the keys are not the card's.
+    let mut runtime = asked_to();
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    press(&mut runtime, Key::Enter, shift);
+    press(&mut runtime, Key::Escape, shift);
+    assert_eq!(answers(&runtime), []);
+    // The words of the request can be scrolled with the keyboard and keep no keys.
+    tab_to(&mut runtime, "approval-words-box");
+    // Not right after another key.
+    runtime.frame(1.0);
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+}
+
+/// They do so only where that is switched on, which it is not of itself.
+#[test]
+fn return_and_escape_answer_no_approval_as_the_app_comes() {
+    for key in [Key::Enter, Key::Escape] {
+        let mut runtime = scene("approval");
+        runtime.frame(1.0);
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        press(&mut runtime, key, Mods::default());
+        assert_eq!(answers(&runtime), []);
+    }
+}
+
+#[test]
+fn return_approves_for_the_session_where_the_switch_is_on() {
+    let mut runtime = asked_to();
+    runtime.click("session");
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::AcceptForSession]);
+}
+
+#[test]
+fn a_field_and_a_button_keep_return_and_escape_from_the_approval() {
+    let mut runtime = asked_to();
+    runtime.click("message");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter, Mods::default());
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    tab_to(&mut runtime, "decline");
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    // Return is the button's own: it declines and approves nothing.
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Decline]);
+}
+
+/// The scene "approval" with a tab of another thread behind that of the one that asks.
+fn asked_to_beside_another() -> Runtime<App> {
+    let mut runtime = asked_to();
+    // Gone to one after the other, so that the card comes to the screen anew with its thread.
+    for thread in ["t3", "t1"] {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_in_tab(thread));
+        settle(&mut runtime);
+    }
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    runtime
+}
+
+#[test]
+fn a_key_meant_for_a_thread_that_went_answers_no_approval_of_the_next() {
+    let mut runtime = asked_to_beside_another();
+    let asking = main_of(&runtime).view.thread.clone().expect("a thread");
+    without(&mut runtime, "t1");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    // Its approval comes.
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (*asking).clone();
+        thread.id = "t3".to_owned();
+        view.thread = Some(Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    assert!(main_of(&runtime).approvals().next().is_some());
+    press(&mut runtime, Key::Enter, Mods::default());
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    // Once the person has gone to the field, the keys are the card's again.
+    runtime.click("message");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Text("a".to_owned()), Mods::default());
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+}
+
+#[test]
+fn an_answer_to_a_thread_that_then_went_leaves_the_keyboard_out_of_the_next() {
+    let mut runtime = asked_to_beside_another();
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+    without(&mut runtime, "t1");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    assert!(!writing(&runtime));
+}
+
+#[test]
+fn return_and_escape_answer_no_approval_under_a_menu() {
+    let mut runtime = asked_to();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_menu(talia_native::field::Menu::Model);
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    let open = |runtime: &Runtime<App>| {
+        let mut shown = runtime.elements().into_iter();
+        shown.any(|one| !one.exiting && matches!(one.role, "menu" | "listbox" | "dialog"))
+    };
+    assert!(open(&runtime), "the menu is open");
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+}
+
+/// A card scrolled out of sight takes no key; once it is back and has stood, it does.
+#[test]
+fn return_and_escape_answer_no_approval_out_of_sight() {
+    let mut runtime = asked_to();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_deref().cloned().expect("a thread");
+        let said = Arc::clone(&thread.items[0]);
+        let more = (0..60).map(|n| {
+            let mut one = (*said).clone();
+            one.id = format!("said-{n}");
+            Arc::new(one)
+        });
+        let items: Vec<_> = more.chain(thread.items.iter().cloned()).collect();
+        view.thread = Some(Arc::new(ThreadView {
+            items: items.into(),
+            ..thread
+        }));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let (x, y) = (SIZE.0 / 2.0, SIZE.1 / 2.0);
+    for _ in 0..3 {
+        runtime.wheel(x, y, 100_000.0);
+        settle(&mut runtime);
+    }
+    runtime.frame(1.0);
+    press(&mut runtime, Key::Enter, Mods::default());
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    for _ in 0..3 {
+        runtime.wheel(x, y, -100_000.0);
+        settle(&mut runtime);
+    }
+    runtime.frame(1.0);
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+}
+
+#[test]
+fn return_and_escape_answer_no_approval_behind_the_details_card() {
+    let narrow = (900.0, SIZE.1);
+    let mut runtime = scene_in("approval", narrow, || talia_native::scenes::NOW);
+    runtime.state.bare_keys_approve = true;
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").toggle_card();
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    assert!(
+        main_of(&runtime).card_floats(),
+        "the card is over the window"
+    );
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
 }

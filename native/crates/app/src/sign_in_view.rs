@@ -9,10 +9,10 @@ use talia_native_client::usage;
 
 use crate::app::codex_setup;
 use crate::app::settings::Page;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::sign_in_terminal_view;
+use crate::{sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
@@ -548,10 +548,7 @@ fn code_step(look: &Look, main: &Main, subject: &Subject) -> El {
     let field = field
         .width(None)
         .disabled(off)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => main.sign_in_code_mut(),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(|main| Some(main.sign_in_code_mut())))
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send_sign_in_code();
@@ -627,13 +624,7 @@ fn credentials_step(
                             main.send_credentials();
                         }
                     })
-                    .on_edit(move |app: &mut App| match &mut app.screen {
-                        Screen::Main(main) => match main.sign_in_field_mut(index) {
-                            Some(edit) => edit,
-                            None => &mut app.nowhere,
-                        },
-                        Screen::Pairing(_) => &mut app.nowhere,
-                    })
+                    .on_edit(move |app: &mut App| app.field(|main| main.sign_in_field_mut(index)))
                     .build(&look.kit)
                     .key(format!("sign-in-field-{index}"));
                 col()
@@ -1074,23 +1065,31 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
             page,
         )),
         way => {
-            actions.extend(way.map(|way| match way {
-                Way::Terminal => button(
-                    look,
-                    "provider-terminal",
-                    "Open terminal",
-                    ButtonVariant::Ghost,
-                    false,
-                    Main::open_terminal,
-                ),
-                _ => button(
-                    look,
-                    "provider-setup",
-                    "Provider setup",
-                    ButtonVariant::Ghost,
-                    false,
-                    page,
-                ),
+            actions.extend(way.map(|way| {
+                match way {
+                    Way::Terminal => Button::new("Open terminal")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(|app: &mut App, tx: &mut Tx| {
+                            if let Some(main) = app.main_mut()
+                                && let Some(tab) = main.open_terminal()
+                            {
+                                // The caret goes where the sign-in is typed, as in the web app.
+                                let screen = terminal_view::key(&main.terminal_active(&tab));
+                                // Its tab can have come up in a pane of its own.
+                                tx.focus_when_shown_in(main.keyboard_key(), screen, false);
+                            }
+                        })
+                        .build(&look.kit)
+                        .key("provider-terminal"),
+                    _ => button(
+                        look,
+                        "provider-setup",
+                        "Provider setup",
+                        ButtonVariant::Ghost,
+                        false,
+                        page,
+                    ),
+                }
             }));
             let instance = notice.instance.clone();
             actions.push(button(

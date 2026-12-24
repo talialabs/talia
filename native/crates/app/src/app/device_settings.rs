@@ -226,7 +226,7 @@ impl Main {
 
     /// Asks what this session may do, on each opening of the page and until the server has said.
     pub(super) fn sync_device_settings(&mut self) {
-        if self.settings_page() != Some(Page::Devices) {
+        if self.own_settings_page() != Some(Page::Devices) {
             self.device_settings.editor = None;
             self.drop_cloud_editor();
             self.device_settings.removing = None;
