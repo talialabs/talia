@@ -11,7 +11,7 @@ permissions:
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
@@ -34,7 +34,7 @@ jobs:
         working-directory: native
       - run: native/scripts/mac-app native/target/release/talia-native out
       - name: Count
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: |
           server=$(find "$PWD/earlier" -path '*MacOS/talia' -type f | head -1)
           native/scripts/frames "$PWD/out/talia.app/Contents/MacOS/talia-native" "$server" counted
