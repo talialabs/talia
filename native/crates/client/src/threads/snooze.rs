@@ -98,6 +98,25 @@ impl Preset {
     }
 }
 
+/// The most one field of "Custom snooze" counts.
+const MOST: f64 = 1e9;
+
+/// What a step of one of those fields writes into it; none for a step that cannot be made: below
+/// none, or above the most a field counts.
+#[must_use]
+pub fn stepped(typed: &str, by: i32) -> Option<String> {
+    let typed = typed.trim().replace(',', ".");
+    let count = match typed.is_empty() {
+        true => Some(0.0),
+        false => typed.parse::<f64>().ok().filter(|count| count.is_finite()),
+    };
+    if count.is_some_and(|count| (by < 0 && count <= 0.0) || (by > 0 && count >= MOST)) {
+        return None;
+    }
+    let next = count.unwrap_or(0.0).floor() + f64::from(by);
+    Some(format!("{}", next.clamp(0.0, MOST)))
+}
+
 /// The length typed in the three fields of "Custom snooze"; none for nothing, or for what is no
 /// number. A field left empty counts as none of it.
 #[must_use]
@@ -110,7 +129,7 @@ pub fn typed_length(days: &str, hours: &str, minutes: &str) -> Option<Millis> {
         // A part of one is dropped, and less than none is none.
         let typed: f64 = typed.replace(',', ".").parse().ok()?;
         #[expect(clippy::cast_possible_truncation, reason = "cut to a range that fits")]
-        let whole = typed.is_finite().then(|| typed.clamp(0.0, 1e9) as i64);
+        let whole = typed.is_finite().then(|| typed.clamp(0.0, MOST) as i64);
         whole
     };
     let total = count(days)? * 24 * 60 + count(hours)? * 60 + count(minutes)?;
@@ -428,6 +447,23 @@ mod tests {
 
     fn row(label: &str, when: &str, until: &str) -> (String, String, Option<String>) {
         (label.into(), when.into(), Some(until.into()))
+    }
+
+    #[test]
+    fn a_step_stops_at_none_and_at_the_most() {
+        for (typed, by) in [
+            ("0", -1),
+            ("", -1),
+            ("-3", -1),
+            ("1000000000", 1),
+            ("2e9", 1),
+        ] {
+            assert_eq!(stepped(typed, by), None, "{typed} {by}");
+        }
+        assert_eq!(stepped("", 1).as_deref(), Some("1"));
+        assert_eq!(stepped("0,5", -1).as_deref(), Some("0"));
+        assert_eq!(stepped("999999999.5", 1).as_deref(), Some("1000000000"));
+        assert_eq!(stepped("soon", -1).as_deref(), Some("0"));
     }
 
     #[test]
