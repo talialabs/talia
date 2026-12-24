@@ -78,11 +78,49 @@ trap 'kill $server' EXIT
 
 step "installed"
 sleep 1
-sudo mkdir -p /var/root/trial; sudo cp "$signer/install" /var/root/trial/
+again() { sudo rm -rf /var/root/trial; sudo mkdir /var/root/trial; sudo cp "$signer/install" /var/root/trial/; }
+nothing() { # that nothing of the signer is on this Mac
+  local path
+  for path in $home /Library/TaliaSigner /Library/LaunchDaemons/dev.talialabs.talia.signer.plist /var/root/trial; do
+    ! sudo ls "$path" >/dev/null 2>&1 || wrong "$1: $path is still there"
+  done
+  ! dscl . -read /Users/_taliasign >/dev/null 2>&1 || wrong "$1: its user is still there"
+}
+cat >broken-off.py <<'BROKEN'
+import os, pty, sys
+question, child_args = sys.argv[1].encode(), sys.argv[2:]
+child, screen = pty.fork()
+if child == 0:
+    os.execvp(child_args[0], child_args)
+said, answered, pressed = b"", False, False
+while True:
+    try: got = os.read(screen, 4096)
+    except OSError: break
+    if not got: break
+    said += got
+    if not pressed and question in said: os.write(screen, b"\x03"); pressed = True
+    elif not answered and b"Password of" in said: os.write(screen, b"trial\n"); answered = True
+code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+print(said.decode(errors="replace")); print("exit", code)
+sys.exit(0 if pressed and code != 0 else 1)
+BROKEN
+for question in "Password of" "Issuer ID"; do
+  step "Ctrl-C at: $question"
+  again
+  said=$(python3 broken-off.py "$question" sudo /bin/bash /var/root/trial/install "$sha" "$work/trial.p12" "$work/AuthKey_TRIAL.p8" 0.1.0-rehearsal.1 $before) || wrong "it did not end as it should: $said"
+  echo "$said"
+  [[ $said == *"NOT installed. All that was made on this Mac is gone again"* && $said != *"Installed, as"* ]] || wrong "it does not say that nothing is installed"
+  nothing "Ctrl-C at $question"
+done
+step "a wrong password"
+again
+said=$(printf 'other\nissuer\n' | sudo /bin/bash /var/root/trial/install "$sha" "$work/trial.p12" "$work/AuthKey_TRIAL.p8" 0.1.0-rehearsal.1 $before 2>&1) && wrong "a wrong password installs: $said"
+echo "$said"; [[ $said == *"NOT installed. All that"* ]] || wrong "it does not say that nothing is installed"
+nothing "a wrong password"
+step "to the end"
+again
 printf 'trial\nissuer\n' | sudo /bin/bash /var/root/trial/install "$sha" "$work/trial.p12" "$work/AuthKey_TRIAL.p8" 0.1.0-rehearsal.1 $before || {
   security verify-cert -c cert.pem -p codeSign || true
-  sudo -u _taliasign -H env HOME=$home/own security list-keychains || true
-  sudo -u _taliasign -H env HOME=$home/own security dump-keychain $home/own/signer.keychain-db | head -40 || true
   wrong "not installed"
 }
 sudo ls /var/root/trial 2>/dev/null && wrong "what root fetched is left over"

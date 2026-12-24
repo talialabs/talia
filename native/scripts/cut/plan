@@ -8,7 +8,7 @@ SECURITY: what it left is built into this version, which is signed because ITS c
 signer would have to take that cut too: its commit is in the history of this one, was the head of the branch `rewrite`
 (GitHub's own list of pushes says so: neither a tag of that name nor a commit that was merged later with others is in it),
 and its complete run passed. A trial (`cut-try/**`) goes on from trials of its own branch, and nothing goes on from a trial.
-It gives the number (one more; the first is in the file `first`), what is new (the commits since) and the run whose
+It gives what is new (the commits since) and the run whose
 server and build folder are taken. Writes `about.json`'s fields as lines name=value. Needs gh and some history.
 """
 import json
@@ -89,12 +89,14 @@ def new_since(commit):
 
 def main():
     head = out("git", "rev-parse", "HEAD").strip()
+    # GitHub counts the runs of cut.yml, trials too: a number never comes twice and never goes back, whatever became of
+    # the cuts before. The file has the name and what is added, to go on after the versions that were made by hand.
+    name, more = open(f"{HERE}/version").read().split()
+    version = f"{name}.{int(more) + int(os.environ['GITHUB_RUN_NUMBER'])}"
     run, about, kept = last_good()
     if run is None:
-        version, new = open(f"{HERE}/first").read().strip(), "The first version that is cut by the clock"
+        new = "What came since the version before"
     else:
-        name, number = about["version"].rsplit(".", 1)
-        version = f"{name}.{int(number) + 1}"
         new = new_since(run["head_sha"])
     if not re.fullmatch(r"\d+\.\d+\.\d+-[a-z]+\.\d+", version):
         sys.exit(f"plan: not a version: {version}")

@@ -7,8 +7,9 @@
 #   install <commit of these files> <key.p12> <who asks Apple> <version signed last> <its commit>      (commits: 40 digits)
 #
 #   key.p12         the certificate "Developer ID Application", exported in Keychain Access; its password is asked for
-#   who asks Apple  a key of App Store Connect, AuthKey_<id>.p8, whose issuer is asked for (it can do little else, and
-#                   can be taken back alone); or an Apple ID, whose app-specific password is asked for
+#   who asks Apple  a TEAM key of App Store Connect with the role Developer, not Admin (AuthKey_<id>.p8; its issuer is
+#                   asked for): it can be taken back alone, and what it opens goes by its role. Or an Apple ID, whose
+#                   app-specific password is asked for
 #
 # It makes: the hidden user _taliasign, /Library/TaliaSigner (root's), /var/db/talia-signer (the keychain, what is
 # asked and what is signed; not in backups) and /Library/LaunchDaemons/dev.talialabs.talia.signer.plist.
@@ -27,7 +28,7 @@ c44581af566b30d6b1391429c22bdb4a385d7729675d206a6530ee9a37021db1  sign
 b640d04aa49d8ff257de9249a9f2f3aeb3be20b098b2883597322949b83eebf6  signer.plist
 f227d798274c67b00c60f45a27c8d990c4095923d136b99aed0987724eab93c9  mac-app.entitlements
 '
-[ $# = 5 ] && [[ $1 =~ ^[0-9a-f]{40}$ ]] && [[ $4 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] && [[ $5 =~ ^[0-9a-f]{40}$ ]] || { sed -n 2,19p "$0"; exit 2; }
+[ $# = 5 ] && [[ $1 =~ ^[0-9a-f]{40}$ ]] && [[ $4 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.[0-9]+$ ]] && [[ $5 =~ ^[0-9a-f]{40}$ ]] || { sed -n 2,20p "$0"; exit 2; }
 [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || { echo "with sudo, as the user whose app takes the updates"; exit 2; }
 code=$1 p12=$2 apple=$3 version=$4 commit=$5
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -39,7 +40,10 @@ base=/Library/TaliaSigner home=/var/db/talia-signer user=_taliasign label=dev.ta
 own=$home/own chain=$home/own/signer.keychain-db tools=/Library/Developer/CommandLineTools/usr/bin
 [ ! -e "$base" ] && [ ! -e "$home" ] || { echo "it is there already: first sudo $base/remove"; exit 1; }
 [ -f "$p12" ] || { echo "there is no $p12"; exit 1; }
-[[ $apple != *.p8 ]] || [ -f "$apple" ] || { echo "there is no $apple"; exit 1; }
+if [[ $apple == *.p8 ]]; then
+  [[ $(basename "$apple") =~ ^AuthKey_[A-Z0-9]+\.p8$ ]] || { echo "leave the file its name, AuthKey_<id>.p8: the id is taken from it"; exit 1; }
+  [ -f "$apple" ] || { echo "there is no $apple"; exit 1; }
+fi
 p12=$(cd "$(dirname "$p12")" && pwd)/$(basename "$p12")
 [[ $apple != *.p8 ]] || apple=$(cd "$(dirname "$apple")" && pwd)/$(basename "$apple")
 for tool in notarytool stapler; do
@@ -53,14 +57,27 @@ for file in sign notarize remove signer.plist ../../mac-app.entitlements; do
 done
 (cd "$here" && grep . <<<"$sums" | shasum -a 256 -c --quiet) || { echo "these are not the files that were read"; exit 1; }
 
-printf 'Password of %s: ' "$p12"; IFS= read -rs secret; echo
-case $secret in *[\"\\]*) echo 'choose one without " and \'; exit 1 ;; esac
+# Whatever ends this before its last line, all of it is taken back, the copy of the key first. Not by the exit code: bash
+# comes here with 0 when somebody presses Ctrl-C at a question.
+whole=false
 end() {
-  local how=$?
-  rm -f "$own/key.p12" "$own/between.pem" "$own"/AuthKey_*.p8
-  if [ $how = 0 ]; then rm -rf "${here:?}"; else echo "NOT installed. Take away what was made: sudo /bin/bash $here/remove"; fi
+  trap '' INT TERM HUP
+  stty echo 2>/dev/null || true
+  if ! $whole; then
+    rm -rf "${own:?}"
+    if /bin/bash "$here/remove" >"$here/removed" 2>&1; then
+      echo; echo "NOT installed. All that was made on this Mac is gone again, the copy of the key too. What Apple gave for it stays valid until it is taken back there."
+    else
+      echo; echo "NOT installed, and something is left over: sudo /bin/bash $here/remove"; cat "$here/removed"
+      return
+    fi
+  fi
+  rm -rf "${here:?}"
 }
 trap end EXIT
+
+printf 'Password of %s: ' "$p12"; IFS= read -rs secret; echo
+case $secret in *[\"\\]*) echo 'choose one without " and \'; exit 1 ;; esac
 
 # A user nobody logs in as.
 if ! dscl . -read /Users/$user >/dev/null 2>&1; then
@@ -133,3 +150,4 @@ install -o root -g wheel -m 644 "$here/signer.plist" /Library/LaunchDaemons/$lab
 launchctl bootstrap system /Library/LaunchDaemons/$label.plist
 echo "Installed, as ${found#* }. It signs what comes after $version."
 echo "Now delete $p12$([[ $apple != *.p8 ]] || printf ' and %s' "$apple"), and empty the Trash."
+whole=true

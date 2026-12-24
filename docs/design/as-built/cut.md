@@ -8,12 +8,13 @@ coordinator's machine and not in this repository.
 - `.github/workflows/cut.yml` runs on a push of **the bare commit** to the branch `cut` (`cut-try/**` for a
   trial). Nothing is added to the commit and nothing is passed in, so the workflow and the scripts that made
   a version are the ones that were merged. `native/scripts/cut/plan` finds the last good cut on GitHub and
-  takes from it the number, what is new (the commits of the app and the server since), the build folder and
+  takes from it what is new (the commits of the app and the server since), the build folder and
   the server. It goes on only from a cut that the signer would have taken: its commit is in
   its own history, was the head of `rewrite` once, and its complete run is green. Else a commit with a changed workflow,
   pushed to `cut` and taken back before the merge, could leave a server in a version that is signed. A trial goes on
   only from trials of its own branch, and nothing goes on from a trial. (`plan-test`.)
-  `first` holds the first number; if the history of `next` were ever rewritten, it has to be raised.
+  The number is GitHub's own count of the runs of cut.yml, trials too, plus what `version` says: so numbers are left
+  out, and none comes twice.
   - Job `app`: builds the app, packs it (`assemble`) and tries the package (`trial`): opened as with a double
     click, it connects to the server inside it and shows a thread. A cut is good when this passed.
   - Job `long`, beside the signing: `mac-run` and the measuring. Red is told and takes nothing back.
