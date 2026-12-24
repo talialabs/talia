@@ -37,13 +37,15 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// lists of a page, such as a pull request's labels or people and those of the Diff tab. A control
 /// whose middle lies under such a list ("Comment on this line", "Copy file path") is not in reach
 /// while it is open: a press between its rows ends at the list. The scenes without a list press it.
-const OVER_THE_PAGE: [&str; 7] = [
+const OVER_THE_PAGE: [&str; 9] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
     "diff-menu",
     "issue-menu",
+    "issue-submenu",
     "pull-menu",
+    "pull-submenu",
     "views-menu",
 ];
 
