@@ -110,7 +110,7 @@ What `native/` does with a thread. The layout of the workspace is in
   is on the next part's choice, as in the web app.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
-  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  answers, sends, stops, removes and moves nothing. And, a wanted difference to the web app, which has no such
   guard: one press does nothing on a button that answers an approval or a question when that button
   has just come to where the pointer rests, by a new card, a list that closes, a new message or a
   card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
