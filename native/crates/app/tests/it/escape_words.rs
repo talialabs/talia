@@ -163,7 +163,7 @@ fn escape_in_a_side_chat_that_lies_over_the_window_closes_it() {
     focus(&mut runtime, &field);
     enter_text(&mut runtime, "ab");
     escape(&mut runtime, 1);
-    assert!(runtime.find(&*field).is_none(), "it is closed");
+    assert!(runtime.find(field.as_str()).is_none(), "it is closed");
     assert_eq!(stops_of(&runtime, &thread).len(), 0);
 }
 
