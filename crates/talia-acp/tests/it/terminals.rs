@@ -384,7 +384,6 @@ async fn a_server_that_detached_itself_outlives_the_release_of_its_terminal() {
 /// What a command that ended left in its own group ends with the release, also
 /// what does not listen to TERM and what has cleared its environment, and so
 /// has no mark.
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn what_stayed_in_the_group_ends_with_the_release() {
     let left = "sleep 300 & echo $!; env -i /bin/sleep 300 & echo $!; \
@@ -406,4 +405,37 @@ async fn what_stayed_in_the_group_ends_with_the_release() {
         until_gone(pid).await;
     }
     assert!(waited >= Duration::from_secs(5), "{waited:?}");
+}
+
+/// What a command left in its group may close properly before it is killed, and
+/// is not waited for once it has.
+#[tokio::test]
+async fn what_closes_when_it_is_asked_to_has_the_time_for_it() {
+    let folder = tempfile::tempdir().unwrap();
+    for (how, tail) in [("kill", "; wait"), ("release", "; wait"), ("release", "")] {
+        let closed = folder.path().join(format!("{how}{}", tail.len()));
+        let server = format!(
+            "(trap \"sleep 0.3; echo closed > '{0}'; exit\" TERM; echo ready; \
+                while :; do sleep 0.05; done) &{1}",
+            closed.display(),
+            tail.trim_start_matches(';'),
+        );
+        let (terminals, clock) = usual();
+        let (id, _) = started(&terminals, &server).await;
+        if tail.is_empty() {
+            pass(&clock, terminals.wait_for_exit(&id)).await.unwrap();
+        }
+        let before = clock.monotonic();
+        let ended = async {
+            match how {
+                "kill" => drop(terminals.kill(&id).await.unwrap()),
+                _ => drop(terminals.release(&id).await.unwrap()),
+            }
+        };
+        pass(&clock, ended).await;
+        let waited = clock.monotonic() - before;
+        let said = std::fs::read_to_string(&closed).unwrap_or_default();
+        assert_eq!(said, "closed\n", "{how}{tail}");
+        assert!(waited < Duration::from_secs(5), "{how}{tail}: {waited:?}");
+    }
 }
