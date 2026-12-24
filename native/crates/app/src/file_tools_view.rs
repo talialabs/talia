@@ -1,7 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: what is drawn.
 
 use rune::{
-    Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
+    Color, Cursor, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
@@ -11,7 +11,7 @@ use talia_native_client::file_tools::{self, Form, markdown};
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
+use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
@@ -481,15 +481,15 @@ fn picture(look: &Look, main: &Main, path: &str) -> El {
         Some(Picture::Ready(shown)) => col()
             .grow(1.0)
             .min_h(0.0)
-            .child(zoom_bar(look, &Zoomed::File(path.to_owned()), shown))
-            .child(drawn(Zoomed::File(path.to_owned()), path, shown)),
+            .child(zoom_bar(look, path, shown))
+            .child(drawn(path, shown)),
         Some(Picture::Failed) => said(look, "Unable to load image."),
         _ => said(look, "Loading image\u{2026}"),
     }
 }
 
 /// The picture's own size, and how large it is shown.
-pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
+fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
     #[expect(
@@ -504,8 +504,8 @@ pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
                   sign: El,
                   on: bool,
                   disabled: bool,
-                  act: fn(&mut Main, &Zoomed)| {
-        let of = of.clone();
+                  act: fn(&mut Main, &str)| {
+        let of = path.to_owned();
         let one = el()
             .key(id)
             .role("button")
@@ -576,24 +576,26 @@ pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
         ))
 }
 
-/// The picture in the middle of a room that scrolls both ways when it is larger.
-pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
+/// The picture in the middle of a room that scrolls both ways when it is larger. A press on it
+/// opens it over the window.
+fn drawn(path: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
-    let viewed = matches!(of, Zoomed::Viewer);
-    let (measured, pinched) = (of.clone(), of);
+    let (measured, pinched, opened) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let name = path.rsplit('/').next().unwrap_or(path);
     let picture = el()
         .key("picture")
-        .role("img")
-        .label(label)
+        .role("button")
+        .focusable(true)
+        .label(format!("Zoom {name}"))
+        .cursor(Cursor::ZoomIn)
         .size(width * scale, height * scale)
-        .pixels_fit(shown.moving_or_still(), SurfaceFit::Fill);
-    // In the viewer a press on the empty ground closes; one on the picture itself does not.
-    let picture = if viewed {
-        picture.on_press(|_: &mut App| {})
-    } else {
-        picture
-    };
+        .pixels_fit(shown.moving_or_still(), SurfaceFit::Fill)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_file_picture(&opened);
+            }
+        });
     col()
         .key(AREA)
         .grow(1.0)

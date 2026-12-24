@@ -1010,7 +1010,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     details_card_view::menu(app, main, dark, cx.window_size(), &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
-    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    code_blocks_view::layers(app, main, dark, &mut menus);
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
@@ -1090,7 +1090,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
-        .children(viewer_view::view(look, main))
+        .children(viewer_view::view(look, main, cx.window_size()))
         .children(diff_comments::peek(look, main))
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
