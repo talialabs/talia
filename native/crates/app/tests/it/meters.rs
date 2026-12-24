@@ -7,11 +7,10 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pages::Page;
 use talia_native::{SIZE, scenes};
-use talia_native_client::Action;
-use talia_native_client::Event;
+use talia_native_client::{Action, Event, Store};
 
 use crate::window::{actions, main_of};
-use crate::{FRAME, scene, scene_folder, scene_with, settle};
+use crate::{FRAME, scene, scene_folder, settle};
 
 fn find(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
@@ -77,10 +76,20 @@ fn more_windows_than_two_stand_behind_one_row_that_is_shut_at_first() {
 #[test]
 fn an_opened_row_of_limits_stays_open_for_its_server_alone() {
     let folder = scene_folder();
-    let mut first = scene_with(folder.clone(), "limits", SIZE, || scenes::NOW);
+    let started = || {
+        let mut runtime = scene("limits");
+        let store = Store::in_home(&folder);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.load_preferences(store);
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let mut first = started();
     press(&mut first, "limits-fold-0");
     drop(first);
-    let mut again = scene_with(folder, "limits", SIZE, || scenes::NOW);
+    let mut again = started();
     assert!(again.find("limit-five_hour").is_some());
     again.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -248,7 +257,7 @@ fn a_double_press_on_compact_asks_the_agent_once() {
         let main = app.main_mut().expect("the main screen");
         main.heard(Event::Answered {
             number: first[0],
-            answer: Ok(Value::Null),
+            answer: Ok(json!({"sequence": 1})),
         });
     });
     runtime.frame(FRAME);
