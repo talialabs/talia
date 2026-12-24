@@ -220,6 +220,10 @@ pub fn away(look: &Look, main: &Main) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
+        // Its edge, and the microphone when it takes no press: a press there ends here.
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
+        .role("group")
         .child(open)
         .child(mic)
         .child(drop);
