@@ -11,6 +11,33 @@ use talia_native_client::dictation::{ChosenMicrophone, RATE};
 /// Takes the sound, one channel, from the thread that records.
 pub type Hear = Box<dyn FnMut(&[f32]) + Send>;
 
+/// Rune's stream, closed when it is dropped. Rune's own drop does not do it: what captures holds
+/// the stream too, so without `stop` the microphone stays open until the app ends, and goes on
+/// being heard.
+struct Open(AudioInputStream);
+
+impl Open {
+    fn lost(&self) -> bool {
+        matches!(self.0.state(), AudioInputState::DeviceLost(_))
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        // Nothing is heard from here on, however long the closing takes.
+        self.0.set_callback(None);
+        // It waits for a read that may go on for long, as of an input that gives no sound. The
+        // window must not wait with it.
+        let stream = self.0.clone();
+        let closing = std::thread::Builder::new()
+            .name("microphone-close".to_owned())
+            .spawn(move || stream.stop());
+        if closing.is_err() {
+            self.0.stop();
+        }
+    }
+}
+
 /// An open microphone.
 pub struct Recording {
     /// Samples a second.
@@ -113,9 +140,10 @@ fn record(
         };
         words.to_owned()
     })?;
+    let open = Open(stream);
     Ok(Recording {
-        rate: stream.sample_rate(),
-        lost: Box::new(move || matches!(stream.state(), AudioInputState::DeviceLost(_))),
+        rate: open.0.sample_rate(),
+        lost: Box::new(move || open.lost()),
     })
 }
 
@@ -160,6 +188,35 @@ mod tests {
         assert!(!feeder.is_active());
         feeder.push_samples(&[0.25]);
         assert_eq!(heard.lock().expect("a lock").len(), 2);
+    }
+
+    /// What captures holds the stream as well, on Linux, macOS and Windows: the thread that reads
+    /// it or the system's callback.
+    #[test]
+    fn a_dropped_recording_closes_a_stream_that_the_capture_still_holds() {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&heard);
+        let hear: Hear = Box::new(move |samples| {
+            kept.lock().expect("a lock").extend_from_slice(samples);
+        });
+        let held = Rc::new(RefCell::new(None));
+        let given = Rc::clone(&held);
+        let recording = record(hear, None, move |config| {
+            let (stream, feeder) = AudioInputStream::open_synthetic(config)?;
+            *given.borrow_mut() = Some((stream.clone(), feeder));
+            Ok(stream)
+        });
+        let (capture, feeder) = held.borrow_mut().take().expect("a stream");
+        feeder.push_samples(&[0.5]);
+        assert_eq!(heard.lock().expect("a lock").len(), 1);
+        drop(recording.expect("a stream"));
+        feeder.push_samples(&[0.25]);
+        assert_eq!(heard.lock().expect("a lock").len(), 1, "still heard");
+        let start = std::time::Instant::now();
+        while capture.is_running() {
+            assert!(start.elapsed().as_secs() < 10, "still open");
+            std::thread::yield_now();
+        }
     }
 
     #[test]
