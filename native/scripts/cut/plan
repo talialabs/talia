@@ -21,6 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ["GITHUB_REPOSITORY"]
 BRANCH = os.environ["GITHUB_REF_NAME"]
 LONGEST = 300
+# The branch whose pushes and complete runs count; the signer has it as `line`.
+LINE = "rewrite"
 
 
 def out(*cmd):
@@ -37,11 +39,11 @@ def passed(run, job):
 
 
 def was_green_next(sha):
-    if not any(p["ref"] == "refs/heads/rewrite" and p["after"] == sha
-               for p in api("activity?ref=refs/heads/rewrite&per_page=100")):
+    if not any(p["ref"] == f"refs/heads/{LINE}" and p["after"] == sha
+               for p in api(f"activity?ref=refs/heads/{LINE}&per_page=100")):
         return False
-    runs = [r for r in api(f"actions/workflows/task.yml/runs?head_sha={sha}&event=push&branch=rewrite&per_page=100")["workflow_runs"]
-            if r["head_sha"] == sha and r["event"] == "push" and r["head_branch"] == "rewrite"
+    runs = [r for r in api(f"actions/workflows/task.yml/runs?head_sha={sha}&event=push&branch={LINE}&per_page=100")["workflow_runs"]
+            if r["head_sha"] == sha and r["event"] == "push" and r["head_branch"] == LINE
             and r["head_repository"]["full_name"] == REPO]
     newest = max(runs, key=lambda r: r["id"], default=None)
     return newest is not None and newest["conclusion"] == "success" and passed(newest["id"], "result")
