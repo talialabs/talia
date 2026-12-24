@@ -110,7 +110,8 @@ const NOT_IN_THE_WAY: [&str; 4] = ["palette", "settings", "usage", "theme-editor
 /// for a list, [`WAITS_FOR_LISTS`].
 const LISTS: [&str; 3] = ["pressure-list", "pull-menu", "layout-menu-popover-content"];
 
-/// The list of recent threads takes every key itself while it is open.
+/// The list of recent threads takes every key itself while it is open. One without Ctrl means that
+/// Ctrl was let go, and takes the chosen thread (`switcherKeyEvent`).
 const TAKES_ALL: &str = "recent-threads";
 
 /// The dialogs and menus on the screen, by their keys. What a page in the browser asks and a card
@@ -193,13 +194,28 @@ fn done_behind(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)
     wrong
 }
 
+/// The first line that is not as it was.
+fn difference(before: &str, after: &str) -> String {
+    let (mut was, mut is) = (before.lines(), after.lines());
+    loop {
+        let (was, is) = (was.next(), is.next());
+        if was != is || was.is_none() {
+            return format!("{was:?} became {is:?}");
+        }
+    }
+}
+
 fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
     let open = dialogs(runtime);
     let only_lists = open.iter().all(|key| is_list(key));
     let own = open.contains("file-picker") || open.contains("content-search");
+    let takes_all = open.contains(TAKES_ALL);
     let mut before = shown(runtime);
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
+        if takes_all && (!event.mods.ctrl || command.starts_with("thread.recent.")) {
+            continue;
+        }
         // Their own keys close these two, and the sheet's own closes that. A comment is dictated
         // into its own field.
         if own
@@ -216,7 +232,7 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
         press(runtime, event.clone());
         let after = shown(runtime);
         if after != before {
-            wrong.push(command.clone());
+            wrong.push(format!("{command}: {}", difference(&before, &after)));
             before = after;
         }
     }
