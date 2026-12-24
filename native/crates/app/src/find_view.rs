@@ -313,9 +313,7 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             choice(look, "scope-all".into(), "All projects", folder, Some(all)).on_press(
                 |app: &mut App, tx: &mut Tx| {
                     close(app);
-                    if let Some(due) = app.set_scope_everywhere(&[]) {
-                        tx.wake_at_unix_key(crate::app::find::WAKE, due);
-                    }
+                    every_project(app, tx);
                 },
             ),
         );
@@ -381,6 +379,13 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
     )
 }
 
+/// Ends the filter by project, on every server.
+fn every_project(app: &mut App, tx: &mut Tx) {
+    if let Some(due) = app.set_scope_everywhere(&[]) {
+        tx.wake_at_unix_key(crate::app::find::WAKE, due);
+    }
+}
+
 /// What stands where the filter or the server leaves no thread to list (`showEmptyState`).
 pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
     let scoped = app.scoped_titles(main);
@@ -417,6 +422,14 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
                 .font(SMALL)
                 .color(look.faint)
                 .wrap()
+        }))
+        .children((!none && !scoped.is_empty()).then(|| {
+            tidy_view::offer(
+                look,
+                "show-all-projects",
+                "Show all projects",
+                every_project,
+            )
         }))
         .children((!none && filtered && scoped.is_empty()).then(|| tidy_view::show_all(look)))
 }

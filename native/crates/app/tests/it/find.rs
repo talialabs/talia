@@ -238,6 +238,25 @@ fn the_project_filter_lists_the_threads_of_what_is_picked() {
 }
 
 #[test]
+fn a_filter_that_leaves_no_thread_offers_to_show_all_projects() {
+    let mut runtime = scene("project-filter");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        shell.threads.retain(|row| row.project_id != "p2");
+    });
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    let says = |runtime: &Runtime<App>, words: &str| names(runtime).iter().any(|one| one == words);
+    assert!(says(&runtime, "No threads in Harbour map yet"));
+    runtime.click("show-all-projects");
+    settle(&mut runtime);
+    assert!(shows(&runtime, LIGHTHOUSE));
+    assert!(runtime.find("show-all-projects").is_none());
+}
+
+#[test]
 fn the_search_asks_only_for_the_filtered_projects() {
     let mut runtime = searching("lamp");
     rest(&mut runtime, 200);
