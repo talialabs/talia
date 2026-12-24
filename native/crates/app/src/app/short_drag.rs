@@ -524,7 +524,7 @@ impl App {
     }
 
     /// The pinned groups as they are kept, or, before that, as they are listed.
-    fn short_pinned_groups(&self, short: &Short) -> Vec<String> {
+    pub(super) fn short_pinned_groups(&self, short: &Short) -> Vec<String> {
         if let Some(kept) = &self.short_kept().pinned_groups {
             return kept.clone();
         }

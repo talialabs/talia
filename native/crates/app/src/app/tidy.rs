@@ -485,6 +485,12 @@ fn asks_to_unpin(main: &Main) -> bool {
     main.device().on("confirmThreadUnpin")
 }
 
+impl App {
+    pub(crate) fn asks_before_unpinning(&self) -> bool {
+        self.main().is_some_and(asks_to_unpin)
+    }
+}
+
 /// One question for all that are to be unpinned.
 fn ask_unpin(app: &mut App, picks: Vec<Pick>) {
     let first = picks.first().and_then(|pick| row(app, pick));

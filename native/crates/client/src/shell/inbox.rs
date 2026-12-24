@@ -167,10 +167,24 @@ pub fn lift(row: &ThreadRow, before: Millis, now: Millis) -> Option<(Lift, Milli
     unread(row, word, before, now).map(|at| (Lift::Unread, at))
 }
 
+/// Whether a workflow's step has a row while it waits for the user. The fork shows none, so that
+/// nothing in its list says that the step asks. The one place that decides it for this list.
+pub const WAITING_STEPS: bool = true;
+
 /// Whether the thread has a row. One that another machine delegated is shown where it was asked
 /// for, and has a row only while it waits for the user (`listsOwnSidebarRow`).
 #[must_use]
 pub fn has_row(row: &ThreadRow) -> bool {
+    has_row_with(row, WAITING_STEPS)
+}
+
+/// [`has_row`], with waiting steps or without.
+#[must_use]
+pub fn has_row_with(row: &ThreadRow, waiting_steps: bool) -> bool {
+    // Of what the lists do not show, only a waiting step is in a section.
+    if row.section == Shelf::Unlisted || !row.listed && !waiting_steps {
+        return false;
+    }
     !row.delegated
         || matches!(
             glance::shown(row, None).mark,

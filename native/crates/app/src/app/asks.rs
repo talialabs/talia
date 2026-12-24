@@ -34,7 +34,7 @@ struct Asking {
 impl Main {
     /// What this thread asks for, once that is known.
     pub(crate) fn asked_words(&self, thread: &str) -> Option<&str> {
-        self.asks.followed.get(thread)?.words.as_deref()
+        self.request_words.followed.get(thread)?.words.as_deref()
     }
 
     /// The threads whose requests its rows tell of, the latest asked first.
@@ -62,7 +62,7 @@ impl Main {
     /// Follows these and drops the others.
     fn follow_asks(&mut self, wanted: &BTreeSet<String>) {
         let mut gone = Vec::new();
-        self.asks.followed.retain(|thread, asking| {
+        self.request_words.followed.retain(|thread, asking| {
             let kept = wanted.contains(thread);
             if !kept {
                 gone.extend(asking.number);
@@ -73,7 +73,7 @@ impl Main {
             self.unfollow(number);
         }
         for thread in wanted {
-            if self.asks.followed.contains_key(thread) {
+            if self.request_words.followed.contains_key(thread) {
                 continue;
             }
             let payload = json!({
@@ -87,12 +87,12 @@ impl Main {
                 fold: ThreadFold::new(thread.as_str()),
                 words: None,
             };
-            self.asks.followed.insert(thread.clone(), asking);
+            self.request_words.followed.insert(thread.clone(), asking);
         }
     }
 
     fn ask_news(&mut self, thread: &str, news: News) {
-        let Some(asking) = self.asks.followed.get_mut(thread) else {
+        let Some(asking) = self.request_words.followed.get_mut(thread) else {
             return;
         };
         match news {
@@ -101,7 +101,7 @@ impl Main {
                 if !apply(&mut asking.fold, values) {
                     // Something is missing: it is asked for again from the start.
                     let number = asking.number;
-                    self.asks.followed.remove(thread);
+                    self.request_words.followed.remove(thread);
                     if let Some(number) = number {
                         self.unfollow(number);
                     }
@@ -117,7 +117,9 @@ impl Main {
             News::Ended(why) => {
                 asking.number = None;
                 self.ended_with(why.as_ref(), |main| {
-                    main.asks.followed.retain(|_, one| one.number.is_some());
+                    main.request_words
+                        .followed
+                        .retain(|_, one| one.number.is_some());
                 });
             }
         }
@@ -137,7 +139,8 @@ impl App {
                 (server.to_owned(), asks.unwrap_or_default())
             })
             .filter(|(server, asks)| {
-                let followed = { self.server_screen(server) }.map(|one| &one.asks.followed);
+                let followed =
+                    { self.server_screen(server) }.map(|one| &one.request_words.followed);
                 followed.is_some_and(|followed| !followed.keys().eq(asks.iter()))
             })
             .collect();

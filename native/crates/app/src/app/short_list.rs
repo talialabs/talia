@@ -13,6 +13,7 @@ use talia_native_client::shell::remote::{self, Server};
 use talia_native_client::short_list::{CHOICE, Kept, SHORT};
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::tidy::Pick;
+use talia_native_client::time::Millis;
 
 use super::one_list::Listed;
 use super::short_drag::{Lifted, Moving};
@@ -203,12 +204,39 @@ impl App {
             return;
         }
         let Some(main) = self.main() else { return };
-        let mut all = self.every_screen(main).map(|(_, one)| &one.view.shell);
-        if !all.all(|shell| shell.loaded && !shell.copied) {
+        let known = self.every_screen(main).all(|(_, one)| {
+            let shell = &one.view.shell;
+            shell.loaded && !shell.copied
+        });
+        if !known {
             return;
         }
         let first = self.short_list(main).pinned_groups();
         self.keep_short(|kept| kept.pinned_groups = Some(first));
+    }
+
+    /// Whether a group is pinned by its own place in the short list, kept on this device: not where
+    /// the list is of project folders, there its threads are pinned.
+    pub(crate) fn pins_group_in_short(&self) -> bool {
+        self.main()
+            .is_some_and(|main| on(main) && !folders::on(main))
+    }
+
+    /// "Pin group": above the pinned groups that are there.
+    pub(crate) fn pin_group_in_short(&mut self, group: &str) {
+        let Some(main) = self.main() else { return };
+        let mut next = self.short_pinned_groups(&self.short_list(main));
+        next.retain(|id| id != group);
+        next.insert(0, group.to_owned());
+        self.keep_short(|kept| kept.pinned_groups = Some(next));
+    }
+
+    /// "Unpin group", once it is confirmed where the user wants to be asked.
+    pub(crate) fn unpin_group_in_short(&mut self, group: &str) {
+        let Some(main) = self.main() else { return };
+        let mut next = self.short_pinned_groups(&self.short_list(main));
+        next.retain(|id| id != group);
+        self.keep_short(|kept| kept.pinned_groups = Some(next));
     }
 
     /// Opens a section that is closed, and closes one that is open.

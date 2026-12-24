@@ -9,10 +9,10 @@ use serde_json::{Value, json};
 use talia_native_client::glance::Link;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::inbox::{
-    Expiry, How, Kind, Lift, List, Mark, Section, first_line, first_pinned_groups, lift, line,
-    mark, sections,
+    Expiry, How, Kind, Lift, List, Mark, Section, WAITING_STEPS, first_line, first_pinned_groups,
+    has_row, has_row_with, lift, line, mark, sections,
 };
-use talia_native_client::shell::{ShellFold, ShellView};
+use talia_native_client::shell::{ShellFold, ShellView, ThreadRow};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ShellItem;
 
@@ -296,4 +296,39 @@ fn drafts_and_settled_threads_not_sent_yet_have_their_sections() {
     let kinds: Vec<Kind> = found.iter().map(|section| section.kind).collect();
     let expected = [Kind::Idle, Kind::Drafts, Kind::Working, Kind::Settled];
     assert_eq!(kinds, expected);
+}
+
+/// Both answers to whether a waiting step is listed, and the one that is in use.
+#[test]
+fn a_workflows_step_has_a_row_only_while_it_waits() {
+    let step = |waits: bool| {
+        let mut said = json!({"id": "step", "lineage": {"workflowStep": true}});
+        if waits {
+            said["pendingRuntimeRequest"] = json!({"kind": "command"});
+        }
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot(1, &[said, json!({"id": "plain"})]));
+        fold.view()
+    };
+    let rows = |view: &ShellView, has: &dyn Fn(&ThreadRow) -> bool| -> Vec<String> {
+        { view.threads.iter() }
+            .filter(|row| has(row))
+            .map(|row| row.id.clone())
+            .collect()
+    };
+    let (quiet, waiting) = (step(false), step(true));
+    for answer in [true, false] {
+        let has = |row: &ThreadRow| has_row_with(row, answer);
+        assert_eq!(rows(&quiet, &has), ["plain"]);
+        assert_eq!(
+            rows(&waiting, &has).contains(&"step".to_owned()),
+            answer,
+            "with waiting steps: {answer}"
+        );
+        assert!(rows(&waiting, &has).contains(&"plain".to_owned()));
+    }
+    assert_eq!(
+        rows(&waiting, &has_row),
+        rows(&waiting, &|row| has_row_with(row, WAITING_STEPS))
+    );
 }
