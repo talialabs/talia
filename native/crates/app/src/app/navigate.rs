@@ -4,7 +4,8 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::{TextEdit, WakeKey};
+use rune::{ScrollPos, TextEdit, WakeKey};
+use talia_native_client::earlier::{Earlier, Place};
 use talia_native_client::navigate::{self, Found, Hit, Start};
 use talia_native_client::requests::Reply;
 use talia_native_client::thread::{Item, Kind, Older};
@@ -27,6 +28,10 @@ pub struct State {
     pub over: bool,
     /// The width and height of the conversation.
     pub size: (f32, f32),
+    /// How far the conversation's end was below what showed, and the size of that, when it was
+    /// last told of.
+    rested: Option<(f32, [f32; 2])>,
+    earlier: Earlier,
     /// The rows of the user's messages.
     pub turns: Arc<[usize]>,
     /// The approvals of this thread that wait, and those of its subagents.
@@ -39,6 +44,9 @@ pub struct State {
     /// The thread has just been opened and its rows have not been seen.
     opening: bool,
 }
+
+/// This near to the end, the reader is at it (`TIMELINE_FOLLOW_REARM_THRESHOLD_PX`).
+const NEAR_END: f32 = 40.0;
 
 /// Where the conversation is to be scrolled to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,6 +167,8 @@ impl Main {
             self.navigate.hover = None;
             self.navigate.scroll = None;
             self.navigate.opening = true;
+            self.navigate.rested = None;
+            self.navigate.earlier = Earlier::default();
         }
         let turns: Vec<usize> = (self.rows.iter().enumerate())
             .filter(|(_, entry)| {
@@ -189,6 +199,55 @@ impl Main {
         self.find_reveal();
     }
 
+    /// The conversation has moved, or its size has changed. True when it was at its end and has
+    /// lost it to what opened beside or under it: it goes there again
+    /// (`keepEndOnViewportResize`).
+    pub(crate) fn lost_end(&mut self, at: &ScrollPos, by_hand: bool) -> bool {
+        let gap = at.max[1] - at.offset[1];
+        let before = self.navigate.rested.replace((gap, at.viewport));
+        let Some((was, [width, height])) = before.filter(|(was, _)| !by_hand && *was <= NEAR_END)
+        else {
+            return false;
+        };
+        let other_width = (at.viewport[0] - width).abs() > 0.5;
+        let lower = height - at.viewport[1] > 0.5;
+        // By a line of the message field the rows glide.
+        (other_width && gap > 1.0 && gap > was) || (lower && gap > NEAR_END)
+    }
+
+    /// Asks for the earlier messages when the reader, who scrolls up, comes near to them.
+    pub(crate) fn earlier_near(&mut self, at: &ScrollPos, by_hand: bool, now: Millis) {
+        let place = Place {
+            offset: at.offset[1],
+            max: at.max[1],
+            height: at.viewport[1],
+            now,
+        };
+        let Some((first, more)) = self.first_loaded() else {
+            return;
+        };
+        if (self.navigate.earlier).scrolled(place, by_hand, &first, more) {
+            self.load_older();
+        }
+    }
+
+    /// The first row is in sight. Where loading failed, the row asks to be pressed.
+    pub(crate) fn earlier_in_sight(&mut self, now: Millis) -> bool {
+        let first = self.first_loaded().filter(|(_, more)| *more);
+        first.is_some_and(|(first, _)| self.navigate.earlier.at_top(&first, now))
+            && self.load_older()
+    }
+
+    /// The first item of the open thread that is loaded, and whether a page before it can be
+    /// asked for.
+    fn first_loaded(&self) -> Option<(String, bool)> {
+        let thread = self.thread()?;
+        Some((
+            thread.items.first()?.id.clone(),
+            thread.older == Older::More,
+        ))
+    }
+
     /// "Open threads at your last message": once, when the opened thread's rows are there, its
     /// last message of the user goes to the top, if something follows it.
     fn open_at_last_message(&mut self) {
@@ -204,7 +263,7 @@ impl Main {
             return;
         };
         let replied = { self.rows.get(at + 1..).into_iter().flatten() }
-            .any(|entry| !matches!(entry.row, Row::Working { .. }));
+            .any(|entry| !matches!(entry.row, Row::Working { .. } | Row::Thinking { .. }));
         if let Some(entry) = self.rows.get(at).filter(|_| replied) {
             self.navigate.scroll = Some(Scroll::Top(entry.row.key().to_owned()));
         }

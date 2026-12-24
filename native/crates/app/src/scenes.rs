@@ -1470,6 +1470,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 stop_asked: false,
                 limited: false,
                 retry_preparation: false,
+                ended: false,
             })
             .collect(),
         older: Older::None,
