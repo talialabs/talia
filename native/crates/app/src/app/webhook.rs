@@ -149,10 +149,10 @@ impl Fields {
 
 impl App {
     /// The answer of the clipboard to a press on the address's copy button.
-    pub(crate) fn note_webhook_copied(&mut self, done: bool) {
+    pub(crate) fn note_webhook_copied(&mut self, server: &str, done: bool) {
         let now = (self.clock)();
         self.now = now;
-        let Some(main) = self.main_mut() else {
+        let Some(main) = self.server_mut(server) else {
             return;
         };
         if !done {
@@ -175,14 +175,14 @@ impl Main {
     }
 
     /// Copies the address: it holds the webhook's secret, and goes nowhere else.
-    pub(crate) fn copy_webhook_address(&mut self, tx: &mut Tx) {
+    pub(crate) fn copy_webhook_address(&mut self, server: String, tx: &mut Tx) {
         let Some(address) = self.webhook_address().filter(|one| one.copyable) else {
             return;
         };
         tx.copy_then(
             address.shown.reveal().to_owned(),
-            |app: &mut App, said, _| {
-                app.note_webhook_copied(said.is_ok());
+            move |app: &mut App, said, _| {
+                app.note_webhook_copied(&server, said.is_ok());
             },
         );
     }

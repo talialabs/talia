@@ -243,7 +243,7 @@ fn a_model_that_was_not_saved_is_said_and_goes_with_the_next_message() {
     pick(&mut runtime, "claude-haiku-5-5");
     let (number, _) = given(&runtime).pop().expect("a save");
     let refusal = Refusal {
-        tag: "OrchestratorProviderSelectionBusyError".to_owned(),
+        tag: "OrchestrationV2DispatchCommandError".to_owned(),
         text: "The thread is busy.".to_owned(),
     };
     answer(&mut runtime, number, Err(refusal));

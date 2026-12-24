@@ -170,7 +170,7 @@ pub fn targets(app: &App, main: &Main, project: &str) -> Vec<(String, String)> {
         return Vec::new();
     };
     let known = app.machines.known.iter().filter(|one| {
-        let there = app.machines.parked(&one.environment_id);
+        let there = app.screen_of(&one.environment_id);
         there.is_some_and(|there| {
             matches!(there.view.connection, Connection::Connected { .. })
                 && there.view.shell.loaded
@@ -190,7 +190,7 @@ pub fn targets(app: &App, main: &Main, project: &str) -> Vec<(String, String)> {
 
 /// The folder offered on `target` at first.
 fn folder(app: &App, target: &str, url: &str) -> String {
-    let there = app.machines.parked(target);
+    let there = app.screen_of(target);
     let settings = there.map(|there| &there.server_config().value()["settings"]);
     let base = settings.and_then(|one| one["addProjectBaseDirectory"].as_str());
     let ghq = settings.is_some_and(|one| one["ghqCloneLayout"] == true);

@@ -16,7 +16,7 @@ use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
@@ -668,14 +668,7 @@ impl Main {
 }
 
 fn form_field(app: &mut App, pick: fn(&mut Form) -> &mut rune::TextEdit) -> &mut rune::TextEdit {
-    let form = match &mut app.screen {
-        Screen::Main(main) => main.form(),
-        Screen::Pairing(_) => None,
-    };
-    match form {
-        Some(form) => pick(form),
-        None => &mut app.nowhere,
-    }
+    app.field(|main| main.form().map(pick))
 }
 
 /// The rows of the card: the actions, the form, and the output of a run.
