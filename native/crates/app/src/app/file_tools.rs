@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, Pixels, Waker};
-use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::attached::{self, Decoded, File, Source};
 use talia_native_client::file_tools::diff::Difference;
 use talia_native_client::file_tools::{self, Form, Views, markdown};
 use talia_native_client::time::Millis;
@@ -19,6 +19,7 @@ use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
 use super::conversation::{Opened, decode};
+use super::moving;
 use super::notices::Notice;
 use super::right::Surface;
 
@@ -105,6 +106,8 @@ pub enum Zoomed {
 
 pub struct Shown {
     pub pixels: Pixels,
+    /// Its frames, when it moves.
+    pub(super) moving: Option<Image>,
     /// Its own width and height.
     pub natural: (f32, f32),
     /// None fits it to the room there is.
@@ -122,10 +125,16 @@ impl Shown {
         let (width, height) = decoded.size;
         Self {
             pixels: Pixels::from_rgba(width, height, decoded.rgba),
+            moving: None,
             natural,
             zoom: None,
             area: (0.0, 0.0),
         }
+    }
+
+    #[must_use]
+    pub fn moving_or_still(&self) -> &Pixels {
+        moving::shown(self.moving.as_ref(), &self.pixels)
     }
 
     /// Whether it is larger than the room there is.
@@ -164,6 +173,10 @@ impl Shown {
 /// The pixels of a picture, and of a drawing that says what to draw rather than which pixels.
 pub(super) fn whole(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGEST, LARGEST).or_else(|| drawing(file))
+}
+
+fn pictures(waker: Waker) -> ImageCache {
+    ImageCache::new(waker).with_default_limits(moving::limits())
 }
 
 fn drawing(file: &[u8]) -> Option<Decoded> {
@@ -260,7 +273,7 @@ impl Main {
                 Some(address) => {
                     let source = Source::Path(address.to_owned());
                     main.get_file(source, whole, move |main, file| match file {
-                        Ok(file) => main.keep_file_picture(key, file.decoded),
+                        Ok(file) => main.keep_file_picture(key, Some(file)),
                         Err(refusal) => main.without_file_picture(&key, &refusal),
                     });
                 }
@@ -280,7 +293,9 @@ impl Main {
         }
     }
 
-    fn keep_file_picture(&mut self, key: Key, decoded: Option<Decoded>) {
+    fn keep_file_picture(&mut self, key: Key, file: Option<File>) {
+        let moving = { file.as_ref() }.and_then(|file| self.frames_of(&file.bytes, LARGEST));
+        let decoded = file.and_then(|file| file.decoded);
         let before = match self.file_tools.pictures.get(&key) {
             Some(Picture::Ready(before)) => Some((before.zoom, before.area)),
             _ => None,
@@ -290,6 +305,7 @@ impl Main {
             Picture::Ready(Shown {
                 zoom,
                 area,
+                moving,
                 ..Shown::of(decoded)
             })
         });
@@ -301,7 +317,9 @@ impl Main {
         let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
             return;
         };
-        self.keep_file_picture((cwd, path.to_owned()), whole(bytes));
+        let decoded = whole(bytes);
+        let bytes = bytes.into();
+        self.keep_file_picture((cwd, path.to_owned()), Some(File { bytes, decoded }));
     }
 
     #[must_use]
@@ -411,16 +429,18 @@ impl Main {
 
     /// A picture that is decoded beside the window's thread.
     pub(super) fn cached_image(&mut self, bytes: Arc<[u8]>) -> Image {
-        let cache = self
-            .file_tools
+        self.picture_cache().load(bytes)
+    }
+
+    pub(super) fn picture_cache(&mut self) -> &ImageCache {
+        self.file_tools
             .cache
-            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
-        cache.load(bytes)
+            .get_or_insert_with(|| pictures(Arc::new(|| {})))
     }
 
     /// What wakes the window when a picture of a page is decoded.
     pub(crate) fn set_file_waker(&mut self, waker: Option<Waker>) {
-        self.file_tools.cache = waker.map(ImageCache::new);
+        self.file_tools.cache = waker.map(pictures);
     }
 
     /// True when a picture of a page was decoded since this was last asked.

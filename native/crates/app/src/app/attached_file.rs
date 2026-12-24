@@ -126,7 +126,8 @@ impl Main {
                 Ok(file) => {
                     let picture = file
                         .decoded
-                        .map(|decoded| Picture::of(Arc::clone(&file.bytes), decoded));
+                        .map(|decoded| Picture::of(Arc::clone(&file.bytes), decoded))
+                        .map(|picture| picture.with_large_frames(main));
                     let shown = shape(&name, &file.bytes, picture);
                     let bytes = file.bytes;
                     main.keep_attachment(&id, Opened::Ready { bytes, shown });

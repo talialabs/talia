@@ -494,7 +494,9 @@ fn host_in(
         });
     })
     // What may have cost a connection, or brought a server back.
-    .on_visibility(|app: &mut App, visible, _| {
+    .on_visibility(|app: &mut App, visible, tx| {
+        app.unseen = !visible;
+        app.hold_pictures(tx);
         if visible {
             app.woke(Wake::Seen);
         }
