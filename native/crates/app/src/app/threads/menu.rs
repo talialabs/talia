@@ -146,6 +146,29 @@ impl Main {
         Some((self.listed(&menu.thread)?, menu.at, menu))
     }
 
+    /// The button of the line under a put-away conversation. It takes no second press while the
+    /// first is under way.
+    pub(crate) fn press_put_away(&mut self, thread: &str, action: RowAction) {
+        if self.is_press_under_way(thread, action) || self.listed(thread).is_none() {
+            return;
+        }
+        // First: an answer that needs no server comes at once.
+        self.threads.bringing_back.push((thread.to_owned(), action));
+        self.row_action(thread, action);
+    }
+
+    #[must_use]
+    pub(crate) fn is_press_under_way(&self, thread: &str, action: RowAction) -> bool {
+        let mut under_way = self.threads.bringing_back.iter();
+        under_way.any(|(one, does)| one == thread && *does == action)
+    }
+
+    /// Whether the user has dismissed this wake, though the server may not have said so yet.
+    #[must_use]
+    pub(crate) fn is_dismissed(&self, row: &ThreadRow) -> bool {
+        self.threads.dismissed.get(&row.id) == Some(&row.marks.updated)
+    }
+
     /// An entry of the menu, or its key.
     pub fn row_action(&mut self, thread: &str, action: RowAction) {
         self.own_input();
@@ -231,8 +254,12 @@ impl Main {
         };
         let command = self.new_id("command");
         let payload = actions::visit(&command, thread, &row.marks.updated, false);
-        self.call(Call::command(payload).repeatable(), |main, answer| {
+        let told = row.marks.updated.clone();
+        self.threads.dismissed.insert(row.id.clone(), told);
+        let id = row.id.clone();
+        self.call(Call::command(payload).repeatable(), move |main, answer| {
             if let Err(refusal) = answer {
+                main.threads.dismissed.remove(&id);
                 let why = refusal_words(&refusal);
                 main.notify(Notice::error("Could not dismiss Woke").text(why));
             }
@@ -273,6 +300,7 @@ impl Main {
         self.triage(payload, move |main, answer| {
             main.threads.archiving.remove(&id);
             main.threads.parking.remove(&id);
+            (main.threads.bringing_back).retain(|(one, does)| *one != id || *does != action);
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
             if failed {

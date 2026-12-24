@@ -3,6 +3,7 @@
 use rune::{
     El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, icon, memo, row, text,
 };
+use talia_native_client::glance;
 use talia_native_client::issues::ago;
 use talia_native_client::thread::Kind;
 use talia_native_client::threads::actions::RowAction;
@@ -190,17 +191,23 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .children(put_away(app, main, dark))
 }
 
-/// Under the last message of a thread that is put away: that it is, and the way back
-/// (`ThreadStatusLine.tsx`).
+/// Under the last message of a thread that is put away: that it is, and the way back. Under one
+/// whose snooze is over: that it woke, until the user has seen that (`ThreadStatusLine.tsx`).
 fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
     let thread = main.thread_row()?;
     let asleep = (thread.snooze.as_ref()).filter(|snooze| snooze.until > app.now);
+    // `does`: what the button does to the thread; none dismisses the wake.
     let (sign, words, action, does) = if let Some(snooze) = asleep {
+        // Where the notice of a usage limit holds the snooze, it says so and offers "Wake now".
+        let limit = main.limit_line(app.now).and_then(|line| line.snooze);
+        if limit.is_some_and(|choice| !choice.value) {
+            return None;
+        }
         let words = match wake_label(snooze.until, app.now).as_str() {
             "∞" => "Snoozed".to_owned(),
             left => format!("Snoozed, {left} left"),
         };
-        (&icons::ALARM, words, "Wake now", RowAction::Wake)
+        (&icons::ALARM, words, "Wake now", Some(RowAction::Wake))
     } else if thread.settled {
         let at = thread.settled_at.as_deref();
         let words = match at.map(|at| ago(at, app.now)) {
@@ -211,10 +218,19 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
             &icons::CIRCLE_CHECK,
             words,
             "Un-settle",
-            RowAction::Unsettle,
+            Some(RowAction::Unsettle),
         )
+    } else if glance::woke(thread) && !main.is_dismissed(thread) {
+        let words = "Woke from snooze".to_owned();
+        (&icons::ALARM, words, "Dismiss", None)
     } else {
         return None;
+    };
+    let busy = does.filter(|does| main.is_press_under_way(&thread.id, *does));
+    let action = match busy {
+        Some(RowAction::Wake) => "Waking...",
+        Some(_) => "Un-settling...",
+        None => action,
     };
     let look = app.look(dark);
     let (pane, id) = (main.pane(), thread.id.clone());
@@ -225,13 +241,21 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
         .label(action)
         .px(4.0)
         .radius(4.0)
-        .hover_fill(look.hover)
+        .aria_disabled(busy.is_some())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_with_mut(pane) {
-                main.row_action(&id, does);
+                match does {
+                    Some(does) => main.press_put_away(&id, does),
+                    None => main.dismiss_woke(&id),
+                }
             }
-        })
-        .child(text(action).font(TINY).color(look.link));
+        });
+    let button = if busy.is_some() {
+        button.child(text(action).font(TINY).color(look.muted))
+    } else {
+        let words = text(action).font(TINY).color(look.link);
+        button.hover_fill(look.hover).child(words)
+    };
     let line = row()
         .key("put-away")
         .role("status")
