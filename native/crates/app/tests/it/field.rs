@@ -1,12 +1,14 @@
 //! The message field: several lines, pictures, and what it does while a turn runs.
 
 use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::SIZE;
 use talia_native::app::App;
+use talia_native_client::forks::Origins;
 use talia_native_client::send::Picture;
-use talia_native_client::shell::ShellFold;
+use talia_native_client::shell::{ShellFold, ThreadRow, ThreadState};
+use talia_native_client::threads::Ref;
 use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Event};
 
@@ -222,6 +224,129 @@ fn while_a_turn_runs_the_thread_is_not_moved_to_another_worktree() {
     assert!(of("branch:feat/tide-tables").expect("listed").disabled);
     assert!(!of("branch:main").expect("listed").disabled);
     assert!(of("refs-blocked").is_some());
+}
+
+/// The scene's thread as the server would now have it.
+fn thread_is(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ThreadRow)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+        change(Arc::make_mut(row.expect("the scene's thread")));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The one ref the folder `cwd` has, a default one; the thread's agent has a session.
+fn folder_has(runtime: &mut Runtime<App>, cwd: &str, name: &str, worktree: Option<&str>) {
+    let one = Ref {
+        name: name.into(),
+        is_default: true,
+        worktree: worktree.map(str::to_owned),
+        ..Ref::default()
+    };
+    let cwd = cwd.to_owned();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.branches = Arc::new((cwd, vec![one]));
+        let thread = Arc::make_mut(view.thread.as_mut().expect("the thread"));
+        let mut origins = Origins::default();
+        let session = ("session-1".into(), "ready".into());
+        origins.sessions.sessions.push(session);
+        thread.origins = Arc::new(origins);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+/// The commands sent so far, by their type.
+fn commands(runtime: &Runtime<App>) -> Vec<(String, Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == "orchestration.dispatchCommand" => Some(call),
+        _ => None,
+    });
+    calls
+        .map(|call| {
+            let kind = call.payload["type"].as_str().unwrap_or_default();
+            (kind.to_owned(), call.payload.clone())
+        })
+        .collect()
+}
+
+/// A thread in a worktree takes the default branch: it is checked out in the project's folder,
+/// and the thread goes there. With `turn`, a turn begins while git is at it.
+fn default_branch_from_a_worktree(turn: bool) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    thread_is(&mut runtime, |row| {
+        row.worktree = true;
+        row.root = "/work/harbour".into();
+    });
+    folder_has(&mut runtime, "/work/lighthouse", "main", None);
+    runtime.click("branch");
+    settle(&mut runtime);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    let (number, call) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(call.payload["cwd"], "/work/harbour");
+    if turn {
+        thread_is(&mut runtime, |row| row.state = ThreadState::Working);
+    }
+    answered(&mut runtime, number, json!({"refName": "main"}));
+    runtime
+}
+
+#[test]
+fn a_turn_that_begins_during_the_checkout_keeps_the_thread_where_it_is() {
+    let idle = default_branch_from_a_worktree(false);
+    let sent = commands(&idle);
+    let kinds: Vec<&str> = sent.iter().map(|(kind, _)| kind.as_str()).collect();
+    assert_eq!(kinds, ["provider-session.detach", "thread.metadata.update"]);
+    assert_eq!(sent[1].1["worktreePath"], Value::Null);
+
+    let running = default_branch_from_a_worktree(true);
+    assert_eq!(commands(&running), []);
+    let said = main_of(&running).notices_said();
+    let blocked = "Stop the current turn to switch worktrees.";
+    assert!(said.iter().any(|one| one.1 == blocked), "{said:?}");
+}
+
+/// The project is a folder of a worktree that lies inside the repository's own checkout: what
+/// that outer checkout has is somewhere else, and only git's word on the project's checkout says
+/// so.
+#[test]
+fn a_branch_of_the_checkout_around_a_project_in_a_subfolder_takes_the_thread_there() {
+    let project = "/work/lighthouse/trees/oil/tower";
+    let mut runtime = scene("tools");
+    thread_is(&mut runtime, |row| {
+        row.cwd = project.into();
+        row.root = project.into();
+    });
+    folder_has(&mut runtime, project, "main", Some("/work/lighthouse"));
+    runtime.click("branch");
+    settle(&mut runtime);
+    if let Some((number, call)) = asked(&runtime, "vcs.refreshStatus") {
+        assert_eq!(call.payload["cwd"], project);
+        let status = json!({"isRepo": true,
+            "workingTree": {"rootPath": "/work/lighthouse/trees/oil"}});
+        answered(&mut runtime, number, status);
+    }
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    let (number, call) = asked(&runtime, "vcs.listRefs").expect("the worktree is asked");
+    assert_eq!(call.payload["cwd"], "/work/lighthouse");
+    let refs = json!({"refs": [{"name": "main", "isDefault": true,
+        "worktreePath": "/work/lighthouse"}]});
+    answered(&mut runtime, number, refs);
+    let sent = commands(&runtime);
+    let moved = sent
+        .iter()
+        .find(|(kind, _)| kind == "thread.metadata.update");
+    let (_, moved) = moved.expect("the thread is moved");
+    assert_eq!(moved["worktreePath"], "/work/lighthouse");
+    assert_eq!(moved["branch"], "main");
 }
 
 #[test]

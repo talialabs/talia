@@ -198,7 +198,7 @@ impl Main {
     }
 
     /// Asks what the server knows of a folder, for the words of a menu.
-    fn ask_folder(&mut self, cwd: String) {
+    pub(crate) fn ask_folder(&mut self, cwd: String) {
         let call = Call::read("vcs.refreshStatus", serde_json::json!({"cwd": cwd}));
         self.call(call, move |main, answer| {
             if let Ok(status) = answer {
@@ -496,25 +496,27 @@ impl Main {
             return;
         }
         let target = self.ref_target(row, &picked);
-        let moves = !target.stays;
-        if target.reuse && moves {
-            self.record_workspace(thread, &picked.name, target.worktree.as_deref(), moves);
+        if target.reuse && !target.stays {
+            self.record_workspace(thread, &picked.name, target.worktree.as_deref());
             return;
         }
         self.check_out(&target.cwd, &picked, move |main, name| {
-            main.record_workspace(thread, &name, target.worktree.as_deref(), moves);
+            main.record_workspace(thread, &name, target.worktree.as_deref());
         });
     }
 
-    /// Records where a thread is now. One that moved to another folder lets its agent's session
-    /// go, which started in the folder it was in (`stopThreadSession`).
-    fn record_workspace(
-        &mut self,
-        thread: String,
-        branch: &str,
-        worktree: Option<&str>,
-        moves: bool,
-    ) {
+    /// Records where a thread is now (`setThreadBranch`), as the thread is by now: a turn that
+    /// began during the checkout keeps it where it is. One that moves to another folder lets its
+    /// agent's session go, which started in the folder it was in (`stopThreadSession`).
+    fn record_workspace(&mut self, thread: String, branch: &str, worktree: Option<&str>) {
+        let Some(row) = self.view.shell.thread(&thread) else {
+            return;
+        };
+        let moves = worktree != row.worktree.then_some(row.cwd.as_str());
+        if moves && row.is_running() {
+            self.notify(Notice::warning(BLOCKED));
+            return;
+        }
         let view = if self.thread_id() == Some(thread.as_str()) {
             self.thread()
         } else {

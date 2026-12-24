@@ -277,11 +277,14 @@ impl Main {
             self.start_model_list();
         }
         if self.menu == Some(Menu::Branch)
-            && let Some(cwd) = self.menu_row().map(|row| row.cwd.clone())
+            && let Some(row) = self.menu_row()
         {
+            let (cwd, root) = (row.cwd.clone(), row.root.clone());
             // The search is the new-thread screen's too, so its list closes.
             self.threads.menu = None;
             self.clear_ref_search();
+            // Which worktree is the project's own checkout, for where a ref of another leads.
+            self.ask_folder(root);
             self.act(Action::Branches { cwd });
         }
     }
