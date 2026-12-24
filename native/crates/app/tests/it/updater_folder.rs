@@ -367,6 +367,10 @@ fn an_agent_that_begins_after_the_press_is_asked_about() {
 #[test]
 fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later() {
     let mut folder = Folder::new(scene("light"));
+    // The app tries at its start whether its place can be written to, and holds the folder for that.
+    folder.until("answer about the place", |runtime| {
+        runtime.state.updater.update().is_some()
+    });
     let busy = talia_native_client::updater::place::Folder::take_idle(&folder.copy.app);
     let busy = busy.expect("the folder of the updater");
     folder.put("0.2.0", "Lists", FITS);
@@ -458,6 +462,40 @@ fn a_restart_that_waited_does_not_close_what_is_open() {
     settle(&mut folder.runtime);
     folder.pass(60_000);
     folder.is_restarting("the closed dialog");
+}
+
+#[test]
+fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages() {
+    let mut folder = waiting();
+    folder.runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["threadFind"] = serde_json::json!(true);
+        main.set_config(&config);
+        assert!(main.open_find(now));
+        tx.focus_when_shown("thread-find-field", false);
+    });
+    settle(&mut folder.runtime);
+    let kept = |folder: &Folder, field: &str| {
+        let shown = folder.runtime.elements();
+        let held = shown.iter().find(|one| one.focused && !one.exiting);
+        let held = held.map(|one| (one.role, one.path.clone()));
+        let is_it = { held.as_ref() }.is_some_and(|(role, path)| {
+            matches!(*role, "textbox" | "searchbox") && path.split('/').any(|part| part == field)
+        });
+        assert!(is_it, "{field}: {held:?}");
+    };
+    kept(&folder, "thread-find-field");
+    begins_not(&mut folder, "a search in the thread");
+    folder.runtime.update(|app, tx| {
+        app.main_mut().expect("main").close_find();
+        tx.focus("message", true);
+    });
+    settle(&mut folder.runtime);
+    kept(&folder, "message");
+    folder.pass(60_000);
+    folder.is_restarting("the message, whose words are kept");
 }
 
 #[test]

@@ -80,8 +80,9 @@ fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
 pub(crate) fn in_use(shown: &[ElementInfo]) -> bool {
     { shown.iter().filter(|one| !one.exiting) }.any(|one| {
         let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
-        LAYERS.contains(&one.role)
-            || (one.focused && field && one.key.as_deref() != Some(composer::FIELD))
+        // The keyboard is in a part of the message's field.
+        let message = one.path.split('/').any(|part| part == composer::FIELD);
+        LAYERS.contains(&one.role) || (one.focused && field && !message)
     })
 }
 

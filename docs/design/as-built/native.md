@@ -3049,11 +3049,13 @@ Missing or not tried:
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
-- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+- A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
+  the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
-- Behind a locked or sleeping screen a Mac gives a window no frame, so there a good version goes back too. When nobody touched the
+- Behind a locked or sleeping screen a Mac should give a window no frame (not tried on one), so there a good version goes back too. When nobody touched the
   computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
-  version does not start. "Restart now" can still run into it when the person locks the screen in that minute.
+  version does not start. The watcher is the program of the version that is left, so the words are those of that one. On Linux the
+  first question for the idle time has no answer yet, and there the old words stay. "Restart now" can still run into it when the person locks the screen in that minute.
 - **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
   silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
   `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
