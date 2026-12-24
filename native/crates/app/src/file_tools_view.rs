@@ -114,7 +114,8 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
         // yet is in it.
         Form::Markdown if main.renders_markdown(path) => {
             if let Some(editing) = editing {
-                let page = rendered(look, main, path, &editing.edit.text, false, true);
+                let writes = !main.files_read_only();
+                let page = rendered(look, main, path, &editing.edit.text, false, writes);
                 return Some(asked(look, main, path, editing, page));
             }
             match main.opened_file(path)? {
@@ -133,7 +134,8 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
         }
         Form::Table if main.renders_table(path) => {
             if let Some(editing) = editing {
-                let table = table::view(app, main, path, &editing.edit.text, true, dark);
+                let writes = !main.files_read_only();
+                let table = table::view(app, main, path, &editing.edit.text, writes, dark);
                 return Some(asked(look, main, path, editing, table));
             }
             match main.opened_file(path)? {
@@ -264,6 +266,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
+        .read_only(main.files_read_only())
         // A press or a drag over the line numbers comments on those lines; with Shift, the
         // comment being written reaches to the line pressed.
         .on_gutter_press(move |app: &mut App, event: GutterEvent, tx: &mut Tx| {
@@ -320,10 +323,20 @@ fn asked(look: &Look, main: &Main, path: &str, editing: &Editing, below: El) -> 
         };
         question(look, path, found, between.as_deref())
     });
+    // As the web app says above a file that this session may not save.
+    let read_only = main.files_read_only().then(|| {
+        col().key("read-only").px(12.0).py(4.0).child(
+            text("Read-only connection. Unsaved edits are kept until write access returns.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        )
+    });
     col()
         .key("edited")
         .grow(1.0)
         .min_h(0.0)
+        .children(read_only)
         .children(question)
         .child(below)
 }

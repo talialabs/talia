@@ -229,6 +229,9 @@ impl Main {
                 }
             }
         }
+        if writable {
+            self.check_session();
+        }
         // A file opened at a line: the editor goes there.
         if self.is_file_shown(key)
             && let Some(line) = self.file_tools.jumps.remove(key)

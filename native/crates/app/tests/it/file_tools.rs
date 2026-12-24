@@ -641,3 +641,37 @@ fn the_server_takes_the_hash_that_is_sent_and_refuses_a_file_that_changed_after_
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_file_is_only_read_by_a_session_that_may_not_write_files() {
+    let mut runtime = scene("file-open");
+    let asked = talia_native::usage_scenes::sessions_asked(main_of(&runtime));
+    let session = json!({"authenticated": true, "scopes": ["filesystem:read"]});
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for number in asked {
+            let file = Ok(talia_native_client::attached::File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(talia_native_client::Event::Fetched { number, file });
+        }
+    });
+    settle(&mut runtime);
+    let text = |runtime: &Runtime<App>| {
+        let editing = main_of(runtime)
+            .editing("src/signal.rs")
+            .expect("the editor");
+        editing.edit.text.clone()
+    };
+    let before = text(&runtime);
+    runtime.click("editor");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(text(&runtime), before);
+    assert!(says(
+        &runtime,
+        "Read-only connection. Unsaved edits are kept until write access returns."
+    ));
+}
