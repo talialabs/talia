@@ -1,7 +1,10 @@
 # Tests of the native app that alone take more than a minute on GitHub (seconds, measured Dec 24 beside others): scripts/ci-native-tests
 # deals them out so that no machine gets two of the longest. The longest one is the time that a complete run needs at least.
 802 bare_keys::a_digit_answers_no_question_under_a_menu_or_a_dialog
-600 walk::every_control_does_something_or_says_that_it_cannot
+450 walk::every_control_does_something_or_says_that_it_cannot_part_1
+450 walk::every_control_does_something_or_says_that_it_cannot_part_2
+450 walk::every_control_does_something_or_says_that_it_cannot_part_3
+450 walk::every_control_does_something_or_says_that_it_cannot_part_4
 391 escape::whatever_list_is_open_escape_does_not_stop_the_turn
 383 find_approval::a_press_on_the_find_bar_does_not_allow_what_is_under_it
 315 names::a_dialog_does_not_let_the_keyboard_out_part_2

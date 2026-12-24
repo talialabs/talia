@@ -7,7 +7,7 @@
 Without that file (a push to main, a pull request) it is everything, and on main only what saves the caches."""
 import json, os, re, subprocess, sys
 
-TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 6
+TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
 # More crates than this are built once and tested on several machines.
 FEW = 6
 
