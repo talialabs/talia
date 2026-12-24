@@ -142,6 +142,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Change appearance",
             "Change theme",
             "Toggle theme editor",
+            "Show short thread list",
             "Open pull requests",
             "Open issues",
             "Use talia in another app (MCP)",
@@ -190,12 +191,15 @@ fn a_list_of_choices_is_entered_and_left() {
     assert_eq!(runtime.state.dark, Some(true));
 }
 
+/// What stands in the open palette's field.
+#[track_caller]
+fn words(runtime: &Runtime<App>) -> String {
+    let palette = main_of(runtime).palette().expect("the palette");
+    palette.input.text.clone()
+}
+
 #[test]
 fn going_back_from_a_list_keeps_what_was_typed() {
-    let words = |runtime: &Runtime<App>| -> String {
-        let palette = main_of(runtime).palette().expect("the palette");
-        palette.input.text.clone()
-    };
     let mut runtime = opened();
     assert!(runtime.find("palette-back").is_none());
     typed(&mut runtime, "appear");
