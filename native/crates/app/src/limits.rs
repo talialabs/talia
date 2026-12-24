@@ -151,7 +151,10 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
             });
             shown.push(text(share).font(SMALL_MEDIUM).color(ink(look, *tone)));
         }
-        spoken.push(used_word().to_owned());
+        // The word is drawn once, so it is read once, behind the last share.
+        if let Some(last) = spoken.last_mut() {
+            *last = format!("{last} {}", used_word());
+        }
         if weekly.is_some() {
             shown.push(text(used_word()).font(SMALL).color(look.muted));
         }
@@ -166,7 +169,7 @@ fn fold(look: &Look, one_provider: bool, group: &Group, index: usize, open: bool
     let chevron = if open {
         &icons::CHEVRON_DOWN
     } else {
-        &icons::CHEVRON_RIGHT
+        &icons::CHEVRON
     };
     let key = group.key.clone();
     let at_first = weekly.is_none();
