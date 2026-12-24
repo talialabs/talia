@@ -21,7 +21,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
-use talia_native_parts::{list, news};
+use talia_native_parts::list;
 
 use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
@@ -29,6 +29,7 @@ use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
 use crate::app::list_motion::Scrolled;
+use crate::app::news::Place;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
@@ -156,24 +157,26 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
     let shelves = listing.then(|| {
-        news::moves(col().key("shelves")).px(8.0).children(
-            [
-                (Shelf::Working, Section::Working),
-                (Shelf::Snoozed, Section::Snoozed),
-                (Shelf::Settled, Section::Settled),
-            ]
-            .into_iter()
-            .filter(|(_, section)| shelved || *section != Section::Working)
-            .filter_map(|(which, section)| {
-                let threads = these(&|row| row.section == section);
-                let settled = matches!(which, Shelf::Settled).then(|| {
-                    let line = app.dragged_to(Marker::SettledHeader);
-                    (places.contains(&Marker::SettledHeader), line)
-                });
-                shelf(app, main, which, threads, settled, &hints, dark)
-            })
-            .flatten(),
-        )
+        (app.news.places.moves(&Place::Threads, col().key("shelves")))
+            .px(8.0)
+            .children(
+                [
+                    (Shelf::Working, Section::Working),
+                    (Shelf::Snoozed, Section::Snoozed),
+                    (Shelf::Settled, Section::Settled),
+                ]
+                .into_iter()
+                .filter(|(_, section)| shelved || *section != Section::Working)
+                .filter_map(|(which, section)| {
+                    let threads = these(&|row| row.section == section);
+                    let settled = matches!(which, Shelf::Settled).then(|| {
+                        let line = app.dragged_to(Marker::SettledHeader);
+                        (places.contains(&Marker::SettledHeader), line)
+                    });
+                    shelf(app, main, which, threads, settled, &hints, dark)
+                })
+                .flatten(),
+            )
     });
     let wide = width(main, window);
     col()
@@ -194,7 +197,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         )
         .child(
             (app.list_scrolled)
-                .heard(LIST_TOP, news::moves(col().key("thread-list")))
+                .heard(
+                    LIST_TOP,
+                    app.news
+                        .places
+                        .moves(&Place::Threads, col().key("thread-list")),
+                )
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -896,12 +904,12 @@ fn shelf(
     };
     let lines = app.group_lines(main, &threads, section);
     let press: fn(&mut App, &mut Tx) = match (which, open) {
-        (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
-        (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
-        (Shelf::Snoozed, true) => |app, _| set_shelf(app, Shelf::Snoozed, false),
-        (Shelf::Snoozed, false) => |app, _| set_shelf(app, Shelf::Snoozed, true),
-        (Shelf::Settled, true) => |app, _| set_shelf(app, Shelf::Settled, false),
-        (Shelf::Settled, false) => |app, _| set_shelf(app, Shelf::Settled, true),
+        (Shelf::Working, true) => |app, tx| set_shelf(app, Shelf::Working, false, tx),
+        (Shelf::Working, false) => |app, tx| set_shelf(app, Shelf::Working, true, tx),
+        (Shelf::Snoozed, true) => |app, tx| set_shelf(app, Shelf::Snoozed, false, tx),
+        (Shelf::Snoozed, false) => |app, tx| set_shelf(app, Shelf::Snoozed, true, tx),
+        (Shelf::Settled, true) => |app, tx| set_shelf(app, Shelf::Settled, false, tx),
+        (Shelf::Settled, false) => |app, tx| set_shelf(app, Shelf::Settled, true, tx),
     };
     let heading = row()
         .key(name)
@@ -976,7 +984,7 @@ fn shelf(
     Some([heading, body])
 }
 
-fn set_shelf(app: &mut App, which: Shelf, open: bool) {
+fn set_shelf(app: &mut App, which: Shelf, open: bool, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         match which {
             Shelf::Working => main.working_open = Some(open),
@@ -984,6 +992,8 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
             Shelf::Settled => main.settled_open = Some(open),
         }
     }
+    // What it holds is there at once, as in the web app.
+    tx.instant();
 }
 
 /// A thread as its row shows it.
@@ -1308,7 +1318,7 @@ fn card(
         match hint {
             Some(keys) if ends => jump_hint(look, corner, keys),
             _ if held && ends => corner.opacity(0.0),
-            _ if ends => corner.group_opacity(1.0, 0.0),
+            _ if ends => list::under(corner),
             _ => corner,
         }
     };
@@ -1326,7 +1336,7 @@ fn card(
         } else if held {
             buttons
         } else {
-            buttons.group_opacity(0.0, 1.0)
+            list::over(buttons)
         }
     });
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
@@ -1573,23 +1583,16 @@ fn slim(
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
-                        row()
-                            .h(20.0)
-                            .items_center()
-                            .justify_end()
-                            .group_opacity(1.0, 0.0)
-                            .child(if thread.pending {
+                        list::under(row().h(20.0).items_center().justify_end()).child(
+                            if thread.pending {
                                 waits_to_sync(look)
                             } else {
                                 text(when).font(TINY).color(look.faint)
-                            }),
+                            },
+                        ),
                     )
                     .child(
-                        row()
-                            .absolute(0.0, 0.0)
-                            .w_full()
-                            .justify_end()
-                            .group_opacity(0.0, 1.0)
+                        list::over(row().absolute(0.0, 0.0).w_full().justify_end())
                             .children(
                                 draft.then(|| discard(look, server, &thread.id).fill(look.raised)),
                             )

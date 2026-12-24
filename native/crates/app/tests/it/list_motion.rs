@@ -37,11 +37,15 @@ fn pin(shell: &mut ShellView, id: &str) {
     shell.threads.insert(0, row);
 }
 
-/// The cards of this thread: the one that stays, and one that is leaving.
+/// The cards of this thread: the one that stays, and one that is leaving. One that went across the
+/// others goes by another name each time (`t27~1`).
 fn cards(runtime: &Runtime<App>, id: &str) -> [Option<ElementInfo>; 2] {
-    let name = format!("{id}/card");
     let all: Vec<_> = { runtime.elements().into_iter() }
-        .filter(|one| one.path.ends_with(&name))
+        .filter(|one| {
+            let of = one.path.strip_suffix("/card").unwrap_or_default();
+            let row = of.rsplit('/').next().unwrap_or_default();
+            row.split('~').next() == Some(id)
+        })
         .collect();
     [false, true].map(|leaving| all.iter().find(|one| one.exiting == leaving).cloned())
 }

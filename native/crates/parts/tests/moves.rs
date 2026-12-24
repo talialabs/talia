@@ -2,8 +2,9 @@
 
 use rune::{App as Host, AppSpec, Color, Cx, El, Env, Runtime, col};
 use rune_kit::{Kit, PaletteSeed};
+use talia_native_parts::news::News;
 use talia_native_parts::switch::{Size, Switch};
-use talia_native_parts::{Paint, checkbox, list, news};
+use talia_native_parts::{Paint, checkbox, list};
 
 struct Page {
     kit: Kit,
@@ -12,7 +13,7 @@ struct Page {
     mixed: bool,
     disabled: bool,
     rows: Vec<&'static str>,
-    moves: bool,
+    news: News<()>,
 }
 
 fn paint(kit: &Kit) -> Paint<'_> {
@@ -28,6 +29,7 @@ fn paint(kit: &Kit) -> Paint<'_> {
 }
 
 fn view(page: &Page, _: &mut Cx<Page>) -> El {
+    page.news.begin();
     let rows = page.rows.clone();
     let count = rows.len();
     let names = rows.clone();
@@ -69,21 +71,20 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .child(tick("some", false, true))
         .child(checkbox::mark(paint(&page.kit), true).key("mark-ticked"))
         .child(checkbox::mark(paint(&page.kit), false).key("mark-unticked"))
-        .child(news::moves(
-            col()
-                .key("scroll")
-                .h(400.0)
-                .scroll(rune::ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(rune::el().key("top").h(0.0))
-                .child(list),
-        ));
-    if page.moves {
-        news::still(window)
-    } else {
-        window
-    }
+        .child(
+            page.news.moves(
+                &(),
+                col()
+                    .key("scroll")
+                    .h(400.0)
+                    .scroll(rune::ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .child(rune::el().key("top").h(0.0))
+                    .child(list),
+            ),
+        );
+    page.news.window(window)
 }
 
 fn window(rows: &[&'static str]) -> Runtime<Page> {
@@ -96,7 +97,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
         mixed: false,
         disabled: false,
         rows,
-        moves: false,
+        news: News::default(),
     });
     let mut runtime = host.headless_runtime((400.0, 600.0), Env::new(false, 1.0));
     while runtime.frame(FRAME) {}
@@ -129,18 +130,14 @@ fn knob(runtime: &Runtime<Page>) -> f32 {
 
 /// Changes the page as a server's news do: nobody pressed, and nothing asks to move.
 fn told(runtime: &mut Runtime<Page>, change: impl FnOnce(&mut Page)) {
-    runtime.update(|page, _| {
-        page.moves = false;
-        change(page);
-    });
+    runtime.update(|page, _| change(page));
 }
 
 /// The same, where the news move the list.
 fn moved(runtime: &mut Runtime<Page>, rows: &[&'static str]) {
     runtime.update(|page, tx| {
         page.rows = rows.to_vec();
-        page.moves = true;
-        news::move_with(tx, list::curve());
+        page.news.ask((), tx, list::curve());
         tx.keep_on_screen("top");
     });
 }

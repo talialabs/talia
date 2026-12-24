@@ -2,26 +2,68 @@
 //!
 //! Rune lets a press, a key or the pointer move things by itself. What a server says or a timer
 //! brings lands at once unless it asks to move, and most of it should: streamed words, and the
-//! buttons of a question, must not slide under the pointer. So a change that is to be seen asks
-//! ([`move_with`]), the window holds everything still ([`still`]), and only the parts that are
-//! meant to move do ([`moves`]).
+//! buttons of a question, must not slide under the pointer. So a place of the window whose change
+//! is to be seen asks ([`News::ask`]), and in the drawing that follows the window holds
+//! everything still ([`News::window`]) but the places that asked ([`News::moves`]).
+
+use std::cell::RefCell;
 
 use rune::{Anim, El, Tx};
 
-/// The next drawing moves on `curve`, whatever caused it. The window has to be [`still`] in it.
-pub fn move_with(tx: &mut Tx, curve: impl Into<Anim>) {
-    tx.motion_curve(curve);
-    tx.animated();
+/// Which places of a window move in its next drawing. `P` names them.
+#[derive(Clone, Debug)]
+pub struct News<P> {
+    asked: RefCell<Vec<P>>,
+    drawing: RefCell<Vec<P>>,
 }
 
-/// The window in a drawing that news move: all of it lands at once but what [`moves`].
-#[must_use]
-pub fn still(window: El) -> El {
-    window.instant_changes()
+impl<P> Default for News<P> {
+    fn default() -> Self {
+        Self {
+            asked: RefCell::default(),
+            drawing: RefCell::default(),
+        }
+    }
 }
 
-/// A part of the window that moves also where the rest is [`still`].
-#[must_use]
-pub fn moves(part: El) -> El {
-    part.animated_changes()
+impl<P: PartialEq> News<P> {
+    /// The next drawing moves `place`, whatever caused it. What changes its position there goes on
+    /// `curve`, or on that of the place that asked first; what comes and goes has its own.
+    pub fn ask(&self, place: P, tx: &mut Tx, curve: impl Into<Anim>) {
+        let mut asked = self.asked.borrow_mut();
+        if asked.is_empty() {
+            tx.motion_curve(curve);
+            tx.animated();
+        }
+        if !asked.contains(&place) {
+            asked.push(place);
+        }
+    }
+
+    /// A drawing begins: what was asked for is for this one.
+    pub fn begin(&self) {
+        self.drawing.replace(self.asked.take());
+    }
+
+    /// The whole window: in a drawing that news move, all of it lands at once but what [`moves`].
+    ///
+    /// [`moves`]: Self::moves
+    #[must_use]
+    pub fn window(&self, window: El) -> El {
+        if self.drawing.borrow().is_empty() {
+            window
+        } else {
+            window.instant_changes()
+        }
+    }
+
+    /// The part of the window that is `place`: it moves also where the rest is still, if it asked.
+    #[must_use]
+    pub fn moves(&self, place: &P, part: El) -> El {
+        if self.drawing.borrow().contains(place) {
+            part.animated_changes()
+        } else {
+            part
+        }
+    }
 }

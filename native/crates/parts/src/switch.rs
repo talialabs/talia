@@ -5,10 +5,7 @@
 use rune::{Cursor, El, Spring, el, row};
 
 use crate::Paint;
-use crate::values::{
-    DIMMED, HOVER, MOVE, SWITCH, SWITCH_EDGE, SWITCH_KNOB, SWITCH_SMALL, SWITCH_SMALL_KNOB,
-    SWITCH_TINY, SWITCH_TINY_KNOB, ease,
-};
+use crate::values::{self, ease};
 
 /// How large a switch is (`--thumb-size`).
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -59,12 +56,14 @@ impl Switch {
 
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
-        let ([wide, high], knob) = match self.size {
-            Size::Usual => (SWITCH, SWITCH_KNOB),
-            Size::Small => (SWITCH_SMALL, SWITCH_SMALL_KNOB),
-            Size::Tiny => (SWITCH_TINY, SWITCH_TINY_KNOB),
+        let thumb = match self.size {
+            Size::Usual => values::THUMB,
+            Size::Small => values::THUMB_SMALL,
+            Size::Tiny => values::THUMB_TINY,
         };
-        let way = wide - 2.0 * SWITCH_EDGE - knob;
+        let edge = values::SWITCH_EDGE;
+        let (wide, high, knob) = (2.0 * thumb - 2.0, thumb + 2.0, thumb - 2.0);
+        let way = wide - 2.0 * edge - knob;
         let at = match (self.mixed, self.on) {
             (true, _) => way / 2.0,
             (false, true) => way,
@@ -79,22 +78,22 @@ impl Switch {
         };
         let mut turned = el().size(knob, knob).radius(knob / 2.0).fill(knob_fill);
         if self.mixed {
-            turned = turned.opacity(0.7);
+            turned = turned.opacity(values::MIXED);
         }
         let track = row()
             .w(wide)
             .h(high)
-            .padding(SWITCH_EDGE)
+            .padding(edge)
             .radius(high / 2.0)
             .role("switch")
-            .focus_ring(2.0, 1.0, paint.kit.c.border_focus)
-            .motion(Spring::new(HOVER, 0.0))
+            .focus_ring(values::RING, values::RING_OFFSET, paint.kit.c.border_focus)
+            .motion(Spring::new(values::HOVER, 0.0))
             .fill(if filled {
                 paint.words
             } else {
                 paint.muted.alpha(0.3)
             })
-            .child(el().animated_width(at, ease(MOVE)))
+            .child(el().animated_width(at, ease(values::KNOB)))
             .child(turned);
         let track = if self.mixed {
             track.checked_mixed()
@@ -106,7 +105,7 @@ impl Switch {
                 .focusable(false)
                 .disabled(true)
                 .cursor(Cursor::NotAllowed)
-                .opacity(DIMMED)
+                .opacity(values::DIMMED)
         } else {
             track
                 .focusable(true)
