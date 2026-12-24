@@ -19,6 +19,7 @@ use talia_native_client::shortcuts::Context;
 use talia_native_client::turns::resume;
 
 use crate::app::continuation::Resume;
+use crate::app::dictation::Phase;
 use crate::app::missing_folder::MISSING;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
@@ -109,9 +110,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let field = TextArea::new(&main.draft)
         .label("Message")
         .placeholder(
-            main.prompt_suggestion()
+            dictation_view::hint(main)
+                .or(main.prompt_suggestion())
                 .unwrap_or_else(|| placeholder(main)),
         )
+        .caret_color(dictation_view::caret(look, main))
         .plain()
         .width(None)
         .auto_grow(1, 10)
@@ -228,7 +231,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .flex_basis(FIELD_LEAST)
                         .min_w(0.0)
                         .on_focus_within_change(notes_field)
-                        .child(field),
+                        .children(dictation_view::in_field(look, main, field)),
                 )
                 .child(
                     row()
@@ -604,7 +607,12 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty() || coming);
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
-    if main.is_running() && connected && !has_text && !editing {
+    // Words that are being dictated are something to send: the press stops the recording and waits
+    // for them. Stop does not stand there meanwhile, to become Send under the pointer.
+    let dictated = main.dictation_can_send();
+    let asking = { main.dictating() }.is_some_and(|shown| *shown.phase == Phase::Preparing);
+    let has_words = has_text || (dictated && !asking);
+    if main.is_running() && connected && !has_text && !dictated && !editing {
         if main.turn_stopping(now) {
             return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
         }
@@ -633,7 +641,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let moved = main.handoff_closes_composer();
-    let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
+    let can = has_words && connected && !failed && held.is_none() && !asked && !moved;
     let blocked = main.keys_block();
     let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
     let can = can && blocked.is_none() && !adding;

@@ -115,7 +115,7 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
         .aspect_ratio(shown_width / shown_height)
         .radius(RADIUS)
         .border(1.0, look.line)
-        .pixels_fit(&picture.pixels, SurfaceFit::Fit);
+        .pixels_fit(picture.pixels(), SurfaceFit::Fit);
     copyable(shown, picture)
 }
 
@@ -123,7 +123,7 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
 fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>) -> El {
     let tile = |one: &Attached| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
-            let shown = pressed(one, el()).pixels_fit(&picture.pixels, SurfaceFit::Fill);
+            let shown = pressed(one, el()).pixels_fit(picture.pixels(), SurfaceFit::Fill);
             copyable(shown, picture)
         }
         other => waiting(look, one, other),

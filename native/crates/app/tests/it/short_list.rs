@@ -579,3 +579,75 @@ fn a_double_press_renames_the_thread_and_does_no_more() {
     assert!(main.renaming().is_some_and(|it| it.thread == "t6"));
     assert!(commands(&runtime).is_empty());
 }
+
+/// The search is a button in the first row, and a field there while it is used.
+#[test]
+fn the_search_opens_in_the_first_row() {
+    let (mut runtime, _folder) = listed("short-list");
+    let there = |runtime: &Runtime<App>, key: &str| runtime.find(key).is_some();
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        settle(runtime);
+    };
+    let escape = |runtime: &mut Runtime<App>| {
+        runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+        settle(runtime);
+    };
+    assert!(there(&runtime, "new-thread") && !there(&runtime, "search"));
+    press(&mut runtime, "open-search");
+    assert!(there(&runtime, "search") && !there(&runtime, "new-thread"));
+    assert!(there(&runtime, "short-list"), "the threads stay");
+    escape(&mut runtime);
+    assert!(there(&runtime, "new-thread") && !there(&runtime, "search"));
+
+    // One Escape empties the field, keeps the words and closes it.
+    press(&mut runtime, "open-search");
+    crate::enter_text(&mut runtime, "tide");
+    assert!(there(&runtime, "found"));
+    escape(&mut runtime);
+    assert!(there(&runtime, "short-list") && !there(&runtime, "search"));
+
+    press(&mut runtime, "open-search");
+    press(&mut runtime, "recent-menu-trigger");
+    press(&mut runtime, "recent-menu-0");
+    assert_eq!(main_of(&runtime).search.text, "tide");
+    assert!(there(&runtime, "found"));
+    // A result was opened, and the keyboard is in the message.
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    press(&mut runtime, "clear-search");
+    crate::enter_text(&mut runtime, "n");
+    assert_eq!(main_of(&runtime).search.text, "n");
+    press(&mut runtime, "clear-search");
+    assert!(there(&runtime, "search"), "the cross leaves it open");
+    press(&mut runtime, "recent-menu-trigger");
+    press(&mut runtime, "recent-menu-clear");
+    assert!(there(&runtime, "search") && !there(&runtime, "recent-menu-trigger"));
+}
+
+/// The menu of the last searches is gone when its row is: it does not come up over the cards.
+#[test]
+fn the_last_searches_close_with_the_sidebar() {
+    let (mut runtime, _folder) = listed("short-list");
+    runtime.click("open-search");
+    settle(&mut runtime);
+    crate::enter_text(&mut runtime, "tide");
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    for cards in [false, true] {
+        runtime.click("open-search");
+        settle(&mut runtime);
+        runtime.click("recent-menu-trigger");
+        settle(&mut runtime);
+        assert!(runtime.find("recent-menu-0").is_some(), "it is open");
+        runtime.state.main_mut().expect("main").sidebar_hidden = true;
+        settle(&mut runtime);
+        if cards {
+            choose_list(&mut runtime, "cards");
+        }
+        runtime.state.main_mut().expect("main").sidebar_hidden = false;
+        settle(&mut runtime);
+        assert_eq!(runtime.find("short-list").is_none(), cards);
+        assert!(runtime.find("recent-menu-0").is_none(), "cards: {cards}");
+    }
+}

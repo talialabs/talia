@@ -65,7 +65,7 @@ use crate::{pressure_view, release_view};
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
 /// So wide the list has room for the drawn name beside the window's buttons, the mark and the arrows.
-const NAMED: f32 = 255.0;
+pub(crate) const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -102,7 +102,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         all.iter().filter(|it| keep(&it.row)).cloned().collect()
     };
     let searching = !main.thread_query().is_empty();
-    let recent = app.recent_searches();
+    let wide = width(main, window);
+    // The short list has the search in its first row, where that is wide enough.
+    let in_line = short_rules::on(main) && wide >= short_list::top::LEAST;
+    let recent = app.recent_searches().filter(|_| !in_line);
     // The threads make room for what was found, and for the searches of before.
     let listing = !searching && recent.is_none();
     let shelved = app_tidy::working_shelf(main);
@@ -189,7 +192,20 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let room = app.rows.room().key("above-shelves");
         [room, rows("shelves", &app.rows.from(first), foot)]
     });
-    let wide = width(main, window);
+    let working = agents_work(&all);
+    let (first, second) = if in_line {
+        (short_list::top::line(app, look, main, wide, working), None)
+    } else {
+        // The place to pin lies over the search field: nothing under the pointer moves.
+        let search =
+            col()
+                .child(search(app, look, main))
+                .children(empty(Marker::PinnedHeader).map(|place| {
+                    let over = col().absolute(8.0, 0.0).w(wide - 16.0);
+                    over.fill(look.raised).radius(8.0).child(place)
+                }));
+        (header(look, main, wide, working), Some(search))
+    };
     col()
         .key("sidebar")
         .on_key(crate::left::into_card)
@@ -197,16 +213,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .h_full()
         .role("navigation")
         .label("Threads")
-        .child(header(look, main, wide, agents_work(&all)))
-        // The place to pin lies over the search field: nothing under the pointer moves.
-        .child(
-            col()
-                .child(search(app, look, main))
-                .children(empty(Marker::PinnedHeader).map(|place| {
-                    let over = col().absolute(8.0, 0.0).w(width(main, window) - 16.0);
-                    over.fill(look.raised).radius(8.0).child(place)
-                })),
-        )
+        .child(first)
+        .children(second)
         .child(short.unwrap_or_else(|| {
             app.rows
                 .viewport({
@@ -265,7 +273,7 @@ fn agents_work(all: &[Listed]) -> bool {
 }
 
 /// The mark and the drawn name. Where the list is at its narrowest the mark stands alone.
-fn brand(look: &Look, wide: f32, open: bool) -> El {
+pub(crate) fn brand(look: &Look, wide: f32, open: bool) -> El {
     let name = (wide >= NAMED).then(|| logo::name(look, 15.0));
     let both = row()
         .key("brand")
@@ -276,18 +284,31 @@ fn brand(look: &Look, wide: f32, open: bool) -> El {
     logo::named(both)
 }
 
+/// The room the window's buttons have at the left of the first row (macOS).
+pub(crate) const WINDOW_BUTTONS: f32 = 80.0;
+
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
 fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
-    let back = main.can_go(true);
-    let forward = main.can_go(false);
+    let [hide, back, forward] = ways(look, main);
     row()
         .h(52.0)
-        .pl(80.0)
+        .pl(WINDOW_BUTTONS)
         .pr(12.0)
         .gap(4.0)
         .items_center()
         .window_drag()
-        .child(tool(
+        .child(hide)
+        .child(row().grow(1.0).child(brand(look, wide, working)))
+        .child(back)
+        .child(forward)
+}
+
+/// Hide the list, Back and Forward.
+pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
+    let back = main.can_go(true);
+    let forward = main.can_go(false);
+    [
+        tool(
             look,
             "hide-sidebar",
             &icons::SIDEBAR,
@@ -301,9 +322,8 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
                 stays_on(tx, "show-sidebar");
             },
             hint(main, "Toggle main sidebar", "sidebar.toggle"),
-        ))
-        .child(row().grow(1.0).child(brand(look, wide, working)))
-        .child(tool(
+        ),
+        tool(
             look,
             "back",
             &icons::BACK,
@@ -317,8 +337,8 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
                 app.window_asks(tx);
             },
             hint(main, "Back", "navigation.back"),
-        ))
-        .child(tool(
+        ),
+        tool(
             look,
             "forward",
             &icons::FORWARD,
@@ -332,7 +352,8 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
                 app.window_asks(tx);
             },
             hint(main, "Forward", "navigation.forward"),
-        ))
+        ),
+    ]
 }
 
 fn rail(main: &Main, look: &Look) -> El {
@@ -384,7 +405,7 @@ fn hint(main: &Main, words: &str, command: &str) -> String {
 }
 
 /// A button that is only its icon, with the [`hint`] the pointer is told of it.
-fn tool(
+pub(crate) fn tool(
     look: &Look,
     key: &str,
     sign: &'static Icon,
@@ -455,11 +476,27 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
+    row()
+        .key("search-row")
+        // The buttons beside the field keep the recent searches in sight, as the field does.
+        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
+            app.search_field_focus(within);
+        })
+        .px(8.0)
+        .pt(4.0)
+        .gap(4.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(field))
+        .child(find_view::scope_button(app, look, main))
+        .child(new_thread(look, main))
+}
+
+pub(crate) fn new_thread(look: &Look, main: &Main) -> El {
     let new_thread_keys = match keys_of(main, "chat.new") {
         Some(_) => "chat.new",
         None => "chat.newLocal",
     };
-    let new = tool(
+    tool(
         look,
         "new-thread",
         &icons::SQUARE_PEN,
@@ -475,21 +512,7 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
             }
         },
         hint(main, "New thread", new_thread_keys),
-    );
-    let projects = find_view::scope_button(app, look, main);
-    row()
-        .key("search-row")
-        // The buttons beside the field keep the recent searches in sight, as the field does.
-        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
-            app.search_field_focus(within);
-        })
-        .px(8.0)
-        .pt(4.0)
-        .gap(4.0)
-        .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(field))
-        .child(projects)
-        .child(new)
+    )
 }
 
 /// What stands above the shelves.

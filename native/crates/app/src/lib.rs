@@ -515,7 +515,9 @@ fn host_in(
         });
     })
     // What may have cost a connection, or brought a server back.
-    .on_visibility(|app: &mut App, visible, _| {
+    .on_visibility(|app: &mut App, visible, tx| {
+        app.unseen = !visible;
+        app.hold_pictures(tx);
         if visible {
             app.woke(Wake::Seen);
         }
@@ -1001,6 +1003,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    short_list::top::menu(app, main, dark, &mut menus);
     small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);

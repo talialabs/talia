@@ -11,6 +11,7 @@ mod heading;
 mod icons;
 mod mark;
 mod row;
+pub(crate) mod top;
 mod values;
 
 use std::sync::Arc;

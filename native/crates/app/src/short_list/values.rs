@@ -1,6 +1,6 @@
 //! The short list's sizes, gaps, shares and times, as the `refurnish` fork of the web app has
 //! them at `121103fdb0`. Written by `native/scripts/short-list-values.mjs` from its sources
-//! (sha256 of them: 5c3163c2fec31b2622590b6982a4dab6); not by hand.
+//! (sha256 of them: 4dbac8445b8e097dae2f3d807db9f642); not by hand.
 
 // The list.
 
@@ -16,6 +16,21 @@ pub(super) const CORNER_LESS: f32 = 2.0;
 pub(super) const AFTER_PINNED: f32 = 18.0;
 /// The list fades out so far towards an edge it runs on past. `sidebar.tsx:834`.
 pub(super) const FADE: f32 = 12.0;
+
+// The first row.
+
+/// Search, the project filter, a new thread. `SidebarThreadHeader.tsx:197`.
+pub(super) const TOOL: f32 = 28.0;
+/// The open search field. `SidebarThreadHeader.tsx:75`.
+pub(super) const FIELD: f32 = 32.0;
+/// `SidebarThreadHeader.tsx:75`.
+pub(super) const FIELD_GAP: f32 = 8.0;
+/// `SidebarThreadHeader.tsx:77`.
+pub(super) const FIELD_ICON: f32 = 16.0;
+/// The clock and the cross in it. `SidebarThreadHeader.tsx:110`.
+pub(super) const FIELD_SIGN: f32 = 12.0;
+/// Between Forward and the field. `classicLayout.css:842`.
+pub(super) const AFTER_WAYS: f32 = 6.0;
 
 // A heading of a section.
 

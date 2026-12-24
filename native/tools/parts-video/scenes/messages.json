@@ -1,0 +1,21 @@
+{
+  "name": "messages",
+  "width": 420,
+  "height": 260,
+  "until": 550,
+  "shown": [],
+  "titles": {
+    "saved": ["", "Settings saved", "The change is on the server."],
+    "long": [
+      "",
+      "A title that is too long to stand whole on the one line it has here",
+      "And a text that goes on for longer than a message should, over more lines than it is given, so that the end of it is cut away and only the start is read."
+    ]
+  },
+  "steps": [
+    { "id": "comes", "what": "a message comes, nobody presses", "shown": ["saved"] },
+    { "id": "comes-second", "what": "a second message comes over the first", "shown": ["long", "saved"] },
+    { "id": "leaves-one-of-two", "what": "one of two messages goes by itself", "shown": ["saved"] },
+    { "id": "leaves-last", "what": "the last message goes by itself", "shown": [] }
+  ]
+}

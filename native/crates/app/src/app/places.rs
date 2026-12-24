@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::settings_chat;
 
-use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
+use rune::{Image, Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
 use talia_native_client::changes::commits;
@@ -34,6 +34,7 @@ use super::Main;
 use super::adding::Then;
 use super::attached_words;
 use super::conversation::decode;
+use super::moving;
 use crate::composer::FIELD;
 use crate::field::Menu;
 use crate::model_picker_view;
@@ -101,13 +102,20 @@ impl State {
     }
 }
 
+struct Thumbnail {
+    of: Arc<[u8]>,
+    /// None for one that cannot be drawn.
+    still: Option<Pixels>,
+    moving: Option<Image>,
+}
+
 /// The files and thumbnails of the messages being written.
 #[derive(Default)]
 struct Attaching {
     /// Files that are not pictures, by thread.
     files: HashMap<String, Vec<File>>,
-    /// Small forms of the attached pictures, by their bytes. None for one that cannot be drawn.
-    thumbnails: Vec<(Arc<[u8]>, Option<Pixels>)>,
+    /// Small forms of the attached pictures, by their bytes.
+    thumbnails: Vec<Thumbnail>,
     tags: u64,
 }
 
@@ -1114,26 +1122,45 @@ impl Main {
     /// Makes the small pixels of a picture's tile, beside the window.
     pub(crate) fn make_thumbnail(&mut self, picture: &Picture) {
         let bytes = Arc::clone(&picture.bytes);
+        // From a copy: how often the file is held says below whether it is still attached.
+        let moving = (moving::may_move(&bytes))
+            .then(|| self.frames_of(&Arc::from(&bytes[..]), THUMBNAIL))
+            .flatten();
         let thumbnails = &mut self.places.attached.thumbnails;
         // Those of pictures that are gone.
-        thumbnails.retain(|(bytes, _)| Arc::strong_count(bytes) > 1);
-        thumbnails.push((Arc::clone(&bytes), None));
+        thumbnails.retain(|one| Arc::strong_count(&one.of) > 1);
+        thumbnails.push(Thumbnail {
+            of: Arc::clone(&bytes),
+            still: None,
+            moving,
+        });
         let source = Source::File(Arc::clone(&bytes));
         self.get_file(source, small, move |main, file| {
             let made = file.ok().and_then(|file| file.decoded);
-            let pixels = made.map(|one| Pixels::from_rgba(one.size.0, one.size.1, one.rgba));
+            let still = made.map(|one| Pixels::from_rgba(one.size.0, one.size.1, one.rgba));
             let mut thumbnails = main.places.attached.thumbnails.iter_mut();
-            if let Some(slot) = thumbnails.find(|(of, _)| Arc::ptr_eq(of, &bytes)) {
-                slot.1 = pixels;
+            if let Some(slot) = thumbnails.find(|one| Arc::ptr_eq(&one.of, &bytes)) {
+                slot.still = still;
             }
         });
+    }
+
+    /// The tile of a picture that was sent or taken away is not seen again: its frames go.
+    pub(crate) fn still_sent_tiles(&mut self) {
+        for one in &mut self.places.attached.thumbnails {
+            let mut written = self.field.pictures.values().flatten();
+            if one.moving.is_some() && !written.any(|kept| Arc::ptr_eq(&kept.bytes, &one.of)) {
+                one.moving = None;
+            }
+        }
     }
 
     #[must_use]
     pub fn thumbnail(&self, picture: &Picture) -> Option<&Pixels> {
         let mut thumbnails = self.places.attached.thumbnails.iter();
-        let found = thumbnails.find(|(bytes, _)| Arc::ptr_eq(bytes, &picture.bytes));
-        found.and_then(|(_, pixels)| pixels.as_ref())
+        let found = thumbnails.find(|one| Arc::ptr_eq(&one.of, &picture.bytes))?;
+        let still = found.still.as_ref()?;
+        Some(moving::shown(found.moving.as_ref(), still))
     }
 }
 
