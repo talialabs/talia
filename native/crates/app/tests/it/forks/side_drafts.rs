@@ -45,7 +45,8 @@ fn shown(runtime: &Runtime<App>, chat: &str) -> (String, usize) {
     let main = main_of(runtime);
     let words = main.side_chat(chat).map(|chat| chat.field.text.clone());
     let files = main.files_for(chat).len();
-    assert_eq!(runtime.find("attached").is_some(), files > 0);
+    // The chip in the words says all that a row over the field would.
+    assert!(runtime.find("attached").is_none());
     (words.unwrap_or_default(), files)
 }
 
@@ -114,14 +115,14 @@ fn a_side_draft_outlives_a_restart_a_message_on_its_way_and_a_new_pairing() {
     // After a restart.
     let mut runtime = start(&store);
     open_side(&mut runtime, &chat);
-    holds(&mut runtime, &chat, "half written");
+    holds(&mut runtime, &chat, "notes.txt · 8 B half written");
 
     // The same server paired again.
     runtime.click("environments");
     runtime.click("add-environment");
     pair(&mut runtime, &links[1]);
     open_side(&mut runtime, &chat);
-    holds(&mut runtime, &chat, "half written");
+    holds(&mut runtime, &chat, "notes.txt · 8 B half written");
 
     // Sent, and the app is closed before it has heard of it.
     runtime.click(&field);
@@ -133,7 +134,7 @@ fn a_side_draft_outlives_a_restart_a_message_on_its_way_and_a_new_pairing() {
     drop(runtime);
     let mut runtime = start(&store);
     open_side(&mut runtime, &chat);
-    holds(&mut runtime, &chat, "half written");
+    holds(&mut runtime, &chat, "notes.txt · 8 B half written");
     drop(runtime);
     tokio.block_on(server.kill());
 }

@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, News, Refusal};
 use talia_native_testing::{Home, Server};
 
+use crate::attached_words::told;
 use crate::server::{now, until};
 use crate::settings_chat::{hold_pictures, wait_for_pictures};
 use crate::window::main_of;
@@ -467,7 +468,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
         open(runtime).is_some()
     });
     show(&mut runtime, "one");
-    assert_eq!(draft(&runtime), "half written");
+    assert_eq!(draft(&runtime), "notes.txt · 8 B half written");
     assert_eq!(attached(&runtime), (0, 1));
     // The key that waited still does.
     assert!(runtime.find("pasted-keys").is_some());
@@ -507,7 +508,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
         open(runtime).is_some()
     });
     show(&mut runtime, "one");
-    assert_eq!(draft(&runtime), "half written");
+    assert_eq!(draft(&runtime), "notes.txt · 8 B half written");
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -749,10 +750,10 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
         }
     });
     send(&mut runtime);
-    assert_eq!(
-        stage(&runtime),
-        Some(Stage::Sending("with a picture".into()))
-    );
+    let Some(Stage::Sending(words)) = stage(&runtime) else {
+        panic!("it is being sent");
+    };
+    assert_eq!(told(&words), "with a picture <lamp.png>");
 
     // A file on a slow disk is still being read for the other thread.
     let gate = hold_pictures(&mut runtime);
@@ -800,7 +801,7 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
     assert_eq!(attached(&runtime), (0, 1));
     show_new(&mut runtime, &thread);
     assert_eq!(stage(&runtime), Some(Stage::Writing));
-    assert_eq!(draft(&runtime), "with a picture");
+    assert!(draft(&runtime).starts_with("with a picture lamp.png · "));
     assert_eq!(attached(&runtime), (1, 0));
     // It lies under what was said since: the pointer spreads them out.
     let front = { runtime.elements().into_iter() }

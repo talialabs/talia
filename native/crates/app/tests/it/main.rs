@@ -19,6 +19,7 @@ mod app_sign_in;
 mod appearance;
 mod approval_text;
 mod archive;
+mod attached_words;
 mod background;
 mod bare_keys;
 mod beside;

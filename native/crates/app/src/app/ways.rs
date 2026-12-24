@@ -123,6 +123,15 @@ impl Main {
         }
     }
 
+    /// The app has put a chip into the words of a message, or taken one out: one that waits with
+    /// these words goes with the change.
+    pub(super) fn held_says(&mut self, thread: &str, before: &str, after: &str) {
+        let held = self.ways.held.iter_mut();
+        for held in held.filter(|held| held.thread == thread && held.message.words == before) {
+            after.clone_into(&mut held.message.words);
+        }
+    }
+
     /// Whether a message of the thread waits that was sent off before this picture was begun.
     pub(super) fn added_since_sent(&self, thread: &str, picture: u64) -> bool {
         let mut held = self.ways.held.iter();

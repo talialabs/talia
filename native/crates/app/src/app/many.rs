@@ -310,6 +310,7 @@ impl Main {
             model,
             access: shared.access.to_owned(),
             workspace: shared.workspace.clone(),
+            pictures: shared.pictures.clone(),
             files: shared.files.clone(),
             context: shared.context.clone(),
             group: shared.group.clone(),

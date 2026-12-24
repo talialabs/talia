@@ -971,8 +971,12 @@ fn a_kill_loses_nothing_that_was_not_sent() {
 
     day.killed();
     for (title, text, picture) in [
-        ("First thread", "about the lamp", "lamp.png"),
-        ("Second thread", "about the tide", "tide.png"),
+        ("First thread", "about the lamp lamp.png · 8 B ", "lamp.png"),
+        (
+            "Second thread",
+            "about the tide tide.png · 8 B ",
+            "tide.png",
+        ),
     ] {
         day.open(title);
         assert_eq!(day.written(), text);
@@ -983,7 +987,7 @@ fn a_kill_loses_nothing_that_was_not_sent() {
     // "New thread" takes only an empty one: the written one is gone back to by its row.
     day.press("listitem", "count the boats");
     day.until("the new thread's draft", |day| {
-        day.written() == "count the boats"
+        day.written().starts_with("count the boats boats.png · ")
     });
     assert_eq!(day.attached(), ["boats.png"]);
 
@@ -1080,7 +1084,8 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.until("both on disk", |day| {
         let saved = day.saved();
         saved.contains("\"sending\":[{\"text\":\"ring the bell\"")
-            && saved.contains("\"asked\":{\"text\":\"count the boats\"")
+            // The picture stands in the words.
+            && saved.contains("\"asked\":{\"text\":\"count the boats ![boats.png](t3-context://")
     });
     day.killed();
     day.restart();
@@ -1094,7 +1099,7 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     // "New thread" takes only an empty one: the written one is gone back to by its row.
     day.press("listitem", "count the boats");
     day.until("the new thread's draft", |day| {
-        day.written() == "count the boats"
+        day.written().starts_with("count the boats boats.png · ")
     });
     assert_eq!(day.attached(), ["boats.png"]);
     day.end();
@@ -1239,7 +1244,7 @@ fn drafts_stay_through_a_new_pairing_and_go_with_their_server() {
     day.press("button", "Connect");
     day.until("the thread list", |day| day.shows("navigation", "Threads"));
     day.open("First thread");
-    assert_eq!(day.written(), "about the lamp");
+    assert_eq!(day.written(), "about the lamp lamp.png · 8 B ");
     assert_eq!(day.attached(), ["lamp.png"]);
     day.until("the draft on disk", |day| day.saved().contains("lamp.png"));
 

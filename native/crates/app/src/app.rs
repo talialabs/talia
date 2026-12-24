@@ -13,6 +13,7 @@ pub mod appearance;
 pub mod archive;
 mod asked;
 pub mod attached_file;
+pub(crate) mod attached_words;
 pub mod background;
 pub mod banners;
 pub mod beside;
