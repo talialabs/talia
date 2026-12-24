@@ -31,6 +31,35 @@ use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 
+/// Whose handler it is.
+#[derive(Clone)]
+enum Of {
+    Pane(PaneId),
+    /// A page about a machine, which need not be on the window.
+    Machine(Rc<str>),
+}
+
+/// Runs a handler where it belongs, and not at all when that is gone.
+fn run_of<T: Default>(
+    mut state: StateAccess<'_>,
+    of: &Of,
+    run: impl FnOnce(StateAccess<'_>) -> T,
+) -> T {
+    let id = match of {
+        Of::Pane(pane) => return run_in(state, *pane, run),
+        Of::Machine(id) => id,
+    };
+    let app = state.reborrow().cast::<App>();
+    let Some(visit) = app.and_then(|app| app.visit_machine(id)) else {
+        return T::default();
+    };
+    let result = run(state.reborrow());
+    if let Some(app) = state.cast::<App>() {
+        app.end_visit(visit);
+    }
+    result
+}
+
 /// Runs a handler in its pane, and not at all when that is gone.
 fn run_in<T: Default>(
     mut state: StateAccess<'_>,
@@ -111,18 +140,37 @@ thread_local! {
     static ROUTED: Cell<bool> = const { Cell::new(false) };
 }
 
+thread_local! {
+    /// The machine whose page the text that is asked for now stands on, where that is another one.
+    static TYPED_ON: std::cell::RefCell<Option<Rc<str>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn typed_on() -> Option<Rc<str>> {
+    TYPED_ON.with_borrow(Clone::clone)
+}
+
 /// Said by what finds a text by its pane.
 pub(crate) fn routed() {
     ROUTED.set(true);
 }
 
 /// A field's text, which is never that of another server than the pane's.
-fn edited_in(pane: PaneId, access: EditFn) -> EditFn {
+fn edited_in(of: Of, access: EditFn) -> EditFn {
     let edited = EditLens::from_erased_opt(move |mut state| {
         let app = state.reborrow().cast::<App>()?;
-        let here = app.is_fronted(pane);
+        let here = match &of {
+            Of::Pane(pane) => app.is_fronted(*pane),
+            Of::Machine(id) => app.is_front_machine(id),
+        };
         ROUTED.set(false);
-        let text = EditLens(Rc::clone(&access)).try_call(state)?;
+        if let Of::Machine(id) = &of
+            && !here
+        {
+            TYPED_ON.set(Some(Rc::clone(id)));
+        }
+        let text = EditLens(Rc::clone(&access)).try_call(state);
+        TYPED_ON.take();
+        let text = text?;
         (here || ROUTED.get()).then_some(text)
     });
     edited.0
@@ -138,6 +186,33 @@ pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
         tx.focus(key, ring);
     } else {
         tx.focus_in(main.pane_key(), key, ring);
+    }
+}
+
+/// Where something of the thread details card is searched: over the window the card lies in no pane.
+fn on_card(main: &Main) -> String {
+    if main.card_floats() {
+        crate::panel::FLOATING.to_owned()
+    } else {
+        main.pane_key()
+    }
+}
+
+/// [`focus`] for something on the thread details card, beside the conversation or over it.
+pub fn focus_card(main: &Main, tx: &mut Tx, key: &str) {
+    if alone(main) || main.beside.behind {
+        focus(main, tx, key);
+    } else {
+        tx.focus_when_shown_in(on_card(main), key, false);
+    }
+}
+
+/// [`focus_now`] for something on the thread details card.
+pub fn focus_card_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
+    if alone(main) || main.beside.behind {
+        focus_now(main, tx, key, ring);
+    } else {
+        tx.focus_in(on_card(main), key, ring);
     }
 }
 
@@ -340,17 +415,18 @@ pub fn opens(main: &Main, key: &str, button: El) -> El {
     button.child(mark.absolute(0.0, 0.0).w_full().h_full())
 }
 
-/// A handler that runs in a pane.
+/// A handler that runs in a pane, or for a machine.
 trait Owned {
-    fn owned(self, pane: PaneId) -> Self;
+    fn owned(self, of: &Of) -> Self;
 }
 
 macro_rules! handle_owned {
     ($($Handler:ident($($arg:ident),*);)*) => {$(
         impl Owned for $Handler {
-            fn owned(self, pane: PaneId) -> Self {
+            fn owned(self, of: &Of) -> Self {
+                let of = of.clone();
                 $Handler::from_erased(move |state, $($arg),*| {
-                    run_in(state, pane, |state| self.call(state, $($arg),*))
+                    run_of(state, &of, |state| self.call(state, $($arg),*))
                 })
             }
         }
@@ -361,8 +437,8 @@ macro_rules! owned {
     ($($Fn:ty, $Handler:ident($($arg:ident),*);)*) => {
         handle_owned! { $($Handler($($arg),*);)* }
         $(impl Owned for $Fn {
-            fn owned(self, pane: PaneId) -> Self {
-                $Handler(self).owned(pane).0
+            fn owned(self, of: &Of) -> Self {
+                $Handler(self).owned(of).0
             }
         })*
     };
@@ -399,8 +475,8 @@ handle_owned! {
 macro_rules! owned_link {
     ($($Fn:ident),*) => {$(
         impl Owned for $Fn {
-            fn owned(self, pane: PaneId) -> Self {
-                Self(self.0.owned(pane))
+            fn owned(self, of: &Of) -> Self {
+                Self(self.0.owned(of))
             }
         }
     )*};
@@ -409,31 +485,37 @@ macro_rules! owned_link {
 owned_link!(LinkFn, LinkSecondaryFn, LinkHoverFn);
 
 macro_rules! own_all {
-    ($pane:expr, $of:expr, $($slot:ident),* $(,)?) => {$(
-        if let Some(run) = $of.$slot.take() {
-            $of.$slot = Some(run.owned($pane));
+    ($of:expr, $held:expr, $($slot:ident),* $(,)?) => {$(
+        if let Some(run) = $held.$slot.take() {
+            $held.$slot = Some(run.owned($of));
         }
     )*};
 }
 
 macro_rules! own_as {
-    ($pane:expr, $of:expr, $($slot:ident: $Handler:ident),* $(,)?) => {$(
-        if let Some(run) = $of.$slot.take() {
-            $of.$slot = Some($Handler(run).owned($pane).0);
+    ($of:expr, $held:expr, $($slot:ident: $Handler:ident),* $(,)?) => {$(
+        if let Some(run) = $held.$slot.take() {
+            $held.$slot = Some($Handler(run).owned($of).0);
         }
     )*};
 }
 
 /// Gives every handler in `drawn` its pane.
 pub fn own(pane: PaneId, mut drawn: El) -> El {
-    own_in(pane, &mut drawn);
+    own_in(&Of::Pane(pane), &mut drawn);
     drawn
 }
 
-fn own_in(pane: PaneId, el: &mut El) {
+/// The same for a page about a machine: what is pressed or typed in it is that server's.
+pub(crate) fn own_machine(id: &str, mut drawn: El) -> El {
+    own_in(&Of::Machine(Rc::from(id)), &mut drawn);
+    drawn
+}
+
+fn own_in(of: &Of, el: &mut El) {
     if let Some(hot) = el.handlers.get_mut_if_some() {
         own_all!(
-            pane,
+            of,
             hot,
             on_press,
             on_secondary_press,
@@ -442,7 +524,7 @@ fn own_in(pane: PaneId, el: &mut El) {
         );
         if let Some(mid) = hot.mid.get_mut_if_some() {
             own_all!(
-                pane,
+                of,
                 mid,
                 on_double_press,
                 on_middle_press,
@@ -456,7 +538,7 @@ fn own_in(pane: PaneId, el: &mut El) {
             );
             if let Some(rare) = mid.rare.get_mut_if_some() {
                 own_all!(
-                    pane,
+                    of,
                     rare,
                     on_window_focus,
                     key_layer,
@@ -477,28 +559,28 @@ fn own_in(pane: PaneId, el: &mut El) {
                     on_selection_change,
                 );
                 if let Some(modal) = &mut rare.modal {
-                    own_all!(pane, modal, dismiss);
+                    own_all!(of, modal, dismiss);
                 }
                 if let Some(drop) = &mut rare.drop {
-                    own_as!(pane, drop, on_drop: DropFilesHandler, on_reject: DropFilesHandler);
-                    own_all!(pane, drop, on_hover, on_hover_within);
+                    own_as!(of, drop, on_drop: DropFilesHandler, on_reject: DropFilesHandler);
+                    own_all!(of, drop, on_hover, on_hover_within);
                 }
                 if let Some(canvas) = &mut rare.gestures {
-                    own_as!(pane, canvas, wheel: WheelHandler, magnify: MagnifyHandler);
+                    own_as!(of, canvas, wheel: WheelHandler, magnify: MagnifyHandler);
                 }
                 for action in rare
                     .custom_a11y_actions
                     .iter_mut()
                     .flat_map(|all| all.iter_mut())
                 {
-                    action.handler = action.handler.clone().owned(pane);
+                    action.handler = action.handler.clone().owned(of);
                 }
                 for press in rare
                     .modified_presses
                     .iter_mut()
                     .flat_map(|all| all.iter_mut())
                 {
-                    press.handler = press.handler.clone().owned(pane);
+                    press.handler = press.handler.clone().owned(of);
                 }
             }
         }
@@ -508,14 +590,14 @@ fn own_in(pane: PaneId, el: &mut El) {
     if typed {
         let cold = &mut *el.cold;
         if let Some(focus) = cold.focus.get_mut_if_some() {
-            own_all!(pane, focus, set_value, step, key_up, key, key_preview);
+            own_all!(of, focus, set_value, step, key_up, key, key_preview);
         }
         if let Some(input) = &mut cold.input {
             if let Some(access) = input.access.take() {
-                input.access = Some(edited_in(pane, access));
+                input.access = Some(edited_in(of.clone(), access));
             }
             own_all!(
-                pane,
+                of,
                 input,
                 on_pill_press,
                 on_input_press,
@@ -535,12 +617,12 @@ fn own_in(pane: PaneId, el: &mut El) {
     });
     if links && let Some(text) = &mut el.text {
         let rare = &mut *text.cold.rare;
-        own_all!(pane, rare, on_link, on_link_secondary);
+        own_all!(of, rare, on_link, on_link_secondary);
         if let Some(extra) = rare.extra.get_mut_if_some() {
-            own_all!(pane, extra, on_link_hover);
+            own_all!(of, extra, on_link_hover);
         }
     }
     for child in &mut el.children {
-        own_in(pane, child);
+        own_in(of, child);
     }
 }

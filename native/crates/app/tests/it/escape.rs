@@ -351,8 +351,8 @@ fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_esc
         ("pull-reviewers", "pick-menu", "pick-search"),
         ("pull-methods", "pull-methods-menu", "pull-method:"),
     ] {
-        // The keyboard where the list put it, and in the message field.
-        for writing in [false, true] {
+        // The keyboard where the list put it, and nowhere.
+        for nowhere in [false, true] {
             let mut runtime = scene_in("links", SIZE, || scenes::NOW);
             assert!(run_a_turn(&mut runtime), "a turn runs");
             runtime.click(LINK);
@@ -394,11 +394,17 @@ fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_esc
                     wrong.push(format!("{opener}: the letter is not in the search"));
                 }
             }
-            if escape(&mut runtime, writing) {
-                wrong.push(format!("{opener}, writing {writing}: the turn is stopped"));
+            if nowhere {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+                let left = { runtime.elements().into_iter() }.find(|one| one.focused);
+                assert!(left.is_none(), "{opener}: {left:?}");
+            }
+            if escape(&mut runtime, false) {
+                wrong.push(format!("{opener}, nowhere {nowhere}: the turn is stopped"));
             }
             if runtime.find(list).is_some() {
-                wrong.push(format!("{opener}, writing {writing}: the list stays"));
+                wrong.push(format!("{opener}, nowhere {nowhere}: the list stays"));
             }
             // The next one is for the turn, as before.
             if wrong.is_empty() {
@@ -407,4 +413,44 @@ fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_esc
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `rightPanelLayout.ts`: up to 980 points the web app's panel is a sheet, which Escape closes.
+/// With the keyboard in the message Escape is the turn's, as there with the sheet closed.
+#[test]
+fn escape_puts_a_docked_panel_away_where_the_web_app_has_a_sheet() {
+    for (wide, sheet) in [(800.0, true), (980.0, true), (981.0, false)] {
+        let mut runtime = scene_in("queue", (wide, SIZE.1), || scenes::NOW);
+        let panes = |runtime: &Runtime<App>| runtime.state.main().expect("a screen").panes().len();
+        runtime.update(|app, _| app.main_mut().expect("a screen").open_diff());
+        settle(&mut runtime);
+        assert_eq!(panes(&runtime), 2, "{wide}: beside the conversation");
+        assert!(runtime.find("message").is_some(), "{wide}");
+        assert_eq!(escape(&mut runtime, false), !sheet, "{wide}");
+        assert_eq!(panes(&runtime), if sheet { 1 } else { 2 }, "{wide}");
+    }
+    let mut runtime = scene_in("queue", (900.0, SIZE.1), || scenes::NOW);
+    runtime.update(|app, _| app.main_mut().expect("a screen").open_diff());
+    settle(&mut runtime);
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(escape(&mut runtime, false), "the message has the keyboard");
+}
+
+/// The list of servers folds out in the sidebar and may stay open while one works.
+#[test]
+fn escape_closes_the_list_of_servers_while_the_keyboard_is_there() {
+    let mut runtime = scene_in("queue", SIZE, || scenes::NOW);
+    let open = |runtime: &Runtime<App>| runtime.find("environment-list").is_some();
+    runtime.click("environments");
+    settle(&mut runtime);
+    assert!(open(&runtime));
+    assert!(!escape(&mut runtime, false), "the turn goes on");
+    assert!(!open(&runtime), "the list is closed");
+    runtime.click("environments");
+    settle(&mut runtime);
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(escape(&mut runtime, false), "the message has the keyboard");
+    assert!(open(&runtime));
 }

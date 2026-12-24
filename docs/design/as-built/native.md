@@ -8,8 +8,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons (no key answers it), a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -82,6 +82,58 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## Keys and the menu bar
 
+- Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
+  whole window; a repeat presses nothing).
+- Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
+  approves and Escape declines the first approval of the open thread while the
+  keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
+  takes no key for half a second (or the double-click time), and as long after a key
+  answered the one before or any other key was pressed; a held key answers once.
+  `tests/it/answer_keys.rs` is the table of every key that answers, both ways. As a question's digits, the keys do
+  nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
+  Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
+  subagent or side chat.
+- What is typed while nothing has the keyboard goes to the end of the message (`composer.rs`,
+  `typed_beside`), also over a selection in an answer, as in the web app; not after a press on a
+  button or another control that is still there (`keys::notes_control`), which would have the
+  keyboard in a browser.
+- A second press answers nothing that was not there before the first. A key answers an approval or
+  a question only once its card has stood for half a second (the double-click time, at most a
+  second); a question counts again from each of its parts, and one out of sight takes no key
+  (`Main::approval_settled`, `question_settled`). A key that comes too early for a question starts
+  its time anew: the same digit again and again answers one part. When a question or approval goes,
+  Return in the message field sends nothing for as long (`return_settled`), unless words were typed
+  since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
+  there gives up, and nothing is trusted. The keyboard does not go from a
+  button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
+  the buttons below a question are others for each part. After a choice made by key the keyboard
+  is on the next part's choice, as in the web app.
+  `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
+  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  guard: one press does nothing on a button that answers an approval or a question when that button
+  has just come to where the pointer rests, by a new card, a list that closes, a new message or a
+  card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
+  (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
+  so is one that was on the button before. The press is not given to what was there before.
+  `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
+- Escape never takes the keyboard from a message field, the thread's or a side chat's
+  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
+  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  file, no question, no queued message being edited, nothing being dictated). The edit of a queued
+  message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
+- As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
+  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
+  into a folder or to the one above);
+  a list of the Changes tab opened by the keyboard has it and gives it back to its button;
+  Escape on "Add environment" does what "Cancel" does; Tab reaches the pin and the
+  "Project settings" sign of a project's line; F2 renames the row that has the keyboard.
+  Missing: F2 right after a click on a row.
 - With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
   shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
   keyboard sends (`app/tests/it/keys.rs`).
@@ -1967,7 +2019,7 @@ the web app's own code.
 `updates_view.rs`, `updates_scenes.rs`, `app/tests/it/updates.rs`.
 
 **What exists**: a server older than `APP_VERSION` (kept equal to `talia-web`'s `SERVER_VERSION` by a test) is said in a card of the
-sidebar and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
+window of the arrow (below) and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
 app's question, and the way back through `subscribeServerLifecycle` (the new version, the launcher's reason, or after 32 minutes a
 sentence). One that cannot gives its command to copy, only for a known `serverInstallation.kind` of upstream's (else "Update the server on its machine."). The button says why it cannot be pressed (no connection, no right, an installer running there). A provider's page has its version card (update, install, reinstall, progress,
 failure with the last lines of the output, the command by hand) and "Update all"; the sidebar has the pill of running and finished
@@ -1975,7 +2027,7 @@ updates. Nothing starts without a press; the words beside it say what restarts a
 
 **Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
-**Missing**: "Update everything" (`UpdateEverythingDialog`), release notes, updating a server too old to connect
+**Missing**: release notes of a server, updating a server too old to connect
 (`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
@@ -2179,7 +2231,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
   that pane the keys (finding 224). What closes a menu or a dialog still gives the focus back
   (`focus_return`, `modal`); whatever else takes a control away and wants the keyboard to go on
-  says `pane_view::focus` itself. A single pane keeps the rescue.
+  says `pane_view::focus` itself. A single pane keeps the rescue, except from the card of an
+  approval or a question.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
@@ -3125,7 +3178,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 - What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
   which says how many threads are interrupted: those of the server that ends with the app. Others go on.
-- Beside the app lies `.<name>.update` (0700): `download`, `next/`, and after an update `before/`, the version before.
+- Beside the app lies `.<name>.update` (0700): `download` and `next/`. After the swap the version before lies in `next/` until
+  the new one has shown its window, and is deleted then. No version is kept to go back to by hand.
 - The restart: the app starts itself once more as the watcher and quits as at any quit (drafts written, unsaved files
   asked about, its server stopped). A quit that is answered with no ends the watcher. The watcher waits for the end of
   the app, checks everything again, swaps, starts the new version and waits a minute at most for its window. The new
@@ -3176,7 +3230,7 @@ Missing or not tried:
 
 ### Out of a folder on this computer
 
-`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs),
 `app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
 `native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
 
@@ -3189,27 +3243,58 @@ Missing or not tried:
   at that moment is not known, so nothing is said of it.
 - One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
   no agent has worked for five seconds.
-- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
-  before the swap. For the version that runs it is only said.
+- A restart that waited (`presence.rs`, `App::restart_that_waited`) begins only when somebody is there: the screen is not locked,
+  the computer was touched within 50 seconds (`rune::system_idle_time`; displays sleep after a minute at the earliest) but not
+  within the last five, no menu, list or dialog is open, no field but a message's has the keyboard, and nothing is dictated.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
-- A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
+- A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
+  the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
-- Behind a locked or sleeping screen a Mac gives a window no frame, so there a good version goes back too. When nobody touched the
+- Behind a locked or sleeping screen a Mac should give a window no frame (not tried on one), so there a good version goes back too. When nobody touched the
   computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
-  version does not start. Nothing begins an update later for it yet: "When they are done" can still run into a locked screen.
+  version does not start. The watcher is the program of the version that is left, so the words are those of that one. On Linux the
+  first question for the idle time has no answer yet, and there the old words stay. "Restart now" can still run into it when the person locks the screen in that minute.
 - **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
   silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
   `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
 - **What the trial on GitHub's Mac has shown** (Dec 24, macOS 15.8, `/Applications`): forward twice, back from a version that ends at once, the
-  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed, a
-  withdrawn one. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
+  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
 - **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
   (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
   arrow itself; nothing turns that on in a program that was compiled without it. talia's real signature is asked by
   `scripts/check-version <zip>` on any Mac, through the version's own `--check-version`; a trial's build answers no.
+
+### The arrow and its window: update everything
+
+`app/src/app/everything.rs` (the plan, the run, what the arrow shows), `everything_view.rs`, scenes `updates-window*`,
+`app/tests/it/everything.rs`. Upstream: `updateEverything.logic.ts`, `useUpdateEverything.ts`, `UpdateEverythingDialog.tsx`.
+
+- The arrow is there while something can be updated, is being updated, or failed. A press starts nothing: it opens the window
+  and asks every connected machine to look again (`server.refreshProviders`, said for a minute at most).
+- The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
+  and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
+  last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
+  This app's own restart then waits for a free moment, as above. Agents are interrupted only when the window said so of
+  that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
+  Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
+  no agent worked at the press. Where this app's own server does not say who works, the person is asked.
+- What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
+  updating already. With nothing else to do there is no arrow; the About page has the command to copy.
+- A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one
+  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry", "Dismiss" and, for this app,
+  "Restart to update".
+- The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
+  and a server update begun on the About page stay.
+- Not as in the web app: a machine that fails does not stop this app's own update from being offered; servers in the app are
+  replaced with it and have no row of their own.
+- Known and not repaired (found by reading, Dec 24): when this app's own download fails or is refused during a run, the window
+  still says "Everything is updated"; a machine that goes away while its installer runs leaves the run open until it is back
+  or removed, and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five seconds; while
+  only this app's restart waits, the window has no "Do not wait"; "Retry" does nothing when the machine that failed is offline
+  and nothing else is behind; while this app is still fetched at the end of a run, the arrow already says "Restarting…".
 
 ## Settings: general, chat, threads and diffs (row 67)
 

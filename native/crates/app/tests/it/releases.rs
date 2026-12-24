@@ -226,9 +226,11 @@ fn a_failed_look_leaves_a_sign_that_looks_again() {
     runtime.update(|_, _| ());
     settle(&mut runtime);
     assert!(says(&runtime, "Check for updates: "));
-    runtime.click("release-retry");
+    runtime.click("release");
     pressed(&mut runtime);
-    assert!(runtime.find("release-retry").is_none());
+    // This app's look went well; the machine still looks for newer programs.
+    assert!(!says(&runtime, "Check for updates: "));
+    assert!(says(&runtime, "Checking for updates…"));
 }
 
 #[test]
@@ -246,6 +248,22 @@ fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
     runtime.update(|app, tx| assert!(entry.invoke(app, tx)));
     pressed(&mut runtime);
     assert!(says(&runtime, "Up to Date"));
+}
+
+#[test]
+fn the_about_page_names_two_halves_of_different_commits() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    released(&mut runtime.state, serve(&[]));
+    runtime.update(|app, _| {
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("release-halves").is_none());
+    runtime.state.releases.halves = Some("app 1a2b3c4, server 5d6e7f8".to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(says(&runtime, "app 1a2b3c4, server 5d6e7f8"));
 }
 
 #[test]

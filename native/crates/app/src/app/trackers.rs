@@ -201,7 +201,7 @@ pub struct State {
 impl Main {
     /// The settings were opened, changed their page or were closed.
     pub(super) fn sync_trackers(&mut self) {
-        let shown = self.settings_page() == Some(Page::SourceControl);
+        let shown = self.own_settings_page() == Some(Page::SourceControl);
         if shown == self.trackers.shown {
             return;
         }
@@ -789,7 +789,7 @@ impl Main {
             self.scan_anew();
             self.read_accounts();
             self.read_settings_again();
-        } else if self.settings_page() == Some(Page::Projects)
+        } else if self.own_settings_page() == Some(Page::Projects)
             && let Some(project) = self.project_page().map(|(_, one)| one.id.clone())
         {
             self.look_up_project_account(&project);
