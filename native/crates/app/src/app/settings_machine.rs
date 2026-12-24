@@ -140,16 +140,26 @@ impl App {
         }
     }
 
-    /// The page Voice about a server that is not on the window goes on as that of one that is: its
-    /// tests of a microphone and of a model are heard, and a key that was saved to be used is. When
-    /// it is to be looked at again.
+    /// The servers that the page Voice shows and that are not on the window go on as one that is:
+    /// their tests of a microphone and of a model are heard, and a key that was saved to be used is.
+    /// When they are to be looked at again.
     pub(super) fn tick_page_machine(&mut self, now: Millis, tx: &mut Tx) -> bool {
-        let Some((machine, Page::Voice)) = self.page_machine.clone() else {
-            return false;
+        let shown = |id: &String| {
+            let about = matches!(&self.page_machine, Some((machine, Page::Voice)) if machine == id);
+            let part = self.machines.parked(id);
+            about || part.is_some_and(Main::voice_shown_elsewhere)
         };
-        if self.on_window(&machine) {
-            return false;
+        let off_window: Vec<String> = { self.all_servers().into_iter() }
+            .filter(|id| !self.on_window(id) && shown(id))
+            .collect();
+        let mut changed = false;
+        for machine in off_window {
+            changed |= self.tick_voice_of(machine, now, tx);
         }
+        changed
+    }
+
+    fn tick_voice_of(&mut self, machine: String, now: Millis, tx: &mut Tx) -> bool {
         let Some(lent) = self.lend_to(machine) else {
             return false;
         };
@@ -206,7 +216,11 @@ impl App {
         let main = match crate::pane_view::typed_on() {
             Some(machine) => {
                 crate::pane_view::routed();
-                self.machines.parked_main(&machine)
+                let front = *machine == *self.shown_server();
+                match &mut self.screen {
+                    Screen::Main(main) if front => Some(&mut **main),
+                    _ => self.machines.parked_main(&machine),
+                }
             }
             None => match &mut self.screen {
                 Screen::Main(main) => Some(&mut **main),

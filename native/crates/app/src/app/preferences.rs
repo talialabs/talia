@@ -632,11 +632,11 @@ impl Main {
                 self.open_project_page(&project);
             }
         }
-        // Its row is in a dialog of the one that stands on the page.
-        let row = if id == "git-fetch-interval" {
-            "background-activity"
-        } else {
-            id
+        // Its row is in a dialog of the one that stands on the page, or not there now.
+        let row = match id {
+            "git-fetch-interval" => "background-activity",
+            _ if page == Page::Voice => self.voice_row_of(id),
+            _ => id,
         };
         self.preferences.marked = Some(row);
         tx.scroll_center(format!("setting-{row}"));

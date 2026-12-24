@@ -1,12 +1,12 @@
 //! The server's speech models on Settings → Voice: download one, use it, delete it.
 
-use rune::{El, col, el, row, text};
+use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Progress};
 use talia_native_client::dictation::browser::{Query, Role, Tier, filtered, recommend};
 use talia_native_client::dictation::{Model, ModelChange, Models};
 
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{voice_engines_view, voice_models_view};
 
 /// What every row is drawn with: the languages chosen by, the reference machine, and what is
@@ -227,7 +227,6 @@ fn browser(look: &Look, main: &Main, listed: &Models, layers: &mut Vec<El>) -> E
         .child(toolbar)
         .child(voice_models_view::region(look, rows))
         .children(voice_engines_view::link_form(look, main, engine))
-        .child(voice_engines_view::rows(look, main, engine, layers))
 }
 
 /// None until the server has said, and where it was not asked.
@@ -280,11 +279,9 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
         col()
             .key("speech-models")
             .gap(6.0)
-            .child(text("Speech models").font(TITLE).color(look.text))
             .child(text(about).font(SMALL).color(look.muted).wrap())
             .children(locked)
             // Keyed: the reason above comes and goes without moving what is below.
-            .child(col().key("speech-body").child(body))
-            .child(el().h(2.0)),
+            .child(col().key("speech-body").child(body)),
     )
 }

@@ -2,7 +2,6 @@
 //! reply, and a comment on a line (`useTextFieldSpeech`). A recording belongs to the field as it
 //! was; where the field is no longer shown, it is dropped.
 
-use talia_native_client::Action;
 use talia_native_client::dictation::{Ask, Draft, change};
 use talia_native_client::pull_talk::{self, Item, Talk};
 use talia_native_client::time::Millis;
@@ -348,10 +347,11 @@ impl Main {
             return;
         }
         run.phase = Phase::Transcribing;
+        let at = run.at.clone();
         if let Some(offer) = run.aimed.as_mut().and_then(Aimed::take_offer) {
             self.dismiss_notice(offer);
         }
-        self.act(Action::Voice(Ask::Again { number }));
+        self.ask_voice_at(at, Ask::Again { number });
     }
 
     /// The field's server loses the keyboard: the recording ends, and its words are still for its

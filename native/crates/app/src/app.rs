@@ -316,6 +316,8 @@ pub struct App {
     /// The machine that was opened for a settings page about it, and the page
     /// (`app/settings_machine.rs`).
     pub(super) page_machine: Option<(String, settings::Page)>,
+    /// The server whose provider was picked on the page Voice, while that is asked about.
+    pub(super) voice_asks: Option<String>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -861,6 +863,7 @@ impl App {
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
+            voice_asks: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1140,15 +1143,13 @@ impl App {
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
         main.load_stacks_sent(self.store.clone(), environment_id.clone());
-        let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
             &saved,
             microphone,
             self.waker.clone(),
-            chosen,
+            &self.store,
             self.microphones.clone(),
-            self.store.voice_device(),
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
@@ -1539,6 +1540,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.tend_everywhere();
     changed |= app.tend_server_themes();
+    changed |= app.tend_voice() | app.relay_voice();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
@@ -1619,6 +1621,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         })
     });
     changed |= app.tick_page_machine(now, tx);
+    // What was heard by the microphones just now.
+    changed |= app.relay_voice();
     changed |= app.each_on_window(|app| {
         let way = app.main_mut().and_then(Main::take_voice_enable);
         if let Some(way) = way {

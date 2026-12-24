@@ -45,7 +45,7 @@ pub struct KeyForm {
     /// The number of the save that is on its way.
     pub saving: Option<u64>,
     /// Where sound went when the save was sent.
-    was: Chosen,
+    was: (Chosen, Option<String>),
     pub error: Option<String>,
 }
 
@@ -123,7 +123,7 @@ impl Main {
             remove,
             enable: !saved,
             saving: None,
-            was: self.dictation.chosen,
+            was: self.voice_view(),
             error: None,
         });
     }
@@ -141,7 +141,7 @@ impl Main {
         let number = self.dictation.number();
         let form = self.dictation.key_form.as_ref();
         let off = form.and_then(|form| self.voice_keys_off(form.provider));
-        let chosen = self.dictation.chosen;
+        let chosen = self.voice_view();
         let Some(form) = &mut self.dictation.key_form else {
             return;
         };
@@ -172,7 +172,8 @@ impl Main {
 
     pub(super) fn key_saved(&mut self, number: u64, done: Result<(), KeyFailure>) {
         // Seen only on the page of the screen that is shown.
-        let looked_at = !self.aside && self.own_settings_page() == Some(Page::Voice);
+        let own = self.own_settings_page() == Some(Page::Voice);
+        let looked_at = (!self.aside && own) || self.voice_shown_elsewhere();
         let environment = self.environment.clone();
         let form = self.dictation.key_form.as_mut();
         let Some(form) = form.filter(|form| form.saving == Some(number)) else {
@@ -182,7 +183,7 @@ impl Main {
         let told = match done {
             Ok(()) => {
                 if form.enable && !remove {
-                    self.dictation.enable = Some((Way::Cloud(provider), form.was));
+                    self.dictation.enable = Some((Way::Cloud(provider), form.was.clone()));
                 }
                 self.dictation.key_form = None;
                 let done = if remove { "removed" } else { "saved" };
@@ -206,18 +207,20 @@ impl Main {
         self.dictation.told.extend(told);
         // Which keys there are is read again: a change with no answer may have been made.
         self.ask_voice_again();
+        // Reading aloud uses the same keys.
+        self.ask_reader_catalog();
     }
 
     /// The provider that was just given its key, which dictation goes to from now on: not over a
     /// choice made since, and not while something is recorded.
     pub(crate) fn take_voice_enable(&mut self) -> Option<Way> {
         let (way, was) = self.dictation.enable.take()?;
-        (self.dictation.chosen == was && self.dictation.run.is_none()).then_some(way)
+        (self.voice_view() == was && self.dictation.run.is_none()).then_some(way)
     }
 
     /// A settings page that is not looked at holds nothing of a key. True when something went.
     pub(super) fn forget_typed_key(&mut self) -> bool {
-        if self.own_settings_page() == Some(Page::Voice) {
+        if self.voice_looked_at() {
             return false;
         }
         let words = self.wipe_words();

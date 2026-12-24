@@ -364,6 +364,7 @@ pub fn engine() -> EngineStatus {
         supports_streaming: true,
         supports_model_linking: true,
         benchmark_tier: "cpu".to_owned(),
+        ..EngineStatus::default()
     }
 }
 

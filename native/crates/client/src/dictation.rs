@@ -241,45 +241,103 @@ pub fn project_words(config: &Value, project: &str) -> Vec<Value> {
     words.as_array().cloned().unwrap_or_default()
 }
 
-const FILE: &str = "voice.json";
+/// What was chosen for each server by itself, before there was one choice for this device.
+const EARLIER: &str = "voice.json";
+const FILE: &str = "voice-destination.json";
 
-/// What the person has said of where their sound may go, for one server.
+/// What the person has said of where their sound may go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Chosen {
-    /// Nothing yet: on the server's own machine, pressing the microphone is consent to it.
+    /// Nothing yet: with a server on this machine, pressing the microphone is consent to it.
     #[default]
     Nothing,
     Off,
     Way(Way),
 }
 
-impl Store {
-    /// Where this device's sound may go when it dictates to the server `environment`.
+/// Where everything this device dictates goes, whichever server it is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Destination {
+    Off,
+    Server { environment: String, way: Way },
+}
+
+#[derive(Deserialize, Serialize)]
+struct Kept {
+    environment: String,
+    #[serde(flatten)]
+    way: Way,
+}
+
+impl Destination {
+    /// As the server `environment` sees it: what is chosen, and the other server it is at.
     #[must_use]
-    pub fn voice_choice(&self, environment: &str) -> Chosen {
-        let kept = std::fs::read_to_string(self.folder().join(FILE)).ok();
-        let kept: Option<Value> = kept.and_then(|text| serde_json::from_str(&text).ok());
-        match kept.as_ref().and_then(|all| all.get(environment)) {
+    pub fn seen_from(&self, environment: &str) -> (Chosen, Option<String>) {
+        match self {
+            Self::Off => (Chosen::Off, None),
+            Self::Server {
+                environment: at,
+                way,
+            } => {
+                let other = (at != environment).then(|| at.clone());
+                (Chosen::Way(*way), other)
+            }
+        }
+    }
+}
+
+impl Store {
+    /// Where this device's sound goes; none as long as nothing was chosen for all servers.
+    #[must_use]
+    pub fn voice_destination(&self) -> Option<Destination> {
+        let kept = std::fs::read_to_string(self.folder().join(FILE)).ok()?;
+        let kept: Option<Kept> = serde_json::from_str(&kept).ok()?;
+        Some(kept.map_or(Destination::Off, |kept| Destination::Server {
+            environment: kept.environment,
+            way: kept.way,
+        }))
+    }
+
+    /// Where the sound goes that is dictated to the server `environment`, with the other server
+    /// that takes it where it is another. What was chosen for that server alone holds as long as
+    /// nothing was chosen for all.
+    #[must_use]
+    pub fn voice_chosen(&self, environment: &str) -> (Chosen, Option<String>) {
+        if let Some(destination) = self.voice_destination() {
+            return destination.seen_from(environment);
+        }
+        let earlier = self.earlier_voice_choices();
+        let chosen = match earlier.get(environment) {
             None => Chosen::Nothing,
             Some(Value::Null) => Chosen::Off,
             Some(way) => Way::deserialize(way).map_or(Chosen::Nothing, Chosen::Way),
-        }
+        };
+        (chosen, None)
+    }
+
+    fn earlier_voice_choices(&self) -> serde_json::Map<String, Value> {
+        let kept = std::fs::read_to_string(self.folder().join(EARLIER)).ok();
+        kept.and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Whether anything was ever chosen, for one server or for all.
+    #[must_use]
+    pub fn has_voice_choice(&self) -> bool {
+        self.voice_destination().is_some() || !self.earlier_voice_choices().is_empty()
     }
 
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_voice_choice(&self, environment: &str, chosen: Chosen) -> io::Result<()> {
+    pub fn keep_voice_destination(&self, destination: &Destination) -> io::Result<()> {
         let _lock = self.hold_choices()?;
-        let file = self.folder().join(FILE);
-        let mut all: serde_json::Map<String, Value> = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
-        match chosen {
-            Chosen::Way(way) => all.insert(environment.to_owned(), serde_json::to_value(way)?),
-            Chosen::Off => all.insert(environment.to_owned(), Value::Null),
-            Chosen::Nothing => all.remove(environment),
+        let kept = match destination {
+            Destination::Off => None,
+            Destination::Server { environment, way } => Some(Kept {
+                environment: environment.clone(),
+                way: *way,
+            }),
         };
-        self.put_file(FILE, serde_json::to_string(&all)?.as_bytes())
+        self.put_choice(FILE, serde_json::to_string(&kept)?.as_bytes())
     }
 }

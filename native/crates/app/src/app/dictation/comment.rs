@@ -2,7 +2,6 @@
 //! open the words go into its field, without it into the comment the chip carries.
 
 use rune::Tx;
-use talia_native_client::Action;
 use talia_native_client::dictation::{Ask, Draft, change};
 use talia_native_client::quotes::Quote;
 
@@ -71,8 +70,8 @@ impl Main {
             Some(Phase::Failed { again: true, .. }) => {
                 if let Some(run) = &mut self.dictation.run {
                     run.phase = Phase::Transcribing;
-                    let number = run.number;
-                    self.act(Action::Voice(Ask::Again { number }));
+                    let (number, at) = (run.number, run.at.clone());
+                    self.ask_voice_at(at, Ask::Again { number });
                 }
             }
             _ => self.start_comment_dictation(),
