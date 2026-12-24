@@ -12,7 +12,7 @@ use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
-use crate::settings_chat::hold_pictures;
+use crate::settings_chat::{attach_beside, hold_pictures, large_picture};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, many, scene, settle};
 
@@ -619,17 +619,18 @@ fn what_an_edit_added_stays_when_its_message_starts() {
 /// Return while a picture is still made ready for the edit keeps both.
 #[test]
 fn an_edit_with_a_picture_on_its_way_is_not_closed_by_return() {
+    let home = Home::new();
+    let file = large_picture(home.path());
     let mut runtime = scene("queue");
     let gate = hold_pictures(&mut runtime);
     let main = runtime.state.main_mut().expect("the main screen");
-    main.set_picture_waker(Some(Arc::new(|| {})));
     let run = main.view.thread.as_ref().expect("a thread").queued[1]
         .run
         .clone();
     main.edit_queued(&run);
     let key = main.edit_files().expect("an edit");
-    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
-    main.attach(Picture::new("rail.png", png).expect("a picture"));
+    // From the disk, as a window reads it: it is the edit's, not the thread's own message's.
+    attach_beside(&mut runtime, &file);
     settle(&mut runtime);
     runtime.click("message");
     runtime.key(KeyEvent::from(Key::Enter));
