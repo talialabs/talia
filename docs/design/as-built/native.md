@@ -4430,7 +4430,7 @@ once (`filesystem.getMetadata`), and once more on a new connection. While the fo
 its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
 sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
 
-- Missing: the web app's other ways out of it (its dialog that restores the folder or picks another one), layers-33's second part.
+- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
 - Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
 
 ## The logo
