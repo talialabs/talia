@@ -44,8 +44,17 @@ impl Main {
         self.refold();
     }
 
-    pub(crate) fn approval_shown(&mut self, request: &str, clock: f64) {
-        self.cards.entry(request.to_owned()).or_default().shown = Some(clock);
+    /// Since when the card has been on the screen, none once it has left it.
+    pub(crate) fn approval_seen(&mut self, request: &str, since: Option<f64>) {
+        match since {
+            Some(_) => self.cards.entry(request.to_owned()).or_default().shown = since,
+            // A card that went with its thread has nothing left to forget.
+            None => {
+                if let Some(card) = self.cards.get_mut(request) {
+                    card.shown = None;
+                }
+            }
+        }
     }
 
     /// Whether a key may answer this card: it has stood for longer than the presses of a double

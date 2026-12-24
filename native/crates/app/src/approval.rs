@@ -84,12 +84,19 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
     let request = approval.request.clone();
+    let gone = approval.request.clone();
     col().py(6.0).child(
         col()
             .key("approval")
-            .on_mount(move |app: &mut App, tx: &mut Tx| {
+            // A card built beside what is seen, or scrolled out of sight, takes no bare key.
+            .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.approval_shown(&request, tx.clock());
+                    main.approval_seen(&request, on.then(|| tx.clock()));
+                }
+            })
+            .on_unmount(move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.approval_seen(&gone, None);
                 }
             })
             .role("group")

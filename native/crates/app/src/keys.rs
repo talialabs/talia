@@ -111,6 +111,9 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.takes_thread_keys()
             // The details card over a narrow window hides what a key would answer.
             && !main.card_floats()
+            // Escape first drops a recording that is not on the screen (the web app's
+            // `useDictationShortcut.ts` takes it before anything else).
+            && (approve || !main.escape_drops_dictation())
             && !main.meant_for_gone()
             && main.approval_for_key(approve).is_some()
     };
