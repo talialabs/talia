@@ -16,8 +16,10 @@ wrong() { echo "trial: $*" >&2; sudo cat $home/out/log $home/out/errors $home/ou
 
 step "a certificate"
 cd "$work"
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem -subj "/CN=Developer ID Application: Trial (TRIAL12345)/OU=TRIAL12345" \
-  -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" -addext "basicConstraints=critical,CA:false" 2>/dev/null
+# With a file of its own: else openssl adds what its own settings say, and macOS takes the certificate for no signer's.
+printf '%s\n' '[req]' 'distinguished_name=who' 'x509_extensions=signer' 'prompt=no' '[who]' 'CN=Developer ID Application: Trial (TRIAL12345)' 'OU=TRIAL12345' \
+  '[signer]' 'basicConstraints=critical,CA:false' 'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' >signer.cnf
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem -config signer.cnf 2>/dev/null
 openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out trial.p12 -passout pass:trial 2>/dev/null ||
   openssl pkcs12 -export -inkey key.pem -in cert.pem -out trial.p12 -passout pass:trial
 sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
