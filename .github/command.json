@@ -1,0 +1,19 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "test",
+  "--locked",
+  "--no-fail-fast",
+  "-p",
+  "talia-native",
+  "--test",
+  "it",
+  "--",
+  "find::",
+  "tidy::"
+ ],
+ "env": {},
+ "build": false
+}
