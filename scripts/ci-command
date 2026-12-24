@@ -5,7 +5,7 @@
 
 Between the two marks stands what the command itself said; bin/on-github prints that. A `cargo build` leaves its programs
 in <folder>/programs.tar.zst, by their paths under target/."""
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 
 ask = json.load(open(sys.argv[1]))
 out = os.path.abspath(sys.argv[2])
@@ -56,7 +56,11 @@ else:
     if code and "is missing: run native/scripts/server-programs" in said:
         print("the tests need the server: it is built, then they run again", flush=True)
         built, _ = run(["cargo", "build", "-p", "talia-server", "--bins", "--locked"], top)
-        code = run(args, cwd)[0] if built == 0 else built
+        code, said = run(args, cwd) if built == 0 else (built, "")
+    # Cargo is content with a name that no test has.
+    if code == 0 and args[1:2] == ["test"] and "--list" not in args and "--no-run" not in args and re.search(r"(?m)^running \d", said) and not re.search(r"(?m)^running [1-9]", said):
+        print("error: no test has such a name, so nothing was tested", flush=True)
+        code = 4
 print(f"=== command ended {code}", flush=True)
 
 patch = subprocess.run("git add -A -N . && git diff --binary -- . ':!*.log'", shell=True, cwd=top, stdout=subprocess.PIPE).stdout

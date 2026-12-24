@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# ci-test   may the green of a run be trusted? The rules of scripts/ci-plan and scripts/ci-result for `rewrite`, tried in a few seconds
-# in a checkout of its own. First step of .github/workflows/task.yml.
+# ci-test   may the green of a run be trusted? The rules of scripts/ci-plan and scripts/ci-result for `rewrite`, and what ci-native-tests and
+# ci-command do when nothing or not all was tested, tried in a few seconds in a checkout of its own. First step of .github/workflows/task.yml.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 top=$PWD work=$(mktemp -d)
 trap 'git worktree remove --force "$work/tree" 2>/dev/null; rm -rf "$work"' EXIT
 git worktree add -q --detach "$work/tree" HEAD
-cp scripts/ci-plan scripts/ci-result "$work/tree/scripts/"
+cp scripts/ci-plan scripts/ci-result scripts/ci-native-tests scripts/ci-command "$work/tree/scripts/"
 cd "$work/tree"
 rm -f .github/task.json
 failed=0
@@ -62,5 +62,42 @@ for name in rewrite main; do
 done
 is "only a part was asked for, a task" "$(result $task "$(needs '.plan.outputs.everything = "false" | .walk.result = "skipped" | .chosen.result = "success"')")" green
 is "a task's test failed" "$(result $task "$(needs '.plan.outputs.everything = "false" | .crates.result = "failure"')")" red
+
+# The app's test program and the others, with stand-ins: twelve tests, and what $LIST says of the listing.
+mkdir "$work/programs"
+printf '#!/bin/sh\nexit 0\n' | tee "$work/programs/"{lib,client-lib,client-it,talia-native} > /dev/null
+cat > "$work/programs/it" <<'X'
+#!/usr/bin/env bash
+[ "$1" = --list ] || { [ "$1" != --exact ] || echo "running $(($# - 1)) tests"; exit 0; }
+for i in $(seq 12); do echo "keys::t$i: test"; done
+exit "${LIST:-0}"
+X
+chmod +x "$work/programs/"*
+part() { if LIST=$1 scripts/ci-native-tests "$work/programs" "${@:2}" > "$work/said" 2>&1; then echo green; else echo red; fi; }
+is "a part of all" "$(part 0 2/4 all)" green
+for i in 1 2 3 4; do is "the list of tests broke off, part $i" "$(part 101 $i/4 all)" red; done
+is "the list broke off, named tests" "$(part 101 1/1 keys::)" red
+is "tests that somebody named" "$(part 0 1/1 '!keys::')" green
+is "one name of two that no test has" "$(part 0 1/1 '!keys::' '!nobody::')" red
+is "a changed module without tests" "$(part 0 1/1 support::)" green
+
+# One command, with a stand-in for cargo that finds $FOUND tests.
+printf '#!/bin/sh\necho "running $FOUND tests"\n' > "$work/bin/cargo" && chmod +x "$work/bin/cargo"
+command_ends() { # <found> <arguments of cargo, as JSON>
+  echo "{\"area\": \"native\", \"cwd\": \"native\", \"build\": false, \"args\": [\"cargo\", $2]}" > "$work/command.json"
+  FOUND=$1 PATH="$work/bin:$PATH" scripts/ci-command "$work/command.json" "$work/of-command" | sed -n 's/^=== command ended //p'
+}
+is "a command with tests" "$(command_ends 3 '"test", "--", "keys::"')" 0
+is "a command with a name that no test has" "$(command_ends 0 '"test", "--", "nobody::"')" 4
+is "a command without tests" "$(command_ends 0 '"clippy"')" 0
+
+# The step of native.yml that says whether a named run did anything.
+last=$(sed -n 's/^          \(test -s "$RUNNER_TEMP\/ran".*\)/\1/p' "$top/.github/workflows/native.yml")
+[ -n "$last" ] || { echo "error: native.yml: the last step of a named run was not found"; failed=1; }
+named() { if RUNNER_TEMP=$1 NAMED="only_clippy keys::" bash -ec "$last" > /dev/null; then echo green; else echo red; fi; }
+mkdir "$work/empty" "$work/full" && echo clippy > "$work/full/ran" && : > "$work/empty/ran"
+is "native.yml: something ran" "$(named "$work/full")" green
+is "native.yml: no step knew the words" "$(named "$work")" red
+is "native.yml: no test had the name" "$(named "$work/empty")" red
 cd "$top"
 exit $failed

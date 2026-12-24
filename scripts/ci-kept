@@ -8,8 +8,8 @@
 # commit that really was its head: a branch's name proves nothing (a tag can have it too), GitHub's list of pushes does.
 set -euo pipefail
 case $1 in
-  name)
-    for path in crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo; do git rev-parse "HEAD:$path"; done | sha256sum | cut -c1-20 ;;
+  name) # everything that is compiled in; talia-service reads scripts/install
+    for path in crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo scripts/install; do git rev-parse "HEAD:$path"; done | sha256sum | cut -c1-20 ;;
   get)
     api="repos/$GITHUB_REPOSITORY"
     found=$(gh api "$api/actions/artifacts?name=$2&per_page=100" --jq \

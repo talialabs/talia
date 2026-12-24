@@ -21,7 +21,7 @@ is red unless each part that `scripts/ci-result` names was there and ran. A new 
 
 | job | a task | everything |
 | --- | ------ | ---------- |
-| `lint` | format and clippy of the changed crates; of `native/` | all |
+| `lint` | format and clippy of the changed crates; of `native/`, with the tests of its contract and of its signing scripts | all |
 | `crates` | tests of up to six crates, on one machine | |
 | `archive`, `test` | of more crates: built once, run on four machines | the whole workspace |
 | `server` | the server and the stand-in agent, when something below needs them | yes |

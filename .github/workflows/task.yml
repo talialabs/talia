@@ -98,7 +98,10 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
+          # What no other job runs of native/.
           scripts/sign-mac-test
+          scripts/put-version-test
+          cargo test --locked -p talia-native-contract
 
   # The tests of a few crates: built and run on one machine.
   crates:
