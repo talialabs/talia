@@ -1,6 +1,6 @@
 //! Groups of threads: their entries in a row's menu and the window about a group.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::app::App;
@@ -181,6 +181,30 @@ fn a_group_gets_an_icon_in_a_colour_and_loses_it() {
         sent(&runtime)[0]["group"],
         json!({"id": "g-lamps", "name": "Lamps"})
     );
+}
+
+#[test]
+fn the_dialog_of_a_group_names_its_field_and_closes_in_the_corner() {
+    let (mut runtime, _folder) = apart("thread-group-edit");
+    let elements = runtime.elements();
+    let rect = |what: &dyn Fn(&ElementInfo) -> bool| {
+        let found = elements.iter().find(|one| what(one));
+        found.expect("it is drawn").rect
+    };
+    let word = |word: &'static str| rect(&|one| one.text.as_deref() == Some(word));
+    let key = |key: &'static str| rect(&|one| one.key.as_deref() == Some(key));
+    let name = word("Name");
+    assert!(name[1] < word("Preview")[1]);
+    // The kinds of icon have the width of the dialog.
+    let [_, _, wide, _] = key("group-icon-kind");
+    assert_eq!(wide.to_bits(), key("group-icon-preview")[2].to_bits());
+    let [x, y, w, _] = key("thread-group-dialog");
+    let [left, top, size, _] = key("thread-group-close");
+    assert!((x + w - left - size - 8.0).abs() < 1.5 && (top - y - 8.0).abs() < 1.5);
+    runtime.click("thread-group-close");
+    settle(&mut runtime);
+    assert!(!dialog_open(&runtime));
+    assert!(sent(&runtime).is_empty());
 }
 
 /// The headings of the list, as they are said.

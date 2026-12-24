@@ -449,9 +449,10 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .is_none_or(|edit| edit.chosen().is_some());
     let usable = !busy && (!writes || picked && thread_groups::name(&dialog.name.text).is_some());
     let number = dialog.number;
+    let edits = matches!(dialog.asks, Asks::Rename(_));
     let field = writes.then(|| {
         let field = TextInput::new(&dialog.name)
-            .label("Group name")
+            .label(if edits { "Name" } else { "Group name" })
             .placeholder("Group name")
             .width(None)
             .height(30.0)
@@ -460,8 +461,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .on_submit(|app: &mut App, _: &mut Tx| app.submit_group())
             .build(&look.kit)
             // Another window's field is another: it takes the keyboard when it opens.
-            .key(format!("thread-group-name-{number}"));
-        field.autofocus()
+            .key(format!("thread-group-name-{number}"))
+            .autofocus();
+        if !edits {
+            return field;
+        }
+        let name = text("Name").font(TINY).color(look.muted);
+        col().gap(6.0).child(name).child(field)
     });
     let editor = match (&dialog.asks, &dialog.icon) {
         (Asks::Rename(of), Some(edit)) => {
@@ -509,6 +515,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         usable,
         App::submit_group,
     );
+    let close = el()
+        .key("thread-group-close")
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label("Close")
+        .hover_fill(look.hover)
+        .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+        .on_press(App::close_group_dialog);
     let card = col()
         .key("thread-group-dialog")
         .role("dialog")
@@ -542,6 +559,16 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 // Without a field the keyboard starts on the button that says no.
                 .child(if writes { cancel } else { cancel.autofocus() })
                 .child(confirm),
+        )
+        // In the corner, and last for the keyboard.
+        .child(
+            row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .justify_end()
+                .pt(8.0)
+                .pr(8.0)
+                .child(close),
         );
     layer.push(
         col()
