@@ -269,6 +269,7 @@ impl Main {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
+        self.preferences.search_wide = false;
         self.settings.page = Some(page);
         if page != Page::Layout {
             self.layout_editor = super::layout_page::Editor::default();

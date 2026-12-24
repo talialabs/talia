@@ -11,7 +11,7 @@ use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
-use crate::settings_page::{Pick, card, heading, pick, setting, switch};
+use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
     loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from \
@@ -96,14 +96,14 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
     } else {
         control = control.disabled(true);
     }
-    let row = setting(look, "Preview tunnel", words, None, vec![control]).key("preview-tunnel-row");
     // The switch keeps its place, and the focus, when the answer about this session arrives.
     let why = match may {
         Some(false) => Some("Your session on this environment cannot change its access."),
         _ => main.session_unverified(),
     };
     let note = why.map(|why| text(why).font(TINY).color(look.muted).wrap());
-    col().key("preview-tunnel-place").child(row).children(note)
+    setting_noted(look, "Preview tunnel", words, note, None, vec![control])
+        .key("preview-tunnel-row")
 }
 
 /// The heading of the shown machine's part of the page, with "Rename…" at its end.

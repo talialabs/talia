@@ -15,7 +15,16 @@ use crate::settings_page::{card, heading, setting_noted};
 const ID: &str = "snooze-options";
 
 /// The section; none for one project, which cannot have choices of its own.
-pub(crate) fn section(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+/// Below this a row has its preview and remove button on a line of their own.
+const ONE_LINE: f32 = 592.0;
+
+pub(crate) fn section(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    column: f32,
+    layer: &mut Vec<El>,
+) -> Option<El> {
     if main.settings_scope().is_some() {
         return None;
     }
@@ -36,7 +45,10 @@ pub(crate) fn section(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
         .into_iter()
         .zip(previews)
         .enumerate()
-        .map(|(at, (one, preview))| line(look, main, layer, one, at + 1, preview))
+        .map(|(at, (one, preview))| {
+            let stacked = column < ONE_LINE;
+            line(look, main, layer, one, (at + 1, stacked), preview)
+        })
         .collect::<Vec<_>>();
     let lines = options::menu(&list, app.now);
     let menu = col()
@@ -196,7 +208,7 @@ fn line(
     main: &Main,
     layer: &mut Vec<El>,
     one: &Row,
-    number: usize,
+    (number, stacked): (usize, bool),
     preview: Preview,
 ) -> El {
     let key = one.key;
@@ -302,22 +314,35 @@ fn line(
         &icons::CLOSE,
         move |main, now| main.remove_snooze_option(key, now),
     );
-    row()
+    let kind = col().key(format!("snooze-kind-{key}")).w(120.0).child(when);
+    let said = col()
+        .key(format!("snooze-said-{key}"))
+        .grow(1.0)
+        .min_w(0.0)
+        .child(said);
+    // One tree at both widths: a field keeps its place, and its caret, when the window is dragged.
+    let asked = row()
+        .key(format!("snooze-asked-{key}"))
+        .gap(8.0)
+        .items_center()
+        .child(kind)
+        .children(fields);
+    let told = row()
+        .key(format!("snooze-told-{key}"))
+        .gap(8.0)
+        .items_center()
+        .child(said)
+        .child(remove);
+    let (option, told) = if stacked {
+        (col().gap(4.0), told)
+    } else {
+        (row().gap(8.0).items_center(), told.grow(1.0).min_w(0.0))
+    };
+    let option = option.child(asked).child(told);
+    option
         .key(format!("snooze-option-{key}"))
         .role("group")
         .label(format!("Snooze option {number}"))
-        .gap(8.0)
-        .items_center()
-        .child(col().key(format!("snooze-kind-{key}")).w(120.0).child(when))
-        .children(fields)
-        .child(
-            col()
-                .key(format!("snooze-said-{key}"))
-                .grow(1.0)
-                .min_w(0.0)
-                .child(said),
-        )
-        .child(remove)
 }
 
 fn edited(
