@@ -80,7 +80,16 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
-    ("preferences_view.rs", 1, "the settings lie over the window"),
+    (
+        "preferences_view.rs",
+        2,
+        "the settings lie over the window: its search and the sign that opens it",
+    ),
+    (
+        "settings_page.rs",
+        1,
+        "the settings lie over the window; the key goes to their search only from within them",
+    ),
     (
         "app/search_history.rs",
         1,

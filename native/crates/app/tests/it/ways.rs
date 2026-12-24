@@ -7,6 +7,7 @@ use talia_native_client::client::News;
 use talia_native_client::send::Outgoing;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
+use crate::attached_words::told;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
@@ -41,8 +42,9 @@ fn writing(runtime: &mut Runtime<App>, words: &str) {
     settle(runtime);
 }
 
+/// The words of the field, the chip of a file as "<name>".
 fn draft(runtime: &Runtime<App>) -> String {
-    main_of(runtime).draft_words()
+    told(&main_of(runtime).draft_words())
 }
 
 fn selected(runtime: &Runtime<App>) -> String {
@@ -114,11 +116,14 @@ fn a_message_pressed_while_its_file_goes_up_goes_by_itself() {
     key(&mut runtime, Key::Enter);
     assert_eq!(sent(&runtime), []);
     assert!(runtime.find("held-send").is_some());
-    assert_eq!(draft(&runtime), "here");
+    assert_eq!(draft(&runtime), "<notes.txt> here");
     reply(&mut runtime, upload, Ok(Value::Null));
     let sent = sent(&runtime);
     assert_eq!(sent.len(), 1);
-    assert_eq!((&sent[0].0, &*sent[0].1.text), (&thread, "here"));
+    assert_eq!(
+        (&sent[0].0, &*told(&sent[0].1.text)),
+        (&thread, "<notes.txt> here")
+    );
     assert_eq!(sent[0].1.files.len(), 1);
     assert!(runtime.find("held-send").is_none());
     assert_eq!(draft(&runtime), "");
@@ -142,7 +147,19 @@ fn a_waiting_send_is_taken_back_by_escape_by_cancel_and_by_editing() {
     assert!(runtime.find("held-send").is_none());
     reply(&mut runtime, upload, Ok(Value::Null));
     assert_eq!(sent(&runtime), []);
-    assert_eq!(draft(&runtime), "here!");
+    // The person sees the chip of the file, once and at its place, and the file is still there.
+    assert_eq!(draft(&runtime), "<notes.txt> here!");
+    let main = main_of(&runtime);
+    assert_eq!(&*main.draft.text, "notes.txt · 8 B here!");
+    assert_eq!((main.draft.pills().count(), main.files().len()), (1, 1));
+    // Sent again, all of it goes once.
+    key(&mut runtime, Key::Enter);
+    let sent = sent(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(told(&sent[0].1.text), "<notes.txt> here!");
+    assert_eq!(sent[0].1.files.len(), 1);
+    assert_eq!(draft(&runtime), "");
+    assert!(main_of(&runtime).files().is_empty());
 }
 
 #[test]
@@ -157,7 +174,10 @@ fn a_waiting_send_goes_out_though_another_thread_is_open() {
     reply(&mut runtime, upload, Ok(Value::Null));
     let sent = sent(&runtime);
     assert_eq!(sent.len(), 1);
-    assert_eq!((&sent[0].0, &*sent[0].1.text), (&thread, "here"));
+    assert_eq!(
+        (&sent[0].0, &*told(&sent[0].1.text)),
+        (&thread, "<notes.txt> here")
+    );
     assert_eq!(sent[0].1.files.len(), 1);
     open(&mut runtime, &thread);
     assert_eq!(draft(&runtime), "");
@@ -181,7 +201,7 @@ fn a_file_that_does_not_arrive_leaves_the_message_in_the_field() {
         toasted(&runtime),
         toast("Message not sent", "notes.txt could not be uploaded.")
     );
-    assert_eq!(draft(&runtime), "here");
+    assert_eq!(draft(&runtime), "<notes.txt> here");
 }
 
 #[test]
@@ -237,7 +257,7 @@ fn a_file_goes_aside_with_its_prompt_once_it_is_up() {
     let upload = attaching(&mut runtime);
     writing(&mut runtime, "with notes");
     stash(&mut runtime);
-    assert_eq!(draft(&runtime), "with notes");
+    assert_eq!(draft(&runtime), "<notes.txt> with notes");
     assert_eq!(
         toasted(&runtime),
         toast("Wait for file uploads before stashing this prompt", "")
@@ -246,7 +266,7 @@ fn a_file_goes_aside_with_its_prompt_once_it_is_up() {
     stash(&mut runtime);
     assert!(main_of(&runtime).files().is_empty());
     stash(&mut runtime);
-    assert_eq!(draft(&runtime), "with notes");
+    assert_eq!(draft(&runtime), "<notes.txt> with notes");
     assert_eq!(main_of(&runtime).files().len(), 1);
 }
 
