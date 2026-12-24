@@ -140,6 +140,11 @@ impl Facts {
         self.latest_run.is_some()
     }
 
+    /// Takes over when `other` was last written.
+    pub(crate) fn wrote_like(&mut self, other: &Self) {
+        self.updated_at = other.updated_at;
+    }
+
     pub(crate) fn updated_at(&self) -> Option<Millis> {
         self.updated_at
     }

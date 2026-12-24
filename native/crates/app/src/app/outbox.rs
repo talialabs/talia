@@ -69,6 +69,11 @@ impl Main {
         self.outbox.under.as_ref().unwrap_or(&self.view.shell)
     }
 
+    /// Changes wait for the server, which a message of it may settle.
+    pub(super) fn has_queued(&self) -> bool {
+        !self.outbox.list.is_empty()
+    }
+
     /// Another list of the server has arrived: what waits is shown over it, and sent.
     pub(super) fn outbox_heard(&mut self) {
         self.outbox.under = None;

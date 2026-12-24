@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rune::tok::{Family, TextStyle};
 use rune::{Color, El, Shadow, hex};
 use rune_kit::syntax::SyntaxTheme;
-use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
+use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, Spinner, TextAreaMetrics};
 use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
@@ -71,6 +71,8 @@ pub struct Look {
     /// Another number after every change of the colours, for what is kept of a drawing
     /// ([`Self::versioned`]).
     pub(crate) stamp: u64,
+    /// The user is in another app, as the last frame was told: signs that something runs hold still.
+    pub(crate) away: std::cell::Cell<bool>,
     /// Links, and the chips of quotes in the message field.
     pub link: Color,
     /// What one point of the app is drawn as, by the interface's font size.
@@ -325,6 +327,12 @@ impl Look {
             hover: self.hover,
             input: self.input,
         }
+    }
+
+    /// The sign that something is under way. Rune's own takes 30 steps a second.
+    pub(crate) fn spinner(&self, size: f32, color: Color) -> El {
+        let spinner = Spinner::new().size(size).color(color).fps(10.0);
+        spinner.build(&self.kit)
     }
 
     /// `version` of something drawn with this look, as another one after every change of the
@@ -681,6 +689,7 @@ impl Look {
             removed: c("#ab0000", "#ff786c"),
             math: false,
             stamp: 0,
+            away: false.into(),
             markdown,
             link,
         };

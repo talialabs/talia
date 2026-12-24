@@ -2,7 +2,6 @@
 //! stands in place of the message field if it takes no messages.
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::Spinner;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::handoff;
 use talia_native_client::shell::Asking;
@@ -102,7 +101,7 @@ pub(crate) fn avatar(
 
 fn state_mark(look: &Look, state: State) -> El {
     let mark = match state {
-        _ if state.is_live() => Spinner::new().size(12.0).color(look.muted).build(&look.kit),
+        _ if state.is_live() => look.spinner(12.0, look.muted),
         State::Completed => icon(&icons::CHECK, 12.0).color(look.done),
         State::Failed => icon(&icons::CLOSE, 12.0).color(look.failed),
         _ => el().size(6.0, 6.0).radius(3.0).fill(look.faint),

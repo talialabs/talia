@@ -8,7 +8,7 @@ mod install;
 pub(crate) use install::install;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Spinner};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 
@@ -226,7 +226,7 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                 row()
                     .gap(8.0)
                     .items_center()
-                    .child(Spinner::new().size(12.0).color(look.muted).build(&look.kit))
+                    .child(look.spinner(12.0, look.muted))
                     .child(text("Updating").font(SMALL_MEDIUM).color(look.text)),
             )
             .child(
@@ -249,10 +249,7 @@ fn server(look: &Look, main: &Main) -> Option<El> {
 fn programs(look: &Look, main: &Main) -> Option<El> {
     if let Some(pill) = main.update_pill() {
         let (mark, color) = match pill.tone {
-            Tone::Loading => (
-                Spinner::new().size(12.0).color(look.muted).build(&look.kit),
-                look.text,
-            ),
+            Tone::Loading => (look.spinner(12.0, look.muted), look.text),
             Tone::Warning => (icon(&icons::WARNING, 14.0).color(look.waiting), look.text),
             Tone::Error => (icon(&icons::WARNING, 14.0).color(look.failed), look.failed),
             Tone::Success => (icon(&icons::CIRCLE_CHECK, 14.0).color(look.done), look.text),
