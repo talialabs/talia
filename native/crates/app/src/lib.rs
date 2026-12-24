@@ -974,7 +974,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
-    thread_groups_view::dialog(app, main, dark, &mut questions);
+    thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let window = drag_view::takes_rows(row());

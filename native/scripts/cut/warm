@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Keeps cargo's build folder of the app from one machine to the next, with the compiler's own notes of the
+# build before (incremental), so that a fix compiles what it changed.
+#
+#   native/scripts/cut/warm pack <file>      after a build
+#   native/scripts/cut/warm unpack <file>    before one, in a fresh checkout
+#   native/scripts/cut/warm mark             only the last part of `unpack`, for a trial of it
+#
+# Cargo goes by the time a file was written, and a checkout writes all of them now. So the pack holds the
+# list of its sources by content, and a file that is the same as then is given an old time. Every other
+# file is new to cargo. The compiler itself goes by content.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+top=$PWD
+sources() { git ls-files -s -- native crates; }
+mark() {
+  sources | LC_ALL=C sort >"$top/native/target/now"
+  LC_ALL=C comm -12 "$top/native/target/sources" "$top/native/target/now" | cut -f2- |
+    tr '\n' '\0' | xargs -0 touch -h -t 202001010000
+  echo "warm: $(LC_ALL=C comm -13 native/target/sources native/target/now | wc -l | tr -d ' ') sources differ from the build before"
+}
+case ${1:-} in
+  pack)
+    [ -z "$(git status --porcelain --untracked-files=no -- native crates)" ] || { echo "warm: the sources differ from git's" >&2; exit 1; }
+    sources | LC_ALL=C sort >native/target/sources
+    # The unpacked crates come from their archives again in some seconds.
+    (cd / && tar -cf - "${top#/}/native/target/sources" "${top#/}/native/target/release" \
+      "${HOME#/}/.cargo/registry/index" "${HOME#/}/.cargo/registry/cache" "${HOME#/}/.cargo/git") | zstd -q -T0 -3 -o "$2"
+    ls -l "$2" ;;
+  unpack)
+    zstd -q -dc "$2" | (cd / && tar -xpf -)
+    mark ;;
+  mark) mark ;;
+  *) sed -n 2,8p "$0" >&2; exit 2 ;;
+esac

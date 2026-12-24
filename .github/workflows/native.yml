@@ -114,10 +114,11 @@ jobs:
             native
             .
       # One word, `only_clippy` or `only_check`: does it compile, all targets of both crates, no tests.
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      # Each step below says in $RUNNER_TEMP/ran what it did; the last one is red when none did anything.
+      - run: cargo clippy --all-targets --locked -- -D warnings && echo clippy >> "$RUNNER_TEMP/ran"
         if: ${{ inputs.named == 'only_clippy' }}
         working-directory: native
-      - run: cargo check --all-targets --locked
+      - run: cargo check --all-targets --locked && echo check >> "$RUNNER_TEMP/ran"
         if: ${{ inputs.named == 'only_check' }}
         working-directory: native
       # First word `client_lib`, `client_it` or `client_all`: tests of the client crate, all of them when no name follows; `app_lib`, `app_all`: the app's own.
@@ -130,7 +131,7 @@ jobs:
             client_lib) what=(--lib) ;; client_it) what=(--test it) ;; client_all) what=() ;;
             app_lib) crate=talia-native; what=(--lib) ;; app_all) crate=talia-native; what=(--lib --test it) ;; *) exit 1 ;;
           esac
-          tests() { cargo test --locked --no-fail-fast -p "$crate" "${what[@]}" -- "${names[@]:1}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
+          tests() { cargo test --locked --no-fail-fast -p "$crate" "${what[@]}" -- "${names[@]:1}" 2>&1 | tee "$RUNNER_TEMP/out"; code=${PIPESTATUS[0]}; grep -E "^running [1-9]" "$RUNNER_TEMP/out" >> "$RUNNER_TEMP/ran" || true; return "$code"; }
           tests && exit 0
           grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
           (cd .. && cargo build -p talia-server --bins --locked) && tests
@@ -145,7 +146,7 @@ jobs:
           cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"
           cat "$RUNNER_TEMP/mine"
           test -s "$RUNNER_TEMP/mine"
-          tests() { cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
+          tests() { cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}" 2>&1 | tee "$RUNNER_TEMP/out"; code=${PIPESTATUS[0]}; grep -E "^running [1-9]" "$RUNNER_TEMP/out" >> "$RUNNER_TEMP/ran" || true; return "$code"; }
           server() { (cd .. && cargo build -p talia-server --bins --locked); }
           if grep -q real "$RUNNER_TEMP/mine"; then server; fi
           tests && exit 0
@@ -153,6 +154,10 @@ jobs:
           grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
           server && tests
         working-directory: native
+      - name: Did anything run at all
+        # Of `only_clippy <names>` no step above feels meant, and a name that no test has is green for cargo.
+        run: |
+          test -s "$RUNNER_TEMP/ran" || { echo "error: nothing ran for \"$NAMED\": no step knows these words, or no test has such a name"; exit 1; }
 
   # One name for the three, which tools wait for.
   check:
