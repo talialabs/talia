@@ -15,7 +15,6 @@ use crate::rpc::RequestId;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunView {
     pub thread: String,
-    pub terminal: String,
     pub name: String,
     pub detail: Arc<Detail>,
     /// The [`Script::tag`], once the server has taken the command.
@@ -84,7 +83,6 @@ impl Run {
     pub(super) fn new(script: Script) -> Self {
         let view = RunView {
             thread: script.thread.clone(),
-            terminal: script.terminal.clone(),
             name: script.name.clone(),
             detail: Arc::new(Detail::loading()),
             typed: None,

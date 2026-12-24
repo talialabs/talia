@@ -1336,14 +1336,14 @@ fn output(look: &Look, run: &RunView) -> El {
         .key("close-run")
         .role("button")
         .focusable(true)
-        .label("Close terminal")
+        .label("Dismiss output")
         .size(20.0, 20.0)
         .radius(6.0)
         .center()
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.close_run();
+                main.act(Action::CloseRun);
             }
         })
         .child(icon(&icons::CLOSE, 12.0).color(look.muted));

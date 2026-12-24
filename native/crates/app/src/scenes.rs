@@ -1902,7 +1902,6 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }
     main.view.run = Some(Arc::new(RunView {
         thread: "t1".into(),
-        terminal: "term-1".into(),
         name: "Test".into(),
         detail: Arc::new(Detail {
             fetch: Fetch::Ready,

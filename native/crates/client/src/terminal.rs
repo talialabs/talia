@@ -243,10 +243,10 @@ pub struct Listed {
 }
 
 impl Listed {
-    /// Its shell has ended by itself; the server keeps what it printed.
+    /// It has no shell, which ended by itself or did not start; the server keeps what it printed.
     #[must_use]
-    pub fn has_exited(&self) -> bool {
-        self.status == "exited"
+    pub fn has_ended(&self) -> bool {
+        matches!(self.status.as_str(), "exited" | "error")
     }
 }
 

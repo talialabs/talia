@@ -269,6 +269,53 @@ fn what_runs_unseen_is_among_the_terminals_and_is_ended_there() {
     assert_eq!(calls(&runtime, "terminal.close").len(), 1);
 }
 
+/// The person goes to another thread and comes back: the terminals stand where they stood.
+#[test]
+fn what_stood_behind_the_conversation_comes_back_behind_it() {
+    let mut runtime = scene("actions");
+    list_is(&mut runtime, &[listed("term-1", true)]);
+    let go = |runtime: &mut Runtime<App>, thread: &str| {
+        runtime.update(|app, _| app.main_mut().expect("main").open_thread(thread));
+        settle(runtime);
+    };
+    go(&mut runtime, "t2");
+    assert!(ids(&runtime).is_empty());
+    go(&mut runtime, "t1");
+    assert_eq!(ids(&runtime), ["term-1"]);
+    assert_eq!(main_of(&runtime).panes().len(), 1);
+    assert_eq!(main_of(&runtime).held_terminal(), None);
+    // Brought back beside it, it comes back there.
+    toggle(&mut runtime);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    go(&mut runtime, "t2");
+    go(&mut runtime, "t1");
+    assert_eq!(ids(&runtime), ["term-1"]);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+}
+
+/// The cross of what an action printed puts the card away. The shell may have the person's own
+/// program in it by now.
+#[test]
+fn the_card_of_an_action_goes_without_its_shell() {
+    let mut runtime = scene("actions");
+    list_is(&mut runtime, &[listed("term-1", true)]);
+    press(&mut runtime, "close-run");
+    assert_eq!(ids(&runtime), ["term-1"]);
+    assert!(calls(&runtime, "terminal.close").is_empty());
+}
+
+/// One that could not start its shell is opened again when it is looked at.
+#[test]
+fn a_terminal_whose_shell_did_not_start_is_opened_again() {
+    let mut runtime = scene("actions");
+    list_is(&mut runtime, &[listed("term-1", false)]);
+    let mut failed = listed("term-1", false);
+    failed["status"] = json!("error");
+    upsert(&mut runtime, &failed);
+    toggle(&mut runtime);
+    assert_eq!(calls(&runtime, "terminal.open").len(), 1);
+}
+
 /// Another terminal is opened while all stand behind the conversation.
 #[test]
 fn a_new_terminal_does_not_cover_the_conversation() {

@@ -13,7 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
-use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal, STALLED};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal, STALLED};
 
 use super::Main;
 use super::right::Surface;
@@ -624,7 +624,7 @@ impl Main {
     /// or are being ended.
     fn listed_terminals(&self, thread: &str) -> Vec<String> {
         let listed = { self.terminal.listed.iter() }
-            .filter(|one| one.thread_id == thread && !one.has_exited())
+            .filter(|one| one.thread_id == thread && !one.has_ended())
             .filter(|one| !self.is_ending(thread, &one.terminal_id));
         let mut ids: Vec<_> = listed.map(|one| one.terminal_id.clone()).collect();
         let number = |id: &String| wire::number(id).and_then(|number| number.parse::<u64>().ok());
@@ -659,6 +659,7 @@ impl Main {
             // A new connection, and this comes before anything it answers.
             News::Again => {
                 main.terminal.known = false;
+                main.terminal.withheld = false;
                 main.forget_runs();
             }
             // The server failed it: the client asks again by itself, after longer and longer.
@@ -764,24 +765,6 @@ impl Main {
             self.terminal.terms.remove(&id);
         }
         self.show_terminal(terminal);
-    }
-
-    /// The cross of what an action printed: its terminal goes, with its tab.
-    pub fn close_run(&mut self) {
-        let Some(run) = self.view.run.clone() else {
-            return;
-        };
-        let id = (run.thread.clone(), run.terminal.clone());
-        // Once it was closed its id can be that of another one.
-        let ends = run.detail.running || { self.terminal.listed.iter() }
-            .any(|one| one.thread_id == id.0 && one.terminal_id == id.1 && one.has_exited());
-        if ends && self.refuses_close() {
-            return;
-        }
-        self.act(Action::CloseRun);
-        if ends {
-            self.drop_terminal(&id.0, &id.1);
-        }
     }
 
     /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
@@ -952,7 +935,7 @@ impl Main {
         }
         self.terminal.terms.insert(id.clone(), Term::new(size));
         let runs =
-            |one: &Listed| one.thread_id == id.0 && one.terminal_id == id.1 && !one.has_exited();
+            |one: &Listed| one.thread_id == id.0 && one.terminal_id == id.1 && !one.has_ended();
         // Opened again, in another folder than it was started in, it would be restarted and what
         // runs in it would end.
         if self.terminal.listed.iter().any(runs) {
@@ -973,7 +956,10 @@ impl Main {
                 if answer.as_ref().is_err_and(Refusal::never_sent)
                     && !main.terminal.to_run.contains_key(&id)
                 {
-                    main.terminal.terms.remove(&id);
+                    if main.terminal.terms.remove(&id).is_none() {
+                        main.terminal.given.remove(&id);
+                        main.terminal.ending.remove(&id);
+                    }
                     return;
                 }
                 let Some(term) = main.term_mut(&id) else {
