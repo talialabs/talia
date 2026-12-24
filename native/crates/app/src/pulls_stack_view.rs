@@ -271,14 +271,14 @@ pub(crate) fn overlays(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
                 }
             });
         })
-        .child(
+        .child(crate::glance_card_view::keeps_presses(
             col()
                 .px(6.0)
                 .py(3.0)
                 .max_h(360.0)
                 .scroll(scrolls())
                 .child(body),
-        )
+        ))
         .build_overlay(&look.kit, layer);
 }
 

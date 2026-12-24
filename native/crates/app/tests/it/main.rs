@@ -60,6 +60,7 @@ mod file_tools;
 mod find;
 mod find_approval;
 mod first_run;
+mod float_approval;
 mod focus;
 mod folders;
 mod forges;
