@@ -305,7 +305,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Escape closes what is open before it stops the turn: the message field's list, its put-away
-/// messages, and in a narrow window the panel that lies over the conversation
+/// messages, and in a narrow window the panel beside or over the conversation
 /// (`RightPanelSheet.tsx`).
 fn close(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if crate::choose::key(app, event, tx) {
