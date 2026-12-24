@@ -12,9 +12,9 @@ use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 
 use crate::app::App;
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
+use crate::{icons, keys};
 
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
 const LOST_CHILD: &str =
@@ -495,7 +495,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
-            .on_press(move |app: &mut App| decide(app, &request, decision));
+            .on_press(keys::answers(move |app| decide(app, &request, decision)));
         match &one.warning {
             Some(warning) => {
                 let warning = approval_text::named(warning);
@@ -537,12 +537,13 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             })
             .build(&kit)
             .key("review")
+            .press_on_return()
     });
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
             let button = answers(one, ButtonVariant::Ghost).build(&kit);
             let button = button.key(format!("option:{}", one.decision.wire()));
-            button.shrink().min_w(0.0)
+            button.press_on_return().shrink().min_w(0.0)
         });
         row()
             .role("group")
@@ -561,12 +562,19 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .pressed(card.always)
             .disabled(off)
             .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
-            .on_press(changes(request, |card| card.always = !card.always));
+            .on_press(keys::answers(changes(request, |card| {
+                card.always = !card.always;
+            })));
         let button = match long(&label) {
             true => button.help(label.clone()),
             false => button,
         };
-        button.build(&kit).key("session").shrink().min_w(0.0)
+        button
+            .build(&kit)
+            .key("session")
+            .press_on_return()
+            .shrink()
+            .min_w(0.0)
     });
     let others = (!buttons.more.is_empty()).then(|| {
         Button::new("More")
@@ -577,10 +585,11 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .on_press(changes(request, |card| card.more = !card.more))
             .build(&kit)
             .key("more")
+            .press_on_return()
     });
     let decline = buttons.decline.as_ref().map(|one| {
         let button = answers(one, ButtonVariant::Neutral).build(&kit);
-        button.key("decline").shrink().min_w(0.0)
+        button.key("decline").press_on_return().shrink().min_w(0.0)
     });
     let primary = buttons.primary.as_ref().map(|one| {
         // The switch turns it into an accept for the session.
@@ -592,7 +601,12 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             one.warning.clone_from(&session.warning);
         }
         let button = answers(&one, ButtonVariant::Contrast);
-        button.build(&kit).key("approve").shrink().min_w(0.0)
+        button
+            .build(&kit)
+            .key("approve")
+            .press_on_return()
+            .shrink()
+            .min_w(0.0)
     });
 
     col().key("decide").gap(8.0).children(more).child(

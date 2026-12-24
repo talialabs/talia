@@ -8,9 +8,9 @@ use talia_native_client::wire::Question;
 
 use crate::app::{App, Ask, Main};
 use crate::composer::FIELD;
-use crate::icons;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pane_view;
+use crate::{icons, keys};
 
 /// Nothing while no question waits.
 pub fn panel(look: &Look, main: &Main) -> Option<El> {
@@ -25,8 +25,12 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
     } else {
         "The agent needs an answer"
     };
-    let head = row()
-        .key("question-head")
+    let head = reached(row().key("question-head").role("button"))
+        .help(if ask.collapsed {
+            "Show the question and its options"
+        } else {
+            "Hide the question and its options"
+        })
         .px(14.0)
         .py(10.0)
         .gap(8.0)
@@ -57,19 +61,17 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .color(look.muted),
         );
     let close = dismissible.then(|| {
-        row()
-            .key("dismiss")
-            .role("button")
+        reached(row().key("dismiss").role("button"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
             .size(24.0, 24.0)
             .center()
             .radius(6.0)
-            .on_press(|app: &mut App| {
+            .on_press(keys::answers(|app| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss();
                 }
-            })
+            }))
             .child(icon(&icons::CLOSE, 13.0).color(look.muted))
     });
     let head = row()
@@ -162,12 +164,12 @@ fn choices(
         if off {
             return row;
         }
-        row.on_press(move |app: &mut App| {
+        reached(row).on_press(keys::answers(move |app| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.pick(&value, now);
             }
-        })
+        }))
     });
     let own = (question.allow_custom_answer != Some(false)).then(|| {
         let typed = answer.custom.trim();
@@ -181,7 +183,7 @@ fn choices(
             off,
         )
         .key("own");
-        row.on_press(|app: &mut App, tx: &mut Tx| {
+        reached(row).on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main() {
                 pane_view::focus_now(main, tx, FIELD, true);
             }
@@ -193,6 +195,15 @@ fn choices(
         .gap(2.0)
         .children(rows)
         .children(own)
+}
+
+/// Tab comes to it, and Return presses it as Space does (a button of the web app). A click leaves
+/// the caret in the message field.
+pub(crate) fn reached(button: El) -> El {
+    button
+        .focusable(true)
+        .press_on_return()
+        .preserve_focus_on_press(true)
 }
 
 /// `index`: its place, where pressing that digit would choose it; the badge says so.
@@ -271,13 +282,14 @@ fn footer(
         Button::new("Skip")
             .control_size(ControlSize::Small)
             .disabled(ask.responding)
-            .on_press(|app: &mut App| {
+            .on_press(keys::answers(|app| {
                 if let Some(main) = app.main_mut() {
                     main.dismiss();
                 }
-            })
+            }))
             .build(&look.kit)
             .key("skip")
+            .press_on_return()
     });
     let previous = (ask.index > 0).then(|| {
         Button::new("Previous")
@@ -290,6 +302,7 @@ fn footer(
             })
             .build(&look.kit)
             .key("previous")
+            .press_on_return()
     });
     // A pasted key that waits in the field holds the answer, and the button says why.
     let blocked = main.keys_block();
@@ -297,13 +310,14 @@ fn footer(
         .variant(ButtonVariant::Contrast)
         .control_size(ControlSize::Small)
         .disabled(!ready || blocked.is_some())
-        .on_press(|app: &mut App| {
+        .on_press(keys::answers(|app| {
             if let Some(main) = app.main_mut() {
                 main.advance();
             }
-        })
+        }))
         .build(&look.kit)
-        .key("answer");
+        .key("answer")
+        .press_on_return();
     let send = match blocked {
         Some(why) => send.help(why),
         None => send,
@@ -384,7 +398,18 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let rune::Key::Text(typed) = &event.key else {
         return false;
     };
-    digit_of(typed).is_some_and(|digit| choose(app, digit, tx))
+    let Some(digit) = digit_of(typed) else {
+        return false;
+    };
+    let chooses = |main: &Main| main.takes_thread_keys() && chosen(main, digit).is_some();
+    if !app.main().is_some_and(chooses) {
+        return false;
+    }
+    let held = tx.key_repeat();
+    keys::uncovered_digit(tx, move |app, tx| {
+        choose(app, digit, held, tx);
+    });
+    true
 }
 
 /// The digits while the answer is typed, before the field takes the key: on a Mac Option types.
@@ -395,7 +420,7 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let code = tx.physical_key().map(|code| format!("{code:?}"));
     let digit = answer_digit(event, code.as_deref(), cfg!(target_os = "macos"));
     match digit {
-        Some(digit) if answers => choose(app, digit, tx),
+        Some(digit) if answers => choose(app, digit, tx.key_repeat(), tx),
         _ => false,
     }
 }
@@ -436,37 +461,37 @@ fn answer_digit(event: &KeyEvent, code: Option<&str>, mac: bool) -> Option<usize
     digit_of(code.strip_prefix("Digit")?)
 }
 
-fn choose(app: &mut App, digit: usize, tx: &mut Tx) -> bool {
+/// The choice a digit is for: of the question whose field or card has the keyboard.
+fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
+    if let Some(thread) = main.side_has_keyboard() {
+        let (_, ask, question, _) = main.side_asked(thread)?;
+        return digit_choice(question, digit).filter(|_| !ask.responding);
+    }
+    let (asked, ask) = main.question().zip(main.ask())?;
+    if ask.collapsed || ask.responding {
+        return None;
+    }
+    digit_choice(asked.questions.get(ask.index)?, digit)
+}
+
+/// `held`: the key repeats, and picks only once.
+fn choose(app: &mut App, digit: usize, held: bool, tx: &mut Tx) -> bool {
     let now = app.time();
-    let held = tx.key_repeat();
     let Some(main) = app.main_mut() else {
         return false;
     };
-    // The digit belongs to the question whose field or card has the keyboard.
-    if let Some(thread) = main.side_has_keyboard().map(str::to_owned) {
-        let choice = (main.side_asked(&thread))
-            .filter(|(_, ask, ..)| !ask.responding)
-            .and_then(|(_, _, question, _)| digit_choice(question, digit));
-        match choice {
-            // A held key picks once.
-            Some(Some(_)) if held => {}
-            Some(Some(value)) => main.side_pick(&thread, &value, now),
-            Some(None) => pane_view::focus_now(main, tx, &format!("side-field-{thread}"), true),
-            None => return false,
+    let Some(choice) = chosen(main, digit) else {
+        return false;
+    };
+    let side = main.side_has_keyboard().map(str::to_owned);
+    match (choice, side) {
+        (Some(_), _) if held => {}
+        (Some(value), Some(thread)) => main.side_pick(&thread, &value, now),
+        (Some(value), None) => main.pick(&value, now),
+        (None, Some(thread)) => {
+            pane_view::focus_now(main, tx, &format!("side-field-{thread}"), true);
         }
-        return true;
-    }
-    let choice = main.question().zip(main.ask()).and_then(|(asked, ask)| {
-        if ask.collapsed || ask.responding {
-            return None;
-        }
-        digit_choice(asked.questions.get(ask.index)?, digit)
-    });
-    match choice {
-        Some(Some(_)) if held => {}
-        Some(Some(value)) => main.pick(&value, now),
-        Some(None) => pane_view::focus_now(main, tx, FIELD, true),
-        None => return false,
+        (None, None) => pane_view::focus_now(main, tx, FIELD, true),
     }
     true
 }

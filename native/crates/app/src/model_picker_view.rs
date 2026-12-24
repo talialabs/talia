@@ -7,6 +7,7 @@ use talia_native_client::model_list::{Entry, Line, Listed};
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::left::Left as _;
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::palette_view::{keycap, keys_in_model_list};
 use crate::{agent_sign, composer, icons, pane_view};
@@ -592,6 +593,7 @@ pub fn view(look: &Look, main: &Main) -> El {
         .key("menu")
         .role("menu")
         .label("Model")
+        .closes_when_left(crate::choose::close)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)

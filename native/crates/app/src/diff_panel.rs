@@ -17,6 +17,7 @@ use crate::diff_comments;
 use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
@@ -84,7 +85,11 @@ fn header(look: &Look, main: &Main) -> El {
         .role("button")
         .focusable(true)
         .label(format!("Diff scope: {words}"))
-        .expanded(main.scope_menu_is_open())
+        .opens_list(main.scope_menu_is_open(), "diff-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
+            }
+        })
         .h(28.0)
         .px(8.0)
         .gap(6.0)
@@ -154,7 +159,15 @@ fn header(look: &Look, main: &Main) -> El {
             }
         });
     let more = sign(look, "diff-more", "More diff actions", &icons::DOTS, false)
-        .expanded(main.diff().menu == Some(Menu::More))
+        .opens_list(
+            main.diff().menu == Some(Menu::More),
+            "diff-menu",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.diff_mut().menu = None;
+                }
+            },
+        )
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_diff_menu(Menu::More);
@@ -204,7 +217,15 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .role("button")
             .focusable(true)
             .label(format!("Repository: {words}"))
-            .expanded(main.diff().menu == Some(menu))
+            .opens_list(
+                main.diff().menu == Some(menu),
+                "diff-menu",
+                |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.diff_mut().menu = None;
+                    }
+                },
+            )
             .h(28.0)
             .min_w(0.0)
             .px(8.0)
@@ -1034,6 +1055,8 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
+        // It reaches over the thread beside the tab: a press between its rows ends here.
+        .on_press(|_: &mut App| {})
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,
@@ -1050,7 +1073,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.diff_mut().menu = None;
             }

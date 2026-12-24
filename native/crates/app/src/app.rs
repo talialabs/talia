@@ -342,6 +342,8 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// Whether the last key pressed was Tab.
+    pub(crate) tabbed: bool,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -769,6 +771,7 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            tabbed: false,
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1377,7 +1380,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     // Once, with the server that has the keyboard in front: never from one on the window to the next.
     app.bring_notices();
-    changed |= app.each_on_window(|app| notices::poll(app, now, tx));
+    let mut due = None;
+    changed |= app.each_on_window(|app| notices::poll(app, now, &mut due, tx));
+    wakes.at(notices::WAKE, due);
     changed |= app.step_adding();
     changed |= app.step_sharing();
     wakes.at(second_machine::WAKE, app.adding_due());
