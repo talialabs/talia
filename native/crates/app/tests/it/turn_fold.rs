@@ -256,13 +256,8 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
     let mut runtime = scene_with(home.path().to_path_buf(), "fold-approval", low, || {
         scenes::NOW
     });
-    // With the turn's work opened, its card is far under the line.
-    let elements = runtime.elements();
-    let line = { elements.iter() }
-        .map(|one| one.path.to_string())
-        .find(|path| path.ends_with("/history"))
-        .expect("the line opens");
-    runtime.click(&line);
+    // The card is at the end. Wheeled up to the line, the window is too low to show it too.
+    runtime.wheel(600.0, 180.0, 200.0);
     settle(&mut runtime);
     let at = rows(&runtime).iter().position(|row| row == "publish");
     let at = at.expect("the card's row");
