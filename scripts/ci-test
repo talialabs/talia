@@ -120,13 +120,15 @@ is "a command with tests" "$(command_ends 3 '"test", "--", "keys::"')" 0
 is "a command with a name that no test has" "$(command_ends 0 '"test", "--", "nobody::"')" 4
 is "a command without tests" "$(command_ends 0 '"clippy"')" 0
 
-# The step of native.yml that says whether a named run did anything.
-last=$(sed -n 's/^          \(test -s "$RUNNER_TEMP\/ran".*\)/\1/p' "$top/.github/workflows/native.yml")
-[ -n "$last" ] || { echo "error: native.yml: the last step of a named run was not found"; failed=1; }
-named() { if RUNNER_TEMP=$1 NAMED="only_clippy keys::" bash -ec "$last" > /dev/null; then echo green; else echo red; fi; }
-mkdir "$work/empty" "$work/full" && echo clippy > "$work/full/ran" && : > "$work/empty/ran"
-is "native.yml: something ran" "$(named "$work/full")" green
-is "native.yml: no step knew the words" "$(named "$work")" red
-is "native.yml: no test had the name" "$(named "$work/empty")" red
+# The step of native.yml that says whether a named run did anything. A task's commit, which bin/ci-task makes, has no other workflow than task.yml.
+if [ -e "$top/.github/workflows/native.yml" ] || [ ! -e "$top/.github/task.json" ]; then
+  last=$(sed -n 's/^          \(test -s "$RUNNER_TEMP\/ran".*\)/\1/p' "$top/.github/workflows/native.yml")
+  [ -n "$last" ] || { echo "error: native.yml: the last step of a named run was not found"; failed=1; }
+  named() { if RUNNER_TEMP=$1 NAMED="only_clippy keys::" bash -ec "$last" > /dev/null; then echo green; else echo red; fi; }
+  mkdir "$work/empty" "$work/full" && echo clippy > "$work/full/ran" && : > "$work/empty/ran"
+  is "native.yml: something ran" "$(named "$work/full")" green
+  is "native.yml: no step knew the words" "$(named "$work")" red
+  is "native.yml: no test had the name" "$(named "$work/empty")" red
+fi
 cd "$top"
 exit $failed
