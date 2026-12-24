@@ -6,6 +6,8 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::{Action, Event};
 
+use crate::starts::{ALL_RIGHTS, permits};
+use crate::threads::asked;
 use crate::window::actions;
 use crate::{scene, settle};
 
@@ -241,13 +243,11 @@ fn a_branch_is_reached_with_the_keys() {
     in_the_field(&runtime);
 
     shortcut(&mut runtime, 'g');
+    permits(&mut runtime, &ALL_RIGHTS);
     stroke(&mut runtime, Key::Down);
     stroke(&mut runtime, Key::Enter);
-    let switched = actions(&runtime).last();
-    assert!(
-        matches!(switched, Some(Action::Switch { branch, .. }) if branch == "main"),
-        "{switched:?}"
-    );
+    let (_, switched) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(switched.payload["refName"], "main");
     in_the_field(&runtime);
 }
 

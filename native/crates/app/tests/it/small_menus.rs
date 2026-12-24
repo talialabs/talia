@@ -191,11 +191,7 @@ fn a_branchs_name_is_copied_from_its_row_and_from_the_list() {
     take(&mut runtime, "Copy branch name");
     assert_eq!(board.text().as_deref().map(String::as_str), Some("main"));
     // Nothing was switched by it.
-    assert!(
-        !actions(&runtime)
-            .iter()
-            .any(|action| matches!(action, Action::Switch { .. }))
-    );
+    assert!(crate::threads::asked(&runtime, "vcs.switchRef").is_none());
 }
 
 #[test]

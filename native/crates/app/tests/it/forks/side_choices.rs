@@ -39,10 +39,13 @@ fn the_branch_under_a_side_field_switches_for_that_chat() {
     permits(&mut runtime, &ALL_RIGHTS);
     runtime.click("branch:main");
     settle(&mut runtime);
-    assert!(matches!(
-        actions(&runtime).last(),
-        Some(Action::Switch { thread, branch, .. }) if *thread == chat && branch == "main"
-    ));
+    let (number, payload) = asked(&runtime);
+    assert_eq!(payload["refName"], "main");
+    answered(&mut runtime, number, Ok(json!({"refName": "main"})));
+    let (_, recorded) = asked(&runtime);
+    assert_eq!(recorded["type"], "thread.metadata.update");
+    assert_eq!(recorded["threadId"], chat.as_str());
+    assert_eq!(recorded["branch"], "main");
 }
 
 #[test]

@@ -494,20 +494,12 @@ impl Main {
         let Some(row) = self.menu_row() else {
             return;
         };
-        if !self.takes_ref(row, &picked) {
+        // One checkout at a time (`isBranchActionPending`).
+        if self.starts.busy || !self.takes_ref(row, &picked) {
             return;
         }
         let thread = row.id.clone();
-        // A local branch of the thread's own folder: the folder stays, and the worker switches
-        // it and records the branch.
-        if !picked.remote && self.ref_target(row, &picked).stays && self.may_write_code() {
-            self.choose_branch(&picked.name);
-            return;
-        }
         self.close_menu();
-        if self.starts.busy {
-            return;
-        }
         self.drop_picks();
         let number = self.starts.picked;
         match picked.worktree.clone() {
@@ -646,6 +638,7 @@ impl Main {
             return;
         };
         self.close_menu();
+        self.drop_picks();
         self.starts.busy = true;
         let call = Call::change("vcs.createRef", starts::create_ref(&cwd, &name));
         self.call(call, move |main, answer| {

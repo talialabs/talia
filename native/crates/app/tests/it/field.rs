@@ -211,9 +211,9 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
     assert_eq!(words.as_deref(), Some("feat/tide-tables, worktree"));
     runtime.click("branch:main");
     settle(&mut runtime);
-    assert!(
-        matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
-    );
+    let (_, call) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(call.payload["refName"], "main");
+    assert!(runtime.find("ref-search").is_none());
 }
 
 #[test]
@@ -303,6 +303,66 @@ fn without_the_right_to_write_only_a_branch_of_a_worktree_is_taken() {
     let (kind, moved) = sent.last().expect("the thread is moved");
     assert_eq!(kind, "thread.metadata.update");
     assert_eq!(moved["worktreePath"], "/work/tide-tables");
+}
+
+/// A later pick wins over one whose worktree is still asked, and one checkout runs at a time.
+#[test]
+fn a_later_pick_wins_and_one_checkout_runs_at_a_time() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (first, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    runtime.click("branch");
+    settle(&mut runtime);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    let (switch, _) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    // While git is at it, no other is taken, by a press or by Return.
+    runtime.click("branch");
+    settle(&mut runtime);
+    assert!(taking(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(
+        asked(&runtime, "vcs.switchRef").map(|one| one.0),
+        Some(switch)
+    );
+    answered(&mut runtime, switch, json!({"refName": "main"}));
+    let held = json!({"isRepo": true, "refs": [
+        {"name": "feat/tide-tables", "worktreePath": "/work/tide-tables"}]});
+    answered(&mut runtime, first, held);
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["branch"], "main");
+}
+
+/// A new ref is a later pick as well.
+#[test]
+fn a_new_ref_wins_over_a_pick_whose_worktree_is_still_asked() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (first, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    runtime.click("branch");
+    settle(&mut runtime);
+    type_in(&mut runtime, "lamp");
+    settle(&mut runtime);
+    runtime.click("create-ref");
+    settle(&mut runtime);
+    let (create, _) = asked(&runtime, "vcs.createRef").expect("a new ref");
+    answered(&mut runtime, create, json!({"refName": "lamp"}));
+    let held = json!({"isRepo": true, "refs": [
+        {"name": "feat/tide-tables", "worktreePath": "/work/tide-tables"}]});
+    answered(&mut runtime, first, held);
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["branch"], "lamp");
 }
 
 /// The scene's thread as the server would now have it.
