@@ -151,6 +151,35 @@ fn a_message_queued_behind_a_checkpoint_does_not_wait() {
     }
 }
 
+/// The queue leaves it out and it has no row yet: whoever sent it keeps showing it.
+#[test]
+fn a_run_that_is_about_to_start_names_its_message() {
+    let time = |second: u8| format!("2026-12-21T10:00:0{second}.000Z");
+    let first = json!({"id": "run", "status": "completed", "startedAt": time(1),
+        "completedAt": time(2)});
+    let next = |status: &str, requested: u8| {
+        json!({"id": "next", "status": status, "userMessageId": "m",
+            "requestedAt": time(requested)})
+    };
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[], "completed", json!({}))).unwrap();
+    fold.apply(event(11, "run.updated", first)).unwrap();
+    fold.apply(event(12, "run.created", next("queued", 3)))
+        .unwrap();
+    assert_eq!(fold.view().rewind.starting_messages, ["m"]);
+    let steps = [
+        (13, next("preparing", 3), true),
+        (14, next("starting", 3), true),
+        (15, next("running", 3), false),
+        // Asked for while the turn before still ran: it waits, and the queue has it.
+        (16, next("queued", 1), false),
+    ];
+    for (sequence, run, named) in steps {
+        fold.apply(event(sequence, "run.updated", run)).unwrap();
+        assert_eq!(!fold.view().rewind.starting_messages.is_empty(), named);
+    }
+}
+
 #[test]
 fn older_rows_go_before_the_window_once() {
     let answer = turn_item("answer", 20, "assistant_message", json!({"text": "New"}));

@@ -391,6 +391,7 @@ impl Main {
             });
         }
         self.drafts.remove(thread);
+        self.forget_sent(thread);
         self.side_forget(thread);
         self.unsent.edits.remove(thread);
         self.doubts.remove(thread);
@@ -470,6 +471,7 @@ mod tests {
     fn editing() -> (Main, String) {
         let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
         let queued = Queued {
+            message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
             attachments: 0,
@@ -530,6 +532,7 @@ mod tests {
     #[test]
     fn a_queued_message_that_was_being_edited_is_edited_on_after_a_restart() {
         let waits = Queued {
+            message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
             attachments: 0,

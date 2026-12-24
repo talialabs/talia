@@ -191,8 +191,9 @@ impl Main {
             Files::Up => {}
         }
         // A new thread's message waits for the checkout that the thread was opened for: it would
-        // start in the project's own folder (`readPendingWorkspaceDefault`).
-        if self.checkout_runs(&thread) {
+        // start in the project's own folder (`readPendingWorkspaceDefault`). And one for a message
+        // before it that is not with the server yet.
+        if self.checkout_runs(&thread) || self.would_overtake(&thread) {
             self.hold(&thread, queue, then);
             return true;
         }
@@ -273,6 +274,7 @@ impl Main {
         // The comments of the diff and the side chats that the words point at.
         let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {
+            id: self.new_id("command"),
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
@@ -285,6 +287,7 @@ impl Main {
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);
+        self.show_sent(&thread, &message);
         self.act(Action::Send { thread, message });
         self.take_step(step);
         true
