@@ -1,0 +1,30 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "test",
+  "-p",
+  "talia-native",
+  "--test",
+  "it",
+  "--no-fail-fast",
+  "--",
+  "modal_keys::",
+  "shortcuts::",
+  "keys::",
+  "escape",
+  "answer_covered::",
+  "upkeep::",
+  "updates::",
+  "workflows::",
+  "pull_guide::",
+  "dictation",
+  "browse::",
+  "palette",
+  "menu_keys::",
+  "covered::"
+ ],
+ "env": {},
+ "build": false
+}
