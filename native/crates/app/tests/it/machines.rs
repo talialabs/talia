@@ -1267,3 +1267,39 @@ fn a_server_that_takes_no_name_and_one_not_connected_say_why() {
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));
 }
+
+/// "This machine" is said of the server whose data is here, and of no other: an address of this
+/// computer may be a forwarded one.
+#[test]
+fn this_machine_is_said_only_of_the_server_whose_data_is_here() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (_a, link_a) = crate::one_list::serve(&tokio, &first, "one", "First thread");
+    let (_b, link_b) = crate::one_list::serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = crate::one_list::pair_both(&store, &link_a, &link_b);
+    // The servers of a test have their data on this machine. Without its own id beside it, the
+    // first one's is not taken for this machine's; both are reached at an address of this one.
+    std::fs::remove_file(first.path().join("base/userdata/environment-id")).expect("the id");
+
+    let mut runtime = crate::one_list::started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        runtime.find("one/card").is_some() && runtime.find("two/card").is_some()
+    });
+    // The filter is at the foot of the list of projects.
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("machines-filter");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let said = |id: &str| {
+        let line = format!("machine:{id}");
+        let found = elements
+            .iter()
+            .find(|one| one.key.as_deref() == Some(&line));
+        let path = &found.expect("its line").path;
+        let mut inside = elements.iter().filter(|one| one.path.starts_with(path));
+        inside.any(|one| one.text.as_deref() == Some("This machine"))
+    };
+    assert_eq!((said(&id_a), said(&id_b)), (false, true));
+}
