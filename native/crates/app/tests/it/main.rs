@@ -87,6 +87,7 @@ mod keyboard;
 mod keychain;
 mod keys;
 mod layout_page;
+mod lined_pictures;
 mod link;
 mod linked;
 mod links;
