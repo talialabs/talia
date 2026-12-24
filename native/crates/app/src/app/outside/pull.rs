@@ -134,8 +134,7 @@ impl Main {
         let hidden = link.prompt.as_ref().map_or(0, |prompt| prompt.hidden);
         let notice = Notice::warning(title)
             .text(words)
-            .action("Check out", move |main| main.check_out_link(&project, link))
-            .action_goes();
+            .action("Check out", move |main| main.check_out_link(&project, link));
         // Said once, where the person can still say no.
         if self.ask_question(notice.stays()) {
             self.warn_hidden(hidden);
@@ -223,7 +222,6 @@ impl Main {
                 main.add_prompt(prompt);
             }
         });
-        let notice = notice.action_goes();
         self.notify(notice.stays());
     }
 
@@ -268,13 +266,11 @@ impl Main {
             .text(words)
             .action(&clone, move |main| {
                 main.clone_for_link(&repository, folder, missing);
-            })
-            .action_goes();
+            });
         if self.has_scratch() {
             notice = notice.other("Use without project", move |main| {
                 main.start_linked_without_project(without);
             });
-            notice = notice.other_goes();
         }
         self.ask_question(notice.stays());
     }

@@ -133,8 +133,7 @@ fn clone_notice(clone: &ProjectClone) -> Notice {
                 main.notices.clones.silenced.insert(project.clone());
                 main.close_settings();
                 main.new_thread_in(&project);
-            })
-            .action_goes(),
+            }),
         Phase::Cancelled | Phase::Failed => {
             let notice = if clone.phase == Phase::Cancelled {
                 Notice::info(format!("Cancelled cloning {name}")).text(clone.destination())
@@ -150,7 +149,6 @@ fn clone_notice(clone: &ProjectClone) -> Notice {
                     main.close_settings();
                     main.ask_removal(&removed, main.time_noted());
                 })
-                .other_goes()
                 .action("Retry", move |main| {
                     main.pressed_clone(&project);
                     main.notices.clones.silenced.remove(&project);

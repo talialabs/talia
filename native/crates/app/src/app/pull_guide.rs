@@ -243,13 +243,9 @@ impl Main {
                     }
                     Settled::Waiting | Settled::Gone => return,
                 };
-                self.notify(
-                    notice
-                        .action("Open guide", move |main| {
-                            main.open_pull_guide(&payload);
-                        })
-                        .action_goes(),
-                );
+                self.notify(notice.action("Open guide", move |main| {
+                    main.open_pull_guide(&payload);
+                }));
             }
         }
     }

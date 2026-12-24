@@ -215,8 +215,7 @@ impl Main {
                 self.notify(
                     Notice::warning("Not sent")
                         .text("You left the new thread before it was sent.")
-                        .action("Open draft", move |main| main.open_thread(&thread))
-                        .action_goes(),
+                        .action("Open draft", move |main| main.open_thread(&thread)),
                 );
             }
         }

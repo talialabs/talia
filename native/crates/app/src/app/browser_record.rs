@@ -545,7 +545,6 @@ impl Main {
                     main.browser.copied = Some(copied);
                 })
                 .action("Add to chat", move |main| main.attach_path(&of, &path))
-                .action_goes()
                 .in_thread(thread);
         } else {
             notice = notice.action("Copy path", move |main| {

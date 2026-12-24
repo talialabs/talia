@@ -613,7 +613,6 @@ impl Main {
                 // The new thread has no words yet and no row: nothing else leads back to it.
                 if self.thread_id() != Some(draft.as_str()) {
                     notice = notice.action("Open it", move |main| main.open_draft(&draft));
-                    notice = notice.action_goes();
                     notice = notice.stays();
                 }
                 self.notify(notice);
@@ -635,7 +634,7 @@ impl Main {
                 main.write_for_thread(&draft, &prompt, records, title, READ_OVER);
             }
         });
-        self.notify(notice.action_goes().stays());
+        self.notify(notice.stays());
     }
 
     /// The page was read: what the host says stands again.

@@ -26,7 +26,6 @@ impl Main {
             notice = notice.keeping("Open keybindings.json", move |main, _| {
                 main.open_path(&file, None, "Unable to open keybindings file");
             });
-            notice = notice.kept_goes();
         }
         self.notify(notice);
     }
