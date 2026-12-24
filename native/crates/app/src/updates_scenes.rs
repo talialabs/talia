@@ -26,7 +26,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("updates-window-dark", |app| window(app, true)),
     ("updates-window-running", |app| {
         window(app, false);
-        app.everything.show(run(&Part::Runs, &Part::Waits));
+        // The machine that is shown goes through it: a run looks at what its machines do.
+        app.update_everything();
     }),
     ("updates-window-failed", |app| {
         window(app, false);

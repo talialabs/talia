@@ -104,6 +104,31 @@ fn a_machine_gets_its_programs_first_and_then_its_server() {
 }
 
 #[test]
+fn a_run_goes_on_while_a_server_is_added() {
+    let mut runtime = scene("update-server");
+    runtime.update(|app, _| app.name_scripted("env-desk"));
+    settle(&mut runtime);
+    press(&mut runtime, "release");
+    press(&mut runtime, "updates-go");
+    press(&mut runtime, "updates-close");
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    assert!(runtime.state.main().is_none());
+    let run = runtime.state.everything.run().expect("a run");
+    assert!(run.is_open() && !run.has_failed(), "{run:?}");
+}
+
+#[test]
+fn the_window_of_a_run_says_what_it_does() {
+    let runtime = scene("updates-window-running");
+    assert_eq!(
+        label(&runtime, "updates-card").as_deref(),
+        Some("Updating…")
+    );
+    assert!(says(&runtime, "0 of 1 updated"));
+}
+
+#[test]
 fn what_failed_says_why_and_can_be_tried_again_or_put_away() {
     let mut runtime = scene("update-server");
     press(&mut runtime, "release");
