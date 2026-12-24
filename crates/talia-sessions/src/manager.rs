@@ -193,9 +193,10 @@ pub(crate) struct Inner {
     pub suggestions: Suggestions,
 }
 
-/// Whether the driver's idle process reads files of its program, so that an
-/// update has to end it (`requiresInstallationWhileRunning`: Codex alone).
-/// The others keep what they loaded, and whatever they run for the user.
+/// Whether the driver's process reads files of its program while it runs, so
+/// that an update waits for its turns and ends it when it is idle
+/// (`requiresInstallationWhileRunning`: Codex alone). The others keep what they
+/// loaded, and whatever they run for the user: their turns go on meanwhile.
 fn reads_its_program(driver: &ProviderDriverKind) -> bool {
     driver.as_str() == "codex"
 }
@@ -1213,7 +1214,9 @@ impl Sessions for SessionManager {
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
         let busy = || {
             self.0.state().sessions.values().any(|entry| {
-                entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
+                entry.is_busy()
+                    && instances.contains(entry.live.runtime.instance_id())
+                    && reads_its_program(entry.live.runtime.driver())
             })
         };
         if self.0.holds.opening(instances) || busy() {

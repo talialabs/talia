@@ -1639,7 +1639,7 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
-    /// For a call of an instance's program that opens no session: waits while
+    /// For a start of an instance's program that opens no session: waits while
     /// it is held, then counts it as in use until the guard drops.
     async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
         Box::new(())
@@ -1658,7 +1658,9 @@ pub trait Sessions: Send + Sync {
     /// whose instance has other settings by now. A change of the settings does
     /// this by itself; a rotated secret is none, so whoever reads it says so.
     async fn release_reconfigured(&self) {}
-    /// Whether a turn runs on an agent of one of these instances.
+    /// Whether an update of these instances' program has to wait: one of them is
+    /// being started or asked for a text, or works with an agent that reads the
+    /// program's files while it runs.
     async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false
     }

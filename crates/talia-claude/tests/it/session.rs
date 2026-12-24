@@ -13,7 +13,9 @@ use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, ProviderSnapshots, Reads, SettingsReader};
+use talia_kernel::{
+    DriverFactory, ImportedWork, ProviderSnapshots, Reads, Sessions, SettingsReader,
+};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -129,6 +131,8 @@ pub struct Setup {
     pub scopes: AgentScopes,
     /// What the server stores, for what the session looks up there.
     pub reads: Option<Arc<dyn Reads>>,
+    /// Who says when a CLI may start.
+    pub sessions: Option<Arc<dyn Sessions>>,
     /// The provider list.
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
 }
@@ -164,6 +168,7 @@ impl Default for Setup {
             models: None,
             scopes: AgentScopes::default(),
             reads: None,
+            sessions: None,
             snapshots: None,
         }
     }
@@ -321,6 +326,7 @@ impl Session {
             settings: Some(settings(setup.suggestions, setup.background_compaction)),
             scopes: setup.scopes.clone(),
             reads: setup.reads.clone(),
+            sessions: setup.sessions.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
