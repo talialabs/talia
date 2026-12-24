@@ -953,7 +953,7 @@ impl Main {
         came.is_some_and(|came| came.as_deref() == self.keyboard_thread())
     }
 
-    /// The person has gone to a field or a button.
+    /// The person has gone to a field or a button, or has pressed in the thread.
     pub(crate) fn found_keyboard(&mut self) {
         self.tabs.came = None;
     }
