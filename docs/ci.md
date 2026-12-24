@@ -14,7 +14,7 @@ The machine on which talia is written does only quick checks; all others run on 
 `ci-task last-green` prints the last commit of `rewrite` whose complete run is green.
 
 A push to `rewrite` makes the run of that commit and leaves it empty: all jobs are skipped, and GitHub calls the run `skipped`, not
-green. The complete run is the second attempt of that same run (`ci-task --complete`, or "Re-run all jobs" on its page), so it is still "a push
+green. The complete run is the second attempt of that same run (`ci-task complete`, or "Re-run all jobs" on its page), so it is still "a push
 to `rewrite`" of exactly that commit. What starts it is the shared machine (`bin/ci-news`, once a minute): GitHub's own `schedule` works only from the
 default branch, may come late or not at all, and its runs carry the default branch's name and not the commit's push.
 
