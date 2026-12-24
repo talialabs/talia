@@ -33,11 +33,17 @@ pub(crate) fn version(look: &Look, main: &Main, instance: &str) -> Option<(u64, 
     Some(pixels.signature())
 }
 
+/// The program that runs the account `instance`, which is what says which logo is its: an account
+/// has an id of its own (`claude_work`). One that is not listed goes by its id.
+pub(crate) fn driver<'a>(main: &'a Main, instance: &'a str) -> &'a str {
+    let entry = main.catalog().list.provider(instance);
+    entry.map_or(instance, |one| one.driver.as_str())
+}
+
 /// The sign of one instance on a row: its own, else its driver's.
 fn on_row(look: &Look, main: &Main, instance: &str) -> El {
     of(look, main, instance, 12.0, look.muted).unwrap_or_else(|| {
-        let entry = main.catalog().list.provider(instance);
-        if entry.map_or(instance, |one| one.driver.as_str()) == "claudeAgent" {
+        if driver(main, instance) == "claudeAgent" {
             icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
         } else {
             icon(&icons::AGENT, 12.0).color(look.muted)

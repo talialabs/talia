@@ -4,13 +4,14 @@
 use std::sync::Arc;
 
 use rune::{Env, Runtime};
+use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::preferences::setting;
-use talia_native_client::thread::Kind;
-use talia_native_client::thread::agent::{Agent, State};
+use talia_native_client::thread::agent::{Agent, Record, State};
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::workflows::tool;
 use talia_native_testing::{Home, Server};
@@ -18,6 +19,74 @@ use talia_native_testing::{Home, Server};
 use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene};
+
+/// The scene with a second account of Claude, `claude_work`, on which the thread `thread`
+/// and every subagent that the panel knows of ran.
+fn on_a_second_account(scene_name: &str, thread: &str) -> Runtime<App> {
+    let mut runtime = scene(scene_name);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let one = |id: &str| {
+            let model = json!({"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"});
+            json!({"instanceId": id, "driver": "claudeAgent", "enabled": true, "models": [model]})
+        };
+        main.set_config(&json!({"providers": [one("claudeAgent"), one("claude_work")]}));
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            let row = Arc::make_mut(row);
+            row.provider = "claude_work".into();
+            // It takes no messages: its bar stands in place of the field.
+            row.runs_under = Some("t2".into());
+        }
+        view.shell = Arc::new(shell);
+        let open = view.thread.as_deref().cloned().expect("a thread");
+        let records = open.subagents.iter().map(|record| {
+            Arc::new(Record {
+                provider_instance_id: Some("claude_work".into()),
+                ..(**record).clone()
+            })
+        });
+        let subagents = records.collect();
+        view.thread = Some(Arc::new(ThreadView { subagents, ..open }));
+        main.show_at_once(view);
+    });
+    crate::settle(&mut runtime);
+    runtime
+}
+
+/// How many signs of Claude, and how many general ones, stand inside the element keyed `place`.
+fn signs(runtime: &Runtime<App>, place: &str) -> (usize, usize) {
+    let elements = runtime.elements();
+    let count = |sign: &str| {
+        let inside = elements
+            .iter()
+            .filter(|one| one.path.split('/').any(|part| part == place));
+        inside
+            .filter(|one| one.key.as_deref() == Some(sign))
+            .count()
+    };
+    (count("sign-claude"), count("sign-agent"))
+}
+
+#[test]
+fn a_second_account_of_claude_has_claudes_logo_in_the_subagents_list() {
+    // Six rows ran on that account, one of them of a subagent's own subagent. The last is a
+    // linked machine's, whose accounts are not known here.
+    let runtime = on_a_second_account("subagent-panel", "t1");
+    assert_eq!(signs(&runtime, "subagents-rows"), (6, 1));
+}
+
+#[test]
+fn a_second_account_of_claude_has_claudes_logo_on_a_subagents_tab_and_its_bar() {
+    // The subagent's own thread.
+    let runtime = on_a_second_account("subagent-thread", "t1");
+    assert_eq!(signs(&runtime, "subagent-bar"), (1, 0));
+    // Its tab beside the thread above: the header over it and the bar under it.
+    let runtime = on_a_second_account("subagent-beside", "oil-thread");
+    assert_eq!(signs(&runtime, "agent-header"), (1, 0));
+    assert_eq!(signs(&runtime, "subagent-bar"), (1, 0));
+}
 
 /// The only subagent of the open thread.
 fn agent(runtime: &Runtime<App>) -> Option<Agent> {

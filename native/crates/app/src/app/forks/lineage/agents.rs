@@ -16,6 +16,7 @@ use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, commands, commits};
 
 use super::{Archived, FIRST, Named, PAGE};
+use crate::agent_sign;
 use crate::app::Main;
 use crate::app::fold::place;
 use crate::app::notices::Notice;
@@ -150,7 +151,7 @@ impl Main {
                 thread: Some(row.id.clone()),
                 remote: None,
                 title: talia_native_client::thread::agent::title(&row.title),
-                driver: row.provider.clone(),
+                driver: agent_sign::driver(self, &row.provider).to_owned(),
                 model,
                 effort,
                 status: status_word,
@@ -190,7 +191,7 @@ impl Main {
                 thread: Some(one.id.clone()),
                 remote: None,
                 title: agent::title(&one.title),
-                driver: instance.to_owned(),
+                driver: agent_sign::driver(self, instance).to_owned(),
                 model,
                 effort,
                 status: status_word,
@@ -258,7 +259,9 @@ impl Main {
             thread: line.thread.clone(),
             remote: line.remote.clone(),
             title: line.title.clone(),
-            driver: row.map(|row| row.provider.clone()).unwrap_or_default(),
+            driver: provider.map_or_else(String::new, |instance| {
+                agent_sign::driver(self, instance).to_owned()
+            }),
             model,
             effort,
             status: panel::status_label(shown),
