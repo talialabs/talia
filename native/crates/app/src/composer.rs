@@ -467,7 +467,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default() {
         let back = event.key == Key::Up;
-        let edge = tx.input_at_visual_edge(FIELD, back) == Some(true);
+        // The editor inside has the keyboard, not the element with the field's key.
+        let field = tx.focused_path().unwrap_or_default();
+        let edge = tx.input_at_visual_edge(field, back) == Some(true);
         let repeated = tx.key_repeat();
         return edge
             && app

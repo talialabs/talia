@@ -228,7 +228,11 @@ fn escape_after_the_name_of_a_typed_variable_sends_its_value() {
     settle(&mut runtime);
     assert!(main_of(&runtime).settings_page().is_none());
     assert_eq!(calls_made(&runtime), sent + 1);
-    let (_, payload) = asked(&runtime);
+    let payload = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { call, .. } => Some(call.payload.clone()),
+        _ => None,
+    });
+    let payload = payload.expect("a change");
     let all = &payload["providerInstanceMutation"]["instance"]["environment"];
     assert_eq!(
         all[2],

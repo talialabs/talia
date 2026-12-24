@@ -121,6 +121,7 @@ fn a_prompt_for_an_archived_thread_goes_into_the_pane_that_has_it() {
     let mut runtime = scene("beside-streaming");
     let (left, right) = both(&runtime);
     runtime.state.machines.current = Some("here".to_owned());
+    main_mut(&mut runtime).set_config(&json!({"settings": {}}));
     let shell = Arc::make_mut(&mut main_mut(&mut runtime).view.shell);
     shell.threads.retain(|one| one.id != "t3");
     runtime.update(|app, tx| {
