@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,9 +17,6 @@ env:
   CARGO_INCREMENTAL: "0"
   # The folder's own setting is for a machine that is shared.
   CARGO_BUILD_JOBS: "3"
-  # A run that made talia-mac-app-arm64.zip of the same code: the usual app and the server are taken out
-  # of it. Where it is gone they are built here, which takes some minutes more.
-  PACKAGE_RUN: "51582971552"
 
 jobs:
   mac:
@@ -28,30 +24,22 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      # A round that changes only the script has its programs already.
+      # A round that changes only a script has its programs already. All three are built out of this commit,
+      # never taken from another run: whether an hourly version is made hangs on what this says of its code.
       - id: programs
         uses: actions/cache/restore@v4
         with:
           path: programs
-          key: update-trial-${{ hashFiles('native/crates/**', 'native/vendor/**', 'native/Cargo.*', 'crates/**', 'Cargo.*', 'rust-toolchain.toml') }}
+          key: update-trial-own-${{ hashFiles('native/**', '!native/scripts/**', '!native/looks/**', 'crates/**', 'scripts/install', 'Cargo.*', '.cargo/**', 'rust-toolchain.toml', '.github/workflows/update-trial.yml') }}
       - name: The usual app and the server
         if: steps.programs.outputs.cache-hit != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
           TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
         run: |
           mkdir -p programs
-          package=talia-mac-app-arm64
-          if gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n "$package" -D "$RUNNER_TEMP/package"; then
-            ditto -x -k "$(find "$RUNNER_TEMP/package" -name "$package.zip")" "$RUNNER_TEMP/unpacked"
-            cat "$RUNNER_TEMP/unpacked/$package/VERSION"
-            cp "$RUNNER_TEMP/unpacked/$package/talia.app/Contents/MacOS/talia-native" programs/usual
-            cp "$RUNNER_TEMP/unpacked/$package/talia.app/Contents/MacOS/talia" programs/server
-          else
-            rustup show
-            cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
-            (cd native && cargo build --locked -p talia-native --bin talia-native) && cp native/target/debug/talia-native programs/usual
-          fi
+          rustup show
+          cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
+          (cd native && cargo build --locked -p talia-native --bin talia-native) && cp native/target/debug/talia-native programs/usual
       - name: The app for the trial
         if: steps.programs.outputs.cache-hit != 'true'
         working-directory: native
