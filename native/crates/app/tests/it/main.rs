@@ -317,7 +317,9 @@ fn scene_with(
 /// A row that comes waits for its turn to be seen, and Rune sleeps until then.
 fn comes(runtime: &Runtime<App>) -> bool {
     let rows = runtime.elements();
-    let mut rows = rows.iter().filter(|one| one.role == "listitem");
+    // Not the short list's: there the place of a row on the pointer is empty until it is let go.
+    let mut rows =
+        { rows.iter() }.filter(|one| one.role == "listitem" && !one.path.contains("/short-list/"));
     rows.any(|one| one.opacity == 0.0 && !one.exiting)
 }
 

@@ -620,6 +620,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         // In the corner, and last for the keyboard.
         .child(
             row()
+                .key("thread-group-corner")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .justify_end()
