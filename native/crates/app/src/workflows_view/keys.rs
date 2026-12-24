@@ -10,7 +10,7 @@ use talia_native_client::workflows::list::{self, Choice};
 use crate::app::pages::Page;
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main};
-use crate::pane_view;
+use crate::{keys, pane_view};
 
 const REASON: &str = "workflow-reason";
 
@@ -67,7 +67,11 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             let Some(question) = question(main) else {
                 return false;
             };
-            main.send_armed(&question);
+            keys::uncovered(tx, move |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.send_armed(&question);
+                }
+            });
         }
         Key::Escape => {
             let armed = question(main).is_some_and(|question| {
@@ -135,13 +139,16 @@ fn arm(main: &mut Main, typed: &str, tx: &mut Tx) -> bool {
     let Some(choice) = choice else {
         return false;
     };
-    main.arm_choice(&question, &choice);
-    if matches!(main.deciding(&question.key()), Deciding::NeedsReason(_)) {
-        main.add_reason(&question.key());
-        pane_view::focus(main, tx, REASON);
-    } else {
-        // A button that has the keyboard would take the Return for itself.
-        tx.blur();
-    }
+    keys::uncovered(tx, move |app, tx| {
+        let Some(main) = app.main_mut() else { return };
+        main.arm_choice(&question, &choice);
+        if matches!(main.deciding(&question.key()), Deciding::NeedsReason(_)) {
+            main.add_reason(&question.key());
+            pane_view::focus(main, tx, REASON);
+        } else {
+            // A button that has the keyboard would take the Return for itself.
+            tx.blur();
+        }
+    });
     true
 }

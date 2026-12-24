@@ -146,6 +146,11 @@ fn found(app: &mut App, dark: bool) {
 
 /// Find open over commands that all wait to be let through, as ones asked side by side do.
 fn found_waiting(app: &mut App) {
+    find_in(app, false, waiting_thread());
+}
+
+/// A thread that ends in commands that all wait to be let through.
+pub(crate) fn waiting_thread() -> ThreadView {
     let asked = (1..=8).map(|number| {
         let mut item = Arc::unwrap_or_clone(waiting());
         item.id = format!("approve-{number}");
@@ -155,8 +160,7 @@ fn found_waiting(app: &mut App) {
         }
         Arc::new(item)
     });
-    let thread = turns_then(Older::None, asked.collect(), RunStatus::Running);
-    find_in(app, false, thread);
+    turns_then(Older::None, asked.collect(), RunStatus::Running)
 }
 
 fn find_in(app: &mut App, dark: bool, thread: ThreadView) {
