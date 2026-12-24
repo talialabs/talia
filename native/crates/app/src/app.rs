@@ -12,6 +12,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+mod asks;
 pub mod attached_file;
 pub(crate) mod attached_words;
 pub mod background;
@@ -92,10 +93,12 @@ pub mod model_editor;
 pub mod model_picker;
 mod moving;
 pub mod navigate;
+pub(crate) mod news;
 pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
 pub(crate) mod one_list;
+pub mod open_in;
 pub mod outbox;
 pub mod outside;
 pub mod pages;
@@ -165,7 +168,10 @@ pub mod settings_chat;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub(crate) mod list_motion;
 pub(crate) mod shift_guard;
+pub(crate) mod short_drag;
+pub(crate) mod short_list;
 pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
@@ -285,6 +291,8 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// And what a calendar or a time field writes once it has gone.
+    pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -335,6 +343,8 @@ pub struct App {
     pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
+    /// What opens a folder of another computer here; a picture or a test has nothing.
+    editors_here: Option<Rc<open_in::EditorsHere>>,
     /// When a task listed from another machine's screen reads differently next.
     tasks_due: Option<Millis>,
     store: Store,
@@ -364,6 +374,8 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window about a group of threads.
     pub(crate) groups: thread_groups::Groups,
+    /// What the short thread list keeps.
+    pub(crate) short: short_list::State,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
@@ -372,6 +384,9 @@ pub struct App {
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
     pictures_held: bool,
+    /// What the next drawing moves although nobody pressed anything.
+    pub(crate) news: news::News,
+    pub(crate) rows: talia_native_parts::list::Rows,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -520,6 +535,7 @@ pub struct Main {
     /// The threads of linked machines that are read through this server.
     pub linked_threads: linked::State,
     children: children::State,
+    request_words: asks::State,
     pub find: find::State,
     pub background: background::State,
     missing: missing_folder::State,
@@ -572,6 +588,7 @@ pub struct Main {
     pub changes: changes::State,
     pub(crate) review: review::State,
     pub commits: commits::State,
+    pub(crate) open_in: open_in::State,
     pub places: places::State,
     pub right: right::State,
     scheduled: scheduled::State,
@@ -764,6 +781,7 @@ impl App {
         let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
+            short: short_list::State::default(),
             spread: spread::State::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
@@ -783,6 +801,7 @@ impl App {
             microphones: None,
             shift_guard: false,
             speaker: None,
+            editors_here: None,
             tasks_due: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
@@ -792,6 +811,7 @@ impl App {
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            spare: Default::default(),
             caret_left: None,
             presses: crate::steady::Presses::default(),
             rename_next: None,
@@ -829,6 +849,8 @@ impl App {
             still: std::cell::Cell::new(false),
             unseen: false,
             pictures_held: false,
+            news: news::News::default(),
+            rows: talia_native_parts::list::Rows::default(),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1069,6 +1091,10 @@ impl App {
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
+        main.open_in.here = self.editors_here.clone();
+        if talia_native_client::ssh::over_ssh(&saved.origin) {
+            main.open_in.ssh = self.ssh.target(&environment_id);
+        }
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.load_outbox(&self.store, &environment_id, self.clock);
@@ -1486,8 +1512,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
     });
     changed |= app.follow_drops();
+    changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
+    changed |= list_motion::tick(app, tx);
     app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
@@ -1536,6 +1564,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
     changed |= app.next_change().is_some_and(|due| due <= now);
+    news::tick(app, tx);
     // After whatever changed: it looks for itself whether there is something to write.
     changed |= app.each_on_window(|app| {
         { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
@@ -1594,6 +1623,9 @@ impl Main {
         // Nothing of the server says that a snooze is over.
         if self.view.shell.wakes_due(now) {
             Arc::make_mut(&mut self.view.shell).wake(now);
+            if self.lists_short() {
+                self.list_news(true);
+            }
             changed = true;
         }
         self.offline_tick(now);
@@ -1756,6 +1788,7 @@ impl Main {
             forks: forks::State::default(),
             linked_threads: linked::State::default(),
             children: children::State::default(),
+            request_words: asks::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             missing: missing_folder::State::default(),
@@ -1806,6 +1839,7 @@ impl Main {
             changes: changes::State::default(),
             review: review::State::default(),
             commits: commits::State::default(),
+            open_in: open_in::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             scheduled: scheduled::State::default(),
@@ -2031,8 +2065,11 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
-        if !Arc::ptr_eq(&before, &self.view.shell) {
-            self.list_news();
+        let shell = &self.view.shell;
+        if !Arc::ptr_eq(&before, shell) {
+            // A list that is there and that a server goes on telling of.
+            let told = before.loaded && shell.loaded && !before.copied && !shell.copied;
+            self.list_news(told && before.lists == shell.lists);
         }
         self.outbox_heard();
         self.settle_unanswered();

@@ -234,7 +234,7 @@ impl Main {
 }
 
 /// False when the stream has a gap that a new one mends.
-fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
+pub(super) fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
     for value in values {
         let Ok(item) = serde_json::from_value::<ThreadItem>(value) else {
             return fold.sequence().is_none();

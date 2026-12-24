@@ -241,7 +241,11 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
             page,
             detail,
         ))
-        .children(crate::pull_talk_view::composer(look, main, detail))
+        .children(
+            // Not twice: it is open at the button.
+            crate::pull_talk_view::composer(look, main, detail)
+                .filter(|_| !main.pull_review_at_button()),
+        )
 }
 
 /// The workflow runs about it (`WorkflowRunsAbout`).

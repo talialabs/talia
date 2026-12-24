@@ -10,6 +10,7 @@ use rune::{
 use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
+use talia_native_parts::list;
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
@@ -64,9 +65,7 @@ const HEADER: f32 = 52.0;
 /// Files of the system's file manager were dropped on the list: each folder becomes a project, as
 /// with `talia <folder>`, the last of them left open (`SidebarFolderDrop`).
 pub fn dropped(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.let_files_go();
-    }
+    app.let_files_go();
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
     add_folders(app, &folders, tx);
     if !files.is_empty()
@@ -80,9 +79,7 @@ pub fn dropped(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
 /// On a thread's row, files go to its message (`SidebarThreadRow`); folders go the list's way.
 fn dropped_on_row(app: &mut App, server: &str, thread: &str, paths: &[PathBuf], tx: &mut Tx) {
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
-    if let Some(main) = app.server_mut(server) {
-        main.let_files_go();
-    }
+    app.let_files_go();
     if !files.is_empty() {
         let files: Vec<PathBuf> = files.into_iter().cloned().collect();
         app.open_there(server, tx, |main| {
@@ -109,8 +106,10 @@ fn add_folders(app: &mut App, folders: &[&PathBuf], tx: &mut Tx) {
 }
 
 pub fn held_over(app: &mut App, over: bool, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.hold_files_over_list(over);
+    if !over {
+        app.let_files_go();
+    } else if let Some(main) = app.main_mut() {
+        main.hold_files_over_list(true);
     }
 }
 
@@ -367,11 +366,7 @@ pub fn project_pin(
                 }
             }
         });
-    Some(if pinned {
-        button
-    } else {
-        button.group_opacity(0.0, 1.0)
-    })
+    Some(if pinned { button } else { list::over(button) })
 }
 
 /// Whether one of these projects is pinned: its line stands first.

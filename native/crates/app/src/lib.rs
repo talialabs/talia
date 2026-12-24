@@ -78,6 +78,7 @@ pub mod comment_help_scenes;
 mod comment_help_view;
 pub mod compaction;
 pub mod composer;
+mod context_handoff_view;
 mod delete_dialog;
 mod deliveries_view;
 mod details_card_scenes;
@@ -294,6 +295,8 @@ mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod short_list;
+mod short_list_scenes;
 mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
@@ -565,6 +568,7 @@ fn host_in(
         let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
         let keys = handle.clone();
+        let failed = notify.then(|| handle.clone());
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
@@ -579,6 +583,12 @@ fn host_in(
                     // Where the menu bar cannot be changed it stays as it is.
                     let released = app::releases::built_as().is_some();
                     let _ = menus.set_menu(menu::items(paired, released, rules));
+                }));
+            }
+            // Only the app itself starts another program: a test gives its own.
+            if let Some(failed) = failed {
+                app.give_editors_here(app::open_in::system(move || {
+                    failed.update(|app, _| app.link_not_opened());
                 }));
             }
             app.resume();
@@ -875,6 +885,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    app::news::drawing(app);
     // The Mac's alone, and in full screen they are the system's.
     if cfg!(target_os = "macos") {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
@@ -994,19 +1005,25 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
-    drag_view::takes_rows(row())
+    let window = drag_view::takes_rows(row());
+    // News of the threads move their list, and nothing the pointer may be over.
+    let window = app.news.places.window(window);
+    window
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
         .on_any_press(|app: &mut App, _, at: PointerEvent, tx: &mut Tx| {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());
             let point = [at.window_x, at.window_y];
             app.pointer.pressed(point, clock, interval, at.touch());
+            app.let_files_go();
             if let Some(main) = app.main() {
                 main.own_input();
             }
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            tx.live_only();
+            if !app.let_files_go() {
+                tx.live_only();
+            }
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);
@@ -1048,6 +1065,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(pull_checks_view::overlay(look, main).into_iter().flatten())
+        .children(pull_head_view::review(look, main))
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))

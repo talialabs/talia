@@ -55,6 +55,8 @@ pub struct Pane {
     pub(crate) menu: Option<crate::field::Menu>,
     /// The side chat from whose field the list was opened; none for the thread's own.
     pub(crate) menu_of: Option<String>,
+    /// The line of the open list the keyboard is on, by its key: it is the one marked.
+    pub(crate) line_focused: Option<String>,
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
@@ -142,6 +144,7 @@ impl Pane {
             notice: None,
             menu: None,
             menu_of: None,
+            line_focused: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
             secrets: secrets::Secrets::default(),

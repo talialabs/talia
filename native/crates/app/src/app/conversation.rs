@@ -165,6 +165,14 @@ pub struct ErrorPlace {
     pub retry: Option<(String, bool)>,
 }
 
+/// What the tab of a file says instead of it.
+fn why_unreadable(refusal: Refusal) -> String {
+    match refusal.tag == file_link::BINARY {
+        true => "No preview for this file".to_owned(),
+        false => refusal.text,
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn failure(&self) -> Option<Failure> {
@@ -638,7 +646,7 @@ impl Main {
                 main.file_unreadable(&key);
                 main.file_tools
                     .files
-                    .insert(key, Opened::Failed(refusal.text));
+                    .insert(key, Opened::Failed(why_unreadable(refusal)));
             }
         });
     }
@@ -676,7 +684,7 @@ impl Main {
                     main.file_unreadable(&key);
                     main.file_tools
                         .files
-                        .insert(key, Opened::Failed(refusal.text));
+                        .insert(key, Opened::Failed(why_unreadable(refusal)));
                 }
             },
         );

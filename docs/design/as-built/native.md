@@ -3885,6 +3885,38 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## The short list ("Thread list: Short")
+
+A second list of threads, by what they need, as the `refurnish` fork has it: `client/src/short_list.rs`
+(the choice, and what this device keeps), `client/src/shell/inbox.rs` (sections), `shell/remote.rs`,
+`shell/short_drag.rs`, `app/src/app/short_list.rs`, `short_drag.rs`, `app/src/short_list*`. "Cards" is
+the default and is not changed by it. The choice is in Settings, General, and in the palette; it is kept
+on this device (`sidebarThreadList`) and holds at once.
+
+- The sections are Pinned, groups, Needs you, Idle, Drafts, Working, Snoozed, Settled. `sections` takes
+  what `across::merged` gives, `lift`, `mark` and `line` one row.
+- Snoozed and Settled are closed at every start and are not the shelves of the cards
+  (`Window::low_open_in_short`). A closed section or group shows the open thread's row and stays closed.
+- A selection ends when the other list is chosen. Deleting several goes by where the rows were drawn
+  since the question was answered (`Window::drawn_in_short`): one that has gone into a closed section
+  since is kept and named.
+- A wake by the clock and results that no longer count as unread move rows without any news from a
+  server; here the shift guard takes both for news.
+- Whole groups are pinned on this device, not on the servers.
+- The search, its results, the top line and the project folders are those of the cards.
+- Not there: rows that slide to a new place, the fork's own top line, and the alarm clock of a snoozed
+  row.
+- The time is given, and the views have to be of the same time: `ShellFold::observe`, then
+  `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
+- `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
+  request is to be read; its words are not in the list.
+- The thread below that asked last (`ThreadRow::newest_ask`) need not be the one that marks the row
+  (`ThreadRow::asking`): the line and the time go by the former, as in the fork.
+- A guest's message does not take a working thread out of Working here (`Glance::runs`); in the list
+  of today it does (`Glance::at_work`).
+- `tests/upstream/inbox.mjs` writes the expectations and needs a clone of the fork and a built copy
+  of it, not only the upstream checkout. `cargo test` needs neither.
+
 ## The list by project folders
 
 `client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
@@ -4496,6 +4528,24 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## "Finish review" in a pull request's head
+
+The head's button opens the review at the button, over the page, with the keyboard on its field.
+Escape, a press beside it and its "×" close it; a review that was sent closes it too. While it is
+open the field of the Summary tab is not drawn, so there is one field and one draft. What is sent is
+unchanged. T3 Code's redesigned web app opens its composer's popover from a floating comment button
+in the detail's bottom corner (`WorkItemComposerPopover.tsx`), which "Finish review" opens too; the
+app has no such button, so the popover opens at the button that was pressed.
+
+Missing: the guide's "Finish review" (the last card of the review guide) still only goes to the
+Summary tab; T3 Code opens the same popover there.
+
+Known from the review and not repaired (read in the code, not tried): in a split view the popover
+lies in no pane, so with another pull request's composer beside it the keyboard may not be on the
+popover's field until that is clicked, and its microphone does not give the keyboard back to it.
+"Close with comment" and "Reopen with comment" leave the popover open. With two servers on the
+window, going to the other one while it is open can leave it to open again on the way back.
 
 ## A failed run is said once
 

@@ -104,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::short_list_scenes::ALL,
     crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
@@ -658,6 +659,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("context-handoff", |app| forks_scenes::handed(app, false)),
     ("secret", |app| secret_scenes::asked(app, false)),
     ("secret-dark", |app| secret_scenes::asked(app, true)),
     ("secret-fields", |app| secret_scenes::fields(app, false)),
@@ -1388,6 +1390,7 @@ fn shell(first: ThreadState) -> ShellView {
     ShellView {
         lists: 1,
         settled: std::sync::Arc::default(),
+        tasks: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),

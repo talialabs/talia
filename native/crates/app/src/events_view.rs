@@ -26,8 +26,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::tables;
 use crate::{
-    annotation_card, code_blocks_view, diff_comments, file_icons, icons, links_view, media,
-    navigate_view, quotes_view, recording_view,
+    annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons, icons,
+    links_view, media, navigate_view, quotes_view, recording_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -53,6 +53,8 @@ pub struct Told {
     pub here: String,
     /// The run whose workspace can be prepared again, and whether that was asked for.
     pub retry: Option<(String, bool)>,
+    /// The agents of a context handoff, the one it went to last.
+    pub ends: Vec<context_handoff_view::Named>,
 }
 
 impl Main {
@@ -117,6 +119,7 @@ impl Main {
                 told.retry = run.map(|run| (run.to_owned(), self.is_preparing_again(run)));
             }
             Kind::Wake(wake) => told.opens = wake.child.as_deref().and_then(known).is_some(),
+            Kind::ContextHandoff(line) => told.ends = self.handoff_ends(line),
             _ => {}
         }
         told

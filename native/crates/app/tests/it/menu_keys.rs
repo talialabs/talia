@@ -274,6 +274,251 @@ fn return_takes_no_branch_while_none_is_lit() {
     assert!(runtime.find("ref-search").is_some(), "the list stays");
 }
 
+/// The line Return takes is filled, and no other line of its list.
+fn marked(runtime: &Runtime<App>, key: &str) {
+    let elements = runtime.elements();
+    let filled = elements.iter().filter(|one| {
+        let fill = one.effective_fill.is_some_and(|fill| fill.a > 0.0);
+        one.role.starts_with("menuitem") && fill
+    });
+    let filled: Vec<_> = filled.filter_map(|one| one.key.as_deref()).collect();
+    assert_eq!(filled, [key]);
+}
+
+/// The pointer moves to the middle of `key`.
+fn points_at(runtime: &mut Runtime<App>, key: &str) {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+    let [left, top, wide, high] = found.unwrap_or_else(|| panic!("no {key}")).rect;
+    runtime.pointer_move(left + wide / 2.0, top + high / 2.0);
+    settle(runtime);
+}
+
+/// The sentence under the access list.
+fn says(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements();
+    let at = elements
+        .iter()
+        .position(|one| one.key.as_deref() == Some("access-says"));
+    let at = at.expect("a sentence under the list");
+    let words = elements[at + 1..].iter().find_map(|one| one.text.clone());
+    words.unwrap_or_default()
+}
+
+/// The lists that a press opens show no ring; the arrows then have to show where they are.
+#[test]
+fn the_line_the_arrows_are_on_is_marked_in_a_list_a_press_opened() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Home);
+    marked(&runtime, "access:approval-required");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "access:auto-accept-edits");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "access:auto");
+
+    let mut runtime = scene("model-provider-missing");
+    click(&mut runtime, "effort");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "option:effort:High");
+
+    let mut runtime = scene("start-modes");
+    // The scene has the list open: closed, and opened by a press.
+    click(&mut runtime, "env-mode");
+    click(&mut runtime, "env-mode");
+    stroke(&mut runtime, Key::Down);
+    marked(&runtime, "mode:New worktree");
+}
+
+#[test]
+fn the_access_list_says_what_the_line_the_keyboard_is_on_allows() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Home);
+    assert_eq!(says(&runtime), "Ask before commands and file changes.");
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(
+        says(&runtime),
+        "Auto-approve edits, ask before other actions."
+    );
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(
+        says(&runtime),
+        "Supported providers approve routine actions; others still ask."
+    );
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(says(&runtime), "Allow commands and edits without prompts.");
+    stroke(&mut runtime, Key::Enter);
+    // Opened again, it says what the chosen one allows.
+    click(&mut runtime, "access");
+    assert_eq!(says(&runtime), "Allow commands and edits without prompts.");
+}
+
+/// One line of the access list is marked, the sentence is of it, and Return takes it.
+fn return_takes_access(runtime: &mut Runtime<App>, line: &str, sentence: &str) {
+    on(runtime, line);
+    marked(runtime, line);
+    assert_eq!(says(runtime), sentence);
+    let words = label(runtime, line);
+    stroke(runtime, Key::Enter);
+    assert!(runtime.find(line).is_none(), "the list is gone");
+    assert_eq!(label(runtime, "access"), format!("Access: {words}"));
+}
+
+const ASKS: &str = "Ask before commands and file changes.";
+const EDITS: &str = "Auto-approve edits, ask before other actions.";
+const AUTO: &str = "Supported providers approve routine actions; others still ask.";
+
+/// The mark is one for the pointer and the arrows, as the web app's highlight.
+#[test]
+fn a_pointer_that_moves_takes_the_mark_and_return_takes_the_marked_line() {
+    let mut runtime = scene("new-thread");
+    // Right after it opens, with no arrow yet.
+    click(&mut runtime, "access");
+    let chosen = focused(&runtime);
+    marked(
+        &runtime,
+        &format!(
+            "access:{}",
+            chosen.rsplit("access:").next().expect("a line")
+        ),
+    );
+    stroke(&mut runtime, Key::Home);
+    return_takes_access(&mut runtime, "access:approval-required", ASKS);
+
+    // After an arrow.
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Down);
+    return_takes_access(&mut runtime, "access:auto-accept-edits", EDITS);
+
+    // The pointer moved on another line.
+    click(&mut runtime, "access");
+    points_at(&mut runtime, "access:auto");
+    return_takes_access(&mut runtime, "access:auto", AUTO);
+
+    // It left the list: the mark stays where the keyboard is.
+    click(&mut runtime, "access");
+    points_at(&mut runtime, "access:approval-required");
+    points_at(&mut runtime, "access-says");
+    runtime.pointer_move(1.0, 1.0);
+    settle(&mut runtime);
+    return_takes_access(&mut runtime, "access:approval-required", ASKS);
+
+    // The arrows after the pointer, which rests where it was.
+    click(&mut runtime, "access");
+    points_at(&mut runtime, "access:auto");
+    stroke(&mut runtime, Key::Up);
+    return_takes_access(&mut runtime, "access:auto-accept-edits", EDITS);
+
+    // Opened by the keyboard: one mark from the start, and the pointer moves it.
+    shortcut(&mut runtime, 'a');
+    marked(&runtime, "access:auto-accept-edits");
+    points_at(&mut runtime, "access:auto");
+    return_takes_access(&mut runtime, "access:auto", AUTO);
+}
+
+/// The list comes up under a pointer that does not move: the mark is on the chosen line.
+#[test]
+fn a_pointer_that_rests_where_a_list_opens_leaves_the_mark() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    stroke(&mut runtime, Key::Home);
+    stroke(&mut runtime, Key::Enter);
+    click(&mut runtime, "access");
+    points_at(&mut runtime, "access:auto-accept-edits");
+    let at = runtime.find("access:auto-accept-edits").is_some();
+    assert!(at);
+    stroke(&mut runtime, Key::Escape);
+    // Opened by the keyboard: the pointer stays where that line was, and is now again.
+    shortcut(&mut runtime, 'a');
+    return_takes_access(&mut runtime, "access:approval-required", ASKS);
+}
+
+/// The lists of the strip have the same one mark.
+#[test]
+fn a_pointer_that_moves_takes_the_mark_in_the_lists_of_the_strip() {
+    let mut runtime = scene("start-modes");
+    // The scene has the list open: closed, and opened by a press.
+    click(&mut runtime, "env-mode");
+    click(&mut runtime, "env-mode");
+    marked(&runtime, "mode:Current checkout");
+    points_at(&mut runtime, "mode:New worktree");
+    marked(&runtime, "mode:New worktree");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(label(&runtime, "env-mode"), "Work in: New worktree");
+
+    let mut runtime = scene("spread");
+    shortcut(&mut runtime, 'h');
+    marked(&runtime, "run-on:auto");
+    let elements = runtime.elements();
+    let machine = elements
+        .iter()
+        .filter_map(|one| one.key.clone())
+        .find(|key| key.starts_with("run-on:env-"))
+        .expect("a machine");
+    points_at(&mut runtime, &machine);
+    marked(&runtime, &machine);
+    stroke(&mut runtime, Key::Enter);
+    assert!(!label(&runtime, "run-on").contains("Auto"));
+
+    let mut runtime = scene("start-repositories");
+    click(&mut runtime, "repositories");
+    click(&mut runtime, "repositories");
+    let before = label(&runtime, "repositories");
+    // All are chosen as the scene opens, so "Select all" is off.
+    points_at(&mut runtime, "repository-none");
+    marked(&runtime, "repository-none");
+    stroke(&mut runtime, Key::Enter);
+    assert_ne!(label(&runtime, "repositories"), before);
+}
+
+/// The list of refs keeps the keyboard in its search: the lit line is what moves.
+#[test]
+fn a_pointer_that_moves_lights_a_ref_and_return_takes_the_lit_one() {
+    let mut runtime = scene("start-refs");
+    click(&mut runtime, "base-branch");
+    shortcut(&mut runtime, 'g');
+    refs_arrive(&mut runtime);
+    on(&runtime, "ref-search/value/input");
+    points_at(&mut runtime, "ref:main");
+    marked(&runtime, "ref:main");
+    // Typing lights the first of what is left, under a pointer that rests on a line.
+    letter(&mut runtime, "a");
+    refs_arrive(&mut runtime);
+    let elements = runtime.elements();
+    let first = elements
+        .iter()
+        .filter_map(|one| one.key.clone())
+        .find(|key| key.starts_with("ref:"))
+        .expect("a ref");
+    assert_eq!(first, "ref:feat/fog-signal");
+    marked(&runtime, &first);
+    points_at(&mut runtime, "ref:main");
+    marked(&runtime, "ref:main");
+    // Off the list, the light stays on it.
+    runtime.pointer_move(1.0, 1.0);
+    settle(&mut runtime);
+    marked(&runtime, "ref:main");
+    on(&runtime, "ref-search/value/input");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(
+        label(&runtime, "base-branch"),
+        "Base branch: From main (remote)"
+    );
+
+    // The branch list under the message field.
+    let mut runtime = scene("tools");
+    shortcut(&mut runtime, 'g');
+    // Until the session's rights are known no line can be taken, and none is marked.
+    permits(&mut runtime, &ALL_RIGHTS);
+    points_at(&mut runtime, "branch:main");
+    marked(&runtime, "branch:main");
+    on(&runtime, "ref-search/value/input");
+    stroke(&mut runtime, Key::Enter);
+    let (_, switched) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(switched.payload["refName"], "main");
+}
+
 /// The project of the new thread that is open.
 fn project(runtime: &Runtime<App>) -> String {
     let draft = runtime.state.main().and_then(|main| main.new_draft());
