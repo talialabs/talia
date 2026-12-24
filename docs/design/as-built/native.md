@@ -1482,7 +1482,9 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
+  row of places (`Trail`) is the window's and each place has its server: one of another server
+  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
 - Each server has its own tabs. Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.

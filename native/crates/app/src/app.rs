@@ -454,9 +454,10 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads and pages left behind, and those gone back from.
-    past: Vec<going::Place>,
-    ahead: Vec<going::Place>,
+    /// Threads and pages left behind, and those gone back from: of every server, the window's.
+    trail: going::Trail,
+    /// The environment of this screen's server, which its places carry.
+    machine: String,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have
@@ -1020,6 +1021,8 @@ impl App {
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);
         main.quotes.environment.clone_from(&environment_id);
+        main.trail = self.window.trail.clone();
+        main.machine.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
         main.load_tabs(self.store.clone(), environment_id.clone());
@@ -1683,8 +1686,8 @@ impl Main {
             working_open: None,
             snoozed_open: None,
             settled_open: None,
-            past: Vec::new(),
-            ahead: Vec::new(),
+            trail: going::Trail::default(),
+            machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
             came_back: HashMap::new(),
