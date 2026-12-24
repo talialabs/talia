@@ -207,6 +207,49 @@ fn a_token_is_typed_hidden_sent_once_and_stays_until_the_server_takes_it() {
 }
 
 #[test]
+fn each_row_keeps_its_own_token_and_sends_only_that() {
+    const TRACKERS: &str = "lin_api_of_the_account";
+    const HOSTS: &str = "ghp_of_the_host";
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "tracker:linear:");
+    type_token(&mut runtime, TRACKERS);
+    press(&mut runtime, "host:github");
+    assert_eq!(typed(&runtime), "", "nothing of the other row");
+    type_token(&mut runtime, HOSTS);
+    press(&mut runtime, "tracker:linear:");
+    assert_eq!(typed(&runtime), TRACKERS);
+    assert!(!shown(&runtime).contains(HOSTS));
+    press(&mut runtime, "save-token");
+    let calls = sent(&runtime, trackers::CONNECT);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["tracker"], "linear");
+    assert_eq!(calls[0]["token"], TRACKERS);
+    assert!(!calls[0].to_string().contains(HOSTS));
+
+    // The answer finds the row's form after another was opened.
+    press(&mut runtime, "host:github");
+    assert_eq!(typed(&runtime), HOSTS);
+    let refused = Refusal {
+        tag: "IssueTrackerConnectionError".to_owned(),
+        text: json!({"detail": "Not this one."}).to_string(),
+    };
+    looked_again(&mut runtime, trackers::CONNECT, Err(refused));
+    assert_eq!(typed(&runtime), HOSTS);
+    press(&mut runtime, "tracker:linear:");
+    assert_eq!(typed(&runtime), TRACKERS);
+    assert!(says(&runtime, "Not this one."));
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "save-token");
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0]["patch"]["sourceControlHosts"]["github"]["tokens"],
+        json!({"github.com": HOSTS})
+    );
+    assert!(!calls[0].to_string().contains(TRACKERS));
+}
+
+#[test]
 fn without_a_connection_the_press_fails_beside_the_field() {
     let mut runtime = scene("source-control-token");
     type_token(&mut runtime, SECRET);

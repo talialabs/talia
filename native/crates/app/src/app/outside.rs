@@ -833,6 +833,7 @@ impl Main {
                 || self.mcp_wizard().is_some()
                 || self.sign_in_dialog().is_some()
                 || self.tracker_form().is_some()
+                || self.has_tracker_drafts()
                 || self.secret_editor().is_some()
                 || self.device_editor().is_some()
                 || self.cloud_editor().is_some()
