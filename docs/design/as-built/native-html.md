@@ -13,9 +13,14 @@ cannot show as a browser does.
   page wants of the app (cursor, link, copy, paste, words of a `title`); `changes` and `paint` give
   the rows that look different and their pixels. Nothing is ever fetched. Time is the caller's.
   `prelude.js` has the browser functions Blitz's scripts lack.
-- `Unsupported` refuses a page: elements and styles without a counterpart (`<canvas>`, `<video>`,
-  `<select>`, container queries, 3D), an address outside the page, a script that fails or never
-  ends.
+- `canvas.js` and `canvas/`: `<canvas>` with `getContext("2d")`, `OffscreenCanvas` and `ImageBitmap`.
+  The objects scripts see are JavaScript and remember what was set; each drawing goes through
+  `__blitz_host` (`vendor/blitz-vibey-script`) into a recorded scene, which is painted when the page
+  or a script looks at it (`getImageData`, another canvas), with the painter pages have.
+- `Unsupported` refuses a page: elements and styles without a counterpart (`<video>`, `<select>`,
+  a slider that is styled part by part, container queries, 3D), WebGL and filters on a canvas, an
+  address outside the page, a script that fails or never ends. A file beside the page
+  (`css/style.css`) is not outside: a browser that has the same text cannot find it either.
 - `native/crates/app/src/page`: the worker, `talia-native --page-worker`. One process for all pages
   of a server, as the PDF view has one: asked on its standard input, answers on its output
   (`wire.rs`). It names the page it works on (`Said::At`), also for a timer, layout and painting, and
@@ -29,8 +34,9 @@ cannot show as a browser does.
   twice is the server's picture for as long as the app runs; when the process ends by itself three
   times in a row before anything was painted, all pages are.
 - `own_page_view.rs`: strips as `Pixels`, one of theirs to one of the screen's, and the mouse, wheel
-  and keys to the page. `page_look.rs` turns the app's look into the page's CSS variables.
-- `native/vendor/{blitz-dom,blitz-paint,parley_web}`: Blitz with what the pages needed; each
+  and keys to the page. Keys are the app's, but for a field for text, a focused slider and a page
+  whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the app's look into the page's CSS variables.
+- `native/vendor/{blitz-dom,blitz-paint,blitz-vibey-script,parley_web}`: Blitz with what the pages needed; each
   `README.md` lists the differences.
 
 A page may open a link, write to the clipboard or read it only right after a press in it.
@@ -41,8 +47,9 @@ Against Chromium 159, 181 pages of real conversations at 728 pixels, on the devb
 here, 2 are refused (`<canvas>`, a script file that is not there). The places of all elements and the
 pictures were compared for 180 of them.
 
-`tests/pages` has six made-up pages with the places Chromium gives their elements at two widths
-(`record.mjs` makes them anew); `tests/it` holds the crate to them.
+`tests/pages` has seven made-up pages with the places Chromium gives their elements at two widths
+(`record.mjs` makes them anew); `tests/it` holds the crate to them. `canvas.html` draws all that can be
+drawn on a canvas and writes down the colours of it, which are held against Chromium's.
 
 From the page's text to its pixels at two per point: 13 ms in the median of the 179, 90 ms at the 95th
 percentile, 242 ms at most. On 56 of them: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms
@@ -62,6 +69,8 @@ engine ready before the next page comes (`engine.rs`), and starts when a page's 
 - What a script puts into the page is looked at once, when the page is opened: a `<select>` that a
   press or a timer brings later is drawn as well as it goes.
 - A page has no scroll of its own: it is as tall as it is, also when enlarged.
+- A canvas: `toBlob` gives none, small capitals are plain letters, and colours in other spaces are
+  read back as sRGB.
 
 ## Surprises
 

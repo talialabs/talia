@@ -3,9 +3,9 @@
 The crate `packages/blitz-dom` of [Blitz](https://github.com/DioxusLabs/blitz) (MIT or Apache-2.0,
 see `LICENSE-MIT` and `LICENSE-APACHE`) at revision `5a130bcb418d6d51215196f982bf7b26a73d4512`, the
 one `native/Cargo.toml` pins. `[patch]` there puts it in place of the crate from git, together with
-`blitz-paint` and `parley_web` beside it: the three belong together.
+`blitz-paint`, `blitz-vibey-script` and `parley_web` beside it: they belong together.
 
-**Delete the three folders and their `[patch]` when Blitz draws what is listed here.** When the
+**Delete the four folders and their `[patch]` when Blitz draws what is listed here.** When the
 pinned revision moves, copy the crates again and put these changes on them;
 `diff -r <Blitz>/packages/blitz-dom/src src` shows them.
 
@@ -26,6 +26,10 @@ hundred pages of agents next to each other.
 - `innerHTML` is written as HTML is read: no `<i/>`, and styles an element has are left as they are.
 - Controls: the sizes and colours Chromium gives them (`assets/default.css`), placeholders, fields
   that stand on the line with their text.
+- Sliders (`node/range.rs`): `<input type=range>` with the mouse and the keys, `input` and `change`.
+- `accent-color`, which the style engine does not know: it is kept as a custom property
+  (`color.rs`).
+- An `<img>` that a script makes loads its picture before it is put into the page, and once.
 - `<details>` hides the text in it when closed and has its triangle; `<q>` has its marks;
   `<ol type="a">` its letters.
 - Rectangles that scripts ask for: inline elements are as tall as their font, table rows as wide

@@ -26,7 +26,10 @@ fn hover(page: &mut Page, mouse: Mouse) -> Vec<Told> {
 }
 
 fn click(page: &mut Page, mouse: Mouse) -> Vec<Told> {
-    let now = Duration::from_millis(20);
+    click_at(page, mouse, Duration::from_millis(20))
+}
+
+fn click_at(page: &mut Page, mouse: Mouse, now: Duration) -> Vec<Told> {
     let down = Mouse {
         buttons: 1,
         ..mouse
@@ -259,7 +262,8 @@ fn a_slider_that_was_pressed_takes_the_arrow_keys() {
         "click 10 input 15 change 15 input 50 change 50 input 45 change 45 "
     );
     let text = place(&mut page, "p");
-    assert!(click(&mut page, middle(text)).contains(&Told::Keys(false)));
+    let told = click_at(&mut page, middle(text), Duration::from_millis(60));
+    assert!(told.contains(&Told::Keys(false)), "{told:?}");
 }
 
 #[test]

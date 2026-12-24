@@ -3,6 +3,7 @@
 //! `<html file> <width> <dark|light> <scale> <png file>`; one JSON line back for each. After the
 //! file may stand what a person then does, and there is a picture after each (`<png file>.1.png`):
 //! `move:x,y`, `click:x,y`, `down:x,y`, `drag:x,y`, `up:x,y`, `wheel:x,y,down`, `key:name`.
+//! `play:ms` lets it run for so long, painting what changes, and says how long each picture took.
 
 use std::io::{BufRead as _, Write as _};
 use std::sync::Arc;
@@ -35,6 +36,26 @@ struct Tools {
 impl Tools {
     fn now(&self) -> Duration {
         self.began.elapsed()
+    }
+
+    /// Runs a page and paints it as the app does.
+    fn play(&mut self, page: &mut Page, clock: &mut Duration, until: Duration) -> String {
+        let mut took = Vec::new();
+        let mut pixels = Vec::new();
+        while let Some(next) = page.wakes_at().filter(|next| *next <= until) {
+            *clock = next.max(*clock);
+            let start = Instant::now();
+            page.tick(*clock);
+            if let Some(rows) = page.changes() {
+                page.paint(&mut self.painter, rows, &mut pixels);
+            }
+            took.push(since(start));
+        }
+        *clock = until;
+        took.sort_by(f64::total_cmp);
+        let of = |part: usize| took.get(took.len() * part / 100).copied().unwrap_or(0.0);
+        let count = took.len();
+        format!("{count} pictures, median {} ms, 95% {} ms", of(50), of(95))
     }
 
     fn page(&mut self, line: &str) -> Option<serde_json::Value> {
@@ -74,6 +95,11 @@ impl Tools {
             let mut clock = self.now();
             let mut hints = Vec::new();
             for (number, act) in acts.iter().enumerate() {
+                if let Some(time) = act.strip_prefix("play:") {
+                    let until = clock + Duration::from_millis(time.parse().ok()?);
+                    hints.push(self.play(&mut page, &mut clock, until));
+                    continue;
+                }
                 act_out(&mut page, act, &mut clock)?;
                 hints.extend(page.told().iter().map(|told| format!("{told:?}")));
                 let tall = page.pixels().1;
