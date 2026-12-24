@@ -55,7 +55,8 @@ neither, as upstream.
   kept for an hour. So is how it was installed, which an update finds out
   afresh.
 - `run.rs`: one update at a time for an installation, not while one of its
-  agents works, with upstream's messages in the snapshot's `updateState`. The
+  agents starts or writes a title, nor while Codex works (a turn of the others goes
+  on with what it loaded, as upstream), with upstream's messages in the snapshot's `updateState`. The
   installer goes on when the client leaves, and is killed when the server stops,
   as upstream. A release that the model manifest rates broken or unsupported is
   not installed. Homebrew is asked again after the wait, and talia does not

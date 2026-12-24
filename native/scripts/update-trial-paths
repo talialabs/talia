@@ -54,6 +54,8 @@ native/scripts/server-programs
 native/scripts/cut
 scripts/release
 .github/workflows/cut.yml
+.github/workflows/version.yml
+.github/workflows/sign.yml
 .github/workflows/release.yml
 # Rune, what else is built in, the toolchain and cargo's settings.
 native/vendor

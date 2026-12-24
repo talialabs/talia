@@ -1233,6 +1233,7 @@ async fn an_instance_whose_turn_runs_keeps_its_process() {
     let world = World::new();
     let session = world.open("thread:1", S).await;
     session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    assert!(world.manager.at_work(&[id("codex")]).await);
     world.manager.release_idle(&[id("codex")]).await;
     assert!(world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 0);
@@ -1353,7 +1354,7 @@ fn delegated_child(world: &World, delivery: &str) {
 }
 
 /// Claude, like the others but Codex, keeps the program it loaded, so that an
-/// update need not end it, nor wait for what it left running.
+/// update need not end it, nor wait for its turn or what it left running.
 #[tokio::test]
 async fn an_update_leaves_the_sessions_of_other_drivers_alone() {
     let world = World::new();
@@ -1361,13 +1362,31 @@ async fn an_update_leaves_the_sessions_of_other_drivers_alone() {
         behaviour.driver = Some("claudeAgent");
         behaviour.process_works = true;
     });
-    world.open("thread:1", S).await;
+    let session = world.open("thread:1", S).await;
     let instances = [id("codex")];
+    assert!(!world.manager.at_work(&instances).await);
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
     assert!(!world.manager.at_work(&instances).await);
     world.behave(|behaviour| behaviour.process_works = false);
     world.manager.release_idle(&instances).await;
     assert!(world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 0);
+
+    // Its next turn goes on with it while the program is replaced; a session
+    // that has no process yet waits.
+    let held = world.manager.hold_instances(&instances);
+    assert!(world.manager.open(opening("thread:1", S)).await.is_ok());
+    assert!(!world.manager.at_work(&instances).await);
+    assert_eq!(world.agents(), 1);
+    let other = "session:2";
+    let mut waits = std::pin::pin!(world.manager.open(opening("thread:2", other)));
+    assert!(waits.as_mut().now_or_never().is_none());
+    world.settle().await;
+    assert!(waits.as_mut().now_or_never().is_none());
+    assert_eq!(world.agents(), 1);
+    drop(held);
+    assert!(waits.await.is_ok());
+    assert_eq!(world.agents(), 2);
 }
 
 /// One that was opening when the hold came would outlive the update unseen.

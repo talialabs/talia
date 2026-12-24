@@ -1,5 +1,6 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
+use std::any::Any;
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
 use super::{Live, Shared, TEN_SECONDS, compaction, history, required_native_id};
-use crate::adapter::{Adapter, driver};
+use crate::adapter::{Adapter, driver, protocol};
 use crate::catalog::{Catalog, Selection};
 use crate::chrome;
 use crate::exit::Exit;
@@ -42,6 +43,23 @@ use crate::tail;
     "Claude is still running background agents or commands, and this model or setting change would end them. Wait for them to finish, or press Stop, then send the message again."
 )]
 struct BackgroundWorkBlocksReplacement;
+
+/// A native thread whose CLI was closed for a new one that has not come: with
+/// it goes what the old one still ran, also when the turn is stopped meanwhile.
+struct Lost<'a> {
+    session: &'a Arc<Shared>,
+    native: Option<&'a str>,
+}
+
+impl Drop for Lost<'_> {
+    fn drop(&mut self) {
+        if let Some(native) = self.native {
+            let abandon =
+                |state: &mut super::State, now| state.events.abandon_background(native, now);
+            self.session.update(abandon);
+        }
+    }
+}
 
 /// How long a turn waits to hear whether Claude in Chrome is there.
 const CHROME_WAIT: Duration = Duration::from_millis(250);
@@ -608,21 +626,28 @@ impl Shared {
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
+        let mut lost = Lost {
+            session: self,
+            native: replaced.then_some(native),
+        };
+        // As upstream: an update of the program waits for the start of a CLI, not
+        // for its turn, and the start waits while it is replaced.
+        let entered = self.enter().await?;
         let program = self.program().await;
         let servers = mcp.as_ref().map_or(&[][..], |mcp| &mcp.servers);
         let thread = Some(&input.thread_id);
         let launched = self
             .launch(thread, options, servers, Some(phase), &mut None)
             .await;
-        if launched.is_err() && replaced {
-            self.update(|state, now| state.events.abandon_background(native, now));
-        }
+        drop(entered);
         let Launched {
             query,
             messages,
             ended,
             left_out,
         } = launched?;
+        lost.native = None;
+        drop(lost);
         for server in &left_out {
             let Adapter { id, host, .. } = &*self.adapter;
             (host.mcp).failed_to_start(&input.thread_id, id, server, None);
@@ -693,6 +718,19 @@ impl Shared {
         tokio::select! {
             found = look => found.unwrap_or(false),
             () = late => false,
+        }
+    }
+
+    /// Waits while the instance's program is replaced, then keeps it from being
+    /// replaced until the guard drops (`ProviderInstallationGate.execute`).
+    async fn enter(&self) -> Result<Option<Box<dyn Any + Send + Sync>>, Cause> {
+        let Some(sessions) = &self.adapter.host.sessions else {
+            return Ok(None);
+        };
+        tokio::select! {
+            biased;
+            entered = sessions.enter_instance(&self.adapter.id) => Ok(Some(entered)),
+            () = self.ended.cancelled() => Err(cause(protocol("The session closed"))),
         }
     }
 

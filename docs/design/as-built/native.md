@@ -3976,6 +3976,9 @@ Missing:
 
 ## A page an agent showed, run
 
+Pages are drawn on this computer: [native-html.md](native-html.md). What follows is for those that
+cannot be, which are pictures of the server's browser.
+
 Pointing at (or pressing) the still picture runs the page: `app/live_html.rs`,
 `live_html_view.rs`, `client/src/html.rs` (`live_path`, `told`). The pictures of the server's
 browser lie over the still ones and take the pointer, wheel and keys. A page that moved when it
@@ -4873,12 +4876,12 @@ in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
 
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
 
-- **Where:** the top of the list (mark and drawn name, one picture called "talia"), the first pairing screen and the
-  welcome (the mark), About (both). In a list narrower than 255 the mark stands alone; the web app keeps its name in
-  sight too, by not letting the list get narrower than it.
-- **The mark's cut is open** while a thread of the list works or starts, on any server in the list. It is one drawing
-  in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced motion to stop. The opening and
-  the blink of `mark-opens.gif` are not built.
+- **Where:** the drawn name with タリア under it (`name-ja.svg`), one picture called "talia", at the top of the list, on the
+  first pairing screen, the welcome and About. In a list narrower than 255 there is no room for it: the mark, the t, stands
+  there instead; the web app keeps its name in sight too, by not letting the list get narrower than it.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow list
+  shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
+  motion to stop. The opening and the blink of `mark-opens.gif` are not built.
 - **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
   and `assets/icon.svg` beside it. Tried without a window only.

@@ -153,7 +153,13 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
                 .min_w(0.0)
                 .gap(8.0)
                 .child(el().h(18.0).center().child(mark))
-                .child(line(words, color).role("status").min_w(0.0)),
+                .child(
+                    line(words, color)
+                        .role("status")
+                        .grow(1.0)
+                        .flex_basis(0.0)
+                        .min_w(0.0),
+                ),
         )
 }
 

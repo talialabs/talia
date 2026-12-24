@@ -19,8 +19,8 @@ drawings! {
     MARK_DARK "mark-dark"
     OPEN "mark-open"
     OPEN_DARK "mark-open-dark"
-    NAME "name"
-    NAME_DARK "name-dark"
+    NAME "name-ja"
+    NAME_DARK "name-ja-dark"
 }
 
 /// `assets/icon.svg`, as `native/scripts/mac-icon` drew it.
@@ -32,8 +32,8 @@ type Part = [f32; 4];
 
 /// The mark, closed or open: both files draw it in the same place.
 const MARK_PART: Part = [0.0, 0.0, 64.0, 64.0];
-/// The name's letters, without the room that the file leaves around them.
-const NAME_PART: Part = [-17.5, -6.0, 153.0, 52.8];
+/// The name with タリア under it, without the room that the file leaves around them.
+const NAME_PART: Part = [-17.5, -6.0, 153.1, 74.0];
 
 /// This part of a drawing, so high; what the file has around it lies outside the element.
 fn part(drawing: &'static Icon, [left, top, wide, high]: Part, height: f32) -> El {
@@ -46,7 +46,7 @@ fn part(drawing: &'static Icon, [left, top, wide, high]: Part, height: f32) -> E
         .child(icon(drawing, square * scale).absolute((x - left) * scale, (y - top) * scale))
 }
 
-/// The mark. Its cut is open while agents work.
+/// The mark, for a list too narrow for the logo. Its cut is open while agents work.
 pub(crate) fn mark(look: &Look, height: f32, open: bool) -> El {
     let drawing = match (open, look.kit.dark) {
         (false, false) => &MARK,
@@ -57,26 +57,20 @@ pub(crate) fn mark(look: &Look, height: f32, open: bool) -> El {
     part(drawing, MARK_PART, height).key(if open { "mark-open" } else { "mark" })
 }
 
-/// The name as it is drawn.
+/// The logo: the name as it is drawn, with タリア under it.
 pub(crate) fn name(look: &Look, height: f32) -> El {
     let drawing = if look.kit.dark { &NAME_DARK } else { &NAME };
-    part(drawing, NAME_PART, height)
+    part(drawing, NAME_PART, height).key("name")
 }
 
-/// The mark over the title of a first screen.
+/// The logo over the title of a first screen.
 pub(crate) fn large(look: &Look) -> El {
-    named(row().key("logo").child(mark(look, 44.0, false)))
+    named(row().key("logo").child(name(look, 64.0)))
 }
 
-/// The mark and the name, for the About page.
+/// The logo of the About page.
 pub(crate) fn whole(look: &Look) -> El {
-    let both = row()
-        .key("logo")
-        .gap(18.0)
-        .items_center()
-        .child(mark(look, 52.0, false))
-        .child(name(look, 46.0));
-    named(both)
+    named(row().key("logo").child(name(look, 80.0)))
 }
 
 /// The app's icon on its windows, for a Linux desktop without the package's desktop entry. A Mac has

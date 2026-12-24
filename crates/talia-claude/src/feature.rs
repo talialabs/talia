@@ -46,6 +46,7 @@ impl Feature for ClaudeFeature {
             settings: app.wants::<dyn SettingsReader>(),
             scopes: app.wants::<AgentScopes>(),
             reads: app.wants::<dyn Reads>(),
+            sessions: app.wants::<dyn Sessions>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -96,6 +97,7 @@ struct Driver {
     settings: Want<dyn SettingsReader>,
     scopes: Want<AgentScopes>,
     reads: Want<dyn Reads>,
+    sessions: Want<dyn Sessions>,
     factory: OnceLock<ClaudeFactory>,
 }
 
@@ -125,6 +127,7 @@ impl Driver {
                     .map(|it| (**it).clone())
                     .unwrap_or_default(),
                 reads: self.reads.get().cloned(),
+                sessions: self.sessions.get().cloned(),
                 models: Arc::clone(&self.models),
                 ..host
             })

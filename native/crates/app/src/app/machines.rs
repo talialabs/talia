@@ -1096,6 +1096,8 @@ impl App {
             changed |= main.hear_while_away();
             main.gone_while_away();
             changed |= main.hear_pictures();
+            main.hear_pages(now);
+            main.own_page_tick(now);
         }
         changed
     }
@@ -1121,6 +1123,7 @@ impl Main {
         });
         old.stop_writing();
         old.close_live_pages();
+        old.stop_own_pages();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
             old.park();

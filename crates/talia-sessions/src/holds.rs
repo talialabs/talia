@@ -1,6 +1,7 @@
 //! Instances whose program is being replaced
-//! (`ProviderInstallationGate.ts`): while one is held, no session of it opens or
-//! is taken up again, and one that was already opening counts as work.
+//! (`ProviderInstallationGate.ts`): while one is held, no process of it starts
+//! and no session of Codex is taken up again, and one that was already opening
+//! counts as work.
 
 use std::collections::HashMap;
 use std::sync::Arc;

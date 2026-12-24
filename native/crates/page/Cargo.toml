@@ -1,0 +1,35 @@
+[package]
+name = "talia-native-page"
+version = "0.0.0"
+description = "Lays out, runs and paints the HTML pages an agent shows, without a browser"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyrender.workspace = true
+anyrender_vello_cpu.workspace = true
+blitz-dom.workspace = true
+blitz-html.workspace = true
+blitz-paint.workspace = true
+blitz-traits.workspace = true
+blitz-vibey-script.workspace = true
+cursor-icon.workspace = true
+data-url.workspace = true
+fontique.workspace = true
+keyboard-types.workspace = true
+kurbo.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+peniko.workspace = true
+png.workspace = true
+rune-text-fonts.workspace = true
