@@ -178,6 +178,16 @@ impl Update {
         self.can_retry = false;
     }
 
+    /// The version that was found or fetched is not to be installed any more.
+    pub fn withdrawn(&mut self) {
+        self.available = None;
+        self.downloaded = None;
+        self.refused = None;
+        self.percent = None;
+        self.can_retry = false;
+        self.settle(Status::UpToDate, None, None);
+    }
+
     pub fn install_failed(&mut self, message: &str) {
         self.settle(Status::Downloaded, Some(message), Some(Failed::Install));
         self.can_retry = true;

@@ -39,7 +39,7 @@ pub struct Versions {
     /// The folder to look in. None: nowhere.
     pub folder: Option<PathBuf>,
     /// None: there is no such folder.
-    look: Latest<Option<Option<Newer>>>,
+    look: Latest<Option<Seen>>,
     due: Option<Millis>,
     /// What the version that lies ready asks for. None: it is not out of a folder.
     pub(super) needs: Option<Needs>,
@@ -49,6 +49,17 @@ pub struct Versions {
     waits: Option<Option<Millis>>,
     /// Until when dictated words are waited for.
     words: Option<Millis>,
+    /// The person was told that the version that runs is withdrawn.
+    told_of_this: bool,
+}
+
+/// What the folder says at one look.
+struct Seen {
+    newest: Option<Newer>,
+    /// The version that was fetched is withdrawn, and why.
+    fetched: Option<(String, String)>,
+    /// Why the version that runs is.
+    this: Option<String>,
 }
 
 impl Versions {
@@ -204,11 +215,19 @@ impl App {
         if let Some(found) = state.versions.look.take() {
             let next = if found.is_some() { LOOK } else { RARELY };
             state.versions.due = Some(now + next);
-            let found = found.flatten();
-            changed = self.releases.in_folder != found;
+            let (found, fetched, this) = match found {
+                Some(seen) => (seen.newest, seen.fetched, seen.this),
+                None => (None, None, None),
+            };
+            let withdrawn = fetched.is_some_and(|(version, why)| self.withdraw(&version, why));
+            self.say_this_is_withdrawn(this);
+            let state = &self.updater;
+            let update = state.update.as_ref();
+            changed = withdrawn || self.releases.in_folder != found;
             // Also one that was found while an earlier one was fetched.
-            let is_new = { found.as_ref() }
-                .is_some_and(|found| update.available.as_ref() != Some(&found.version));
+            let is_new = { found.as_ref() }.is_some_and(|found| {
+                update.is_some_and(|update| update.available.as_ref() != Some(&found.version))
+            });
             self.releases.in_folder = found;
             if changed || is_new {
                 self.update_looked();
@@ -218,14 +237,58 @@ impl App {
             state.versions.due = Some(now + RARELY);
             let (folder, this) = (folder.clone(), installed.this.clone());
             let package = installed.package;
+            let fetched = state.release.as_ref().filter(|one| one.folder.is_some());
+            let fetched = fetched.map(|one| one.version.clone());
             state
                 .versions
                 .look
-                .request((folder, this), move |(folder, this)| {
-                    { folder.is_dir() }.then(|| versions::newest(&folder, &this, package))
+                .request((folder, this, fetched), move |(folder, this, fetched)| {
+                    let withdrawn = |version: &str| versions::withdrawn(&folder, version);
+                    { folder.is_dir() }.then(|| Seen {
+                        newest: versions::newest(&folder, &this, package),
+                        fetched: fetched.and_then(|one| withdrawn(&one).map(|why| (one, why))),
+                        this: withdrawn(&this),
+                    })
                 });
         }
         changed
+    }
+
+    /// Whoever put `version` there found it bad: it is not installed, whatever was pressed.
+    fn withdraw(&mut self, version: &str, why: String) -> bool {
+        let state = &mut self.updater;
+        // One on its way, or about to be installed, is asked about there.
+        if state.is_downloading() || state.preparing || state.watcher.is_some() {
+            return false;
+        }
+        let Some(update) = &mut state.update else {
+            return false;
+        };
+        if update.version() != Some(version) {
+            return false;
+        }
+        update.withdrawn();
+        state.ready = None;
+        state.release = None;
+        state.asking = false;
+        state.versions.needs = None;
+        state.versions.wait_no_more();
+        if let Some(main) = self.main_mut() {
+            let notice = Notice::warning(format!("Update {version} was withdrawn"));
+            main.notify(notice.text(why).lasting(SAID));
+        }
+        true
+    }
+
+    /// Nothing goes back by itself: the next version is on its way.
+    fn say_this_is_withdrawn(&mut self, why: Option<String>) {
+        let (Some(why), false) = (why, self.updater.versions.told_of_this) else {
+            return;
+        };
+        if let Some(main) = self.main_mut() {
+            main.notify(Notice::warning("The version you use was withdrawn").text(why));
+            self.updater.versions.told_of_this = true;
+        }
     }
 
     /// Once for every version out of a folder, and again when it can be installed after all.

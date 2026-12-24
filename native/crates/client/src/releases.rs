@@ -332,6 +332,15 @@ mod tests {
     }
 
     #[test]
+    fn a_version_between_two_trial_versions_has_their_number_and_one_more() {
+        let named = |last: &str| format!("0.1.0-rehearsal.{last}");
+        let goes = |this: &str, other: &str| offered(&named(this), &named(other));
+        assert!(goes("11", "11.4") && goes("11.4", "11.5") && goes("11.4", "12"));
+        assert!(goes("11.9", "11.10"));
+        assert!(!goes("11.5", "11.4") && !goes("11.4", "11") && !goes("12", "11.4"));
+    }
+
+    #[test]
     fn the_page_is_made_here_and_long_notes_are_cut() {
         let releases = [serde_json::json!({
             "tag_name": "v0.2.0",

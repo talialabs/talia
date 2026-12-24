@@ -19,7 +19,7 @@ use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
 use talia_native_client::updater::states::{Action, Status, Update};
 use talia_native_client::updater::swap::{self, Here, NotApplied, Start, Watcher};
-use talia_native_client::updater::versions::{Needs, needs};
+use talia_native_client::updater::versions::{Needs, needs, withdrawn};
 use talia_native_client::updater::{self, Failure, Package, Ready, attempts};
 
 use super::App;
@@ -483,8 +483,15 @@ impl App {
             state.preparing = false;
             return;
         };
+        let release = state.release.as_ref();
+        let folder = release.and_then(|release| release.folder.clone());
         self.update_job("update-prepare", move |_| {
             let Installed { package, app, this } = &installed;
+            let withdrawn = folder.and_then(|folder| withdrawn(&folder, &ready.version));
+            if let Some(why) = withdrawn {
+                let why = format!("It was withdrawn. {why}");
+                return Heard::Prepared(Err(Failure::Versions(why)));
+            }
             Heard::Prepared(swap::prepare(*package, app, this, &ready, &Here(*package)))
         });
     }

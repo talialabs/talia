@@ -3027,6 +3027,27 @@ Missing or not tried:
 - If the screen shows no frame of the new version within a minute (a locked Wayland session may not), it counts as not
   starting and the version before comes back.
 
+### Out of a folder on this computer
+
+`client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs, what was withdrawn),
+`app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
+`native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
+
+- It is the second `Source` of `fetch.rs`: only the bytes come from elsewhere. The archive is copied into the updater's own
+  folder and its sum taken there; everything after that is the way of a download, up to the watcher. Folder and files have to be
+  the user's own, writable by nobody else, and no links. The later of GitHub's newest and the folder's is offered.
+- What lies ready is asked with `--release-version` what it needs. It answers `talia-needs protocol <n>` on stderr (stdout is
+  compared whole by the versions before). Another protocol than a connected server's, or a server in the app whose
+  `service last-migration` differs from the one that runs, is refused aloud (`Needs::refusal`). A server that is not connected
+  at that moment is not known, so nothing is said of it.
+- One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
+  no agent has worked for five seconds.
+- `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
+  before the swap. For the version that runs it is only said.
+- **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
+  the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
+  fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+
 ## Settings: general, chat, threads and diffs (row 67)
 
 - `client/src/preferences.rs` holds the web app's list of settings (`preferences/items.json`,
