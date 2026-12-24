@@ -58,18 +58,6 @@ fn not_saved(error: impl std::fmt::Display) -> FeedbackRefusal {
     FeedbackRefusal::Failed("Could not save agent feedback.".to_owned())
 }
 
-/// What the machine itself says of its user, which no report may hold.
-fn machine() -> [String; 3] {
-    let home = std::env::home_dir().unwrap_or_default();
-    let home = home.to_string_lossy().into_owned();
-    let user = std::env::var("USER").unwrap_or_default();
-    let host = std::fs::read_to_string("/proc/sys/kernel/hostname");
-    #[cfg(target_os = "macos")]
-    let host = host.or_else(|_| talia_mac::host_name());
-    let host = host.unwrap_or_default();
-    [home, user, host.trim().to_owned()]
-}
-
 #[async_trait]
 impl AgentFeedback for Submit {
     fn offered(&self) -> bool {
@@ -107,7 +95,7 @@ impl AgentFeedback for Submit {
                 std::iter::once(thread.id.to_string()).chain(thread.private.iter().cloned())
             })
             .collect();
-        sensitive.extend(machine());
+        sensitive.extend(scrub::machine());
         let clean = |key: &str| scrub::scrub(text(key), &sensitive, FIELD).0;
         let fields = Fields {
             id: self.env.get().uuids.v7().to_string(),

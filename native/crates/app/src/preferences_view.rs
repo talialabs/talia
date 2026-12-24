@@ -493,7 +493,7 @@ fn search_text(app: &mut App) -> &mut TextEdit {
 }
 
 /// The arrows move over what was found, Escape empties the field before it closes the page.
-fn search_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -502,7 +502,10 @@ fn search_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
         Key::Up => main.move_setting(false),
         Key::Escape if !main.preferences.search.text.is_empty() => main.clear_search(),
         // The sidebar goes back to its strip of signs.
-        Key::Escape if main.preferences.search_wide => main.preferences.search_wide = false,
+        Key::Escape if main.preferences.search_wide => {
+            main.preferences.search_wide = false;
+            tx.focus("settings-search-open", false);
+        }
         _ => return false,
     }
     true

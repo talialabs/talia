@@ -14,7 +14,7 @@ mod run;
 use std::sync::Arc;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
@@ -24,6 +24,7 @@ use crate::app::{App, Main, Parting, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::sign_in_view::{button, over_window, strong, words};
+use crate::tables;
 use crate::tabs_view;
 
 /// The list beside the picked run.
@@ -1002,7 +1003,7 @@ fn linked(
 
 /// Markdown of a question or of an agent's reply.
 pub(crate) fn prose(look: &Look, key: String, words: &str) -> El {
-    look.typeset(Markdown::new(words), words)
+    look.typeset(tables::markdown(words, false), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)

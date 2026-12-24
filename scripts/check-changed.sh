@@ -98,21 +98,10 @@ elif [ -z "$packages" ]; then
 else
   scope=()
   for p in $packages; do scope+=(-p "$p"); done
-  echo "checking: $packages"
-fi
-[ $list -eq 0 ] || exit 0
-
-set -x
-if [ "$only" != tests ]; then
-  if [ "$packages" = "WORKSPACE" ]; then cargo fmt --all --check; else cargo fmt "${scope[@]}" --check; fi
-  "$root/scripts/heavy" cargo clippy "${scope[@]}" --all-targets -- -D warnings
-fi
-[ "$only" != lint ] || exit 0
-if grep -qE '^crates/[^/]+/src/.*\.rs$' <<<"$changed"; then
-  "$root/scripts/heavy" cargo test -q -p talia-source-rules --test it
+  [ $list -eq 1 ] || echo "checking: $packages"
 fi
 # These crates compare whole answers with upstream's, so what another crate puts into them shows only in their tests.
-if [ "$packages" != "WORKSPACE" ]; then
+if [ "$packages" != "WORKSPACE" ] && [ "$only" != lint ]; then
   while read -r crate readers; do
     grep -q "^crates/$crate/src/" <<<"$changed" || continue
     for reader in $readers; do [[ " $packages " == *" $reader "* ]] || { scope+=(-p "$reader"); packages="$packages $reader"; }; done
@@ -125,5 +114,16 @@ talia-fold talia-timeline talia-reads
 talia-timeline talia-thread-stream talia-reads talia-peers
 talia-run talia-thread-stream
 READERS
+fi
+[ $list -eq 0 ] || { [ "$packages" = "WORKSPACE" ] || echo "checking: $packages"; exit 0; }
+
+set -x
+if [ "$only" != tests ]; then
+  if [ "$packages" = "WORKSPACE" ]; then cargo fmt --all --check; else cargo fmt "${scope[@]}" --check; fi
+  "$root/scripts/heavy" cargo clippy "${scope[@]}" --all-targets -- -D warnings
+fi
+[ "$only" != lint ] || exit 0
+if grep -qE '^crates/[^/]+/src/.*\.rs$' <<<"$changed"; then
+  "$root/scripts/heavy" cargo test -q -p talia-source-rules --test it
 fi
 "$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"

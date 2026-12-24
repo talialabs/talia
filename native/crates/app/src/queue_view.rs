@@ -188,10 +188,11 @@ fn queued(
             ))
     });
     let run = one.run.clone();
-    let send =
+    let send = main.missing_folder().is_none().then(|| {
         word(look, "send-queued", "Send now").on_press(crate::keys::meant_for(move |main| {
             main.send_queued(&run);
-        }));
+        }))
+    });
     let blocked = main.edit_blocked().filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
@@ -219,7 +220,10 @@ fn queued(
         .on_press(crate::keys::meant_for(move |main| {
             main.queued(&run, false);
         }));
-    line.children(moves).child(send).child(edit).child(remove)
+    line.children(moves)
+        .children(send)
+        .child(edit)
+        .child(remove)
 }
 
 fn word(look: &Look, key: &str, words: &str) -> El {

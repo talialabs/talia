@@ -3664,6 +3664,15 @@ pub enum ForceStopRefusal {
     Failed(String),
 }
 
+/// The names this server knows that say whose it is: of its projects, threads,
+/// accounts and machines, for a text that must hold none. Not upstream's.
+/// `talia-report-names`.
+#[async_trait]
+pub trait PrivateNames: Send + Sync {
+    /// All of them, or none at all: a list that could not be read is an error.
+    async fn names(&self) -> Result<Vec<String>, Cause>;
+}
+
 /// Whether agents are offered `t3_feedback`, and clients the capability
 /// `agentFeedback`. Off, because the web app's card asks whether to send the
 /// report to the T3 team and says it was sent, in words talia cannot change,

@@ -199,6 +199,7 @@ mod tests {
             .into(),
             older: Older::None,
             loaded: true,
+            behind: false,
             problem: None,
             queued: Arc::default(),
             rewind: Default::default(),
