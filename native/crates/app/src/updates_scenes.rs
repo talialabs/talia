@@ -31,9 +31,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("updates-window-failed", |app| {
         window(app, false);
-        let why = "Server update failed: The download did not finish.";
+        // Longer than the window is wide, and with the machine on a line of its own.
+        let why = "Codex: Active turns or a running server are using this provider. Finish or stop them, then try updating again.\nLighthouse";
         let failed = Part::Failed(why.to_owned());
-        app.everything.show(run(&Part::Done, &failed));
+        app.everything.show(run(&failed, &Part::Done));
     }),
     ("update-running", |app| {
         running(app, false);

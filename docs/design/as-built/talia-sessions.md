@@ -21,7 +21,11 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   Codex's idle processes (upstream's `requiresInstallationWhileRunning`), and none with work in the
   background, a server its agent started or a task's result still to be delivered: those count as
   work, so the update waits and then gives up. Delivered tasks are archived before their process ends.
-  Sessions of the other drivers are left alone.
+  Sessions of the other drivers are left alone, and an update does not wait for their turns
+  (`at_work`). A session of theirs that is there is used while the hold lasts, so its next turn need not
+  wait. Claude's adapter calls `enter_instance` around the start of a turn's CLI, which can be long after
+  the session was opened. As upstream, the CLI that compacts a copy, and the new process of an ACP or Pi
+  agent that ended in the middle of a turn, start without asking.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s. Every other
   method of `SessionRuntime` is passed on (a test reads the trait's list): one left out answers with
