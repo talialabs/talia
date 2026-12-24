@@ -5,10 +5,10 @@
 use regress::Regex;
 
 pub(crate) const REDACTED: &str = "[redacted]";
-const TOKEN_PREFIX: &str = r"\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA)[A-Za-z0-9_-]{8,}";
-const JWT: &str = r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+";
-const CREDENTIAL_URL: &str = r"\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@\S+";
-const EMAIL: &str =
+pub(crate) const TOKEN_PREFIX: &str = r"\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA)[A-Za-z0-9_-]{8,}";
+pub(crate) const JWT: &str = r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+";
+pub(crate) const CREDENTIAL_URL: &str = r"\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@\S+";
+pub(crate) const EMAIL: &str =
     r"[A-Za-z0-9.!#$%&'*+=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}";
 const LONG_RUN: &str = r"(?:[A-Za-z0-9_+=-]|\[redacted\])+";
 
@@ -24,8 +24,15 @@ fn quoted_path() -> String {
         .join("|")
 }
 
+pub(crate) fn without_quoted_paths(text: &str) -> Option<String> {
+    replace(text, &quoted_path(), |found| {
+        let quote = found.chars().next()?;
+        Some(format!("{quote}{REDACTED}{quote}"))
+    })
+}
+
 /// A path without quotes; the rest of its line goes with it.
-fn path() -> String {
+pub(crate) fn path() -> String {
     let start = [
         r"\[redacted\](?=:\/\/|[\\/])(?::\/\/)?",
         r#"(?<![\w.:\/~-])\/[^\s\/\\"'\x60<>(){},;:|]+\/(?=\S)"#,
@@ -78,10 +85,13 @@ fn replace(text: &str, pattern: &str, with: impl Fn(&str) -> Option<String>) -> 
 }
 
 /// Replaces the union of what the patterns match, so that overlaps go whole.
-fn redact_all(text: &str, patterns: &[(String, &str)]) -> Option<String> {
+pub(crate) fn redact_all<'a>(
+    text: &str,
+    patterns: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<String> {
     let mut spans = Vec::new();
     for (pattern, flags) in patterns {
-        let regex = Regex::with_flags(pattern, *flags).ok()?;
+        let regex = Regex::with_flags(pattern, flags).ok()?;
         spans.extend(regex.find_iter(text).map(|found| found.range()));
     }
     spans.sort_by_key(|span| span.start);
@@ -100,7 +110,7 @@ fn redact_all(text: &str, patterns: &[(String, &str)]) -> Option<String> {
     Some(result)
 }
 
-pub(crate) fn escape(value: &str) -> String {
+fn escape(value: &str) -> String {
     let mut escaped = String::new();
     for found in value.chars() {
         if r".*+?^${}()|[]\".contains(found) {
@@ -143,13 +153,9 @@ pub fn scrub(text: &str, sensitive: &[String], most: usize) -> (String, bool) {
         (pattern, "u")
     }));
     // A pattern that does not compile must not let its text through.
-    let done = redact_all(&scrubbed, &patterns)
-        .and_then(|text| {
-            replace(&text, &quoted_path(), |found| {
-                let quote = found.chars().next()?;
-                Some(format!("{quote}{REDACTED}{quote}"))
-            })
-        })
+    let patterns = patterns.iter().map(|(it, flags)| (it.as_str(), *flags));
+    let done = redact_all(&scrubbed, patterns)
+        .and_then(|text| without_quoted_paths(&text))
         .and_then(|text| replace(&text, &path(), |_| Some(REDACTED.to_owned())))
         .and_then(|text| {
             replace(&text, LONG_RUN, |run| {

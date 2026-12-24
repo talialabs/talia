@@ -6,7 +6,6 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Need, Registry, Want};
-use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::{AgentFeedback, FeedbackDraft, FeedbackRefusal, FeedbackThread};
 use talia_model::RunId;
 
@@ -64,26 +63,6 @@ impl Tool for Feedback {
     }
 }
 
-/// What a project is called and where it is.
-pub(super) fn names_of(project: &OrchestrationProjectShell) -> serde_json::Result<Vec<String>> {
-    let project = serde_json::to_value(project)?;
-    let identity = &project["repositoryIdentity"];
-    let mut names: Vec<String> = [
-        &project["workspaceRoot"],
-        &project["title"],
-        &identity["locator"]["remoteUrl"],
-        &identity["origin"]["remoteUrl"],
-        &identity["webUrl"],
-        &identity["canonicalKey"],
-    ]
-    .into_iter()
-    .filter_map(|value| value.as_str().map(str::to_owned))
-    .collect();
-    let owner = identity["owner"].as_str().zip(identity["name"].as_str());
-    names.extend(owner.map(|(owner, name)| format!("{owner}/{name}")));
-    Ok(names)
-}
-
 impl Feedback {
     /// The names a report may be about: those behind a flag only when it brought them.
     fn tool_names(&self) -> Vec<String> {
@@ -108,7 +87,7 @@ impl Feedback {
                 .iter()
                 .find(|project| text(&shell, "projectId") == Some(project.id.as_str()));
             if let Some(project) = project {
-                private.extend(names_of(project).map_err(unavailable)?);
+                private.extend(talia_shell::project_names(project).map_err(unavailable)?);
             }
         }
         let run = text(&shell, "activeRunId");

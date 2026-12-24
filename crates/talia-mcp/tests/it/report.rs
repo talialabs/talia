@@ -45,6 +45,14 @@ fn it_is_beside_upstreams_tools_and_takes_what_the_folder_takes() {
     let properties = &OWN[0].input_schema["properties"];
     assert_eq!(properties["kind"]["enum"], json!(KINDS));
     assert_eq!(properties["place"]["enum"], json!(PLACES));
+    // A report names the tool it is about; every other word there is refused.
+    for tool in DEFINITIONS.iter().chain(OWN.iter()) {
+        assert!(
+            talia_reports::is_subject(&tool.name),
+            "data/tools.txt lacks {}",
+            tool.name
+        );
+    }
 }
 
 /// Off, the list is upstream's to the byte, as `listings` compares it.

@@ -16,6 +16,7 @@ serde_json.workspace = true
 talia-json = { path = "../talia-json" }
 talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true
+unicode-normalization.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 talia-mac = { path = "../talia-mac" }

@@ -128,4 +128,17 @@ mod tests {
             "2026-01-01T00:00:00.000Z  bug  server  -  open  seen 2\n  expected: It starts.\n  actual: It ends."
         );
     }
+
+    #[test]
+    fn a_report_can_name_every_command() {
+        fn walk(spec: &'static crate::spec::Spec, before: &str) {
+            let path = format!("{before} {}", spec.name);
+            assert!(
+                talia_reports::is_subject(path.trim()),
+                "data/commands.txt lacks{path}"
+            );
+            spec.commands.iter().for_each(|it| walk(it, &path));
+        }
+        crate::commands::top().for_each(|spec| walk(spec, ""));
+    }
 }

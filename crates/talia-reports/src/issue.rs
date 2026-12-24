@@ -1,0 +1,159 @@
+//! A report as a public issue: its exact text, or why it stays here. Nothing
+//! is guessed: a word that is not known to be plain holds the report back.
+
+use std::fmt::Write as _;
+
+use serde_json::{Map, Value};
+
+use crate::vocabulary::{doubtful, is_subject};
+use crate::{KINDS, PLACES, clean, names, scrub};
+
+/// Where faults of talia are filed: the owner and the name.
+pub const REPOSITORY: (&str, &str) = ("talialabs", "talia");
+/// The most of a title that is the reporter's words.
+const TITLE: usize = 80;
+/// The kinds of agent. An instance's own name is its user's.
+pub(crate) const AGENTS: &[&str] = &[
+    "codex",
+    "claudeAgent",
+    "cursor",
+    "fx",
+    "opencode",
+    "antigravity",
+    "kiro",
+    "pi",
+    "muse",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    pub title: String,
+    pub body: String,
+}
+
+/// Why a report may not be public.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Held {
+    #[error(
+        "Something in it is private to this machine or its user, or was taken out. Say it anew without names, paths, addresses and keys."
+    )]
+    Private,
+    #[error(
+        "It may hold something private. Say it anew in plain words, without code, quotations, names, paths and long numbers. Not known as plain: {}",
+        .0.join(" ")
+    )]
+    Doubtful(Vec<String>),
+    #[error("It was not written by this version of talia.")]
+    Foreign,
+}
+
+/// The issue that says what `report` says, unless it may hold more than the
+/// fault. `private` are the names known now; the report may be older, and any
+/// program of the user can have written its file.
+pub fn issue(report: &Map<String, Value>, private: &[String]) -> Result<Issue, Held> {
+    let text = |key: &str| report.get(key).and_then(Value::as_str).unwrap_or_default();
+    let subject = Some(text("subject")).filter(|it| !it.is_empty());
+    let listed = KINDS.contains(&text("kind"))
+        && PLACES.contains(&text("place"))
+        && subject.is_none_or(is_subject)
+        && (text("agent").is_empty() || AGENTS.contains(&text("agent")))
+        && is_version(text("version"))
+        && is_system(text("system"));
+    if !listed {
+        return Err(Held::Foreign);
+    }
+    let mut doubts = Vec::new();
+    for key in ["expected", "actual", "steps"] {
+        let said = text(key);
+        let taken_out = said.contains(scrub::REDACTED) || clean(said, private) != said.trim();
+        if taken_out || names::one_is_in(said, private) {
+            return Err(Held::Private);
+        }
+        doubts.extend(doubtful(said));
+    }
+    if !doubts.is_empty() {
+        return Err(Held::Doubtful(doubts));
+    }
+    let actual = text("actual").split_whitespace().collect::<Vec<_>>();
+    let mut title = format!("{}: {}", text("place"), actual.join(" "));
+    if title.chars().count() > TITLE {
+        title = title.chars().take(TITLE).collect::<String>() + "…";
+    }
+    // Inside a code block nobody is notified and nothing is a link.
+    let mut body = String::new();
+    for (heading, value) in [
+        ("Kind", Some(text("kind"))),
+        ("Place", Some(text("place"))),
+        ("Tool or command", subject),
+    ] {
+        let value = value.unwrap_or("_No response_");
+        let _ = write!(body, "### {heading}\n\n{value}\n\n");
+    }
+    for (heading, key) in [
+        ("What should have happened", "expected"),
+        ("What happened instead", "actual"),
+        ("Steps", "steps"),
+    ] {
+        let _ = match text(key) {
+            "" => write!(body, "### {heading}\n\n_No response_\n\n"),
+            said => write!(body, "### {heading}\n\n```text\n{said}\n```\n\n"),
+        };
+    }
+    let mut about = vec![text("version"), text("system"), text("agent")];
+    about.retain(|it| !it.is_empty());
+    let _ = write!(body, "### Version\n\n{}", about.join(", "));
+    Ok(Issue { title, body })
+}
+
+/// The page on GitHub that has the issue written already, for a person without
+/// a sign-in here: nothing is filed until they press the button there.
+pub fn page(issue: &Issue) -> String {
+    let (owner, name) = REPOSITORY;
+    let mut address = format!("https://github.com/{owner}/{name}/issues/new");
+    for (field, value) in [("?title", &issue.title), ("&body", &issue.body)] {
+        let _ = write!(address, "{field}=");
+        for byte in value.bytes() {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' => {
+                    address.push(char::from(byte));
+                }
+                other => {
+                    let _ = write!(address, "%{other:02X}");
+                }
+            }
+        }
+    }
+    address
+}
+
+/// The words in the name of a release.
+const STAGES: &[&str] = &["rehearsal", "nightly", "alpha", "beta", "rc", "dev"];
+
+/// What `version_in` writes: a release, a commit, or both.
+fn is_version(version: &str) -> bool {
+    let is_number =
+        |part: &str| (1..=8).contains(&part.len()) && part.bytes().all(|it| it.is_ascii_digit());
+    let is_release = |text: &str| {
+        text.contains('.')
+            && text.len() <= 40
+            && text
+                .split(['.', '-'])
+                .all(|part| is_number(part) || STAGES.contains(&part))
+    };
+    let is_commit = |text: &str| {
+        (4..=40).contains(&text.len()) && text.bytes().all(|it| it.is_ascii_hexdigit())
+    };
+    match version.split_once(" (") {
+        Some((release, commit)) => {
+            is_release(release) && commit.strip_suffix(')').is_some_and(is_commit)
+        }
+        None => version == "unknown" || is_release(version) || is_commit(version),
+    }
+}
+
+fn is_system(system: &str) -> bool {
+    let known = |(os, cpu)| {
+        matches!(os, "linux" | "macos" | "windows") && matches!(cpu, "x86_64" | "aarch64")
+    };
+    system.split_once(' ').is_some_and(known)
+}

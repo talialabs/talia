@@ -3,17 +3,23 @@
 //! **Nothing here can send anything**: the crate has no way to the network.
 //!
 //! A text goes through [`clean`] before it is kept. That filter is made for
-//! what is recognisable; it cannot know every private word, so a person reads
-//! a report before it leaves this machine.
+//! what is recognisable; it cannot know every private word. [`issue`] turns it
+//! round for a report that is to be public: it lets through plain words only.
 
 mod build;
 mod folder;
+mod issue;
+mod names;
 pub mod scrub;
+mod vocabulary;
 
 pub use build::{running, system, version_in};
 pub use folder::{Folder, KEPT, Listed};
+pub use issue::{Held, Issue, REPOSITORY, issue, page};
+pub use names::last_part;
+pub use vocabulary::{is_plain, is_subject};
 
-use regress::Regex;
+use unicode_normalization::UnicodeNormalization as _;
 
 /// What went wrong, as `t3_feedback` sorts it.
 pub const KINDS: &[&str] = &[
@@ -115,14 +121,15 @@ const PUBLIC: &[&str] = &[
     "origin",
     "github.com",
     "claude",
-    "claudeagent",
-    "codex",
-    "cursor",
-    "opencode",
-    "antigravity",
 ];
-/// Taking out one character leaves this many at most.
-const REDACTED_LENGTH: usize = 10;
+
+/// Whether a name says nothing of a user.
+fn is_public(name: &str) -> bool {
+    let name = name.trim().to_lowercase();
+    let mut agents = issue::AGENTS.iter();
+    PUBLIC.contains(&name.as_str()) || agents.any(|it| it.eq_ignore_ascii_case(&name))
+}
+
 const URL: &str = r"\b[a-z][a-z0-9+.-]*:\/\/[^\s\x60\x22'<>]+|\bwww\.[^\s\x60\x22'<>]+";
 const IPV4: &str = r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b";
 /// With three colons or an empty part, or a time of day would be one.
@@ -130,39 +137,51 @@ const IPV6: &str =
     r"(?<![\w:])(?:(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}|[0-9a-f:]*::[0-9a-f:]+)(?![\w:])";
 /// A name in the user's network or on the internet, and git's `owner/name`
 /// after a host, which has no scheme.
-const HOST: &str = r"\b(?:[a-z0-9_-]+@)?(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|ai|app|co|cloud|me|local|lan|internal|home|ts\.net|test|example)\b(?:[:\/][^\s\x60\x22'<>]*)?";
+const HOST: &str = r"\b(?:[a-z0-9_-]+@)?(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|ai|app|co|cloud|me|local|lan|internal|home|ts\.net|test|example|[a-z]{2})\b(?:[:\/][^\s\x60\x22'<>]*)?";
 /// What follows a host that is out already: `:owner/name` or a path.
 const REST: &str = r"\[redacted\][:\/][^\s\x60\x22'<>]+";
 /// A path that starts at no root: two or more folders and a file name.
-const RELATIVE_PATH: &str = r"(?<![\w.\/-])(?:[\w.@-]+\/){2,}[\w.@-]*";
+/// With `\`, one folder is enough: nobody writes `yes\no`.
+const RELATIVE_PATH: &str = r"(?<![\w.\/-])(?:[\w.@-]+\/){2,}[\w.@-]*|(?:[\w.@-]+\\)+[\w.@-]+";
+/// What is said to be a password or key and has a digit.
+const SAID_SECRET: &str = r"\b(?:password|passphrase|pwd|secret|token|bearer|key)\b(?:\s+(?:is|was)\b)?\s*[:=]?\s*(?=\S*\d)\S+";
 
 /// `text` without what looks private. It is not cut: a cut could leave half of
 /// something that is no longer recognised.
 pub fn clean(text: &str, private: &[String]) -> String {
-    // The filter below compares letters as they are written, so it is given
-    // each word the way this text writes it.
-    let mut words: Vec<String> = Vec::new();
-    let small = text.to_lowercase();
-    for word in private.iter().map(|word| word.trim()) {
-        let known = word.to_lowercase();
-        if PUBLIC.contains(&known.as_str()) || !small.contains(&known) {
-            continue;
-        }
-        let Ok(regex) = Regex::with_flags(&scrub::escape(word), "iu") else {
-            return scrub::REDACTED.to_owned();
-        };
-        words.extend(regex.find_iter(text).map(|it| text[it.range()].to_owned()));
-    }
-    let whole = text.chars().count().saturating_mul(REDACTED_LENGTH);
-    let (mut text, _) = scrub::scrub(text, &words, whole);
-    for pattern in [URL, HOST, REST, IPV4, IPV6, RELATIVE_PATH] {
-        // A pattern that does not compile must not let its text through.
-        let Ok(regex) = Regex::with_flags(pattern, "iu") else {
-            return scrub::REDACTED.to_owned();
-        };
-        text = regex.replace_all(&text, scrub::REDACTED);
-    }
-    text.trim().to_owned()
+    // A letter with an accent is one letter or two; names are compared as one.
+    let text: String = text.nfc().collect();
+    // A path in quotes ends with them; one without takes the rest of its line.
+    let Some(text) = scrub::without_quoted_paths(&text) else {
+        return scrub::REDACTED.to_owned();
+    };
+    let mut patterns = [
+        scrub::CREDENTIAL_URL,
+        scrub::EMAIL,
+        scrub::TOKEN_PREFIX,
+        scrub::JWT,
+        URL,
+        HOST,
+        IPV4,
+        IPV6,
+        RELATIVE_PATH,
+        SAID_SECRET,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    patterns.push(scrub::path());
+    patterns.extend(names::patterns(&text, private));
+    // All of them look at the text as it was written, and what any found goes:
+    // a name inside an address would else save the rest of it.
+    let Some(left) = scrub::redact_all(&text, patterns.iter().map(|it| (it.as_str(), "iu"))) else {
+        return scrub::REDACTED.to_owned();
+    };
+    // Whatever stood right after it belonged to it.
+    let Some(left) = scrub::redact_all(&left, [(REST, "iu")]) else {
+        return scrub::REDACTED.to_owned();
+    };
+    let most = left.chars().count().saturating_mul(scrub::REDACTED.len());
+    scrub::scrub(&left, &[], most).0.trim().to_owned()
 }
 
 /// The report as it is kept, or why it is none.
@@ -186,7 +205,7 @@ pub(crate) fn written(
         .filter(|it| !it.is_empty());
     if subject.is_some_and(|subject| !is_subject(subject)) {
         return Err(Refusal::Invalid(
-            "The subject is the name of one of talia's tools or commands: small letters, digits, spaces, - and _ only.".to_owned(),
+            "The subject is the name of one of talia's tools or commands, like `delegate_task` or `thread send`. Leave it out for anything else.".to_owned(),
         ));
     }
     let mut private = around.private.clone();
@@ -232,13 +251,4 @@ pub(crate) fn written(
         serde_json::Value::Object(report) => Ok(report),
         _ => Err(Refusal::Invalid("no report".to_owned())),
     }
-}
-
-/// A tool's or command's name: no text, and no path or address.
-fn is_subject(subject: &str) -> bool {
-    subject.len() <= 60
-        && subject.starts_with(|c: char| c.is_ascii_lowercase())
-        && subject
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | ' '))
 }

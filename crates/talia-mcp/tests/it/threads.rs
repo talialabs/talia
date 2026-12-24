@@ -23,9 +23,9 @@ use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AttachmentTexts, Cause,
     Dispatcher, Env, EventSink, IssueActions, LinkedCall, LinkedEnvironment, LinkedEnvironments,
-    PolicyResolver, ProviderSnapshot, ProviderSnapshots, ScheduledTaskRan, ScheduledTaskTools,
-    ScratchFolders, ServerLaunch, ServerLaunches, SignalDelivery, ThreadImport, ThreadMoves,
-    WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
+    PolicyResolver, PrivateNames, ProviderSnapshot, ProviderSnapshots, ScheduledTaskRan,
+    ScheduledTaskTools, ScratchFolders, ServerLaunch, ServerLaunches, SignalDelivery, ThreadImport,
+    ThreadMoves, WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{
@@ -400,6 +400,18 @@ struct Stack {
     offers: bool,
 }
 
+/// What `talia-report-names` lists.
+struct Known;
+
+#[async_trait]
+impl PrivateNames for Known {
+    async fn names(&self) -> Result<Vec<String>, Cause> {
+        Ok(["project:one", "project:two", "/work"]
+            .map(str::to_owned)
+            .to_vec())
+    }
+}
+
 impl Feature for Stack {
     fn name(&self) -> &'static str {
         "stack"
@@ -419,6 +431,7 @@ impl Feature for Stack {
             app.provides::<dyn IssueActions>(Arc::new(Unreached));
             app.provides::<dyn ScheduledTaskTools>(Arc::new(Unreached));
         }
+        app.provides::<dyn PrivateNames>(Arc::new(Known));
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
         app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
         app.provides::<dyn AttachmentTexts>(self.texts.clone());

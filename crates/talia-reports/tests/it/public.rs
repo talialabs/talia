@@ -1,0 +1,176 @@
+//! The exact text of a public issue, and what is held back.
+
+use serde_json::{Map, Value, json};
+use talia_reports::{Held, issue, page};
+
+fn report(actual: &str) -> Map<String, Value> {
+    let report = json!({
+        "format": 1, "id": "one", "kind": "bug", "place": "conversation", "subject": null,
+        "expected": "The view stays where I scrolled to.", "actual": actual,
+        "steps": "1. Open a long thread.\n2. Scroll up while the agent writes.",
+        "version": "0.1.0-rehearsal.10 (abcdef12)", "system": "linux x86_64",
+        "agent": "claudeAgent",
+    });
+    match report {
+        Value::Object(report) => report,
+        _ => unreachable!("it is an object"),
+    }
+}
+
+/// What the server knows is private. `Settings` is a plain word that somebody
+/// called a project.
+fn names() -> Vec<String> {
+    [
+        "Rocket Launchpad",
+        "Quentin",
+        "feat/secret-engine",
+        "Café Lumière",
+        "globex",
+        "The Long Wait",
+        "Settings",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+#[test]
+fn an_issue_says_what_the_form_asks_and_nothing_else() {
+    let made = issue(&report("The view jumps to the end at every new line."), &[]).unwrap();
+    assert_eq!(
+        made.title,
+        "conversation: The view jumps to the end at every new line."
+    );
+    assert_eq!(
+        made.body,
+        "### Kind\n\nbug\n\n### Place\n\nconversation\n\n### Tool or command\n\n_No response_\n\n\
+         ### What should have happened\n\n```text\nThe view stays where I scrolled to.\n```\n\n\
+         ### What happened instead\n\n```text\nThe view jumps to the end at every new line.\n```\n\n\
+         ### Steps\n\n```text\n1. Open a long thread.\n2. Scroll up while the agent writes.\n```\n\n\
+         ### Version\n\n0.1.0-rehearsal.10 (abcdef12), linux x86_64, claudeAgent"
+    );
+}
+
+#[test]
+fn a_fault_can_be_said_in_plain_words() {
+    for text in [
+        "A double click on Approve allowed both commands.",
+        "At 12:30 the list was empty; after 2.5 s it came back (error 503).",
+        "It doesn't open. I can't scroll, and the tab won't close!",
+        "The tool t3_thread_send said the thread was not found, 3 of 4 times.",
+        "Codex waits for an answer, but talia shows no question.",
+        "The re-opened tab was blank at 40% zoom for 300ms.",
+        "The page flickers when Chrome is resized.",
+        "The page keeps the old look until talia is started again, as on other computers.",
+        "If I locked a worktree myself, it says so and leaves it alone.",
+    ] {
+        assert_eq!(issue(&report(text), &names()).err(), None, "{text}");
+    }
+}
+
+#[test]
+fn a_known_name_is_held_back_however_it_is_written() {
+    for text in [
+        "The project rocket launchpad was gone.",
+        "The project rocket-launchpad was gone.",
+        "The project rocket_launchpad was gone.",
+        "It opened RocketLaunchpadTwo instead.",
+        "The project Rocket\nLaunchpad was gone.",
+        "The project rocket%20launchpad was gone.",
+        "The project cafe lumiere was gone.",
+        "The project Cafe\u{301} Lumie\u{300}re was gone.",
+        "Quentin saw an empty list.",
+        "The app quentin_app was gone.",
+        "The branch secret-engine was gone.",
+        "It asked invoices.globex.com/secret-plan first.",
+        "The thread the long wait was gone.",
+        // Plain words alone, but the name of a project.
+        "It opened the settings twice.",
+        "It said [redacted] was gone.",
+        "It wrote to jane@hooli.example twice.",
+        "The password is hunter2 there.",
+        "It sent Bearer abcDEF123456 there.",
+        "The app src\\hooli\\plans.txt was gone.",
+    ] {
+        assert_eq!(issue(&report(text), &names()), Err(Held::Private), "{text}");
+    }
+}
+
+/// No name is known here: each of these is held back for a word that is not
+/// plain, and the answer says which.
+#[test]
+fn what_is_not_plain_is_held_back() {
+    for (text, word) in [
+        ("The client hooli was gone.", "hooli"),
+        ("It lost hooli/invoices again.", "hooli/invoices"),
+        ("It lost clients/hooli.csv again.", "clients/hooli.csv"),
+        ("Then Fogg could not open it.", "Fogg"),
+        // A plain word with a capital in a sentence is somebody's name.
+        ("The project Bright was gone.", "Bright"),
+        ("Mark saw an empty list.", "Mark"),
+        ("It asked @jane for a review.", "@jane"),
+        ("It opened ~plans again.", "~plans"),
+        ("The thread “Bright” was gone.", "“Bright”"),
+        ("It said \"wrong\" and ended.", "\"wrong\""),
+        ("It ran `make` and ended.", "`make`"),
+        ("It said <b> in the list.", "<b>"),
+        ("The number 4711815 was missing.", "4711815"),
+        ("It called 555 0134 again.", "0134"),
+        ("It asked 17.23.4.5 first.", "17.23.4.5"),
+        ("It lost 100%25 of the text.", "100%25"),
+        ("It showed R&eacute;my instead.", "R&eacute;my"),
+        (r"It showed \u0051uentin instead.", r"\u0051uentin"),
+        ("It showed cXVlbnRpbg there.", "cXVlbnRpbg"),
+        ("It showed Rémy instead.", "Rémy"),
+        // A letter that only looks like one of ours.
+        ("It lost the p\u{430}ge again.", "p\u{430}ge"),
+        ("It lost the\u{200b}page again.", "the\u{200b}page"),
+        ("It lost the\tpage again.", "the\tpage"),
+        ("The password was wrong.", "password"),
+        ("It lost one-two-three-four again.", "one-two-three-four"),
+    ] {
+        let held = issue(&report(text), &[]);
+        match held {
+            // One of the patterns for addresses found it first.
+            Err(Held::Private) => {}
+            Err(Held::Doubtful(words)) => assert_eq!(words, [word], "{text}"),
+            other => panic!("{text}: {other:?}"),
+        }
+    }
+}
+
+/// Any program of the user can write a file into the folder.
+#[test]
+fn a_field_that_is_not_one_of_ours_is_held_back() {
+    for (key, value) in [
+        ("kind", "hooli"),
+        ("place", "the hooli office"),
+        ("subject", "rocket launchpad of quentin"),
+        ("agent", "hooli helper"),
+        ("version", "0.1.0-hooli"),
+        ("version", "hooli"),
+        ("version", "0.1.0 (hooli)"),
+        ("system", "linux hooli"),
+        ("system", "hooli"),
+    ] {
+        let mut report = report("The view jumps.");
+        report.insert(key.to_owned(), json!(value));
+        assert_eq!(issue(&report, &[]), Err(Held::Foreign), "{key}: {value}");
+    }
+    for key in ["expected", "steps"] {
+        let mut report = report("The view jumps.");
+        report.insert(key.to_owned(), json!("It lost hooli again."));
+        assert!(
+            matches!(issue(&report, &[]), Err(Held::Doubtful(_))),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn the_page_on_github_has_the_same_text() {
+    let made = issue(&report("The view jumps (and stays there)."), &[]).unwrap();
+    let address = page(&made);
+    let start = "https://github.com/talialabs/talia/issues/new?title=conversation%3A%20The%20view%20jumps%20%28and%20stays%20there%29.&body=%23%23%23%20Kind";
+    assert!(address.starts_with(start), "{address}");
+    assert!(address.ends_with("%28abcdef12%29%2C%20linux%20x86_64%2C%20claudeAgent"));
+}

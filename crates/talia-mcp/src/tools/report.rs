@@ -8,23 +8,24 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Registry, Want};
-use talia_kernel::{ProviderSnapshot, ProviderSnapshots};
+use talia_kernel::{PrivateNames, ProviderSnapshots};
 use talia_prims::DateTimeUtc;
 use talia_reports::{Circumstances, Draft, FiledBy, Folder, Refusal};
 
 use super::access::{Calling, Services, unavailable};
-use super::feedback::names_of;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
 
 struct Report {
     services: Arc<Services>,
     providers: Want<dyn ProviderSnapshots>,
+    names: Want<dyn PrivateNames>,
 }
 
 pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let tool = Report {
         services: Arc::clone(services),
         providers: app.wants(),
+        names: app.wants(),
     };
     add_tool(app, "talia_report", tool);
 }
@@ -58,7 +59,7 @@ impl Tool for Report {
         };
         let providers = self.providers.get().map(|it| it.current());
         let providers = providers.unwrap_or_default();
-        let private = self.private(&calling, &providers).await?;
+        let private = self.private(&calling).await?;
         let own = calling.own("providerInstanceId");
         let own = providers
             .iter()
@@ -93,46 +94,15 @@ impl Report {
         Folder::of(&self.services.options.get().state_dir)
     }
 
-    /// The names this server knows: of every project, not only the caller's,
-    /// of the calling thread, and of the user's accounts and machines.
-    async fn private(
-        &self,
-        calling: &Calling,
-        providers: &[ProviderSnapshot],
-    ) -> Result<Vec<String>, ToolError> {
+    /// The names this server knows, and those of the calling thread. Without
+    /// them nothing is kept.
+    async fn private(&self, calling: &Calling) -> Result<Vec<String>, ToolError> {
+        let names = self.names.get();
+        let names = names.ok_or_else(|| unavailable("nobody lists the private names"))?;
+        let mut private = names.names().await.map_err(unavailable)?;
         let keys = ["id", "projectId", "title", "branch", "worktreePath"];
         let own = keys.into_iter().filter_map(|key| calling.own(key));
-        let mut private: Vec<String> = own.map(str::to_owned).collect();
-        if let Some(projects) = self.services.projects.get() {
-            for project in projects.list().await.map_err(unavailable)? {
-                for name in names_of(&project).map_err(unavailable)? {
-                    // `owner/name` and a folder's last part are said alone too.
-                    let last = name.rsplit('/').next().unwrap_or_default();
-                    private.push(last.trim_end_matches(".git").to_owned());
-                    if name.split('/').count() == 2 {
-                        private.extend(name.split('/').next().map(str::to_owned));
-                    }
-                    private.push(name);
-                }
-            }
-        }
-        for provider in providers {
-            let provider = serde_json::to_value(provider).map_err(unavailable)?;
-            let auth = &provider["auth"];
-            let names = [
-                &provider["instanceId"],
-                &provider["displayName"],
-                &auth["email"],
-            ];
-            private.extend(names.iter().filter_map(|it| it.as_str().map(str::to_owned)));
-        }
-        if let Some(linked) = self.services.linked.get() {
-            // A link that cannot be read is no reason to let its name through.
-            let links = linked.list().await;
-            let links = links.map_err(|failure| unavailable(failure.message))?;
-            let names = links.iter().filter_map(|link| link["label"].as_str());
-            private.extend(names.map(str::to_owned));
-        }
+        private.extend(own.map(str::to_owned));
         Ok(private)
     }
 }

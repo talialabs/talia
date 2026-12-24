@@ -10,6 +10,7 @@ fn private() -> Vec<String> {
         "feat/secret-engine",
         "acme/rocket",
         "Quentin",
+        "Caf\u{e9} Lumi\u{e8}re",
         "workhorse-9",
         // Whoever works on talia has these too.
         "talia",
@@ -65,6 +66,41 @@ fn nothing_private_is_left() {
         ("could not reach 192.168.17.23:4773", "192 168 4773"),
         ("could not reach fe80::1ff:fe23:4567:890a", "fe80 1ff 890a"),
         ("could not reach 2001:db8:0:1:1:1:1:1", "2001 db8"),
+        // A name inside an address does not save the rest of it.
+        (
+            "asked invoices.acme.com/secret-plan twice",
+            "invoices secret plan",
+        ),
+        ("asked quentin.globex.de/plans twice", "globex plans"),
+        ("asked hooli.ch for it", "hooli"),
+        // Nor does the name of a folder that a longer path begins with.
+        (
+            "opened /srv/build/acme/rocket/My Plans/engine.txt",
+            "My Plans engine",
+        ),
+        (
+            &["the key ", "sk-", "abc-quentin-defghij was wrong"].concat(),
+            "abc defghij",
+        ),
+        // Names in other spellings.
+        ("the project rocket-launchpad was gone", "rocket launchpad"),
+        ("the project rocket_launchpad was gone", "rocket launchpad"),
+        ("the project RocketLaunchpad was gone", "Rocket Launchpad"),
+        ("the project Rocket\nLaunchpad was gone", "Rocket Launchpad"),
+        (
+            "the project rocket%20launchpad was gone",
+            "rocket launchpad",
+        ),
+        (
+            "the project Cafe\u{301} Lumie\u{300}re was gone",
+            "Caf Lumi",
+        ),
+        ("the folder quentin_app was gone", "quentin"),
+        ("the branch secret-engine was gone", "secret engine"),
+        // What stands there without being known.
+        (r"opened src\hooli\plans.txt", "hooli plans"),
+        ("the password is hunter2 there", "hunter2"),
+        ("sent Bearer abcDEF123456 there", "abcDEF123456"),
         // Keys, put together here so that no scanner takes them for real ones.
         (
             &["the key ", "sk-", "ant-api03-abcdefghijklmnop"].concat(),

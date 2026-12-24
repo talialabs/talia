@@ -2,7 +2,7 @@
 
 Reports of faults in talia itself, which upstream does not have. An agent files one with the tool `talia_report`, a person with `talia report`. Each is one JSON file in `<state>/reports`. **Nothing is sent**: the crate has no way to the network.
 
-- `lib.rs`: what a report holds (fixed lists for kind and place, a tool's or command's name, three short texts), and `clean`, the filter.
+- `lib.rs`: what a report holds (fixed lists for kind and place, the name of one of talia's tools or commands (`data/tools.txt`, `data/commands.txt`; `talia-mcp` and `talia-cli` test that none is missing), three short texts), and `clean`, the filter.
 - `scrub.rs`: upstream's `scrubFeedback.ts`, moved here from `talia-feedback`, which uses it for `t3_feedback`.
 - `folder.rs`: the files. Only their owner reads them (0600, folder 0700); a file is written whole or not at all, and a link in its place is not followed. The server and the command take turns with a lock. The same fault (kind, place, subject and most words alike) is counted once more instead of kept twice. Agents may file 10 an hour; the folder holds 500.
 - `build.rs`: release and commit from the package's `VERSION`, system and processor.
@@ -11,13 +11,29 @@ Reports of faults in talia itself, which upstream does not have. An agent files 
 
 `talia report agents --set on` makes the file `agents-may-report` in the folder. Until then the tool is in no list and cannot be called, so every agent's list is upstream's. `talia-mcp` keeps its definition apart (`data/talia-tools.json`, `OWN`); `DEFINITIONS` stays upstream's. Clients outside a thread and other machines never see it, and work that a link started may not file one: this server does not know the other machine's names.
 
-## The filter
+## The filter for what is kept
 
-`clean` takes out upstream's patterns (keys, e-mail addresses, paths, long random runs) and also web addresses, host names, internet addresses, `owner/name` after a host, and paths without a root. It is told every name the server knows: all projects with their folders and repositories, the calling thread's title and branch, the user's agent accounts, linked machines, this machine, its user and home. Words are matched whole and in any case. talia's own name, the agents' names and `main` are left in.
+`clean` takes out upstream's patterns (keys, e-mail addresses, paths, long random runs) and also web addresses, host names, internet addresses, `owner/name` after a host, paths without a root, and what is said to be a password. It is told every name this server knows (`talia-report-names`). A name is found however it is written: with other signs or none between its parts, over two lines, with accents in either form, and the last part of a branch or folder alone. Every pattern looks at the text as it was written and all they found goes: a name inside an address would else save the rest of it. talia's own name, the agents' names and `main` are left in.
 
-It is no promise: a name nobody told it of stays (`a_name_nobody_told_it_of_stays` says so). A text that is too long is refused, not cut, as a cut can leave half of a key.
+It is no promise: a name nobody told it of stays (`a_name_nobody_told_it_of_stays` says so).
+
+## The filter for what may be public
+
+`issue` makes the exact text of an issue out of a report, or says why not. **Nothing uses it yet; nothing is sent.** It turns the filter round: a text passes only if
+
+- `clean` finds nothing in it, and no known name of six letters or more is in it, also inside another word;
+- every word is on the list of plain words (`data/words.txt`: 6,500 words: those that talia's and upstream's own writing uses and the dictionary has, read one by one, and their other forms; left out are words that announce a secret or are often a name), a tool's name, or a number of four digits at most;
+- a capital in the middle of a sentence belongs to a name that is known to be harmless (`GitHub`, `Settings`), and at its start to no word that is a first name too (`Mark`).
+
+Quotations, code, paths, addresses, signs and letters beyond ASCII are no words, so they hold a report back, and the answer says which words did. The other fields are compared with fixed lists again, as any program of the user can write a file into the folder. Every example of the second reader (T150) is a test.
+
+What it cannot know: a private thing said in plain words alone, where nobody told it that this is a name. So a person sees the text before it is public.
+
+## A yes that an agent cannot give
+
+There is none on this machine. An agent with a shell runs as its user: it can write a switch's file, make itself a sign-in as the command does, and fake a terminal; with `gh` it can file issues without talia. So there is no switch for sending, and no command.
 
 ## What is missing
 
-- Sending a report on, and hearing what became of it.
-- The command knows the machine's names and its own folder, not the server's projects.
+- Sending a report on, by a press of its user on that one report, and hearing what became of it.
+- The command knows the machine's names and its own folder, not the server's projects. Whatever sends a report must run `issue` on it with the server's names.
