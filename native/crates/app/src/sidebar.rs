@@ -1339,7 +1339,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             buttons,
         )
     };
-    let out = app.main().is_some_and(Main::has_thread_out);
+    let out = app.any_on_window(Main::has_thread_out);
     drawn
         .key("lifted")
         .w_full()

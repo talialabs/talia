@@ -5,14 +5,14 @@
 //! server's screen holds the same one. What is done to several is done on each row's own screen,
 //! and what failed is told together. The list is the one of every server (`one_list.rs`).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::glance;
-use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow, order};
 use talia_native_client::thread_groups::{self, Group};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
@@ -39,6 +39,8 @@ pub struct Window {
     titles: Vec<String>,
     /// The time that dialog was given for them.
     snoozed: Option<Preset>,
+    /// How wide the user made the list.
+    width: Option<f32>,
     /// The servers whose threads the list leaves out, by environment.
     hidden: Vec<String>,
     /// The list by project folders.
@@ -52,8 +54,19 @@ pub struct Window {
     short: bool,
     /// Which of its two lower sections, Snoozed and Settled, are open.
     low_open_in_short: Vec<Section>,
+    /// The pins of each server, by environment: one that is pinned goes above them all.
+    pins: HashMap<String, Pins>,
     /// Where the open thread is, and what was closed over it.
     pub(super) selected: selected_place::Window,
+}
+
+/// What a server's list has of pinned threads.
+#[derive(Default)]
+struct Pins {
+    /// The first of their keys.
+    first: Option<String>,
+    /// The threads pinned since that the list does not show so yet, each with its key.
+    sent: Vec<(String, String)>,
 }
 
 /// What the section of the short list goes by that a row is in.
@@ -97,8 +110,7 @@ pub struct State {
     open: Vec<Open>,
     /// Threads this screen has deleted: their rows may stand a moment longer.
     deleted: Vec<String>,
-    /// The width the list was dragged to, and where it is kept.
-    width: Option<f32>,
+    /// Where what the list was like is kept.
     store: Option<Store>,
     /// Settled threads shown besides the first ten.
     settled_more: usize,
@@ -740,13 +752,48 @@ fn delete_these(app: &mut App, picks: &[Pick], titles: &[String]) {
 impl Main {
     /// Takes up what the list was like last time, and the window's selection.
     pub fn load_tidy(&mut self, store: Store, window: Shared) {
-        self.tidy.width = store.list_width();
         [self.working_open, self.snoozed_open, self.settled_open] = store.shelves_open();
+        locked(&window).width = store.list_width();
         locked(&window).hidden = store.hidden_servers();
         locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
         self.tidy.window = window;
         self.list_chosen();
+    }
+
+    /// Another list of the server has arrived.
+    pub(in crate::app) fn note_pins(&self) {
+        let threads = &self.view.shell.threads;
+        let first = { threads.iter() }
+            .filter_map(|row| row.pin_key.as_ref())
+            .min();
+        let mut window = locked(&self.tidy.window);
+        let pins = window.pins.entry(self.server().to_owned()).or_default();
+        pins.first = first.cloned();
+        pins.sent.retain(|(thread, _)| {
+            { self.view.shell.thread(thread) }.is_some_and(|row| row.pin_key.is_none())
+        });
+    }
+
+    /// The key that lists `thread` above the pinned threads of every server.
+    pub(in crate::app) fn key_above_pins(&self, thread: &str) -> Option<String> {
+        self.note_pins();
+        let mut window = locked(&self.tidy.window);
+        let keys = window.pins.values().flat_map(|pins| {
+            let sent = pins.sent.iter().map(|(_, key)| key);
+            pins.first.iter().chain(sent)
+        });
+        let key = order::above_pins(keys.map(String::as_str))?;
+        let pins = window.pins.entry(self.server().to_owned()).or_default();
+        pins.sent.push((thread.to_owned(), key.clone()));
+        Some(key)
+    }
+
+    /// The server did not pin it.
+    pub(in crate::app) fn forget_pin(&self, thread: &str) {
+        if let Some(pins) = locked(&self.tidy.window).pins.get_mut(self.server()) {
+            pins.sent.retain(|(of, _)| of != thread);
+        }
     }
 
     /// The choices were read: with the other list a selection made in this one is over, as it may
@@ -843,7 +890,8 @@ impl Main {
     /// The width the user wants the list to have; a small window gives it less.
     #[must_use]
     pub fn list_wanted(&self) -> f32 {
-        self.tidy.width.unwrap_or(tidy::LIST_WIDTH)
+        let width = locked(&self.tidy.window).width;
+        width.unwrap_or(tidy::LIST_WIDTH)
     }
 
     /// The list's edge is dragged: `to` is where the pointer asks for it, in a window of this
@@ -851,7 +899,7 @@ impl Main {
     pub fn resize_list(&mut self, to: f32, window: f32) {
         self.sidebar_hidden = to < tidy::HIDES_UNDER;
         if !self.sidebar_hidden {
-            self.tidy.width = Some(tidy::list_width(to, window));
+            locked(&self.tidy.window).width = Some(tidy::list_width(to, window));
         }
     }
 
@@ -860,7 +908,8 @@ impl Main {
         let Some(store) = &self.tidy.store else {
             return;
         };
-        if let Err(error) = store.keep_list_width(self.tidy.width) {
+        let width = locked(&self.tidy.window).width;
+        if let Err(error) = store.keep_list_width(width) {
             let notice = Notice::error("The list's width was not saved");
             self.notify(notice.text(error.to_string()));
         }
@@ -880,7 +929,7 @@ impl Main {
     /// A double click on the edge: as wide as it was before it was ever dragged.
     pub fn reset_list_width(&mut self) {
         self.sidebar_hidden = false;
-        self.tidy.width = None;
+        locked(&self.tidy.window).width = None;
         self.keep_list_width();
     }
 

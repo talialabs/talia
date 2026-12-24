@@ -279,11 +279,9 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         .label(format!("Project settings for {name}"))
         .hover_fill(look.hover)
         .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if *server != *app.shown_server() {
-                close(app);
-            }
-            app.open_there(&server, tx, |main| main.set_up_project(&id));
+        .on_press(move |app: &mut App| {
+            close(app);
+            app.open_project_page_on(&server, &id);
         });
     let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
     // A sign and no words: the project's name needs the room.
