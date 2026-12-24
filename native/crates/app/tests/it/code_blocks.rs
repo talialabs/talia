@@ -515,3 +515,28 @@ fn footnotes_are_numbered_and_listed_below_the_answer() {
     assert!(listed("old gauge") && listed("gauge-2"), "{words:?}");
     assert!(words.iter().any(|(_, text)| text.contains("twice¹")));
 }
+
+#[test]
+fn a_table_in_a_list_or_a_quote_or_a_sent_message_has_its_rows_and_says_of_its_columns() {
+    let mut runtime = scene("nested-tables");
+    let words_at_first = words(&runtime);
+    let cut = words_at_first
+        .iter()
+        .find(|words| words.contains("more row"));
+    assert_eq!(cut, None);
+    assert!(words_at_first.iter().any(|words| words == "mark 2100"));
+    let noted = |runtime: &Runtime<App>, note: &str| words(runtime).iter().any(|one| one == note);
+    assert!(noted(
+        &runtime,
+        "Of a table above, 128 of 200 columns are shown."
+    ));
+    // The sent message is far above the long answer: it is built once it is scrolled to.
+    for _ in 0..3 {
+        runtime.wheel(800.0, 450.0, 200_000.0);
+        settle(&mut runtime);
+    }
+    assert!(noted(
+        &runtime,
+        "Of a table above, 128 of 130 columns are shown."
+    ));
+}

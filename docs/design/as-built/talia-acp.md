@@ -68,7 +68,8 @@ and what it stands on. What is special about one agent is a `Flavor`:
   `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream, the first seen in code and the
   rest in made-up turns:
   - A running subagent that is told of by calls, named again by a later turn, is not
-    written again; upstream writes it with its words so far as its result.
+    written again; upstream writes it with its words so far as its result. (When its own
+    turn is cut short its card gets them, as upstream's does: `restate_subagent_calls`.)
   - A call of a session below a child keeps the child's ids (upstream prefixes
     `session:<id>:`), so two with one id are shown as one.
   - Some replies of the parent lack upstream's `final_answer` phase.

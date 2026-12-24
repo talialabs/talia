@@ -86,6 +86,19 @@ pub fn branch(command: &str, thread: &str, branch: &str) -> Value {
     })
 }
 
+/// Records the branch of a thread's folder, and the worktree it works in; none is the project's
+/// folder.
+#[must_use]
+pub fn workspace(command: &str, thread: &str, branch: &str, worktree: Option<&str>) -> Value {
+    json!({
+        "type": "thread.metadata.update",
+        "commandId": command,
+        "threadId": thread,
+        "branch": branch,
+        "worktreePath": worktree,
+    })
+}
+
 /// Takes a queued message away.
 #[must_use]
 pub fn unqueue(command: &str, thread: &str, run: &str) -> Value {

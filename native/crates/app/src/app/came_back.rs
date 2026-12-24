@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use talia_native_client::attached::words;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Kind, ThreadView};
 
@@ -109,6 +110,7 @@ impl Main {
                 .filter(|words| !words.is_empty())
                 .collect::<Vec<_>>()
                 .join("\n\n");
+            let words = self.with_added(thread, words, &kept.left);
             if words != kept.left {
                 self.set_field_words(thread, &words);
             }
@@ -121,6 +123,26 @@ impl Main {
             kept.left = self.field_words(thread);
             self.came_back.insert(thread.to_owned(), kept);
         }
+    }
+
+    /// The app has put a chip into these words, or taken one out: that is no change of them.
+    pub(super) fn came_back_says(&mut self, thread: &str, before: &str, after: &str) {
+        let kept = self.came_back.get_mut(thread);
+        if let Some(kept) = kept.filter(|kept| kept.left == before) {
+            after.clone_into(&mut kept.left);
+        }
+    }
+
+    /// The words with the chips of what was attached since: `left` had them.
+    fn with_added(&self, thread: &str, words: String, left: &str) -> String {
+        let named = words::ids(left);
+        let pictures = { self.pictures_for(thread).iter() }
+            .filter(|one| named.contains(&words::picture_id(one)))
+            .map(|one| words::picture_link(&one.id, &one.name));
+        let files = { self.files_for(thread).iter() }
+            .filter(|one| named.contains(&words::file_id(one)))
+            .map(words::file_link);
+        words::ensured(&words, pictures.chain(files))
     }
 
     fn still_holds(&self, thread: &str, part: &Part) -> bool {

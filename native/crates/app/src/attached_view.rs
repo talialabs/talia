@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
 use talia_native_client::attached::bytes;
 
 use crate::app::attached_file::{Opened, Shape};
@@ -11,6 +10,7 @@ use crate::app::{App, Main};
 use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::tables;
 
 const LINE: f32 = 18.0;
 
@@ -142,7 +142,7 @@ fn shape(
                 )
             });
             let body = if *markdown && !source {
-                let drawn = Markdown::new(whole.as_ref())
+                let drawn = tables::markdown(whole.as_ref(), false)
                     .key(format!("attachment:{id}"))
                     .style(look.markdown.clone())
                     .selectable(true);

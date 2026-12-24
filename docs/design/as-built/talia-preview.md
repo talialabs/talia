@@ -333,5 +333,8 @@ server).
   local network check runs while the browser has not yet noted the page's arrival,
   and it kills the renderer ("bad IPC message, reason 262"), so the load never
   ends. Seen under load in `render/tests.rs`, which switches the check off there.
-  Renders keep it on, as upstream's do; there such a page would run into the
-  time limit (not tried).
+  Renders keep it on, as upstream's do. A drawing page enables `Inspector` and
+  gives up at once when its tab crashes ("the page crashed"), not at the time limit;
+  once a crash is heard, every further call to the page fails the same way. A live
+  view whose tab crashed ends at once with "The page stopped answering.", as it did
+  before after its 5 s limit.

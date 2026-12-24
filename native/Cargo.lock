@@ -1930,6 +1930,7 @@ dependencies = [
  "rune-shape",
  "rune-shell",
  "rune-speech",
+ "rune-spell",
  "rune-staging",
  "rune-text",
  "rune-transfer",
@@ -2075,6 +2076,7 @@ dependencies = [
  "rune-paint",
  "rune-present",
  "rune-shape",
+ "rune-spell",
  "rune-text-types",
  "rune-transfer",
  "rune-vector",
@@ -2168,6 +2170,11 @@ dependencies = [
  "rune-x11",
  "web-sys",
 ]
+
+[[package]]
+name = "rune-hunspell"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
 
 [[package]]
 name = "rune-image"
@@ -2395,6 +2402,7 @@ dependencies = [
  "rune-paint",
  "rune-present",
  "rune-render-core",
+ "rune-spell",
  "rune-text",
  "rune-transfer",
 ]
@@ -2433,6 +2441,7 @@ dependencies = [
  "rune-present",
  "rune-render-core",
  "rune-runtime",
+ "rune-spell",
  "rune-text",
 ]
 
@@ -2486,6 +2495,22 @@ dependencies = [
  "rune-objc",
  "rune-win32",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "rune-spell"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
+dependencies = [
+ "js-sys",
+ "procwatch",
+ "rune-core",
+ "rune-hunspell",
+ "rune-objc",
+ "rune-unicode",
+ "rune-win32",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

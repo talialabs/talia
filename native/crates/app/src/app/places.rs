@@ -31,6 +31,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::attached_words;
 use super::conversation::decode;
 use super::moving;
 use crate::composer::FIELD;
@@ -877,29 +878,30 @@ impl Main {
         bytes: Vec<u8>,
         mime: Option<&'static str>,
     ) -> Option<u64> {
+        self.attach_behind(thread, name, bytes, mime, None)
+    }
+
+    /// The same, with its chip behind these words and not at the caret.
+    pub(super) fn attach_behind(
+        &mut self,
+        thread: &str,
+        name: &str,
+        bytes: Vec<u8>,
+        mime: Option<&'static str>,
+        place: Option<&str>,
+    ) -> Option<u64> {
         if !self.room_for(thread) {
             return None;
         }
-        let attached = &mut self.places.attached;
-        attached.tags += 1;
-        let mut file = File::new(attached.tags, name, bytes);
+        let mut file = File::new(0, name, bytes);
         file.mime = mime.unwrap_or(file.mime);
+        self.tag_files(std::slice::from_mut(&mut file));
         let tag = file.tag;
-        let files = attached.files.entry(thread.to_owned()).or_default();
-        files.push(file);
+        let files = self.places.attached.files.entry(thread.to_owned());
+        files.or_default().push(file.clone());
+        self.place_file(thread, &file, place);
         self.upload_file(thread.to_owned(), tag);
         Some(tag)
-    }
-
-    /// Takes a file back into the message of a thread, open or not.
-    pub(super) fn restore_file(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
-        let attached = &mut self.places.attached;
-        attached.tags += 1;
-        let file = File::new(attached.tags, name, bytes);
-        let tag = file.tag;
-        let files = attached.files.entry(thread.to_owned()).or_default();
-        files.push(file);
-        self.upload_file(thread.to_owned(), tag);
     }
 
     pub(super) fn upload_file(&mut self, thread: String, tag: u64) {
@@ -988,10 +990,25 @@ impl Main {
     }
 
     pub fn remove_file(&mut self, thread: &str, tag: u64) {
-        if let Some(files) = self.places.attached.files.get_mut(thread) {
-            let gone: Vec<File> = files.extract_if(.., |file| file.tag == tag).collect();
-            self.release_uploads(&gone);
+        if self.take_out_file(thread, tag) {
+            return;
         }
+        let gone = self.drop_file(thread, tag);
+        self.release_uploads(&gone);
+    }
+
+    /// Takes the file out of the message; its copy on the server stays.
+    pub(super) fn drop_file(&mut self, thread: &str, tag: u64) -> Vec<File> {
+        let files = self.places.attached.files.get_mut(thread);
+        let gone = files.map(|files| files.extract_if(.., |file| file.tag == tag).collect());
+        gone.unwrap_or_default()
+    }
+
+    /// Puts it back where it was among the others.
+    pub(super) fn insert_file(&mut self, thread: &str, at: usize, file: File) {
+        let files = self.places.attached.files.entry(thread.to_owned());
+        let files = files.or_default();
+        files.insert(at.min(files.len()), file);
     }
 
     /// The server has every attached file, so the message can go.
@@ -1022,12 +1039,16 @@ impl Main {
         tags
     }
 
-    /// Gives files read from disk their numbers in this app.
+    /// Gives files their numbers in this app, and an id to one that has none, by which words can
+    /// name it.
     pub(super) fn tag_files(&mut self, files: &mut [File]) {
-        let attached = &mut self.places.attached;
         for file in files {
-            attached.tags += 1;
-            file.tag = attached.tags;
+            self.places.attached.tags += 1;
+            file.tag = self.places.attached.tags;
+            if file.id.is_empty() {
+                file.id = self.uuid();
+            }
+            attached_words::note_all(&[], std::slice::from_ref(file));
         }
     }
 
