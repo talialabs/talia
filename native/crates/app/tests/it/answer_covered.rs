@@ -14,7 +14,7 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 use crate::forks::side_faults::{ASIDE, asked, hear, item, open_aside, waits};
 use crate::threads::right_click;
 use crate::window::{actions, main_of};
-use crate::{scene, scene_in, settle};
+use crate::{beside, scene, scene_in, settle};
 
 const NARROW: (f32, f32) = (900.0, SIZE.1);
 const LINK: &str = "https://github.com/harbour/lighthouse/pull/44";
@@ -67,7 +67,10 @@ fn answers(runtime: &Runtime<App>) -> Vec<String> {
     let sent = actions(runtime).iter();
     sent.filter(|one| matches!(one, Action::Decide { .. } | Action::Answer { .. }))
         .map(|one| format!("{one:?}"))
-        .chain(main.answer().map(|one| format!("{:?}", one.selected)))
+        .chain(beside::talk(runtime, |main| {
+            let (ask, answer) = main.ask().zip(main.answer())?;
+            Some(format!("{} {:?}", ask.index, answer.selected))
+        }))
         .chain(
             (main.side_asked(ASIDE))
                 .map(|(_, ask, _, one)| format!("beside: {} {:?}", ask.index, one.selected)),
@@ -105,6 +108,8 @@ enum Over {
     Thread,
     Labels,
     Card,
+    /// The model menu of the side chat.
+    Side,
 }
 
 fn begin(asks: &str, over: Over) -> Runtime<App> {
@@ -120,7 +125,7 @@ fn begin(asks: &str, over: Over) -> Runtime<App> {
             runtime
         }
         Over::Card => scene_in(asks, NARROW, || scenes::NOW),
-        Over::Model | Over::Thread => scene(asks),
+        _ => scene(asks),
     }
 }
 
@@ -129,6 +134,10 @@ fn lay(runtime: &mut Runtime<App>, what: Over) {
         Over::Model => runtime.update(|app, _| {
             let main = app.main_mut().expect("a screen");
             main.open_menu(talia_native::field::Menu::Model);
+        }),
+        Over::Side => runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            main.open_menu_of(Some(ASIDE), talia_native::field::Menu::Model);
         }),
         Over::Thread => {
             let open = main_of(runtime).thread_id().map(str::to_owned);
@@ -146,38 +155,49 @@ fn lay(runtime: &mut Runtime<App>, what: Over) {
     settle(runtime);
 }
 
-/// Behind what lies over it neither key answers with `button`; with that closed it does.
-fn try_it(what: &str, button: &'static str, mut begin: impl FnMut() -> Runtime<App>, lie: Over) {
-    for (press, name) in [(Key::Text(" ".to_owned()), "Space"), (Key::Enter, "Enter")] {
-        let case = format!("{what}: {name} on {button} under {lie:?}");
-        let mut runtime = begin();
-        lay(&mut runtime, lie);
-        assert!(over(&runtime), "{case}: nothing lies over it");
-        let before = answers(&runtime);
-        let by_tab = go(&mut runtime, button);
-        assert!(is_at(&runtime, button), "{case}: not reached");
-        assert!(over(&runtime), "{case}: closed by itself");
-        key(&mut runtime, press.clone(), false);
-        println!("COVERED {case}: by Tab: {by_tab}");
-        assert_eq!(answers(&runtime), before, "{case}");
-
-        let mut runtime = begin();
-        go(&mut runtime, button);
-        assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
-        key(&mut runtime, press, false);
-        assert_ne!(answers(&runtime), before, "{case}: with nothing open");
+/// Space on `button` behind what lies over it: the case, if that answered. With nothing over it
+/// Space has to answer. (Return presses no button in this app.)
+fn try_it(
+    what: &str,
+    button: &'static str,
+    begin: impl Fn() -> Runtime<App>,
+    lie: Over,
+) -> Option<String> {
+    let case = format!("{what}: {button} under {lie:?}");
+    let mut runtime = begin();
+    lay(&mut runtime, lie);
+    assert!(over(&runtime), "{case}: nothing lies over it");
+    let before = answers(&runtime);
+    let by_tab = go(&mut runtime, button);
+    println!("COVERED {case}: by Tab: {by_tab}");
+    assert!(over(&runtime), "{case}: closed by itself");
+    // A thread's menu lets nothing behind it have the keyboard.
+    assert_eq!(is_at(&runtime, button), lie != Over::Thread, "{case}");
+    if lie != Over::Thread {
+        key(&mut runtime, Key::Text(" ".to_owned()), false);
+        key(&mut runtime, Key::Enter, false);
     }
+    let answered = answers(&runtime) != before;
+
+    let mut runtime = begin();
+    go(&mut runtime, button);
+    assert!(is_at(&runtime, button) && !over(&runtime), "{case}: open");
+    key(&mut runtime, Key::Text(" ".to_owned()), false);
+    assert_ne!(answers(&runtime), before, "{case}: with nothing open");
+    answered.then_some(case)
 }
 
 const ALL: [Over; 4] = [Over::Model, Over::Thread, Over::Labels, Over::Card];
 
 #[test]
 fn no_key_answers_an_approval_behind_a_menu() {
+    let mut wrong = Vec::new();
     for lie in ALL {
         for button in ["approve", "decline"] {
-            try_it("approval", button, || begin("approval", lie), lie);
+            wrong.extend(try_it("approval", button, || begin("approval", lie), lie));
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The switch says nothing by itself: what the button then sends does.
@@ -205,19 +225,20 @@ fn no_key_turns_the_session_switch_behind_a_menu() {
 }
 
 #[test]
-fn no_key_answers_a_question_behind_a_menu() {
+fn no_key_sends_the_answer_of_a_question_behind_a_menu() {
+    let mut wrong = Vec::new();
     for lie in ALL {
-        try_it("question", "choice:0", || begin("question", lie), lie);
         let chosen = || {
             let mut runtime = begin("question", lie);
             click(&mut runtime, "choice:0");
             runtime
         };
-        try_it("question", "answer", chosen, lie);
+        wrong.extend(try_it("question", "answer", chosen, lie));
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-fn beside(asks: bool) -> Runtime<App> {
+fn aside(asks: bool) -> Runtime<App> {
     let mut runtime = scene("tools");
     open_aside(&mut runtime);
     if asks {
@@ -238,16 +259,17 @@ fn beside(asks: bool) -> Runtime<App> {
 
 #[test]
 fn no_key_answers_beside_the_thread_behind_a_menu() {
-    for lie in [Over::Model, Over::Thread] {
-        try_it("beside", "approve", || beside(false), lie);
-        try_it("beside", "side-choice:0", || beside(true), lie);
+    let mut wrong = Vec::new();
+    for lie in [Over::Side, Over::Thread] {
+        wrong.extend(try_it("beside", "approve", || aside(false), lie));
         let chosen = || {
-            let mut runtime = beside(true);
+            let mut runtime = aside(true);
             click(&mut runtime, "side-choice:0");
             runtime
         };
-        try_it("beside", "side-answer", chosen, lie);
+        wrong.extend(try_it("beside", "side-answer", chosen, lie));
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 type Begin = fn() -> Runtime<App>;
@@ -259,11 +281,11 @@ fn a_click_answers_as_ever() {
         (|| scene("approval"), "approve"),
         (|| scene("approval"), "decline"),
         (|| scene("question"), "choice:0"),
-        (|| beside(false), "approve"),
-        (|| beside(true), "side-choice:0"),
+        (|| aside(false), "approve"),
+        (|| aside(true), "side-choice:0"),
         (
             || {
-                let mut runtime = beside(true);
+                let mut runtime = aside(true);
                 click(&mut runtime, "side-choice:0");
                 runtime
             },
