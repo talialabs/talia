@@ -59,4 +59,4 @@ jobs:
       - name: The tests that ask this system's own programs
         if: ${{ !cancelled() }}
         working-directory: native
-        run: cargo test --locked -p talia-native-client --lib updater::
+        run: cargo test --locked -p talia-native-client --lib updater
