@@ -305,8 +305,6 @@ impl App {
         let Some(selection) = main.selection() else {
             return Vec::new();
         };
-        let several = main.several_of(main.thread_id().unwrap_or_default());
-        let wanted = several.unwrap_or(std::slice::from_ref(&*selection));
         let catalog = main.catalog();
         let Some(provider) = catalog.provider(&selection.instance_id) else {
             return Vec::new();
@@ -318,7 +316,7 @@ impl App {
                     let config = there.settings.config().value();
                     let instance = Some(selection.instance_id.as_str());
                     spread::usable(config, &one.project, instance, &provider.driver)
-                        && wanted.iter().all(|model| there.catalog().has(model))
+                        && (one.current || there.catalog().has(&selection))
                 })
             })
             .collect();
@@ -870,13 +868,15 @@ impl Main {
         self.leave_checkout(id);
         self.finish_recording_of(id);
         let instead_of = self.new_draft().and_then(|draft| draft.instead_of.clone());
-        let shown = by_load
-            .then(|| self.selection().map(std::borrow::Cow::into_owned))
-            .flatten();
+        let shown = self.selection().map(std::borrow::Cow::into_owned);
+        // Before the server has told its settings nobody has said the access.
+        let told = self.server_config().value()["settings"].is_object();
         let row_access = self.thread_row().map(|row| crate::field::mode(row.access));
         // First of all that goes: without it nothing is taken from here.
         let mut placed = self.remove_draft(id)?;
-        placed.brought.access = row_access;
+        if told {
+            placed.brought.access = row_access;
+        }
         // What the words link to goes with them, and is read before anything here is forgotten.
         let text = self.draft_words();
         let mut records = self.context_records(&text);
@@ -904,18 +904,13 @@ impl Main {
         placed.brought.model = None;
         // Nobody chose that machine, and a send that waits starts there at once: it runs with what
         // was shown here, also with the options that went without saying.
-        if by_load {
-            let said = |mut one: ModelSelection| {
-                let options = many::complete(self.server_config().value(), &one);
-                one.options = options.unwrap_or(one.options);
-                one
-            };
-            placed.several =
-                (placed.several.take()).map(|several| several.into_iter().map(said).collect());
-            model = model.map(said);
-            if model.is_none() {
-                let shown = shown.filter(|one| !one.model.is_empty());
-                placed.brought.model = shown.map(said);
+        if by_load && let Some(mut shown) = shown.filter(|one| !one.model.is_empty()) {
+            let options = many::complete(self.server_config().value(), &shown);
+            shown.options = options.unwrap_or(shown.options);
+            if model.is_some() {
+                model = Some(shown);
+            } else {
+                placed.brought.model = Some(shown);
             }
         }
         Some(Carried {

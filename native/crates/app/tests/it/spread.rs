@@ -980,7 +980,7 @@ fn defaults_of_their_own(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         for (machine, model, access) in [
             ("env-desk", "claude-sonnet-5-5", "auto-accept-edits"),
-            ("env-tower", "claude-haiku-4-5", "approval-required"),
+            ("env-tower", "claude-opus-5-5", "approval-required"),
         ] {
             let main = main_of(app, machine);
             let mut config = main.server_config().value().clone();
@@ -1030,8 +1030,72 @@ fn a_machine_chosen_by_hand_says_its_own_model() {
     servers_of_several_models(&mut runtime, None);
     defaults_of_their_own(&mut runtime);
     run_on_tower(&mut runtime);
-    assert_eq!(model(&runtime), "claude-haiku-4-5");
+    assert_eq!(model(&runtime), "claude-opus-5-5");
     assert_eq!(access(&runtime), "auto-accept-edits");
+}
+
+/// A new thread goes on with the account of the thread it was begun from, which only the first
+/// machine has.
+#[test]
+fn a_machine_chosen_by_hand_says_its_own_account() {
+    let mut runtime = scene("spread");
+    let account = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.selection().expect("a model").instance_id.clone()
+    };
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let mut config = main.server_config().value().clone();
+        let mut work = config["providers"][0].clone();
+        work["instanceId"] = json!("claude_work");
+        let providers = config["providers"].as_array_mut().expect("providers");
+        providers.push(work);
+        main.set_config(&config);
+        let project = main
+            .new_draft()
+            .expect("a new thread")
+            .row
+            .project_id
+            .clone();
+        let mut view = main.view.clone();
+        let row = &mut Arc::make_mut(&mut view.shell).threads[0];
+        let thread = row.id.clone();
+        Arc::make_mut(row).selection.instance_id = "claude_work".into();
+        main.show_at_once(view);
+        main.act(Action::Open(Some(thread)));
+        main.new_thread_in(&project);
+    });
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "claude_work");
+    run_on_tower(&mut runtime);
+    assert_eq!(account(&runtime), "claudeAgent");
+}
+
+/// Codex finds its models while it runs, so one that is not listed is not said to be gone. It is
+/// no reason to take the thread there.
+#[test]
+fn load_moves_no_thread_to_a_codex_that_does_not_list_its_model() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let mut config = main.server_config().value().clone();
+        let providers = config["providers"].as_array_mut().expect("providers");
+        let codex = providers.iter_mut().find(|one| one["driver"] == "codex");
+        let models = codex.expect("Codex")["models"].as_array_mut();
+        let mut own = models.as_ref().expect("models")[0].clone();
+        own["slug"] = json!("gpt-of-desk");
+        models.expect("models").push(own);
+        let model = json!({"instanceId": "codex", "model": "gpt-of-desk"});
+        config["settings"]["defaultModelSelection"] = model;
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert_eq!(model(&runtime), "gpt-of-desk");
+    poll(&mut runtime);
+    answer(&mut runtime, "env-desk", RESOURCES, load(0.9));
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(model(&runtime), "gpt-of-desk");
 }
 
 #[test]

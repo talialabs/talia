@@ -239,16 +239,22 @@ impl Catalog {
         }
     }
 
-    /// Whether a message with this selection runs on the model it names, and on no other in its
-    /// place.
+    /// Whether a new thread can start here on the model this selection names, and on no other in
+    /// its place: the account is offered, and lists the model.
     #[must_use]
     pub fn has(&self, selection: &ModelSelection) -> bool {
-        let taken = self.taken(selection, false);
-        let found = { self.any(&selection.instance_id) }
-            .map(|provider| resolve(provider, selection.model.trim()).map(|one| &one.slug));
-        found.is_some_and(|found| {
-            taken.model == selection.model || found.is_some_and(|slug| *slug == taken.model)
-        })
+        let slug = selection.model.trim();
+        let Some(provider) = self.provider(&selection.instance_id) else {
+            return false;
+        };
+        match resolve(provider, slug) {
+            Some(model) => self.taken(selection, false).model == model.slug,
+            // These follow the session's own model and are in no list.
+            None => matches!(
+                (provider.driver.as_str(), slug),
+                ("antigravity", "antigravity-default") | ("acpRegistry", "default")
+            ),
+        }
     }
 
     /// The model button's words (`ProviderModelPicker`), also for a provider that is not offered

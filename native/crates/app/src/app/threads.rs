@@ -21,6 +21,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::spread;
 use talia_native_client::tabs::{Content, Direction};
 use talia_native_client::thread_groups::{Group, Member};
 use talia_native_client::threads::visit::Due;
@@ -224,7 +225,10 @@ impl Draft {
             talia_native_client::starts::without_project(config, &project.workspace_root);
         let model = { self.brought.model.clone() }
             .or_else(|| self.defaults.model.clone())
-            .or_else(|| self.carried.clone())
+            .or_else(|| {
+                let carried = self.carried.clone();
+                carried.filter(|one| spread::offers(config, &project.id, &one.instance_id))
+            })
             .or_else(|| self.defaults.first_model.clone())
             .unwrap_or_default();
         let group = self.row.group.take();
