@@ -216,7 +216,6 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
         .map_or(WIDEST, |width| width.min(WIDEST));
     col()
         .key("suggestions")
-        .role("listbox")
         .label(name(shown.kind))
         .anchored_fit(over, rune::Side::Top, rune::Align::Start, 8.0)
         .w(width)
@@ -228,6 +227,9 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
         // A press anywhere in the list keeps the caret in the field. Without it the field
         // loses it, the list goes with it, and the release hits nothing.
         .preserve_focus_on_press(true)
+        // It ends here: `hit` alone lets the pointer through to what is underneath.
+        .on_press(|_: &mut App| {})
+        .role("listbox")
         .child(body)
         .child(footer(look, empty))
 }
