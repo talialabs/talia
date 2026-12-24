@@ -212,8 +212,8 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
 /// The field, and under it what the next message goes with: the composer's own line and lists.
 fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> El {
     let before = pane_view::way_back(main, &format!("side-lists:{thread}"));
-    let list = choose::menu(look, main, now, false, before.clone())
-        .filter(|_| main.menu_of() == Some(thread));
+    let list =
+        choose::menu(look, main, now, before.clone()).filter(|_| main.menu_of() == Some(thread));
     col()
         .key("side-writing")
         .pb(6.0)

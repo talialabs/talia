@@ -30,7 +30,7 @@ use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
-    palette_view, pane_view, panel, pasted_view, queue_view, surfaces, task_line_view,
+    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -174,9 +174,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             .py(8.0)
             .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
     });
-    // The branches' list is beside the card's row while the card is there, beside the conversation
-    // or over it.
-    let on_card = (details || main.card_floats()) && panel::has_branch_row(main);
+    // The card has the branches' list while it is there, beside the conversation or over it.
+    let on_card = (details || main.card_floats()) && main.card_shows("branch");
     let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
@@ -249,10 +248,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .child(action(look, main, app.now)),
                 ),
         )
-        // Floating over its button, or beside the branch's row of the details card.
+        // Floating over its button. The branches of the card are the card's own.
         .children(
-            choose::menu(look, main, app.now, elsewhere, over.clone())
-                .filter(|_| main.menu_of().is_none())
+            choose::menu(look, main, app.now, over.clone())
+                .filter(|_| !elsewhere && main.menu_of().is_none())
                 .into_iter()
                 .flatten(),
         );

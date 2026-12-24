@@ -16,6 +16,11 @@ use crate::{composer, icons, keys, pane_view, starts_view};
 /// The keyboard starts in the search.
 pub(crate) const SEARCH: &str = "ref-search";
 
+/// The open list is that of the thread details card, over the window.
+pub(crate) fn on_card(main: &Main) -> bool {
+    main.card_floats() && main.card_shows("branch") && main.menu_of().is_none()
+}
+
 /// The refs of the list in their groups: what the folder has, or what the server found for the
 /// typed words. None while the folder's are not there.
 fn shown(main: &Main) -> Option<Vec<(&'static str, Vec<&Ref>)>> {
@@ -283,7 +288,11 @@ pub(crate) fn view(look: &Look, main: &Main, now: Millis) -> El {
                 if let Some(main) = app.main_mut() {
                     main.more_refs();
                     // The row goes while the page is asked for.
-                    pane_view::focus_now(main, tx, SEARCH, false);
+                    if on_card(main) {
+                        pane_view::focus_card_now(main, tx, SEARCH, false);
+                    } else {
+                        pane_view::focus_now(main, tx, SEARCH, false);
+                    }
                 }
             });
         lines.push(more);

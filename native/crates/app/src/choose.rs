@@ -109,11 +109,6 @@ fn anchor(main: &Main, of: Option<&str>, menu: Menu) -> String {
     pane_view::way_back(main, &format!("{side}{name}-list"))
 }
 
-/// The key of the mark over the branch's row of the details card.
-pub(crate) fn card_anchor(main: &Main) -> String {
-    pane_view::way_back(main, "card-branch-list")
-}
-
 /// Rising bars on whole pixels (`EffortGlyph`), those past the level faint.
 fn effort_bars(look: &Look, (count, filled): (usize, usize)) -> El {
     /// The tallest bar.
@@ -164,6 +159,10 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
                 let key = format!("access:{}", main.access_of(row));
                 pane_view::focus_now(main, tx, &key, ring);
             }
+        }
+        // The card has this list while it lies over the window.
+        Menu::Branch if branch_menu_view::on_card(main) => {
+            pane_view::focus_card(main, tx, branch_menu_view::SEARCH);
         }
         Menu::Branch => pane_view::focus(main, tx, branch_menu_view::SEARCH),
     }
@@ -400,17 +399,21 @@ fn heading(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-/// The open list, if there is one, and what closes it on a press beside it. It floats beside what
-/// opened it: a button of the line, or the branch's row of the details card (`on_card`). A press on what
-/// is drawn after these two, such as the buttons of the line, is that thing's own; `before` is the
-/// key of something drawn before them.
-pub fn menu(
-    look: &Look,
-    main: &Main,
-    now: Millis,
-    on_card: bool,
-    before: String,
-) -> Option<[El; 2]> {
+/// The branches' list on the thread details card, where it opens under the branch's row.
+pub(crate) fn card_branches(look: &Look, main: &Main, now: Millis) -> El {
+    col()
+        .key("menu")
+        .role("menu")
+        .label("Branch")
+        .focus_group()
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        .child(branch_menu_view::view(look, main, now))
+}
+
+/// The open list of the message field, if there is one, and what closes it on a press beside it.
+/// It floats over the button that opened it. A press on what is drawn after these two, such as the
+/// buttons of the line, is that thing's own; `before` is the key of something drawn before them.
+pub fn menu(look: &Look, main: &Main, now: Millis, before: String) -> Option<[El; 2]> {
     let menu = main.menu()?;
     let selection = main.menu_selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
@@ -488,44 +491,37 @@ pub fn menu(
             .children(rows)
     });
     // As the web app places them: above the button, at its left edge. The branches stand at the
-    // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`), and from the details card
-    // beside its row, on the side that has room (`:1156`).
-    let (anchor, side) = match menu {
-        _ if on_card => (card_anchor(main), Side::Right),
-        Menu::Branch if main.menu_of().is_none() => {
-            (pane_view::way_back(main, "written"), Side::Top)
-        }
-        _ => (anchor(main, main.menu_of(), menu), Side::Top),
+    // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`).
+    let anchor = match menu {
+        Menu::Branch if main.menu_of().is_none() => pane_view::way_back(main, "written"),
+        _ => anchor(main, main.menu_of(), menu),
     };
     let at = popover::At {
         anchor,
-        side,
+        side: Side::Top,
         align: Align::Start,
+    };
+    let prefix = if main.menu_of().is_some() {
+        "side-"
+    } else {
+        ""
     };
     let panel = popover::popover::<App>(look.paint(), at, "menu")
         .key("menu")
         .label(name)
         .w(width)
+        .returns_when_left(close, format!("{prefix}{}", name.to_lowercase()))
         .child(body);
     // The arrows move among a list's lines and Return takes one, which Rune does for a group that
     // says it is a menu. The model picker's search keeps the keys to itself.
     let panel = match menu {
-        Menu::Model => panel.closes_when_left(close),
-        Menu::Options | Menu::Access => panel.closes_when_left(close).focus_group(),
-        // The branches stay open, as they do under the field.
-        Menu::Branch => panel.focus_group(),
+        Menu::Model => panel,
+        Menu::Options | Menu::Access | Menu::Branch => panel.focus_group(),
     };
     let mut over = Vec::new();
     // The pane cuts the scrim; a press on the rest of the window closes the list too. A side chat
-    // stands beside the pane. A floating card lies over the pane's scrim, so under its list one
-    // cover takes the whole window.
-    if on_card && main.card_floats() {
-        over.push(popover::scrim(
-            "menu-over-scrim",
-            card_anchor(main),
-            dismiss,
-        ));
-    } else if main.menu_of().is_none() {
+    // stands beside the pane.
+    if main.menu_of().is_none() {
         let room = pane_view::way_back(main, "room");
         over.extend(popover::beyond("menu", &room, dismiss));
     }

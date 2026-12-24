@@ -74,17 +74,6 @@ fn card(look: &Look, app: &App, main: &Main, now: Millis, radius: f32) -> El {
         })
 }
 
-/// As the web app: a folder that is no repository has no branch and no changes, and its Git row is
-/// there only to make it one.
-fn is_repository(main: &Main) -> bool {
-    !main.git_is_not_ours() && main.git().is_none_or(|status| status.is_repo)
-}
-
-/// Whether the card draws the branch's own row, which the branch's list stands beside.
-pub(crate) fn has_branch_row(main: &Main) -> bool {
-    main.card_shows("branch") && is_repository(main) && main.branch().is_some()
-}
-
 /// Neighbours of one kind stand together as a group, with a line before the next one. A headed
 /// section is a group of its own (`ThreadDetailsBlocks.tsx`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,7 +119,10 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
             .unwrap_or("Worktree"),
         None => "Local checkout",
     };
-    let repository = is_repository(main);
+    // As the web app: a folder that is no repository has no branch and no changes, and its Git
+    // row is there only to make it one.
+    let ours = !main.git_is_not_ours();
+    let repository = ours && main.git().is_none_or(|status| status.is_repo);
     let folder = thread.filter(|thread| !thread.cwd.is_empty());
     // The branch's row and that of the changes stand from the first drawing, so that nothing moves
     // under the pointer when the folder's state comes.
@@ -198,7 +190,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
             // Beside the environment's row, it has none of its own.
             "openIn" => Vec::new(),
             "branch" => {
-                let mut all = of_branch(look, main, branch, branch_row, git_beside);
+                let mut all = of_branch(look, main, branch, branch_row, git_beside, now);
                 all.extend(git_actions::pulls(look, main));
                 all.extend(crate::issue_links_view::card(look, main));
                 all
@@ -282,13 +274,14 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     parts
 }
 
-/// The branch's own row, with the buttons of git where they are beside it.
+/// The branch's own row, with the buttons of git where they are beside it, and its list.
 fn of_branch(
     look: &Look,
     main: &Main,
     branch: Option<&str>,
     stands: bool,
     git_beside: bool,
+    now: Millis,
 ) -> Vec<El> {
     let mut all = Vec::new();
     let named = branch.map(|branch| switch(look, main, branch));
@@ -302,6 +295,11 @@ fn of_branch(
         all.push(git_actions::beside(look, main, words));
     } else if let Some(named) = named {
         all.push(row().child(col().grow(1.0).min_w(0.0).child(named)));
+    }
+    if branch.is_some() {
+        // Its list opens under it.
+        let open = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
+        all.extend(open.then(|| choose::card_branches(look, main, now)));
     }
     all
 }
@@ -390,12 +388,6 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
     let line = line(look, &icons::BRANCH, branch);
     let line = line
         .key("branch")
-        .child(
-            el().key(choose::card_anchor(main))
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full(),
-        )
         .on_secondary_press(crate::small_menu_view::branch(branch));
     if main.thread_row().is_none_or(|thread| thread.cwd.is_empty()) {
         return line;

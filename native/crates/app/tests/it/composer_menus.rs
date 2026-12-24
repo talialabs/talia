@@ -126,3 +126,24 @@ fn beside_another_pane_a_list_still_takes_the_keyboard() {
     let at = has_keyboard(&runtime);
     assert!(at.contains("/model-search/"), "the keyboard is at {at:?}");
 }
+
+/// Tab takes the keyboard out of a floated list, which closes it. The list lies after all else in
+/// the order of Tab, so the keyboard goes back to the list's button.
+#[test]
+fn tab_leaves_a_floated_list_for_its_button() {
+    let mut runtime = closed();
+    for (button, name) in [("access", "Access"), ("model", "Model")] {
+        press(&mut runtime, button);
+        assert_eq!(open(&runtime).as_deref(), Some(name));
+        for _ in 0..24 {
+            if open(&runtime).is_none() {
+                break;
+            }
+            runtime.key(KeyEvent::from(Key::Tab));
+            settle(&mut runtime);
+        }
+        assert_eq!(open(&runtime), None, "{name}");
+        let at = has_keyboard(&runtime);
+        assert!(at.ends_with(button), "{name}: the keyboard is at {at:?}");
+    }
+}
