@@ -149,6 +149,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
@@ -636,6 +637,7 @@ pub struct Main {
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
     pub ways: ways::State,
+    recall: recall::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
@@ -1929,6 +1931,7 @@ impl Main {
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
+            recall: recall::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
