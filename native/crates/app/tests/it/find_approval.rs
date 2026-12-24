@@ -475,6 +475,9 @@ fn stacked(count: u64, size: (f32, f32)) -> Runtime<App> {
 
 /// The thread of commands that wait, and this many messages with a button each; `low`: they
 /// stand below the tools of a page.
+/// Long, so that the button reaches as far right as an "Allow" does.
+const ACTION: &str = "Look at it and at all else that came with it";
+
 fn stacked_at(count: u64, size: (f32, f32), low: bool) -> Runtime<App> {
     let mut runtime = with(Over::Message, size);
     runtime.update(|app, _| {
@@ -482,7 +485,7 @@ fn stacked_at(count: u64, size: (f32, f32), low: bool) -> Runtime<App> {
         main.dismiss_notice(1);
         for _ in 0..count {
             let notice = Notice::error("Failed to move thread").text("The disk is full.");
-            let notice = notice.action("Look at it", |_| ());
+            let notice = notice.action(ACTION, |_| ());
             main.notify(if low { notice.below_tools() } else { notice });
         }
     });
@@ -553,8 +556,10 @@ fn a_press_while_messages_spread_allows_nothing_under_them() {
                             let [_, behind, _, _] = found(&runtime, &format!("notice-{count}"))
                                 .expect("it")
                                 .rect;
-                            assert!(behind >= front + high, "they spread out");
-                            in_gap |= (front + high..behind).contains(&y);
+                            // At once they are not laid out anew yet.
+                            let spread = behind >= front + high;
+                            assert!(spread || wait == 0, "they spread out");
+                            in_gap |= spread && (front + high..behind).contains(&y);
                             let got = press_here(&mut runtime, x, y);
                             if !got.is_empty() {
                                 sent = true;
@@ -663,35 +668,41 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
     assert!(!sent, "{lines}");
 }
 
-/// A message closed by its button or its cross: the second press of a double one ends on it.
+/// A message closed by its button: the second press of a double one ends where it stood. (Its cross
+/// is right of every "Allow": over the tabs of a page it is pressed in `notices.rs`.)
 #[test]
 fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
-    let (mut lines, mut sent, mut made) = (String::new(), false, 0);
+    let (mut lines, mut sent) = (String::new(), false);
     for size in NARROW {
-        for (button, low) in [
-            ("action", false),
-            ("close", false),
-            ("action", true),
-            ("close", true),
-        ] {
+        for low in [false, true] {
             for wait in [0, 100, 200, 400] {
                 let mut runtime = stacked_at(1, size, low);
-                let (x, y) = middle(part(&runtime, "notice-2", button));
-                let under = |runtime: &Runtime<App>| {
+                let [left, top, wide, high] = part(&runtime, "notice-2", "action");
+                let y = top + high / 2.0;
+                // The middle of what the button and an "Allow" under it share.
+                let shared = |runtime: &Runtime<App>| {
                     { runtime.elements().into_iter() }
-                        .any(|one| one.key.as_deref() == Some("approve") && holds(one.rect, x, y))
+                        .filter(|one| one.key.as_deref() == Some("approve"))
+                        .filter(|one| (one.rect[1]..one.rect[1] + one.rect[3]).contains(&y))
+                        .map(|one| {
+                            (
+                                one.rect[0].max(left),
+                                (one.rect[0] + one.rect[2]).min(left + wide),
+                            )
+                        })
+                        .find(|(from, to)| to - from > 4.0)
+                        .map(|(from, to)| (from + to) / 2.0)
                 };
+                let mut at = None;
                 for _ in 0..300 {
-                    if under(&runtime) {
+                    at = shared(&runtime);
+                    if at.is_some() {
                         break;
                     }
                     rolls(&mut runtime, size);
                 }
-                if !under(&runtime) {
-                    lines += &format!("\n{size:?} {button}, low {low}: never over an Allow");
-                    break;
-                }
-                made += 1;
+                let x =
+                    at.unwrap_or_else(|| panic!("no Allow under {left} {wide}, {size:?} {low}"));
                 runtime.pointer_move(x, y);
                 settle(&mut runtime);
                 let before = asked(&runtime).len();
@@ -710,7 +721,7 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
                     "the first press is the message's"
                 );
                 let got = press_here(&mut runtime, x, y);
-                lines += &format!("\n{size:?} {button}, low {low}, {wait} ms: {got}");
+                lines += &format!("\n{size:?} low {low}, {wait} ms: {got}");
                 if wait == 400 {
                     assert!(got.contains("request-"), "free again: {lines}");
                 } else {
@@ -720,10 +731,7 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
         }
     }
     println!("{lines}");
-    for wanted in ["action, low false, 0 ms", "action, low true, 0 ms"] {
-        assert!(lines.contains(wanted), "{wanted} was never tried: {lines}");
-    }
-    assert!(!sent && made > 0, "{lines}");
+    assert!(!sent, "{lines}");
 }
 
 /// Where nothing of a message is seen its place is free: an "Allow" there answers at once.
