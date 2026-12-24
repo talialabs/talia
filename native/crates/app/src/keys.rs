@@ -86,6 +86,19 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
     }
 }
 
+/// A press that approves, declines, sends or stops. The second of two quick presses at one place
+/// does not: it was for what was there before ([`crate::steady`]).
+pub(crate) fn meant(
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        // A key, or what reads the screen aloud, presses at no place.
+        if tx.press_point().is_none() || !app.presses.again() {
+            act(app, tx);
+        }
+    }
+}
+
 /// `chat.new`: a thread is begun and its message field has the keyboard.
 pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {

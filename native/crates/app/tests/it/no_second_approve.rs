@@ -55,7 +55,7 @@ fn tab_to(runtime: &mut Runtime<App>, path: &str) {
 }
 
 /// The thread's approval, and `more` below it.
-fn beside(more: impl FnOnce(&Item) -> Item) -> Runtime<App> {
+pub(crate) fn beside(more: impl FnOnce(&Item) -> Item) -> Runtime<App> {
     let mut runtime = scene("approval");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -76,7 +76,7 @@ fn beside(more: impl FnOnce(&Item) -> Item) -> Runtime<App> {
     runtime
 }
 
-fn another(first: &Item) -> Item {
+pub(crate) fn another(first: &Item) -> Item {
     let mut other = first.clone();
     other.id = "second".to_owned();
     if let Kind::Approval(approval) = &mut other.kind {

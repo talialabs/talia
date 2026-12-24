@@ -50,6 +50,7 @@ mod dialog_errors;
 mod dictation;
 mod dictation_two_servers;
 mod diff_comments;
+mod double_press;
 mod drag;
 mod escape;
 mod events;

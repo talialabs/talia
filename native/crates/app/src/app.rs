@@ -276,6 +276,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) presses: crate::steady::Presses,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
@@ -751,6 +752,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            presses: crate::steady::Presses::default(),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),

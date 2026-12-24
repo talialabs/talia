@@ -495,7 +495,9 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
-            .on_press(keys::answers(move |app| decide(app, &request, decision)));
+            .on_press(keys::meant(keys::answers(move |app| {
+                decide(app, &request, decision);
+            })));
         match &one.warning {
             Some(warning) => {
                 let warning = approval_text::named(warning);
@@ -561,9 +563,9 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .pressed(card.always)
             .disabled(off)
             .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
-            .on_press(keys::answers(changes(request, |card| {
+            .on_press(keys::meant(keys::answers(changes(request, |card| {
                 card.always = !card.always;
-            })));
+            }))));
         let button = match long(&label) {
             true => button.help(label.clone()),
             false => button,

@@ -305,6 +305,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod steady;
 mod strip_view;
 mod style_view;
 pub mod subagent;
@@ -950,7 +951,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
-        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
+        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+            let place = [at.window_x, at.window_y];
+            app.presses
+                .down(place, tx.clock(), tx.double_click_interval());
             if let Some(main) = app.main() {
                 main.own_input();
             }

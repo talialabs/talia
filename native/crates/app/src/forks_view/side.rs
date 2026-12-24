@@ -674,7 +674,7 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         return button;
     }
     let thread = thread.to_owned();
-    button.on_press(move |app: &mut App| {
+    button.on_press(crate::keys::meant(move |app, _| {
         if let Some(main) = app.main_mut() {
             if stops {
                 main.stop_side(&thread);
@@ -682,5 +682,5 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.send_side(&thread);
             }
         }
-    })
+    }))
 }
