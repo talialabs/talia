@@ -23,7 +23,8 @@ team=KMW2MBWU83
 request=$HOME/Desktop/talia.certSigningRequest
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 fail() { echo "release-key: $*" >&2; exit 1; }
-trap 'echo; echo "release-key: stopped. Nothing was left on this Mac." >&2; exit 130' INT TERM HUP
+unfinished=
+trap '[ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. Nothing secret was left on this Mac." >&2; exit 130' INT TERM HUP
 [ "$(uname)" = Darwin ] || fail "this is for a Mac"
 [ -t 0 ] || fail "start it by hand, in a terminal"
 command -v gh >/dev/null || fail "it needs gh, GitHub's program"
@@ -31,33 +32,42 @@ gh auth status >/dev/null 2>&1 || fail "sign in first: gh auth login"
 
 ask() { gh api "repos/$repository/$1" --jq "$2" 2>/dev/null || fail "GitHub did not answer ($1)"; }
 locked() {
-  local open rules
+  local open rules rule id
   open=$(ask environments/release '[.deployment_branch_policy.custom_branch_policies, .can_admins_bypass] | map(tostring) | join(" ")')
   [ "$open" = "true false" ] || fail "the environment 'release' is not locked at GitHub ($open). Nothing was sent"
   open=$(ask environments/release/deployment-branch-policies '[.branch_policies[] | "\(.type) \(.name)"] | join(",")')
   [ "$open" = "branch signing" ] || fail "the environment 'release' is open to something else than the branch signing ($open). Nothing was sent"
+  # GitHub also says the rules of a branch that is not there, and whoever makes it then says what is in it.
+  open=$(ask git/ref/heads/signing 'select(.ref == "refs/heads/signing") | .object.sha')
+  [[ $open =~ ^[0-9a-f]{40}$ ]] || fail "there is no branch signing. Nothing was sent"
   rules=$(ask rules/branches/signing '[.[].type] | unique | join(" ")')
-  case " $rules " in *" update "*) ;; *) fail "the branch signing can be pushed to ($rules). Nothing was sent" ;; esac
-  case " $rules " in *" deletion "*) ;; *) fail "the branch signing can be deleted ($rules). Nothing was sent" ;; esac
-  echo "The locks at GitHub are on."
+  for rule in creation deletion non_fast_forward update; do
+    case " $rules " in *" $rule "*) ;; *) fail "the branch signing has no rule against: $rule. Nothing was sent" ;; esac
+  done
+  for id in $(ask rules/branches/signing '[.[].ruleset_id] | unique | .[]'); do
+    [ "$(ask "rulesets/$id" '"\(.enforcement) \(.bypass_actors | length)"')" = "active 0" ] || fail "somebody may go past the rules of the branch signing. Nothing was sent"
+  done
+  echo "The locks at GitHub are on. What signs is commit ${open:0:10}."
 }
 there() { ask environments/release/secrets '[.secrets[].name] | join(" ")'; }
 send() { gh secret set "$1" --repo "$repository" --env release >/dev/null || fail "GitHub did not take $1"; echo "  $1 is at GitHub"; } # from its input
 
 request() {
-  local key public
-  case " $(there) " in *" SIGNING_KEY "*)
+  local key public names
+  names=$(there)
+  case " $names " in *" SIGNING_KEY "*)
     read -r -p "There is a signing key at GitHub already. A new one makes its certificate useless. Type 'new' to go on: " key
     [ "$key" = new ] || fail "nothing was changed" ;;
   esac
   [ ! -e "$request" ] || fail "$request is there already: take it away first"
+  unfinished=$request
   key=$(openssl genrsa 2048 2>/dev/null)
   public=$(printf '%s\n' "$key" | openssl pkey -pubout 2>/dev/null)
   [ -n "$public" ] || fail "no key could be made"
   printf '%s\n' "$key" | openssl req -new -sha256 -key /dev/stdin -subj "/CN=talia versions" -out "$request"
   [ "$(openssl req -in "$request" -noout -pubkey)" = "$public" ] || { rm -f "$request"; fail "the request could not be made"; }
   printf '%s\n' "$key" | send SIGNING_KEY || { rm -f "$request"; exit 1; }
-  key=
+  key= unfinished=
   cat <<NEXT
 
 Done. The key is at GitHub and nowhere else.
@@ -68,9 +78,10 @@ NEXT
 }
 
 store() {
-  local certificate=$1 login=$2 subject id issuer answer
+  local certificate=$1 login=$2 subject id issuer answer names said
   [ -f "$certificate" ] && [ -f "$login" ] || fail "one of the two files is not there"
-  case " $(there) " in *" SIGNING_KEY "*) ;; *) fail "there is no signing key at GitHub yet: release-key request comes first" ;; esac
+  names=$(there)
+  case " $names " in *" SIGNING_KEY "*) ;; *) fail "there is no signing key at GitHub yet: release-key request comes first" ;; esac
   [ -f "$request" ] || fail "$request is gone; it says which key the certificate has to be for"
   subject=$(openssl x509 -inform der -in "$certificate" -noout -subject -nameopt RFC2253,sep_multiline 2>/dev/null) || fail "$certificate is no certificate of Apple's (.cer)"
   grep -q '^ *CN=Developer ID Application: ' <<<"$subject" || fail "it is another kind than 'Developer ID Application'"
@@ -86,9 +97,12 @@ store() {
   read -r -p "Issuer ID (it stands above the list of keys in App Store Connect): " issuer
   issuer=$(printf '%s' "$issuer" | tr -d '[:space:]' | tr A-F a-f)
   [[ $issuer =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || fail "that is no Issuer ID"
+  xcrun --find notarytool >/dev/null 2>&1 || fail "it needs Apple's notarytool, which comes with Xcode. Nothing was sent"
   echo "Asking Apple whether this login works..."
-  xcrun notarytool history --key "$login" --key-id "$id" --issuer "$issuer" >/dev/null 2>&1 ||
-    fail "Apple does not take this login. Is it a TEAM key with the access Developer, and are both IDs right? Nothing was sent"
+  said=$(xcrun notarytool history --key "$login" --key-id "$id" --issuer "$issuer" 2>&1 >/dev/null) || {
+    printf '%s\n' "$said" | sed '/^ *$/d' | tail -3 >&2
+    fail "Apple did not take this login; why stands above. When it is about the network, start this again. When it is about the key: is it a TEAM key with the access Developer, and are both IDs right? Nothing was sent"
+  }
   echo "Apple takes it."
 
   base64 <"$certificate" | tr -d '\n' | send SIGNING_CERTIFICATE

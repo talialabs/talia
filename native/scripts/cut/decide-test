@@ -31,7 +31,7 @@ def stamp(hours_ago):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours_ago * HOUR))
 
 
-def job(name, conclusion="success", log="", attempt=1, ended=0.2, number=None):
+def job(name, conclusion="success", log="fine\n", attempt=1, ended=0.2, number=None):
     World.jobs += 1
     return {"id": number or World.jobs, "name": name, "conclusion": conclusion, "status": "completed" if conclusion else "in_progress",
             "run_attempt": attempt, "completed_at": stamp(ended), "steps": [1], "log": log}
@@ -94,12 +94,16 @@ class World:
             return self.extra[path]
         if path == "activity":
             return [p for p in self.pushed if p["ref"] == asked["ref"]][::-1]
+        if path.startswith("git/blobs/"):
+            return {"content": base64.b64encode(self.git("cat-file", "blob", path.split("/")[-1]).encode()).decode()}
         if path == "releases":
             return self.releases
         words = path.split("/")
         if words[:2] == ["actions", "workflows"]:
             found = [r for r in self.runs.get(words[2].removesuffix(".yml"), []) if asked.get("branch", r["head_branch"]) == r["head_branch"]]
-            return {"workflow_runs": [r for r in found if asked.get("status", r["conclusion"]) == r["conclusion"]]}
+            page = int(asked.get("page", 1))
+            found = sorted((r for r in found if asked.get("status", r["conclusion"]) == r["conclusion"]), key=lambda r: r["created_at"], reverse=True)
+            return {"workflow_runs": found[(page - 1) * 100:page * 100]}
         if words[:2] == ["actions", "runs"]:
             run = next(r for r in every if str(r["id"]) == words[2])
             if words[3:] == ["artifacts"]:
@@ -113,8 +117,11 @@ class World:
 
     def gh(self, *given, text=True):
         if "POST" in given:
-            words = [g for g in given if "=" in g]
-            return self.ref(words[0].split("=refs/")[1], words[1].split("=")[1])
+            words = [g.split("=", 1)[1] for g in given if "=" in g]
+            if given[2].endswith("/git/blobs"):
+                made = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=words[0], cwd=self.repo, check=True, capture_output=True, text=True)
+                return json.dumps({"sha": made.stdout.strip()})
+            return self.ref(words[0].removeprefix("refs/"), words[1])
         path = given[-1].removeprefix(f"repos/{R}/")
         if path.endswith("/logs"):
             return next(j["log"] for runs in self.runs.values() for r in runs for j in r["its"] or [] if str(j["id"]) == path.split("/")[2])
@@ -315,17 +322,43 @@ class Decide(unittest.TestCase):
         run["updated_at"] = stamp(8)
         self.assertTrue(decide.ask(self.new)["build"])
 
+    def test_what_waits_does_not_end_by_falling_off_the_list(self):
+        self.first_red()
+        for n in range(150):
+            self.w.complete(1000 + n, "x", 5.5, "skipped", 1, jobs=[])
+        self.w.complete(3000, self.mid, 4.5)
+        self.no("run 49")
+        for n in range(1100):
+            self.w.complete(4000 + n, "x", 5.5, "skipped", 1, jobs=[])
+        self.no("not among the last thousand", tell=True)
+
+    def test_a_log_that_is_empty_proves_nothing(self):
+        self.whole["its"].append(job("test (2)", log="\n", attempt=2))
+        with self.assertRaises(decide.Broken):
+            decide.ask(self.new)
+
+    def test_a_good_package_waits_also_when_the_next_one_cannot_be_built(self):
+        self.built()
+        newer = self.w.commit("app/a", "newer", 0.4)
+        self.built(71, newer, 0.3, app="failure", conclusion="failure")
+        self.assertEqual(decide.ask(newer), {"build": False, "trial": False, "sign": "70"})
+
     # sign
 
-    def package(self, version="0.1.0-rehearsal.21", commit=None, app=None, new="One change", digest=None, beside=()):
+    def package(self, version="0.1.0-rehearsal.21", commit=None, app=None, new="One change", digest=None, beside=(), kind=0o100644):
         inner = io.BytesIO()
         with zipfile.ZipFile(inner, "w") as z:
             top = f"{decide.NAME}/"
             z.writestr(f"{top}VERSION", f"talia {commit or self.new}\nrelease {version}\nserver {self.old}\n")
             z.writestr(f"{top}NEW", f"{new}\n")
             z.writestr(f"{top}talia.app/Contents/Info.plist", plistlib.dumps({"CFBundleShortVersionString": app or version, "CFBundleIdentifier": "dev.talialabs.talia.native"}))
+            program = zipfile.ZipInfo(f"{top}talia.app/Contents/MacOS/talia")
+            program.external_attr = 0o100755 << 16
+            z.writestr(program, "program")
             for name in beside:
-                z.writestr(name, "x")
+                other = zipfile.ZipInfo(name)
+                other.external_attr = kind << 16
+                z.writestr(other, "/elsewhere")
         outer = io.BytesIO()
         with zipfile.ZipFile(outer, "w") as z:
             z.writestr(f"{decide.NAME}.zip", inner.getvalue())
@@ -352,6 +385,24 @@ class Decide(unittest.TestCase):
         self.assertEqual((about["version"], about["commit"], about["new"]), ("0.1.0-rehearsal.21", self.new, "One change"))
         with open(f"{self.w.top}/out/{decide.NAME}.zip", "rb") as file:
             self.assertEqual(hashlib.sha256(file.read()).hexdigest(), about["sum"])
+        with zipfile.ZipFile(f"{self.w.top}/out/{decide.NAME}.zip") as z:
+            program = z.getinfo(f"{decide.NAME}/talia.app/Contents/MacOS/talia")
+            self.assertEqual((program.external_attr >> 16, z.read(program)), (0o100755, b"program"))
+
+    def test_a_package_that_leads_elsewhere(self):
+        self.ready()
+        for kind, words in ((0o120777, "no file and no folder"), (0o020644, "no file and no folder"), (0o104755, None)):
+            self.package(beside=[f"{decide.NAME}/x"], kind=kind)
+            self.refused(words) if words else self.sign()
+        for name in ("/etc/x", f"{decide.NAME}/../x", f"{decide.NAME}//x", f"{decide.NAME}/version", f"{decide.NAME}/a\nb", "Other/x", f"{decide.NAME}/a\\b"):
+            self.package(beside=[name])
+            self.refused("beside its folder, or twice")
+
+    def test_what_was_given_out_is_noted_in_a_file(self):
+        self.ready()
+        decide.note("refs/published/0.1.0-rehearsal.22", self.mid)
+        self.assertEqual(decide.highest(), ("0.1.0-rehearsal.22", self.mid))
+        self.refused("is not higher than 0.1.0-rehearsal.22")
 
     def test_only_a_run_of_version_yml_on_main(self):
         run = self.ready()

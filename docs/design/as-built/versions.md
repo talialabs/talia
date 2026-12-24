@@ -4,7 +4,7 @@ Every hour `.github/workflows/version.yml` makes the newest commit of `main` a v
 one now, builds and tries it, has it signed and notarized, and publishes it as a pre-release. The app reads GitHub's releases by
 itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there within the hour. No person, no agent and no other machine has a part in it.
 
-- **On and off**: the repository variable `VERSIONS`; only `on` is on. By hand: `gh workflow run version.yml`, the same questions.
+- **On and off**: the repository variable `VERSIONS`; only `on` is on. A run that has begun goes on: cancel it too, and one of `sign.yml`. By hand: `gh workflow run version.yml`, the same questions.
 - **Whether there is a version now** is decided by `native/scripts/cut/decide`; its head has the five questions. `decide-test` tries every no.
   They are those that `cut` on the coordinator's machine asked before, none dropped.
 - **Something went wrong**: a red run, and GitHub writes to whoever changed the clock last. No version because of something that a person
@@ -20,9 +20,10 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there within the hou
 `sign.yml` signs. Its key is a lent Developer ID, so a leak would hurt somebody else.
 
 - The secrets lie in the environment `release`: SIGNING_KEY, SIGNING_CERTIFICATE, NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER. It is open to **the
-  branch `signing` alone**, also for administrators. A ruleset lets nobody push to that branch, delete it or set it back.
+  branch `signing` alone**, also for administrators. A ruleset lets nobody make that branch, push to it, delete it or set it back.
 - `version.yml` starts `sign.yml` as it stands on `signing`, by hand of the run's own token. So nothing that lands on `main` comes near the key.
-- `sign.yml` asks all questions again on that branch, takes the package by GitHub's own sum of it, and gives secrets to two steps only
+- `sign.yml` asks the questions again on that branch (of the fourth only whether the mark is there, which `main` sets), takes the package by
+  GitHub's own sum of it, packs it anew with plain files and folders only, runs in one attempt and never a second, and gives secrets to two steps only
   (`native/scripts/cut/signing key` and `notarize`). The keychain is deleted before Apple is asked. The app is started for the first time in
   another job without the key.
 - `native/scripts/cut/release-key` puts them there, run by the owner on their Mac. The signing key is made by it and never lies in a file.
@@ -34,6 +35,10 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there within the hou
 
 **What it does not protect from**: whoever can push to `main` gets their code signed, after the questions above. Whoever administers the
 repository can take the locks away on purpose; GitHub's audit log has that.
+
+**Refs lead to a file, not to the commit** (`refs/looked`, `refs/published`): a run's own token may not make a ref to a commit whose workflows
+differ from those of `main` now. Tried on Dec 24: refused for a ref, a tag object and a release, allowed for a file. For the same reason the
+tag of a version stands on a later commit of `main` when a workflow changed meanwhile.
 
 ## Not tried
 

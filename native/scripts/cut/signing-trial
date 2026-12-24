@@ -85,9 +85,11 @@ run gone; clean
 refused "no package, or no key" run sign "$zip" "$work/none"
 
 before=$(/usr/bin/security list-keychains -d user)
+mkdir -p "$work/leads/$name" && ln -s "$work/tree" "$work/leads/$name/x" && ditto -c -k --keepParent "$work/leads/$name" "$work/leads.zip"
 key good good || wrong "the key was not taken"
 [ ! -e "$RUNNER_TEMP/signing/key.pem" ] || wrong "the key lies in a file"
 ok "the key is in a keychain of its own"
+refused "no file and no folder" run sign "$work/leads.zip" "$work/leads-out"
 run sign "$zip" "$work/signed" || wrong "it was not signed"
 app=$work/signed/$name/talia.app
 /usr/bin/codesign --verify --deep --strict "$app"

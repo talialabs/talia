@@ -31,7 +31,9 @@ case "$1 $2" in
   "api "*) case $2 in
     */environments/release) cat $S/open ;;
     */deployment-branch-policies) cat $S/branches ;;
-    */rules/branches/signing) cat $S/rules ;;
+    */git/ref/heads/signing) cat $S/head ;;
+    */rules/branches/signing) case "$4" in *ruleset_id*) echo 7 ;; *) cat $S/rules ;; esac ;;
+    */rulesets/7) cat $S/bypass ;;
     */environments/release/secrets) ls $S/secrets | xargs ;;
     *) exit 1 ;; esac ;;
   "secret set") [ ! -e $S/away ] || exit 1; [ ! -e $S/slow ] || sleep 60; cat >"$S/secrets/$3" ;;
@@ -40,6 +42,8 @@ esac
 """)
 put(f"{tools}/xcrun", f"""#!/bin/bash
 echo "xcrun $*" >>{state}/called; env >>{state}/called
+[ "$1" != --find ] || exit 0
+[ ! -e {state}/refused ] || echo "Error: HTTP status code: 401. Unauthenticated" >&2
 echo "private history"; [ ! -e {state}/refused ]
 """)
 with open(f"{HERE}/release-key") as file:
@@ -50,8 +54,8 @@ put(f"{top}/release-key", other)
 count = 0
 
 
-def locks(opened="true false", branches="branch signing", rules="deletion non_fast_forward update"):
-    for name, text in (("open", opened), ("branches", branches), ("rules", rules)):
+def locks(opened="true false", branches="branch signing", rules="creation deletion non_fast_forward update", head="1" * 40, bypass="active 0"):
+    for name, text in (("open", opened), ("branches", branches), ("rules", rules), ("head", head), ("bypass", bypass)):
         put(f"{state}/{name}", text + "\n", 0o644)
 
 
@@ -110,7 +114,9 @@ def certificate(name, team="KMW2MBWU83", key=None, days="400"):
 
 
 for change, words in ((dict(opened="true true"), "is not locked"), (dict(opened="false false"), "is not locked"), (dict(branches="branch main,branch signing"), "is open to something else"),
-                      (dict(rules="deletion"), "can be pushed to"), (dict(rules=""), "can be pushed to"), (dict(rules="update"), "can be deleted")):
+                      (dict(rules="deletion non_fast_forward update"), "no rule against: creation"), (dict(rules=""), "no rule against: creation"),
+                      (dict(rules="creation deletion non_fast_forward"), "no rule against: update"), (dict(head=""), "there is no branch signing"),
+                      (dict(bypass="active 1"), "may go past"), (dict(bypass="evaluate 0"), "may go past")):
     locks(**change)
     no(words, "request")
 locks()
@@ -121,9 +127,7 @@ put(f"{state}/slow", "")
 there = files()
 code, said = run("request", stop_at="The locks at GitHub are on")
 check(code != 0 and not os.listdir(f"{state}/secrets"), "stopped while it sends: nothing arrived", said)
-for left in set(files()) - set(there):
-    check(left == REQUEST and "PRIVATE" not in open(left).read(), "what is left then is the request alone, which is not secret")
-    os.remove(left)
+check(files() == there, "and nothing is left on the Mac", str(files()))
 os.remove(f"{state}/slow")
 
 code, said = run("request")
@@ -150,7 +154,7 @@ certificate(named, key=key)
 no("no key of Apple's", "store", CERTIFICATE, REQUEST, answers=[("Key ID", "ABCDE12345")])
 no("that is no Issuer ID", "store", CERTIFICATE, LOGIN, answers=[("Issuer ID", "nonsense")])
 put(f"{state}/refused", "")
-no("Apple does not take this login", "store", CERTIFICATE, LOGIN, answers=[issuer])
+no("Apple did not take this login", "store", CERTIFICATE, LOGIN, answers=[issuer])
 os.remove(f"{state}/refused")
 code, said = run("store", CERTIFICATE, LOGIN, answers=[("Issuer ID", f" {ISSUER.upper()} "), (r"\[y/N\]", "y")])
 check(code == 0 and "private history" not in said, "both are sent", said)

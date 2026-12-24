@@ -45,6 +45,9 @@ jobs:
       sum: ${{ steps.check.outputs.sum }}
       new: ${{ steps.check.outputs.new }}
     steps:
+      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      - name: Only the first attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -72,6 +75,9 @@ jobs:
     outputs:
       sums: ${{ steps.finish.outputs.sums }}
     steps:
+      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      - name: Only the first attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -121,6 +127,9 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      - name: Only the first attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -149,6 +158,9 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       COMMIT: ${{ needs.check.outputs.commit }}
     steps:
+      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      - name: Only the first attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: signed
@@ -164,9 +176,20 @@ jobs:
           cmp sums signed/SHA256SUMS
           (cd signed && sha256sum -c SHA256SUMS)
           printf '%s\n' "$NEW" > new.txt
+          # What an earlier run left unfinished. Nobody has seen it.
+          for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id"); do
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          # GitHub lets a run tag no commit whose workflows are not those of `main` now. Then the tag stands on the newest commit of
+          # `main`; of which one the version was made says refs/published, and the version itself.
+          workflows() { gh api "repos/$GH_REPO/contents/.github?ref=$1" --jq '.[] | select(.name == "workflows").sha'; }
+          main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          on=$COMMIT
+          [ "$(workflows "$COMMIT")" = "$(workflows "$main")" ] || on=$main
           # A draft that nobody sees until all of it is there. What was given out is noted before a person can take it: a number is never used twice.
-          gh release create "v$VERSION" --draft --prerelease --target "$COMMIT" --title "talia $VERSION" --notes-file new.txt \
+          gh release create "v$VERSION" --draft --prerelease --target "$on" --title "talia $VERSION" --notes-file new.txt \
             signed/talia-mac-app-arm64.zip signed/talia-mac-app-arm64.dmg signed/SHA256SUMS
-          gh api "repos/$GH_REPO/git/refs" -f "ref=refs/published/$VERSION" -f "sha=$COMMIT" --silent
+          note=$(gh api "repos/$GH_REPO/git/blobs" -f "content=$COMMIT" --jq .sha)
+          gh api "repos/$GH_REPO/git/refs" -f "ref=refs/published/$VERSION" -f "sha=$note" --silent
           gh release edit "v$VERSION" --draft=false --prerelease
           gh release view "v$VERSION" --json url,isDraft,isPrerelease,assets --jq '[.url, .isDraft, .isPrerelease, (.assets | map(.name) | join(" "))] | @tsv'

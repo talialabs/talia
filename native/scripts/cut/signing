@@ -8,7 +8,7 @@
 #   signing finish <to>              puts Apple's ticket into the app and the image, asks Gatekeeper, and packs <to>/out
 #
 # SECURITY: a leaked key lets anybody sign in its owner's name. So `key` and `notarize` alone are given secrets, by the environment,
-# and take them out of it before they start another program. Nothing secret is an argument (`ps` shows those) or printed, and the
+# and they are taken out of it before another program is started. Nothing secret is an argument (`ps` shows those) or printed, and the
 # log, which is public, does not name the signer either. No program of the package is started here. What the programs of Apple's say
 # goes into files that are thrown away with the Mac.
 #
@@ -18,6 +18,8 @@
 # macOS runs it with bash 3.2: no `<<<` with anything secret, that writes a file. signing-trial tries it.
 set -Eeuo pipefail
 set +x
+# Before anything else is started: only this program knows them from here on.
+export -n SIGNING_KEY SIGNING_CERTIFICATE NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER
 umask 022
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/libexec
 top=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -90,6 +92,8 @@ sign() {
   mkdir "$to"
   ditto -x -k "$zip" "$to"
   folder=$to/$name app=$to/$name/talia.app
+  # `decide` packed it anew, with files and folders only.
+  [ -z "$(find "$to" ! -type f ! -type d)" ] || fail "the package holds something that is no file and no folder"
   [ "$(ls -A "$to")" = $name ] && [ -f "$app/Contents/MacOS/talia" ] || fail "the package holds no talia.app with its server"
   [ "$(PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.talialabs.talia.native ] || fail "this is not talia.app"
   signed "$app/Contents/MacOS/talia" --options runtime

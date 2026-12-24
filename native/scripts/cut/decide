@@ -33,9 +33,11 @@ import json
 import os
 import plistlib
 import re
+import stat
 import subprocess
 import sys
 import time
+import unicodedata
 import zipfile
 
 sys.dont_write_bytecode = True
@@ -160,8 +162,8 @@ def pushes():
     return list(first.items())[::-1]
 
 
-def complete_runs():
-    return [r for line in LINES for r in api(f"actions/workflows/task.yml/runs?branch={line}&event=push&per_page=100")["workflow_runs"]
+def complete_runs(line, page=1):
+    return [r for r in api(f"actions/workflows/task.yml/runs?branch={line}&event=push&per_page=100&page={page}")["workflow_runs"]
             if r["event"] == "push" and r["head_branch"] == line and r["head_repository"]["full_name"] == R]
 
 
@@ -171,7 +173,7 @@ def silent(run):
 
 def green(pushed):
     """The last complete run, when it is green."""
-    runs = [r for r in complete_runs() if not silent(r)]
+    runs = [r for line in LINES for r in complete_runs(line) if not silent(r)]
     for i, (commit, _) in enumerate(pushed):
         run = max((r for r in runs if r["head_sha"] == commit), key=lambda r: r["run_started_at"], default=None)
         if not run:
@@ -194,8 +196,41 @@ def mark(run):
     return f"refs/looked/{run['id']}-{run['run_attempt']}"
 
 
+def noted(commit):
+    """The object that says this commit. A run's own token may not make a ref to a commit whose workflows are not those of `main` now,
+    and an hour later they often are not. So a ref leads to a file with the commit's number in it."""
+    return hashlib.sha1(f"blob {len(commit)}\0{commit}".encode()).hexdigest()
+
+
+def note(ref, commit):
+    made = json.loads(gh("-X", "POST", f"repos/{R}/git/blobs", "-f", f"content={commit}"))["sha"]
+    if made != noted(commit):
+        raise Broken(f"GitHub did not take the note for {ref}")
+    gh("-X", "POST", f"repos/{R}/git/refs", "-f", f"ref={ref}", "-f", f"sha={made}")
+
+
 def is_marked(run):
-    return git("ls-remote", "origin", mark(run)).startswith(run["head_sha"])
+    return git("ls-remote", "origin", mark(run)).split("\t")[0] in (run["head_sha"], noted(run["head_sha"]))
+
+
+def since_the_mark():
+    """The complete runs since the last one that has the mark, and when that one ended: what was before it was looked at for that mark.
+    As far back as it takes: what waits for a person does not end by falling off a list."""
+    marks = {l.split("refs/looked/")[1] for l in git("ls-remote", "origin", "refs/looked/*").splitlines()}
+    runs, open_lines = [], list(LINES)
+    for page in range(1, 11):
+        for line in list(open_lines):
+            more = complete_runs(line, page)
+            runs += more
+            if len(more) < 100:
+                open_lines.remove(line)
+        seen = max((r["updated_at"] for r in runs if f"{r['id']}-{r['run_attempt']}" in marks and r["conclusion"] == "success"), default="")
+        # One that began a day before it can have ended after it.
+        open_lines = [line for line in open_lines
+                      if not seen or at(min(r["created_at"] for r in runs if r["head_branch"] == line)) > at(seen) - 24 * HOUR]
+        if not open_lines:
+            return list({r["id"]: r for r in runs}.values()), seen
+    raise No("the last complete run that was looked at is not among the last thousand", tell=True)
 
 
 def findings():
@@ -239,13 +274,13 @@ def waiting(run):
     for job in jobs(run["id"], every=True):
         if job["conclusion"] == "skipped":
             continue
-        for name in reds.twice_in(log_of(job)):
+        lines = log_of(job)
+        if not any(line.strip() for line in lines):
+            raise Broken(f"which tests of run {run['id']} needed a second try is not known: the log of {job['name']} is empty")
+        for name in reds.twice_in(lines):
             if reds.dangerous(name):
                 found[str(run["id"]), name] = "needed a second try"
-    runs = complete_runs()
-    marks = {l.split("refs/looked/")[1] for l in git("ls-remote", "origin", "refs/looked/*").splitlines()}
-    # What ended before a run that has the mark was looked at for that mark.
-    seen = max((r["updated_at"] for r in runs if f"{r['id']}-{r['run_attempt']}" in marks and r["conclusion"] == "success"), default="")
+    runs, seen = since_the_mark()
     for other in (r for r in runs if r["updated_at"] >= seen):
         # The first attempt is the empty one of the push.
         for n in range(min(2, other["run_attempt"]), other["run_attempt"] + 1):
@@ -282,7 +317,7 @@ def looked(run):
     if left:
         raise No("somebody has to find out why these were red first and green later, and write it down with native/scripts/cut/looked: "
                  + "; ".join(f"run {r}: {name} ({why})" for (r, name), why in sorted(left.items())), tell=True)
-    gh("-X", "POST", f"repos/{R}/git/refs", "-f", f"ref={mark(run)}", "-f", f"sha={run['head_sha']}")
+    note(mark(run), run["head_sha"])
     print(f"looked at: run {run['id']}, attempt {run['run_attempt']}")
 
 
@@ -402,7 +437,19 @@ def highest():
     known = [(version, commit) for commit, version in there if number(version)]
     if not known:
         raise Broken("which versions are published is not known: no refs/published at GitHub")
-    return max(known, key=lambda k: number(k[0]))
+    version, commit = max(known, key=lambda k: number(k[0]))
+    # It is the commit itself, or a file that says it (`noted`).
+    if not there_is(commit) or git("cat-file", "-t", commit) == "blob":
+        commit = base64.b64decode(api(f"git/blobs/{commit}")["content"]).decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise Broken(f"of which commit {version} was made is not known")
+    return version, commit
+
+
+def there_is(thing):
+    """Whether git has it here, without asking the server for it."""
+    done = subprocess.run(["git", "-C", TOP, "cat-file", "-e", thing], capture_output=True, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"})
+    return not done.returncode
 
 
 def same(old, new):
@@ -445,7 +492,11 @@ def ask(commit):
     if tried and same(tried[0]["head_sha"], commit) and within(last, tried[0]["head_sha"]):
         run, app = tried
         if app["conclusion"] != "success":
-            raise No(f"nothing new for the app since {run['head_sha'][:10]}, which could not be built: {link(run['id'])}")
+            # A good one before it may still wait for its signature.
+            good = next(((r, a) for r, a in packages() if a["conclusion"] == "success"), None)
+            if not good or not within(last, good[0]["head_sha"]) or within(good[0]["head_sha"], given):
+                raise No(f"nothing new for the app since {run['head_sha'][:10]}, which could not be built: {link(run['id'])}")
+            run, app = good
         if within(run["head_sha"], given) or not may_be_signed_again(run["id"]):
             raise No(f"nothing new for the app since run {run['id']}, which was signed or given up")
         todo = {"build": False, "trial": False, "sign": str(run["id"])}
@@ -499,6 +550,31 @@ def again(n):
         return
 
 
+def plainly(packed):
+    """SECURITY: the package once more, written here: what unpacks it does so beside the open keychain and the scripts that are started
+    with secrets. So it holds plain files and folders below its one folder, each name once, and nothing that leads elsewhere."""
+    seen, made = set(), io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(packed)) as holds, zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as into:
+        if sum(one.file_size for one in holds.infolist()) > 2 << 30:
+            raise No("the package is larger than a version can be", tell=True)
+        for one in holds.infolist():
+            kind, name = stat.S_IFMT(one.external_attr >> 16), one.filename
+            parts = name.rstrip("/").split("/")
+            # The Mac takes names for the same that differ in upper and lower case, or in how a letter is written.
+            same_name = unicodedata.normalize("NFD", unicodedata.normalize("NFD", name.rstrip("/")).casefold())
+            if parts[0] != NAME or any(p in ("", ".", "..") for p in parts) or not name.isprintable() or "\\" in name or same_name in seen:
+                raise No(f"the package holds something beside its folder, or twice: {name!r}", tell=True)
+            if kind not in (0, stat.S_IFDIR if one.is_dir() else stat.S_IFREG):
+                raise No(f"the package holds something that is no file and no folder: {name!r}", tell=True)
+            seen.add(same_name)
+            plain = zipfile.ZipInfo(name, one.date_time)
+            plain.create_system, plain.compress_type = 3, zipfile.ZIP_STORED if one.is_dir() else zipfile.ZIP_DEFLATED
+            mode = 0o755 if one.is_dir() or one.external_attr >> 16 & 0o100 else 0o644
+            plain.external_attr = ((stat.S_IFDIR if one.is_dir() else stat.S_IFREG) | mode) << 16 | (0x10 if one.is_dir() else 0)
+            into.writestr(plain, b"" if one.is_dir() else holds.read(one))
+    return made.getvalue()
+
+
 def package(run, whole, app, to):
     """The package of this run, checked and put into the folder. Answers its version and what is new."""
     tried_for(run, image(app))
@@ -514,9 +590,8 @@ def package(run, whole, app, to):
         if holds.namelist() != [f"{NAME}.zip"]:
             raise No(f"the artifact does not hold {NAME}.zip alone", tell=True)
         inner = holds.read(f"{NAME}.zip")
+    inner = plainly(inner)
     with zipfile.ZipFile(io.BytesIO(inner)) as holds:
-        if any(not name.startswith(f"{NAME}/") or ".." in name.split("/") for name in holds.namelist()):
-            raise No("the package holds something beside its folder", tell=True)
         says = dict(line.split(" ", 1) for line in holds.read(f"{NAME}/VERSION").decode().splitlines())
         about = plistlib.loads(holds.read(f"{NAME}/talia.app/Contents/Info.plist"))
         new = holds.read(f"{NAME}/NEW").decode().splitlines()
@@ -590,8 +665,13 @@ def main(given):
         say("warning" if no.tell else "notice", text)
         return 0
     except Broken as fault:
-        say("error", str(fault))
-        return 1
+        text = " ".join(str(fault).split())[:4000]
+        try:
+            told = given[0] != "sign" and told_today(text)
+        except Broken:
+            told = False
+        say("warning" if told else "error", text)
+        return 0 if told else 1
 
 
 if __name__ == "__main__":
