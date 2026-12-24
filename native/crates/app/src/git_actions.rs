@@ -14,6 +14,7 @@ use crate::app::commits::Success;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::prose::Prose as _;
 
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
@@ -663,7 +664,6 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .child(file_list(look, main, status));
 
     let message = TextArea::new(&dialog.message)
-        .spellcheck(true)
         .label("Commit message (optional)")
         .placeholder("Leave empty to auto-generate")
         .width(None)
@@ -684,6 +684,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
+        .prose()
         .key(MESSAGE);
 
     let words = if dialog.new_branch {

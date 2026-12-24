@@ -2282,9 +2282,9 @@ beside them stays in use. A backdrop is hidden from a reader.
 
 `app/window_frame.rs` keeps the window's place and the zoom in `window.json`
 (rules in `client/src/window_frame.rs`) and asks about ⌘Q as chosen under
-Settings, General, "Confirmations" (direct, hold, double press). Spell check is
-on in the fields one writes prose in; the menus of text and links are Rune's
-own, and a picture of a message or of the message field has "Copy Image".
+Settings, General, "Confirmations" (direct, hold, double press). The menus of
+text and links are Rune's own, and a picture of a message or of the message
+field has "Copy Image".
 Missing: the Help menu (the web's only entry is "Check for Updates…", and this
 app does not update itself).
 
@@ -2298,6 +2298,27 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Spell check
+
+A field gets it with `.prose()` after its `build` (`prose.rs`), and only so: the message field and a side
+chat's, comments and descriptions of pull requests and issues, comments on lines, quotes and what is marked
+in a page, the commit message, a scheduled task's title and prompt, the instructions in the settings, a
+workflow's reason, and the titles of threads, issues and pull requests. These are fields that the web app
+leaves to the browser, which checks them. Not checked, as there: secrets, addresses, searches, theme JSON,
+MCP servers, model names. An action's command is checked in the web app only because nobody switched it
+off; here it is not. A few short names (a tab, a view, a group) are checked there and not here.
+
+- The marks, the language and the suggestions are Rune's and the system's. On macOS it is the system's
+  checker: it finds the language of each text itself, as in the browser, and "Learn Spelling" goes into the
+  user's own dictionary. On Linux it is the Hunspell dictionaries that are installed (`/usr/share/hunspell`
+  and the like); without one there are no marks, and nothing has to be installed for the app to run.
+- Code in backticks, fences, paths, addresses, names out of code and options stay unmarked. The browser
+  marks those outside of chips; that was not copied. Chips are left alone by Rune.
+- The word that is being typed gets its mark a second after the last key. While an input method composes,
+  nothing is marked.
+- Without Rune's features `spellcheck` and `hunspell` all of this compiles and does nothing: that is how it
+  was until December 24 (finding 467), with `spellcheck(true)` in five fields.
 
 ## Two servers on the window
 

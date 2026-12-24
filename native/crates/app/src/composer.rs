@@ -21,6 +21,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
+use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
@@ -88,7 +89,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
     let field = TextArea::new(&main.draft)
-        .spellcheck(true)
         .label("Message")
         .placeholder(
             main.prompt_suggestion()
@@ -129,6 +129,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
+        .prose()
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);

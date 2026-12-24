@@ -15,6 +15,7 @@ use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::{opened, opened_in_pane};
 use crate::pane_view;
+use crate::prose::Prose as _;
 use crate::{comment_help_view, icons};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -130,6 +131,7 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
             escape
         })
         .build(&look.kit)
+        .prose()
         .key("pull-title-field");
     let input = opened_in_pane(input, "pull-title-field");
     let ready = !typed.text.trim().is_empty();

@@ -12,6 +12,7 @@ use super::small_button;
 use crate::app::workflows::Deciding;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::prose::Prose as _;
 
 /// The choices under "Needs you": each with what it means, and the reason below them.
 pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked: &Asked) -> El {
@@ -229,6 +230,7 @@ fn reason_field(
             }
         })
         .build(&look.kit)
+        .prose()
         .key("workflow-reason")
 }
 
