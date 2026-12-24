@@ -7,8 +7,8 @@ use talia_native_client::thread::Queued;
 use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
 
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::{icons, palette_view};
 
 /// From one row to the next.
 const ROW: f32 = 26.0 + GAP;
@@ -188,10 +188,11 @@ fn queued(
             ))
     });
     let run = one.run.clone();
-    let send =
-        word(look, "send-queued", "Send now").on_press(crate::keys::meant_for(move |main| {
+    let send = main.missing_folder().is_none().then(|| {
+        send_now(look, main, index == 0).on_press(crate::keys::meant_for(move |main| {
             main.send_queued(&run);
-        }));
+        }))
+    });
     let blocked = main.edit_blocked().filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
@@ -219,7 +220,10 @@ fn queued(
         .on_press(crate::keys::meant_for(move |main| {
             main.queued(&run, false);
         }));
-    line.children(moves).child(send).child(edit).child(remove)
+    line.children(moves)
+        .children(send)
+        .child(edit)
+        .child(remove)
 }
 
 fn word(look: &Look, key: &str, words: &str) -> El {
@@ -229,6 +233,38 @@ fn word(look: &Look, key: &str, words: &str) -> El {
         .focusable(true)
         .font(TINY_MEDIUM)
         .color(look.muted)
+}
+
+/// "Send now", which says what it does and with which keys; the `first` row also shows them, as
+/// those keys send that one (`QueuedRunsControl.tsx`).
+fn send_now(look: &Look, main: &Main, first: bool) -> El {
+    let does = if main.is_running() {
+        "Send into the current turn"
+    } else {
+        "Start a turn with this message"
+    };
+    let keys = palette_view::keys_of(main, "thread.steerQueuedMessage").filter(|_| first);
+    let help = match &keys {
+        Some(keys) => format!("{does} ({keys})"),
+        None => does.to_owned(),
+    };
+    let button = match keys {
+        Some(keys) => row()
+            .key("send-queued")
+            .role("button")
+            .label("Send now")
+            .focusable(true)
+            .gap(4.0)
+            .child(text("Send now").font(TINY_MEDIUM).color(look.muted))
+            .child(text(chip(&keys)).font(TINY).color(look.faint)),
+        None => word(look, "send-queued", "Send now"),
+    };
+    button.help(help).help_above()
+}
+
+/// The keys as the button shows them: `Ctrl↵`, `⌃↵`.
+fn chip(keys: &str) -> String {
+    keys.replace('+', "").replace("Enter", "↵")
 }
 
 fn sign(look: &Look, drawn: &'static Icon, on: bool) -> El {

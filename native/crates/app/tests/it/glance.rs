@@ -334,9 +334,10 @@ fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
 fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
     let mut runtime = drafted();
     let row = |runtime: &Runtime<App>| {
-        let found = runtime.elements().into_iter().find(|one| {
-            one.path.contains("/threads/t3/card/") && one.path.ends_with("row-discard")
-        });
+        let found = runtime
+            .elements()
+            .into_iter()
+            .find(|one| one.path.contains("/t3/card/") && one.path.ends_with("row-discard"));
         found.map(|one| one.path.clone())
     };
     let button = row(&runtime).expect("a thread with words says so");
@@ -480,7 +481,8 @@ fn a_queued_message_that_is_edited_is_not_the_draft() {
     assert_eq!(main(&runtime).draft_words(), edited);
     assert_eq!(main(&runtime).pictures().len(), 1);
     change(&mut runtime, Main::cancel_queued_edit);
-    assert_eq!(main(&runtime).draft_words(), "My own");
+    let own = crate::attached_words::told(&main(&runtime).draft_words());
+    assert_eq!(own, "My own <lamp.png> ");
 }
 
 fn reply(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {

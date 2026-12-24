@@ -1,6 +1,9 @@
 //! "Link and move" of the card of a move, with two made-up servers: the thread's, shown, and one
 //! this app is connected to and the thread's server is not linked with.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::handoff_request::List;
@@ -257,12 +260,81 @@ fn a_message_with_a_button_stays_in_sight_when_its_server_is_left() {
     assert!(said.iter().any(back), "{said:?}");
     assert_ne!(main_of(&runtime).environment, "Far");
 
+    // The button says whether it goes somewhere, whatever its words.
     runtime.update(|app, _| {
         let far = app.scripted_aside("env-far").expect("Far");
-        far.notify(Notice::info("Done there").action("Open thread", |_| {}));
+        far.notify(Notice::info("Done there").action("Open it", |_| {}));
     });
     settle(&mut runtime);
     runtime.click("action");
     settle(&mut runtime);
+    assert_ne!(main_of(&runtime).environment, "Far");
+
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(
+            Notice::info("Not there")
+                .action("Clone it", |_| {})
+                .action_goes(),
+        );
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).environment, "Far");
+}
+
+#[test]
+fn a_message_whose_buttons_stay_or_come_second_runs_them_on_its_own_server() {
+    let mut runtime = two_servers();
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let (stays, second) = (Rc::clone(&ran), Rc::clone(&ran));
+    runtime.update(|app, _| {
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(Notice::info("It stays").keeping("Try", move |main, _| {
+            stays.borrow_mut().push(main.environment.clone());
+        }));
+        far.notify(Notice::info("A second one").other("Look", move |main| {
+            second.borrow_mut().push(main.environment.clone());
+        }));
+    });
+    settle(&mut runtime);
+    // The newer message lies over the other one.
+    runtime.click("other");
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    runtime.click("action:Try");
+    settle(&mut runtime);
+    assert_eq!(*ran.borrow(), ["Far", "Far"]);
+}
+
+#[test]
+fn of_two_buttons_that_stay_only_the_one_that_goes_brings_its_server_over() {
+    let mut runtime = two_servers();
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let (tried, looked) = (Rc::clone(&ran), Rc::clone(&ran));
+    runtime.update(|app, _| {
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(
+            Notice::info("Two ways")
+                .keeping("Try", move |main, _| {
+                    tried.borrow_mut().push(main.environment.clone());
+                })
+                .keeping("Look", move |main, _| {
+                    looked.borrow_mut().push(main.environment.clone());
+                })
+                .kept_goes(),
+        );
+    });
+    settle(&mut runtime);
+    runtime.click("action:Try");
+    settle(&mut runtime);
+    assert_eq!(*ran.borrow(), ["Far"]);
+    assert_ne!(main_of(&runtime).environment, "Far");
+    runtime.click("action:Look");
+    settle(&mut runtime);
+    assert_eq!(*ran.borrow(), ["Far", "Far"]);
     assert_eq!(main_of(&runtime).environment, "Far");
 }

@@ -120,6 +120,7 @@ fn servers(app: &mut App, dark: bool) {
     listed(app, dark);
     let mut other = Box::new(Main::new(Server::Scripted(Vec::new())));
     other.environment = "Build box".into();
+    other.quotes.environment = ELSEWHERE.into();
     other.view.connection = Connection::Connected { failures: 0 };
     let threads: Vec<_> = [("t10", "Wire the second lamp"), ("k1", "Oil the gate")]
         .map(|(id, title)| {

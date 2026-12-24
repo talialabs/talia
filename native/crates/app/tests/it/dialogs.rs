@@ -137,15 +137,35 @@ fn a_picture_is_saved_where_the_dialog_says() {
     assert_eq!(options.file_name.as_deref(), Some("curves.png"));
     choose_one(&mut runtime, &folder.path().join("mine.png"));
     let saved = { actions(&runtime).iter() }.find_map(|action| match action {
-        Action::Save { folder, name, .. } => Some((folder.clone(), name.clone())),
+        // In place of a file of that name: the dialog has asked.
+        Action::Save {
+            folder, name, over, ..
+        } => Some((folder.clone(), name.clone(), *over)),
         _ => None,
     });
     assert_eq!(
         saved,
-        Some((folder.path().to_path_buf(), "mine.png".to_owned()))
+        Some((folder.path().to_path_buf(), "mine.png".to_owned(), true))
     );
     // Last: the notice lies over the button.
     cancelled_and_refused(&mut runtime, &open);
+}
+
+/// The dialog can stand open for long, and the window goes on under it.
+#[test]
+fn a_picture_is_saved_though_its_thread_is_left_meanwhile() {
+    let mut runtime = scene("viewer");
+    runtime.click("save-image");
+    settle(&mut runtime);
+    let folder = tempfile::tempdir().expect("a folder");
+    let before = main_of(&runtime).thread_id().map(str::to_owned);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread();
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), before);
+    choose_one(&mut runtime, &folder.path().join("mine.png"));
+    let saved = |action: &Action| matches!(action, Action::Save { name, .. } if name == "mine.png");
+    assert!(actions(&runtime).iter().any(saved));
 }
 
 #[test]

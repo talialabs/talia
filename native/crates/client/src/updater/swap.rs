@@ -128,6 +128,12 @@ pub trait World {
     fn patience(&self) -> Duration {
         PATIENCE
     }
+    /// Whether nobody has touched the computer since the start. Behind a locked or sleeping screen a
+    /// window gets no frame, whatever the version is like; nothing here can tell that from a person
+    /// who only looks on, so what is said then ([`Failure::Unseen`]) leaves it open.
+    fn is_deserted(&self) -> bool {
+        false
+    }
     /// How long another updater may keep the folder.
     fn moment(&self) -> Duration {
         MOMENT
@@ -136,7 +142,26 @@ pub trait World {
 }
 
 /// This computer.
-pub struct Here(pub Package);
+pub struct Here {
+    package: Package,
+    /// How long nobody has touched it. None where that is not known.
+    idle: fn() -> Option<Duration>,
+}
+
+impl Here {
+    #[must_use]
+    pub fn new(package: Package) -> Self {
+        Self {
+            package,
+            idle: || None,
+        }
+    }
+
+    #[must_use]
+    pub fn idle(self, idle: fn() -> Option<Duration>) -> Self {
+        Self { idle, ..self }
+    }
+}
 
 /// A program that has nothing to do with the terminal this one was started from.
 fn alone(program: &Path) -> Command {
@@ -180,8 +205,13 @@ impl World for Here {
             open.args(["-n", "-W"]).arg(app).args(["--args", STARTED]);
             open.spawn()
         } else {
-            spawn(alone(&self.0.program(app)).arg(STARTED))
+            spawn(alone(&self.package.program(app)).arg(STARTED))
         }
+    }
+
+    fn is_deserted(&self) -> bool {
+        // The press that began the update was a touch, a moment before.
+        (self.idle)().is_some_and(|idle| idle + MOMENT >= PATIENCE)
     }
 
     /// `open -W` succeeds however the app ended.
@@ -554,17 +584,17 @@ fn install(
         return Err(why);
     }
     world.passed(Step::Swapped);
-    match starts(app, &notes, world) {
+    let why = match starts(app, &notes, world) {
         Shown::Yes => {
             world.passed(Step::Runs);
             keep(package, app, &folder, (this, &ready.version), world);
             return Ok(true);
         }
         Shown::NotYet => return Ok(false),
-        Shown::No => {}
-    }
-    let why = Failure::DoesNotStart(ready.version.clone());
-    go_back(package, app, &folder, &trying, world)?;
+        Shown::No => Failure::DoesNotStart(ready.version.clone()),
+        Shown::Unseen => Failure::Unseen(ready.version.clone()),
+    };
+    go_back(package, app, &folder, (&trying, &why), world)?;
     Err(why)
 }
 
@@ -574,6 +604,8 @@ enum Shown {
     /// It ended well before it had.
     NotYet,
     No,
+    /// It ran, and nobody could have seen its window.
+    Unseen,
 }
 
 /// Starts the new version and waits until it has shown itself. When it does not, it is ended.
@@ -603,6 +635,7 @@ fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> Shown {
         }
         std::thread::sleep(LOOK);
     }
+    let deserted = world.is_deserted();
     // On a Mac the child is not the app itself.
     let named = std::fs::read_to_string(notes.0.join(PROCESS)).ok();
     let named = named.and_then(|text| text.trim().parse().ok());
@@ -618,7 +651,7 @@ fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> Shown {
     }
     let _ = child.kill();
     let _ = child.wait();
-    Shown::No
+    if deserted { Shown::Unseen } else { Shown::No }
 }
 
 /// The version before stands again. The other one is deleted.
@@ -626,13 +659,13 @@ fn go_back(
     package: Package,
     app: &Path,
     folder: &Folder,
-    trying: &Trying,
+    (trying, why): (&Trying, &Failure),
     world: &dyn World,
 ) -> Result<(), Failure> {
     exchange(&folder.staged(package), app).map_err(|error| failed(&error))?;
     world.passed(Step::SwappedBack);
     let notes = Notes(folder.path());
-    notes.fail(trying, &Failure::DoesNotStart(trying.to.clone()));
+    notes.fail(trying, why);
     let _ = folder.clear();
     let _ = notes.settle();
     world.passed(Step::Settled);
@@ -729,14 +762,15 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
     }
     if notes.has_shown_itself() {
         let versions = (trying.from.as_str(), trying.to.as_str());
-        keep(package, app, &folder, versions, &Here(package));
+        keep(package, app, &folder, versions, &Here::new(package));
         return Start::GoOn;
     }
     // The watcher is gone. This is the first start it did not see, or the second.
     let second = path.join(SECOND);
     if second.exists() {
-        let world = Here(package);
-        return match go_back(package, app, &folder, &trying, &world) {
+        let world = Here::new(package);
+        let why = Failure::DoesNotStart(trying.to.clone());
+        return match go_back(package, app, &folder, (&trying, &why), &world) {
             Ok(()) => Start::Before,
             // There is nothing to go back to.
             Err(_) => Start::Tell,
@@ -759,7 +793,7 @@ pub fn runs(package: Package, app: &Path) {
         && let Some(trying) = Notes(&path).trying()
     {
         let versions = (trying.from.as_str(), trying.to.as_str());
-        keep(package, app, &folder, versions, &Here(package));
+        keep(package, app, &folder, versions, &Here::new(package));
     }
 }
 
@@ -878,6 +912,7 @@ mod tests {
     struct Script {
         cut_at: Option<Step>,
         refuses: bool,
+        deserted: bool,
         /// As on a Mac, where the process that is started does not end as the app does.
         opens: bool,
     }
@@ -905,6 +940,10 @@ mod tests {
 
         fn patience(&self) -> Duration {
             Duration::from_secs(2)
+        }
+
+        fn is_deserted(&self) -> bool {
+            self.deserted
         }
 
         fn moment(&self) -> Duration {
@@ -971,6 +1010,32 @@ mod tests {
             assert!(!tried.folder().next().exists());
             assert_eq!(starting(LINUX, &tried.app, OLD), Start::GoOn);
         }
+    }
+
+    #[test]
+    fn a_version_that_perhaps_nobody_could_see_goes_back_and_is_not_called_broken() {
+        let deserted = || Script {
+            deserted: true,
+            ..Script::default()
+        };
+        let tried = Tried::new(&program(NEW, HANGS));
+        let why = Failure::Unseen(NEW.to_owned());
+        assert_eq!(tried.finish(&deserted()), Outcome::Before(why.clone()));
+        assert_eq!(tried.version(), OLD);
+        let failed = not_applied(&tried.app, OLD).unwrap();
+        assert_eq!(failed.why, why.to_string());
+        // One that ends by itself does not start, locked or not.
+        let tried = Tried::new(&program(NEW, BROKEN));
+        let why = Failure::DoesNotStart(NEW.to_owned());
+        assert_eq!(tried.finish(&deserted()), Outcome::Before(why));
+    }
+
+    #[test]
+    fn a_computer_is_deserted_when_nobody_touched_it_since_the_start() {
+        let here = |idle| Here::new(LINUX).idle(idle);
+        assert!(!Here::new(LINUX).is_deserted());
+        assert!(!here(|| Some(Duration::from_secs(20))).is_deserted());
+        assert!(here(|| Some(Duration::from_secs(58))).is_deserted());
     }
 
     /// It was quit at once, or handed over to an app that runs.

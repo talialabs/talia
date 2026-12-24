@@ -23,6 +23,10 @@ use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::project_setup_view::icon::of as project_icon;
 
 fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, i64) -> Option<i64>) {
+    // What is passed over with something on the pointer is not pointed at.
+    if app.is_dragging_row() {
+        return;
+    }
     let now = app.time();
     if let Some(due) = app.main_mut().and_then(|main| told(main, now)) {
         tx.wake_at_unix_key(WAKE, due);

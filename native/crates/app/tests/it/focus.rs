@@ -70,6 +70,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("row_menu.rs", 1, "the list of threads is there once"),
     ("sidebar.rs", 1, "the button that hides or shows the list"),
     (
+        "app/threads/menu.rs",
+        1,
+        "the row's title as a field: the list of threads is there once",
+    ),
+    (
         "pressure_view.rs",
         2,
         "the foot of the list of threads is there once, and its list lies over the window",
@@ -105,7 +110,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         3,
         "the dialogs that find files lie over the window",
     ),
-    ("palette_view.rs", 2, "the palette lies over the window"),
+    ("palette_view.rs", 3, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
     ("add_project.rs", 1, "a dialog"),

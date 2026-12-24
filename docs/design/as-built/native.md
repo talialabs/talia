@@ -28,6 +28,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
@@ -169,6 +170,30 @@ source (`Main::draft_words`). What counts as one is the web app's rule, ported i
 - Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
   are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
 
+## Pictures and files in the words of a message
+
+A picture or a file that is attached stands in the words at the caret as a chip with its name, its
+size and a small picture or the file's sign (`app/src/app/attached_words.rs`). The words carry the web
+app's link (`![shot.png](t3-context://v1/image/image_…)`, `[a.txt](t3-context://v1/file/file_…)`), and
+the message's `context` a record for every attachment, named in the words or not
+(`client/src/attached/words.rs`, compared with the web app's code by
+`tests/upstream/attached_words.mjs`).
+
+- As in the web app a picture has a chip only where the message says something; without words it is
+  a tile over the field. A file always has one. The tile of a picture stays beside its chip; a file has
+  a row over the field only when it did not arrive, or is a voice message.
+- What is read or made smaller beside the window comes to the place it was given at: the words that
+  stood before the caret then. Several of one paste come one behind the other.
+- The chip and the attachment are one thing: Backspace, Delete, a cut, the tile's cross and a failed file's row
+  take both, an undo or a paste brings both back (`Main::follow_chips`, the last 20 are kept). The
+  server's copy goes at once; what comes back is sent up again. In the web app the tile stays when the
+  chip is deleted. A link in a block of code is no chip and keeps its attachment. A chip of something
+  this app does not have (copied from a sent message, or out of a queued one) becomes its plain name.
+- Labels are not kept with the words. `chip_label` knows them from the attachments the app has read
+  (`note_all`), so those are said before the words are shown.
+- A press opens the picture or the file, or sends one that did not arrive up again.
+- A message being edited in the queue sends only words, as before.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
@@ -278,7 +303,7 @@ marks pages only in its desktop app, so the record is its own and the tools are
 the drawing part: no picking of elements, no style changes, no voice, one colour.
 The picture is the whole page as the panel showed it, not a crop. A drawing
 stays with its thread's tab until it is added or thrown away, and goes into
-the message of that thread's pane; a chip taken out of the
+the message of that thread's pane; the drawing's chip taken out of the
 words leaves the picture among the attachments.
 
 **Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,
@@ -719,10 +744,12 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 - Several threads: Ctrl or Shift and a press, Escape ends it. A selected thread
   is a server and an id, and the selection is the window's (`app/tidy.rs`,
   `Window`); what is done goes to each row's own screen and failures are told
-  together. Only rows that are drawn are counted, done to or deleted, and a
-  tab's menu is never the several-menu. The menu is the web app's: unpin,
-  snooze, settle, mark unread, regenerate titles, delete; no pin and no archive
-  there either. Unpin, titles and delete are off while a server of one of them
+  together. Only rows of the list are counted, done to or deleted: those that are
+  drawn, and those under a group's closed heading, as in the web app; not those of a
+  closed shelf or folder. A tab's menu is never the several-menu. The menu is the web
+  app's: unpin, snooze, settle, mark unread, regenerate titles, move to a group or out
+  of it, delete; no pin and no archive there either. After a partial failure the
+  group's window sends only what was refused. Unpin, titles and delete are off while a server of one of them
   is not reached. Deleting goes one thread after the other on each server,
   because each may ask about its worktree. The selection is recorded from the
   web app's own store (`client/tests/upstream/tidy.mjs`).
@@ -869,15 +896,24 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `tests/upstream/middle.mjs`), so that its name stays.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- The list of a started thread has the same refs: a remote one is checked out under
+  git's name with its upstream, and one of another worktree takes the thread there
+  (its agent's session is detached; not while a turn runs).
+  `tests/it/branch_remote.rs`.
+- What the session may do, for both lists (the web app's rules): the started
+  thread's list takes nothing without `orchestration:operate`, and nothing before
+  the server has said what the session has, so no checkout is made that the thread
+  could not record. Without `source-control:write` there is no new ref and no
+  checkout from a pull request, and only refs that a worktree has are taken.
 - From a pull request, in the list of refs: a typed number, address or checkout
   command, and the project's open requests. The dialog resolves it
   (`git.resolvePullRequest`) and checks it out in the folder or a worktree
   (`git.preparePullRequestThread`); the first send links the thread to it.
   `client/src/starts/pull.rs` (checked against the web app's code by
   `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
-  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
-  not switched off for a session without the right to write: the server's refusal
-  is shown. A worktree made this way runs the project's setup script, and the
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons are not switched
+  off for a session without the right to write: the server's refusal is shown. A
+  worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
 - "Add project…" under the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
@@ -1327,6 +1363,15 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- Files copied in a file manager and pasted are attached in their order, as dropped
+  ones are, and go before the names or the picture that stand beside them on the
+  clipboard (`writing_view::files_of`, also in a side chat). The web app does so only
+  where the text is the files' names. While a queued message is edited the names are
+  pasted: it takes no attachments. A window reads the files of a paste, a drop and
+  the dialog beside itself, on the thread that makes pictures ready
+  (`settings_chat.rs`); a message sent meanwhile waits for them. HEIC and HEIF are
+  refused by name, where the web app converts them. `scripts/mac-run` copies files in
+  Finder and pastes them into the app.
 - A paste keeps the addresses of the links in the clipboard's HTML,
   `[words](url)`, when the HTML and the plain text say the same words
   (`client/src/pasted_links.rs`, compared with the web app's code by
@@ -1335,8 +1380,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   picture goes with the words, or instead of them, as the HTML says. Different:
   our own HTML reader knows the common character references only, and a page it
   cannot read to the end keeps its plain text; which `$` of a link's words gets a
-  backslash follows the table copy's simpler rule. Not done: files on the
-  clipboard are not attached. Nobody has pasted from a real browser.
+  backslash follows the table copy's simpler rule. Nobody has pasted from a
+  real browser.
 - Return (with Shift where Return sends) goes on with a list, a checkbox or a
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
@@ -2336,9 +2381,9 @@ beside them stays in use. A backdrop is hidden from a reader.
 
 `app/window_frame.rs` keeps the window's place and the zoom in `window.json`
 (rules in `client/src/window_frame.rs`) and asks about ⌘Q as chosen under
-Settings, General, "Confirmations" (direct, hold, double press). Spell check is
-on in the fields one writes prose in; the menus of text and links are Rune's
-own, and a picture of a message or of the message field has "Copy Image".
+Settings, General, "Confirmations" (direct, hold, double press). The menus of
+text and links are Rune's own, and a picture of a message or of the message
+field has "Copy Image".
 Missing: the Help menu (the web's only entry is "Check for Updates…", and this
 app does not update itself).
 
@@ -2352,6 +2397,32 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Spell check
+
+A field gets it with `.prose()` after its `build` (`prose.rs`), and only so: the message field and a side
+chat's, comments and descriptions of pull requests and issues, comments on lines, quotes and what is marked
+in a page, the commit message, a scheduled task's title and prompt, the instructions in the settings, a
+workflow's reason, and the titles of threads, issues and pull requests. These are fields that the web app
+leaves to the browser, which checks them. Not checked, as there: secrets, addresses, searches, theme JSON,
+MCP servers, model names. An action's command is checked in the web app only because nobody switched it
+off; here it is not. A few short names (a tab, a view, a group) are checked there and not here.
+
+- The marks, the language and the suggestions are Rune's and the system's. On macOS it is the system's
+  checker: it finds the language of each text itself, as in the browser, and "Learn Spelling" goes into the
+  user's own dictionary (on Linux only until the app ends). On Linux it is the Hunspell dictionaries that are installed (`/usr/share/hunspell`
+  and the like); without one there are no marks, and nothing has to be installed for the app to run.
+- Code in backticks, fences, paths, addresses, names out of code and options stay unmarked. The browser
+  marks those outside of chips; that was not copied. Chips are left alone by Rune.
+- The word that is being typed gets its mark a second after the last key. While an input method composes,
+  nothing is marked.
+- A text over 10,000 bytes has no marks (`LONGEST`), where a browser would still have them. Rune gives the Mac's
+  checker the whole text at each key; it answers beside the window's thread. Measured on GitHub's Mac, processor
+  time of the app and the checker together for one key, with the check and without: behind 2 kB 45 and 11 ms,
+  5 kB 65 and 11, 10 kB 122 and 13, 20 kB 185 and 13. From there an answer takes longer than the time
+  between two keys. (A pasted text of about 32 kB becomes a file.)
+- Without Rune's features `spellcheck` and `hunspell` all of this compiles and does nothing: that is how it
+  was until December 24 (finding 467), with `spellcheck(true)` in five fields.
 
 ## The system's file dialogs
 
@@ -2367,6 +2438,10 @@ saved. What a file cannot be used for is said by the place that takes it.
   something that exists only with the feature, so the app does not compile without it.
 - The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
 - Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- A picture or a theme saved over a file replaces it, as the person answered: written beside it, then put in
+  its place (`client/src/browse.rs::write_over`; a folder that takes no new file refuses it, in words). What is
+  saved without a dialog never takes a file's place (`write_new`).
+- A picture is saved also when its pane shows something else by the time the dialog is answered.
 - `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
   keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
 - Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
@@ -3122,6 +3197,15 @@ Missing or not tried:
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
 - A version that ends at once: the one before is back within a second. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
+- Behind a locked or sleeping screen a Mac gives a window no frame, so there a good version goes back too. When nobody touched the
+  computer in that minute (`rune::system_idle_time`), the sentence is `Failure::Unseen`, which names that and does not say that the
+  version does not start. Nothing begins an update later for it yet: "When they are done" can still run into a locked screen.
+- **The signature on a Mac.** The app asks its own bundle with `codesign --verify --deep --strict` before it takes any update, and is
+  silent when that fails: then there is no arrow. `scripts/mac-app` once signed the server before Info.plist was written, which
+  `--strict` alone does not see and `--deep` refuses; now every script asks with `--deep`.
+- **What the trial on GitHub's Mac has shown** (Dec 24, macOS 15.8, `/Applications`): forward twice, back from a version that ends at once, the
+  thread and the half-typed message kept, the server untouched; refused: a wrong sum, half a zip, a changed bundle, none signed, a
+  withdrawn one. macOS asked nothing about App Management. Not shown there: talia's real signature, a press by hand, a locked screen.
 - **How it is tried.** Linux: `scripts/update-end-to-end`. A Mac: `scripts/mac-update-trial`, only on GitHub's
   (a push to `ci-update/<name>`, `update-trial.yml`): `/Applications`, forward, back, and everything that has to be refused. Its
   app is compiled with `TALIA_TRIAL_SIGNATURES` (`signature::TRIAL`), takes any signature that is whole, and presses the
@@ -4436,6 +4520,24 @@ the same. That also gives 8 MB to the threads the app starts for itself, such as
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
 
+## "Finish review" in a pull request's head
+
+The head's button opens the review at the button, over the page, with the keyboard on its field.
+Escape, a press beside it and its "×" close it; a review that was sent closes it too. While it is
+open the field of the Summary tab is not drawn, so there is one field and one draft. What is sent is
+unchanged. T3 Code's redesigned web app opens its composer's popover from a floating comment button
+in the detail's bottom corner (`WorkItemComposerPopover.tsx`), which "Finish review" opens too; the
+app has no such button, so the popover opens at the button that was pressed.
+
+Missing: the guide's "Finish review" (the last card of the review guide) still only goes to the
+Summary tab; T3 Code opens the same popover there.
+
+Known from the review and not repaired (read in the code, not tried): in a split view the popover
+lies in no pane, so with another pull request's composer beside it the keyboard may not be on the
+popover's field until that is clicked, and its microphone does not give the keyboard back to it.
+"Close with comment" and "Reopen with comment" leave the popover open. With two servers on the
+window, going to the other one while it is open can leave it to open again on the way back.
+
 ## A failed run is said once
 
 The row of the failed run says it, with its time and "Retry"; "Run failed" over
@@ -4457,6 +4559,22 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+## A thread whose folder is gone
+
+Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
+the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
+once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
+its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
+
+- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
+- Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
+  the goal line and an embedded app's message are sent too.
+- Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
+  (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
+  "Check again".
+- Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
 ## The logo
 
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
@@ -4471,3 +4589,64 @@ words. Our items have no node, so its filter for the root node is not there.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
   and `assets/icon.svg` beside it. Tried without a window only.
 - Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.
+
+## The card's workspace row
+
+A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press
+on the row (also on "Local checkout") offers "Copy full path" alone, and the folder's path is its
+tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place on the card, as
+before, but not from this row.
+
+Missing: T3 Code's row has another icon for a worktree.
+
+## How wide a pull request is beside its list
+
+43% of the window, as T3 Code's right panel starts (`PullRequestsPage.tsx` at `6deba9acf3`; the
+server's pin has half), but the list keeps 360. It was 45% of the pane: at 1360 wide the Code tab
+was under the width from which a file row says its folder, so two files of one name looked alike.
+It is 584 there now. The Issues page lays out the same way and has the same width. In a pane under 720 what is chosen still stands in the list's place.
+
+Missing: T3 Code's panel can be dragged to another width, and keeps it.
+
+## The keys that send a comment
+
+As in the web app at `6deba9acf3`: the chord stands inside the button of an issue's "Comment" and
+of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
+to send" under a new line comment of a pull request, in the changes and in the guide
+(`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
+comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+
+## How long a notice stays
+
+T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
+commit, push or pull request was gone after five seconds, and with it the reason.
+
+A failed pull or "Git initialization failed" is of the thread it was asked from, as there: it is not
+drawn over another thread or a page.
+
+| Notice | T3 Code | Before | Now |
+| --- | --- | --- | --- |
+| Commit, push or pull request failed | stays | 5 s | stays |
+| "Pull failed" | stays | 5 s | stays |
+| "Git initialization failed" | 5 s | 5 s | 5 s |
+| What git did, asked for by a key | 10 s | 5 s, 10 s with a next step | 10 s |
+| History that was not imported | stays | 5 s | stays |
+| A clone under way | stays | stays | stays |
+| A clone that is done | 8 s | 8 s | 8 s |
+| A clone cancelled or failed | stays | stays | stays |
+| "Started in background" | 5 s | 5 s | 5 s |
+| "A background prompt could not be sent" | stays | stays | stays |
+| "Could not start {model}" with "Allow retry" | stays | stays | stays |
+| "This model accepts audio" | 8 s | 8 s | 8 s |
+| A linked prompt: hidden characters, or a draft to replace | stays | stays | stays |
+| Threads being restored | stays | stays | stays |
+| Loading a thread's context | stays | stays | stays |
+| "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| "Permissions have changed" | stays | the app has no such notice | |
+| The request for a GitHub star | stays | the app has no such notice | |
+| A host asks to connect | stays | the app has no such notice | |
+| Triage starting, or not started | stays | the app has no such notice | |
+
+The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
+history was not imported", as a warning, with the words below. Only its time is changed.

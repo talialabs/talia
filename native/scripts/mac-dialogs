@@ -127,6 +127,18 @@ if opened picture; then
     if cmp -s "$dir/chosen/trial-picture.png" "$dir/saved/trial-picture.png"; then note "ok      save: the same picture was written"
     else error "save: no picture was written, or another one"; fi
   fi
+  # Once more over a file of that name: the system asks, and the answer holds.
+  # The notice about the first one lies over the button until it goes.
+  echo "an old file" > "$dir/saved/trial-picture.png"; sleep 12; look replace-before
+  press "Save image" || error "replace: the button was not found"
+  if opened replace; then
+    go_to "$dir/saved"; "$dir/ax" key 36; sleep 2; look replace-asked
+    press "Replace" || error "replace: the system did not ask"
+    sleep 3; look replace-saved
+    if cmp -s "$dir/chosen/trial-picture.png" "$dir/saved/trial-picture.png" && [ "$(ls -A "$dir/saved")" = trial-picture.png ]
+    then note "ok      replace: the picture is in the old file's place, and alone"
+    else error "replace: $(ls -A "$dir/saved" | tr '\n' ' ')"; fi
+  fi
   press "Close image preview"; sleep 1
 fi
 

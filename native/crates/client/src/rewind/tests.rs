@@ -480,7 +480,7 @@ fn context_that_cannot_be_put_back_refuses() {
         .iter()
         .map(|one| one["contextId"].clone())
         .collect();
-    assert_eq!(carried, ["t", "r"]);
+    assert_eq!(carried, ["t", "r", "f"]);
     // A comment on a pull request has nowhere to go back to.
     let pull = json!({"records": [{"kind": "review-comment", "pullRequest": {"number": 1}}]});
     assert!(loses_context(&pull));

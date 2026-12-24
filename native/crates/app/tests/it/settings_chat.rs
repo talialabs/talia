@@ -12,6 +12,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Store, limits, time};
 use talia_native_testing::{Home, Server};
 
+use crate::attached_words::words;
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of};
@@ -365,7 +366,8 @@ fn a_picture_added_after_the_press_does_not_leave_unseen() {
         .any(|action| matches!(action, Action::Send { .. }));
     assert!(!sent, "nothing went");
     assert_eq!(main_of(&runtime).pictures().len(), 2);
-    assert_eq!(&*main_of(&runtime).draft.text, "The chart.");
+    // The second was put behind the words, and so has its chip there.
+    assert_eq!(words(&runtime), "The chart. <chart.png> ");
 }
 
 #[test]

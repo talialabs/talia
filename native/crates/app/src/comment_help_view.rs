@@ -11,6 +11,7 @@ use crate::app::dictation::Phase;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pane_view;
+use crate::prose::Prose as _;
 use crate::{dictation_view, icons};
 
 /// What a field's Send button does.
@@ -149,6 +150,7 @@ fn helped(
             }
         })
         .build(&look.kit)
+        .prose()
         .key(key.to_owned());
     // Two fields of the guide can be open: the list hangs on the one with the caret.
     let over = pane_view::way_back(main, &format!("comment-help:{key}"));

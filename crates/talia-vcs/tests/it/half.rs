@@ -525,6 +525,31 @@ async fn the_removal_of_a_locked_worktree_names_no_command() -> Result<()> {
     Ok(())
 }
 
+/// git-annex leaves a link to git's record where git wrote the `.git` file, and
+/// the lock is as much a person's there.
+#[tokio::test]
+async fn the_removal_of_a_locked_annexed_worktree_names_no_command() -> Result<()> {
+    let server = server().await?;
+    let at = Path::new(&server.root).join(folder("one"));
+    server.sh(&format!(
+        "git -C repo worktree add -q -b one --lock --reason 'on a stick' ../{0}; cd {0}; \
+         record=$(git rev-parse --absolute-git-dir); rm .git; ln -s \"$record\" .git",
+        folder("one")
+    ))?;
+    ensure!(at.join(".git").is_symlink() && at.join(".git").is_dir());
+
+    let said = remove(&server, &at).await?;
+    let sentence = "The worktree is locked, so it stays. Lock reason: on a stick";
+    assert_eq!(said.as_deref(), Some(sentence));
+    assert!(at.join(".git").is_symlink() && at.join("z.txt").is_file());
+
+    // Unlocked, it goes.
+    server.sh(&format!("git -C repo worktree unlock ../{}", folder("one")))?;
+    assert_eq!(remove(&server, &at).await?, None);
+    assert!(!at.exists());
+    Ok(())
+}
+
 /// A kill between the end of the checkout and the unlock.
 #[tokio::test]
 async fn the_removal_of_a_whole_worktree_locked_in_making_names_the_unlock() -> Result<()> {

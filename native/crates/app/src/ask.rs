@@ -2,7 +2,7 @@
 //! `ComposerPendingUserInputPanel.tsx`). While it is there, the field is the answer of one's own.
 
 use rune::{El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::Question;
 
@@ -10,6 +10,7 @@ use crate::app::{App, Ask, Main};
 use crate::composer::FIELD;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pane_view;
+use crate::tables;
 use crate::{icons, keys};
 
 /// Nothing while no question waits.
@@ -92,11 +93,14 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                     })
                     .gap(8.0)
                     .child(
-                        look.typeset(Markdown::new(&question.question), &question.question)
-                            .key("question-text")
-                            .style(look.markdown.clone())
-                            .selectable(true)
-                            .build(&look.kit),
+                        look.typeset(
+                            tables::markdown(&question.question, false),
+                            &question.question,
+                        )
+                        .key("question-text")
+                        .style(look.markdown.clone())
+                        .selectable(true)
+                        .build(&look.kit),
                     )
                     // With the keyboard in a side chat, the digits are its question's.
                     .child(choices(
