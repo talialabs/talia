@@ -4342,3 +4342,9 @@ app has no such button, so the popover opens at the button that was pressed.
 
 Missing: the guide's "Finish review" (the last card of the review guide) still only goes to the
 Summary tab; T3 Code opens the same popover there.
+
+Known from the review and not repaired (read in the code, not tried): in a split view the popover
+lies in no pane, so with another pull request's composer beside it the keyboard may not be on the
+popover's field until that is clicked, and its microphone does not give the keyboard back to it.
+"Close with comment" and "Reopen with comment" leave the popover open. With two servers on the
+window, going to the other one while it is open can leave it to open again on the way back.
