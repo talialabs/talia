@@ -190,7 +190,8 @@ fn every_kind_of_row_starts_from_where_it_stood() {
             let open = main.thread_id().map(str::to_owned);
             let mut rows = main.view.shell.threads.iter();
             let one = rows.find(|row| {
-                let id = Some(&row.id) != open.as_ref();
+                // A pinned card is so tall that the short rows below it would fade, as in the web app.
+                let id = Some(&row.id) != open.as_ref() && !row.pinned;
                 id && row.section == Section::Active && stood.iter().any(|one| one.0 == row.id)
             });
             one.expect("a thread of the list").id.clone()
