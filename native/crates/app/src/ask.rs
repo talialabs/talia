@@ -543,6 +543,11 @@ fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
     digit_choice(asked.questions.get(ask.index)?, digit)
 }
 
+/// Whether the question that waits takes `typed` as one of its digits.
+pub(crate) fn takes_digit(main: &Main, typed: &str) -> bool {
+    digit_of(typed).is_some_and(|digit| chosen(main, digit).is_some())
+}
+
 /// Whether the key repeats, and when it was pressed: the moment, and how far apart the presses of
 /// a double click are.
 type Held = (bool, f64, f64);

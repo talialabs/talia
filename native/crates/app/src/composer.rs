@@ -18,7 +18,7 @@ use talia_native_client::turns::resume;
 use crate::app::continuation::Resume;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::dialogs;
 use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
@@ -281,6 +281,107 @@ fn typed(app: &mut App, _: &mut Tx) {
         main.chips_for_links();
         main.typed(now);
     }
+}
+
+/// What is typed or pasted while nothing has the keyboard, such as after a press on the
+/// conversation, goes to the end of the message, whose field has the keyboard from then on
+/// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
+pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_some() {
+        app.pressed_control = None;
+        return false;
+    }
+    let mods = event.mods;
+    let pastes = mods.cmd && !mods.alt && keys::letter(event) == Some('v');
+    let letter = match &event.key {
+        Key::Text(typed) if !(mods.cmd || mods.ctrl || mods.alt || mods.logo) => {
+            Some(typed.clone()).filter(|typed| typed.chars().count() == 1)
+        }
+        _ => None,
+    };
+    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+        return false;
+    };
+    // Beside a diff or a page it is the message of the same thread.
+    let pane = main.talk_pane();
+    let written = main.with_pane(pane, |main| {
+        let answered = main.ask().is_some_and(|ask| ask.responding);
+        let takes = main.is_drawn() && takes_text(main) && !answered;
+        main.thread_id().filter(|_| takes).map(str::to_owned)
+    });
+    let Some(thread) = written.flatten() else {
+        return false;
+    };
+    if main.meant_for_gone() || !main.takes_thread_keys() {
+        return false;
+    }
+    let Some(letter) = letter else {
+        let event = event.clone();
+        keys::uncovered_beside(tx, move |app, tx| {
+            pasted_beside(app, pane, thread, &event, tx)
+        });
+        return true;
+    };
+    // The digits of a question, the letters of a new tab, and the one command whose key a letter
+    // can be. The button that had the keyboard may have gone with a question's answer, and the
+    // second of two presses of Space was meant for that.
+    if ask::takes_digit(main, &letter)
+        || surfaces::opens_with(main, event)
+        || letter == " " && main.question().is_some()
+        || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
+    {
+        return false;
+    }
+    keys::uncovered_beside(tx, move |app, tx| {
+        at_end(app, pane, &thread, tx, |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.draft.insert(&letter);
+            }
+        });
+    });
+    true
+}
+
+/// ⌘V beside the field: as in it, but at the end of the message.
+fn pasted_beside(app: &mut App, pane: PaneId, thread: String, event: &KeyEvent, tx: &mut Tx) {
+    if paste(app, event, &thread) {
+        return at_end(app, pane, &thread, tx, |_, _| {});
+    }
+    let plain = event.mods.shift;
+    tx.read_clipboard(move |app: &mut App, content, tx| {
+        if content.text().is_empty() && content.image().is_none() {
+            return;
+        }
+        at_end(app, pane, &thread, tx, |app, tx| {
+            if !plain && crate::writing_view::pasted(app, content, tx) {
+                return;
+            }
+            if let Some(main) = app.main_mut() {
+                main.paste_plain(content.text());
+            }
+        });
+    });
+}
+
+/// Writes at the end of the message of `thread`, if its pane still shows that, and gives the
+/// field the keyboard.
+fn at_end(
+    app: &mut App,
+    pane: PaneId,
+    thread: &str,
+    tx: &mut Tx,
+    write: impl FnOnce(&mut App, &mut Tx),
+) {
+    pane_view::act_in(app, pane, |app| {
+        let Some(main) = { app.main_mut() }.filter(|main| main.thread_id() == Some(thread)) else {
+            return;
+        };
+        let end = main.draft.text.len();
+        main.draft.set_caret(end);
+        pane_view::focus_now(main, tx, FIELD, false);
+        write(app, tx);
+        typed(app, tx);
+    });
 }
 
 /// The keys the field does not take as text: those of an open list, the other way of sending, and

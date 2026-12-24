@@ -284,6 +284,8 @@ pub struct App {
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
     /// is pressed renames it, though the keyboard has gone on to the message field.
     pub(crate) rename_next: Option<(Arc<str>, String)>,
+    /// The control that the last press of the pointer was on ([`crate::keys::notes_control`]).
+    pub(crate) pressed_control: Option<String>,
     /// Whether an approval or a question waited when the window was last drawn.
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
@@ -791,6 +793,7 @@ impl App {
             caret_left: None,
             presses: crate::steady::Presses::default(),
             rename_next: None,
+            pressed_control: None,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),

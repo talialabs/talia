@@ -820,6 +820,7 @@ fn hears_every_press() -> El {
             app.presses
                 .down(place, tx.clock(), tx.double_click_interval());
             app.rename_next = None;
+            keys::notes_control(place, tx);
         })
 }
 

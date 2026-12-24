@@ -92,6 +92,10 @@ What `native/` does with a thread. The layout of the workspace is in
   nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
   Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
   subagent or side chat.
+- What is typed while nothing has the keyboard goes to the end of the message (`composer.rs`,
+  `typed_beside`), also over a selection in an answer, as in the web app; not after a press on a
+  button or another control that is still there (`keys::notes_control`), which would have the
+  keyboard in a browser.
 - A second press answers nothing that was not there before the first. A key answers an approval or
   a question only once its card has stood for half a second (the double-click time, at most a
   second); a question counts again from each of its parts, and one out of sight takes no key

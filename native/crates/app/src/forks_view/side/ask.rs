@@ -51,10 +51,15 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
     });
     let place = Place::side(thread);
     let (saving, blocked) = (main.is_saving_at(&place), main.keys_block_at(&place));
+    let unanswered = requests::answer_of(question, &answer).is_none();
     let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: ButtonVariant| {
         let thread = thread.to_owned();
         // While a key waits in the field, the answer does not go and the field stays.
-        let held = key == "side-answer" && blocked.is_some() || key == "side-previous" && saving;
+        let held = match key {
+            "side-answer" => blocked.is_some() || unanswered,
+            "side-previous" => saving,
+            _ => false,
+        };
         let button = Button::new(label)
             .variant(variant)
             .control_size(ControlSize::Small)

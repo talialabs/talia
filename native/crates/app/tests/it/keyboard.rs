@@ -424,6 +424,157 @@ fn held_modifiers_show_on_each_row_the_keys_that_open_it_after_a_moment() {
     assert!(keyed("jump-hint").iter().any(within), "on the draft's row");
 }
 
+/// Types each letter by itself, as a person does.
+fn types(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        press(runtime, Key::Text(letter.to_string()), Mods::default());
+    }
+}
+
+/// `composerFocusRedirect.ts`: what is typed after a press on the conversation is the message's.
+#[test]
+fn words_typed_after_a_press_on_the_conversation_go_to_the_end_of_the_message() {
+    for (scene_name, beside) in [
+        ("tools", false),
+        ("tools", true),
+        ("beside-streaming", false),
+        ("beside-streaming", true),
+    ] {
+        let mut runtime = scene(scene_name);
+        runtime.click("message");
+        types(&mut runtime, "one ");
+        press(&mut runtime, Key::Home, Mods::default());
+        // Words of the conversation, and the empty ground beside them.
+        let asked = { runtime.elements().into_iter() }
+            .find(|one| one.path.contains("/rows/ask/") && one.role == "text")
+            .expect("what was asked");
+        let [x, y, wide, high] = asked.rect;
+        let (x, y) = (
+            if beside { x - 12.0 } else { x + wide / 2.0 },
+            y + high / 2.0,
+        );
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert_eq!(focused(&runtime), "", "{scene_name}");
+        types(&mut runtime, "two 3");
+        assert_eq!(main_of(&runtime).draft_words(), "one two 3", "{scene_name}");
+        assert!(focused(&runtime).contains("message"), "{scene_name}");
+    }
+}
+
+/// The same for ⌘V; with Shift a link is pasted as its bare words.
+#[test]
+fn a_paste_after_a_press_on_the_conversation_goes_to_the_end_of_the_message() {
+    let paste = |runtime: &mut Runtime<App>, words: &str, mods: Mods| {
+        let board = rune::clipboard::memory();
+        board.set_text(words);
+        runtime.use_clipboard(&board);
+        press(runtime, Key::Text("v".to_owned()), mods);
+        settle(runtime);
+    };
+    let plain = Mods {
+        shift: true,
+        ..primary()
+    };
+    for mods in [primary(), plain] {
+        let mut runtime = scene("tools");
+        runtime.click("message");
+        types(&mut runtime, "one ");
+        press(&mut runtime, Key::Home, Mods::default());
+        blurred(&mut runtime);
+        // An empty clipboard moves nothing.
+        paste(&mut runtime, "", mods);
+        assert_eq!(focused(&runtime), "");
+        paste(&mut runtime, "two", mods);
+        types(&mut runtime, " three");
+        assert_eq!(main_of(&runtime).draft_words(), "one two three");
+        // In the field it is the field's own, once.
+        paste(&mut runtime, "!", mods);
+        assert_eq!(main_of(&runtime).draft_words(), "one two three!");
+    }
+    // Not under a list.
+    let mut runtime = scene("tools");
+    listed(&mut runtime);
+    paste(&mut runtime, "two", primary());
+    assert_eq!(main_of(&runtime).draft_words(), "");
+}
+
+/// While a question waits its digits choose, and what is no digit of it is an answer of one's
+/// own. Space does nothing: it may be the second press of a button that has gone.
+#[test]
+fn a_letter_beside_a_question_is_the_own_answer_and_its_digits_choose() {
+    let mut runtime = scene("question");
+    runtime.frame(1.0);
+    blurred(&mut runtime);
+    press(&mut runtime, Key::Text(" ".to_owned()), Mods::default());
+    assert_eq!(focused(&runtime), "");
+    let picked = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        (main.ask().map(|ask| ask.index), main.answer())
+    };
+    let before = picked(&runtime);
+    press(&mut runtime, Key::Text("1".to_owned()), Mods::default());
+    settle(&mut runtime);
+    assert_ne!(picked(&runtime), before);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    blurred(&mut runtime);
+    types(&mut runtime, "none 1");
+    assert_eq!(main_of(&runtime).draft_words(), "none 1");
+}
+
+fn blurred(runtime: &mut Runtime<App>) {
+    runtime.update(|_, tx| tx.blur());
+    settle(runtime);
+}
+
+/// A list lies over the window and has not got the keyboard.
+fn listed(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.open_title_menu(&thread, None, scenes::NOW);
+    });
+    settle(runtime);
+    blurred(runtime);
+}
+
+#[test]
+fn a_letter_goes_to_no_message_from_a_page_a_list_or_with_a_command_key() {
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    let mut runtime = scene("tools");
+    blurred(&mut runtime);
+    for mods in [
+        Mods {
+            alt: true,
+            ..Mods::default()
+        },
+        Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+    ] {
+        press(&mut runtime, Key::Text("x".to_owned()), mods);
+    }
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(words(&runtime), "");
+    // A list lies over the window.
+    listed(&mut runtime);
+    types(&mut runtime, "x");
+    assert_eq!(words(&runtime), "");
+    // The settings are in front of the thread.
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("a screen")
+            .open_settings(Page::General)
+    });
+    settle(&mut runtime);
+    blurred(&mut runtime);
+    types(&mut runtime, "x");
+    assert_eq!(words(&runtime), "");
+}
+
 /// What the window shows, has the keyboard and has sent after `code` on the button `opener`.
 fn pressed(
     name: &str,
