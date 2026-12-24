@@ -214,7 +214,10 @@ impl Main {
 
     fn field_is_back(&mut self, side: Option<&str>, clock: f64) {
         let of = side.map(str::to_owned);
-        let half = self.half_answered.remove(&of);
+        let half = match side {
+            Some(thread) => self.side_half_answered(thread),
+            None => std::mem::take(&mut self.half_answered),
+        };
         let words = (!half).then(|| self.words_in_field(side).to_owned());
         self.field_back.insert(of, (clock, words));
     }
@@ -577,7 +580,7 @@ impl Main {
         if !ask.responding {
             let typed = all_typed(&ask.questions, ask.answers, Some((ask.index, typed)));
             if !typed.is_empty() {
-                self.half_answered.insert(None);
+                self.half_answered = true;
             }
             self.append_to_draft(&typed);
         }

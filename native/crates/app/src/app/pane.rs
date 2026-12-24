@@ -64,8 +64,8 @@ pub struct Pane {
     /// was in it then: the thread's own field under none, a side chat's under its thread. No words
     /// where half an answer came into the message: Return waits then, whatever was typed since.
     pub(super) field_back: HashMap<Option<String>, (f64, Option<String>)>,
-    /// The fields whose message has got an answer under it that was not sent.
-    pub(super) half_answered: HashSet<Option<String>>,
+    /// The message has got an answer under it that was not sent.
+    pub(super) half_answered: bool,
     /// A key picked a choice: the keyboard goes along to the next question.
     pub(super) picked_by_key: bool,
     /// The approval whose going gives the message field the keyboard.
@@ -157,7 +157,7 @@ impl Pane {
             answered_by_key: None,
             compose_after: None,
             field_back: HashMap::new(),
-            half_answered: HashSet::new(),
+            half_answered: false,
             picked_by_key: false,
             secrets: secrets::Secrets::default(),
             mcp: mcp_sign_in::McpSignIns::default(),
