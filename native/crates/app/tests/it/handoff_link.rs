@@ -300,9 +300,11 @@ fn a_message_whose_buttons_stay_or_come_second_runs_them_on_its_own_server() {
         }));
     });
     settle(&mut runtime);
-    runtime.click("action:Try");
-    settle(&mut runtime);
+    // The newer message lies over the other one.
     runtime.click("other");
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    runtime.click("action:Try");
     settle(&mut runtime);
     assert_eq!(*ran.borrow(), ["Far", "Far"]);
 }

@@ -281,6 +281,7 @@ fn allow_retry_on_a_server_out_of_sight_brings_its_question_up() {
             .find(|(scene, _)| *scene == "tools")
             .expect("the scene");
         fill(app);
+        app.name_scripted("env");
         app.scripted_aside("env-left").expect("left").environment = "Left".into();
     });
     settle(&mut runtime);
