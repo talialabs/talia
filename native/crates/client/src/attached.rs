@@ -18,6 +18,8 @@ pub struct Attached {
     pub size: u64,
     /// The words were pasted and went as a file, which is not called by its name.
     pub pasted: bool,
+    /// Of a message the server does not show yet: it cannot be saved from there.
+    pub sending: bool,
 }
 
 impl Attached {
@@ -34,7 +36,10 @@ impl Attached {
     /// The line under its name on a card: the ending of its name and its size.
     #[must_use]
     pub fn facts(&self) -> String {
-        let size = bytes(self.size);
+        let size = match self.sending {
+            true => "Sending\u{2026}".to_owned(),
+            false => bytes(self.size),
+        };
         if self.pasted {
             return size;
         }
@@ -117,6 +122,7 @@ pub fn attached(stored: &[Value]) -> Vec<Attached> {
                 mime: one["mimeType"].as_str().unwrap_or_default().to_owned(),
                 size: one["sizeBytes"].as_u64().unwrap_or_default(),
                 pasted: one["source"]["_tag"] == "pasted-text",
+                sending: one["sending"] == true,
             })
         })
         .collect()

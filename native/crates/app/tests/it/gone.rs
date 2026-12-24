@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native_client::Action;
 use talia_native_client::tabs::Direction;
@@ -328,4 +328,117 @@ fn a_thread_that_went_while_another_server_was_shown_leaves_the_keyboard() {
     assert!(writing(&runtime));
     type_in(&mut runtime, "for the next");
     assert_eq!(draft(&runtime), "for the next");
+}
+
+/// The open thread went elsewhere, and in the one that came in its place a turn runs and a
+/// message waits.
+fn beside_a_running_turn() -> Runtime<App> {
+    let mut runtime = scene("queue");
+    let running = main_of(&runtime).view.thread.clone().expect("a thread");
+    let first = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let next = if first == "t3" { "t4" } else { "t3" };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_in_tab(next);
+        main.open_in_tab(&first);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
+    without(&mut runtime, &first);
+    assert_eq!(main_of(&runtime).thread_id(), Some(next));
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (*running).clone();
+        thread.id = next.to_owned();
+        view.thread = Some(Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).is_running());
+    runtime
+}
+
+fn escape(runtime: &mut Runtime<App>) {
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(runtime);
+}
+
+fn stops(runtime: &Runtime<App>) -> usize {
+    let stop = |action: &&Action| match action {
+        Action::Call { call, .. } => call.payload["type"] == "thread.stop",
+        _ => false,
+    };
+    actions(runtime).iter().filter(stop).count()
+}
+
+#[test]
+fn escape_for_a_thread_that_went_stops_no_other_turn() {
+    let mut runtime = beside_a_running_turn();
+    escape(&mut runtime);
+    assert_eq!(stops(&runtime), 0);
+    // The person goes to it: now the key is meant for its turn.
+    runtime.click("message");
+    settle(&mut runtime);
+    escape(&mut runtime);
+    assert_eq!(stops(&runtime), 1);
+}
+
+/// So does a press anywhere in the thread, where nothing takes typing.
+#[test]
+fn a_press_in_the_thread_that_came_makes_escape_its_own() {
+    let mut runtime = beside_a_running_turn();
+    let elements = runtime.elements();
+    // Words of the conversation, in sight.
+    let words = { elements.iter() }.find(|one| {
+        let [_, top, _, _] = one.rect;
+        one.path.contains("/timeline/") && one.text.is_some() && (100.0..300.0).contains(&top)
+    });
+    let [left, top, _, _] = words.expect("words of the conversation").rect;
+    runtime.pointer_move(left + 6.0, top + 6.0);
+    runtime.pointer_down(left + 6.0, top + 6.0);
+    runtime.pointer_up(left + 6.0, top + 6.0);
+    settle(&mut runtime);
+    assert!(!writing(&runtime));
+    escape(&mut runtime);
+    assert_eq!(stops(&runtime), 1);
+}
+
+/// "Send first queued message" is also what sends the words in the field, off a Mac.
+#[test]
+fn a_send_for_a_thread_that_went_sends_no_other_queued_message() {
+    let mut runtime = beside_a_running_turn();
+    let steer = |runtime: &mut Runtime<App>| {
+        for shift in [false, true] {
+            let mods = Mods {
+                ctrl: true,
+                shift,
+                cmd: !cfg!(target_os = "macos"),
+                logo: false,
+                ..Mods::default()
+            };
+            let key = Key::Enter;
+            runtime.key(KeyEvent { key, mods });
+            settle(runtime);
+        }
+    };
+    let queued = |runtime: &Runtime<App>| {
+        let sends = actions(runtime).iter();
+        sends
+            .filter(|action| matches!(action, Action::Queued { .. }))
+            .count()
+    };
+    assert!(
+        !main_of(&runtime)
+            .thread()
+            .expect("a thread")
+            .queued
+            .is_empty()
+    );
+    steer(&mut runtime);
+    assert_eq!(queued(&runtime), 0);
+    runtime.click("message");
+    settle(&mut runtime);
+    steer(&mut runtime);
+    assert_ne!(queued(&runtime), 0);
 }

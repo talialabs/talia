@@ -15,6 +15,7 @@ use crate::app::glance::card::{Part, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::composer;
+use crate::floats::Floats as _;
 use crate::glance_view;
 use crate::icons;
 use crate::issues_view::state_sign;
@@ -63,6 +64,21 @@ pub(crate) fn hover_card_itself(app: &mut App, on: bool, tx: &mut Tx) {
     hover(app, tx, |main, now| main.point_thread_card(on, now));
 }
 
+/// What a hover card holds, so that the card keeps every press: without this one goes on to what
+/// lies under it, such as an "Approve". It reaches over the padding Rune puts around the content.
+pub(crate) fn keeps_presses(body: El) -> El {
+    col()
+        .mx(-PADDING)
+        .my(-PADDING)
+        .padding(PADDING)
+        .hit()
+        .surface("group")
+        .child(body)
+}
+
+/// What Rune's hover card has around its content.
+const PADDING: f32 = 4.0;
+
 /// The card that is up, pushed into `layer`.
 pub(crate) fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some((server, thread, part)) = main.thread_card() else {
@@ -99,7 +115,7 @@ pub(crate) fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             Part::Agent => "About this subagent",
         })
         .on_hover_tx(hover_card_itself)
-        .child(body)
+        .child(keeps_presses(body))
         .build_overlay(&look.kit, layer);
 }
 

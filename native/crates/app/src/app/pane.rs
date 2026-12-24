@@ -887,6 +887,10 @@ impl Main {
 
     /// Whether the server has said that its folder is in no repository.
     pub(crate) fn has_no_repository(&self) -> bool {
+        // Of a new thread's folder the refs that were read of it say so.
+        if let Some(draft) = self.new_draft() {
+            return draft.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        }
         if self.is_in_view() {
             return self.view.no_repository;
         }

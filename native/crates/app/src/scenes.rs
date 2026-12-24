@@ -586,6 +586,12 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::unwrapped(app, true)
     }),
     ("links", |app| code_blocks_scenes::links(app, false)),
+    ("wide-table", |app| {
+        code_blocks_scenes::wide_table(app, false)
+    }),
+    ("long-table", |app| {
+        code_blocks_scenes::long_table(app, false)
+    }),
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
@@ -690,6 +696,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
+    }),
+    ("events-answer", |app| events_scenes::answered(app, false)),
+    ("events-answer-dark", |app| {
+        events_scenes::answered(app, true)
     }),
     ("events-markdown", |app| events_scenes::markdown(app, false)),
     ("events-markdown-dark", |app| {
@@ -1585,6 +1595,10 @@ pub fn ssh_aside(app: &mut App) {
     crate::ssh_scenes::aside(app);
 }
 
+pub fn float_connecting(app: &mut App, device: bool) {
+    crate::browser_float_scenes::connecting(app, device);
+}
+
 pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
@@ -2355,6 +2369,7 @@ fn field(app: &mut App, dark: bool) {
     let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
     thread.queued = vec![Queued {
         run: "r2".into(),
+        message: String::new(),
         text: "Then update the notes for the keeper.".into(),
         attachments: 0,
         editable: true,

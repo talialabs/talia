@@ -154,6 +154,15 @@ fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Mark
 
 /// With ⌘ or another of the keys, a web page goes to the browser.
 pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
+    // A run of another server is shown there.
+    if let Some((server, run)) = read::workflow_run(url)
+        && app.shown_server() != server
+        && let Some(main) = app.main()
+        && (app.workflow_servers(main).iter()).any(|(id, _)| *id == server)
+    {
+        app.open_there(&server, tx, |main| main.open_workflow(&run));
+        return;
+    }
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };
@@ -256,7 +265,7 @@ pub fn card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }
             });
         })
-        .child(body.px(6.0).py(4.0))
+        .child(crate::glance_card_view::keeps_presses(body.px(6.0).py(4.0)))
         .build_overlay(&look.kit, layer);
 }
 

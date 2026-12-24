@@ -778,6 +778,32 @@ fn a_queued_message_is_dragged_to_another_place_and_escape_puts_it_back() {
     assert_eq!(payload["beforeRunId"], "r5");
 }
 
+/// The queue of a thread that was stopped waits for "Resume" and is put in order as any other.
+#[test]
+fn a_message_of_a_held_queue_is_dragged_to_another_place() {
+    let mut runtime = scene("resume-held");
+    let grips: Vec<_> = { runtime.elements().into_iter() }
+        .filter(|element| element.path.contains("/queue-rows/"))
+        .filter(|element| element.key.as_deref() == Some("grip"))
+        .map(|grip| (grip.rect[0] + 6.0, grip.rect[1] + 13.0))
+        .collect();
+    let [(x, y), _] = grips[..] else {
+        panic!("two wait: {grips:?}");
+    };
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_move(x, y + 28.0);
+    settle(&mut runtime);
+    let to = main_of(&runtime).dragged_queued().map(|(_, to)| to);
+    assert_eq!(to, Some(1));
+    runtime.pointer_up(x, y + 28.0);
+    settle(&mut runtime);
+    let (kind, payload) = commands(&runtime).pop().expect("a command");
+    assert_eq!(kind, "queued-run.reorder");
+    assert_eq!(payload["runId"], "r2");
+    assert!(payload["beforeRunId"].is_null());
+}
+
 #[test]
 fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
     let recorded = |runtime: &Runtime<App>| {
@@ -814,4 +840,58 @@ fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
         Some(Action::Send { .. })
     ));
     assert!(!recorded(&runtime));
+}
+
+#[test]
+fn a_compaction_that_is_refused_says_why() {
+    let mut runtime = scene("compact");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let done = |id: &str| id != "third" && id != "going";
+        thread.items = { thread.items.iter() }
+            .filter(|item| done(&item.id))
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        thread.runs = { thread.runs.iter() }
+            .filter(|run| run.id != "r4")
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        view.thread = Some(Arc::new(thread));
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).turn_over = true;
+        }
+        view.shell = shell.into();
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).compact_unavailable(), None);
+    runtime.update(|app, _| app.main_mut().expect("the main screen").compact());
+    let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "orchestration.dispatchCommand" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let number = number.expect("the command");
+    runtime.update(|app, _| {
+        let refusal = Refusal {
+            tag: String::new(),
+            text: "This login may only read.".into(),
+        };
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("This login may only read.")
+    );
 }

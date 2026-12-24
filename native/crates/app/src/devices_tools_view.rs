@@ -9,6 +9,7 @@ use talia_native_client::devices::{Device, HostKind, Platform, Service, Status};
 use crate::app::devices_tools::{Line, Open, Shown};
 use crate::app::{App, Main, PaneId};
 use crate::devices_view::{sign, trigger};
+use crate::floats::Floats as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{icons, settings_page};
 
@@ -315,7 +316,7 @@ pub(crate) fn panel(
     let head = head.child(el().grow(1.0)).child(close);
     let panel = col()
         .key("device-tools")
-        .role("group")
+        .surface("group")
         .label("Tools")
         .fill(look.card)
         .border_sides([0.0, 0.0, 0.0, 1.0], look.line)

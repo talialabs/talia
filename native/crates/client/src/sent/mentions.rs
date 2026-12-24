@@ -25,10 +25,12 @@ pub(super) struct Mentions {
 }
 
 /// `cwd` is the thread's folder, and `skill` says what a skill of that name is called.
+/// `answer` is what an agent said: there only skills are chips, and they are in tables too.
 pub(super) fn mentions(
     markdown: &str,
     cwd: &str,
     skill: &dyn Fn(&str) -> Option<String>,
+    answer: bool,
 ) -> Mentions {
     let mut found = Mentions::default();
     // Where no skill is read: code, links, pictures, headings, tables and markup.
@@ -59,7 +61,8 @@ pub(super) fn mentions(
                     continue;
                 };
                 paths.push(from_root(cwd, &target.path));
-                if names_its_file(&name, &url, &target)
+                if !answer
+                    && names_its_file(&name, &url, &target)
                     && let Some(end) = markdown[range.clone()].rfind("](")
                     && markdown[range.clone()].starts_with('[')
                 {
@@ -81,12 +84,9 @@ pub(super) fn mentions(
             }
             Event::Html(_) | Event::InlineHtml(_) => closed.push(range),
             Event::Start(
-                Tag::CodeBlock(_)
-                | Tag::HtmlBlock
-                | Tag::Image { .. }
-                | Tag::Heading { .. }
-                | Tag::Table(_),
+                Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::Image { .. } | Tag::Heading { .. },
             ) => closed.push(range),
+            Event::Start(Tag::Table(_)) if !answer => closed.push(range),
             _ => {}
         }
     }
@@ -117,6 +117,8 @@ pub(super) fn mentions(
         let url = format!("{SKILL}{name}");
         let mut written = String::from("[");
         super::escape(&mut written, &shown);
+        // In a cell of a table a bar would end the cell.
+        written = written.replace('|', "\\|");
         written.push_str("](");
         written.push_str(&url);
         written.push(')');

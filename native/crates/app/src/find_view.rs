@@ -16,7 +16,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
-use crate::{sidebar, tidy_view};
+use crate::{composer, sidebar, tidy_view};
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -24,8 +24,13 @@ pub const SCOPE: &str = "project-list";
 /// The key of the search field.
 pub const FIELD: &str = "search";
 
+/// The cross in the field.
+pub const CLEAR: &str = "clear-search";
+
 /// The field was edited.
 pub fn changed(app: &mut App, tx: &mut Tx) {
+    // Other words start with none lit.
+    app.choose_search(None);
     let now = app.time();
     if let Some(due) = app.main_mut().and_then(|main| main.search_changed(now)) {
         tx.wake_at_unix_key(crate::app::find::WAKE, due);
@@ -520,6 +525,7 @@ fn result(
             });
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.remember_search();
             app.open_there(&at, tx, |main| main.open_result(&id));
             // The field keeps the keyboard, as in the web app.
             if let Some(main) = app.main_mut() {
@@ -531,6 +537,110 @@ fn result(
     } else {
         line.hover_fill(look.hover)
     }
+}
+
+pub(crate) fn recent_key(at: usize) -> String {
+    format!("recent:{at}")
+}
+
+/// The last searches, in place of the threads, and the button that forgets them.
+pub fn recents(app: &App, words: &[String], dark: bool) -> El {
+    let look = app.look(dark);
+    let chosen = app.searches.chosen();
+    let rows = words.iter().enumerate().map(|(at, words)| {
+        let lit = chosen == Some(words.as_str());
+        let (over, pressed) = (words.clone(), words.clone());
+        let line = row()
+            .key(recent_key(at))
+            .role("option")
+            .checked(lit)
+            .label(words.clone())
+            .focusable(true)
+            .press_on_return()
+            // A press leaves the caret in the field.
+            .preserve_focus_on_press(true)
+            .min_h(32.0)
+            .px(10.0)
+            .py(4.0)
+            .gap(8.0)
+            .items_center()
+            .radius(8.0)
+            .child(
+                text(words.as_str())
+                    .font(BODY)
+                    .color(if lit { look.title } else { look.muted })
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(icon(&icons::ARROW_UP_LEFT, 14.0).color(if lit {
+                look.muted
+            } else {
+                look.faint
+            }))
+            .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+                if on {
+                    app.choose_search(Some(over.clone()));
+                }
+            })
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.search_again(&pressed, tx);
+                tx.focus_when_shown(FIELD, false);
+            });
+        if lit {
+            line.fill(look.card)
+        } else {
+            line.hover_fill(look.hover)
+        }
+    });
+    let clear = row()
+        .key("clear-searches")
+        .role("button")
+        .label("Clear search history")
+        .focusable(true)
+        .press_on_return()
+        .preserve_focus_on_press(true)
+        .mt(8.0)
+        .px(10.0)
+        .py(4.0)
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .child(
+            text("Clear search history")
+                .font(TINY)
+                .color(look.faint)
+                .wrap()
+                .min_w(0.0),
+        )
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.forget_searches();
+            if let Some(main) = app.main_mut() {
+                main.end_search();
+            }
+            tx.focus_when_shown(FIELD, false);
+        });
+    col()
+        .key("recent-searches")
+        // The arrows go from line to line, and on to the button.
+        .focus_group()
+        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
+            app.search_list_focus(within);
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let escape = event.key == Key::Escape;
+            if escape {
+                composer::focus_shown(app, tx);
+            }
+            escape
+        })
+        .child(
+            col()
+                .role("listbox")
+                .label("Recent searches")
+                .gap(1.0)
+                .children(rows),
+        )
+        .child(col().items_start().child(clear))
 }
 
 /// Who said it, and the words around the ones searched for, which are marked.

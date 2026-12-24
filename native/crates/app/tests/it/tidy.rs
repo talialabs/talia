@@ -1060,3 +1060,58 @@ fn a_row_that_a_server_just_moved_takes_no_press() {
     // The scene's clock stands still, so the half second is not over.
     assert_eq!(open(&runtime), before);
 }
+
+/// The list's card with this title, and where it is.
+fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
+    let mut all = runtime.elements().into_iter();
+    let card = all.find(|one| {
+        let name = one.accessible_name.as_deref().unwrap_or_default();
+        !one.exiting && one.role == "listitem" && name.starts_with(&format!("{title},"))
+    });
+    card.expect("the card is drawn").rect
+}
+
+fn in_sight(runtime: &Runtime<App>, title: &str) {
+    let ([_, top, _, height], [_, list, _, room]) = (card_rect(runtime, title), list_rect(runtime));
+    assert!(
+        top >= list - 0.5 && top + height <= list + room + 0.5,
+        "{title} at {top}+{height} in a list at {list}+{room}"
+    );
+}
+
+/// As `sidebar/routeReveal.ts`: the list follows to a thread that is opened out of its sight,
+/// and stays where it is when the pointer is on the row that opened it.
+#[test]
+fn the_list_scrolls_to_a_thread_that_is_opened_by_a_key() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    crate::keyboard::letter(&mut runtime, '1');
+    in_sight(&runtime, "Tide table 30");
+    // The one before the first is the last.
+    crate::keyboard::step(&mut runtime, true);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    in_sight(&runtime, "Tide table 1");
+    crate::keyboard::step(&mut runtime, false);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t30"));
+    in_sight(&runtime, "Tide table 30");
+
+    // A row that is half out of sight and is pressed stays under the pointer.
+    let [x, top, width, height] = card_rect(&runtime, "Tide table 29");
+    let [left, list, wide, room] = list_rect(&runtime);
+    let half_of_it = list - top - height / 2.0;
+    runtime.wheel(left + wide / 2.0, list + room / 2.0, half_of_it);
+    settle(&mut runtime);
+    let [_, half, ..] = card_rect(&runtime, "Tide table 29");
+    assert!(half < list, "{half} {list}");
+    let (x, y) = (x + width / 2.0, list + height / 4.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t29"));
+    let [_, after, ..] = card_rect(&runtime, "Tide table 29");
+    assert!(
+        (after - half).abs() < 0.5,
+        "it moved from {half} to {after}"
+    );
+}

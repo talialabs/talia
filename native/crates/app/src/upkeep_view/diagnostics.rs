@@ -131,6 +131,12 @@ fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(SMALL).color(look.text).wrap()
 }
 
+/// A span's dotted name wraps between its parts, as the web app's does (`SpanName`), and inside one
+/// only where a part has no room at all.
+fn span_name(look: &Look, name: &str) -> El {
+    words(look, name.replace('.', ".\u{200B}")).wrap_anywhere()
+}
+
 fn quiet(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
@@ -599,7 +605,7 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             let span = col()
                 .w_full()
                 .gap(2.0)
-                .child(words(look, one.name.clone()))
+                .child(span_name(look, &one.name))
                 .child(quiet(
                     look,
                     format!(
@@ -639,7 +645,7 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             let span = col()
                 .w_full()
                 .gap(2.0)
-                .child(words(look, one.name.clone()))
+                .child(span_name(look, &one.name))
                 .child(quiet(look, format!("Last {}", when(&one.last_seen_at))));
             let cause = long(
                 look,
@@ -675,7 +681,7 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             let span = col()
                 .w_full()
                 .gap(2.0)
-                .child(words(look, one.name.clone()))
+                .child(span_name(look, &one.name))
                 .child(trace_id(look, &id, &one.trace_id));
             let row = vec![
                 span,
@@ -715,7 +721,7 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             let span = col()
                 .w_full()
                 .gap(2.0)
-                .child(words(look, one.span_name.clone()))
+                .child(span_name(look, &one.span_name))
                 .child(trace_id(look, &format!("log-{at}"), &one.trace_id));
             let message = long(
                 look,
@@ -747,7 +753,7 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         .flat_map(|one| &one.top_spans_by_count)
         .map(|one| {
             let row = vec![
-                words(look, one.name.clone()),
+                span_name(look, &one.name),
                 words(look, counted(one.count)),
                 words(look, counted(one.failure_count)),
                 words(look, figures::duration(one.average_duration_ms)),

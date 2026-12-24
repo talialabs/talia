@@ -12,6 +12,7 @@ use talia_native_client::details_card::repositories::{
 use talia_native_client::{Call, Follow, News};
 
 use super::{File, Main, Open, Scope, Surface, What};
+use crate::app::threads::Draft;
 
 /// What the server says of the repositories a thread reaches besides those it changed.
 pub(super) enum Found {
@@ -60,8 +61,12 @@ impl Main {
     /// Every repository the Git scopes can read besides the thread's folder.
     #[must_use]
     pub fn diff_repositories(&self) -> Vec<Repository> {
-        let Some(thread) = self.thread() else {
-            return Vec::new();
+        // A new thread has changed none yet, and reaches its project's all the same.
+        let none = Default::default();
+        let facts = match self.thread() {
+            Some(thread) => &thread.rewind,
+            None if self.new_draft().is_some() => &none,
+            None => return Vec::new(),
         };
         let cwd = self.thread_row().map(|row| row.cwd.as_str());
         let found = self.diff().reached.as_ref();
@@ -70,8 +75,26 @@ impl Main {
             Some(Found::Folders(folders)) => (None, Some(folders.as_slice())),
             None => (None, None),
         };
-        let facts = &thread.rewind;
         repositories::reached(&facts.scopes, &facts.marks, task, folders, cwd)
+    }
+
+    /// The folder of the new thread that is shown. The server streams no thread for it, so the
+    /// Diff tab follows the status of its checkout itself (`draftThread` in `DiffPanel.tsx`).
+    fn diff_new_folder(&self) -> Option<&str> {
+        self.new_draft().map(Draft::folder)
+    }
+
+    /// Whether the Diff tab is offered. For a new thread this is the web app's `diffAvailable`:
+    /// its project has tracked folders, or it has a project and git has not said that its folder
+    /// is in no repository.
+    pub(crate) fn diff_offered(&self) -> bool {
+        if self.own_changes().is_some() {
+            return true;
+        }
+        self.new_draft().is_some_and(|draft| {
+            self.tracks_folders(&draft.row.project_id)
+                || !self.draft_is_scratch() && draft.refs.as_ref().is_none_or(|refs| refs.is_repo)
+        })
     }
 
     /// The path of the repository picked for the thread.
@@ -198,7 +221,8 @@ impl Main {
         };
         self.ask_reached(&thread);
         let git = !matches!(self.diff_scope(), Scope::Turn(_) | Scope::Call);
-        let wanted = self.diff_repository().filter(|_| git).map(|one| one.cwd);
+        let repository = self.diff_repository().filter(|_| git).map(|one| one.cwd);
+        let wanted = repository.or_else(|| self.diff_new_folder().map(str::to_owned));
         let watched = self.diff().watched.as_ref();
         if watched.map(|watched| &watched.cwd) == wanted.as_ref() {
             return;
@@ -292,12 +316,15 @@ impl Main {
         }
     }
 
-    /// What of a repository's status a diff of it is asked with; the outer none while the
-    /// thread's own folder is read.
+    /// What of a followed status a diff is asked with: a repository's, or a new thread's folder.
+    /// The outer none while the folder of a thread the server has is read.
     pub(super) fn diff_revision(&self, of: &str) -> Option<Option<String>> {
         let watched = self.diff().watched.as_ref();
-        let repository = self.diff_repository()?;
-        (repository.cwd == of).then(|| {
+        let read = match self.diff_repository() {
+            Some(repository) => repository.cwd,
+            None => self.diff_new_folder()?.to_owned(),
+        };
+        (read == of).then(|| {
             let watched = watched.filter(|watched| watched.cwd == of);
             watched.and_then(Watched::revision)
         })

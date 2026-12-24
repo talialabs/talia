@@ -1,5 +1,5 @@
 //! Linking this server with another machine and forgetting one, from the settings. The pairing
-//! code lives in the open dialog only: it leaves the field when it is sent.
+//! code lives in the open dialog only, and goes with it.
 
 use std::collections::HashSet;
 
@@ -124,8 +124,9 @@ impl Main {
             form.code = secret();
             return;
         }
+        // The code stays in its field until the server has taken it: a refused one is not pasted
+        // a second time.
         let call = linking::link(&form.address.text, &form.code.text, form.access);
-        form.code = secret();
         form.busy = true;
         let number = form.number;
         let to = linking::destination(&form.address.text);

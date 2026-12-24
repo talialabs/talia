@@ -1,6 +1,6 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
+use rune::{El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, memo, row, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
@@ -27,7 +27,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(8.0)
         .pb(8.0)
         .child(tabs_view::top(app, main, dark))
-        .child(
+        .child(takes_files(
             col()
                 .key("panel")
                 .role("main")
@@ -61,7 +61,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     main,
                     app.downloads.is_some(),
                 )),
-        )
+            main,
+        ))
 }
 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
@@ -78,18 +79,37 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     subagent::bar(app.look(dark), model, &row.provider, Some(parent))
 }
 
+/// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
+/// field (`ChatView`'s drop handlers). Not on a thread that takes no messages.
+fn takes_files(panel: El, main: &Main) -> El {
+    if main
+        .thread_row()
+        .is_some_and(|row| row.runs_under.is_some())
+    {
+        return panel;
+    }
+    panel.on_drop_files(|app: &mut App, paths, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.attach_files(paths);
+        }
+    })
+}
+
 fn conversation(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    let Some(thread) = main.thread() else {
+    let thread = main.thread();
+    // A message on its way is shown in a thread that is still loading.
+    if thread.is_none() && main.rows.is_empty() {
         // Nothing for the moment in which a thread loads: a spinner would only flash.
         let words = match main.thread_id() {
             None if main.view.shell.loaded => "Choose a thread.",
             _ => "",
         };
         return hint(look, words);
-    };
+    }
     // Without its messages only what went wrong can be shown.
-    if let Some(problem) = thread.problem.as_ref().filter(|_| !thread.loaded) {
+    let problem = thread.filter(|thread| !thread.loaded);
+    if let Some(problem) = problem.and_then(|thread| thread.problem.as_ref()) {
         return hint(look, problem);
     }
     if main.rows.is_empty() {
@@ -143,11 +163,27 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .scroll(ScrollSpec { stick_bottom: true })
         .on_layout(navigate_view::laid_out)
         .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum);
+            let news = by_hand
+                && app
+                    .main_mut()
+                    .is_some_and(|main| main.scrolled_by_hand(pane));
+            if !news {
+                tx.live_only();
+            }
+        })
         .child(rows)
 }
 
 /// One row, when it is scrolled to.
-fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<usize>) -> El {
+pub(crate) fn row_at(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    index: usize,
+    first_sent: Option<usize>,
+) -> El {
     let Some(entry) = main.rows.get(index) else {
         return el();
     };

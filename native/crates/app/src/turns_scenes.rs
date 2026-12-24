@@ -120,6 +120,7 @@ fn waiting(app: &mut App, dark: bool, texts: &[&str]) {
     let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
     let queued = texts.iter().enumerate().map(|(at, text)| Queued {
         run: format!("r{}", at + 2),
+        message: String::new(),
         text: (*text).into(),
         attachments: 0,
         editable: true,
@@ -161,6 +162,7 @@ pub(crate) fn resumable(app: &mut App, dark: bool, held: bool) {
     if held {
         let queued = NEXT[..2].iter().enumerate().map(|(at, text)| Queued {
             run: format!("r{}", at + 2),
+            message: String::new(),
             text: (*text).into(),
             attachments: 0,
             editable: true,

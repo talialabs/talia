@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
+use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, el, row};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
@@ -42,6 +42,7 @@ pub mod background_view;
 mod banners_view;
 mod beside_scenes;
 mod beside_view;
+mod branch_menu_view;
 mod broadcast_scenes;
 mod broadcast_view;
 mod browse_scenes;
@@ -113,6 +114,7 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod floats;
 mod folders_scenes;
 mod folders_view;
 mod forge_signs;
@@ -303,6 +305,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod steady;
 mod strip_view;
 mod style_view;
 pub mod subagent;
@@ -737,7 +740,11 @@ impl Columns {
                         .pb(if at < below { HALF_GAP } else { 0.0 })
                         .child(shown);
                     let pane = drag_view::pane(main, pane);
-                    let pane = if split { claims(pane, id) } else { pane };
+                    let pane = if split {
+                        claims(pane, id)
+                    } else {
+                        hears_presses(pane, id)
+                    };
                     let edge = (at < below)
                         .then(|| pane_view::own(id, drag_view::below(look, main, main.place())));
                     [Some(pane), edge]
@@ -772,19 +779,39 @@ const HALF_GAP: f32 = 4.0;
 /// A press in the pane gives it the keyboard, and its server, whatever the press does. So does the
 /// keyboard that comes to something in it another way.
 fn claims(pane: El, id: app::PaneId) -> El {
+    hears_presses(pane, id).on_focus_within_change(
+        move |app: &mut App, within: bool, tx: &mut Tx| {
+            // A menu gives the caret back to the pane that a press left: it goes from there. The
+            // palette gives it back to the thread beside which it just opened more of it.
+            if within && !pane_view::comes_back(app, id, tx) && !pane_view::is_looked_at(app, id) {
+                app.keyboard_in(id, tx);
+            }
+        },
+    )
+}
+
+/// Also the only pane hears a press in it: the keys are then for the thread that is there now,
+/// not for one that went elsewhere (`App::pressed_in`).
+fn hears_presses(pane: El, id: app::PaneId) -> El {
     pane.on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
         if let Some(main) = app.main_with_mut(id) {
             main.hover_pane(id, over);
         }
     })
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
-    .on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
-        // A menu gives the caret back to the pane that a press left: it goes from there. The
-        // palette gives it back to the thread beside which it just opened more of it.
-        if within && !pane_view::comes_back(app, id, tx) && !pane_view::is_looked_at(app, id) {
-            app.keyboard_in(id, tx);
-        }
-    })
+}
+
+/// Behind an open dialog the window's outermost element hears no press; this one does, so that a
+/// press that closes a dialog counts as the first of a double press too ([`steady`]).
+fn hears_every_press() -> El {
+    el().key("presses")
+        .absolute(0.0, 0.0)
+        .modal_exempt(true)
+        .on_any_press(|app: &mut App, _, at, tx: &mut Tx| {
+            let place = [at.window_x, at.window_y];
+            app.presses
+                .down(place, tx.clock(), tx.double_click_interval());
+        })
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -827,7 +854,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
         cx.set_titlebar(Titlebar::new(44.0).controls(shown));
     }
-    if pane_view::loses_focus(app) {
+    // Nor from a button of a question or an approval that is switched off: Rune would go to Skip or
+    // to the next card's Approve, and a second press would throw away the answers given so far or
+    // approve what nobody chose.
+    // Nor when the last of them has just gone, answered here or on another device.
+    let asked = main.is_asked();
+    let just_asked = app.asked.replace(asked);
+    if pane_view::loses_focus(app) || asked || just_asked {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.
@@ -980,6 +1013,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(project_menu::dialog(look, app, main))

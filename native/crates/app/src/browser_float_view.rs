@@ -7,6 +7,7 @@ use talia_native_client::devices::Platform;
 
 use crate::app::devices::DeviceTab;
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::Look;
 use crate::{browser_view, devices_view};
@@ -201,6 +202,10 @@ pub fn view(look: &Look, main: &Main, can_save: bool) -> Option<El> {
         .clip_rounded(radius)
         .fill(look.panel)
         .border(1.0, look.edge)
+        // While it connects or has failed nothing inside takes a press, which would go on to what
+        // lies under the preview.
+        .hit()
+        .surface("group")
         .child(inside);
     let name = if device.is_some() {
         "Floating device preview"

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
+use crate::commits::pulls::Linked;
 use crate::shell::ThreadRow;
 use crate::time::Millis;
 
@@ -275,27 +276,144 @@ impl<'a> Query<'a> {
     }
 }
 
-/// Why `row` is listed for what is typed, where its title shows nothing of it (`matchHint`):
-/// "Branch: …", "Project: …" or "Environment: …".
+/// `SEARCHED_PULL_REQUEST_TITLES`: a thread linked to dozens would match almost any word.
+const TITLES: usize = 3;
+
+/// `threadSearchPullRequests`: the pull requests a thread is found by.
+fn searched_pulls(row: &ThreadRow) -> Vec<thread::PullRequest> {
+    let found =
+        |number: u64, repository: &str, url: &str, title: Option<String>| thread::PullRequest {
+            number: i64::try_from(number).unwrap_or(i64::MAX),
+            title,
+            references: vec![format!("{repository}#{number}"), url.to_owned()],
+        };
+    let entry = |one: &Linked| found(one.number, &one.repository, &one.url, None);
+    let branch = row.branch_pull.as_ref();
+    let mut all: Vec<_> = branch.map(entry).into_iter().collect();
+    if row.pulls.is_empty() {
+        all.extend(row.linked_pull.as_ref().map(entry));
+        return all;
+    }
+    // The link carries the title, so the same one of the branch would only shadow it. Only the
+    // address names the host, and another forge can share the path and the number.
+    let host = |address: &str| {
+        let address = url::Url::parse(address).ok()?;
+        let host = address.host_str()?.to_owned();
+        Some((host, address.port()))
+    };
+    let branch_link = branch.and_then(|branch| {
+        let there = host(&branch.url)?;
+        row.pulls.iter().position(|link| {
+            link.number == branch.number
+                && link.repository.to_lowercase() == branch.repository.to_lowercase()
+                && host(&link.url).as_ref() == Some(&there)
+        })
+    });
+    if branch_link.is_some() {
+        all.clear();
+    }
+    let updated = |link: &crate::thread_pulls::Link| {
+        let said = link.snapshot.as_ref().and_then(|s| s.updated_at.as_deref());
+        crate::time::millis(said.unwrap_or(&link.linked_at)).unwrap_or_default()
+    };
+    let mut newest: Vec<_> = { row.pulls.iter().enumerate() }
+        .filter(|(_, link)| link.source != "stack-dismissed")
+        .collect();
+    newest.sort_by_key(|(_, link)| std::cmp::Reverse(updated(link)));
+    all.extend(newest.into_iter().enumerate().map(|(rank, (at, link))| {
+        let title = link.snapshot.as_ref().filter(|_| rank < TITLES);
+        let title = title.map(|snapshot| snapshot.title.clone());
+        let mut one = found(
+            link.number,
+            &link.repository,
+            &link.url,
+            title.filter(|title| !title.is_empty()),
+        );
+        if let Some(branch) = branch.filter(|branch| branch.url != link.url)
+            && branch_link == Some(at)
+        {
+            one.references.push(branch.url.clone());
+        }
+        one
+    }));
+    all
+}
+
+fn searched_issue(issue: &crate::issues::Link) -> thread::Issue {
+    thread::Issue {
+        display_key: issue.display_key.clone(),
+        scope: issue.scope.clone(),
+        url: issue.url.clone(),
+    }
+}
+
+/// "#12 Title", as a row names a pull request.
+fn pull_name(pull: &thread::PullRequest) -> String {
+    match &pull.title {
+        Some(title) => format!("#{} {title}", pull.number),
+        None => format!("#{}", pull.number),
+    }
+}
+
+/// `linkedItemHint`: the linked pull request or issue the whole of what is typed names.
+fn linked_hint(
+    normalized: &str,
+    row: &ThreadRow,
+    subject: &thread::Subject,
+    now: f64,
+) -> Option<String> {
+    let query = thread::ThreadQuery::new(normalized);
+    // Which of them it names is what the ranking says of a thread that has only that one.
+    let named = |only: thread::Subject| {
+        let fields = thread::thread_fields(&only);
+        thread::score(&query, &only, &fields, now, false, false).is_some_and(|found| found.linked)
+    };
+    let with = |pull_requests, issues| thread::Subject {
+        pull_requests,
+        issues,
+        ..thread::Subject::default()
+    };
+    let mut pulls = subject.pull_requests.iter();
+    if let Some(pull) = pulls.find(|pull| named(with(vec![(*pull).clone()], Vec::new()))) {
+        return Some(format!("PR: {}", pull_name(pull)));
+    }
+    let mut issues = subject.issues.iter().zip(row.issues.iter());
+    let (_, issue) = issues.find(|(one, _)| named(with(Vec::new(), vec![(*one).clone()])))?;
+    let said = format!("{} {}", issue.display_key, issue.title);
+    Some(format!("Issue: {}", said.trim_end()))
+}
+
+/// Why `row` is listed for what is typed, where its title shows nothing of it: "PR: …" or
+/// "Issue: …" where that is what was typed, else (`matchHint`) "PR: …", "Branch: …",
+/// "Project: …" or "Environment: …".
 #[must_use]
 pub fn hint(typed: &str, row: &ThreadRow) -> Option<String> {
     let (_, normalized) = normalize(typed);
     let subject = subject(row);
     let asked = field::Query::new(&normalized);
     let fields = thread::thread_fields(&subject);
-    // Listed though no field holds it: its id or a link was typed.
-    let Some(found) = field::match_fields(&asked, &fields, true) else {
-        return Some(format!("ID or link: {normalized}"));
-    };
-    if found.shows_first {
+    let found = field::match_fields(&asked, &fields, true);
+    if found.as_ref().is_some_and(|found| found.shows_first) {
         return None;
     }
+    // Any time does: it decides only the order.
+    if let Some(said) = linked_hint(&normalized, row, &subject, 0.0) {
+        return Some(said);
+    }
+    // Listed though no field holds it: its id or a link was typed.
+    if found.is_none() {
+        return Some(format!("ID or link: {normalized}"));
+    }
     let branch = thread::searchable_branch(subject.branch.as_deref());
-    let places = [
+    let pulls: Vec<String> = subject.pull_requests.iter().map(pull_name).collect();
+    let mut places: Vec<(&str, Option<&str>)> =
+        { pulls.iter().map(|name| ("PR", Some(name.as_str()))) }.collect();
+    let after = places.len();
+    places.extend([
         ("Branch", branch.as_deref()),
         ("Project", subject.project_title.as_deref()),
         ("Environment", subject.environment_label.as_deref()),
-    ];
+    ]);
     let holds = |text: Option<&str>, query: &field::Query| {
         text.is_some_and(|text| {
             let field = [field::Weighted::new(text, 1.0)];
@@ -324,7 +442,7 @@ pub fn hint(typed: &str, row: &ThreadRow) -> Option<String> {
     let rest: Vec<&str> = { words.iter().copied() }
         .filter(|word| {
             let query = field::Query::new(word);
-            !holds(places[1].1, &query) && !holds(places[2].1, &query)
+            !holds(places[after + 1].1, &query) && !holds(places[after + 2].1, &query)
         })
         .collect();
     if rest.len() == words.len() {
@@ -344,8 +462,8 @@ fn subject(row: &ThreadRow) -> thread::Subject {
         branch: row.branch.clone(),
         project_title: (!row.project.is_empty()).then(|| row.project.clone()),
         environment_label: row.server_name.clone(),
-        pull_requests: Vec::new(),
-        issues: Vec::new(),
+        pull_requests: searched_pulls(row),
+        issues: { row.issues.iter().map(searched_issue) }.collect(),
         activity_at: row.used.activity_at.map(millis),
         opens: row.used.opens.as_ref().map(|opens| thread::Opens {
             opened_at: opens.opened_at,
@@ -832,6 +950,62 @@ mod tests {
             Some("Branch: fix-lantern")
         );
         assert_eq!(why("pier"), None);
+    }
+
+    #[test]
+    fn a_thread_is_found_by_its_linked_pull_request_or_issue() {
+        let mut thread =
+            ThreadRow::sample("t1", "Rework the pier", "Harbour", ThreadState::Idle, 0);
+        thread.pulls = Arc::new(vec![crate::thread_pulls::Link {
+            repository: "acme/pier".to_owned(),
+            number: 12,
+            url: "https://github.com/acme/pier/pull/12".to_owned(),
+            linked_at: "2026-01-01T00:00:00.000Z".to_owned(),
+            snapshot: Some(crate::thread_pulls::Snapshot {
+                title: "Light the lantern".to_owned(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }]);
+        thread.issues = Arc::new(vec![crate::issues::Link {
+            display_key: "ENG-7".to_owned(),
+            title: "Tide tables".to_owned(),
+            url: "https://linear.app/acme/issue/ENG-7".to_owned(),
+            ..Default::default()
+        }]);
+        let mut branched = ThreadRow::sample("t2", "Paint it", "Harbour", ThreadState::Idle, 0);
+        branched.branch_pull = Some(Linked {
+            repository: "acme/pier".to_owned(),
+            number: 30,
+            url: "https://github.com/acme/pier/pull/30".to_owned(),
+        });
+        let rows = [&thread, &branched];
+        let listed = |typed: &str| {
+            let choices: Vec<Choice> = { rows.iter() }
+                .map(|row| Choice {
+                    by: By::Thread(row),
+                    secondary: false,
+                })
+                .collect();
+            search_within(typed, 0, &choices)
+        };
+        let pull = Some("PR: #12 Light the lantern".to_owned());
+        for typed in [
+            "#12",
+            "lantern",
+            "acme/pier#12",
+            "https://github.com/acme/pier/pull/12/files",
+        ] {
+            assert_eq!(listed(typed), [0], "{typed}");
+            assert_eq!(hint(typed, &thread), pull, "{typed}");
+        }
+        for typed in ["eng-7", "https://linear.app/acme/issue/ENG-7"] {
+            assert_eq!(listed(typed), [0], "{typed}");
+            let why = hint(typed, &thread);
+            assert_eq!(why.as_deref(), Some("Issue: ENG-7 Tide tables"), "{typed}");
+        }
+        assert_eq!(listed("pr 30"), [1]);
+        assert_eq!(hint("pr 30", &branched).as_deref(), Some("PR: #30"));
     }
 
     fn words<'a>(choices: &Value) -> Vec<Choice<'a>> {

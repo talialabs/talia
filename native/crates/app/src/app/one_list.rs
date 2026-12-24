@@ -529,6 +529,44 @@ impl App {
         }
     }
 
+    /// The list scrolls to a thread that was opened, by whatever way (`sidebar/routeReveal.ts`):
+    /// once, when its row is there, and not while the pointer is on the row.
+    pub(super) fn reveal_row(&mut self, tx: &mut Tx) {
+        let Screen::Main(main) = &self.screen else {
+            return;
+        };
+        let Some(open) = main.thread_id() else {
+            return;
+        };
+        let server = self.shown_server();
+        let seen = self.machines.opened_row.as_ref();
+        let pending = match seen {
+            Some((of, thread, pending)) if of == server && thread == open => *pending,
+            _ => true,
+        };
+        // A new thread that is being written has no row, and is not looked for once it has one.
+        let draft = main.new_draft().is_some();
+        let hidden = main.sidebar_hidden || !main.thread_query().is_empty();
+        let key = (pending && !draft && !hidden && main.thread_row().is_some())
+            .then(|| self.one_list(main))
+            .and_then(|list| {
+                let row = list.into_iter().find(|it| !it.there && it.row.id == open);
+                row.map(|it| it.key)
+            });
+        let seen = (
+            server.to_owned(),
+            open.to_owned(),
+            pending && !draft && key.is_none(),
+        );
+        self.machines.opened_row = Some(seen);
+        // What the pointer is on was just pressed, and stays under it.
+        if let Some(key) = key
+            && !tx.is_hovered(&key)
+        {
+            tx.scroll_into_view_in("sidebar", key);
+        }
+    }
+
     /// Narrows the list to `only`, or with none of them shows every project.
     pub(crate) fn set_scope_everywhere(&mut self, only: &[(Arc<str>, String)]) -> Option<Millis> {
         let now = self.time();

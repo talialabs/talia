@@ -223,6 +223,12 @@ impl Main {
             // The person put the checkout away.
             return true;
         }
+        // Behind a message that is not with the server yet. That one's own end tells what becomes
+        // of this one, so a lost connection does not drop it.
+        if self.would_overtake(&thread) {
+            self.ways.held.push(held);
+            return false;
+        }
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             if open {
                 self.notice = Some("Not sent. Not connected.".into());
@@ -276,6 +282,7 @@ impl Main {
         let text = writing::as_sent(&text).trim().to_owned();
         let typed = text.clone();
         let message = Outgoing {
+            id: self.new_id("command"),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             leave_plan: row.plan_mode,
             text,
@@ -285,10 +292,12 @@ impl Main {
             model,
             access,
             compact_first: compacts && resume::compacts_first(false, &typed),
+            fresh: self.fresh.remove(thread),
         };
         self.doubts.remove(thread);
         self.message_sent_off(thread);
         self.sending(thread, &message);
+        self.show_sent(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
     }
@@ -410,6 +419,7 @@ impl Main {
         let value = followed.value.as_ref()?;
         let thread = self.thread().filter(|one| one.id == followed.thread)?;
         let free = !self.ways.dismissed.contains(&value.0)
+            && !self.fresh_armed()
             && thread.queued.is_empty()
             && self.draft.text.is_empty()
             && self.pictures().is_empty()

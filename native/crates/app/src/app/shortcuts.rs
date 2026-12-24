@@ -739,6 +739,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "thread.stop" && event.key == Key::Escape && main.escape_drops_dictation() {
         return false;
     }
+    // Nor the turn of the thread that came in the place of the one the key was meant for, and
+    // nothing that waits there is sent by it.
+    let acts = matches!(&*command, "thread.stop" | "thread.steerQueuedMessage");
+    if acts && main.meant_for_gone() {
+        return false;
+    }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
     // the web app takes there; what the program leaves comes back here. Escape is first for
     // whatever is open.
@@ -975,6 +981,11 @@ impl Main {
                 list && (field || self.page().is_none() || beside())
             }
         }
+    }
+
+    /// Whether a key can be for the open thread: no page, dialog or palette is in front of it.
+    pub(crate) fn takes_thread_keys(&self) -> bool {
+        self.reaches("", Reach::Thread)
     }
 
     /// Does what a command says. False when it has no function, or nothing to do here.

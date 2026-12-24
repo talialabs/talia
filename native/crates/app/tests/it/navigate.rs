@@ -16,7 +16,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a letter.
-fn command(letter: char) -> KeyEvent {
+pub(crate) fn command(letter: char) -> KeyEvent {
     let mac = cfg!(target_os = "macos");
     KeyEvent {
         key: Key::Text(letter.to_string()),
@@ -240,6 +240,74 @@ fn find_loads_older_turns_until_the_hit_is_there() {
         .count();
     assert!(loads >= 1, "the older turns are asked for");
     assert_eq!(count(&runtime), "1/1");
+}
+
+/// A page of older turns arrives: more messages before those that were there.
+fn older_page(runtime: &mut Runtime<App>, ids: &[&str]) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        let mut items: Vec<_> = (ids.iter())
+            .map(|id| {
+                let mut new = (*thread.items[0]).clone();
+                new.id = (*id).to_owned();
+                new.message = Some((*id).to_owned());
+                std::sync::Arc::new(new)
+            })
+            .collect();
+        items.extend(thread.items.iter().cloned());
+        thread.items = items.into();
+        view.thread = Some(std::sync::Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn find_still_goes_to_a_hit_that_is_several_pages_back() {
+    let mut runtime = scene("turns-older");
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "harbour");
+    rest(&mut runtime);
+    let hit = || found(1, 0, "far-back", &[("far-back", 0, 1)]);
+    let asked = finds(&runtime);
+    answer(&mut runtime, asked[0].0, Ok(hit()));
+    // A page without the hit: what is shown is searched again, after a rest and unseen.
+    older_page(&mut runtime, &["earlier"]);
+    for after in [500, 1_000] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.find_tick(NOW + after);
+        });
+        settle(&mut runtime);
+    }
+    let asked = finds(&runtime);
+    assert_eq!(asked.len(), 2, "the shown find is asked again");
+    answer(&mut runtime, asked[1].0, Ok(hit()));
+    older_page(&mut runtime, &["far-back"]);
+    let find = main_of(&runtime).navigate.find.as_ref();
+    let row = find.and_then(|find| find.row.clone());
+    assert_eq!(row.as_deref(), Some("far-back"), "the hit is gone to");
+}
+
+#[test]
+fn other_words_stop_the_way_to_a_hit_several_pages_back() {
+    let mut runtime = scene("turns-older");
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "harbour");
+    rest(&mut runtime);
+    let asked = finds(&runtime);
+    let far = found(1, 0, "far-back", &[("far-back", 0, 1)]);
+    answer(&mut runtime, asked[0].0, Ok(far));
+    older_page(&mut runtime, &["earlier"]);
+    typed(&mut runtime, " light");
+    // The page with the hit of the old words.
+    older_page(&mut runtime, &["far-back"]);
+    let find = main_of(&runtime).navigate.find.as_ref();
+    assert_eq!(find.and_then(|find| find.row.clone()), None);
 }
 
 #[test]

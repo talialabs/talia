@@ -256,6 +256,13 @@ impl Main {
         (!words.is_empty()).then_some((words, writing.path.as_str(), excerpt))
     }
 
+    /// Where words are in a box of a pull request's page.
+    pub(super) fn open_pull_comments(&self) -> impl Iterator<Item = String> {
+        (self.pull_code.lines.writing.values())
+            .filter(|one| !one.text.text.trim().is_empty())
+            .map(Writing::place)
+    }
+
     /// Takes the comment being written on `page` away: its words went elsewhere.
     pub(super) fn end_pull_comment(&mut self, page: &str) {
         self.pull_code.lines.writing.remove(page);

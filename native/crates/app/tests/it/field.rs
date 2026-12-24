@@ -3,12 +3,14 @@
 use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use std::sync::Arc;
+use talia_native::SIZE;
 use talia_native::app::App;
-use talia_native_client::Action;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ShellFold;
 use talia_native_client::wire::ShellItem;
+use talia_native_client::{Action, Event};
 
+use crate::threads::asked;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -32,6 +34,17 @@ fn sent(runtime: &Runtime<App>) -> &talia_native_client::send::Outgoing {
         Some(Action::Send { message, .. }) => message,
         last => panic!("nothing was sent: {last:?}"),
     }
+}
+
+/// The server answers a request.
+fn answered(runtime: &mut Runtime<App>, number: u64, value: serde_json::Value) {
+    let answer = Ok(value);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
 }
 
 fn png() -> Picture {
@@ -196,6 +209,97 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
 }
 
 #[test]
+fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    type_in(&mut runtime, "lamp");
+    settle(&mut runtime);
+    let (number, call) = asked(&runtime, "vcs.listRefs").expect("a search");
+    assert_eq!(call.payload["cwd"], "/work/lighthouse");
+    assert_eq!(call.payload["query"], "lamp");
+    let refs = json!({"refs": [{"name": "lamp-room"},
+        {"name": "old-lamp", "worktreePath": "/work/elsewhere"}], "totalCount": 2});
+    answered(&mut runtime, number, refs);
+    assert!(runtime.find("branch:lamp-room").is_some());
+    assert!(runtime.find("branch:old-lamp").is_none());
+    assert!(runtime.find("branch:main").is_none());
+
+    runtime.click("create-ref");
+    settle(&mut runtime);
+    assert!(runtime.find("ref-search").is_none());
+    let (number, call) = asked(&runtime, "vcs.createRef").expect("a new ref");
+    let wanted = json!({"cwd": "/work/lighthouse", "refName": "lamp", "switchRef": true});
+    assert_eq!(call.payload, wanted);
+    answered(&mut runtime, number, json!({"refName": "lamp"}));
+    let (_, call) = asked(&runtime, "orchestration.dispatchCommand").expect("recorded");
+    assert_eq!(call.payload["type"], "thread.metadata.update");
+    assert_eq!(call.payload["branch"], "lamp");
+    let switched = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Switch { .. }));
+    assert!(!switched, "the web asks for nothing more");
+}
+
+#[test]
+fn clear_arms_a_fresh_session_for_the_next_message() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["freshContext"] = true.into();
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    runtime.click("message");
+
+    // Chosen from the list.
+    type_in(&mut runtime, "/cle");
+    settle(&mut runtime);
+    runtime.click("suggestion:slash:clear");
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "");
+    assert!(runtime.find("fresh-session").is_some());
+    runtime.click("fresh-keep");
+    settle(&mut runtime);
+    assert!(runtime.find("fresh-session").is_none());
+
+    // Written as the whole message: it arms and nothing is sent.
+    runtime.click("message");
+    enter(&mut runtime, "/clear ");
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "");
+    assert!(runtime.find("fresh-session").is_some());
+    let sends = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| matches!(action, Action::Send { .. }))
+            .count()
+    };
+    assert_eq!(sends(&runtime), 0);
+
+    enter(&mut runtime, "Go");
+    settle(&mut runtime);
+    assert!(sent(&runtime).fresh);
+    assert!(runtime.find("fresh-session").is_none());
+
+    // It did not get there: the arm comes back with the words.
+    let Some(Action::Send { thread, message }) = actions(&runtime).last().cloned() else {
+        panic!("nothing was sent");
+    };
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").heard(Event::NotSent {
+            thread,
+            message,
+            reason: "Not connected.".to_owned(),
+            maybe_arrived: false,
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "Go");
+    assert!(runtime.find("fresh-session").is_some());
+}
+
+#[test]
 fn the_branch_is_in_the_card_and_under_the_field_without_it() {
     let mut runtime = scene("tools");
     let height = |runtime: &Runtime<App>, key| runtime.find(key).expect(key).1;
@@ -341,4 +445,60 @@ fn a_card_that_waits_after_its_turn_leaves_the_field_idle() {
     };
     assert_eq!(hears("waiting"), (true, true));
     assert_eq!(hears("completed"), (false, false));
+}
+
+/// A picture larger than the 10 MB that is sent, copied with words, is brought down like one
+/// pasted alone, not dropped.
+#[test]
+fn a_large_picture_copied_with_words_is_brought_down() {
+    // Noise does not pack: the PNG of it is as large as its pixels.
+    let (side, mut seed) = (1800_u32, 0x2545_f491_u32);
+    let rgba: Vec<u8> = (0..side * side * 4)
+        .map(|at| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            if at % 4 == 3 {
+                255
+            } else {
+                seed.to_le_bytes()[0]
+            }
+        })
+        .collect();
+    let large = ClipboardImage::from_rgba(side, side, &rgba).expect("a picture");
+    assert!(large.png().len() > 10 * 1024 * 1024);
+
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    let html = r#"<p>look at this <img src="https://example.com/p.png"></p>"#;
+    pasted(&mut runtime, copied("look at this", html).with_image(large));
+    assert_eq!(words(&runtime), "look at this");
+    let pictures = main_of(&runtime).pictures();
+    assert_eq!(pictures.len(), 1, "the picture is gone");
+    assert!(pictures[0].bytes.len() <= 10 * 1024 * 1024);
+}
+
+#[test]
+fn a_file_dropped_on_the_conversation_goes_to_its_message() {
+    let mut runtime = scene("tools");
+    let folder = tempfile::tempdir().expect("a folder");
+    let note = folder.path().join("note.txt");
+    std::fs::write(&note, "x").expect("written");
+    let shown = runtime.elements();
+    let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
+    let [x, _, w, _] = rows.expect("the conversation").rect;
+    // In the middle of the window's height, which the conversation fills.
+    let over = Some((x + w / 2.0, SIZE.1 / 2.0));
+    // As a drag from outside goes: it comes over, then is let go. A step of it waits for the
+    // next build, hence a frame before what settles.
+    runtime.drag_files(vec![note.clone()], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    runtime.drop_files(vec![note], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    let files: Vec<&str> = { main_of(&runtime).files().iter() }
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(files, ["note.txt"]);
 }

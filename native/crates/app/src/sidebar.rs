@@ -96,6 +96,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         all.iter().filter(|it| keep(&it.row)).cloned().collect()
     };
     let searching = !main.thread_query().is_empty();
+    let recent = app.recent_searches();
+    // The threads make room for what was found, and for the searches of before.
+    let listing = !searching && recent.is_none();
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
@@ -112,6 +115,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && (all.is_empty() || app.narrowed(main));
     let list = if searching {
         find_view::results(app, main, dark).key("found")
+    } else if let Some(words) = recent {
+        find_view::recents(app, words, dark)
     } else {
         let tree = folders.then(|| app.folder_tree(main, &all));
         match tree {
@@ -135,16 +140,16 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             }
         }
     };
-    let places = if searching {
-        Vec::new()
-    } else {
+    let places = if listing {
         app.drop_places(main)
+    } else {
+        Vec::new()
     };
     let empty = |marker: Marker| {
         let line = app.dragged_to(marker);
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
-    let shelves = (!searching).then(|| {
+    let shelves = listing.then(|| {
         col().key("shelves").px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
@@ -192,7 +197,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     stick_bottom: false,
                 })
                 .child(el().key(LIST_TOP).h(0.0))
-                .children(drafts_view::rows(app, look, main, &drafts, &hints))
+                .children(
+                    listing
+                        .then(|| drafts_view::rows(app, look, main, &drafts, &hints))
+                        .into_iter()
+                        .flatten(),
+                )
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder)),
         )
@@ -322,7 +332,7 @@ fn tool(
 }
 
 fn search(app: &App, look: &Look, main: &Main) -> El {
-    let field = TextInput::new(&main.search)
+    let mut field = TextInput::new(&main.search)
         .label("Search threads")
         .placeholder("Search")
         .width(None)
@@ -330,12 +340,30 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .text_style(SMALL)
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
-        .clear_button_label("Clear search")
         .on_change(find_view::changed)
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => &mut main.search,
             Screen::Pairing(_) => &mut app.nowhere,
-        })
+        });
+    if !main.thread_query().is_empty() {
+        // The kit's own cross is no stop of Tab: this one is, as the web app's button is.
+        field = field.trailing(
+            row()
+                .key(find_view::CLEAR)
+                .role("button")
+                .label("Clear thread search")
+                .focusable(true)
+                .press_on_return()
+                .preserve_focus_on_press(true)
+                .size(20.0, 20.0)
+                .center()
+                .radius(6.0)
+                .hover_fill(look.hover)
+                .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+                .on_press(|app: &mut App, tx: &mut Tx| app.clear_search(tx)),
+        );
+    }
+    let field = field
         .build(&look.kit)
         .key(find_view::FIELD)
         .on_key_preview(keyboard_view::search_key)
@@ -364,6 +392,11 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
     );
     let projects = find_view::scope_button(app, look, main);
     row()
+        .key("search-row")
+        // The buttons beside the field keep the recent searches in sight, as the field does.
+        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
+            app.search_field_focus(within);
+        })
         .px(8.0)
         .pt(4.0)
         .gap(4.0)
@@ -1011,12 +1044,22 @@ fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
     !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
 }
 
+/// A press on a row is a press beside the card that floats over the window.
+fn close_details_card(app: &mut App) {
+    if let Some(main) = app.main_mut()
+        && main.card_floats()
+    {
+        main.close_floating_card();
+    }
+}
+
 /// What a press does on a row, on the screen of its server.
 fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
     let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
         app.close_thread_card();
+        close_details_card(app);
         if !counts(app, &of, &id, tx) {
             return;
         }
@@ -1043,6 +1086,7 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
+        close_details_card(app);
         if !counts(app, &of, &id, tx) {
             return;
         }

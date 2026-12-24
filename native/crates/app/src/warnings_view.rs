@@ -5,6 +5,7 @@ use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
 use talia_native_client::timeline::Warning;
 
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{pane_view, rows};
@@ -76,13 +77,11 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
         return Vec::new();
     }
     let close = |app: &mut App, tx: &mut rune::Tx| rows::toggle(app, tx, ROW);
-    let scrim = el()
-        .key("turn-warnings-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(pane_view::way_back(main, &place(beside)))
-        .on_press(close);
+    let scrim = crate::floats::scrim(
+        "turn-warnings-scrim",
+        pane_view::way_back(main, &place(beside)),
+        close,
+    );
     let entries = warnings.iter().enumerate().map(|(index, one)| {
         let title = one.title.as_ref().map(|title| {
             text(title.clone())
@@ -127,7 +126,7 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
     };
     let list = col()
         .key("turn-warnings-list")
-        .role("dialog")
+        .surface("dialog")
         .label(heading)
         .anchored(
             pane_view::way_back(main, &place(beside)),

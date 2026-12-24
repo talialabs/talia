@@ -92,6 +92,16 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
+    /// Whether a question or an approval waits in the thread, in one of its side chats or in a
+    /// thread under it: a press must not come to another button by itself.
+    pub(crate) fn is_asked(&self) -> bool {
+        self.question().is_some()
+            || self.side_asks()
+            || self.approvals().next().is_some()
+            || self.side_approvals().next().is_some()
+            || self.child_requests().next().is_some()
+    }
+
     #[must_use]
     pub fn ask(&self) -> Option<&Ask> {
         self.asks.get(&self.asking.as_ref()?.request)
@@ -137,6 +147,8 @@ impl Main {
 
     /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
     pub fn pick(&mut self, value: &str, now: Millis) {
+        // What is written about a quote belongs to its chip, as before a question comes.
+        self.close_comment();
         let (Some(asked), Some(mut answer)) = (self.question(), self.answer()) else {
             return;
         };
@@ -147,6 +159,7 @@ impl Main {
         if ask.responding {
             return;
         }
+        let typed = answer.custom.trim().to_owned();
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
@@ -155,6 +168,19 @@ impl Main {
         }
         self.draft.replace_text("");
         self.advance_at = one.then_some(now + ADVANCE_AFTER);
+        // The choice takes the place of the words, which are the person's all the same.
+        if !typed.is_empty()
+            && let Some(asking) = &mut self.asking
+        {
+            asking.kept = under(&asking.kept, &typed);
+            self.say_set_aside();
+        }
+    }
+
+    /// Half an answer has made way for a choice, and waits with the message.
+    pub(super) fn say_set_aside(&mut self) {
+        let after = "It will be back in the composer once the question is answered.";
+        self.notify(Notice::info("Your typed text was set aside").text(after));
     }
 
     /// To the next question, or sends the answers after the last one.
@@ -272,6 +298,8 @@ impl Main {
             .chain(self.child_requests())
             .collect();
         self.cards.retain(|request, _| waiting.contains(request));
+        let ids = |asked: &Asked| asked.questions.iter().map(|one| one.id.clone()).collect();
+        let questions: Vec<String> = self.question().map_or_else(Vec::new, ids);
         let asked = self.question().map(|asked| asked.request.clone());
         if self.asking.as_ref().map(|asking| &asking.request) != asked.as_ref() {
             self.advance_at = None;
@@ -279,6 +307,7 @@ impl Main {
             if let Some(request) = asked {
                 let ask = self.asks.entry(request.clone()).or_insert_with(|| Ask {
                     thread: thread.clone(),
+                    questions,
                     ..Ask::default()
                 });
                 ask.collapsed = false;
@@ -316,15 +345,14 @@ impl Main {
         };
         let typed = self.draft_words();
         self.set_draft_words(&asking.kept);
-        // What was typed for an answer that was not sent from here is not lost.
-        if self
-            .asks
-            .get(&asking.request)
-            .is_some_and(|ask| !ask.responding)
-        {
-            self.append_to_draft(&typed);
+        let Some(ask) = self.asks.remove(&asking.request) else {
+            return;
+        };
+        // What was typed for answers that were not sent from here is not lost.
+        if !ask.responding {
+            let field = Some((ask.index, typed));
+            self.append_to_draft(&all_typed(&ask.questions, ask.answers, field));
         }
-        self.asks.remove(&asking.request);
     }
 
     pub(super) fn forget_ask(&mut self, request: &str) {
@@ -334,8 +362,38 @@ impl Main {
         if ask.responding {
             return;
         }
-        let typed = { ask.answers.values() }.map(|answer| answer.custom.trim());
-        let typed: Vec<&str> = typed.filter(|text| !text.is_empty()).collect();
-        self.append_to_draft(&typed.join("\n\n"));
+        self.append_to_draft(&all_typed(&ask.questions, ask.answers, None));
+    }
+}
+
+/// All that was typed for these questions, in their order. `field`: which question had the field,
+/// and what stands there.
+pub(super) fn all_typed(
+    questions: &[String],
+    mut answers: HashMap<String, Answer>,
+    field: Option<(usize, String)>,
+) -> String {
+    let mut words: Vec<String> = { questions.iter() }
+        .map(|id| answers.remove(id).unwrap_or_default().custom)
+        .collect();
+    if let Some((at, typed)) = field {
+        match words.get_mut(at) {
+            Some(stored) => *stored = typed,
+            None => words.push(typed),
+        }
+    }
+    // Of questions that nobody knows any more.
+    words.extend(answers.into_values().map(|answer| answer.custom));
+    let words: Vec<&str> = { words.iter().map(|one| one.trim()) }
+        .filter(|one| !one.is_empty())
+        .collect();
+    words.join("\n\n")
+}
+
+/// The words as they stand under the message that was being written.
+pub(super) fn under(kept: &str, typed: &str) -> String {
+    match kept.trim_end() {
+        "" => typed.to_owned(),
+        kept => format!("{kept}\n\n{typed}"),
     }
 }

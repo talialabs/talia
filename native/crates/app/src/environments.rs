@@ -300,6 +300,13 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                 .color(look.muted)
                 .wrap(),
         )
+        // Two servers may have one name.
+        .child(
+            text(machine.origin.clone())
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere(),
+        )
         .children(lost)
         .child(
             row()

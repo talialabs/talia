@@ -15,8 +15,13 @@ const ROW: f32 = 26.0 + GAP;
 const GAP: f32 = 2.0;
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
-    let thread = main.thread().filter(|thread| !thread.queued.is_empty())?;
-    let count = thread.queued.len();
+    let listed = main.thread().map_or(&[][..], |thread| &thread.queued);
+    let open = main.thread_id()?;
+    let sending: Vec<(&str, &str, usize)> = main.sent_queued(open).collect();
+    let count = listed.len() + sending.len();
+    if count == 0 {
+        return None;
+    }
     let long = count > VISIBLE_ROWS;
     let all = main.turns.queue_all;
     let shown = if long && !all {
@@ -25,7 +30,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         count
     };
     // While one is dragged they stand as they would after the drop.
-    let mut order: Vec<&Queued> = thread.queued.iter().collect();
+    let mut order: Vec<&Queued> = listed.iter().collect();
     if let Some((run, to)) = main.dragged_queued()
         && let Some(from) = order.iter().position(|one| one.run == run)
     {
@@ -34,7 +39,18 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     }
     let runs: Vec<&str> = order.iter().map(|one| one.run.as_str()).collect();
     let rows = order.iter().take(shown).enumerate();
-    let rows = rows.map(|(index, one)| queued(look, main, &runs, index, shown, one));
+    let rows = rows.map(|(index, one)| queued(look, main, &runs, (index, count), shown, one));
+    // Those on their way stand behind, with nothing to do with them yet.
+    let room = shown.saturating_sub(order.len());
+    let ours = sending.into_iter().enumerate().take(room);
+    let ours = ours.map(|(at, (id, words, attachments))| {
+        let label = format!(
+            "Queued message {} of {count}, sending",
+            order.len() + at + 1
+        );
+        let mark = icon(&icons::QUEUE, 13.0).color(look.muted);
+        line_of(look, id, label, mark, words, attachments)
+    });
     let more = long.then(|| {
         let words = if all {
             "Show fewer".to_owned()
@@ -71,10 +87,30 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
                     .key("queue-rows")
                     .max_h(192.0)
                     .scroll(ScrollSpec::default())
-                    .children(rows),
+                    .children(rows.chain(ours)),
             )
             .children(more),
     )
+}
+
+/// A waiting message's mark and first line.
+fn line_of(look: &Look, key: &str, label: String, mark: El, words: &str, attachments: usize) -> El {
+    let words = quotes::labelled(words);
+    let words = words.lines().next().unwrap_or_default();
+    let words = match (words, attachments) {
+        ("", 1) => "1 attachment".to_owned(),
+        ("", files) => format!("{files} attachments"),
+        (words, _) => words.to_owned(),
+    };
+    row()
+        .key(key.to_owned())
+        .role("listitem")
+        .label(label)
+        .h(26.0)
+        .gap(8.0)
+        .items_center()
+        .child(mark)
+        .child(text(words).font(TINY).color(look.text).truncate().grow(1.0))
 }
 
 /// Takes a queued message to another of the `shown` places. Escape puts it back.
@@ -104,33 +140,24 @@ fn grip(look: &Look, run: &str, index: usize, shown: usize) -> El {
         })
 }
 
-fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, one: &Queued) -> El {
-    let words = quotes::labelled(&one.text);
-    let words = words.lines().next().unwrap_or_default();
-    let words = match (words, one.attachments) {
-        ("", 1) => "1 attachment".to_owned(),
-        ("", files) => format!("{files} attachments"),
-        (words, _) => words.to_owned(),
-    };
+/// `at`: its place among all that wait, those on their way too.
+fn queued(
+    look: &Look,
+    main: &Main,
+    runs: &[&str],
+    at: (usize, usize),
+    shown: usize,
+    one: &Queued,
+) -> El {
+    let (index, count) = at;
     let editing = main.editing_queued() == Some(one.run.as_str());
     let mark = if runs.len() > 1 && !editing {
         grip(look, &one.run, index, shown)
     } else {
         icon(&icons::QUEUE, 13.0).color(look.muted)
     };
-    let line = row()
-        .key(one.run.clone())
-        .role("listitem")
-        .label(format!(
-            "Queued message {} of {}, not sent",
-            index + 1,
-            runs.len()
-        ))
-        .h(26.0)
-        .gap(8.0)
-        .items_center()
-        .child(mark);
-    let line = line.child(text(words).font(TINY).color(look.text).truncate().grow(1.0));
+    let label = format!("Queued message {} of {count}, not sent", index + 1);
+    let line = line_of(look, &one.run, label, mark, &one.text, one.attachments);
     if editing {
         let cancel = word(look, "cancel-edit", "Cancel").label("Cancel editing queued message");
         let cancel = if main.is_saving_keys() {
@@ -161,11 +188,10 @@ fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, o
             ))
     });
     let run = one.run.clone();
-    let send = word(look, "send-queued", "Send now").on_press(move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
+    let send =
+        word(look, "send-queued", "Send now").on_press(crate::keys::meant_for(move |main| {
             main.send_queued(&run);
-        }
-    });
+        }));
     let blocked = main.edit_blocked().filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
@@ -190,11 +216,9 @@ fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, o
         .label("Remove queued message")
         .help("Remove from queue")
         .help_above()
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.queued(&run, false);
-            }
-        });
+        .on_press(crate::keys::meant_for(move |main| {
+            main.queued(&run, false);
+        }));
     line.children(moves).child(send).child(edit).child(remove)
 }
 

@@ -10,8 +10,9 @@ use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main};
 use crate::dictation_view;
+use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, find_view, forks_view, icons, pane_view};
+use crate::{composer, find_view, forks_view, icons, keys, pane_view};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -48,7 +49,7 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
         })
         .collect();
     main.quotes.backward = selection.is_some_and(TextSelection::backward);
-    main.selected(&parts);
+    main.selected(&parts, change.dragging);
 }
 
 /// "Cite" over the selection, at the end the pointer let go of.
@@ -106,6 +107,15 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             .key("cite-toolbar")
             .absolute(left, top)
             .gap(4.0)
+            .keeps_text_selection()
+            // The gap, and a button that takes no press: a press there ends here.
+            .surface("group")
+            .on_escape(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
+            })
+            .escape_band(keys::SELECTION)
             .child(button)
             .children(side),
     )
@@ -169,6 +179,10 @@ fn comment_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
         Key::Escape => act(app, tx, |main, _| escape(main)),
         Key::Enter if event.mods.cmd => act(app, tx, |main, tx| main.submit_comment(true, tx)),
+        // Read only while its words are recorded, the field submits nothing itself.
+        Key::Enter if !event.mods.shift && app.main_mut().is_some_and(|m| m.comment_is_held()) => {
+            act(app, tx, |main, tx| main.submit_comment(false, tx));
+        }
         _ => return false,
     }
     true
@@ -210,15 +224,10 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .plain()
         .width(None)
         .auto_grow(2, 8)
+        // While words are recorded and written the field holds still, with its own words in it.
+        .read_only(main.comment_is_held())
         .on_edit(move |app: &mut App| {
-            // The words come where the caret is now.
-            let held = app
-                .main_mut()
-                .and_then(|main| main.in_pane(pane, |main| main.comment_is_held()));
-            app.text_in(pane, |pane| {
-                let editor = pane.quotes.editor.as_mut();
-                (held != Some(true)).then_some(&mut editor?.comment)
-            })
+            app.text_in(pane, |pane| Some(&mut pane.quotes.editor.as_mut()?.comment))
         })
         .on_key_preview(comment_key)
         .on_submit(|app: &mut App, tx: &mut Tx| {
@@ -419,9 +428,16 @@ fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
 /// for a message that quotes nothing.
 pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> {
     let found = quotes::collect(words);
-    if found.is_empty() {
-        return None;
-    }
+    (!found.is_empty()).then(|| carded(look, words, found, drawn))
+}
+
+/// The words with a card where each of these links stands.
+pub(crate) fn carded(
+    look: &Look,
+    words: &str,
+    found: Vec<quotes::Found>,
+    drawn: &dyn Fn(&str) -> El,
+) -> El {
     let part = |part: &str| {
         let part = part.trim_matches(['\n', ' ']);
         (!part.is_empty()).then(|| drawn(part))
@@ -434,5 +450,5 @@ pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> 
             .child(card(look, index, one.quote));
         at = one.range.end;
     }
-    Some(out.children(part(&words[at..])))
+    out.children(part(&words[at..]))
 }

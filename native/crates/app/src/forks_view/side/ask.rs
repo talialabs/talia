@@ -4,9 +4,10 @@ use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::requests::{self, Reply};
 
+use crate::app::Main;
 use crate::app::pasted::Place;
-use crate::app::{App, Main};
 use crate::ask::option;
+use crate::keys;
 use crate::look::{Look, TINY};
 
 pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
@@ -35,12 +36,12 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             return row;
         }
         let thread = thread.to_owned();
-        row.on_press(move |app: &mut App| {
+        row.on_press(keys::answers(move |app| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.side_pick(&thread, &value, now);
             }
-        })
+        }))
     });
     let place = Place::side(thread);
     let (saving, blocked) = (main.is_saving_at(&place), main.keys_block_at(&place));
@@ -52,11 +53,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .variant(variant)
             .control_size(ControlSize::Small)
             .disabled(off || held)
-            .on_press(move |app: &mut App| {
+            .on_press(keys::answers(move |app| {
                 if let Some(main) = app.main_mut() {
                     what(main, &thread);
                 }
-            })
+            }))
             .build(&look.kit)
             .key(key)
     };
@@ -69,7 +70,11 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
         "Answer"
     };
     let footer = row()
-        .key("side-question-footer")
+        // Another one for each question, as in the thread.
+        .key(format!(
+            "side-question-footer:{}:{}",
+            asked.request, ask.index
+        ))
         .gap(8.0)
         .items_center()
         .child(

@@ -57,17 +57,12 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         return Vec::new();
     }
     let look = app.look(dark);
-    let scrim = el()
-        .key("pressure-scrim")
-        .a11y_hidden()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(SIGN.to_owned())
-        .on_press(close);
+    let scrim = crate::floats::scrim("pressure-scrim", SIGN.to_owned(), close);
     let mut list = col()
         .key(LIST)
         .focusable(true)
+        // Not a `surface`: it has the keyboard itself, and Space would press it and not page.
+        .hit()
         .role("dialog")
         .label(pressure::sign_words(&shown).unwrap_or_default())
         .anchored(SIGN.to_owned(), Side::Top, Align::End, 4.0)

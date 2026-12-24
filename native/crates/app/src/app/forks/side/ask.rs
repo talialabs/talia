@@ -9,6 +9,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Question;
 
+use crate::app::asked::{all_typed, under};
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
@@ -17,6 +18,8 @@ use crate::app::{ADVANCE_AFTER, Main};
 
 pub struct Ask {
     pub request: String,
+    /// The ids of its questions.
+    questions: Vec<String>,
     pub index: usize,
     /// By question.
     answers: HashMap<String, Answer>,
@@ -48,6 +51,12 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
+    /// Whether a question waits in a side chat.
+    pub(in crate::app) fn side_asks(&self) -> bool {
+        let mut chats = self.forks.side.chats.values();
+        chats.any(|chat| chat.ask.is_some())
+    }
+
     /// The question that is shown in a side chat's pane, where its answer stands, and the answer
     /// with what is in the field.
     #[must_use]
@@ -63,32 +72,33 @@ impl Main {
 
     /// The field goes to a question that has come, and back once it is gone.
     pub(super) fn settle_side_ask(&mut self, thread: &str) {
-        let waits = self
-            .side_question(thread)
-            .map(|asked| asked.request.clone());
+        let waits = self.side_question(thread).map(|asked| {
+            let questions: Vec<String> = asked.questions.iter().map(|one| one.id.clone()).collect();
+            (asked.request.clone(), questions)
+        });
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
-        if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref() {
+        if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref().map(|(request, _)| request) {
             return;
         }
         if let Some(old) = chat.ask.take() {
             let typed = written(&chat.field);
             put(&mut chat.field, &old.kept);
-            // What was typed for an answer that was not sent from here is not lost.
-            if !old.responding && !typed.trim().is_empty() {
-                let both = match old.kept.trim_end() {
-                    "" => typed,
-                    kept => format!("{kept}\n\n{typed}"),
-                };
-                put(&mut chat.field, &both);
+            // What was typed for answers that were not sent from here is not lost.
+            if !old.responding {
+                let typed = all_typed(&old.questions, old.answers, Some((old.index, typed)));
+                if !typed.is_empty() {
+                    put(&mut chat.field, &under(&old.kept, &typed));
+                }
             }
         }
-        chat.ask = waits.map(|request| {
+        chat.ask = waits.map(|(request, questions)| {
             let kept = written(&chat.field);
             chat.field.replace_text(String::new());
             Ask {
                 request,
+                questions,
                 index: 0,
                 answers: HashMap::new(),
                 responding: false,
@@ -167,7 +177,7 @@ impl Main {
         if ask.responding || self.side_deleting(thread) {
             return;
         }
-        answer.custom.clear();
+        let typed = std::mem::take(&mut answer.custom).trim().to_owned();
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
@@ -178,6 +188,11 @@ impl Main {
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
             ask.advance_at = one.then_some(now + ADVANCE_AFTER);
+            // As in the thread: the choice takes the place of the words, which are kept.
+            if !typed.is_empty() {
+                ask.kept = under(&ask.kept, &typed);
+                self.say_set_aside();
+            }
         }
     }
 

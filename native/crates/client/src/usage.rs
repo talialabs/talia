@@ -988,6 +988,12 @@ pub fn may_read_files(session: &Value) -> bool {
     grants(session, "filesystem:read")
 }
 
+/// Whether it may write files of the server's machine.
+#[must_use]
+pub fn may_write_files(session: &Value) -> bool {
+    grants(session, "filesystem:write")
+}
+
 /// And whether it may write the settings, so own prices of models.
 #[must_use]
 pub fn may_write_settings(session: &Value) -> bool {
