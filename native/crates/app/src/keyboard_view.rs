@@ -32,7 +32,7 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.own_input();
     }
     pane_view::follow_caret(app, tx);
-    if left::into_card(app, event, tx) {
+    if left::field_into_card(app, event, tx) {
         return true;
     }
     shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)

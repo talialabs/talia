@@ -483,6 +483,7 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
 pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
     el().key("details-toggle")
         .role("button")
+        .focusable(true)
         .label("Toggle thread details panel")
         .absolute(width - 44.0, 12.0)
         .size(28.0, 28.0)
@@ -496,5 +497,7 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
                 main.move_panels(tx);
             }
         })
+        .press_on_return()
+        .on_key(crate::left::into_card)
         .child(icon(&icons::FILTER, 14.0).color(look.muted))
 }

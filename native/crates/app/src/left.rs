@@ -76,8 +76,24 @@ fn is_plain(event: &KeyEvent) -> bool {
     !(mods.shift || mods.cmd || mods.ctrl || mods.alt || mods.logo)
 }
 
+/// `into_card` for a text field, before the field has the key. The list of what is typed takes Tab
+/// first.
+pub(crate) fn field_into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let of_field = |path: &str| {
+        let key = path.rsplit('/').next();
+        key.is_some_and(|key| tx.input_visual_line(key).is_some())
+    };
+    event.key == Key::Tab
+        && tx.focused_path().is_some_and(of_field)
+        && !app
+            .main()
+            .is_some_and(|main| main.field_takes_tab(event.mods.shift))
+        && into_card(app, event, tx)
+}
+
 /// The card that floats over the window does not take the keyboard as it opens. Tab from what is
-/// under it goes into the card.
+/// under it goes into the card. It comes after what has the keyboard: a terminal, a page or a
+/// device takes Tab itself, and the button of an open list gives it to the list.
 pub(crate) fn into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     if event.key != Key::Tab || mods.cmd || mods.ctrl || mods.alt || mods.logo {
@@ -90,7 +106,7 @@ pub(crate) fn into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // Not from a list or a dialog over the card.
     let under = tx.focused_path().is_none_or(|path| {
         let part = path.split('/').nth(1);
-        matches!(part, Some("main-column" | "sidebar"))
+        matches!(part, Some("main-column" | "sidebar" | "details-toggle"))
     });
     if floats && under {
         tx.focus(FLOATING, true);

@@ -1,6 +1,6 @@
 //! A shown page that runs: when it is run and closed, what goes to it and what it may ask for.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::html::{Place, Size, Spot};
 use talia_native::app::{App, Server};
 use talia_native::scenes;
@@ -253,6 +253,52 @@ fn a_link_is_opened_only_after_a_press_and_only_to_the_web() {
         .leave_page(number);
     said(&mut runtime, number, link("https://example.org/left"));
     assert!(opened(&mut runtime).is_empty());
+}
+
+/// A running page that shows the list of a `<select>`, with the keyboard in the page.
+fn listing() -> (Runtime<App>, u64) {
+    let mut runtime = scene("html-page");
+    draw(&mut runtime, 260, false);
+    let number = run(&mut runtime);
+    runtime.click(&format!("live-page-{number}"));
+    settle(&mut runtime);
+    let label = |label: &str| serde_json::json!({"label": label, "disabled": false});
+    let menu = serde_json::json!({"type": "selectMenu", "id": "tide", "selectedIndex": 0,
+        "options": [label("Ebb"), label("Flood")], "x": 10, "y": 10, "width": 60, "height": 20});
+    said(&mut runtime, number, menu);
+    assert!(runtime.find("choices").is_some());
+    actions(&mut runtime);
+    (runtime, number)
+}
+
+#[test]
+fn the_list_of_a_page_closes_with_tab_escape_and_the_keyboard_elsewhere() {
+    for key in [Key::Tab, Key::Escape] {
+        let (mut runtime, number) = listing();
+        runtime.key(KeyEvent::from(key.clone()));
+        runtime.key_up(KeyEvent::from(key.clone()));
+        settle(&mut runtime);
+        assert!(runtime.find("choices").is_none(), "{key:?}");
+        // The page hears nothing of it, and has the keyboard still: the next one is its own.
+        assert!(told(&actions(&mut runtime)).is_empty(), "{key:?}");
+        runtime.key(KeyEvent::from(key.clone()));
+        settle(&mut runtime);
+        assert_eq!(told(&actions(&mut runtime)).len(), 1, "{key:?}, {number}");
+    }
+    let (mut runtime, _) = listing();
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(runtime.find("choices").is_none());
+    // A press in the list is no way out of it.
+    let (mut runtime, _) = listing();
+    runtime.click("choice-1");
+    settle(&mut runtime);
+    let told = told(&actions(&mut runtime));
+    let chosen = told.iter().find(|one| one.contains("selectMenu"));
+    assert!(
+        chosen.is_some_and(|one| one.contains("\"index\":1")),
+        "{told:?}"
+    );
 }
 
 #[test]

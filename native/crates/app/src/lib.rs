@@ -631,6 +631,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     }
     row()
         .key("main-column")
+        .on_key(left::into_card)
         .grow(1.0)
         .min_w(0.0)
         .h_full()

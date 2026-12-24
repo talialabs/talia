@@ -50,12 +50,14 @@ fn walk(
     let mut inside = Vec::new();
     let mut note = |runtime: &Runtime<App>, at: &str| {
         let held = held(runtime);
-        let within = held.starts_with(&format!("{at}/"));
+        // The list of warnings has the keyboard itself.
+        let within = held == at || held.starts_with(&format!("{at}/"));
         if within && !inside.contains(&held) {
             inside.push(held.clone());
         }
-        let own = held.rsplit('/').next() == Some(opener);
-        (!within && !own && held != at && !held.is_empty()).then_some(held)
+        let own = { runtime.elements().into_iter() }
+            .any(|one| one.focused && one.key.as_deref() == Some(opener));
+        (!within && !own && !held.is_empty()).then_some(held)
     };
     let mut wrong = None;
     for tabs in 0..80 {
@@ -95,7 +97,7 @@ type Case = (
     &'static str,
 );
 
-const CASES: [Case; 17] = [
+const CASES: [Case; 18] = [
     ("approval", LOW, &[], "model", "menu"),
     ("approval", LOW, &[], "access", "menu"),
     ("queue", NARROW, &[], "details-toggle", "details"),
@@ -111,6 +113,14 @@ const CASES: [Case; 17] = [
     ("links", SIZE, &[], "pull-methods", "pull-methods-menu"),
     ("pulls", SIZE, &[], "pull-filters", "pull-menu"),
     ("pulls", SIZE, &[], "pull-sort", "pull-menu"),
+    // Its checks are on their way: there is nothing in it but words.
+    (
+        "pulls",
+        SIZE,
+        &[],
+        "pull-checks-of:github.com:Harbour/Lighthouse#40",
+        "pull-menu",
+    ),
     ("pulls", SIZE, &[], "saved-views", "views-menu"),
     ("issues", SIZE, &[], "issue-filters", "issue-menu"),
     ("issues", SIZE, &[], "saved-views", "views-menu"),
@@ -237,5 +247,70 @@ fn tab_never_goes_on_under_the_floating_card() {
             let (wrong, _) = walk(&mut runtime, "details-toggle", "details", back);
             assert!(wrong.is_none(), "back: {back}, {wrong:?}");
         }
+    }
+}
+
+/// The details card floating over the scene, with the keyboard where a click on `key` puts it.
+fn under_the_card(scene: &str, key: &str) -> Runtime<App> {
+    let mut runtime = scene_in(scene, NARROW, || scenes::NOW);
+    click(&mut runtime, key);
+    runtime.update(|app, _| {
+        app.main_mut().expect("a screen").toggle_card();
+    });
+    settle(&mut runtime);
+    assert!(open(&runtime, "details-floating").is_some(), "{scene}");
+    runtime
+}
+
+fn in_the_card(runtime: &Runtime<App>) -> bool {
+    let card = open(runtime, "details").expect("the card");
+    held(runtime).starts_with(&card)
+}
+
+/// What has the keyboard under the card and uses Tab itself has it first.
+#[test]
+fn a_list_of_the_field_and_a_terminal_keep_tab_under_the_floating_card() {
+    let mut runtime = under_the_card("tools", "message");
+    for letter in "/rev".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(open(&runtime, "suggestions").is_some());
+    tab(&mut runtime, false);
+    let draft = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a screen");
+        main.draft.text.clone()
+    };
+    assert_eq!(draft(&runtime), "/review ");
+    assert!(!in_the_card(&runtime), "{}", held(&runtime));
+    tab(&mut runtime, false);
+    assert!(in_the_card(&runtime), "{}", held(&runtime));
+
+    let mut runtime = under_the_card("terminal", "screen:term-1");
+    crate::terminal::answer(&mut runtime);
+    settle(&mut runtime);
+    tab(&mut runtime, false);
+    assert!(!in_the_card(&runtime), "{}", held(&runtime));
+    let written = crate::terminal::calls(&runtime, "terminal.write");
+    assert!(written.iter().any(|one| one["data"] == "\t"), "{written:?}");
+}
+
+/// Nothing has the keyboard, or a button has it: Tab goes into the card.
+#[test]
+fn tab_goes_into_the_floating_card_from_a_button_and_from_nowhere() {
+    for back in [false, true] {
+        let mut runtime = under_the_card("git", "message");
+        runtime.update(|_, tx| tx.blur());
+        settle(&mut runtime);
+        assert_eq!(held(&runtime), "");
+        tab(&mut runtime, back);
+        assert!(in_the_card(&runtime), "{}", held(&runtime));
+
+        let mut runtime = under_the_card("git", "message");
+        runtime.update(|_, tx| tx.focus("details-toggle", true));
+        settle(&mut runtime);
+        assert!(held(&runtime).ends_with("details-toggle"));
+        tab(&mut runtime, back);
+        assert!(in_the_card(&runtime), "{}", held(&runtime));
     }
 }

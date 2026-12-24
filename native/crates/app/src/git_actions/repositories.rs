@@ -130,7 +130,10 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .py(6.0)
             .child(text(words.to_owned()).font(SMALL).color(look.muted).wrap())
     };
-    let entries: Vec<El> = match main.pinnable_repositories() {
+    let all = main.pinnable_repositories();
+    // Words alone are nothing for the keyboard, so the list has it itself.
+    let bare = !matches!(&all, Some(Ok(all)) if !all.is_empty());
+    let entries: Vec<El> = match all {
         None => vec![said("Loading repositories...")],
         Some(Err(why)) => vec![said(why)],
         Some(Ok(all)) if all.is_empty() => vec![said("No other repositories")],
@@ -139,6 +142,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
     let list = col()
         .key("repositories-picker")
         .role("menu")
+        .focusable(bare)
         .label("Other repositories")
         .w(250.0)
         .max_h(420.0)

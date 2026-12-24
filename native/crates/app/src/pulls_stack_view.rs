@@ -645,6 +645,10 @@ pub(crate) fn checks(look: &Look, main: &Main) -> Option<[El; 2]> {
     let About { anchor, entry: one } = main.pulls.stacks.about()?;
     let (_, _, whole) = checks_state(look, one.checks_state.as_deref().unwrap_or_default());
     let read = main.pulls.stacks.checks(one);
+    // Without a check there is nothing in the list for the keyboard, so it has it itself.
+    let bare = read.is_none_or(|read| {
+        read.error.is_some() || read.data.as_ref().is_none_or(|checks| checks.is_empty())
+    });
     let mut rows = vec![
         row()
             .px(8.0)
@@ -692,7 +696,7 @@ pub(crate) fn checks(look: &Look, main: &Main) -> Option<[El; 2]> {
         rows,
         (CHECKS_WIDE, Align::Start),
     );
-    Some([scrim, list.role("dialog")])
+    Some([scrim, list.role("dialog").focusable(bare)])
 }
 
 fn check_row(look: &Look, index: usize, check: &Check) -> El {
