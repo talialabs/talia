@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx};
+use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx, el};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
@@ -125,13 +125,15 @@ fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
 
 /// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
 /// details card lies over the window: Tab leaves those open, and what it reaches is not seen. From
-/// the pointer it does nothing in a row of quick presses at one place but for the first: the next
-/// request comes up to where the answered one was.
+/// the pointer it does nothing in a row of quick presses at one place but for the first, as the next
+/// request comes up to where the answered one was, nor on a button that has just come to where the
+/// pointer rests ([`comes`]).
 pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
-            if tx.press_point().is_none() || !app.presses.follows() {
+            let presses = &app.presses;
+            if tx.press_point().is_none() || !(presses.follows() || presses.early()) {
                 act(app);
             }
             return;
@@ -146,6 +148,26 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
             }
         });
     }
+}
+
+/// Notes where a button that [`answers`] lies. `name` tells it from every other one, also from what
+/// stands in the same place for the next request.
+pub(crate) fn comes(button: El, name: String) -> El {
+    let gone = name.clone();
+    let mark = el().key(format!("comes:{name}"));
+    button.child(
+        mark.absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .on_layout_tx(move |app: &mut App, rect, tx: &mut Tx| {
+                app.presses.lies(&name, rect, tx.clock());
+                tx.live_only();
+            })
+            .on_unmount(move |app: &mut App, tx: &mut Tx| {
+                app.presses.gone(&gone);
+                tx.live_only();
+            }),
+    )
 }
 
 /// A press that answers the question of `side`, or of the thread. A key does so only once the

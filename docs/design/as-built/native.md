@@ -99,8 +99,17 @@ What `native/` does with a thread. The layout of the workspace is in
   message field sends nothing for as long (`return_settled`). The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
   the buttons below a question are others for each part. After a choice made by key the keyboard
-  is on the next part's choice, as in the web app. The pointer is not held back.
+  is on the next part's choice, as in the web app.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- The pointer is held back in two cases (`steady.rs`). The second of two quick presses at one place
+  answers, sends and stops nothing. And, a wanted difference to the web app, which has no such
+  guard: one press does nothing on a button that answers an approval or a question when that button
+  has just come to where the pointer rests, by a new card, a list that closes, a new message or a
+  card above that is answered. It holds for 0.5 s after the button came, 0.7 s where it slid there
+  (from when it starts to move). A pointer that moved more than 3 points since is meant at once, and
+  so is one that was on the button before. The press is not given to what was there before.
+  `keys::comes` marks each such button; one that answers and is not marked is not guarded.
+  `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
