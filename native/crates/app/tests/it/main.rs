@@ -11,6 +11,7 @@ mod access_extras;
 mod acp_registry;
 mod actions;
 mod activity;
+mod add_project;
 mod alerts;
 mod annotation_card;
 mod answer_covered;
