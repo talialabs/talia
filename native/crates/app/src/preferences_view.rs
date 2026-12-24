@@ -14,6 +14,7 @@ use crate::app::{App, Main, Screen};
 use crate::browser_settings_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::prose::Prose as _;
 use crate::settings_page::{card, heading, setting_noted, switch};
 use crate::window_frame_view;
 
@@ -421,6 +422,7 @@ pub(crate) fn control(
                 reverted(app, one, event)
             })
             .build(&look.kit)
+            .prose()
             .key(key)
             // The editor inside takes the focus, not the field's box.
             .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {

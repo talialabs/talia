@@ -142,6 +142,7 @@ mod pressure;
 mod proactive;
 mod project_account;
 mod project_setup;
+mod prose;
 mod provider_models;
 mod providers;
 mod publish;

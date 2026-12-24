@@ -212,6 +212,7 @@ mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
+mod prose;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;

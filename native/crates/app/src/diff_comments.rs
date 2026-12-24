@@ -10,6 +10,7 @@ use talia_native_client::review::{self, Record};
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::prose::Prose as _;
 use crate::{composer, icons, pane_view};
 
 /// The key of the field a comment is written in.
@@ -150,6 +151,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             .unwrap_or(&mut app.nowhere)
         })
         .build(&look.kit)
+        .prose()
         .key(FIELD);
     let done = button("Done", ButtonVariant::Contrast, empty)
         .on_press(|app: &mut App| {
