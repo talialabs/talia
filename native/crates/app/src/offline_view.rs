@@ -1,7 +1,7 @@
 //! The local copy of the list and the last threads, and why there is no connection: what is drawn.
 //! The banner is the web app's, over the message field (`useSystemComposerBanners`).
 
-use rune::{El, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -35,9 +35,14 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
         })
     };
     let pair = said.pair.then(|| {
-        sidebar::button(look, "pair-again", "Pair again", |app: &mut App, _| {
-            app.pair_again();
-        })
+        sidebar::button(
+            look,
+            "pair-again",
+            "Pair again",
+            |app: &mut App, tx: &mut Tx| {
+                app.pair_again(tx);
+            },
+        )
     });
     Some(
         col()

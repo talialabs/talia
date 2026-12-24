@@ -179,7 +179,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 "Pair again",
                 format!("Pair {label} again"),
             )
-            .on_press(move |app: &mut App| app.pair_machine_again(&again))
+            .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&again, tx))
         }))
         .child(
             of_row(

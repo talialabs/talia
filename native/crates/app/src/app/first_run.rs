@@ -12,6 +12,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 
 use super::notices::Notice;
+use super::outside::ByHand;
 use super::{App, Main, Phase, Screen};
 
 #[derive(Default)]
@@ -1024,7 +1025,9 @@ impl App {
         }
         // Another server is shown, or is being paired: this one is kept without taking its place.
         let was = chosen.filter(|chosen| self.machines.current.is_none() && *chosen != id);
-        self.take_session_aside(session);
+        self.take_session_aside(session.clone());
+        // One that had no screen is followed as the others are.
+        self.connect_aside(session);
         self.read_machines();
         if let Some(was) = was {
             self.keep(
@@ -1059,15 +1062,21 @@ impl App {
     }
 
     /// The banner's "Pair again": for this computer the app does it itself.
-    pub fn pair_again(&mut self) {
+    pub fn pair_again(&mut self, tx: &mut rune::Tx) {
         match &self.here.supervisor {
             Some(supervisor) if self.shows_this_computer() => supervisor.pair_again(),
-            _ => self.add_machine(),
+            _ => {
+                let shown = self.machines.current.clone();
+                self.add_machine();
+                if let Some(shown) = shown {
+                    self.ssh_pair_anew(&shown, tx);
+                }
+            }
         }
     }
 
     /// "Pair again" of one server's row. For this computer the app does it itself.
-    pub fn pair_machine_again(&mut self, environment_id: &str) {
+    pub fn pair_machine_again(&mut self, environment_id: &str, tx: &mut rune::Tx) {
         if let Some(supervisor) = &self.here.supervisor
             && self.is_this_computer(environment_id)
         {
@@ -1079,7 +1088,15 @@ impl App {
             .find(|one| one.environment_id == environment_id)
             .filter(|_| self.ssh.name(environment_id).is_none())
             .map(|one| one.origin.trim_end_matches('/').to_owned());
+        let again = ByHand::Machine(environment_id.to_owned());
+        if self
+            .main_mut()
+            .is_some_and(|main| main.ask_before_pairing(again))
+        {
+            return;
+        }
         self.add_environment(origin.as_deref());
+        self.ssh_pair_anew(environment_id, tx);
     }
 
     /// From the pairing screen: tries the server on this computer again.
