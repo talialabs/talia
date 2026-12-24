@@ -353,6 +353,9 @@ fn a_new_ref_wins_over_a_pick_whose_worktree_is_still_asked() {
     settle(&mut runtime);
     type_in(&mut runtime, "lamp");
     settle(&mut runtime);
+    // The line to create it waits for the search.
+    let (search, _) = asked(&runtime, "vcs.listRefs").expect("a search");
+    answered(&mut runtime, search, json!({"refs": [], "totalCount": 0}));
     runtime.click("create-ref");
     settle(&mut runtime);
     let (create, _) = asked(&runtime, "vcs.createRef").expect("a new ref");
