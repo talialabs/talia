@@ -388,10 +388,13 @@ fn escape_for_a_thread_that_went_stops_no_other_turn() {
 #[test]
 fn a_press_in_the_thread_that_came_makes_escape_its_own() {
     let mut runtime = beside_a_running_turn();
-    let scroll = main_of(&runtime).scroll_key();
     let elements = runtime.elements();
-    let found = { elements.iter() }.find(|one| one.path.ends_with(&scroll));
-    let [left, top, _, _] = found.expect("the conversation").rect;
+    // Words of the conversation, in sight.
+    let words = { elements.iter() }.find(|one| {
+        let [_, top, _, _] = one.rect;
+        one.path.contains("/timeline/") && one.text.is_some() && (100.0..300.0).contains(&top)
+    });
+    let [left, top, _, _] = words.expect("words of the conversation").rect;
     runtime.pointer_move(left + 6.0, top + 6.0);
     runtime.pointer_down(left + 6.0, top + 6.0);
     runtime.pointer_up(left + 6.0, top + 6.0);
