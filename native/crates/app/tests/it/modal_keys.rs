@@ -20,7 +20,7 @@ use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle, still};
 
 /// ⌘ on a Mac and Ctrl elsewhere.
-pub(crate) fn with(key: Key, shift: bool, alt: bool, primary: bool) -> KeyEvent {
+fn with(key: Key, shift: bool, alt: bool, primary: bool) -> KeyEvent {
     let mac = cfg!(target_os = "macos");
     let mods = Mods {
         cmd: primary,
