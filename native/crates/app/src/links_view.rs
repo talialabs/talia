@@ -197,7 +197,8 @@ fn keep(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, i64) -> Option<
     }
 }
 
-fn hover(app: &mut App, url: Option<&str>, rect: Option<[f32; 4]>, tx: &mut Tx) {
+/// The card of the address under the pointer, for words with a press of their own.
+pub(crate) fn hover(app: &mut App, url: Option<&str>, rect: Option<[f32; 4]>, tx: &mut Tx) {
     keep(app, tx, |main, now| main.point_link(url.zip(rect), now));
 }
 

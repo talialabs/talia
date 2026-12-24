@@ -213,6 +213,64 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert!(calls(&runtime, "orchestration.getTurnItem").is_empty());
 }
 
+/// The messages `first` to `first + count - 1`, as the other machine lists them.
+fn readings(first: i64, count: i64) -> Vec<Value> {
+    let one = |n: i64| {
+        let words = json!({"text": format!("Reading number {n}.")});
+        item(&format!("reading-{n}"), "assistant_message", 100 + n, words)
+    };
+    (first..first + count).map(one).collect()
+}
+
+/// How far down the window the text that says so starts.
+fn top_of(runtime: &Runtime<App>, words: &str) -> f32 {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        let text = one.text.as_deref();
+        text.is_some_and(|text| text.contains(words))
+    });
+    found.unwrap_or_else(|| panic!("no {words}")).rect[1]
+}
+
+fn frames(runtime: &mut Runtime<App>) {
+    for _ in 0..120 {
+        runtime.frame(FRAME);
+    }
+    settle(runtime);
+}
+
+#[test]
+fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
+    let (mut runtime, number) = opened();
+    let mut snapshot = snapshot();
+    let items = readings(20, 40);
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    snapshot["projection"]["turnItems"] = items.into();
+    snapshot["projection"]["visibleTurnItems"] = visible.into();
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    frames(&mut runtime);
+    let (x, y) = runtime.find("linked-timeline").expect("the thread");
+    runtime.wheel(x, y, 100_000.0);
+    frames(&mut runtime);
+    let asked = calls(&runtime, "peerLinks.threadHistoryPage");
+    assert_eq!(asked.len(), 1);
+    let before = top_of(&runtime, "Reading number 20.");
+    let older: Vec<Value> = readings(0, 20).iter().map(listed).collect();
+    let page = json!({"items": older, "nextCursor": "further", "hasMoreHistory": true,
+        "snapshotSequence": 7});
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: asked[0].0,
+            answer: Ok(page),
+        },
+    );
+    frames(&mut runtime);
+    let after = top_of(&runtime, "Reading number 20.");
+    assert!((after - before).abs() < 1.0, "{before} {after}");
+    assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
+}
+
 fn named_beginning(runtime: &Runtime<App>, beginning: &str) -> String {
     let elements = runtime.elements();
     let found = elements.iter().find(|one| {

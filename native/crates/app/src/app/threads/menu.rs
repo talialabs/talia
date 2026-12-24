@@ -247,10 +247,14 @@ impl Main {
         ) && !self.aside
             && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
+        if action == RowAction::Archive {
+            self.threads.archiving.insert(row.id.clone());
+        }
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let batch = self.sending_batch(row, action);
         let undo = self.before_row_action(row, action, leaves);
         self.triage(payload, move |main, answer| {
+            main.threads.archiving.remove(&id);
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
             if failed {

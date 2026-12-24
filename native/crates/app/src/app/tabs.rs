@@ -46,6 +46,13 @@ pub struct State {
     kept: bool,
     /// They were compared with the copy of the list only, which may lack the newest threads.
     unsure: bool,
+    /// The key of the pane whose thread went without being asked, until the keyboard is taken
+    /// from it.
+    left_pane: Option<String>,
+    /// The thread that came in its place, if any, until the person goes to a field.
+    came: Option<Option<String>>,
+    /// The thread that had the keyboard on the screen this one takes the place of.
+    was_at: Option<String>,
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
     /// What fills the window while it has the keyboard, by [`Content::key`]. Not kept: a restart
@@ -54,6 +61,8 @@ pub struct State {
     side_fill: Option<SideFill>,
     /// The window was last drawn too narrow for panes beside each other.
     narrow: Cell<bool>,
+    /// And what it was when the pages were last followed.
+    followed_narrow: bool,
     companions: companions::State,
     /// Counts the ids of a scene.
     ids: u64,
@@ -99,6 +108,16 @@ impl Main {
         self.load_splits(&store, &environment);
         self.tabs.environment = environment;
         self.tabs.store = Some(store);
+    }
+
+    /// For tests: [`Main::load_tabs`] after `other` has kept its own.
+    #[doc(hidden)]
+    pub fn tabs_as_kept_by(&mut self, other: &Self) {
+        self.tabs.layout.clone_from(&other.tabs.layout);
+        self.tabs.environment.clone_from(&other.tabs.environment);
+        // Ids are counted here.
+        self.tabs.ids = other.tabs.ids;
+        self.tabs.kept = true;
     }
 
     /// Where this server's things are kept on this device.
@@ -263,6 +282,25 @@ impl Main {
         self.tabs.narrow.set(window < NARROW);
     }
 
+    /// The window was laid out this wide: what that hides or shows again is followed.
+    pub(super) fn follow_width(&mut self, window: f32) {
+        self.drawn_in(window);
+        if self.tabs.narrow.get() != self.tabs.followed_narrow {
+            self.follow_drawn_pages();
+        }
+    }
+
+    pub(super) fn note_width_followed(&mut self) {
+        self.tabs.followed_narrow = self.tabs.narrow.get();
+    }
+
+    /// Whether the pane is on the screen: not behind the one that fills the window, or that a
+    /// narrow window shows alone.
+    pub(super) fn is_drawn(&self) -> bool {
+        let front = || self.drawn_layout().and_then(Layout::pane);
+        !self.shows_one_pane() || front().is_none_or(|front| front.id == self.place)
+    }
+
     /// "Fill the window" and "Show every pane", for the tab with the keyboard. It fills again when
     /// the user comes back to it, until every pane is asked for. Nothing behind a page.
     pub fn fill(&mut self, filled: bool) {
@@ -275,6 +313,7 @@ impl Main {
         } else {
             self.tabs.filled.remove(&key);
         }
+        self.follow_drawn_pages();
     }
 
     /// `rightPanel.toggleMaximized` (`toggleThreadSidePaneFill`): what stands beside the
@@ -417,6 +456,8 @@ impl Main {
             }
         });
         self.follow_turned();
+        // The keyboard may have gone to a pane that is drawn alone.
+        self.follow_drawn_pages();
     }
 
     /// [`Main::rearrange`] for the user going to a tab: a conversation that comes to the front
@@ -730,7 +771,21 @@ impl Main {
     /// With the first list of threads: opens what was open the last time. True when that was a
     /// thread.
     pub(super) fn resume_tabs(&mut self) -> bool {
-        linked::State::keeping_gone_to(self, Self::resume_kept_tabs)
+        let pane = self.keyboard_key();
+        let was = self.tabs.was_at.take();
+        let was = self.keyboard_thread().map(str::to_owned).or(was);
+        let resumed = linked::State::keeping_gone_to(self, Self::resume_kept_tabs);
+        // It went while the app or its connection was away, and the person may be typing for it.
+        let went = was.is_some_and(|was| {
+            self.keyboard_thread() != Some(&was)
+                && !self.is_deleting(&was)
+                && !self.is_archiving(&was)
+        });
+        if went {
+            self.tabs.left_pane = Some(pane);
+            self.stay_with_gone();
+        }
+        resumed
     }
 
     fn resume_kept_tabs(&mut self) -> bool {
@@ -814,6 +869,15 @@ impl Main {
         let Some(layout) = self.tabs.layout.as_ref().filter(|_| known) else {
             return;
         };
+        // The one in front, taken away elsewhere: what is typed for it is for no other thread.
+        let taken = self.keyboard_thread().is_some_and(|id| {
+            before.thread(id).is_some()
+                && shell.thread(id).is_none()
+                && !self.may_be_left_out(id)
+                && !self.is_deleting(id)
+                && !self.is_archiving(id)
+        });
+        let taken = taken.then(|| self.keyboard_key());
         // What stood beside one that is gone.
         let left: Vec<String> = { layout.tabs() }
             .filter(|tab| match &tab.content {
@@ -843,6 +907,55 @@ impl Main {
                 self.show_page_again(page);
             }
         }
+        if let Some(pane) = taken {
+            self.tabs.left_pane = Some(pane);
+            self.stay_with_gone();
+        }
+    }
+
+    /// What is typed is still meant for the thread that went, not for the one that is there now.
+    pub(super) fn stay_with_gone(&mut self) {
+        self.tabs.came = Some(self.keyboard_thread().map(str::to_owned));
+    }
+
+    /// The person was at a thread on the screen this one takes the place of, or at one that had
+    /// just gone from there.
+    pub(super) fn take_over_keyboard(&mut self, old: &mut Self) {
+        // Replaced again before anything was said, a terminal's is known from the time before.
+        let before = old.tabs.was_at.take();
+        self.tabs.was_at = old.keyboard_thread().map(str::to_owned).or(before);
+        self.tabs.left_pane = old.tabs.left_pane.take();
+        self.tabs.came = old.tabs.came.take();
+    }
+
+    /// Takes the keyboard from the pane whose thread has just gone elsewhere, so that neither
+    /// letters nor Return reach the one that comes in its place.
+    pub(super) fn leave_gone_thread(&mut self, tx: &mut Tx) {
+        let Some(pane) = self.tabs.left_pane.take() else {
+            return;
+        };
+        // The card of the only pane is beside it, not in it.
+        let card = self.is_alone() && tx.focus_within("details-column");
+        if !self.beside.behind && (card || tx.focus_within(&pane)) {
+            tx.blur();
+        }
+    }
+
+    /// It went while its server was not on the screen: nobody was typing there.
+    pub(super) fn gone_while_away(&mut self) {
+        self.tabs.left_pane = None;
+        self.tabs.came = None;
+    }
+
+    /// Whether a key that nothing has taken may still be meant for a thread that went elsewhere.
+    pub(crate) fn meant_for_gone(&self) -> bool {
+        let came = self.tabs.came.as_ref();
+        came.is_some_and(|came| came.as_deref() == self.keyboard_thread())
+    }
+
+    /// The person has gone to a field or a button.
+    pub(crate) fn found_keyboard(&mut self) {
+        self.tabs.came = None;
     }
 
     /// [`Main::rearrange`], which leaves a page that covers the thread where it is.

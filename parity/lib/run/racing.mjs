@@ -86,6 +86,38 @@ export function withoutRacingRefs(side, racing) {
   return { ...side, records };
 }
 
+// Questions the server asks an agent by itself, at the same moment, neither
+// waiting for the other. A scenario names them, with the reason:
+//
+//   racingRequests: { "thread/sample": "why" }
+//
+// Only the order of such questions that directly follow each other is left out:
+// what they ask, how many there are, and what stands around them is compared.
+export function withoutRacingRequests(side, racing) {
+  if (!racing) return side;
+  const races = (entry) => entry.method !== undefined && Object.hasOwn(racing, entry.method);
+  const sorted = (entries) => {
+    const out = [];
+    let together = [];
+    const flush = () => {
+      out.push(...together.sort((a, b) => (a.method < b.method ? -1 : a.method > b.method ? 1 : 0)));
+      together = [];
+    };
+    for (const entry of entries) {
+      if (races(entry)) together.push(entry);
+      else {
+        flush();
+        out.push(entry);
+      }
+    }
+    flush();
+    return out;
+  };
+  const records = side.records.map((record) =>
+    record.label === "codex conversations" ? { ...record, value: record.value.map(sorted) } : record);
+  return { ...side, records };
+}
+
 // Keys that talia writes and the pinned upstream does not have, on purpose. A
 // scenario names them with the reason, as it does with `racing`, and everything
 // else is compared as ever. Only a test in the crate says that the key is there.

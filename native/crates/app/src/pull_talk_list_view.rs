@@ -1,7 +1,7 @@
 //! The list of a pull request's conversation around its cards: the heading with its counts, the
 //! filter and the order, what is pinned on top, the ten newest, and the folded end.
 
-use rune::{Align, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::issues::ago;
@@ -214,13 +214,7 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            if event.key != Key::Escape {
-                return false;
-            }
-            act(app, Main::close_pull_talk_menu);
-            true
-        })
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_talk_menu))
         .child(text("Show").font(TINY).color(look.faint).px(8.0).py(4.0))
         .child(opened_in_pane(bots, BOTS))
         .child(resolved);

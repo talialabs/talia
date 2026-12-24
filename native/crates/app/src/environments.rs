@@ -271,6 +271,7 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
         .key("remove-question")
         .role("alertdialog")
         .label("Remove environment")
+        .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_remove(None))
         .mt(2.0)
         .padding(10.0)
         .gap(6.0)

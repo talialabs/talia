@@ -1019,4 +1019,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))
         .children(release_view::notice_layer(app, main, look))
+        // A narrower window draws one pane alone: what that hides is let go.
+        .on_layout_tx(|app: &mut App, [_, _, width, _]: [f32; 4], _: &mut Tx| {
+            app.window_laid_out(width);
+        })
 }

@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::opened::opened_in_pane;
+use crate::opened::{opened, opened_in_pane};
 use crate::pane_view;
 use crate::{comment_help_view, icons};
 
@@ -357,7 +357,7 @@ fn picker(
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_picker_query_mut(pane)))
         .build(&look.kit)
         .key("pick-search");
-    let input = opened_in_pane(input, "pick-search");
+    let input = opened(input, "pick-search");
     let scrim = el()
         .key("pick-scrim")
         .a11y_hidden()
@@ -397,6 +397,8 @@ fn picker(
             act(app, Main::close_pull_picker);
             true
         })
+        // Wherever else the keyboard is: the running turn is not stopped under the list.
+        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_picker))
         .child(input)
         .child(rows)
         .children(footer)

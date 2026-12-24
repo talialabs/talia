@@ -29,6 +29,8 @@ struct View {
     folded_more: usize,
     fold_open: bool,
     linked: Option<Linked>,
+    /// The follow whose comment was opened: what the person closes after that stays closed.
+    settled: u64,
 }
 
 #[derive(Default)]
@@ -195,7 +197,8 @@ impl Main {
         if self.pull_key().as_deref() != Some(page) {
             return true;
         }
-        let Some(linked) = self.talk_view().linked else {
+        let view = self.talk_view();
+        let Some(linked) = view.linked.filter(|linked| linked.count != view.settled) else {
             return true;
         };
         let Some(talk) = self.pull_page().and_then(|page| page.talk.as_ref()) else {
@@ -236,6 +239,7 @@ impl Main {
             }
             opened.push(format!("full:{key}"));
         }
+        self.change_talk_view(page, |view| view.settled = linked.count);
         if folded {
             self.set_pull_talk_fold(page, true);
         }

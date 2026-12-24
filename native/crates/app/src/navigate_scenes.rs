@@ -18,6 +18,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("thread-find-folded", folded),
     ("thread-find", |app| found(app, false)),
     ("thread-find-dark", |app| found(app, true)),
+    ("thread-find-approvals", found_waiting),
 ];
 
 const ANSWERS: [&str; 3] = [
@@ -28,6 +29,11 @@ const ANSWERS: [&str; 3] = [
 
 /// A thread of forty turns, the first ones older than what is loaded when `older` says so.
 fn thread(older: Older) -> ThreadView {
+    turns_then(older, Vec::new(), RunStatus::Completed)
+}
+
+/// The same with `after` behind the last turn, which is in `last` state.
+fn turns_then(older: Older, after: Vec<Arc<Item>>, last: RunStatus) -> ThreadView {
     let turns = 40;
     let ids: Vec<String> = (0..turns).map(|turn| format!("r{turn}")).collect();
     let mut items: Vec<Arc<Item>> = Vec::new();
@@ -48,6 +54,11 @@ fn thread(older: Older) -> ThreadView {
     let runs: Vec<(&str, RunStatus)> = { ids.iter() }
         .map(|id| (id.as_str(), RunStatus::Completed))
         .collect();
+    let mut runs = runs;
+    if let Some(run) = runs.last_mut() {
+        run.1 = last;
+    }
+    items.extend(after);
     let mut view = scenes::thread_of(items, &runs);
     view.older = older;
     view
@@ -130,7 +141,29 @@ pub fn waiting() -> Arc<Item> {
 
 /// Find open, with an answer that shows a hit a few turns up.
 fn found(app: &mut App, dark: bool) {
-    long(app, dark, Older::None);
+    find_in(app, dark, thread(Older::None));
+}
+
+/// Find open over commands that all wait to be let through, as ones asked side by side do.
+fn found_waiting(app: &mut App) {
+    let asked = (1..=8).map(|number| {
+        let mut item = Arc::unwrap_or_clone(waiting());
+        item.id = format!("approve-{number}");
+        if let Kind::Approval(approval) = &mut item.kind {
+            approval.request = format!("request-{number}");
+            approval.prompt = format!("cargo test -p part-{number}");
+        }
+        Arc::new(item)
+    });
+    let thread = turns_then(Older::None, asked.collect(), RunStatus::Running);
+    find_in(app, false, thread);
+}
+
+fn find_in(app: &mut App, dark: bool, thread: ThreadView) {
+    scenes::show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+    }
     let Some(main) = app.main_mut() else {
         return;
     };

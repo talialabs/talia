@@ -385,7 +385,10 @@ impl Main {
     /// The page was opened: what it shows is read again.
     pub(super) fn issues_opened(&mut self) {
         self.close_issue_menu();
-        self.load_issues(false);
+        // One under way answers by itself, also over a new connection.
+        if !self.issues.loading {
+            self.load_issues(false);
+        }
         if let Some(id) = self.issues.selected.clone() {
             self.load_issue(&id, false);
         }

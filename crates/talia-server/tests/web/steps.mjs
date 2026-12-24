@@ -757,14 +757,21 @@ async function foldedWork(walk) {
     assert.ok(snapshots() === 1 && folds > 0, "the socket sends finished work folded");
     assert.ok(!seen.said.includes("echo 12-100"), "and not what a fold hides");
 
-    /** The list draws the rows near the window only. */
+    /**
+     * The list draws the rows near the window only, and one drawn outside it is dropped
+     * again when the scrolling stops: the fold's row has to be in the window.
+     */
     const scrollTo = async (turn, by) => {
       await here.hover();
-      for (let time = 0; time < 200 && (await fold(page, turn).count()) === 0; time += 1) {
-        await page.mouse.wheel(0, by);
+      const top = () => fold(page, turn).evaluateAll(([row]) => row?.getBoundingClientRect().top);
+      const inWindow = (at) => at > 50 && at < page.viewportSize().height - 200;
+      let at = await top();
+      for (let time = 0; time < 200 && !inWindow(at); time += 1) {
+        await page.mouse.wheel(0, at === undefined ? by : at - 300);
         await delay(100);
+        at = await top();
       }
-      await fold(page, turn).waitFor();
+      assert.ok(inWindow(at), `the fold of turn ${turn} is not scrolled to: it is at ${at}`);
     };
 
     // A fold of a turn in sight.
@@ -1133,9 +1140,13 @@ async function openSettings(walk, name) {
   // sidebar is waited for: a browser with no thread to show has no message box (redesign).
   if (!(await settings.isVisible())) {
     await page.goto(walk.origin);
-    await settings.waitFor();
+    // The pull requests page may come back in front, whose sidebar has a way back in
+    // place of the settings, and which has no message box to close them to (redesign).
+    const back = page.getByRole("listitem").getByRole("button", { name: "Back", exact: true });
+    await settings.or(back).first().waitFor();
     // The list is drawn anew while the app loads, and a click into that is lost.
     await walk.settle();
+    if (await back.isVisible()) await newThread(walk);
   }
   await settings.click();
   await page.getByRole("button", { name, exact: true }).click();
@@ -5799,8 +5810,11 @@ async function leaveWorkflows(walk) {
   const close = page.getByRole("button", { name: "Close Workflows" });
   if (!(await composer(page).isVisible()) && !(await close.isVisible())) await newThread(walk);
   await LOOKS[look].closeWorkflows(page);
-  await composer(page).waitFor();
+  // Closing its tab shows the tab beside it, which may be a terminal (redesign).
+  await page.getByRole("button", { name: "Close Workflows" }).waitFor({ state: "hidden" });
   await settle(1_000);
+  if (!(await composer(page).isVisible())) await newThread(walk);
+  await composer(page).waitFor();
   // The steps after go on with the sidebar, which a reload on that page keeps put away.
   await showThreads(walk);
 }

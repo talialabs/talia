@@ -127,6 +127,10 @@ impl Main {
         self.threads.deleting.contains(thread)
     }
 
+    pub(in crate::app) fn is_archiving(&self, thread: &str) -> bool {
+        self.threads.archiving.contains(thread)
+    }
+
     /// The question's card came up.
     pub fn question_shown(&mut self, clock: f64) {
         if let Some(asking) = &mut self.threads.asking {
