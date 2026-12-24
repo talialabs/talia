@@ -44,7 +44,6 @@ pub struct Script {
 
 pub(super) struct Run {
     script: Script,
-    pub(super) terminal: String,
     /// The attach stream of the open socket.
     pub(super) request: Option<RequestId>,
     /// The terminal is open: it can be attached to again.
@@ -88,13 +87,16 @@ impl Run {
             typed: None,
         };
         Self {
-            terminal: script.terminal.clone(),
             script,
             request: None,
             opened: false,
             tail: Tail::default(),
             view,
         }
+    }
+
+    pub(super) fn tag(&self) -> u64 {
+        self.script.tag
     }
 
     /// `terminal.open`, with the variables the web app gives an action.
@@ -105,7 +107,7 @@ impl Run {
             env["T3CODE_WORKTREE_PATH"] = script.cwd.as_str().into();
         }
         let mut payload = json!({
-            "threadId": script.thread, "terminalId": self.terminal, "cwd": script.cwd,
+            "threadId": script.thread, "terminalId": self.script.terminal, "cwd": script.cwd,
             "worktreePath": script.worktree.then_some(&script.cwd),
             "env": env, "stopOnSettle": script.stop_on_settle,
         });
@@ -124,7 +126,7 @@ impl Run {
             .replace("\r\n", "\r")
             .replace('\n', "\r");
         json!({
-            "threadId": self.script.thread, "terminalId": self.terminal,
+            "threadId": self.script.thread, "terminalId": self.script.terminal,
             "data": format!(" {command}\r"),
         })
     }
@@ -137,7 +139,7 @@ impl Run {
         if !self.opened || self.request.is_some() {
             return Ok(());
         }
-        let payload = json!({"threadId": self.script.thread, "terminalId": self.terminal});
+        let payload = json!({"threadId": self.script.thread, "terminalId": self.script.terminal});
         self.request = Some(link.request("terminal.attach", &payload).await?);
         Ok(())
     }

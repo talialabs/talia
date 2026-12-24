@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::*;
 use crate::client::outbox::Wrote;
-use crate::client::{Action, Command, Origin, View};
+use crate::client::{Action, Command, Followup, Origin, View};
 use crate::connection::State;
 use crate::keys::Gate;
 use crate::requests::Decision;
@@ -459,6 +459,41 @@ async fn what_the_actions_send_is_in_the_contracts() {
             break;
         }
     }
+}
+
+/// Two actions pressed one after the other share the idle terminal: each command is typed once,
+/// also when the server answers only then, and when the card was put away meanwhile.
+#[tokio::test(start_paused = true)]
+async fn each_action_types_its_own_command() {
+    let (mut worker, _actions, _said) = worker();
+    let (mut link, _server) = link().await;
+    let run = |tag: u64, command: &str| {
+        Action::Run(crate::client::Script {
+            thread: "thread".to_owned(),
+            terminal: "term-1".to_owned(),
+            reused: true,
+            name: "Test".to_owned(),
+            command: command.to_owned(),
+            cwd: "/repo".to_owned(),
+            root: "/repo".to_owned(),
+            worktree: false,
+            stop_on_settle: false,
+            tag,
+        })
+    };
+    for action in [run(1, "one"), run(2, "two"), Action::CloseRun] {
+        assert!(worker.act(&mut link, action).await.is_ok());
+    }
+    let opened: Vec<_> = { worker.commands.iter() }
+        .filter_map(|command| command.request)
+        .collect();
+    let mut typed = Vec::new();
+    for request in opened {
+        if let Some(Followup::Opened { tag, input }) = worker.answered(request, Ok(None)) {
+            typed.push((tag, input["data"].clone()));
+        }
+    }
+    assert_eq!(typed, [(1, json!(" one\r")), (2, json!(" two\r"))]);
 }
 
 /// The answer to the call with this number, and what was answered before it.

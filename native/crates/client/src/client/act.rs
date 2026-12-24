@@ -104,10 +104,10 @@ impl Worker {
                 }
                 let run = Run::new(script);
                 let payload = run.open();
-                let terminal = run.terminal.clone();
+                let (tag, input) = (run.tag(), run.input());
                 self.run = Some(run);
                 self.publish_run();
-                let origin = Origin::Terminal { terminal };
+                let origin = Origin::Terminal { tag, input };
                 self.call(link, "terminal.open", payload, origin).await
             }
             Action::HoldFamily {
