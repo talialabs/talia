@@ -14,6 +14,7 @@ use talia_native::app::{App, Main, PaneId};
 use talia_native::issues_scenes;
 use talia_native::workflows_scenes;
 use talia_native_client::events::Author;
+use talia_native_client::shell::ThreadState;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::{Action, View};
@@ -682,6 +683,23 @@ fn each_with(name: &str, running: [bool; 2], names: impl Fn(&str) -> Kind) -> Ru
         thread.runs = all.into();
     }
     view.beside = beside.into();
+    // The line in the list of threads says it too.
+    let mut shell = (*view.shell).clone();
+    for row in &mut shell.threads {
+        let runs = match row.id.as_str() {
+            "t1" => running[0],
+            "t3" => running[1],
+            _ => continue,
+        };
+        let row = Arc::make_mut(row);
+        row.turn_over = false;
+        row.state = if runs {
+            ThreadState::Working
+        } else {
+            ThreadState::Idle
+        };
+    }
+    view.shell = Arc::new(shell);
     main.show_at_once(view);
     settle(&mut runtime);
     runtime
