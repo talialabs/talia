@@ -217,6 +217,13 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
     due
 }
 
+/// Which shelves are open and have something in them.
+pub(crate) fn open_shelves(app: &App) -> [bool; 3] {
+    app.main().map_or([false; 3], |main| {
+        shelves(main, &app.one_list(main)).map(|(_, open, rows)| open && !rows.is_empty())
+    })
+}
+
 /// The rows of the list from the top, as they are drawn; search results are not the list.
 #[must_use]
 pub fn drawn(app: &App) -> Vec<Pick> {
@@ -576,16 +583,38 @@ impl Main {
     }
 
     /// What the shift guard is told (`Sidebar.shiftGuard.ts`).
-    pub(crate) fn list_news(&self) {
-        locked(&self.tidy.window).guard.news();
+    ///
+    /// `told`: the server said what changed, and did not send its whole list.
+    pub(crate) fn list_news(&self, told: bool) {
+        locked(&self.tidy.window).guard.news(told);
+    }
+
+    /// Servers said what changed in the list since it was drawn, and none sent it whole.
+    pub(crate) fn list_is_told(&self) -> bool {
+        locked(&self.tidy.window).guard.is_told()
+    }
+
+    /// Whether those news move the list to `order`.
+    pub(crate) fn list_would_move(&self, order: &[Pick], shelves: [bool; 3]) -> bool {
+        locked(&self.tidy.window).guard.moves(order, shelves)
+    }
+
+    /// The row was in the list that stands.
+    pub(crate) fn stays_in_list(&self, row: &Pick) -> bool {
+        locked(&self.tidy.window).guard.is_drawn(row)
     }
 
     pub(crate) fn own_input(&self) {
         locked(&self.tidy.window).guard.own();
     }
 
-    pub(crate) fn list_seen(&self, order: Vec<Pick>, now: Millis) {
-        locked(&self.tidy.window).guard.seen(order, now);
+    pub(crate) fn list_seen(&self, order: Vec<Pick>, shelves: [bool; 3], now: Millis) {
+        locked(&self.tidy.window).guard.seen(order, shelves, now);
+    }
+
+    /// The name of a row in the list, from the one it is known by.
+    pub(crate) fn row_key(&self, server: &Arc<str>, thread: &str, key: &str) -> String {
+        locked(&self.tidy.window).guard.row_key(server, thread, key)
     }
 
     /// Whether a press of the pointer on a row counts: not one on a row that just moved.

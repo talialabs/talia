@@ -156,6 +156,7 @@ pub mod settings_chat;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub(crate) mod list_motion;
 pub(crate) mod shift_guard;
 pub mod sign_in;
 pub mod small_menu;
@@ -347,6 +348,9 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The next drawing moves the list of threads, and nothing beside it ([`list_motion`]).
+    pub(crate) list_moves: std::cell::Cell<bool>,
+    pub(crate) list_scrolled: list_motion::Scrolled,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -782,6 +786,8 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            list_moves: std::cell::Cell::new(false),
+            list_scrolled: list_motion::Scrolled::default(),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1394,6 +1400,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_drops();
     changed |= app.say_recordings();
     app.reveal_across();
+    // Before a row is looked for by its name, which this may change.
+    changed |= list_motion::tick(app, tx);
     app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
@@ -1916,8 +1924,11 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
-        if !Arc::ptr_eq(&before, &self.view.shell) {
-            self.list_news();
+        let shell = &self.view.shell;
+        if !Arc::ptr_eq(&before, shell) {
+            // A list that is there and that a server goes on telling of.
+            let told = before.loaded && shell.loaded && !before.copied && !shell.copied;
+            self.list_news(told && before.lists == shell.lists);
         }
         self.outbox_heard();
         self.settle_unanswered();
