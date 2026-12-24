@@ -216,9 +216,14 @@ fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> 
         .pb(6.0)
         .child(el().key(before))
         .child(field(look, main, chat, thread))
-        // Before the line, whose other buttons stay over what closes a list.
+        // Before the line, whose other buttons stay over what closes a list. The line has a key, so
+        // that its buttons keep their place, and the keyboard, when a list comes or goes.
         .children(list.into_iter().flatten())
-        .child(choose::line(look, main, Some(thread), true, false).mx(INSET))
+        .child(
+            choose::line(look, main, Some(thread), true, false)
+                .key("side-line")
+                .mx(INSET),
+        )
         .on_key(choose::key)
 }
 
