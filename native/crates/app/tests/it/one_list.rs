@@ -549,7 +549,8 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
                 runtime.key(KeyEvent::from(Key::Backspace));
             }
         } else {
-            let named = listed.iter().filter(|one| *one == "Lighthouse").count();
+            let here = |one: &&String| *one == "Lighthouse" || one.starts_with("Lighthouse, ");
+            let named = listed.iter().filter(here).count();
             assert_eq!(named, 1, "{listed:?}");
         }
     }

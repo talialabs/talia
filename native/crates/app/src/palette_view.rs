@@ -551,7 +551,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
         .key(row_key(index, &entry.command))
         .role("option")
         .checked(lit)
-        .label(name)
+        .label(entry.spoken())
         .min_h(32.0)
         .px(8.0)
         .py(6.0)
@@ -568,6 +568,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             keys,
             more,
         } => {
+            let under = match &entry.machine {
+                Some(machine) if under.is_empty() => machine,
+                _ => under,
+            };
             let words = grow()
                 .child(title(look, entry))
                 .children((!under.is_empty()).then(|| dim(look, under)));
@@ -581,12 +585,17 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 )
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
-        Shape::Project { root } => line
-            .child(match &entry.command {
+        Shape::Project { root } => {
+            let under = match &entry.machine {
+                Some(machine) => format!("{machine} \u{b7} {root}"),
+                None => root.clone(),
+            };
+            line.child(match &entry.command {
                 Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
                 _ => el(),
             })
-            .child(grow().child(title(look, entry)).child(dim(look, root))),
+            .child(grow().child(title(look, entry)).child(dim(look, &under)))
+        }
         Shape::Recent {
             provider,
             branch,
