@@ -4,7 +4,7 @@ use rune::{El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, mem
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, quotes};
 use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
@@ -169,7 +169,13 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 && app
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
-            if !news {
+            let now = app.time();
+            let quote = { app.main_with_mut(pane) }
+                .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
+            if quote {
+                tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
+            }
+            if !news && !quote {
                 tx.live_only();
             }
         })

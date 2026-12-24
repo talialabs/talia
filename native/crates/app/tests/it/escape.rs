@@ -113,7 +113,7 @@ fn lists_of(runtime: &Runtime<App>) -> BTreeSet<String> {
 }
 
 /// A turn of the open thread runs, whatever the scene shows. False where no thread is open.
-fn run_a_turn(runtime: &mut Runtime<App>) -> bool {
+pub(crate) fn run_a_turn(runtime: &mut Runtime<App>) -> bool {
     runtime.update(|app, _| {
         let Some(main) = app.main_mut() else { return };
         let Some(thread) = &mut main.view.thread else {

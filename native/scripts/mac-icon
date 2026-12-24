@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Draws the pictures of the Mac app's icon, native/icon/talia.iconset, from assets/icon.svg:
+#   native/scripts/mac-icon [an icon of docs/design/logo: icon | icon-open | icon-ta]
+#
+# assets/icon.svg is the app's icon everywhere: the Linux package has the file itself. With a name, that
+# icon of docs/design/logo is copied there first, so this one call changes the icon.
+#
+# The pictures are kept in git, because a Mac has no tool that draws an SVG the same everywhere; mac-app
+# makes the .icns of them. The drawing is done by sharp, from upstream's checkout (scripts/upstream-env.sh).
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+logo=$here/docs/design/logo
+[ $# = 0 ] || cp "$logo/$1.svg" "$here/assets/icon.svg"
+# Its drawing for 32 pixels and less, where there is one, is found by what the icon is a copy of.
+small=$here/assets/icon.svg
+for file in "$logo"/icon*.svg; do
+  if cmp -s "$file" "$here/assets/icon.svg" && [ -f "${file%.svg}-small.svg" ]; then small=${file%.svg}-small.svg; fi
+done
+. "$here/scripts/upstream-env.sh"
+sharp=$(find "$TALIA_UPSTREAM/node_modules/.pnpm" -maxdepth 1 -name 'sharp@*' | sort | head -1)/node_modules/sharp
+out=$here/native/icon/talia.iconset
+mkdir -p "$out"
+node --input-type=module - "$sharp" "$here/assets/icon.svg" "$small" "$out" <<'NODE'
+import fs from "node:fs";
+import { createRequire } from "node:module";
+const [sharpAt, icon, small, out] = process.argv.slice(2);
+const sharp = createRequire(`${sharpAt}/package.json`)(sharpAt);
+const drawing = (file) => fs.readFileSync(file, "utf8").replace(/<svg[^>]*>|<\/svg>/g, "");
+for (const points of [16, 32, 128, 256, 512]) {
+  for (const scale of [1, 2]) {
+    const size = points * scale;
+    // Apple's measure for an icon in the Dock: 824 of 1024, with nothing around it.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
+      <g transform="translate(100 100) scale(12.875)">${drawing(size <= 32 ? small : icon)}</g></svg>`;
+    const file = `${out}/icon_${points}x${points}${scale === 2 ? "@2x" : ""}.png`;
+    await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toFile(file);
+  }
+}
+NODE

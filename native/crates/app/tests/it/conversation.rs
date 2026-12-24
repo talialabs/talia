@@ -89,7 +89,9 @@ fn retry_on_the_row_hears_no_press_as_it_comes_up_and_sends_once() {
     assert_eq!(called(&runtime, sent), Vec::<Value>::new());
     wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "retry");
-    // Under way: a second press does nothing.
+    // Under way: a second press does nothing, at once and later than a double one.
+    click(&mut runtime, "retry");
+    runtime.frame(1.0);
     click(&mut runtime, "retry");
     let asked = called(&runtime, sent);
     let [message] = &asked[..] else {
@@ -110,6 +112,21 @@ fn retry_on_the_row_hears_no_press_as_it_comes_up_and_sends_once() {
     let main = runtime.state.main_mut().expect("the main screen");
     let answer = Ok(json!({}));
     main.heard(Event::Answered { number, answer });
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent).len(), 1);
+}
+
+#[test]
+fn retry_takes_no_second_press_of_a_double_one_that_began_as_it_came_up() {
+    let mut runtime = scene("run-failed");
+    let sent = actions(&runtime).len();
+    runtime.frame(0.3);
+    click(&mut runtime, "retry");
+    // It has been there long enough now, and this is still the second of two quick presses.
+    runtime.frame(0.3);
+    click(&mut runtime, "retry");
+    assert_eq!(called(&runtime, sent), Vec::<Value>::new());
     wait_out_a_double_click(&mut runtime);
     click(&mut runtime, "retry");
     assert_eq!(called(&runtime, sent).len(), 1);

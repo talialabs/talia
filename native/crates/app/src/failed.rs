@@ -10,17 +10,19 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::{actions, keys, pane_view};
 
-/// A "Retry" starts a run and comes up by itself, under a resting pointer too: it hears the
-/// pointer only once it has been there for the time of a double click, and then once. A press begun
-/// on the Retry of one run cannot end on that of another.
+/// A "Retry" starts a run and comes up by itself, under a resting pointer too: the pointer's press
+/// goes through [`keys::meant_for`], and only once it has been there for the time of a double
+/// click. A press begun on the Retry of one run cannot end on that of another.
 pub(crate) fn presses(
     button: El,
     run: &str,
     pane: PaneId,
-    act: impl Fn(&mut Main) + 'static,
+    act: impl Fn(&mut Main) + Clone + 'static,
 ) -> El {
     let (came, pressed) = (run.to_owned(), run.to_owned());
-    let send = keys::answers(move |app| {
+    let pointed = keys::meant_for(act.clone());
+    // Without the pointer: not while a list, a dialog or the details card lies over the window.
+    let keyed = keys::answers(move |app| {
         if let Some(main) = app.main_mut() {
             act(main);
         }
@@ -35,13 +37,15 @@ pub(crate) fn presses(
             });
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
+            if tx.press_point().is_none() {
+                return keyed(app, tx);
+            }
             let (clock, double) = (tx.clock(), tx.double_click_interval());
-            let meant = tx.press_point().is_none()
-                || pane_view::act_in(app, pane, |app| {
-                    (app.main_mut()).is_some_and(|main| main.takes_retry(&pressed, clock, double))
-                });
-            if meant {
-                send(app, tx);
+            let been = pane_view::act_in(app, pane, |app| {
+                (app.main_mut()).is_some_and(|main| main.takes_retry(&pressed, clock, double))
+            });
+            if been {
+                pointed(app, tx);
             }
         });
     actions::pinned(run, button)
