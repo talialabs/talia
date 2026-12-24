@@ -352,6 +352,29 @@ fn a_new_thread_from_a_heading_starts_in_its_group() {
     assert_eq!(launch.payload["group"]["id"], "g-lamps");
 }
 
+/// The machine's switch is off by now: the thread starts in no group, and the page names none.
+#[test]
+fn a_new_thread_names_no_group_where_the_groups_are_off() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    heading_menu(&mut runtime, "Lamps, 2");
+    choose(&mut runtime, "New thread in group");
+    settle(&mut runtime);
+    let named = |runtime: &Runtime<App>| {
+        let elements = runtime.elements().into_iter();
+        let mut texts = elements.filter_map(|one| one.text.clone());
+        texts.any(|text| text == "In group Lamps")
+    };
+    assert!(named(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["threadGroupsEnabled"] = json!(false);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(!named(&runtime));
+}
+
 #[test]
 fn with_groups_the_numbers_beside_the_rows_count_as_the_list_is_drawn() {
     let (mut runtime, _folder) = apart("thread-groups");

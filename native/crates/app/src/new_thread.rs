@@ -2,6 +2,7 @@
 //! work. The web app's `DraftHeroHeadline` above its composer.
 
 use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::thread_groups;
 use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
@@ -247,6 +248,24 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .children(starts_view::no_project(look, main))
         .children([starts_view::add_project(look)])
         .on_key_preview(list_key);
+    // Where the groups are off the thread starts in none.
+    let on = thread_groups::enabled(main.server_config().value());
+    let group = draft.row.group.as_ref().filter(|_| on).map(|member| {
+        row()
+            .key("in-group")
+            .max_w(PROJECTS)
+            .pt(8.0)
+            .gap(6.0)
+            .items_center()
+            .justify_center()
+            .child(icon(&icons::LIST_TREE, 16.0).color(look.muted))
+            .child(
+                text(format!("In group {}", member.group.name))
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate(),
+            )
+    });
     col()
         .shrink()
         .min_h(0.0)
@@ -254,6 +273,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .px(COLUMN_PAD)
         .pb(16.0)
         .child(list)
+        .children(group)
 }
 
 /// Where the thread will work: the folder or a new worktree, and the branch.
