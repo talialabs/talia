@@ -58,6 +58,7 @@
     let wallSeen = false;
     let live = false; // the canvas has taken over from the drawings
     const see = () => {
+      if (!big) return; // an event came before the first measuring
       const x = at ? at.x : innerWidth / 2;
       const y = at ? at.y : innerHeight / 2;
       if (scrollY < room * .5) {
@@ -92,9 +93,6 @@
       ask();
     };
     dark.addEventListener("change", () => ask());
-
-    // The live count woke some of the wall, or put some to sleep. The canvas follows when their lids have moved.
-    addEventListener("wall", () => setTimeout(() => { place(); ask(); }, 400));
 
     let asked = 0;
     let moved = false;

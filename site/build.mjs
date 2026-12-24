@@ -25,7 +25,10 @@ const add = (file, content = readFileSync(join(src, file))) => {
   writeFileSync(join(out, names[file]), content);
 };
 
-for (const file of ["archivo.woff2", "app-light.webp", "app-dark.webp", "app-narrow-light.webp", "app-narrow-dark.webp", "page.js", "status.js"]) add(file);
+for (const file of ["archivo.woff2", "page.js"]) add(file);
+// Under one name each: the worker puts those of the newest version in their place.
+mkdirSync(join(out, "app"), { recursive: true });
+for (const look of ["light", "dark", "light-narrow", "dark-narrow"]) copyFileSync(join(src, `app/${look}.webp`), join(out, `app/${look}.webp`));
 add("style.css", fill(read("style.css")));
 copyFileSync(join(src, "archivo-LICENSE.txt"), join(out, "a/archivo-LICENSE.txt"));
 
@@ -48,13 +51,11 @@ names.shapes = `<svg class="shapes" aria-hidden="true"><defs>
 // The wall: one mark for each call of the web app, open if talia answers it
 const { areas, counted } = JSON.parse(readFileSync(join(here, "numbers.json"), "utf8"));
 const awake = `<svg viewBox="-4 -4 72 72"><use class="p" href="#u"/><use class="q" href="#l"/><g transform="translate(41.5 28.75) rotate(-26.565)"><g class="d"><use href="#b"/><g class="i"><use href="#i"/></g></g></g></svg>`;
-const shut = awake.replace("<svg ", '<svg class="shut" '); // whole, so that the live count can wake it
+const shut = awake.replace("<svg ", '<svg class="shut" ');
 names.wall = areas.map(([, answered, all]) => awake.repeat(answered) + shut.repeat(all - answered)).join("\n");
 const sum = (at) => areas.reduce((n, area) => n + area[at], 0);
 names.answered = String(sum(1));
 names.all = String(sum(2));
-const missing = sum(2) - sum(1);
-names.missing = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][missing] ?? String(missing);
 names.counted = counted;
 
 for (const page of ["index.html", "404.html"]) writeFileSync(join(out, page), fill(read(page)));

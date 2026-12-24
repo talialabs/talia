@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Tries `release-key` on a Mac of GitHub's as its owner will use it, in a terminal, with stand-ins for GitHub and for Apple's answer:
+that it sends the right things by their input only, says every no before it sends anything, and leaves nothing behind.
+
+  native/scripts/cut/release-key-trial
+"""
+import base64, os, pty, re, signal, subprocess, sys, tempfile, time
+
+if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") != "true":
+    sys.exit("only on GitHub's Mac")
+HERE = os.path.dirname(os.path.abspath(__file__))
+top = tempfile.mkdtemp()
+home, state, tools, temp = (f"{top}/{name}" for name in ("home", "state", "bin", "temp"))
+for folder in (f"{home}/Desktop", f"{home}/Downloads", f"{state}/secrets", tools, temp):
+    os.makedirs(folder)
+ISSUER, REQUEST = "01234567-89ab-cdef-0123-456789abcdef", f"{home}/Desktop/talia.certSigningRequest"
+LOGIN, CERTIFICATE = f"{home}/Downloads/AuthKey_ABCDE12345.p8", f"{home}/Downloads/developerID_application.cer"
+
+
+def put(name, text, mode=0o755):
+    with open(name, "w") as file:
+        file.write(text)
+    os.chmod(name, mode)
+
+
+put(f"{tools}/gh", f"""#!/bin/bash
+S={state}
+echo "gh $*" >>$S/called; env >>$S/called
+case "$1 $2" in
+  "auth status") ;;
+  "api "*) case $2 in
+    */environments/release) cat $S/open ;;
+    */deployment-branch-policies) cat $S/branches ;;
+    */git/ref/heads/signing) cat $S/head ;;
+    */rules/branches/signing) case "$4" in *ruleset_id*) cat $S/ids ;; *) cat $S/rules ;; esac ;;
+    */rulesets/7) cat $S/bypass ;;
+    */environments/release/secrets) ls $S/secrets | xargs ;;
+    *) exit 1 ;; esac ;;
+  "secret set") [ ! -e $S/away ] || exit 1; [ ! -e $S/slow ] || sleep 60; cat >"$S/secrets/$3" ;;
+  *) exit 1 ;;
+esac
+""")
+put(f"{tools}/xcrun", f"""#!/bin/bash
+echo "xcrun $*" >>{state}/called; env >>{state}/called
+[ "$1" != --find ] || exit 0
+[ ! -e {state}/refused ] || echo "Error: HTTP status code: 401. Unauthenticated" >&2
+echo "private history"; [ ! -e {state}/refused ]
+""")
+with open(f"{HERE}/release-key") as file:
+    script = file.read()
+other = re.sub(r"^PATH=/usr/bin", f"PATH={tools}:/usr/bin", script, flags=re.M)
+assert other != script
+put(f"{top}/release-key", other)
+count = 0
+
+
+def locks(opened="true false", branches="branch signing", rules="creation deletion non_fast_forward update", head="1" * 40, bypass="active 0", ids="7"):
+    for name, text in (("ids", ids), ("open", opened), ("branches", branches), ("rules", rules), ("head", head), ("bypass", bypass)):
+        put(f"{state}/{name}", text + "\n", 0o644)
+
+
+def files():
+    return sorted(os.path.join(at, name) for folder in (home, temp) for at, _, names in os.walk(folder) for name in names)
+
+
+def run(*given, answers=(), stop_at=None):
+    """In a terminal. Answers its code and what stood on the screen."""
+    pid, terminal = pty.fork()
+    if not pid:
+        os.environ.update(HOME=home, TMPDIR=temp)
+        os.execv("/bin/bash", ["/bin/bash", f"{top}/release-key", *given])
+    said, answers = b"", list(answers)
+    while True:
+        try:
+            piece = os.read(terminal, 4096)
+        except OSError:
+            break
+        if not piece:
+            break
+        said += piece
+        if answers and re.search(answers[0][0].encode(), said):
+            os.write(terminal, answers.pop(0)[1].encode() + b"\n")
+        if stop_at and stop_at.encode() in said:
+            stop_at = None
+            time.sleep(1)
+            os.killpg(os.getpgid(pid), signal.SIGINT)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), said.decode()
+
+
+def check(right, what, said=""):
+    global count
+    if not right:
+        sys.exit(f"::error::release-key-trial: {what}\n{said}")
+    count += 1
+    print(f"ok      {what}")
+
+
+def no(words, *given, **more):
+    before = {name: open(f"{state}/secrets/{name}").read() for name in os.listdir(f"{state}/secrets")}
+    there = files()
+    code, said = run(*given, **more)
+    after = {name: open(f"{state}/secrets/{name}").read() for name in os.listdir(f"{state}/secrets")}
+    check(code == 1 and words in said and before == after and there == files(), f"no, and nothing was sent or left: {words}", said)
+
+
+def openssl(*given, **more):
+    return subprocess.run(["/usr/bin/openssl", *given], check=True, capture_output=True, **more).stdout
+
+
+def certificate(name, team="KMW2MBWU83", key=None, days="400"):
+    put(f"{top}/c.cnf", f"[req]\ndistinguished_name=who\nprompt=no\n[who]\nCN={name}\nOU={team}\n", 0o644)
+    put(f"{top}/c.pem", key or openssl("genrsa", "2048").decode(), 0o600)
+    openssl("req", "-x509", "-new", "-key", f"{top}/c.pem", "-days", days, "-config", f"{top}/c.cnf", "-outform", "der", "-out", CERTIFICATE)
+
+
+for change, words in ((dict(opened="true true"), "is not locked"), (dict(opened="false false"), "is not locked"), (dict(branches="branch main,branch signing"), "is open to something else"),
+                      (dict(rules="deletion non_fast_forward update"), "no rule against: creation"), (dict(rules=""), "no rule against: creation"),
+                      (dict(rules="creation deletion non_fast_forward"), "no rule against: update"), (dict(head=""), "there is no branch signing"),
+                      (dict(bypass="active 1"), "may go past"), (dict(bypass="evaluate 0"), "may go past"),
+                      (dict(bypass="active unknown"), "may go past"), (dict(ids=""), "does not say where the rules"), (dict(ids="8"), "GitHub did not answer (rulesets/8)")):
+    locks(**change)
+    no(words, "request")
+locks()
+put(f"{state}/away", "")
+no("GitHub did not take SIGNING_KEY", "request")
+os.remove(f"{state}/away")
+put(f"{state}/slow", "")
+there = files()
+code, said = run("request", stop_at="The locks at GitHub are on")
+check(code != 0 and not os.listdir(f"{state}/secrets"), "stopped while it sends: nothing arrived", said)
+check(files() == there, "and nothing is left on the Mac", str(files()))
+os.remove(f"{state}/slow")
+
+code, said = run("request")
+check(code == 0, "a new key", said)
+key = open(f"{state}/secrets/SIGNING_KEY").read()
+check(openssl("pkey", "-pubout", input=key.encode()) == openssl("req", "-in", REQUEST, "-noout", "-pubkey"), "the request is for the key that GitHub has")
+check(files() == [REQUEST], "nothing but the request is on the Mac", str(files()))
+no("is there already", "request", answers=[("Type 'new'", "new")])
+no("nothing was changed", "request", answers=[("Type 'new'", "")])
+
+openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", f"{top}/ec.pem")
+put(LOGIN, openssl("pkcs8", "-topk8", "-nocrypt", "-in", f"{top}/ec.pem").decode(), 0o600)
+named, issuer = "Developer ID Application: Trial (KMW2MBWU83)", ("Issuer ID", ISSUER)
+certificate(named)
+no("was not made with your request", "store", CERTIFICATE, LOGIN)
+certificate("Apple Development: Trial", key=key)
+no("another kind", "store", CERTIFICATE, LOGIN)
+certificate(named, team="OTHER12345", key=key)
+no("another team", "store", CERTIFICATE, LOGIN)
+certificate(named, key=key, days="10")
+no("has expired, or does so", "store", CERTIFICATE, LOGIN)
+no("is no certificate", "store", LOGIN, LOGIN)
+certificate(named, key=key)
+no("no key of Apple's", "store", CERTIFICATE, REQUEST, answers=[("Key ID", "ABCDE12345")])
+no("that is no Issuer ID", "store", CERTIFICATE, LOGIN, answers=[("Issuer ID", "nonsense")])
+put(f"{state}/refused", "")
+no("Apple did not take this login", "store", CERTIFICATE, LOGIN, answers=[issuer])
+os.remove(f"{state}/refused")
+code, said = run("store", CERTIFICATE, LOGIN, answers=[("Issuer ID", f" {ISSUER.upper()} "), (r"\[y/N\]", "y")])
+check(code == 0 and "private history" not in said, "both are sent", said)
+sent = {name: open(f"{state}/secrets/{name}", "rb").read() for name in os.listdir(f"{state}/secrets")}
+check(sorted(sent) == ["NOTARY_ISSUER", "NOTARY_KEY", "NOTARY_KEY_ID", "SIGNING_CERTIFICATE", "SIGNING_KEY"], "the five that sign.yml asks for", str(sorted(sent)))
+check(base64.b64decode(sent["SIGNING_CERTIFICATE"]) == open(CERTIFICATE, "rb").read() and b"\n" not in sent["SIGNING_CERTIFICATE"], "the certificate as it was")
+check(sent["NOTARY_ISSUER"] == ISSUER.encode() and sent["NOTARY_KEY_ID"] == b"ABCDE12345", "both numbers")
+check(not os.path.exists(LOGIN), "Apple's key is deleted when that is wanted")
+
+called = open(f"{state}/called").read()
+check(called.count("secret set") >= 6 and "PRIVATE KEY" not in called, "no program was given a key by its words or its environment")
+for name in ("SIGNING_KEY", "NOTARY_KEY"):
+    check(sent[name].decode().splitlines()[1] not in called + said, f"{name} was never to be seen")
+print(f"release-key-trial: {count} passed")

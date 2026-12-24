@@ -1,5 +1,7 @@
 # The hourly cut: versions of the Mac app from `next`
 
+**Going out of use**: versions.md is the way after it. This one is taken away when the first version of that one is in the app.
+
 Every hour the newest merged commit of `next` becomes the next version, 0.1.0-rehearsal.N, in the folder a Mac takes its
 updates from. The whole suite (`task.yml`) runs every four hours only, so a version may have passed no more than the
 short trial of its package; while the last complete run is red there is none. A cut is never published; releases
