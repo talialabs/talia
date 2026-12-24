@@ -205,6 +205,21 @@ pub fn recording(app: &mut App, dark: bool) {
     told(main, partial);
 }
 
+/// The words so far in an empty message field.
+pub fn into_empty(app: &mut App, dark: bool) {
+    ready(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.press_dictation();
+    main.hear_microphone();
+    let partial = Heard::Partial {
+        committed: "Before the release, check that the upload keeps".to_owned(),
+        tentative: " its retry button".to_owned(),
+    };
+    told(main, partial);
+}
+
 pub fn transcribing(app: &mut App, dark: bool) {
     recording(app, dark);
     if let Some(main) = app.main_mut() {

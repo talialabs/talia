@@ -91,9 +91,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .spellcheck(true)
         .label("Message")
         .placeholder(
-            main.prompt_suggestion()
+            dictation_view::hint(main)
+                .or(main.prompt_suggestion())
                 .unwrap_or_else(|| placeholder(main)),
         )
+        .caret_color(dictation_view::caret(&look, main))
         .plain()
         .width(None)
         .auto_grow(1, 10)
@@ -193,7 +195,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .grow(1.0)
                         .flex_basis(FIELD_LEAST)
                         .min_w(0.0)
-                        .child(field),
+                        .children(dictation_view::in_field(look, main, field)),
                 )
                 .child(
                     row()

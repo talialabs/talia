@@ -321,6 +321,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("dictation-dark", |app| {
         dictation_scenes::recording(app, true)
     }),
+    ("dictation-empty", |app| {
+        dictation_scenes::into_empty(app, false)
+    }),
+    ("dictation-empty-dark", |app| {
+        dictation_scenes::into_empty(app, true)
+    }),
     ("dictation-failed", |app| {
         dictation_scenes::failed(app, false)
     }),

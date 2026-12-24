@@ -227,7 +227,7 @@ fn the_microphone_finishes_or_gives_up_while_it_records() {
     right(&mut runtime, "dictate");
     assert_eq!(
         entries(&runtime),
-        ["Finish voice input", "Cancel voice input"]
+        ["Stop voice input", "Cancel voice input"]
     );
     take(&mut runtime, "Cancel voice input");
     assert!(main_of(&runtime).dictating().is_none());
@@ -238,7 +238,7 @@ fn the_microphone_finishes_or_gives_up_while_it_records() {
     right(&mut runtime, "comment-dictate");
     assert_eq!(
         entries(&runtime),
-        ["Finish voice input", "Cancel voice input"]
+        ["Stop voice input", "Cancel voice input"]
     );
     take(&mut runtime, "Cancel voice input");
     assert!(main_of(&runtime).dictating_comment().is_none());

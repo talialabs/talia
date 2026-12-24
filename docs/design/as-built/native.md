@@ -1722,10 +1722,21 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 `app/src/dictation_view.rs` (the button, the live words, Settings → Voice).
 `client/tests/upstream/dictation.mjs` records the web app's own code.
 
-- The microphone is open exactly while the button says "Finish voice input".
+- The microphone is open exactly while the button says "Stop voice input".
   Stopping, sending, another thread or server, a settings page and a closed window
   close it, and the tick closes it for anything else the open screen does not show.
   On macOS the system's question comes first; nothing is open until it is allowed.
+- The button is 32 wide in every state, because Send stands beside it.
+- The words so far stand in the message field while its draft is empty
+  (`app/dictation/live_words.rs`, `dictation_view::in_field`), else in a box over
+  it; comments always have the box. They are a drawing in the field's place: the
+  draft does not have them, and what is sent is read from the draft, which gets
+  the final transcript. The field is pinned over their height and has no
+  placeholder and no caret meanwhile. Rune plays no entrance for what no key or
+  press caused, so the fade is reckoned from the clock and drawn at 30 pictures a
+  second, only while a word fades. One text with coloured ranges, not a box a word:
+  lines break as in the field and right-to-left words keep their order. With
+  reduced motion the words are there at once (refurnish shows none).
 - Words stay with what they were said for. If an agent has asked or a question
   has gone meanwhile, they are kept there or with the message, and not sent. A
   send that waits for them is dropped if an approval has appeared since. Return

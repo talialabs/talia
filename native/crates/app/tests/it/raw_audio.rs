@@ -243,7 +243,7 @@ fn the_recording_is_attached_as_a_file_and_no_service_hears_it() {
     assert_eq!(label(&runtime).as_deref(), Some("Record audio"));
     click(&mut runtime, "dictate");
     assert_eq!(mic.open.get(), 1);
-    assert_eq!(label(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(label(&runtime).as_deref(), Some("Stop voice input"));
     assert!(files(&runtime).is_empty());
     click(&mut runtime, "dictate");
     assert_eq!(mic.open.get(), 0);

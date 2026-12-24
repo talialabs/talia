@@ -34,6 +34,7 @@ mod comment;
 mod engines;
 mod field;
 mod key_form;
+mod live_words;
 mod mic_test;
 mod raw_audio;
 mod recording_chip;
@@ -45,6 +46,7 @@ use comment::{Note, Then};
 pub use engines::{Browser, ModelTest, TryPhase};
 pub use field::Press;
 pub use key_form::KeyForm;
+pub use live_words::{LiveWords, PALE};
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
 pub use words::{Book, SHARED as SHARED_WORDS};
 
@@ -206,8 +208,8 @@ struct Run {
     phase: Phase,
     open: Option<Open>,
     partial: Option<(String, String)>,
-    /// The last three levels, the newest last.
-    levels: [f32; 3],
+    /// The same as an empty field draws them.
+    words: LiveWords,
     /// The levels of the line over the composer, [`LINE`] of them at most, the newest last.
     line: Vec<f32>,
     /// The message is to be sent, or queued, once it has the words.
@@ -242,7 +244,6 @@ impl Run {
                 .partial
                 .as_ref()
                 .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
-            levels: self.levels,
             line: &self.line,
             cleaning: self.raw.is_some(),
         }
@@ -283,7 +284,6 @@ pub struct Dictating<'a> {
     pub phase: &'a Phase,
     /// The words so far, the sure ones and the rest.
     pub partial: Option<(&'a str, &'a str)>,
-    pub levels: [f32; 3],
     pub line: &'a [f32],
     /// The words are heard and being cleaned.
     pub cleaning: bool,
@@ -972,7 +972,7 @@ impl Main {
             phase: Phase::Preparing,
             open: None,
             partial: None,
-            levels: [0.0; 3],
+            words: LiveWords::default(),
             line: Vec::new(),
             send: None,
             left: false,
@@ -1130,10 +1130,7 @@ impl Main {
         let samples =
             std::mem::take(&mut *open.sound.lock().unwrap_or_else(PoisonError::into_inner));
         let heard = open.capture.push(&samples, 1);
-        for level in &heard.levels {
-            run.levels = [run.levels[1], run.levels[2], *level];
-            run.line.push(*level);
-        }
+        run.line.extend(&heard.levels);
         run.line.drain(..run.line.len().saturating_sub(LINE));
         let number = run.number;
         let audio = run.audio.is_some();
@@ -1508,6 +1505,7 @@ impl Main {
             }
             return;
         }
+        let now = self.time_noted();
         let Some(run) = &mut self.dictation.run else {
             return;
         };
@@ -1519,7 +1517,10 @@ impl Main {
             Heard::Partial {
                 committed,
                 tentative,
-            } => run.partial = Some((committed, tentative)),
+            } => {
+                run.words.hear(&committed, &tentative, now);
+                run.partial = Some((committed, tentative));
+            }
             Heard::Transcript(transcript) => self.transcribed(transcript),
             Heard::Cleaned(cleaned) => self.cleaned(cleaned),
             Heard::Failed(failure) => {
@@ -1777,6 +1778,7 @@ impl Main {
         let mut changed = self.hear_permission();
         changed |= self.hear_microphone();
         changed |= self.end_a_long_recording();
+        changed |= self.move_live_words(now, tx);
         // Nothing records that the open screen does not show.
         let opening = self.dictation.run.as_ref();
         let opening = opening.is_some_and(|run| run.permission.is_some());
@@ -1874,7 +1876,7 @@ mod tests {
             phase: Phase::Transcribing,
             open: None,
             partial: None,
-            levels: [0.0; 3],
+            words: LiveWords::default(),
             line: Vec::new(),
             send: None,
             left: false,

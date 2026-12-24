@@ -31,9 +31,9 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
     let phase = shown.as_ref().map(|shown| shown.phase);
     let (name, said) = match phase {
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access"),
-        Some(Phase::Recording) => ("Finish voice input", "Recording"),
+        Some(Phase::Recording) => ("Stop voice input", "Recording"),
         Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…"),
-        Some(Phase::Transcribing) => ("Transcribing", "Transcribing…"),
+        Some(Phase::Transcribing) => ("Transcribing…", "Transcribing…"),
         Some(Phase::Failed { message, again }) => {
             let name = if *again {
                 "Retry transcription"
