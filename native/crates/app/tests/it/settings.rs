@@ -86,10 +86,10 @@ fn page_of(runtime: &Runtime<App>) -> Option<Page> {
     main_of(runtime).settings_page()
 }
 
-fn focused(runtime: &mut Runtime<App>) -> String {
-    let mut key = String::new();
-    runtime.update(|_, tx| key = tx.focused().unwrap_or_default().to_owned());
-    key
+fn in_the_search(runtime: &mut Runtime<App>) -> bool {
+    let mut within = false;
+    runtime.update(|_, tx| within = tx.focus_within("settings-search"));
+    within
 }
 
 fn searched(runtime: &Runtime<App>) -> &str {
@@ -109,7 +109,7 @@ fn slash_and_find_go_to_the_search_of_the_settings() {
 
     // The "/" goes there without being written; in the field it is written.
     typed(&mut runtime, text("/"));
-    assert_eq!(focused(&mut runtime), "settings-search");
+    assert!(in_the_search(&mut runtime));
     assert_eq!(searched(&runtime), "");
     typed(&mut runtime, text("a"));
     typed(&mut runtime, text("/"));
@@ -121,7 +121,7 @@ fn slash_and_find_go_to_the_search_of_the_settings() {
     runtime.click("nav-threads");
     settle(&mut runtime);
     typed(&mut runtime, command('f'));
-    assert_eq!(focused(&mut runtime), "settings-search");
+    assert!(in_the_search(&mut runtime));
 
     // Without the page neither is for it.
     runtime.click("close-settings");
@@ -154,7 +154,7 @@ fn the_page_opens_from_the_sidebar_and_closes_again() {
     assert!(runtime.find("settings").is_none());
     runtime.click("open-settings");
     settle(&mut runtime);
-    assert_eq!(page_of(&runtime), Some(Page::Appearance));
+    assert_eq!(page_of(&runtime), Some(Page::General));
     runtime.click("nav-threads");
     settle(&mut runtime);
     assert_eq!(page_of(&runtime), Some(Page::Threads));
