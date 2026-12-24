@@ -1694,6 +1694,25 @@ thread in" takes the shown thread's server or the group's own; "Send and go to
 next" and "Back" stay on one server. Message matches of several servers are
 taken in turn in the sidebar (the web app's own order is not checked).
 
+## Recent searches
+
+The empty search field offers the last searches and "Clear search history" in place of the
+threads, while the field, a button beside it or the list has the keyboard
+(`app/src/app/search_history.rs`, `find_view::recents`; `client/src/search_history.rs`, held to the
+web's own `searchQueryHistory.ts` by `tests/upstream/search-history.mjs`). As the web app keeps
+them: ten, the newest first, each once, one list for the device whatever server found what, in
+`thread-search-history.json`; only the typed words. Words are kept on the cross, on Escape, on
+Return that opens or finds nothing, and on opening a result, not while typing. Arrows light a line
+and Return searches for it again; Escape on the list leaves for the message field. A list that
+cannot be written is held until the app is closed.
+
+What surprised: an element that goes away with the keyboard on it says nothing of losing it, so
+"Clear search history" puts that right itself. The kit's clear button is no stop of Tab, so the
+field's cross is a button of our own in its trailing slot (the workflows filter still has the kit's).
+
+Not checked: no picture was taken (narrow and large text are held by tests); two windows of one app
+see each other's searches only when the field gets the keyboard anew.
+
 ## Dictation
 
 `client/src/dictation.rs` and `dictation/` (the calls, the live stream, the
