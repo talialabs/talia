@@ -106,7 +106,8 @@ fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let lines = takeable(main);
     let at = lit(main, &lines);
     if event.key == Key::Enter {
-        if let Some(line) = lines.get(at.unwrap_or(0)) {
+        // With nothing lit, nobody has chosen a branch.
+        if let Some(line) = at.and_then(|at| lines.get(at)) {
             take(app, line, tx);
         }
         return true;

@@ -250,3 +250,26 @@ fn a_branch_is_reached_with_the_keys() {
     );
     in_the_field(&runtime);
 }
+
+#[test]
+fn return_takes_no_branch_while_none_is_lit() {
+    let mut runtime = scene("tools");
+    // As with a detached HEAD: what is checked out is none of the listed.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        let mut listed = (*view.branches).clone();
+        listed.1.retain(|branch| !branch.current);
+        for branch in &mut listed.1 {
+            branch.name = format!("other-{}", branch.name);
+        }
+        view.branches = std::sync::Arc::new(listed);
+        main.show_at_once(view);
+    });
+    shortcut(&mut runtime, 'g');
+    assert!(runtime.find("branch:other-main").is_some());
+    let before = actions(&runtime).len();
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(actions(&runtime).len(), before, "nobody chose a branch");
+    assert!(runtime.find("ref-search").is_some(), "the list stays");
+}
