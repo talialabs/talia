@@ -9,8 +9,11 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::notices::Notice;
 use talia_native::app::settings::Page;
+use talia_native::issues_scenes;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Action;
+use talia_native_client::News;
+use talia_native_client::Refusal;
 use talia_native_client::Store;
 use talia_native_client::alerts::Facts;
 use talia_native_client::client::Event;
@@ -20,6 +23,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Thread;
 
+use crate::commits;
 use crate::window::{actions, toast, toasted};
 use crate::{FRAME, settle};
 
@@ -137,7 +141,8 @@ fn a_message_goes_after_five_seconds_but_not_under_the_pointer() {
 #[test]
 fn a_message_over_a_tab_of_a_pull_request_takes_the_press_until_it_is_closed() {
     NOW.set(scenes::NOW);
-    let mut runtime = crate::scene_timed("pull-description", clock);
+    // Narrow enough that the tabs beside the list stand under the message: it is 43% of the window.
+    let mut runtime = crate::scene_in("pull-description", (1100.0, SIZE.1), clock);
     let tab = keyed_by(&runtime, "pull-tab-timeline").rect;
     let (x, y) = (tab[0] + tab[2] / 2.0, tab[1] + tab[3] / 2.0);
     let main = runtime.state.main_mut().expect("a window");
@@ -629,4 +634,104 @@ fn undo_is_an_icon_where_its_word_has_no_room() {
             }
         }
     }
+}
+
+/// What T3 Code leaves on screen until it is closed (`timeout: 0`): a failed commit or push
+/// (`GitActionsControl.tsx`, "Action failed").
+#[test]
+fn a_failed_commit_is_said_until_it_is_closed() {
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_timed("commit", clock);
+    commits::click(&mut runtime, "commit-message");
+    runtime.key(KeyEvent::from(Key::Text("Horn".to_owned())));
+    settle(&mut runtime);
+    commits::click(&mut runtime, "commit-submit");
+    let (number, _) = commits::started(&runtime);
+    let refusal = Refusal {
+        tag: "GitCommandError".to_owned(),
+        text: r#"{"detail":"A hook said no."}"#.to_owned(),
+    };
+    commits::hear(&mut runtime, number, News::Ended(Some(refusal)));
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 3_600_000);
+    assert_eq!(toasted(&runtime), toast("Commit failed", "A hook said no."));
+    runtime.click("notice-1/close");
+    pass(&mut runtime, 0);
+    assert_eq!(toasted(&runtime), None);
+}
+
+/// "Pull failed" stays too; "Git initialization failed" has the usual five seconds.
+#[test]
+fn a_failed_pull_is_said_until_it_is_closed_and_a_failed_init_goes() {
+    let no = |tag: &str| Refusal {
+        tag: tag.to_owned(),
+        text: r#"{"detail":"No route."}"#.to_owned(),
+    };
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_timed("git", clock);
+    let mut behind = commits::on_main(false, 0);
+    behind["remote"]["behindCount"] = json!(2);
+    commits::status(&mut runtime, behind);
+    let main = runtime.state.main_mut().expect("a window");
+    main.pull_in("/work/lighthouse");
+    issues_scenes::answer(main, "vcs.pull", Err(no("GitCommandError")));
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 3_600_000);
+    let said = toasted(&runtime).expect("still said");
+    assert_eq!(said.0, "Pull failed");
+    // It is its thread's: it does not lie over the settings, and the thread has it again.
+    let main = runtime.state.main_mut().expect("a window");
+    main.open_settings(Page::Appearance);
+    pass(&mut runtime, 0);
+    assert!(keyed(&runtime, "notice-1").is_none());
+    runtime.state.main_mut().expect("a window").close_settings();
+    pass(&mut runtime, 0);
+    assert!(keyed(&runtime, "notice-1").is_some());
+
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_timed("git", clock);
+    runtime.update(|app, _| {
+        let config = json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {}});
+        app.main_mut().expect("a window").set_config(&config);
+    });
+    commits::status(
+        &mut runtime,
+        json!({"_tag": "localUpdated", "local": {"isRepo": false}}),
+    );
+    commits::click(&mut runtime, "git-init");
+    let main = runtime.state.main_mut().expect("a window");
+    issues_scenes::answer(main, "vcs.init", Err(no("VcsProcessExitError")));
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 4_999);
+    let said = toasted(&runtime).expect("five seconds");
+    assert_eq!(said.0, "Git initialization failed");
+    pass(&mut runtime, 1);
+    assert_eq!(toasted(&runtime), None);
+}
+
+/// What git did for a key is said over the window for ten seconds, as there
+/// (`GIT_ACTION_SUCCESS_VISIBLE_MS`), also when it offers nothing further.
+#[test]
+fn what_git_did_for_a_key_is_said_for_ten_seconds() {
+    NOW.set(scenes::NOW);
+    let mut runtime = crate::scene_timed("git", clock);
+    commits::status(&mut runtime, commits::on_main(true, 0));
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("a window");
+        main.run_command("git.commitPush", 0, tx);
+    });
+    settle(&mut runtime);
+    commits::click(&mut runtime, "question-continue");
+    let (number, _) = commits::started(&runtime);
+    let done = json!({"kind": "action_finished", "result": {
+        "commit": {"status": "created"}, "branch": {"status": "skipped_not_requested"},
+        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234"}}});
+    commits::hear(&mut runtime, number, News::Values(vec![done]));
+    commits::hear(&mut runtime, number, News::Ended(None));
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 9_999);
+    let said = toasted(&runtime).expect("ten seconds");
+    assert_eq!(said.0, "Pushed abc1234");
+    pass(&mut runtime, 1);
+    assert_eq!(toasted(&runtime), None);
 }

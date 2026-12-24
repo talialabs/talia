@@ -4496,3 +4496,64 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry
   and `assets/icon.svg` beside it. Tried without a window only.
 - Rune draws an icon in the middle of a square, whatever its shape: `part` cuts out what a file has drawn.
+
+## The card's workspace row
+
+A thread in a worktree is named by the worktree's folder, not by the word "Worktree". A right press
+on the row (also on "Local checkout") offers "Copy full path" alone, and the folder's path is its
+tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place on the card, as
+before, but not from this row.
+
+Missing: T3 Code's row has another icon for a worktree.
+
+## How wide a pull request is beside its list
+
+43% of the window, as T3 Code's right panel starts (`PullRequestsPage.tsx` at `6deba9acf3`; the
+server's pin has half), but the list keeps 360. It was 45% of the pane: at 1360 wide the Code tab
+was under the width from which a file row says its folder, so two files of one name looked alike.
+It is 584 there now. The Issues page lays out the same way and has the same width. In a pane under 720 what is chosen still stands in the list's place.
+
+Missing: T3 Code's panel can be dragged to another width, and keeps it.
+
+## The keys that send a comment
+
+As in the web app at `6deba9acf3`: the chord stands inside the button of an issue's "Comment" and
+of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
+to send" under a new line comment of a pull request, in the changes and in the guide
+(`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
+comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+
+## How long a notice stays
+
+T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
+commit, push or pull request was gone after five seconds, and with it the reason.
+
+A failed pull or "Git initialization failed" is of the thread it was asked from, as there: it is not
+drawn over another thread or a page.
+
+| Notice | T3 Code | Before | Now |
+| --- | --- | --- | --- |
+| Commit, push or pull request failed | stays | 5 s | stays |
+| "Pull failed" | stays | 5 s | stays |
+| "Git initialization failed" | 5 s | 5 s | 5 s |
+| What git did, asked for by a key | 10 s | 5 s, 10 s with a next step | 10 s |
+| History that was not imported | stays | 5 s | stays |
+| A clone under way | stays | stays | stays |
+| A clone that is done | 8 s | 8 s | 8 s |
+| A clone cancelled or failed | stays | stays | stays |
+| "Started in background" | 5 s | 5 s | 5 s |
+| "A background prompt could not be sent" | stays | stays | stays |
+| "Could not start {model}" with "Allow retry" | stays | stays | stays |
+| "This model accepts audio" | 8 s | 8 s | 8 s |
+| A linked prompt: hidden characters, or a draft to replace | stays | stays | stays |
+| Threads being restored | stays | stays | stays |
+| Loading a thread's context | stays | stays | stays |
+| "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| "Permissions have changed" | stays | the app has no such notice | |
+| The request for a GitHub star | stays | the app has no such notice | |
+| A host asks to connect | stays | the app has no such notice | |
+| Triage starting, or not started | stays | the app has no such notice | |
+
+The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
+history was not imported", as a warning, with the words below. Only its time is changed.
