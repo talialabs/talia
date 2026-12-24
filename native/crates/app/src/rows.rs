@@ -13,6 +13,7 @@ use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Author, Failure};
+use talia_native_client::quotes;
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
@@ -36,7 +37,7 @@ use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
     handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
-    secret_card, subagent, tables, warnings_view,
+    quotes_view, secret_card, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -312,9 +313,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => col()
-            .pb(10.0)
-            .child(said(look, &item.id, text, *streaming, shown)),
+        Kind::Assistant { text, streaming } => col().pb(10.0).child(events_view::answered(
+            shown,
+            &item.id,
+            text,
+            said(look, &item.id, text, *streaming, shown),
+        )),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -529,18 +533,15 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .said_in(id)
         .filter(|_| beside.is_none() && looked.is_none());
     let heard = Cell::new(0);
-    let write = |index: usize, part: &tables::Part, small: Option<&MarkdownStyle>| {
-        let key = if index == 0 {
-            format!("text:{id}")
-        } else {
-            format!("text:{id}:{index}")
-        };
-        let mut written = markdown(
-            look,
-            key.clone(),
-            part.words,
-            streaming && index + 1 == count,
-        );
+    // A piece of the words: a whole part, or what stands between two quotes in it.
+    let draw = |key: String,
+                words: &str,
+                last: bool,
+                part: &tables::Part,
+                small: Option<&MarkdownStyle>| {
+        let (words, signs) = events_view::chipped(shown, words);
+        let words = &*words;
+        let mut written = markdown(look, key.clone(), words, streaming && last);
         if let Some(small) = small {
             written = written.style(small.clone());
         }
@@ -548,10 +549,9 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             written = written.style(callouts::style(look));
         }
         let written = match looked {
-            Some(words) => {
+            Some(mark) => {
                 let mut before = seen.get();
-                let marked =
-                    navigate_view::marked(look, written, part.words, words, at, &mut before);
+                let marked = navigate_view::marked(look, written, words, mark, at, &mut before);
                 seen.set(before);
                 marked
             }
@@ -560,25 +560,45 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         let written = match said {
             Some(mark) => {
                 let mut before = heard.get();
-                let marked = read_aloud_view::marked(look, written, part.words, mark, &mut before);
+                let marked = read_aloud_view::marked(look, written, words, mark, &mut before);
                 heard.set(before);
                 marked
             }
             None => written,
         };
-        let text = links_view::wire(look, main, part.words, written);
-        let text = media::inline(look, text, id, part.words, main.seen(), beside);
-        let text = code_blocks_view::answer_frames(
-            text,
-            look,
-            &key,
-            part.words,
-            streaming && index + 1 == count,
-            code,
-        )
-        .build(&look.kit)
-        // It makes itself a group, and a selection would end with the message.
-        .selection_group(false);
+        let text = if signs.is_empty() {
+            links_view::wire(look, main, words, written)
+        } else {
+            let chips = events_view::chips_of(id, &signs);
+            let open = events_view::opened;
+            links_view::wire_with(look, main, words, written, chips, signs, open)
+        };
+        let text = media::inline(look, text, id, words, main.seen(), beside);
+        code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
+            .build(&look.kit)
+            // It makes itself a group, and a selection would end with the message.
+            .selection_group(false)
+    };
+    let write = |index: usize, part: &tables::Part, small: Option<&MarkdownStyle>| {
+        let key = if index == 0 {
+            format!("text:{id}")
+        } else {
+            format!("text:{id}:{index}")
+        };
+        let last = index + 1 == count;
+        // A link that quotes an answer is a card, as in a sent message.
+        let quoted = quotes::linked(part.words);
+        let text = if quoted.is_empty() {
+            draw(key, part.words, last, part, small)
+        } else {
+            let pieces = Cell::new(0);
+            let drawn = |words: &str| {
+                let piece = pieces.replace(pieces.get() + 1);
+                let after = part.words.trim_end().ends_with(words.trim_end());
+                draw(format!("{key}/{piece}"), words, last && after, part, small)
+            };
+            quotes_view::carded(look, part.words, quoted, &drawn)
+        };
         let copy = part.table.map(|table| {
             let key = format!("table:{id}:{index}");
             let button = code_blocks_view::table_button(look, &key, table, code);
@@ -688,7 +708,12 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown))
+        .child(events_view::answered(
+            shown,
+            &item.id,
+            words,
+            said(look, &item.id, words, false, shown),
+        ))
         .child(meta)
 }
 
