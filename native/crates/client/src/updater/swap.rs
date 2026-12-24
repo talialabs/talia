@@ -335,21 +335,27 @@ fn check(
 
 /// What a program answers to [`RELEASE`]. None when it does not run here.
 fn says(program: &Path) -> Option<String> {
+    answers(program, &[RELEASE]).map(|(said, _)| said)
+}
+
+/// What a program prints, and what beside that. None when it does not run here or fails.
+pub(super) fn answers(program: &Path, given: &[&str]) -> Option<(String, String)> {
     let mut asked = alone(program);
-    let mut child = spawn(asked.arg(RELEASE).stdout(Stdio::piped())).ok()?;
+    asked.args(given);
+    let mut child = spawn(asked.stdout(Stdio::piped()).stderr(Stdio::piped())).ok()?;
     let ended = ends_within(&mut child, MOMENT);
     if ended.is_none() {
         let _ = child.kill();
         let _ = child.wait();
     }
     ended.filter(|succeeded| *succeeded)?;
+    let said = short(child.stdout.take()?)?;
+    Some((said, short(child.stderr.take()?).unwrap_or_default()))
+}
+
+fn short(output: impl io::Read) -> Option<String> {
     let mut said = String::new();
-    child
-        .stdout
-        .take()?
-        .take(1_024)
-        .read_to_string(&mut said)
-        .ok()?;
+    output.take(1_024).read_to_string(&mut said).ok()?;
     Some(said.trim_end().to_owned())
 }
 

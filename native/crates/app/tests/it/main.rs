@@ -221,6 +221,8 @@ mod turn_fold;
 mod turns;
 mod two_servers;
 mod updater;
+#[cfg(target_os = "linux")]
+mod updater_folder;
 mod updates;
 mod upkeep;
 mod usage;

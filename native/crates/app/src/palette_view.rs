@@ -138,6 +138,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     let now = app.now;
     let snapshot = command == Command::TakeSnapShot;
+    let update = command == Command::UpdateTalia;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
@@ -250,6 +251,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Setting(id) => main.open_setting(id, tx),
         // Taken below: it needs the system's way, which the app holds.
         Command::TakeSnapShot
+        | Command::UpdateTalia
         | Command::There(..)
         | Command::ChooseProject
         | Command::ChooseAppearance
@@ -270,6 +272,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     if snapshot {
         app.take_snapshot();
+    }
+    if update {
+        app.press_update();
     }
 }
 
@@ -407,6 +412,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
         Command::TakeSnapShot => &icons::CAMERA,
+        Command::UpdateTalia => &icons::UPDATE,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::BlackChrome => &icons::APP_WINDOW,
         Command::Appearance(appearance) => match appearance.dark() {
