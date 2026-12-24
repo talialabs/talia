@@ -6,12 +6,14 @@ pub mod pull;
 pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Spinner, TextArea};
+use rune_kit::{Button, ButtonVariant, Dialog, Spinner, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::commits::Success;
+use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -308,10 +310,11 @@ fn square(key: &str, name: &str) -> El {
 /// The linked pull requests, which need no repository.
 pub fn pulls(look: &Look, main: &Main) -> Vec<El> {
     let mut rows = Vec::new();
-    rows.extend(
-        main.thread_pull()
-            .map(|pull| crate::pullwork_view::card(look, main, pull::card_row(look, &pull))),
-    );
+    let read = main.pullwork_detail(At::Card);
+    rows.extend(main.thread_pull().map(|pull| {
+        let line = pull::card_row(look, &pull, read);
+        crate::pullwork_view::card(look, main, line)
+    }));
     rows.extend(crate::thread_pulls_view::card(look, main));
     rows
 }
@@ -904,7 +907,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
                     main.toggle_commit_file(&path);
                 }
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key("include");
         let count = |sign: &str, lines: u64, color| {
             (lines > 0).then(|| {

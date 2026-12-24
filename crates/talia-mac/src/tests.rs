@@ -89,8 +89,12 @@ fn a_process_is_found_by_its_folder_and_its_mark() {
     assert!(!carrying(&format!("TALIA_MAC_TEST={mark}0")).contains(&sleeper.pid()));
     assert!(!carrying(&format!("MAC_TEST={mark}")).contains(&sleeper.pid()));
     let pid = sleeper.pid();
+    let said = &arguments(&[pid])[&pid];
+    let given = ["tests::sleeps", "--exact", "--nocapture", "--ignored"];
+    assert_eq!(said[1..], given.map(OsString::from));
     drop(sleeper);
     assert_eq!(folders(&[pid])[&pid], Folder::Gone);
+    assert!(arguments(&[pid]).is_empty());
 }
 
 /// A list that `ps` did not finish is no list.

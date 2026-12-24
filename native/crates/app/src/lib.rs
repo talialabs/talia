@@ -109,6 +109,7 @@ pub mod environments;
 mod environments_page;
 mod events_scenes;
 mod events_view;
+mod everything_view;
 pub mod failed;
 pub mod fault_reports_scenes;
 mod fault_reports_view;
@@ -478,6 +479,9 @@ fn host_in(
         app.speaker = notify.then(speaker::machine);
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;
+        if notify {
+            app.presence.idle = rune::system_idle_time;
+        }
         // Only the app itself installs the command; a test says its own computer.
         app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
             Some(app::about::Computer {
@@ -513,15 +517,18 @@ fn host_in(
             app.woke(Wake::Seen);
         }
     })
-    .on_power(|app: &mut App, event, _| match event {
-        PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
-        PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
-        PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
-            if let Some(main) = app.main_mut() {
-                main.close_microphones();
+    .on_power(|app: &mut App, event, _| {
+        app.presence.heard(event);
+        match event {
+            PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
+            PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+            PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
+                if let Some(main) = app.main_mut() {
+                    main.close_microphones();
+                }
             }
+            _ => {}
         }
-        _ => {}
     })
     // A wake is told this way where the above is not (Linux): the client's clocks know it.
     .on_clock_change(|app: &mut App, kind, _| {
@@ -1002,6 +1009,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
+    questions.extend(everything_view::window(app, dark));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let window = drag_view::takes_rows(row());
@@ -1013,13 +1021,16 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());
             let point = [at.window_x, at.window_y];
             app.pointer.pressed(point, clock, interval, at.touch());
+            app.let_files_go();
             if let Some(main) = app.main() {
                 main.own_input();
             }
         })
         .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
             app.pointer.moved([at.window_x, at.window_y]);
-            tx.live_only();
+            if !app.let_files_go() {
+                tx.live_only();
+            }
         })
         .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
             app.window_focus(focused);

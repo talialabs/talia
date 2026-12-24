@@ -11,7 +11,6 @@
 //! talia-signed/0.1.0-rehearsal.11/talia-mac-app-arm64.zip
 //!                                 SHA256SUMS
 //!                                 new.txt      one line: what is new
-//!                                 withdrawn    only when it is bad: one line, why
 //! ```
 //!
 //! `native/scripts/put-version` writes it, and gives it its name last.
@@ -37,8 +36,6 @@ const FILE: &str = "versions-folder";
 /// Where it is on a Mac that was told nothing.
 const USUAL: &str = "talia-signed";
 const NEW: &str = "new.txt";
-/// Whoever made a version found it bad after it was put there.
-const WITHDRAWN: &str = "withdrawn";
 const LONGEST_LINE: usize = 300;
 const PIECE: usize = 1 << 20;
 /// What a version says of itself beside its name, on its other output: the versions before this one
@@ -77,7 +74,6 @@ pub fn newest(folder: &Path, this: &str, package: Package) -> Option<Newer> {
         if releases::offered(this, &name)
             && has(package.archive)
             && has(CHECKSUMS)
-            && withdrawn(folder, &name).is_none()
             && found.as_ref().is_none_or(later)
         {
             found = Some(name);
@@ -90,16 +86,6 @@ pub fn newest(folder: &Path, this: &str, package: Package) -> Option<Newer> {
         page: String::new(),
         folder: Some(folder.to_owned()),
     })
-}
-
-/// Why `version` in `folder` is not to be used any more. None: it is.
-#[must_use]
-pub fn withdrawn(folder: &Path, version: &str) -> Option<String> {
-    let path = folder.join(version).join(WITHDRAWN);
-    std::fs::symlink_metadata(&path).ok()?;
-    let why = line(&path);
-    let unsaid = || "No reason was given.".to_owned();
-    Some(if why.is_empty() { unsaid() } else { why })
 }
 
 /// The first line with words in it.

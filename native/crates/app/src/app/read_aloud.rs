@@ -277,7 +277,7 @@ impl Main {
     /// Asks what the chosen provider offers, while its settings are looked at.
     pub(super) fn ask_reader_catalog(&mut self) {
         let provider = self.read_aloud.settings.provider;
-        let shown = self.settings_page() == Some(super::settings::Page::Voice);
+        let shown = self.own_settings_page() == Some(super::settings::Page::Voice);
         if !shown || !self.has_speaker() || !provider.served() {
             return;
         }
@@ -752,7 +752,7 @@ impl Main {
             return false;
         };
         let unseen = if reading.item == PREVIEW {
-            self.settings_page() != Some(super::settings::Page::Voice)
+            self.own_settings_page() != Some(super::settings::Page::Voice)
         } else {
             self.settings_page().is_some()
                 || self.covers_panes()

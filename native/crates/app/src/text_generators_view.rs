@@ -8,7 +8,7 @@ use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TA
 
 use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Wizard};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
@@ -32,18 +32,16 @@ enum Typed {
 }
 
 fn lens(app: &mut App, which: Typed) -> &mut TextEdit {
-    let Screen::Main(main) = &mut app.screen else {
-        return &mut app.nowhere;
-    };
-    let state = &mut main.generators;
-    let edit = match which {
-        Typed::Address => state.wizard.as_mut().map(|one| &mut one.base_url),
-        Typed::Key => state.wizard.as_mut().map(|one| &mut one.key),
-        Typed::Reference => state.wizard.as_mut().map(|one| &mut one.source.reference),
-        Typed::Name => state.wizard.as_mut().map(|one| &mut one.label),
-        Typed::Filter => state.viewing.as_mut().map(|one| &mut one.filter),
-    };
-    edit.unwrap_or(&mut app.nowhere)
+    app.field(|main| {
+        let state = &mut main.generators;
+        match which {
+            Typed::Address => state.wizard.as_mut().map(|one| &mut one.base_url),
+            Typed::Key => state.wizard.as_mut().map(|one| &mut one.key),
+            Typed::Reference => state.wizard.as_mut().map(|one| &mut one.source.reference),
+            Typed::Name => state.wizard.as_mut().map(|one| &mut one.label),
+            Typed::Filter => state.viewing.as_mut().map(|one| &mut one.filter),
+        }
+    })
 }
 
 fn muted(look: &Look, words: impl Into<String>) -> El {

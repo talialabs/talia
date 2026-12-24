@@ -172,6 +172,13 @@ pub struct State {
     dismissed: HashMap<String, Option<Millis>>,
     /// The section of the settings page that is shown, while it is open.
     page: Option<Page>,
+    /// The machine the page is about, where that is not this one (`app/settings_machine.rs`).
+    about: Option<String>,
+    /// Something is being written on that machine's page.
+    pub(super) about_written: bool,
+    /// A press on this server's page led to one of its threads: a window that shows another
+    /// server, with the page about this one, goes there.
+    pub(super) to_thread: bool,
     choosing: Option<Choice>,
     /// The provider whose state the page shows.
     provider: Option<String>,
@@ -258,6 +265,18 @@ impl Main {
         self.settings.page
     }
 
+    /// The page, if it shows this machine. What asks the server for a page asks this.
+    #[must_use]
+    pub(super) fn own_settings_page(&self) -> Option<Page> {
+        self.settings.page.filter(|_| self.settings.about.is_none())
+    }
+
+    /// The machine the open page is about, where that is another one.
+    #[must_use]
+    pub fn settings_about(&self) -> Option<&str> {
+        self.settings.about.as_deref()
+    }
+
     #[must_use]
     pub fn snapshot_refusal(&self) -> Option<&ShortcutError> {
         self.settings.snapshot_refusal.as_ref()
@@ -271,12 +290,25 @@ impl Main {
         self.settings.snapshot_refusal = None;
     }
 
+    /// Leaves the settings for a thread of this server, from a button of one of its pages.
+    pub(crate) fn leave_settings_to_thread(&mut self) {
+        self.close_settings();
+        self.settings.to_thread = true;
+    }
+
     pub fn open_settings(&mut self, page: Page) {
+        self.open_settings_about(page, None);
+    }
+
+    pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
         self.preferences.search_wide = false;
         self.settings.page = Some(page);
+        self.settings.about = about;
+        self.settings.about_written = false;
+        self.settings.to_thread = false;
         if page != Page::Layout {
             self.layout_editor = super::layout_page::Editor::default();
         }
@@ -324,6 +356,8 @@ impl Main {
         self.unmark_setting();
         self.leave_scope();
         self.settings.page = None;
+        self.settings.about = None;
+        self.settings.about_written = false;
         self.settings.snapshot_refusal = None;
         self.layout_editor = super::layout_page::Editor::default();
         self.settings.choosing = None;
