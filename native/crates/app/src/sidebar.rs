@@ -55,6 +55,7 @@ use crate::project_setup_view::icon;
 use crate::prose::Prose as _;
 use crate::row_layout_view::{self, Pieces};
 use crate::short_list;
+use crate::sight;
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
@@ -562,7 +563,7 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         let mut at = index;
         for part in &parts {
             if at < part.len() {
-                return drawn.row(index, (part.draw)(app, at));
+                return sight::row(app, key, index, || drawn.row(index, (part.draw)(app, at)));
             }
             at -= part.len();
         }
@@ -570,7 +571,8 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     };
     let all = col().key(key);
     let all = if list { all.role("list") } else { all };
-    all.growth(GrowthSpec::default())
+    let all = all
+        .growth(GrowthSpec::default())
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(
@@ -579,7 +581,8 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
             move |_: &App, index| keyed.key(index).into(),
             broadcast_view::rows(build),
         )
-        .virtual_row_estimates(move |_: &App, index| heights.get(index).copied())
+        .virtual_row_estimates(move |_: &App, index| heights.get(index).copied());
+    sight::watched(key, all)
 }
 
 /// `hidden`: how many the list leaves out, which a last row offers to show.

@@ -34,9 +34,10 @@ pub(crate) fn ink_of(look: &Look, mark: Mark) -> Color {
 
 /// `picture` as a sign that something runs. It is a picture and no more, or Rune paints a whole frame
 /// at each of its steps instead of the picture alone: what it says for a screen reader stands beside
-/// it. It holds still while the user is in another app.
+/// it. It holds still while the user is in another app and in a row that is out of sight.
 fn pulsing(look: &Look, picture: El) -> El {
     let picture = picture.a11y_hidden();
+    look.signs.set(true);
     // Another key, so another element: one that loses its movement goes on asking Rune for frames.
     if look.away.get() {
         picture.key("rests")

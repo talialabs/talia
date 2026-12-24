@@ -2519,7 +2519,8 @@ What the app costs while nobody touches it is decided in four places.
 - **Signs that something runs** (`glance_view::pulsing`, `short_list/mark.rs`). Rune can step one
   alone, without a frame, only if it is a leaf that screen readers skip (`a11y_hidden`), takes no
   press and lies in no faded, blurred or turned layer; a rotation has to be on the icon itself.
-  Anything else is a whole frame at each step. They rest while another app has the keyboard. A sign
+  Anything else is a whole frame at each step. They rest while another app has the keyboard, and in
+  rows that a list built beyond its edges (`sight.rs`). A sign
   that rests has another key: an element that only loses its movement goes on asking for frames.
 - **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty.
 - **Times on the rows** (`app/label_times.rs`) change together: seconds at each whole second, all

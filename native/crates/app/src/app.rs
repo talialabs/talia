@@ -284,6 +284,7 @@ pub struct App {
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
+    pub(crate) sight: crate::sight::Sight,
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
     /// How often the looks were made anew.
@@ -839,6 +840,7 @@ impl App {
             speaker: None,
             editors_here: None,
             tasks_due: None,
+            sight: Default::default(),
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
             restyles: 0,
