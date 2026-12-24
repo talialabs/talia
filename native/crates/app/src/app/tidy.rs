@@ -843,10 +843,12 @@ impl Main {
 
     /// Whether the list still draws the row of this thread, as far as its screen knows.
     fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
+        // One in a group stays with it while it works (`thread_groups::in_place`).
+        let in_place = row.group.is_some() && thread_groups::enabled(self.server_config().value());
         self.lists(&row.project_id, narrowed)
             && match row.section {
                 Section::Active => true,
-                Section::Working if !working_shelf(self) => true,
+                Section::Working if in_place || !working_shelf(self) => true,
                 Section::Unlisted => false,
                 section => self.shelf_open_here(section),
             }

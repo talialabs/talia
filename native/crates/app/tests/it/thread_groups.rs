@@ -5,14 +5,14 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native_client::shell::ThreadState;
+use talia_native_client::shell::{Section, ThreadState};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::Home;
 
 use crate::one_list::{serve, started};
 use crate::server::until;
 use crate::threads::{asked, choose, right_click, wait_out_a_double_click};
-use crate::tidy::{pick, picked};
+use crate::tidy::{answer_for, pick, picked};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, scene_with, settle};
 use talia_native::{SIZE, scenes};
@@ -969,4 +969,26 @@ fn a_selected_thread_stays_selected_when_its_group_is_closed() {
     );
     choose(&mut runtime, "Remove from group");
     assert_eq!(sent(&runtime), [set("t3", None, LAMPS)]);
+}
+
+/// One that works stands in its group and not on the closed Working shelf: it is counted, and goes.
+#[test]
+fn a_working_thread_of_a_closed_group_is_deleted_with_the_others() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let shell = &main_of(&runtime).view.shell;
+    let works = |id: &str| shell.thread(id).expect("a row").section == Section::Working;
+    assert!(works("t2") || works("t3"));
+    pick(&mut runtime, "t2");
+    pick(&mut runtime, "t3");
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    right_click(&mut runtime, "t1");
+    choose(&mut runtime, "Delete (3)");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    for thread in ["t1", "t2", "t3"] {
+        answer_for(&mut runtime, thread, None);
+    }
+    assert_eq!(about(&runtime, "thread.delete"), ["t1", "t2", "t3"]);
 }

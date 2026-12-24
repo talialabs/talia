@@ -721,7 +721,7 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
   `Window`); what is done goes to each row's own screen and failures are told
   together. Only rows of the list are counted, done to or deleted: those that are
   drawn, and those under a group's closed heading, as in the web app; not those of a
-  closed shelf or folder. The short list counts only what it draws. A tab's menu is never the several-menu. The menu is the web
+  closed shelf or folder. A tab's menu is never the several-menu. The menu is the web
   app's: unpin, snooze, settle, mark unread, regenerate titles, move to a group or out
   of it, delete; no pin and no archive there either. After a partial failure the
   group's window sends only what was refused. Unpin, titles and delete are off while a server of one of them
