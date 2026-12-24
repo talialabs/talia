@@ -179,25 +179,24 @@ impl Main {
     /// The question that is asked now, here or in a side chat, has come on the screen. True when
     /// a key picked the answer before it, so that the keyboard goes along.
     pub(crate) fn question_seen(&mut self, side: Option<&str>, clock: f64) -> bool {
-        if let Some(shown) = self.question_shown(side) {
+        if let Some(shown) = self.question_since(side) {
             *shown = Some(clock);
         }
         std::mem::take(&mut self.picked_by_key)
     }
 
-    fn question_shown(&mut self, side: Option<&str>) -> Option<&mut Option<f64>> {
-        let ask = match side {
-            Some(thread) => self.side_ask_mut(thread),
-            None => self.ask_mut(),
-        };
-        ask.map(|ask| &mut ask.shown)
+    fn question_since(&mut self, side: Option<&str>) -> Option<&mut Option<f64>> {
+        match side {
+            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
+            None => self.ask_mut().map(|ask| &mut ask.shown),
+        }
     }
 
     /// Whether a key may answer the question that is asked now: it was there before the press. One
     /// that came too early starts the time anew, so that who presses the same key again and again
     /// answers the first question alone.
     pub(crate) fn question_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
-        let Some(Some(shown)) = self.question_shown(side) else {
+        let Some(Some(shown)) = self.question_since(side) else {
             return false;
         };
         let settled = crate::keys::settled(*shown, clock, wait);
