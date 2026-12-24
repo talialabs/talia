@@ -53,6 +53,8 @@ struct Round {
     waiting: Vec<Target>,
     failed: Vec<ModelSelection>,
     started: usize,
+    /// The message that offers it back, while it is held for the field.
+    notice: u64,
 }
 
 struct Target {
@@ -266,6 +268,7 @@ impl Main {
             waiting: Vec::new(),
             failed: Vec::new(),
             started: 0,
+            notice: 0,
         };
         let mut blocked = Vec::new();
         let mut launches = Vec::new();
@@ -310,6 +313,7 @@ impl Main {
             model,
             access: shared.access.to_owned(),
             workspace: shared.workspace.clone(),
+            pictures: shared.pictures.clone(),
             files: shared.files.clone(),
             context: shared.context.clone(),
             group: shared.group.clone(),
@@ -434,7 +438,10 @@ impl Main {
             .keeping("Allow retry", move |main, notice| {
                 main.ask_retry(doubted, notice);
             })
-            .keeping("Open thread", move |main, _| main.open_started(&thread));
+            // Its question is drawn for the server on the window only.
+            .kept_goes()
+            .keeping("Open thread", move |main, _| main.open_started(&thread))
+            .kept_goes();
         self.notify(notice);
     }
 
@@ -477,13 +484,26 @@ impl Main {
         }
         let number = round.number;
         self.many.held.push(round);
-        let notice = Notice::error("A background prompt could not be sent")
+        self.say_held(number);
+    }
+
+    fn say_held(&mut self, number: u64) {
+        let notice = Notice::error(HELD)
             .text("Your newer draft is unchanged. Restore the failed prompt when this composer is empty.")
             .stays()
             .keeping("Restore prompt", move |main, notice| {
                 main.restore_held(number, notice);
-            });
-        self.notify(notice);
+            })
+            .kept_goes();
+        let id = self.notify(notice);
+        if let Some(round) = self.many.held.iter_mut().find(|one| one.number == number) {
+            round.notice = id;
+        }
+    }
+
+    /// A held prompt goes with the message that offered it, when the person closes that.
+    pub(super) fn drop_held(&mut self, notice: u64) {
+        self.many.held.retain(|one| one.notice != notice);
     }
 
     fn field_is_empty(&mut self, thread: &str) -> bool {
@@ -577,7 +597,8 @@ impl Main {
     /// The words of the presses that are under way, for the disk: what the app ends before it
     /// hears of goes back into the field.
     pub(super) fn unsent_rounds(&self, all: &mut BTreeMap<String, Unsent>) {
-        for round in &self.many.rounds {
+        // Also what waits for "Restore prompt": the message and its button end with the app.
+        for round in self.many.rounds.iter().chain(&self.many.held) {
             let one = all.entry(round.draft.clone()).or_insert_with(|| Unsent {
                 thread: round.draft.clone(),
                 ..Unsent::default()
@@ -589,6 +610,14 @@ impl Main {
     /// The presses under way on a screen this one takes the place of: their answers go with it,
     /// and nothing is sent again by itself.
     pub(super) fn return_rounds(&mut self) {
+        // What was held for the field came over as words only: said again, with its button.
+        let held: Vec<u64> = self.many.held.iter().map(|one| one.number).collect();
+        if !held.is_empty() {
+            self.dismiss_titled(HELD);
+        }
+        for number in held {
+            self.say_held(number);
+        }
         let waiting: Vec<(u64, String, bool)> = { self.many.rounds.iter() }
             .flat_map(|round| {
                 let each = round.waiting.iter();
@@ -617,6 +646,8 @@ impl State {
         self.asking = None;
     }
 }
+
+const HELD: &str = "A background prompt could not be sent";
 
 /// The title of a new thread until the server has written one.
 fn title(written: &str, pictures: &[Picture], files: &[File]) -> String {

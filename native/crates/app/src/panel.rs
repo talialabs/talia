@@ -3,12 +3,15 @@
 //! context is, with the provider's limits above that.
 
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
+use talia_native_client::media_reference;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
+use crate::app::small_menu::Act;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::floats::Floats as _;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::{actions, choose, git_actions, icons, limits};
 
@@ -108,11 +111,13 @@ impl Kind {
 
 /// The blocks that are on the card, in the chosen order.
 fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
+    // A worktree goes by its folder's name (`resolveLockedWorkspaceLabel`).
     let thread = main.thread_row();
-    let checkout = if thread.is_some_and(|thread| thread.worktree) {
-        "Worktree"
-    } else {
-        "Local checkout"
+    let checkout = match thread.filter(|thread| thread.worktree) {
+        Some(thread) => (thread.cwd.rsplit(['/', '\\']))
+            .find(|part| !part.is_empty())
+            .unwrap_or("Worktree"),
+        None => "Local checkout",
     };
     // As the web app: a folder that is no repository has no branch and no changes, and its Git
     // row is there only to make it one.
@@ -176,7 +181,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
                     vec![still(look, &icons::CLOUD, &main.environment)]
                 }
             }
-            "workspace" => vec![still(look, &icons::FOLDER, checkout)],
+            "workspace" => vec![workspace(look, main, checkout)],
             "openIn" if !open_beside => {
                 let mut all = vec![git_actions::open_in(look, main)];
                 all.extend(git_actions::editors(look, main, false));
@@ -185,7 +190,7 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
             // Beside the environment's row, it has none of its own.
             "openIn" => Vec::new(),
             "branch" => {
-                let mut all = of_branch(look, main, branch, branch_row, git_beside);
+                let mut all = of_branch(look, main, branch, branch_row, git_beside, now);
                 all.extend(git_actions::pulls(look, main));
                 all.extend(crate::issue_links_view::card(look, main));
                 all
@@ -276,6 +281,7 @@ fn of_branch(
     branch: Option<&str>,
     stands: bool,
     git_beside: bool,
+    now: Millis,
 ) -> Vec<El> {
     let mut all = Vec::new();
     let named = branch.map(|branch| switch(look, main, branch));
@@ -293,7 +299,7 @@ fn of_branch(
     if branch.is_some() {
         // Its list opens under it.
         let open = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
-        all.extend(choose::menu(look, main).filter(|_| open));
+        all.extend(choose::menu(look, main, now).filter(|_| open));
     }
     all
 }
@@ -389,7 +395,11 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
     line.role("button")
         .focusable(true)
         .label(format!("Branch: {branch}"))
-        .expanded(main.menu() == Some(Menu::Branch) && main.menu_of().is_none())
+        .opens_list(
+            main.menu() == Some(Menu::Branch) && main.menu_of().is_none(),
+            "menu",
+            crate::choose::close,
+        )
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
@@ -397,6 +407,24 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
                 main.open_menu(Menu::Branch);
                 // As under the field: the list's search has the keyboard at once.
                 choose::focus_list(main, tx, false);
+            }
+        })
+}
+
+/// Where the thread works. A right press on it offers the folder's path, not the card's menu.
+fn workspace(look: &Look, main: &Main, words: &str) -> El {
+    let row = still(look, &icons::FOLDER, words).key("workspace-row");
+    let Some(path) = (main.thread_row().map(|thread| thread.cwd.clone())).filter(|p| !p.is_empty())
+    else {
+        return row;
+    };
+    let name = words.to_owned();
+    row.help(path.clone())
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let copied = media_reference::for_clipboard(&path, &path);
+                let entry = ("Copy full path".to_owned(), Act::Copy(copied));
+                main.open_small_menu(name.clone(), vec![entry], at);
             }
         })
 }
@@ -504,19 +532,30 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
         .on_press(crate::keys::meant_for(Main::compact))
 }
 
+/// What is in the card while that lies over the window.
+pub(crate) const FLOATING: &str = "details-floating";
+
 /// The card over the window, under the button, where it has no place beside the conversation. A
 /// press beside it closes it, and so does Escape.
 pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
     let look = app.look(dark);
-    // The list at the side stays in reach, as beside the web app's popover: a press on one of its
-    // rows closes the card itself.
+    // The list at the side stays in reach, as beside the web app's popover: what is pressed in it
+    // acts, and the card closes.
     let side = crate::sidebar::width(main, window.0);
+    let beside = move |x: f32, y: f32| x < side && (x < window.0 - WIDTH - 4.0 || y < 46.0);
     let behind = el()
         .key("details-behind")
         .absolute(side, 0.0)
         .size((window.0 - side).max(0.0), window.1)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
+                main.close_floating_card();
+            }
+        })
+        .on_any_press(move |app: &mut App, _, at, _: &mut Tx| {
+            if beside(at.window_x, at.window_y)
+                && let Some(main) = app.main_mut()
+            {
                 main.close_floating_card();
             }
         });
@@ -546,7 +585,18 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
                 }
             }
         })
-        .child(card(look, app, main, app.now, 16.0));
+        .child(
+            // The pane has the card's own word of the keyboard.
+            col()
+                .key(FLOATING)
+                .w_full()
+                .closes_when_left(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.close_floating_card();
+                    }
+                })
+                .child(card(look, app, main, app.now, 16.0)),
+        );
     [behind, shown]
 }
 
@@ -554,6 +604,8 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
 pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
     el().key("details-toggle")
         .role("button")
+        .focusable(true)
+        .preserve_focus_on_press(true)
         .label("Toggle thread details panel")
         .absolute(width - 44.0, 12.0)
         .size(28.0, 28.0)
@@ -567,5 +619,7 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
                 main.move_panels(tx);
             }
         })
+        .press_on_return()
+        .on_key(crate::left::into_card)
         .child(icon(&icons::FILTER, 14.0).color(look.muted))
 }

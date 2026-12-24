@@ -9,7 +9,7 @@ use talia_native_client::requests::Decision;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event};
 
-use crate::forks::side_faults::{ASIDE, hear, item, side_scene};
+use crate::forks::side_faults::{ASIDE, alt, badge, hear, item, side_scene};
 use crate::panes::{both, press};
 use crate::window::{actions, main_of, stops_of};
 use crate::{enter, scene, settle};
@@ -317,6 +317,8 @@ fn questions_are_chosen_from_one_after_the_other() {
 #[test]
 fn digits_choose_while_nothing_has_the_keyboard() {
     let mut runtime = scene("question");
+    // Not right after another key.
+    runtime.frame(1.0);
     runtime.key(KeyEvent::from(Key::Text("2".to_owned())));
     settle(&mut runtime);
     let chosen = main_of(&runtime).answer().expect("an answer");
@@ -327,6 +329,51 @@ fn digits_choose_while_nothing_has_the_keyboard() {
     enter(&mut runtime, "1 km");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).ask().expect("a question").index, 1);
+}
+
+/// Presses what the choice says, and nothing else.
+fn press_badge(runtime: &mut Runtime<App>, choice: &str) {
+    let said = badge(runtime, choice).expect("a badge");
+    // Not right after another key.
+    runtime.frame(1.0);
+    let held = if cfg!(target_os = "macos") {
+        "⌥"
+    } else {
+        "Alt+"
+    };
+    match said.strip_prefix(held) {
+        Some(digit) => alt(runtime, digit),
+        None => {
+            runtime.key(KeyEvent::from(Key::Text(said)));
+            settle(runtime);
+        }
+    }
+}
+
+#[test]
+fn a_choice_says_what_to_press_for_it_in_the_field_and_out_of_it() {
+    let selected = |runtime: &Runtime<App>| main_of(runtime).answer().expect("an answer").selected;
+    let mut runtime = scene("question");
+    // In the field a digit alone is typed into the answer.
+    click(&mut runtime, "message");
+    assert_ne!(badge(&runtime, "choice:1").as_deref(), Some("2"));
+    press_badge(&mut runtime, "choice:1");
+    assert_eq!(selected(&runtime), ["500 m"]);
+    assert_eq!(main_of(&runtime).draft.text, "");
+
+    // Out of the field the digit is enough, and the choice says so at once.
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    assert_eq!(badge(&runtime, "choice:0").as_deref(), Some("1"));
+    press_badge(&mut runtime, "choice:0");
+    assert_eq!(selected(&runtime), ["200 m"]);
+
+    // The one for words of one's own goes into the field, and the others follow.
+    press_badge(&mut runtime, "own");
+    assert_ne!(badge(&runtime, "choice:1").as_deref(), Some("2"));
+    press_badge(&mut runtime, "choice:1");
+    assert_eq!(selected(&runtime), ["500 m"]);
+    assert_eq!(main_of(&runtime).draft.text, "");
 }
 
 #[test]

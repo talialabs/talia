@@ -1048,6 +1048,18 @@ fn what_is_typed_in_a_card_is_asked_about_before_an_environment_is_added() {
     assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
 }
 
+/// Removing the server takes a half-typed secret with it.
+#[test]
+fn the_question_about_removal_names_what_is_typed_into_a_card() {
+    let mut runtime = crate::scene_timed("secret", standing);
+    type_in(&mut runtime, Some("/secret/fields/field-0/"));
+    let shown = runtime.state.machines.current.clone().unwrap_or_default();
+    runtime.update(|app, _| app.ask_to_remove(Some(&shown)));
+    let loses = runtime.state.machines.removing_loses.clone();
+    let loses = loses.unwrap_or_default();
+    assert!(loses.contains("typed into the secret request"), "{loses}");
+}
+
 /// From a terminal's pane a thread is opened in that of its conversation, above, whose card may
 /// hold typed words.
 #[test]

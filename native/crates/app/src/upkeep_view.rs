@@ -10,10 +10,11 @@ use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming, Re
 
 use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::Field;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, shared, source, way_back};
+use crate::prose::Prose as _;
 use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
 use crate::tools_view::managed;
 
@@ -377,10 +378,7 @@ fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 
 }
 
 fn edited(app: &mut App, field: Field) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.upkeep_field_mut(field),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.upkeep_field_mut(field)))
 }
 
 /// Escape takes back what was typed; without anything typed it closes the page as everywhere.
@@ -606,6 +604,7 @@ fn instructions(look: &Look, main: &Main) -> El {
         .on_edit(|app: &mut App| edited(app, Field::Instructions))
         .on_blur(|app: &mut App, _: &mut Tx| left(app, Field::Instructions))
         .build(&look.kit)
+        .prose()
         .key("branch-instructions")
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             discard(app, Field::Instructions, event)

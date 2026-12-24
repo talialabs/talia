@@ -170,7 +170,7 @@ def main():
         print(f"ok: {len(ended)} other starts waited and handed over to it")
         impatient.clear()
         folder = app.parent / ".talia-desktop.update"
-        assert says(folder / "before" / "talia-desktop") == "talia 0.1.0"
+        assert not (folder / "before").exists()
         assert not (folder / "next").exists() and not (folder / "download").exists()
         assert (app.parent / "README.md").read_text() == "This is 0.2.0.\n"
         second = running(app)[0]

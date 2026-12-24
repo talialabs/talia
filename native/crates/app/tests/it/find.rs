@@ -184,7 +184,7 @@ fn arrows_pick_a_result_and_return_opens_it_and_escape_clears() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(main_of(&runtime).search.text.is_empty());
-    assert!(runtime.find("search-results").is_none());
+    assert!(runtime.find("found").is_none());
 }
 
 #[test]
@@ -270,6 +270,25 @@ fn the_project_filter_lists_the_threads_of_what_is_picked() {
     runtime.click("scope-all");
     settle(&mut runtime);
     assert!(shows(&runtime, LIGHTHOUSE) && shows(&runtime, HARBOUR));
+}
+
+#[test]
+fn a_filter_that_leaves_no_thread_offers_to_show_all_projects() {
+    let mut runtime = scene("project-filter");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        shell.threads.retain(|row| row.project_id != "p2");
+    });
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    let says = |runtime: &Runtime<App>, words: &str| names(runtime).iter().any(|one| one == words);
+    assert!(says(&runtime, "No threads in Harbour map yet"));
+    runtime.click("show-all-projects");
+    settle(&mut runtime);
+    assert!(shows(&runtime, LIGHTHOUSE));
+    assert!(runtime.find("show-all-projects").is_none());
 }
 
 #[test]

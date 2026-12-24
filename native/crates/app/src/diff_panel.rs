@@ -18,6 +18,7 @@ use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::floats::Floats as _;
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
@@ -85,20 +86,23 @@ fn header(look: &Look, main: &Main) -> El {
         .role("button")
         .focusable(true)
         .label(format!("Diff scope: {words}"))
-        .expanded(main.scope_menu_is_open())
+        .opens_list(main.scope_menu_is_open(), "diff-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
+            }
+        })
         .h(28.0)
         .px(8.0)
         .gap(6.0)
         .radius(8.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                if main.scope_menu_is_open() {
-                    main.diff_mut().menu = None;
-                } else {
-                    main.open_diff_menu(Menu::Scope);
-                }
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            let open = app.main().is_some_and(Main::scope_menu_is_open);
+            if !open {
+                open_list(app, tx, Menu::Scope);
+            } else if let Some(main) = app.main_mut() {
+                main.diff_mut().menu = None;
             }
         })
         .min_w(0.0)
@@ -108,18 +112,24 @@ fn header(look: &Look, main: &Main) -> El {
                 .color(look.text)
                 .truncate()
                 .max_w(220.0)
-                .min_w(0.0),
+                .min_w(0.0)
+                .shrink(),
         )
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    // Beside a commit or a repository the words of the scope give way too, as in the web app.
+    let gives = main.diff_commit().is_some() || !main.diff_sections().is_empty();
+    let scope = if gives { scope.shrink() } else { scope };
     let base = main.diff_base().map(|base| {
         row()
             .key("diff-base")
-            .role("button")
+            // As in the web app, so that a digit pressed here answers no question.
+            .role("combobox")
             .focusable(true)
             .label(format!("Change comparison target. Currently {base}"))
             .expanded(main.diff().menu == Some(Menu::Base))
             .h(28.0)
             .min_w(0.0)
+            .shrink()
             .px(8.0)
             .gap(6.0)
             .radius(8.0)
@@ -127,6 +137,7 @@ fn header(look: &Look, main: &Main) -> El {
             .hover_fill(look.hover)
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
+                    main.diff_mut().by_keys = tx.by_keys();
                     main.open_diff_menu(Menu::Base);
                     // The press has left the focus on the button.
                     pane_view::focus(main, tx, "base-search");
@@ -137,7 +148,9 @@ fn header(look: &Look, main: &Main) -> El {
                     .font(SMALL)
                     .color(look.muted)
                     .truncate()
-                    .min_w(0.0),
+                    .max_w(190.0)
+                    .min_w(0.0)
+                    .shrink(),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
     });
@@ -155,12 +168,16 @@ fn header(look: &Look, main: &Main) -> El {
             }
         });
     let more = sign(look, "diff-more", "More diff actions", &icons::DOTS, false)
-        .expanded(main.diff().menu == Some(Menu::More))
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_diff_menu(Menu::More);
-            }
-        });
+        .opens_list(
+            main.diff().menu == Some(Menu::More),
+            "diff-menu",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.diff_mut().menu = None;
+                }
+            },
+        )
+        .on_press(|app: &mut App, tx: &mut Tx| open_list(app, tx, Menu::More));
     let tree = (!main.diff_files().is_empty()).then(|| {
         let open = main.changes.tree;
         let words = if open {
@@ -176,13 +193,20 @@ fn header(look: &Look, main: &Main) -> El {
                 }
             })
     });
-    row()
-        .h(40.0)
-        .px(12.0)
+    let scope = at(main, "diff-scope", scope);
+    // What gives way in a narrow panel; the buttons at the right keep their place.
+    let said = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .shrink()
+        .clip_x()
         .gap(8.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        .child(at(main, "diff-scope", scope))
+        .child(if gives {
+            scope.min_w(56.0).shrink()
+        } else {
+            scope
+        })
         .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| {
             let sha = commits::short(sha).to_owned();
@@ -190,11 +214,30 @@ fn header(look: &Look, main: &Main) -> El {
                 .key("diff-commit")
                 .child(text(sha).font(TINY.mono()).color(look.muted))
         }))
-        .children(base.map(|base| at(main, "diff-base", base)))
-        .child(el().grow(1.0))
+        .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()));
+    row()
+        .h(40.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(said)
         .children(tree)
         .child(split)
         .child(at(main, "diff-more", more))
+}
+
+/// Opens one of the tab's lists, from its button or from a row of another. One that the keyboard
+/// opens has the keyboard, as a menu of a web page.
+fn open_list(app: &mut App, tx: &mut Tx, menu: Menu) {
+    let by_keys = tx.by_keys();
+    if let Some(main) = app.main_mut() {
+        main.diff_mut().by_keys = by_keys;
+        main.open_diff_menu(menu);
+        if by_keys && main.diff().menu.is_some() {
+            tx.focus_next_in("diff-menu", true);
+        }
+    }
 }
 
 /// Which repository is read, and which of a turn's repositories is shown.
@@ -205,29 +248,35 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .role("button")
             .focusable(true)
             .label(format!("Repository: {words}"))
-            .expanded(main.diff().menu == Some(menu))
+            .opens_list(
+                main.diff().menu == Some(menu),
+                "diff-menu",
+                |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.diff_mut().menu = None;
+                    }
+                },
+            )
             .h(28.0)
             .min_w(0.0)
+            .shrink()
             .px(8.0)
             .gap(6.0)
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_diff_menu(menu);
-                }
-            })
+            .on_press(move |app: &mut App, tx: &mut Tx| open_list(app, tx, menu))
             .child(
                 text(words)
                     .font(SMALL)
                     .color(look.muted)
                     .truncate()
                     .max_w(190.0)
-                    .min_w(0.0),
+                    .min_w(0.0)
+                    .shrink(),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-        at(main, key, button)
+        at(main, key, button).min_w(56.0).shrink()
     };
     let mut crumbs = Vec::new();
     let git = !matches!(main.diff_scope(), Scope::Turn(_) | Scope::Call);
@@ -744,11 +793,7 @@ fn way(look: &Look, key: &str, words: &str, back: bool, to: Menu) -> El {
         .radius(7.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_diff_menu(to);
-            }
-        });
+        .on_press(move |app: &mut App, tx: &mut Tx| open_list(app, tx, to));
     let words = text(words.to_owned())
         .font(TINY_MEDIUM)
         .color(look.text)
@@ -1022,6 +1067,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         ),
     };
     let anchor = place(main, anchor);
+    let back = main.diff().by_keys.then(|| anchor.clone());
     let scrim = crate::floats::scrim("diff-scrim", anchor.clone(), |app: &mut App| {
         if let Some(main) = app.main_mut() {
             main.diff_mut().menu = None;
@@ -1032,6 +1078,8 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         // It reaches over the thread beside the tab.
         .surface("menu")
         .label(label)
+        // Arrows, Home and End go from row to row; Return presses one.
+        .focus_group()
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
         .w(match menu {
             Menu::Commits => 384.0,
@@ -1049,11 +1097,15 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.diff_mut().menu = None;
             }
         })
         .children(rows);
+    let list = match back {
+        Some(button) => list.focus_return(button),
+        None => list,
+    };
     vec![scrim, list]
 }

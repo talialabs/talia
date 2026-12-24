@@ -71,7 +71,9 @@ fn a_message_sent_into_a_turn_says_so_and_whether_it_was_read() {
 fn a_message_that_was_cut_off_says_how_it_ended() {
     let runtime = scene("events-endings");
     let elements = runtime.elements();
+    // Not the list, where another thread's card says "Failed".
     let said: Vec<&str> = (elements.iter())
+        .filter(|one| one.path.contains("/timeline/"))
         .filter_map(|one| one.text.as_deref())
         .filter(|text| ["Cancelled", "Interrupted", "Failed", "waiting to be read"].contains(text))
         .collect();

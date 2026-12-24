@@ -61,6 +61,16 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "a page's number is its own, and it can be over the window",
     ),
     ("opened.rs", 1, "for what lies over the window"),
+    (
+        "left.rs",
+        2,
+        "of a key's lists one is open, and the card that floats is there once",
+    ),
+    (
+        "plan.rs",
+        2,
+        "of the plans' lists one is open, and a dialog",
+    ),
     ("tidy_view.rs", 1, "the pane is in the key"),
     (
         "tabs_view.rs",
@@ -69,13 +79,28 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("row_menu.rs", 1, "the list of threads is there once"),
     ("sidebar.rs", 1, "the button that hides or shows the list"),
+    ("diff_panel.rs", 1, "the pane is in the key"),
+    (
+        "app/threads/menu.rs",
+        1,
+        "the row's title as a field: the list of threads is there once",
+    ),
     (
         "pressure_view.rs",
         2,
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
-    ("preferences_view.rs", 1, "the settings lie over the window"),
+    (
+        "preferences_view.rs",
+        2,
+        "the settings lie over the window: its search and the sign that opens it",
+    ),
+    (
+        "settings_page.rs",
+        1,
+        "the settings lie over the window; the key goes to their search only from within them",
+    ),
     (
         "app/search_history.rs",
         1,
@@ -105,9 +130,14 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         3,
         "the dialogs that find files lie over the window",
     ),
-    ("palette_view.rs", 2, "the palette lies over the window"),
+    ("palette_view.rs", 3, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
     ("sign_in_terminal_view.rs", 3, "a dialog"),
+    (
+        "environments.rs",
+        1,
+        "the foot of the list of threads is there once",
+    ),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),

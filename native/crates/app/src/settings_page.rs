@@ -1,7 +1,7 @@
 //! The settings page: a sheet over the window, as the web app's, with the sections this app has, and
 //! the row at the sidebar's bottom that opens it.
 
-use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
@@ -19,6 +19,7 @@ use crate::device_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pane_view::own_machine;
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
@@ -98,6 +99,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Reports, &icons::BUG),
             (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
@@ -133,10 +135,41 @@ pub fn footer(look: &Look, attention: bool) -> El {
             )
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::Appearance);
+                    main.open_settings(Page::General);
                 }
             }),
     )
+}
+
+/// `mod+f` and "/" go to the search (`SettingsSidebarNav.tsx`). Nothing happens over a list or a
+/// dialog that lies over the page, and a "/" in a field is a "/".
+pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let held = event.mods;
+    let command = held.cmd || held.ctrl;
+    let find = command && !held.alt && !held.shift && crate::keys::letter(event) == Some('f');
+    let slash = !command && !held.alt && !held.logo && event.key == Key::Text("/".into());
+    if !find && !slash {
+        return false;
+    }
+    let narrow = app.laid_out_width().is_some_and(|width| width < STRIPPED);
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let elsewhere = tx.focused().is_some() && !tx.focus_within("settings");
+    if main.settings_page().is_none()
+        || main.shows_shortcut_sheet()
+        || main.records(tx)
+        || slash && tx.text_focused()
+        || elsewhere
+    {
+        return false;
+    }
+    // The strip of signs opens to the sidebar, which has the field.
+    main.preferences.search_wide |= narrow;
+    let all = main.preferences.search.text.len();
+    main.preferences.search.set_selection(0, all);
+    tx.focus("settings-search", false);
+    true
 }
 
 /// The page, if it is open, over everything.
@@ -161,7 +194,13 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let column = (window.0 - 2.0 * x - nav_width - 2.0 - 48.0).clamp(0.0, most);
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
-    let body = match page {
+    // A page draws the machine it is about, which `main` is unless it says otherwise: what it
+    // draws is owned by that machine below, and the sheet round it stays this one's.
+    let about = main.settings_about();
+    let subject = about
+        .and_then(|machine| app.server_screen(machine))
+        .unwrap_or(main);
+    let mut draw = |main: &Main| match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, column, narrow, &mut layer),
         Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
@@ -177,7 +216,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             })),
         Page::Providers => providers(look, main, column >= BESIDE, &mut layer),
         Page::Threads => threads_page::threads(look, app, main, column, &mut layer),
-        Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::Scheduled => scheduled_view::page(look, app, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, main, column, &mut layer),
@@ -193,6 +232,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::Reports => crate::fault_reports_view::page(look, main, app.now),
         Page::Labs => crate::labs_view::page(look, main, &mut layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
@@ -213,7 +253,33 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                     .map(|part| preferences_view::around(look, main, "pull-request-routing", part)),
             ),
     };
-    let problem = main.settings_problem().map(|words| {
+    let body = owned_by(about, app.of_machine(about, || draw(subject)));
+    let mut layer: Vec<El> = layer
+        .into_iter()
+        .map(|list| owned_by(about, list))
+        .collect();
+    let dialogs: Vec<El> = app.of_machine(about, || {
+        let main = subject;
+        (providers_view::dialogs(look, main, window).into_iter())
+            .chain(usage_sources_view::dialogs(look, main))
+            .chain(crate::codex_setup_view::dialog(look, main, window))
+            .chain(text_generators_view::dialogs(look, main, window))
+            .chain(sign_in_view::dialogs(look, main, window))
+            .chain(trackers_view::question(look, main, window))
+            .chain(access_view::dialogs(look, main, window))
+            .chain(tools_view::dialogs(look, main, window))
+            .chain(secrets_page_view::dialogs(look, main, window))
+            .chain(device_settings_view::dialogs(look, main, window))
+            .chain(crate::device_settings_clouds_view::dialogs(
+                look, main, window,
+            ))
+            .chain(scheduled_view::dialogs(look, app, main, window))
+            .chain(schedule_form_view::dialog(look, app, main, window))
+            .chain(crate::deliveries_view::dialog(look, main, window, app.now))
+            .chain(project_setup_view::dialogs(look, main, window))
+            .collect()
+    });
+    let problem = subject.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
             text(words.to_owned())
                 .role("alert")
@@ -292,31 +358,15 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .hit()
             .child(sheet)
             .children(layer)
-            .children(providers_view::dialogs(look, main, window))
-            .children(usage_sources_view::dialogs(look, main))
-            .children(crate::codex_setup_view::dialog(look, main, window))
-            .children(text_generators_view::dialogs(look, main, window))
-            .children(sign_in_view::dialogs(look, main, window))
-            .children(trackers_view::question(look, main, window))
-            .children(access_view::dialogs(look, main, window))
-            .children(tools_view::dialogs(look, main, window))
-            .children(secrets_page_view::dialogs(look, main, window))
-            .children(device_settings_view::dialogs(look, main, window))
-            .children(crate::device_settings_clouds_view::dialogs(
-                look, main, window,
-            ))
-            .children(scheduled_view::dialogs(look, main, window))
-            .children(schedule_form_view::dialog(look, main, window, app.now))
-            .children(crate::deliveries_view::dialog(look, main, window, app.now))
-            .children(project_setup_view::dialogs(look, main, window))
+            .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
             .children(crate::linking_view::dialog(app, main, dark)),
     )
 }
 
-/// A page that deletes, installs or signs out for one machine, and has no picker to say which.
-/// (Worktrees, Maintenance and Diagnostics have the picker, Scheduled tasks its heading.)
+/// A page that deletes for one machine, and has no picker to say which. (The pages of
+/// `ONE_MACHINE` have the picker, Scheduled tasks its heading.)
 fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> {
-    let named = matches!(page, Page::Archived | Page::Providers) && app.machines.known.len() > 1;
+    let named = page == Page::Archived && app.machines.known.len() > 1;
     named.then(|| {
         text(format!("on {}", main.environment))
             .key("settings-machine-named")
@@ -325,6 +375,33 @@ fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> 
             .min_w(0.0)
             .truncate()
     })
+}
+
+fn owned_by(machine: Option<&str>, drawn: El) -> El {
+    match machine {
+        Some(machine) => own_machine(machine, drawn),
+        None => drawn,
+    }
+}
+
+/// The project picker, which is of the machine the page is about.
+fn project_picker(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    page: Page,
+    layer: &mut Vec<El>,
+) -> Option<El> {
+    let about = main.settings_about();
+    let subject = about
+        .and_then(|machine| app.server_screen(machine))
+        .unwrap_or(main);
+    let mut lists = Vec::new();
+    let picker = app.of_machine(about, || {
+        preferences_view::scope_picker(look, subject, page, &mut lists)
+    });
+    layer.extend(lists.into_iter().map(|list| owned_by(about, list)));
+    picker.map(|picker| owned_by(about, picker))
 }
 
 fn header(
@@ -353,7 +430,7 @@ fn header(
         .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .children(machine_picker(look, app, main, page, layer))
-        .children(preferences_view::scope_picker(look, main, page, layer))
+        .children(project_picker(look, app, main, page, layer))
         // Appearance has it beside its first heading.
         .children((page == Page::General).then(|| restore_view::button(look, app, main, narrow)))
         .child(
@@ -912,22 +989,9 @@ fn held(parts: Vec<El>, locked: bool) -> Option<El> {
     })
 }
 
-/// The web app's switch: a dark track and a light knob when on.
+/// The shared switch in this window's colours.
 pub(crate) fn switch(look: &Look, on: bool) -> El {
-    let track = row()
-        .w(34.0)
-        .h(20.0)
-        .padding(2.0)
-        .radius(10.0)
-        .role("switch")
-        .focusable(true)
-        .checked(on)
-        .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised));
-    if on {
-        track.justify_end().fill(look.text)
-    } else {
-        track.fill(look.muted.alpha(0.3))
-    }
+    talia_native_parts::switch::switch(look.paint(), on)
 }
 
 /// What the server says of one provider.

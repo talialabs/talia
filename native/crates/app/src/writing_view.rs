@@ -12,6 +12,7 @@ use talia_native_client::writing::{self, language_label};
 
 use crate::app::writing::Language;
 use crate::app::{App, Main};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{composer, icons, keys, pane_view};
 
@@ -93,6 +94,11 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
             .children(rows.into_iter().map(|one| language(look, one)));
         col()
             .key("language-list")
+            .closes_when_left(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_languages();
+                }
+            })
             .on_escape(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.close_languages();
@@ -185,7 +191,9 @@ pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
         return false;
     };
     let thread = main.thread_id().map(str::to_owned);
-    if thread.is_some_and(|thread| picture_of(main, content, &thread)) {
+    if let Some(thread) = thread
+        && (files_of(main, content, &thread) || picture_of(main, content, &thread))
+    {
         return true;
     }
     // A quote's hidden comment from another program is shown, not folded into a chip.
@@ -212,6 +220,18 @@ pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
         main.typed(now);
     }
     taken
+}
+
+/// Attaches the files that were copied in a file manager to the message of `thread`, in their order,
+/// as dropped ones are. Their names, which it puts beside them as text, are not pasted.
+pub(crate) fn files_of(main: &mut Main, content: &ClipboardContent, thread: &str) -> bool {
+    // A queued message's words take no attachments.
+    let queued = main.thread_id() == Some(thread) && main.editing_queued().is_some();
+    if content.files().is_empty() || queued {
+        return false;
+    }
+    main.attach_files_to(thread, content.files());
+    true
 }
 
 /// Attaches the picture that was copied with the words, or that they only name, to the message of
@@ -266,6 +286,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             // The clipboard was asked for in this thread.
             if main.thread_id() == thread.as_deref() {
                 main.paste_plain(content.text());
+                if let Some(thread) = &thread {
+                    main.follow_chips(thread);
+                }
                 main.typed(now);
             }
         });

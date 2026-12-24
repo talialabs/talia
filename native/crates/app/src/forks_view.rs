@@ -13,8 +13,8 @@ pub use subagents::panel as subagents;
 use rune::{El, icon, row, text};
 
 use crate::app::App;
-use crate::icons;
 use crate::look::{Look, SMALL};
+use crate::{icons, keys};
 
 /// `busy`: its fork is under way.
 pub fn button(look: &Look, item: &str, busy: bool) -> El {
@@ -33,11 +33,11 @@ pub fn button(look: &Look, item: &str, busy: bool) -> El {
     }
     button
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(keys::answers(move |app| {
             if let Some(main) = app.main_mut() {
                 main.fork(&item);
             }
-        })
+        }))
 }
 
 /// `V2LifecycleRow` for a `fork` item. `from`: this thread goes on from that one.

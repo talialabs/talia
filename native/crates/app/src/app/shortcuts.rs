@@ -305,7 +305,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.commit_push_by_key()
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
-        let there = main.preferred_editor().is_some();
+        let there = main.folder_preferred().is_some();
         if there {
             main.open_folder(None);
         }
@@ -893,8 +893,8 @@ impl Main {
     }
 
     /// Whether the settings are waiting for the keys of a binding.
-    fn records(&self, tx: &Tx) -> bool {
-        self.settings_page() == Some(SettingsPage::Keybindings)
+    pub(crate) fn records(&self, tx: &Tx) -> bool {
+        self.own_settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)
     }
@@ -962,9 +962,7 @@ impl Main {
             composer_focus: tx.focus_within(composer::FIELD),
             // The "Send shortcut" then moves the other ways of sending to Shift and Return.
             composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
-            composer_empty: self.draft.text.is_empty()
-                && self.pictures().is_empty()
-                && self.files().is_empty(),
+            composer_empty: self.is_message_empty(),
             turn_running: self.is_running(),
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
@@ -972,6 +970,17 @@ impl Main {
             preview_focus: tx.focus_within(PAGE) || tx.focus_within(ADDRESS),
             assistant_selection: self.citable().is_some(),
         }
+    }
+
+    /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).
+    fn is_message_empty(&self) -> bool {
+        let coming = |thread| self.is_awaited(thread) || self.is_dictating_for(thread);
+        self.draft.text.trim().is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+            && self.editing_queued().is_none()
+            && self.question().is_none()
+            && !self.thread_id().is_some_and(coming)
     }
 
     /// Whether a command of this name and reach can be run where the app is.

@@ -10,13 +10,14 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{self, Source};
+use talia_native_client::places::files::File;
 use talia_native_client::rewind::{self, Carried, Conditions, Outcome, Restore, Watch};
 use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
-use super::{Connection, Main};
+use super::{Connection, Main, attached_words};
 
 /// The confirmation that is shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -593,9 +594,40 @@ impl Main {
     }
 
     fn give_message_back(&mut self, thread: &str, message: Message) {
+        let mut context = message.context;
+        let (mut pictures, mut files) = (Vec::new(), Vec::new());
+        for (attachment, bytes) in message.attachments.iter().zip(message.got) {
+            let of_it = |record: &Value| {
+                matches!(record["kind"].as_str(), Some("image" | "file"))
+                    && record["attachmentId"] == *attachment.id
+            };
+            let Some(bytes) = bytes else {
+                // Its chip would stand for nothing.
+                context.retain(|record| !of_it(record));
+                continue;
+            };
+            // The words name it by this.
+            let record = context.iter().find(|record| of_it(record));
+            let id = record.and_then(|record| record["contextId"].as_str());
+            let kind = if attachment.picture {
+                "image_"
+            } else {
+                "file_"
+            };
+            let id = id.map(|id| id.strip_prefix(kind).unwrap_or(id));
+            if !attachment.picture {
+                let mut file = File::new(0, &attachment.name, bytes.to_vec());
+                id.unwrap_or_default().clone_into(&mut file.id);
+                files.push(file);
+            } else if let Some(mut picture) = Picture::new(&attachment.name, bytes.to_vec()) {
+                id.unwrap_or_default().clone_into(&mut picture.id);
+                pictures.push(self.name_picture(picture));
+            }
+        }
         // Before the words: their chips stand for these.
-        self.take_back_context(thread, &message.context);
-        let restored = rewind::restored_prompt(&message.text, &message.context);
+        attached_words::note_all(&pictures, &files);
+        self.take_back_context(thread, &context);
+        let restored = rewind::restored_prompt(&message.text, &context);
         if !restored.is_empty() {
             let open = self.thread_id() == Some(thread);
             if !open {
@@ -611,17 +643,13 @@ impl Main {
                 self.set_draft_words(&words);
             }
         }
-        let mut pictures = Vec::new();
-        for (attachment, bytes) in message.attachments.iter().zip(message.got) {
-            let Some(bytes) = bytes else { continue };
-            if !attachment.picture {
-                self.restore_file(thread, &attachment.name, bytes.to_vec());
-            } else if let Some(picture) = Picture::new(&attachment.name, bytes.to_vec()) {
-                self.make_thumbnail(&picture);
-                pictures.push(picture);
-            }
+        for picture in &pictures {
+            self.make_thumbnail(picture);
         }
         self.field.give_back(thread, pictures);
+        for tag in self.add_files(thread, files) {
+            self.upload_file(thread.to_owned(), tag);
+        }
     }
 
     /// The records of a rewound message go where those of a message being written are kept.
@@ -632,7 +660,10 @@ impl Main {
             .filter_map(|record| serde_json::from_value(record).ok())
             .collect();
         self.restore_line_comments(thread, comments);
-        self.keep_records(lines);
+        // A picture's or a file's is made anew from what the message has.
+        let lines = { lines.into_iter() }
+            .filter(|record| !matches!(record["kind"].as_str(), Some("image" | "file")));
+        self.keep_records(lines.collect());
     }
 
     /// Whether the field is to have the keys now; once.

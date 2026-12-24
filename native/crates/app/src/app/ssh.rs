@@ -193,6 +193,12 @@ impl State {
         Some(format!("SSH · {}", target.destination()))
     }
 
+    /// How a machine that is reached over SSH is reached.
+    #[must_use]
+    pub(super) fn target(&self, environment_id: &str) -> Option<Target> {
+        self.targets.get(environment_id).cloned()
+    }
+
     /// Why a machine is not connected.
     #[must_use]
     pub fn trouble(&self, environment_id: &str) -> Option<&str> {

@@ -378,8 +378,8 @@ fn a_side_chat_asks_shows_its_steps_and_is_deleted_on_the_real_server() {
     assert!(runtime.find("side-question").is_none());
     assert_eq!(beside::talk(&runtime, Main::draft_words), "");
 
-    // A step opens with what it printed.
-    settle(&mut runtime);
+    // A step opens with what it printed. The words are not typed as fast as a double press.
+    runtime.frame(1.0);
     says(&mut runtime, &field, "use a tool");
     until(&mut runtime, "the answer", |runtime| {
         last(runtime) == "It said hi." && idle(runtime) && runtime.find("fold").is_some()

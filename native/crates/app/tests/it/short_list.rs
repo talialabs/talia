@@ -9,7 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, scenes};
 use talia_native_client::shell::{Section, ThreadRow};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Store};
 
 use crate::held_keys::stroke;
 use crate::short_drag::{names, rect, short_in};
@@ -145,9 +145,22 @@ fn sent_there(runtime: &mut Runtime<App>) -> Vec<(u64, Value)> {
     calls.collect()
 }
 
+/// The screens of both servers have one selection and know their server, as the app makes them. A
+/// scene's have neither.
+fn one_selection(runtime: &mut Runtime<App>, folder: &std::path::Path) {
+    let window = talia_native::app::tidy::Shared::default();
+    let there = runtime.state.scripted_aside(ELSEWHERE).expect("the other");
+    there.quotes.environment = ELSEWHERE.to_owned();
+    there.load_tidy(Store::new(folder), Arc::clone(&window));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_tidy(Store::new(folder), window);
+    settle(runtime);
+}
+
 #[test]
 fn several_of_two_servers_are_deleted_also_one_that_runs() {
-    let (mut runtime, _folder) = listed("short-list-servers");
+    let (mut runtime, folder) = listed("short-list-servers");
+    one_selection(&mut runtime, folder.path());
     let own = names(&runtime);
     let own = own
         .iter()
@@ -387,7 +400,8 @@ fn a_row_that_a_server_just_moved_takes_no_button_for_half_a_second() {
         let (mut runtime, _folder) = listed("short-list");
         runtime.state.shift_guard = true;
         let before = rect(&runtime, "t6");
-        change(&mut runtime, |threads| threads.retain(|row| row.id != "t1"));
+        assert!(rect(&runtime, "t3")[1] < before[1], "t3 stands above it");
+        change(&mut runtime, |threads| threads.retain(|row| row.id != "t3"));
         assert!(rect(&runtime, "t6")[1] < before[1], "it has moved");
         press_on(&mut runtime, "t6", button);
         assert!(commands(&runtime).is_empty(), "{button}");

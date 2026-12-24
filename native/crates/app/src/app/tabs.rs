@@ -61,6 +61,9 @@ pub struct State {
     side_fill: Option<SideFill>,
     /// The window was last drawn too narrow for panes beside each other.
     narrow: Cell<bool>,
+    /// The window was last drawn so narrow that the web app lays what stands beside the
+    /// conversation over it.
+    sheet: Cell<bool>,
     /// And what it was when the pages were last followed.
     followed_narrow: bool,
     companions: companions::State,
@@ -76,6 +79,10 @@ impl State {
 
 /// In a narrower window the panes are shown one at a time.
 const NARROW: f32 = 768.0;
+
+/// The widest window with that sheet (`RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY`). Here the panel
+/// stands beside the conversation down to [`NARROW`]; Escape puts it away in both.
+const SHEET: f32 = 980.0;
 
 /// A column of the shown panes. Widths and heights are shares.
 pub struct PaneColumn {
@@ -277,9 +284,17 @@ impl Main {
         self.tabs.narrow.get()
     }
 
+    /// What stands beside the conversation would be the web app's sheet, which a panel that fills
+    /// the window is not.
+    #[must_use]
+    pub(super) fn is_sheet_wide(&self) -> bool {
+        self.is_narrow() || self.tabs.sheet.get() && !self.is_filled()
+    }
+
     /// Before anything is drawn in a window this wide.
     pub(crate) fn drawn_in(&self, window: f32) {
         self.tabs.narrow.set(window < NARROW);
+        self.tabs.sheet.set(window <= SHEET);
     }
 
     /// The window was laid out this wide: what that hides or shows again is followed.
@@ -296,7 +311,7 @@ impl Main {
 
     /// Whether the pane is on the screen: not behind the one that fills the window, or that a
     /// narrow window shows alone.
-    pub(super) fn is_drawn(&self) -> bool {
+    pub(crate) fn is_drawn(&self) -> bool {
         let front = || self.drawn_layout().and_then(Layout::pane);
         !self.shows_one_pane() || front().is_none_or(|front| front.id == self.place)
     }

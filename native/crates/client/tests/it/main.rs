@@ -22,9 +22,10 @@ mod order;
 mod pull_sharing;
 mod raw_audio;
 mod remote;
+mod remote_open;
 mod returns;
-#[cfg(unix)]
 mod short_drag;
+#[cfg(unix)]
 mod snapshot;
 #[cfg(unix)]
 mod snapshot_linux;

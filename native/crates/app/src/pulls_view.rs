@@ -16,6 +16,7 @@ use crate::app::{App, Main, Screen};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::issues_view::{button, chevron, entry, page_notice, scrolls, tool};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
@@ -55,10 +56,10 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
 }
 
 /// The page in its pane, which is `wide` points across.
-pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
     // What an open pull request takes beside the list is not the list's.
-    let taken = pages_view::beside_width(wide);
+    let taken = pages_view::beside_width(window, wide);
     let column = match main.pulls.chosen() {
         Some(_) if taken < wide => wide - taken,
         _ => wide,
@@ -77,7 +78,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .max_w(LIST)
                 .px(20.0)
                 .pb(24.0)
-                .children(listed(look, main, app.now, wide)),
+                .children(listed(look, main, app.now, window, wide)),
         )]);
     let beside = main.pulls.chosen().map(|one| Beside {
         key: "pulls-beside",
@@ -89,23 +90,17 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .key(format!("pulls-page:{}", one.key()))
             .grow(1.0)
             .min_h(0.0)
-            .child(crate::pull_code_view::page(
-                app,
-                main,
-                dark,
-                pages_view::beside_width(wide),
-            )),
+            .child(crate::pull_code_view::page(app, main, dark, taken)),
     });
     let mut page = pages_view::with_beside(
         app,
         main,
         dark,
-        wide,
+        (window, wide),
         ("pulls-page", "pulls-column", Page::Pulls),
         list,
         beside,
     );
-    page = page.children(crate::pull_list_rest_view::row_menu(look, main));
     match main.pulls.menu() {
         Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
@@ -227,7 +222,9 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
 pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El {
     let open = main.pulls.menu();
     pane_view::opens(main, key, element)
-        .expanded(open == Some(menu))
+        .opens_list(open == Some(menu), "pull-menu", |app: &mut App| {
+            act(app, Main::close_pull_menu)
+        })
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 
@@ -245,7 +242,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_menu))
+        .closes(|app: &mut App| act(app, Main::close_pull_menu))
         .children(rows)
 }
 
@@ -646,11 +643,11 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
         .key(key.to_owned())
 }
 
-fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
+fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El> {
     let state = &main.pulls;
     let groups = state.groups();
     // How wide the list's rows are, with what may stand beside the list.
-    let beside = main.pulls.chosen().map(|_| pages_view::beside_width(wide));
+    let beside = (main.pulls.chosen()).map(|_| pages_view::beside_width(window, wide));
     let across = (wide - beside.unwrap_or_default()).min(LIST) - 40.0;
     let mut rows = Vec::new();
     if let Some(error) = state.error()
