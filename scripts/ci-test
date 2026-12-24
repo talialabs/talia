@@ -32,14 +32,28 @@ echo 'no json' > .github/task.json
 is "also one that nobody can read" "$(plan refs/heads/rewrite)" refused
 
 mkdir "$work/bin" && printf '#!/bin/sh\necho "{}"\n' > "$work/bin/gh" && chmod +x "$work/bin/gh"
-needs() { # <everything> <result of walk> <result of plan>
-  echo "{\"plan\": {\"result\": \"$3\", \"outputs\": {\"everything\": \"$1\"}}, \"walk\": {\"result\": \"$2\"}, \"chosen\": {\"result\": \"skipped\"}}"
+# Every part as task.yml names them, all green, then changed by a jq expression.
+parts=$(sed -n 's/^    needs: \[\(plan, lint.*\)\]$/\1/p' "$top/.github/workflows/task.yml")
+[ -n "$parts" ] || { echo "error: task.yml: the needs of the job result were not found"; failed=1; }
+needs() {
+  jq -cn --arg parts "$parts" '($parts | split(", ") | map({key: ., value: {result: (if . == "crates" or . == "chosen" then "skipped" else "success" end)}}) | from_entries)
+    | .plan.outputs.everything = "true" | '"$1"
 }
-is "all ran, rewrite" "$(result refs/heads/rewrite "$(needs true success success)")" green
-is "one part was skipped, rewrite" "$(result refs/heads/rewrite "$(needs true skipped success)")" red
-is "only a part was asked for, rewrite" "$(result refs/heads/rewrite "$(needs false skipped success)")" red
-is "only a part was asked for, a task" "$(result refs/heads/ci-task/one "$(needs false skipped success)")" green
-is "the plan failed, rewrite" "$(result refs/heads/rewrite "$(needs "" skipped failure)")" red
-is "the plan was stopped, rewrite" "$(result refs/heads/rewrite "$(needs "" skipped cancelled)")" red
+line=refs/heads/rewrite task=refs/heads/ci-task/one
+is "all ran, rewrite" "$(result $line "$(needs .)")" green
+for part in plan lint server archive test walk parity native-build native crates chosen; do
+  is "$part is not in task.yml, rewrite" "$(result $line "$(needs "del(.[\"$part\"])")")" red
+done
+for part in plan lint server archive test walk parity native-build native; do
+  is "$part was skipped, rewrite" "$(result $line "$(needs ".[\"$part\"].result = \"skipped\"")")" red
+  is "$part failed, rewrite" "$(result $line "$(needs ".[\"$part\"].result = \"failure\"")")" red
+done
+is "a part was stopped, rewrite" "$(result $line "$(needs '.walk.result = "cancelled"')")" red
+is "a part that nobody knows, rewrite" "$(result $line "$(needs '.more = {result: "success"}')")" red
+is "a task's form instead of all, rewrite" "$(result $line "$(needs '.chosen.result = "success"')")" red
+is "only a part was asked for, rewrite" "$(result $line "$(needs '.plan.outputs.everything = "false"')")" red
+is "nothing was said of it, rewrite" "$(result $line "$(needs 'del(.plan.outputs)')")" red
+is "only a part was asked for, a task" "$(result $task "$(needs '.plan.outputs.everything = "false" | .walk.result = "skipped" | .chosen.result = "success"')")" green
+is "a task's test failed" "$(result $task "$(needs '.plan.outputs.everything = "false" | .crates.result = "failure"')")" red
 cd "$top"
 exit $failed
