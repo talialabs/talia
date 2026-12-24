@@ -90,6 +90,7 @@ pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
 mod devices_view;
+mod dialogs;
 pub mod dictation_scenes;
 mod dictation_view;
 mod diff_base;

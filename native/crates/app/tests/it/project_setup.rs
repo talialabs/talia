@@ -51,7 +51,7 @@ fn wait() {
     LATER.set(LATER.get() + 600);
 }
 
-fn page_of_p1() -> Runtime<App> {
+pub fn page_of_p1() -> Runtime<App> {
     let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));

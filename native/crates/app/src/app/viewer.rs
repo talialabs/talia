@@ -1074,7 +1074,7 @@ impl Main {
         Some((attached_name(&open.entry().name, &file), file))
     }
 
-    /// Writes the picture where the dialog said.
+    /// Writes the picture where the dialog said, over the file the person gave up there.
     pub fn save_picture_to(&mut self, path: &std::path::Path, bytes: Arc<[u8]>) {
         let failed = |why: &str| Notice::error("Could not save image").text(why);
         let name = path.file_name().and_then(|name| name.to_str());
@@ -1083,7 +1083,7 @@ impl Main {
             return;
         };
         let (folder, name): (PathBuf, String) = (folder.to_owned(), name.to_owned());
-        self.save_file(folder, name, bytes, move |main, saved| match saved {
+        self.save_as_answered(folder, name, bytes, move |main, saved| match saved {
             Ok(path) => {
                 let path = path.as_str().unwrap_or_default();
                 main.notify(Notice::success("File downloaded").text(path));

@@ -166,8 +166,9 @@ impl Worker {
                 folder,
                 name,
                 bytes,
+                over,
             } => {
-                self.save(number, folder, name, bytes);
+                self.save(number, folder, name, bytes, over);
                 Ok(())
             }
             Action::SnapShot {
