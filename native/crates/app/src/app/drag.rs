@@ -13,15 +13,13 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::across::Placed;
-use talia_native_client::shell::order::{Held, Spot, Step, drop_at};
+use talia_native_client::shell::order::{Held, Spot, Step, Told, drop_at};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Part, drag as groups};
 
-use super::notices::Notice;
 use super::one_list::Listed;
 use super::tidy::working_shelf;
 use super::{App, Main, PaneId, Screen, short_list};
@@ -327,9 +325,22 @@ impl App {
 
     /// Shows the list by a drop, and tells the servers.
     fn hold(&mut self, held: Ahead, steps: Vec<Step>) {
+        // Where the user goes from an open thread that is settled is taken from the list as it was
+        // before the drop.
+        let settled = { steps.first() }
+            .filter(|step| step.told == Told::Settle && step.server == self.shown_server())
+            .map(|step| step.thread.clone());
+        let settled = settled.filter(|thread| {
+            { self.main() }.is_some_and(|main| main.thread_id() == Some(thread.as_str()))
+        });
+        let after = { settled.as_ref().zip(self.main()) }
+            .map(|(thread, main)| self.listed_after(main, thread));
         self.dragging.drops += 1;
         self.dragging.held = Some((self.dragging.drops, held));
         self.tell(self.dragging.drops, steps.into());
+        if let Some(after) = after {
+            self.go_on_to(after);
+        }
     }
 
     /// The same for a drop in the short list.
@@ -554,14 +565,7 @@ impl App {
             self.dragging.held = None;
             return;
         };
-        let command = main.new_id("command");
-        let failed = step.failed();
-        let call = Call::command(step.command(&command));
-        main.call(call, move |main, answer| {
-            let taken = answer.is_ok();
-            if let Err(refusal) = answer {
-                main.notify(Notice::error(failed).text(refusal.text));
-            }
+        main.send_drop_step(&step, move |_, taken| {
             // Nobody listens once the window is gone.
             let _ = answers.send((drop, taken));
         });

@@ -109,5 +109,15 @@ for (const [what, answer, without, to] of [
   const got = await worker.fetch(new Request("https://talialabs.dev/download/mac"), {});
   if (got.status !== 302 || got.headers.get("location") !== to) complain(`download, ${what}: ${got.status} ${got.headers.get("location")}`);
 }
+// The app's pictures: of the newest version, or those that came with the page
+const env = { ASSETS: { fetch: async () => new Response("with the page") } };
+for (const [what, status, path, want] of [
+  ["the newest", 200, "/app/dark-narrow.webp", "from the branch"], ["not there", 404, "/app/light.webp", "with the page"],
+  ["no answer", 0, "/app/light.webp", "with the page"], ["another name", 200, "/app/x.webp", "with the page"],
+]) {
+  globalThis.fetch = async () => { if (!status) throw new Error("no network"); return new Response("from the branch", { status }); };
+  const got = await (await worker.fetch(new Request(`https://talialabs.dev${path}`), env)).text();
+  if (got !== want) complain(`picture, ${what}: ${got}`);
+}
 console.log(bad ? `${bad} problems` : "no problems");
 process.exitCode = bad ? 1 : 0;

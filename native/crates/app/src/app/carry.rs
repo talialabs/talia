@@ -10,9 +10,11 @@ use std::cell::RefCell;
 
 use rune::Live;
 use talia_native_client::tabs::{
-    Content, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, Target, under,
+    Content, Direction, Dragged, Drop, Edge as Side, Frame, Layout, NoRoom, PaneFrame, Picked,
+    Room, Tab, Target, ThreadRef, under,
 };
 
+use super::beside::several;
 use super::pages::Page;
 use super::strip::Strip;
 use super::*;
@@ -75,6 +77,9 @@ pub enum Load {
     New(Content, String),
     /// A thread of the list.
     Thread(Content),
+    /// A thread of a server that is not on the window. It goes beside all panes of this one, as a
+    /// pane is of one server.
+    Foreign(Content),
 }
 
 pub struct Carried {
@@ -121,8 +126,15 @@ impl Load {
     fn dragged(&self) -> Dragged<'_> {
         match self {
             Self::Tabs(_, all) => Dragged::Tabs(all),
-            Self::New(content, _) | Self::Thread(content) => Dragged::Content(content),
+            Self::New(content, _) | Self::Thread(content) | Self::Foreign(content) => {
+                Dragged::Content(content)
+            }
         }
+    }
+
+    /// A row of the list, which hangs on the pointer itself.
+    pub(crate) fn is_row(&self) -> bool {
+        matches!(self, Self::Thread(_) | Self::Foreign(_))
     }
 }
 
@@ -262,9 +274,8 @@ impl Main {
     /// A thread has left the list, for the panes or a message field.
     #[must_use]
     pub fn has_thread_out(&self) -> bool {
-        self.carried().is_some_and(|one| {
-            matches!(one.load, Load::Thread(_)) && (one.over.is_some() || one.field.is_some())
-        })
+        self.carried()
+            .is_some_and(|one| one.load.is_row() && (one.over.is_some() || one.field.is_some()))
     }
 
     /// The message field that takes what is dragged.
@@ -329,6 +340,43 @@ impl Main {
         // A side chat is a tab of its thread's panel.
         if self.side_parent(thread).is_none() {
             self.carry(Load::Thread(self.chat(thread)));
+        }
+    }
+
+    /// A thread of a server that is not on the window is over the panes: over their left half it
+    /// goes left of all of them, else right. Elsewhere, or with no `at`, it is not carried here.
+    fn carry_foreign(&mut self, server: &str, thread: &str, at: Option<[f32; 2]>) {
+        let at = at.map(|at| at.map(f64::from));
+        let side = at.zip(self.panes_frame()).and_then(|([x, y], all)| {
+            let inside = (all.left..=all.right).contains(&x) && (all.top..=all.bottom).contains(&y);
+            let left = x < (all.left + all.right) / 2.0;
+            inside.then_some(if left { Side::Left } else { Side::Right })
+        });
+        let Some((at, side)) = at.zip(side) else {
+            if self.foreign_over().is_some() {
+                self.give_up_drag();
+            }
+            return;
+        };
+        if self.foreign_over().is_none() {
+            self.carry(Load::Foreign(Content::Chat(Target::Thread(ThreadRef {
+                environment: server.to_owned(),
+                thread: thread.to_owned(),
+            }))));
+        }
+        if let Some(carried) = &mut self.drag.carried {
+            carried.at = at;
+            carried.over = Some(Drop::Edge(side));
+        }
+    }
+
+    /// On which side of all panes such a thread would go.
+    fn foreign_over(&self) -> Option<Direction> {
+        let carried = self.carried()?;
+        match (&carried.load, &carried.over) {
+            (Load::Foreign(_), Some(Drop::Edge(Side::Left))) => Some(Direction::Left),
+            (Load::Foreign(_), _) => Some(Direction::Right),
+            _ => None,
         }
     }
 
@@ -411,8 +459,7 @@ impl Main {
     /// Where a tab is held, or a new one. A row of the list hears of the pointer itself.
     pub(super) fn held_at(&self) -> Option<[f32; 2]> {
         let carried = self.carried()?;
-        let row = matches!(carried.load, Load::Thread(_));
-        (!row).then(|| carried.at.map(|side| side as f32))
+        (!carried.load.is_row()).then(|| carried.at.map(|side| side as f32))
     }
 
     /// For a picture: held there, whatever is under it.
@@ -467,7 +514,7 @@ impl Main {
             Load::Tabs(_, all) => { all.iter() }
                 .all(|tab| place(now, tab).is_some_and(|here| Some(here) == place(before, tab))),
             Load::New(_, pane) => now.find_pane(pane).is_some(),
-            Load::Thread(_) => true,
+            Load::Thread(_) | Load::Foreign(_) => true,
         };
         drag.carried = drag.carried.take_if(stays);
         drag.panes.retain(|pane| now.find_pane(pane).is_some());
@@ -486,7 +533,9 @@ impl Main {
                 let layout = self.layout()?;
                 return Some(layout.tab_at(layout.find_tab(tab)?).clone());
             }
-            Load::New(content, _) | Load::Thread(content) => content.clone(),
+            Load::New(content, _) | Load::Thread(content) | Load::Foreign(content) => {
+                content.clone()
+            }
         };
         Some(Tab::new(content, &mut |_| "carried".to_owned()))
     }
@@ -500,9 +549,14 @@ impl Main {
 }
 
 impl App {
+    fn can_stand_beside(&self, row: &ThreadDrag) -> bool {
+        several() && { self.machines.parked(&row.server) }
+            .is_some_and(|there| there.side_parent(&row.thread).is_none())
+    }
+
     /// A row of the list is over the panes, over the message field of one, or has left them (no
-    /// `at`). It goes among the panes of its own server. That of a server that is not on the
-    /// window stays out.
+    /// `at`). It goes among the panes of its own server. One of a server that is not on the window
+    /// brings that server beside those that are ([`App::stand_beside`]).
     pub(crate) fn carry_row(
         &mut self,
         row: &ThreadDrag,
@@ -513,12 +567,16 @@ impl App {
         let covered = self.main().is_some_and(Main::covers_panes);
         // A group's heading has no place in the panes.
         let at = at.filter(|_| row.heading.is_none() && !covered);
-        let main = if self.on_window(&row.server) {
-            self.server_mut(&row.server)
-        } else {
-            None
+        if !self.on_window(&row.server) {
+            let at = at.filter(|_| field.is_none() && self.can_stand_beside(row));
+            for main in self.each_on_window_mut() {
+                main.carry_foreign(&row.server, &row.thread, at);
+            }
+            return;
+        }
+        let Some(main) = self.server_mut(&row.server) else {
+            return;
         };
-        let Some(main) = main else { return };
         let mine = field.is_none_or(|pane| main.has_pane(pane));
         let Some(at) = at.filter(|_| mine) else {
             main.give_up_drag();
@@ -535,6 +593,20 @@ impl App {
 
     /// The row was let go over the panes. Its server gets the keyboard when something came of it.
     pub(crate) fn drop_among_panes(&mut self, row: &ThreadDrag, tx: &mut Tx) {
+        if !self.on_window(&row.server) {
+            let fronted = self.fronted().to_owned();
+            let main = self.main().map(|main| (fronted.as_str(), main));
+            let parked = { self.machines.every_parked_by_id() }.filter(|(_, main)| !main.aside);
+            let over = { main.into_iter().chain(parked) }
+                .find_map(|(server, main)| Some((server.to_owned(), main.foreign_over()?)));
+            for main in self.each_on_window_mut() {
+                main.give_up_drag();
+            }
+            if let Some((home, side)) = over {
+                self.stand_beside(&home, side, &row.server, &row.thread, tx);
+            }
+            return;
+        }
         let main = self.server_mut(&row.server);
         if !main.is_some_and(Main::drop_carried) {
             return;
