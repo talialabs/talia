@@ -4,8 +4,10 @@
 use std::rc::Rc;
 
 use rune::{El, ElementInfo, EscapeBand, Key, KeyEvent, Mods, Tx, el};
+use talia_native_client::time::Millis;
 
 use crate::app::{App, Main, shortcuts};
+use crate::steady::SHOWN_FOR;
 use crate::{
     ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
@@ -275,6 +277,24 @@ pub(crate) fn meant(
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app, tx| {
         if is_meant(app, tx) {
+            act(app, tx);
+        }
+    }
+}
+
+/// A press of a button that asks first and does it on the second. From the pointer neither is
+/// heard in a row of quick presses at one place, as with [`answers`]: [`meant`] waits out the
+/// system's whole double click, which, set slow, outlasts a question that ends by itself. Nor does
+/// a press, of a key either, answer what was asked a moment ago: `asked` says since when it asks.
+pub(crate) fn confirms(
+    asked: impl Fn(&Main) -> Option<Millis> + 'static,
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        let followed = tx.press_point().is_some() && app.presses.follows();
+        let now = app.time();
+        let since = app.main().and_then(&asked);
+        if !followed && !since.is_some_and(|since| (0..SHOWN_FOR).contains(&(now - since))) {
             act(app, tx);
         }
     }

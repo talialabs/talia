@@ -1153,6 +1153,23 @@ pub(crate) fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
     wait_out_a_double_click(runtime);
 }
 
+/// The first press comes before the question takes an answer, the second right after: by then the
+/// question would take it, but it is the same place and the same hand.
+#[test]
+fn a_quick_second_press_deletes_no_thread() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    for _ in 0..2 {
+        crate::double_press::wait(&mut runtime, 0.35);
+        runtime.click("delete-confirm");
+        settle(&mut runtime);
+    }
+    assert!(commands(&runtime).is_empty());
+    say_to(&mut runtime, "delete-confirm");
+    assert_eq!(commands(&runtime).len(), 1);
+}
+
 #[test]
 fn a_thread_goes_at_once_when_no_question_is_wanted() {
     let mut runtime = scene("tools");

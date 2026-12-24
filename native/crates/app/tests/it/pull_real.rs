@@ -83,7 +83,8 @@ fn the_page_closes_and_reopens_a_pull_request_on_the_real_server() {
     runtime.click("pull-do:close");
     settle(&mut runtime);
     // The second press of a double click is no answer.
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    crate::threads::wait_out_a_double_click(&mut runtime);
     until(&mut runtime, "the question", ready("pull-do:close"));
     runtime.click("pull-do:close");
     until(

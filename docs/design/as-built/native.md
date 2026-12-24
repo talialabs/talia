@@ -1145,7 +1145,7 @@ is said of a refusal; held against the web's code by
   inline in the web's components, so it is not held against its code.
 - Saving a title or description reads the host first and sends only over the text
   the rewriting began with; else it shows the new text and waits for a second
-  press. "Close with comment" takes a second press, not sooner than 400 ms and
+  press. "Close with comment" takes a second press, not sooner than 0.7 s and
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.

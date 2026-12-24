@@ -246,7 +246,7 @@ fn a_press_on_the_short_header_of_a_pull_request_deletes_no_branch() {
         "the button is under the header"
     );
     press_at(&mut runtime, x, y);
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     press_at(&mut runtime, x, y);
     eprintln!("float_gaps pull: sent {:?}", sent(&runtime));
     assert!(sent(&runtime).is_empty());
