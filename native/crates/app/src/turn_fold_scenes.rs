@@ -1,10 +1,11 @@
-//! "Fold each turn's work": three turns that are over, each ended in its own way, and one at work.
+//! One line for a finished turn: one that was steered twice; and three turns that are over, each
+//! ended in its own way, with one at work, the same and with "Fold each turn's work".
 
 use std::sync::Arc;
 
 use serde_json::json;
 use talia_native_client::events::Failure;
-use talia_native_client::thread::{Item, Kind, RunStatus, Status, Tool, ToolKind};
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, Tool, ToolKind};
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -13,8 +14,18 @@ use crate::scenes::{NOW, Scene, answer, item, show, thread_of, tool, user};
 use crate::settings_scenes;
 
 pub const ALL: &[(&str, Scene)] = &[
-    ("turn-fold", |app| turns(app, false)),
-    ("turn-fold-dark", |app| turns(app, true)),
+    ("turn-fold", |app| turns(app, false, true)),
+    ("turn-fold-dark", |app| turns(app, true, true)),
+    ("one-fold", |app| steered(app, false, "")),
+    ("one-fold-dark", |app| steered(app, true, "")),
+    ("one-fold-open", |app| steered(app, false, "turn-fold:r1")),
+    ("one-fold-open-dark", |app| {
+        steered(app, true, "turn-fold:r1")
+    }),
+    ("one-fold-off", |app| off(app, false)),
+    ("one-fold-off-dark", |app| off(app, true)),
+    ("one-fold-endings", |app| turns(app, false, false)),
+    ("one-fold-endings-dark", |app| turns(app, true, false)),
     ("turn-fold-labs", |app| labs(app, false)),
     ("turn-fold-labs-dark", |app| labs(app, true)),
 ];
@@ -46,7 +57,72 @@ fn step(id: &str, run: &str, kind: ToolKind, title: &str, subject: &str) -> Arc<
     )
 }
 
-fn turns(app: &mut App, dark: bool) {
+/// A finished turn into which two messages were sent, with `open` opened.
+fn steered(app: &mut App, dark: bool, open: &str) {
+    let edit = Tool {
+        lines: Some((6, 0)),
+        ..tool(ToolKind::Edit, "Edited", "src/forecast.rs")
+    };
+    let steer = |id: &str, text: &str, ago: i64| {
+        let mut item = user(id, "r1", text);
+        if let Kind::User { steer, .. } = &mut Arc::make_mut(&mut item).kind {
+            *steer = Some(Steer::Sent);
+        }
+        at(item, ago, ago)
+    };
+    let command = |id: &str, subject: &str, from: i64, to: i64| {
+        at(
+            step(id, "r1", ToolKind::Command, "Ran command", subject),
+            from,
+            to,
+        )
+    };
+    let says = |id: &str, text: &str, ago: i64| at(answer(id, "r1", text), ago, ago - 1);
+    let items = vec![
+        at(
+            user("ask", "r1", "Add a rain chart to the forecast page."),
+            60,
+            60,
+        ),
+        says("plan", "Let me look at the page first.", 59),
+        command("look", "ls src", 58, 57),
+        at(item("chart", "r1", Status::Done, Kind::Tool(edit)), 56, 54),
+        says(
+            "drawn",
+            "The chart is on the page. It shows the rain for each of the next seven days.",
+            53,
+        ),
+        steer("blue", "Use the same blue as the map.", 51),
+        command("colours", "make colours", 50, 48),
+        says(
+            "coloured",
+            "The chart now uses the map's blue, and the chart tests pass.",
+            47,
+        ),
+        steer("legend", "And keep the legend under the chart.", 46),
+        command("check", "make check", 45, 43),
+        says(
+            "done",
+            "Done. The rain chart is on the forecast page, in the map's blue, with its legend \
+             under it. All 8 chart tests pass.",
+            42,
+        ),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    if let Some(main) = app.main_mut().filter(|_| !open.is_empty()) {
+        main.toggle(open);
+    }
+}
+
+/// The same with "One line per finished turn" turned off.
+fn off(app: &mut App, dark: bool) {
+    steered(app, dark, "");
+    if let Some(main) = app.main_mut() {
+        main.keep_preference("oneFoldPerTurn", json!(false));
+    }
+}
+
+fn turns(app: &mut App, dark: bool, labs: bool) {
     let edit = Tool {
         lines: Some((9, 4)),
         ..tool(ToolKind::Edit, "Edited", "src/signal.rs")
@@ -194,6 +270,6 @@ fn turns(app: &mut App, dark: bool) {
     );
     show(app, dark, thread);
     if let Some(main) = app.main_mut() {
-        main.keep_preference("turnWorkFoldEnabled", json!(true));
+        main.keep_preference("turnWorkFoldEnabled", json!(labs));
     }
 }

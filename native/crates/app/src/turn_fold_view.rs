@@ -5,9 +5,9 @@ use rune::{El, Tx, col, icon, row, text};
 use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd, retry_after};
 
 use crate::app::App;
-use crate::look::{BODY, Look, SMALL_MEDIUM};
+use crate::look::{BODY, Look, SMALL_MEDIUM, TINY};
 use crate::rows::{Shown, chevron, toggle};
-use crate::{diff_stat, icons};
+use crate::{diff_stat, failed, icons};
 
 pub(crate) fn view(
     shown: &Shown,
@@ -21,28 +21,41 @@ pub(crate) fn view(
     let ink = match end.ending {
         Ending::Failed => look.failed,
         Ending::Limited => look.waiting,
-        Ending::Worked | Ending::Stopped => look.muted,
+        Ending::Worked | Ending::Stopped => look.muted.alpha(0.85),
     };
     let said = match &end.woken {
         Some(woken) => format!("{woken}. {label}"),
         None => label.to_owned(),
     };
+    let mut words = text(label)
+        .font(TINY.lh(19.5))
+        .color(ink)
+        .font_features([(*b"tnum", 1)]);
+    let mut sign = chevron(look, open).color(ink);
+    // Its own colour says that it went wrong, under the pointer too.
+    if matches!(end.ending, Ending::Worked | Ending::Stopped) {
+        words = words.group_color(look.text);
+        sign = sign.group_color(look.text);
+    }
     let mut head = row()
         .key("fold")
-        .h(32.0)
-        .gap(6.0)
+        .h(24.0)
+        .px(4.0)
+        .gap(4.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .children((end.ending == Ending::Failed).then(|| icon(&icons::ERROR, 12.0).color(ink)))
         .children(
             end.woken
                 .as_ref()
-                .map(|_| icon(&icons::BELL, 12.0).color(look.muted)),
+                .map(|_| icon(&icons::BELL, 12.0).color(ink)),
         )
-        .child(text(label).font(SMALL_MEDIUM).color(ink));
+        .child(words);
     if end.foldable {
         let toggles = key.to_owned();
         head = head
+            .radius(6.0)
+            .hover_group()
+            .hover_fill(look.text.alpha(0.05))
             .role("button")
             .label(said)
             .expanded(open)
@@ -50,14 +63,17 @@ pub(crate) fn view(
             .press_on_return()
             .keyboard_focus_only()
             .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
-            .child(chevron(look, open));
+            .child(sign);
     }
-    let head = head.children(diff.map(|(added, removed)| {
-        row()
-            .grow(1.0)
-            .justify_end()
-            .child(diff_stat::view(look, added, removed))
-    }));
+    let head = row()
+        .items_center()
+        .child(head)
+        .children(diff.map(|(added, removed)| {
+            row()
+                .grow(1.0)
+                .justify_end()
+                .child(diff_stat::view(look, added, removed))
+        }));
     let under = match end.ending {
         Ending::Stopped if diff.is_some() => Some((
             "Stopped by you. Changes so far are kept.".to_owned(),
@@ -72,25 +88,37 @@ pub(crate) fn view(
         }),
         _ => end.said.clone().map(|words| (words, look.text)),
     };
-    col()
-        .pt(20.0)
-        .pb(7.0)
+    let line = col()
+        .pt(16.0)
+        .pb(4.0)
         .child(head)
         .children(under.map(|(words, ink)| {
             text(words)
                 .key("ending")
                 .pt(8.0)
+                .px(4.0)
                 .font(BODY)
                 .color(ink)
                 .wrap_anywhere()
                 .selectable(true)
         }))
+        // A turn that failed says its error here, so the Retry is here too.
+        .children((shown.error.retry.as_ref()).map(|(run, asked)| {
+            row()
+                .pt(8.0)
+                .px(4.0)
+                .child(failed::button(look, run, *asked, shown.pane))
+        }));
+    match shown.error.said {
+        true => failed::heard(line, shown.pane),
+        false => line,
+    }
 }
 
 /// The words of a running turn's line, which open and close its work where not all of it shows.
 pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> El {
     let said = text(words.as_str())
-        .font(SMALL_MEDIUM)
+        .font(BODY)
         .color(look.muted)
         .font_features([(*b"tnum", 1)]);
     let trouble = history.and_then(|history| history.trouble).map(|trouble| {

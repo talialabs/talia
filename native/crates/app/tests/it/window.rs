@@ -8,6 +8,7 @@ use talia_native::scenes::NOW;
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
 
+use crate::double_press::wait;
 use crate::{FRAME, enter, scene, settle};
 
 pub(crate) fn main_of(runtime: &Runtime<App>) -> &Main {
@@ -146,6 +147,8 @@ fn a_stop_that_is_under_way_is_not_sent_again() {
     assert_eq!(name(&runtime).as_deref(), Some("Stop"));
     let said = main_of(&runtime).notice.as_deref();
     assert_eq!(said, Some("The server is restarting."));
+    // Two presses in quick succession are one.
+    wait(&mut runtime, 0.8);
     runtime.click("stop");
     settle(&mut runtime);
     assert_eq!(stops_of(&runtime, "t1").len(), 2);
@@ -167,6 +170,7 @@ fn a_stop_that_is_under_way_is_not_sent_again() {
     });
     settle(&mut runtime);
     assert_eq!(name(&runtime).as_deref(), Some("Stop"));
+    wait(&mut runtime, 0.8);
     runtime.click("stop");
     assert_eq!(stops_of(&runtime, "t1").len(), 3);
 }
@@ -195,11 +199,11 @@ fn a_fold_opens_and_leaves_the_other_rows_as_they_are() {
     runtime.update(|app, _| {
         app.main_mut()
             .expect("the main screen")
-            .toggle("fold:first-words")
+            .toggle("turn-fold:r1")
     });
     let closed = versions(&runtime);
     assert_eq!(closed.len(), 3, "{closed:?}");
-    runtime.click("fold:first-words/fold");
+    runtime.click("turn-fold:r1/fold");
     settle(&mut runtime);
     let open = versions(&runtime);
     assert!(open.len() > 8, "{open:?}");

@@ -30,6 +30,7 @@ use serde_json::{Map, Value, json};
 
 use crate::settings;
 use crate::shell::groups;
+use crate::short_list;
 use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
@@ -75,6 +76,7 @@ pub const BUILT: &[&str] = &[
     "project-grouping",
     "project-order",
     "working-shelf",
+    THREAD_LIST,
     "unpin-confirmation",
     "delete-confirmation",
     "terminal-close-confirmation",
@@ -91,6 +93,7 @@ pub const BUILT: &[&str] = &[
     "resize-image-attachments",
     "open-threads-at-last-user-message",
     "tool-call-visibility",
+    ONE_FOLD_PER_TURN,
     "screen-reader-announcements",
     "screen-reader-window-title",
     // Threads
@@ -213,6 +216,7 @@ pub const BUILT: &[&str] = &[
     "mcp-url",
     "preview-tunnel",
     // Environments
+    "remote-environments",
     "linked-environments",
     "load-balancing",
     "pull-request-routing",
@@ -230,6 +234,9 @@ pub const BUILT: &[&str] = &[
     "telemetry-export",
     "open-source-licenses",
 ];
+
+/// "One line per finished turn", which the web app does not have.
+const ONE_FOLD_PER_TURN: &str = "one-fold-per-turn";
 
 /// A setting as the search knows it.
 #[derive(Debug, Deserialize)]
@@ -269,9 +276,42 @@ fn items() -> &'static Items {
     })
 }
 
+/// Which list of threads the sidebar shows, a setting of this app alone.
+pub const THREAD_LIST: &str = "thread-list";
+
+/// The settings the web app does not have.
+fn own() -> &'static [Item] {
+    static OWN: OnceLock<[Item; 2]> = OnceLock::new();
+    OWN.get_or_init(|| {
+        [
+            Item {
+                id: ONE_FOLD_PER_TURN.to_owned(),
+                title: "One line per finished turn".to_owned(),
+                page: "chat".to_owned(),
+                terms: vec![
+                    "worked for continued for steer collapse group activity work log".to_owned(),
+                ],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: THREAD_LIST.to_owned(),
+                title: "Thread list".to_owned(),
+                page: "general".to_owned(),
+                terms: vec!["sidebar cards short compact rows sections needs you idle".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+        ]
+    })
+}
+
 #[must_use]
 pub fn item(id: &str) -> Option<&'static Item> {
-    items().items.iter().find(|item| item.id == id)
+    let mut all = items().items.iter().chain(own());
+    all.find(|item| item.id == id)
 }
 
 /// The words of a page, as its heading says them.
@@ -348,9 +388,7 @@ pub fn fits(item: &Item) -> bool {
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
-    let built = items()
-        .items
-        .iter()
+    let built = { items().items.iter().chain(own()) }
         .filter(|item| BUILT.contains(&item.id.as_str()))
         .filter(|item| fits(item));
     rank(query, built)
@@ -602,6 +640,22 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset working section to default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: THREAD_LIST,
+        page: "general",
+        section: "Sidebar",
+        key: short_list::CHOICE,
+        held: Held::Device,
+        about: "Cards have three lines. Short has two and sorts by what needs you.",
+        label: "Thread list",
+        reset: "Reset thread list to default",
+        control: Control::Select(choices![
+            Val::Text("cards") => "Cards",
+            Val::Text(short_list::SHORT) => "Short",
+        ]),
+        default: Val::Text("cards"),
         with: None,
     },
     Setting {
@@ -895,6 +949,21 @@ pub const TABLE: &[Setting] = &[
             Val::Text("zen") => "Zen",
         ]),
         default: Val::Text("showAll"),
+        with: None,
+    },
+    Setting {
+        id: ONE_FOLD_PER_TURN,
+        page: "chat",
+        section: "Activity",
+        key: "oneFoldPerTurn",
+        held: Held::Device,
+        about: "Fold a turn's work into one Worked for line above its last answer, however many \
+                messages you sent into it. Turn off for a line after each of them. Fold each \
+                turn's work, in Labs, does this too.",
+        label: "One line per finished turn",
+        reset: "Reset one line per finished turn to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
         with: None,
     },
     Setting {
@@ -1821,6 +1890,11 @@ mod tests {
                 Held::Server => &web["server"],
                 Held::Device => &web["client"],
             };
+            // This app's own.
+            if [short_list::CHOICE, "oneFoldPerTurn"].contains(&one.key) {
+                assert_eq!(read(held, one.key), None);
+                continue;
+            }
             // The redesigned web app has this one; the pin does not yet.
             if one.key == "resizeImageAttachments" {
                 assert_eq!(held[one.key], Value::Null);
@@ -1902,6 +1976,17 @@ mod tests {
         assert!(found.contains(&"diff-layout"));
         assert!(found.iter().all(|id| BUILT.contains(id)));
         assert!(search("").is_empty());
+        for words in ["one line per finished turn", "worked for", "continued"] {
+            let found = search(words);
+            assert!(
+                found.iter().any(|item| item.id == ONE_FOLD_PER_TURN),
+                "{words}"
+            );
+        }
+        // What the web app does not have is found too.
+        for words in ["thread list", "cards", "short"] {
+            assert!(search(words).iter().any(|item| item.id == THREAD_LIST));
+        }
     }
 
     #[test]

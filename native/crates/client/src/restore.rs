@@ -161,6 +161,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.device("Project Grouping", groups::MODE);
     list.device("Project order", "sidebarProjectSortOrder");
     list.device("Working section", "sidebarWorkingShelfEnabled");
+    list.device("Thread list", crate::short_list::CHOICE);
     list.table("Auto-settle inactive threads", "sidebarAutoSettleAfterDays");
     list.table(
         "Keep threads with a PR",
@@ -219,6 +220,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.device("Follow-up behavior", "followUpBehavior");
     list.device("Open subagents and side chats in", "sideThreadOpenTarget");
     list.device("Tool calls in chat", "toolCallVisibility");
+    list.device("One line per finished turn", "oneFoldPerTurn");
     list.device(
         "Open threads at your last message",
         "openThreadsAtLastUserMessage",

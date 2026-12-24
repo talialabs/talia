@@ -943,6 +943,7 @@ fn was_sent(runtime: &mut Runtime<App>, id: &str, seconds: u64) {
             id: "heard".into(),
             run: Some("r-heard".into()),
             status: Status::Done,
+            ending: None,
             started: Some(scenes::NOW - 80_000),
             completed: Some(scenes::NOW - 10_000),
             kind,

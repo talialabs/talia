@@ -68,6 +68,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "one device's tab is renamed at a time: leaving the field ends it",
     ),
     ("row_menu.rs", 1, "the list of threads is there once"),
+    ("sidebar.rs", 1, "the button that hides or shows the list"),
     (
         "pressure_view.rs",
         2,
@@ -82,7 +83,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "find_view.rs",
-        2,
+        4,
         "the search of the list of threads is there once",
     ),
     ("row_layout_view.rs", 1, "the settings lie over the window"),

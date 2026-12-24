@@ -510,3 +510,22 @@ fn a_side_chats_tab_opens_it_in_the_main_view() {
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert_eq!(tabs(&runtime).len(), count);
 }
+
+#[test]
+fn after_the_last_row_is_settled_the_one_at_the_top_is_open() {
+    let mut runtime = scene("tools");
+    let order = main_of(&runtime).listed_order();
+    let (top, last) = (order[0].clone(), order[order.len() - 1].clone());
+    assert_ne!(top, last);
+    runtime.update({
+        let last = last.clone();
+        move |app, _| app.main_mut().unwrap().open_row(&last)
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().unwrap().thread_key("s");
+    });
+    settle(&mut runtime);
+    answer_last(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some(top.as_str()));
+}

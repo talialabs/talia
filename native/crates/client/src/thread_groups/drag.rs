@@ -1049,43 +1049,7 @@ impl Pending {
             let Some(change) = self.changes.get(&name) else {
                 continue;
             };
-            let row = Arc::make_mut(row);
-            // What is dragged out of a shelf is in the list; what is settled leaves it.
-            row.section = match change.settled {
-                Some(true) => Lists::Settled,
-                _ => Lists::Active,
-            };
-            if let Some(settled) = change.settled {
-                row.settled = settled;
-                row.pinned &= !settled;
-            }
-            if change.wakes || change.settled == Some(true) || change.pinned == Some(true) {
-                row.snooze = None;
-            }
-            if let Some(pinned) = change.pinned {
-                row.pinned = pinned;
-            }
-            if let Some((_, key)) = &change.pin_key {
-                row.pin_key = Some(key.clone());
-            }
-            if let Some((_, group)) = &change.group {
-                row.group = group.clone().map(|group| {
-                    let mut member = row.group.as_deref().cloned().unwrap_or_else(|| Member {
-                        created: self.at,
-                        ..Member::drafted(Group::default())
-                    });
-                    member.group = group;
-                    Arc::new(member)
-                });
-            }
-            if let Some((_, key, _)) = &change.active_key {
-                row.active_key = Some(key.clone());
-                row.active_sort.clone_from(key);
-                row.made_sort.clone_from(key);
-                if let Some(member) = &mut row.group {
-                    Arc::make_mut(member).stamped = Some(self.at);
-                }
-            }
+            self.change(Arc::make_mut(row), change);
         }
         let places: HashMap<&str, usize> = (self.order.iter().enumerate())
             .map(|(at, name)| (name.as_str(), at))
@@ -1094,6 +1058,57 @@ impl Pending {
             let place = places.get(row_name(server, &row.id).as_str());
             (row.section != Lists::Active, place.copied())
         });
+    }
+
+    /// One row as it is to be, where the drop changes it. What works goes on working.
+    #[must_use]
+    pub fn of_row(&self, server: &str, row: &ThreadRow) -> Option<Arc<ThreadRow>> {
+        let change = self.changes.get(&(server.to_owned(), row.id.clone()))?;
+        let mut new = row.clone();
+        self.change(&mut new, change);
+        if row.section == Lists::Working && new.section == Lists::Active {
+            new.section = Lists::Working;
+        }
+        Some(Arc::new(new))
+    }
+
+    fn change(&self, row: &mut ThreadRow, change: &Change) {
+        // What is dragged out of a shelf is in the list; what is settled leaves it.
+        row.section = match change.settled {
+            Some(true) => Lists::Settled,
+            _ => Lists::Active,
+        };
+        if let Some(settled) = change.settled {
+            row.settled = settled;
+            row.pinned &= !settled;
+        }
+        if change.wakes || change.settled == Some(true) || change.pinned == Some(true) {
+            row.snooze = None;
+        }
+        if let Some(pinned) = change.pinned {
+            row.pinned = pinned;
+        }
+        if let Some((_, key)) = &change.pin_key {
+            row.pin_key = Some(key.clone());
+        }
+        if let Some((_, group)) = &change.group {
+            row.group = group.clone().map(|group| {
+                let mut member = row.group.as_deref().cloned().unwrap_or_else(|| Member {
+                    created: self.at,
+                    ..Member::drafted(Group::default())
+                });
+                member.group = group;
+                Arc::new(member)
+            });
+        }
+        if let Some((_, key, _)) = &change.active_key {
+            row.active_key = Some(key.clone());
+            row.active_sort.clone_from(key);
+            row.made_sort.clone_from(key);
+            if let Some(member) = &mut row.group {
+                Arc::make_mut(member).stamped = Some(self.at);
+            }
+        }
     }
 
     /// Whether the servers' rows say enough to be shown as they are: all has landed, or another's

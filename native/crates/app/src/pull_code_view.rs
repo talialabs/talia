@@ -585,6 +585,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
     let list = col()
         .key("pull-code-menu")
         .surface("menu")
+        .focus_group()
         .label(label)
         .anchored(
             pane_view::way_back(main, anchor),

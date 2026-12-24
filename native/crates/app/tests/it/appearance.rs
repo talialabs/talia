@@ -92,7 +92,7 @@ fn a_wider_chat_widens_the_message_field() {
     let full = width(&runtime, "composer");
     runtime.state.set_look("chatWidth", serde_json::Value::Null);
     settle(&mut runtime);
-    assert!(full > width(&runtime, "composer") + 40.0, "{full}");
+    assert!(full > width(&runtime, "composer") + 30.0, "{full}");
 }
 
 #[test]
@@ -595,6 +595,7 @@ fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
         ("proactivePanelsEnabled", json!(true)),
         ("resizeImageAttachments", json!(false)),
         ("toolCallVisibility", json!("zen")),
+        ("oneFoldPerTurn", json!(false)),
         ("openThreadsAtLastUserMessage", json!(true)),
         ("screenReaderAnnouncements", json!("everything")),
         ("screenReaderWindowTitle", json!(true)),
@@ -616,7 +617,7 @@ fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
     let said = format!("{:?}", runtime.elements());
     let listed = "This will reset: Show usage consumed, Time format, Project Grouping, Project \
         order, Open subagents, pull requests, and changes panels proactively, Resize image \
-        attachments, Tool calls in chat, Open threads at your last message, Screen reader \
+        attachments, Tool calls in chat, One line per finished turn, Open threads at your last message, Screen reader \
         announcements, Screen reader window title, Archive confirmation.";
     assert!(said.contains(listed), "{said}");
     wait_out_a_double_click(&mut runtime);

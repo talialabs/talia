@@ -431,10 +431,11 @@ impl App {
             [] => {}
             [path] => match read(path) {
                 Ok(text) => {
-                    adding.read = themes::parse_import(&text).ok();
+                    let read = themes::parse_import(&text);
+                    adding.error = read.as_ref().err().map(|refused| refused.0.clone());
+                    adding.read = read.ok();
                     adding.paste.replace_text(text);
                     adding.file = Some(file_name(path));
-                    adding.error = None;
                     adding.conflicts.clear();
                 }
                 Err(words) => adding.error = Some(words),

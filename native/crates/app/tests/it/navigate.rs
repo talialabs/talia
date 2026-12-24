@@ -160,6 +160,13 @@ fn the_turns_are_stepped_through_and_the_overview_jumps() {
 #[test]
 fn find_opens_a_long_message_and_an_answered_question_where_its_hit_is() {
     let mut runtime = scene("thread-find-folded");
+    // With one line for a finished turn an answered question is in sight.
+    assert!(there(&runtime, "asked"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("oneFoldPerTurn", false.into());
+    });
+    settle(&mut runtime);
     let labelled = |runtime: &Runtime<App>, label: &str| {
         (runtime.elements().into_iter()).any(|one| one.label.as_deref() == Some(label))
     };

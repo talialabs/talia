@@ -1,0 +1,235 @@
+//! Settings, "Environments" (the web app's `/settings/connections`): this app's own, then every
+//! saved server with what can be done to it, and "Add environment".
+
+use rune::{El, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::Machine;
+use talia_native_client::connection::State as Connection;
+
+use crate::app::{App, Main, pins};
+use crate::environments::{self, address_of, connection_of};
+use crate::icons;
+use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::pin_view::pin;
+use crate::preferences_view::around;
+use crate::settings_page::{card, heading};
+
+pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+    let this_app = crate::access_extras_view::this_app(look, app);
+    let head = this_app.is_some().then(|| heading(look, "This app"));
+    col()
+        .key("environments-page")
+        .gap(12.0)
+        .children(head)
+        .children(this_app.map(|one| {
+            let one = card(look, vec![one]);
+            around(look, main, "local-environment", one)
+        }))
+        .child(around(
+            look,
+            main,
+            "remote-environments",
+            saved(look, app, main),
+        ))
+}
+
+/// "Environments": the pinned servers first and each part under its heading.
+fn saved(look: &Look, app: &App, main: &Main) -> El {
+    let add = button(look, "add-another", "Add environment", |app, _| {
+        app.add_environment(None);
+    });
+    let head = row()
+        .key("environments-head")
+        .gap(8.0)
+        .items_center()
+        .child(heading(look, "Environments"))
+        .child(el().grow(1.0))
+        .children(app.machines.unsaved().then(|| {
+            button(look, "save-again-here", "Save again", |app, _| {
+                app.save_again();
+            })
+        }))
+        .child(add);
+    let mut known: Vec<&Machine> = app.machines.known.iter().collect();
+    known.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
+    let pinned: Vec<bool> = { known.iter() }
+        .map(|one| main.machine_pinned(&one.environment_id))
+        .collect();
+    let any = pinned.contains(&true);
+    let part = |key: &str, words: &str| {
+        row()
+            .key(key.to_owned())
+            .px(4.0)
+            .pt(4.0)
+            .child(text(words.to_owned()).font(TINY).color(look.muted))
+    };
+    let mut list = col().key("saved-environments").role("list").gap(8.0);
+    let mut rows = Vec::new();
+    // Each part's card has a key, so that a heading that comes before it moves no button.
+    let rows_of = |rows, pinned| {
+        card(look, rows).key(if pinned {
+            "saved-rows-pinned"
+        } else {
+            "saved-rows-other"
+        })
+    };
+    for (at, machine) in known.into_iter().enumerate() {
+        if pins::boundary(pinned.iter().copied(), at) {
+            list = list.child(rows_of(std::mem::take(&mut rows), true));
+            list = list.child(part("saved-other", "Other environments"));
+        } else if any && at == 0 {
+            list = list.child(part("saved-pinned", "Pinned"));
+        }
+        rows.push(entry(look, app, main, machine, pinned[at]));
+    }
+    if !rows.is_empty() {
+        list = list.child(rows_of(rows, pinned.last() == Some(&true)));
+    }
+    col().gap(8.0).child(head).child(list)
+}
+
+fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .on_press(press)
+        .build(&look.kit)
+        .key(key.to_owned())
+        .press_on_return()
+}
+
+/// A button of one server's row: its name says which.
+fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
+    el().key(key)
+        .role("button")
+        .label(named)
+        .focusable(true)
+        .press_on_return()
+        .h(28.0)
+        .px(10.0)
+        .center()
+        .radius(7.0)
+        .border(1.0, look.line)
+        .hover_fill(look.hover)
+        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
+}
+
+fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -> El {
+    let id = machine.environment_id.as_str();
+    // A screen hears of a new name before the list is read again.
+    let screen = app.screen_of(id);
+    let label = screen.map_or(machine.label.as_str(), |one| one.environment.as_str());
+    let connection = connection_of(app, main, id);
+    let connecting = app.ssh.connecting(id);
+    let state = match connection {
+        _ if connecting => "Connecting…",
+        Some(Connection::Connected { .. }) => "Connected",
+        Some(Connection::Connecting { .. }) => "Connecting…",
+        Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
+    };
+    let why = match connection {
+        Some(Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. })
+            if !connecting =>
+        {
+            Some(reason.clone())
+        }
+        _ => None,
+    };
+    // Where nothing but a new pairing helps, or may.
+    let pair = !connecting
+        && matches!(
+            connection,
+            None | Some(
+                Connection::Waiting { .. }
+                    | Connection::Blocked {
+                        pair_again: true,
+                        ..
+                    }
+            )
+        );
+    let (again, renamed, asked, connected) =
+        (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+    let ssh = app.ssh.trouble(id).map(str::to_owned);
+    let asks = (app.machines.removing.as_deref() == Some(id))
+        .then(|| environments::confirm(app, look, machine));
+    let name = col()
+        .grow(1.0)
+        .min_w(160.0)
+        .gap(3.0)
+        .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+        .child(
+            text(format!("{state} · {}", address_of(app, machine)))
+                .key(format!("machine-state:{id}"))
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere(),
+        );
+    let actions = row()
+        .gap(6.0)
+        .items_center()
+        .child(
+            pin(look, format!("machine-pin:{id}"), id, label, pinned)
+                .focusable(true)
+                .checked(pinned),
+        )
+        .children(pair.then(|| {
+            of_row(
+                look,
+                format!("machine-pair:{id}"),
+                "Pair again",
+                format!("Pair {label} again"),
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&again, tx))
+        }))
+        .child(
+            of_row(
+                look,
+                format!("machine-rename:{id}"),
+                "Rename…",
+                format!("Rename {label}…"),
+            )
+            .on_press(move |app: &mut App| app.ask_to_rename(&renamed)),
+        )
+        .child(
+            of_row(
+                look,
+                format!("machine-remove:{id}"),
+                "Remove…",
+                format!("Remove {label}…"),
+            )
+            .on_press(move |app: &mut App| app.ask_to_remove(Some(&asked))),
+        );
+    col()
+        .key(format!("machine:{id}"))
+        .role("listitem")
+        .px(16.0)
+        .py(12.0)
+        .gap(8.0)
+        .child(
+            row()
+                .gap(12.0)
+                .items_center()
+                .flex_wrap()
+                .child(icon(&icons::SERVER, 16.0).color(look.muted))
+                .child(name)
+                .child(actions),
+        )
+        .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
+        .children(ssh.map(|words| {
+            col()
+                .key(format!("machine-ssh:{id}"))
+                .gap(4.0)
+                .items_start()
+                .child(text(words).font(TINY).color(look.failed).wrap())
+                .child(
+                    of_row(
+                        look,
+                        format!("machine-connect:{id}"),
+                        "Connect",
+                        format!("Connect to {label}"),
+                    )
+                    .on_press(move |app: &mut App| app.ssh_connect_asked(&connected)),
+                )
+        }))
+        .children(asks)
+}

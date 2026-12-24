@@ -104,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::short_list_scenes::ALL,
     crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
@@ -722,6 +723,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events-steer", |app| events_scenes::steer(app, false)),
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
+    ("events-endings", |app| events_scenes::endings(app, false)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
     ("pressure", |app| {
@@ -969,10 +971,7 @@ const FIRST: &[(&str, Scene)] = &[
             false,
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
-        open(
-            app,
-            &["fold:first-words", "group:thought", "run-tests", "edit"],
-        );
+        open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
@@ -1125,6 +1124,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("stopped", stopped),
     ("run-failed", |app| run_failed(app, false)),
     ("run-failed-dark", |app| run_failed(app, true)),
+    ("run-failed-stream", |app| run_failed_stream(app, false)),
+    ("run-failed-stream-dark", |app| run_failed_stream(app, true)),
+    ("run-failed-long", |app| run_failed_long(app, false)),
+    ("run-failed-long-dark", |app| run_failed_long(app, true)),
+    ("run-failed-elsewhere", |app| {
+        run_failed_elsewhere(app, false)
+    }),
+    ("run-failed-elsewhere-dark", |app| {
+        run_failed_elsewhere(app, true)
+    }),
+    ("run-failed-folded", |app| run_failed_folded(app, false)),
+    ("run-failed-folded-dark", |app| run_failed_folded(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
     ("file-open", |app| file_open(app, false)),
@@ -1369,6 +1380,7 @@ fn shell(first: ThreadState) -> ShellView {
     ShellView {
         lists: 1,
         settled: std::sync::Arc::default(),
+        tasks: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),
@@ -1461,6 +1473,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         id: id.into(),
         run: Some(run.into()),
         status,
+        ending: None,
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,
@@ -2124,16 +2137,54 @@ fn file_open(app: &mut App, dark: bool) {
 
 /// A run that could not go on, with what says so over the message field.
 fn run_failed(app: &mut App, dark: bool) {
-    let error = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
+    failed_run(
+        app,
+        dark,
+        "Import last year's tide log.",
+        "I'll read the log first.",
+        "Provider error",
+        "API Error: 529 Overloaded. The service is busy; try again in a moment.",
+    );
+}
+
+/// A failed run as the redesigned web app's picture of one has it.
+fn run_failed_stream(app: &mut App, dark: bool) {
+    failed_run(
+        app,
+        dark,
+        "Add storm alerts.",
+        "I'll add the alerts to the forecast page first.",
+        "Provider error",
+        "stream disconnected before completion: Connection reset by peer",
+    );
+}
+
+/// A failed run with a long title and long words, at the end of a long conversation.
+fn run_failed_long(app: &mut App, dark: bool) {
+    let error = "The provider closed the connection while the answer was being written, three \
+                 times in a row. Nothing of the last answer was kept, and the files that were \
+                 being changed are as they were before the turn. Request \
+                 req_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.";
+    failed_run(
+        app,
+        dark,
+        "Import last year's tide log and every log before it that the harbour office has.",
+        &"I'll read the logs one after the other, oldest first.\n\n".repeat(30),
+        "Provider error after several attempts to reach the model of the harbour office",
+        error,
+    );
+}
+
+fn failed_run(app: &mut App, dark: bool, ask: &str, said: &str, label: &str, error: &str) {
     let items = vec![
-        user("ask", "r1", "Import last year's tide log."),
-        answer("first-words", "r1", "I'll read the log first."),
+        user("ask", "r1", ask),
+        answer("first-words", "r1", said),
         item(
             "error",
             "r1",
             Status::Failed,
             Kind::Error(Failure {
-                label: "Provider error".into(),
+                label: label.into(),
                 detail: error.into(),
                 failed: true,
                 ..Failure::default()
@@ -2141,12 +2192,34 @@ fn run_failed(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    said_by_the_list(app, error);
+}
+
+/// The list's line of the thread says `error`.
+fn said_by_the_list(app: &mut App, error: &str) {
     if let Some(main) = app.main_mut() {
         let shell = Arc::make_mut(&mut main.view.shell);
         if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
             Arc::make_mut(row).error = Some(error.into());
         }
     }
+}
+
+/// A failed run whose turn's work is folded into one line.
+fn run_failed_folded(app: &mut App, dark: bool) {
+    run_failed(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.keep_preference("turnWorkFoldEnabled", serde_json::json!(true));
+    }
+}
+
+/// The list says other words than the row of the failed run: they stand over the field.
+fn run_failed_elsewhere(app: &mut App, dark: bool) {
+    run_failed(app, dark);
+    said_by_the_list(
+        app,
+        "The sandbox of this thread could not be started again.",
+    );
 }
 
 fn waiting(reply: Reply) -> Waiting {

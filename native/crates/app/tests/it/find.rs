@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::scenes::NOW;
 use talia_native::{SIZE, host_with};
+use talia_native_client::commits::pulls::Linked;
 use talia_native_client::shell::Section;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server};
@@ -100,6 +101,40 @@ fn messages_are_asked_for_once_the_field_rests() {
 }
 
 #[test]
+fn threads_are_found_and_ordered_as_the_command_palette_ranks_them() {
+    let found = |words: &str| {
+        let mut runtime = scene("tools");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let shell = Arc::make_mut(&mut main.view.shell);
+            for row in &mut shell.threads {
+                let row = Arc::make_mut(row);
+                if row.id == "t3" {
+                    row.title = "Tidepool notes".into();
+                }
+                if row.id == "t5" {
+                    row.title = "Import last year's tide log".into();
+                    row.branch_pull = Some(Linked {
+                        repository: "keeper/lighthouse".into(),
+                        number: 4718,
+                        url: "https://example.com/keeper/lighthouse/pull/4718".into(),
+                    });
+                }
+            }
+        });
+        runtime.click("search");
+        settle(&mut runtime);
+        typed(&mut runtime, words);
+        listed(&runtime)
+    };
+    // A letter is missing.
+    assert_eq!(found("imprt"), ["t5"]);
+    // The whole word before a longer one that begins so, though that thread is newer.
+    assert_eq!(found("tide"), ["t5", "t3"]);
+    assert_eq!(found("4718"), ["t5"]);
+}
+
+#[test]
 fn what_stands_there_says_how_far_the_search_is() {
     let mut runtime = searching("zebra");
     let says = |runtime: &Runtime<App>, words: &str| names(runtime).iter().any(|one| one == words);
@@ -156,7 +191,7 @@ fn arrows_pick_a_result_and_return_opens_it_and_escape_clears() {
 fn a_result_opens_the_fold_that_holds_its_message_and_marks_it() {
     let mut runtime = searching("lamp");
     // The first thing the agent said is folded away with the turn's work.
-    runtime.click("fold:first-words");
+    runtime.click("turn-fold:r1/fold");
     settle(&mut runtime);
     runtime.click("search");
     let main = runtime.state.main_mut().expect("the main screen");
@@ -297,6 +332,7 @@ fn a_word_of_a_message_leads_to_the_message_on_a_real_server() {
 
     // Another thread is open while the first is looked for.
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     runtime.click("search");
     typed_live(&mut runtime, "lighthouse lamp");
     until(&mut runtime, "the found message", |runtime| {

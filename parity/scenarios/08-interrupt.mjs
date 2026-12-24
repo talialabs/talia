@@ -1,5 +1,5 @@
 // Stopping a turn that is running, then ending the session with thread.stop.
-import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, turnEnds, turnIsKept } from "./shared/flows.mjs";
 
 export default {
   title: "interrupt a turn",
@@ -19,7 +19,8 @@ export default {
     });
     await turnEnds(thread, "interrupted", 1);
     await sendMessage(t, threadId, "after", "PARITY hello again");
-    await turnEnds(thread, "completed", 2);
+    // Without its checkpoint the records may be read before it is taken.
+    await turnIsKept(thread, "completed", 2);
     await t.dispatch("stop", { type: "thread.stop", commandId: t.id("stop"), threadId });
     await thread.close();
   },

@@ -21,6 +21,7 @@ use talia_native_client::wire::Project;
 
 use super::notices::Notice;
 use super::one_list::Listed;
+use super::selected_place::Fold;
 use super::{App, Main};
 use crate::composer;
 
@@ -213,8 +214,18 @@ fn tree(screens: &Screens, main: &Main, shown: &str, all: &[Listed]) -> Tree {
         thread.server == shown && main.thread_id() == Some(thread.row.id.as_str())
     });
     let narrowed = !scoped.is_empty();
+    let chosen = selected.and_then(|at| threads.get(at));
+    let holds = |group: &Group| {
+        let mut members = group.members.iter();
+        chosen.is_some_and(|it| {
+            members.any(|one| one.server == it.server && one.project.id == it.row.project_id)
+        })
+    };
+    // The one with the open thread is open, unless it was closed over it.
+    let opened =
+        |group: &Group| holds(group) && !main.is_shut(&Fold::Folder(group.key().to_owned()));
     let look = |group: &Group| Look {
-        open: kept.is_open(group),
+        open: kept.is_open(group) || opened(group),
         all: show_all.contains(group.key()),
         keep_empty: narrowed || (group.pinned() && !group.archived()),
     };
@@ -331,23 +342,22 @@ impl App {
         });
     }
 
-    /// Folds or unfolds, unless it is so already.
-    pub(crate) fn set_folder(&mut self, key: &str, open: bool) -> bool {
-        let Some(main) = self.main() else {
+    /// Folds or unfolds a folder, unless it is drawn so already.
+    pub(crate) fn turn_folder(&mut self, folder: &Folder, open: bool) -> bool {
+        if folder.open == open {
             return false;
-        };
-        let kept = main.folder_window(|window| window.kept.clone());
-        let is = {
-            let screens = self.ordered_screens(main);
-            let groups = groups(&screens, main, &kept, self.shown_server());
-            let group = groups.iter().find(|group| group.key() == key);
-            group.map(|group| kept.is_open(group))
-        };
-        if is == Some(!open) {
-            self.toggle_folder(key);
-            return true;
         }
-        false
+        if let Some(main) = self.main() {
+            let fold = Fold::Folder(folder.key.clone());
+            main.keep_shut(fold, !open);
+        }
+        self.keep_folders(|kept, groups| {
+            let group = groups.iter().find(|group| group.key() == folder.key);
+            if let Some(group) = group.filter(|group| kept.is_open(group) != open) {
+                kept.toggle(group);
+            }
+        });
+        true
     }
 
     /// The dragged folder was let go on another: it goes to its place.

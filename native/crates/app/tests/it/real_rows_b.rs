@@ -136,6 +136,7 @@ fn a_new_thread_goes_to_the_other_real_server_by_its_load() {
     // The servers report this machine's real load. A busy one (95%) is given no thread, and
     // then the app has to say so: either is held, whatever the load.
     runtime.click("new-thread");
+    crate::take_the_current(&mut runtime);
     let moved = |runtime: &Runtime<App>| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.environment == "Tower" && main.new_draft().is_some())
