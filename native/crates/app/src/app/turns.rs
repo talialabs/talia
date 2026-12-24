@@ -244,6 +244,8 @@ impl Main {
             self.set_draft_words(&kept.text);
         } else if kept.text.trim() != kept.original.trim() {
             self.put_back(&id, kept.text);
+            // What went with the queued message went with it: its chips would name nothing.
+            self.follow_chips(&id);
             self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
         }
     }

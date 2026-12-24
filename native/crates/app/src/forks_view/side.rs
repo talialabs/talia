@@ -1,6 +1,8 @@
 //! Side chats: the card's list of those the open thread has, and one of them in a tab
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
+use std::rc::Rc;
+
 use rune::{
     ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
     ScrollSpec, Tx, col, el, icon, memo, row, text,
@@ -488,13 +490,15 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let typed = thread.to_owned();
+    let (typed, changed) = (thread.to_owned(), thread.to_owned());
     let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
     let secret = thread.to_owned();
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
     };
+    let signs = Rc::new(main.attached_signs(look, thread));
+    let (pictures, opened) = (Rc::clone(&signs), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label(label)
         .placeholder("Ask anything...")
@@ -503,10 +507,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .auto_grow(1, 8)
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
+        .pill_image(move |link| pictures.picture(link))
+        .pill_style(move |link| signs.style(link))
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(crate::app::quotes::copy_of)
-        .on_pill_press(|app: &mut App, link, _: PointerPress, _: &mut Tx| {
-            app.main_mut().is_some_and(|main| main.open_mention(link))
+        .on_pill_press(move |app: &mut App, link, _: PointerPress, _: &mut Tx| {
+            app.main_mut()
+                .is_some_and(|main| main.open_mention(link) || main.open_attached(&opened, link))
         })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
@@ -515,6 +522,12 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
+            }
+        })
+        // Delete takes out the chip behind the caret, which stays where it is.
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.follow_chips(&changed);
             }
         })
         // A key is kept out of this field too.

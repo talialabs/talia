@@ -767,11 +767,13 @@ impl Main {
             model,
             access: access.to_owned(),
             workspace,
+            pictures: Vec::new(),
             files: Vec::new(),
         };
         let pictures = self.field.take(&id);
         let launch = Launch {
             files: self.take_files(&id),
+            pictures: pictures.clone(),
             ..launch
         };
         if let Some(draft) = self.threads.find_mut(&id) {

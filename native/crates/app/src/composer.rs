@@ -1,6 +1,8 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
+use std::rc::Rc;
+
 use rune::{
     El, EscapeBand, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextDecoration, Tx,
     col, el, icon, row, text,
@@ -72,6 +74,11 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
+    } else if link.contains("](t3-context://v1/image/") {
+        // Of one that is not here: what is has its own (`attached_words.rs`).
+        Some(&icons::PICTURE)
+    } else if link.contains("](t3-context://v1/file/") {
+        Some(&icons::FILE)
     } else if link.starts_with('$') {
         Some(&icons::ZAP)
     } else if link.starts_with('@') || link.starts_with('[') && !link.contains("](t3-") {
@@ -88,6 +95,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
+    let thread = main.thread_id().unwrap_or_default();
+    let signs = Rc::new(main.attached_signs(look, thread));
+    let pictures = Rc::clone(&signs);
     let field = TextArea::new(&main.draft)
         .spellcheck(true)
         .label("Message")
@@ -102,6 +112,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Delete takes out the chip behind the caret, which stays where it is.
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && let Some(thread) = main.thread_id().map(str::to_owned)
+            {
+                main.follow_chips(&thread);
+            }
+        })
         // Also a press that moves no caret is the person's.
         .on_input_press(|app: &mut App, _, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -112,13 +130,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
+        .pill_image(move |link| pictures.picture(link))
+        .pill_style(move |link| signs.style(link))
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(crate::app::quotes::copy_of)
         .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
             };
-            if main.open_mention(link) {
+            let thread = main.thread_id().map(str::to_owned);
+            if main.open_mention(link)
+                || thread.is_some_and(|thread| main.open_attached(&thread, link))
+            {
                 return true;
             }
             let opened = main.open_comment(link, [press.x, press.y]);
@@ -281,6 +304,9 @@ fn typed(app: &mut App, _: &mut Tx) {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.chips_for_links();
+        if let Some(thread) = main.thread_id().map(str::to_owned) {
+            main.follow_chips(&thread);
+        }
         main.typed(now);
     }
 }

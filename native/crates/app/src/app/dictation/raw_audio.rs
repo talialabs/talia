@@ -299,6 +299,7 @@ impl Main {
         });
         going.next().is_some()
             || self.discarded_files().any(named)
+            || self.gone_files().any(named)
             || self.unsent_now().iter().any(|one| {
                 let messages = [Some(&one.written), one.asked.as_ref()];
                 let mut messages = messages.into_iter().flatten().chain(&one.sending);

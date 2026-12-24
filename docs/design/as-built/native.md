@@ -169,6 +169,30 @@ source (`Main::draft_words`). What counts as one is the web app's rule, ported i
 - Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
   are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
 
+## Pictures and files in the words of a message
+
+A picture or a file that is attached stands in the words at the caret as a chip with its name, its
+size and a small picture or the file's sign (`app/src/app/attached_words.rs`). The words carry the web
+app's link (`![shot.png](t3-context://v1/image/image_…)`, `[a.txt](t3-context://v1/file/file_…)`), and
+the message's `context` a record for every attachment, named in the words or not
+(`client/src/attached/words.rs`, compared with the web app's code by
+`tests/upstream/attached_words.mjs`).
+
+- As in the web app a picture has a chip only where the message says something; without words it is
+  a tile over the field. A file always has one. The tile of a picture stays beside its chip; a file has
+  a row over the field only when it did not arrive, or is a voice message.
+- What is read or made smaller beside the window comes to the place it was given at: the words that
+  stood before the caret then. Several of one paste come one behind the other.
+- The chip and the attachment are one thing: Backspace, Delete, a cut, the tile's cross and a failed file's row
+  take both, an undo or a paste brings both back (`Main::follow_chips`, the last 20 are kept). The
+  server's copy goes at once; what comes back is sent up again. In the web app the tile stays when the
+  chip is deleted. A link in a block of code is no chip and keeps its attachment. A chip of something
+  this app does not have (copied from a sent message, or out of a queued one) becomes its plain name.
+- Labels are not kept with the words. `chip_label` knows them from the attachments the app has read
+  (`note_all`), so those are said before the words are shown.
+- A press opens the picture or the file, or sends one that did not arrive up again.
+- A message being edited in the queue sends only words, as before.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
@@ -278,7 +302,7 @@ marks pages only in its desktop app, so the record is its own and the tools are
 the drawing part: no picking of elements, no style changes, no voice, one colour.
 The picture is the whole page as the panel showed it, not a crop. A drawing
 stays with its thread's tab until it is added or thrown away, and goes into
-the message of that thread's pane; a chip taken out of the
+the message of that thread's pane; the drawing's chip taken out of the
 words leaves the picture among the attachments.
 
 **Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,

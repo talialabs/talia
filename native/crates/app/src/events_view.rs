@@ -515,6 +515,11 @@ fn written(
     for (url, opens) in &sent.chips {
         let sign = match opens {
             Opens::File(path) => file_icons::sign_of(path),
+            Opens::Picture(_) => Some(&icons::PICTURE),
+            Opens::Attachment(id) => {
+                let file = attached.iter().find(|one| one.id == *id);
+                file.map(|file| file_icons::sign_of(&file.name).unwrap_or(&icons::FILE))
+            }
             _ => url.starts_with(sent::SKILL).then_some(&icons::TOOL),
         };
         signs.extend(sign.map(|sign| (url.clone(), sign)));
