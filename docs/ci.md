@@ -62,3 +62,9 @@ All of it runs on Ubuntu 24.04, as the shared machine: a program built on a newe
 of parity are artifacts for three days: `gh run download <id> -R talialabs/talia -n walk-1` (`parity-1`, `walk`).
 One test again: `scripts/heavy cargo nextest run -p <crate> <name>`.
 `parity/known.tsv` lists the steps let through because talia does not serve that yet.
+
+## A red complete run
+
+On the shared machine, each a command of its own (`bin/red --help`): `red-again <run>` asks the red tests alone once more, `red-since <run>`
+finds the merge that made them red by asking them on each merge since the last green run, `take-out <run>` reverts that merge, and
+`red-run <run>` does all of it with the solver between them. They push commits to `ci-again/**`; `again.yml` and `scripts/ci-again` run there.
