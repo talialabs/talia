@@ -15,6 +15,7 @@ mod mcp_servers;
 mod pending;
 mod projects;
 mod pull_requests;
+mod report;
 mod review_position;
 mod routed;
 mod schedules;
@@ -120,6 +121,7 @@ impl Feature for AgentToolsFeature {
         mcp_servers::register(app, &services);
         themes::register(app, &services);
         feedback::register(app, &services);
+        report::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

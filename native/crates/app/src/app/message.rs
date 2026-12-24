@@ -269,8 +269,8 @@ impl Main {
         if self.just_moved() && self.holds_linked() {
             return false;
         }
-        // A thread that moved away, or is moving, takes no messages here.
-        if self.handoff_closes_composer() {
+        // A thread that moved away, or is moving, takes no messages here, nor one without a folder.
+        if self.handoff_closes_composer() || self.missing_folder().is_some() {
             return true;
         }
         // A message waits until the server has its files.

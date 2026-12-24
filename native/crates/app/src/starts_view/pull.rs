@@ -29,6 +29,9 @@ fn open(reference: String) -> impl Fn(&mut App, &mut Tx) + 'static {
 
 /// The key of the line that checks out what is typed, where that is a request.
 pub(super) fn typed_key(main: &Main) -> Option<String> {
+    if main.session_denies_write() {
+        return None;
+    }
     pull::reference(main.starts.search.text.trim()).map(|_| "checkout-pull".to_owned())
 }
 
@@ -54,6 +57,7 @@ pub(super) fn take(app: &mut App, line: &str, tx: &mut Tx) -> bool {
 
 /// "Checkout pull request", where what was typed in the search is one.
 pub(super) fn typed_line(look: &Look, main: &Main, root: &str, lit: Option<&str>) -> Option<El> {
+    typed_key(main)?;
     let typed = main.starts.search.text.trim();
     let reference = pull::reference(typed)?;
     let (_, term) = presentation(main, root, typed);

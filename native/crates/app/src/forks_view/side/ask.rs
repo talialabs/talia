@@ -1,7 +1,7 @@
 //! The question of a side chat, above its field (`ComposerPendingUserInputPanel`).
 
 use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::requests::{self, Reply};
 
 use crate::app::Main;
@@ -9,6 +9,7 @@ use crate::app::pasted::Place;
 use crate::ask::option;
 use crate::keys;
 use crate::look::{Look, TINY};
+use crate::tables;
 
 pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let (asked, ask, question, answer) = main.side_asked(thread)?;
@@ -127,11 +128,14 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
             .child(
-                look.typeset(Markdown::new(&question.question), &question.question)
-                    .key("side-question-text")
-                    .style(look.markdown.clone())
-                    .selectable(true)
-                    .build(&look.kit),
+                look.typeset(
+                    tables::markdown(&question.question, false),
+                    &question.question,
+                )
+                .key("side-question-text")
+                .style(look.markdown.clone())
+                .selectable(true)
+                .build(&look.kit),
             )
             .child(
                 col()

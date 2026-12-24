@@ -206,7 +206,7 @@ fn main() -> ExitCode {
     {
         // systemd leaves the service stopped after this; a Mac tries again by itself.
         let again = if options.service && cfg!(target_os = "linux") {
-            "When it has ended, run `talia service start`."
+            "When it has ended, run `talia service restart`."
         } else {
             "Start talia again when it has ended."
         };

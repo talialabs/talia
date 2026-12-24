@@ -76,6 +76,7 @@ use talia_native_client::wire::Project;
 use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::palette_view::{keycap, keys_of};
 use crate::settings_page::switch;
 use crate::{composer, icons, pane_view};
 
@@ -83,10 +84,17 @@ use crate::{composer, icons, pane_view};
 pub(crate) const NO_PROJECT: &str = "no-project";
 pub(crate) const ADD_PROJECT: &str = "draft-add-project";
 
+/// The ground of the project the first message goes to. The page names it nowhere else, so it has to
+/// be seen on the panel, which the ground of a sidebar card is not.
+pub(crate) fn chosen_fill(look: &Look, chosen: bool) -> Color {
+    look.text.alpha(if chosen { 0.08 } else { 0.0 })
+}
+
 /// The row of the list of projects that starts a thread without one.
 pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
     main.scratch_root()?;
     let chosen = main.draft_is_scratch();
+    let keys = keys_of(main, "chat.newWithoutProject");
     let line = row()
         .key(NO_PROJECT)
         .role("listitem")
@@ -100,14 +108,14 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
         .gap(10.0)
         .items_center()
         .radius(8.0)
-        .fill(if chosen {
-            look.card
-        } else {
-            look.card.alpha(0.0)
-        })
+        .fill(chosen_fill(look, chosen))
         .hover_fill(look.hover)
         .child(icon(&icons::FOLDER, 16.0).color(look.muted))
-        .child(text(starts::NO_PROJECT).font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text(starts::NO_PROJECT)
+                .font(SMALL_MEDIUM)
+                .color(if chosen { look.title } else { look.text }),
+        )
         .child(
             row().grow(1.0).min_w(0.0).justify_end().child(
                 text("Its own folder, no git")
@@ -116,6 +124,7 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
                     .truncate(),
             ),
         )
+        .children(keys.map(|keys| keycap(look, &keys)))
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.start_without_project();
@@ -166,6 +175,22 @@ fn mark(line: El, look: &Look, lit: bool) -> El {
     if lit { line.fill(look.hover) } else { line }
 }
 
+/// Refs in their groups, narrowed to those the typed words name, as they are or as a ref's name
+/// would have them (`shouldIncludeBranchPickerItem`).
+pub(crate) fn narrowed<'a>(refs: &'a [Ref], typed: &str) -> Vec<(&'static str, Vec<&'a Ref>)> {
+    let typed = typed.trim().to_lowercase();
+    let named = starts::new_ref_name(&typed);
+    let mut groups = starts::grouped(refs);
+    for (_, refs) in &mut groups {
+        refs.retain(|one| {
+            let name = one.name.to_lowercase();
+            name.contains(&typed) || !named.is_empty() && name.contains(&named)
+        });
+    }
+    groups.retain(|(_, refs)| !refs.is_empty());
+    groups
+}
+
 /// The refs the list shows: as the web app, the page it has is narrowed by what is typed, so the
 /// page of what was typed before offers nothing the words do not name.
 fn shown_refs(main: &Main) -> Vec<(&'static str, Vec<&Ref>)> {
@@ -173,13 +198,7 @@ fn shown_refs(main: &Main) -> Vec<(&'static str, Vec<&Ref>)> {
     let Some(refs) = list.and_then(|list| list.refs.as_ref()) else {
         return Vec::new();
     };
-    let typed = main.starts.search.text.trim().to_lowercase();
-    let mut groups = starts::grouped(&refs.refs);
-    for (_, refs) in &mut groups {
-        refs.retain(|one| one.name.to_lowercase().contains(&typed));
-    }
-    groups.retain(|(_, refs)| !refs.is_empty());
-    groups
+    narrowed(&refs.refs, &main.starts.search.text)
 }
 
 /// The name of the ref the list offers to make of what is typed.
@@ -190,13 +209,15 @@ fn offered_ref(main: &Main, draft: &Draft) -> Option<String> {
         .and_then(|list| list.refs.as_ref())
         .is_some_and(|refs| refs.refs.iter().any(|one| one.name == name));
     let loading = list.is_some_and(|list| list.loading);
-    (!draft.chooses_base() && !name.is_empty() && !taken && !loading).then_some(name)
+    let makes = !draft.chooses_base() && !main.session_denies_write();
+    (makes && !name.is_empty() && !taken && !loading).then_some(name)
 }
 
 /// The keys of the lines that can be taken, in the order shown.
 fn takeable(main: &Main, draft: &Draft) -> Vec<String> {
     let typed = pull::typed_key(main);
     let refs = shown_refs(main).into_iter().flat_map(|(_, refs)| refs);
+    let refs = refs.filter(|one| main.draft_takes_ref(draft, one));
     let refs = refs.map(|one| format!("ref:{}", one.name));
     let pulls = main.offered_pulls().into_iter();
     let pulls = pulls.map(|one| format!("pull:{}", one.number));
@@ -435,17 +456,18 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .children(previous)
 }
 
-fn ref_line(
+/// A ref's line in the list of a new thread or of a started one (`BranchPickerRefItem`); `root`
+/// is the project's folder.
+pub(crate) fn ref_row(
     look: &Look,
-    main: &Main,
-    draft: &Draft,
+    key: String,
     one: &Ref,
-    lit: Option<&str>,
+    root: &str,
+    chosen: bool,
     now: Millis,
 ) -> El {
-    let chosen = draft.base().is_some_and(|base| base.name == one.name);
     let name = one.name.clone();
-    let badge = starts::badge(one, &draft.row.root);
+    let badge = starts::badge(one, root);
     let default = one.is_default.then_some("default");
     let when = one.committed.filter(|_| !chosen).map(|seconds| {
         let age = age(seconds.saturating_mul(1000), now);
@@ -455,20 +477,36 @@ fn ref_line(
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
-    let picked = one.clone();
-    let busy = main.starts.busy;
-    let key = format!("ref:{name}");
-    let lit = lit == Some(key.as_str());
-    let line = line(look, key, label, Some(chosen));
-    mark(line, look, lit)
-        .disabled(busy)
+    let sign = if one.remote {
+        &icons::CLOUD
+    } else {
+        &icons::BRANCH
+    };
+    line(look, key, label, Some(chosen))
         .on_secondary_press(crate::small_menu_view::branch(&name))
-        .child(icon(&icons::BRANCH, 12.0).color(look.muted))
+        .child(icon(sign, 12.0).color(look.muted))
         .child(words(look, &name))
         .children(badge.map(|badge| dim(look, badge)))
         .children(default.map(|default| dim(look, default)))
         .children(chosen.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
         .children(when)
+}
+
+fn ref_line(
+    look: &Look,
+    main: &Main,
+    draft: &Draft,
+    one: &Ref,
+    lit: Option<&str>,
+    now: Millis,
+) -> El {
+    let chosen = draft.base().is_some_and(|base| base.name == one.name);
+    let picked = one.clone();
+    let key = format!("ref:{}", one.name);
+    let lit = lit == Some(key.as_str());
+    let line = ref_row(look, key, one, &draft.row.root, chosen, now);
+    mark(line, look, lit)
+        .disabled(main.starts.busy || !main.draft_takes_ref(draft, one))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_ref(picked.clone());

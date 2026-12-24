@@ -55,6 +55,8 @@ pub struct ThreadView {
     pub older: Older,
     /// False until the first snapshot is there.
     pub loaded: bool,
+    /// The server has not yet said that this copy has everything.
+    pub behind: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
     /// Messages that wait for the running turn to end, the next first.
@@ -1000,6 +1002,8 @@ pub struct ThreadFold {
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
+    /// Asked for, and not yet heard to be complete.
+    behind: bool,
 }
 
 impl ThreadFold {
@@ -1030,6 +1034,7 @@ impl ThreadFold {
             cursor: None,
             older: Older::None,
             problem: None,
+            behind: false,
         }
     }
 
@@ -1099,6 +1104,15 @@ impl ThreadFold {
         self.problem = Some(problem);
     }
 
+    pub(crate) fn is_behind(&self) -> bool {
+        self.behind
+    }
+
+    /// The stream is asked for anew: until it says so, what is here may lack the latest.
+    pub(crate) fn await_sync(&mut self) {
+        self.behind = true;
+    }
+
     /// The stream that had failed is back.
     pub(crate) fn clear_problem(&mut self) {
         self.problem = None;
@@ -1130,7 +1144,8 @@ impl ThreadFold {
                 }
                 self.text(&delta)
             }
-            ThreadItem::Synchronized | ThreadItem::Other => Ok(false),
+            ThreadItem::Synchronized => Ok(std::mem::take(&mut self.behind)),
+            ThreadItem::Other => Ok(false),
         }
     }
 
@@ -1752,6 +1767,7 @@ impl ThreadFold {
             queued: self.queued(starting),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
+            behind: self.behind,
             problem: self.problem.clone(),
             context: self.context(),
             workflows: self.workflows.clone().into(),

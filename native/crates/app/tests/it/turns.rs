@@ -174,7 +174,6 @@ fn each_plan_is_offered_its_own_path() {
 /// hardly begun. The app sends both in order; the server holds the queued message and lets the turn
 /// go on.
 #[test]
-#[ignore = "the server loses this Stop (told to the lead, Dec 22)"]
 fn an_early_stop_behind_a_queued_message_is_not_lost() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();

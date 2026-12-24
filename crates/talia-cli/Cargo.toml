@@ -32,6 +32,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-peers = { path = "../talia-peers" }
 talia-prims = { path = "../talia-prims" }
+talia-reports = { path = "../talia-reports" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
 talia-tailscale = { path = "../talia-tailscale" }
