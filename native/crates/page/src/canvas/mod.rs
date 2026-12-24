@@ -598,12 +598,15 @@ impl Canvases {
     }
 
     /// Sets the style that `which` is, and says how it is written; None if it is no such style.
-    fn set(&mut self, doc: &BaseDocument, id: u32, given: &Given<'_>) -> HostValue {
+    fn set(&mut self, doc: &mut BaseDocument, id: u32, given: &Given<'_>) -> HostValue {
         let (name, value) = (given.text(1), given.0.get(2).unwrap_or(&HostValue::None));
         let Some(canvas) = self.all.get_mut(&id) else {
             return HostValue::None;
         };
         let node = canvas.node;
+        if node.is_some() && style::asks_the_element(&name, &given.text(2)) {
+            doc.resolve_at_frame_time();
+        }
         canvas
             .state
             .set(&name, value, doc, node)

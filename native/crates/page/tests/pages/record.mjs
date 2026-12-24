@@ -21,18 +21,25 @@ const metadata = JSON.parse(
   }),
 );
 const fonts = metadata.packages.find((one) => one.name === "rune-text-fonts").manifest_path;
-const face = (file, weight) => {
-  const bytes = fs.readFileSync(path.join(path.dirname(fonts), "assets", file));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "talia-pages-"));
+// Pages get the letters as fonts of their own, whose lines are as tall as they are here. Those come
+// too late for a script that measures or draws words, which finds the same ones as this browser's.
+fs.mkdirSync(path.join(scratch, "fonts"));
+const faces = [["Regular", 400], ["Medium", 500], ["SemiBold", 600]].map(([name, weight]) => {
+  const bytes = fs.readFileSync(path.join(path.dirname(fonts), "assets", `Inter-${name}.ttf`));
+  fs.writeFileSync(path.join(scratch, "fonts", `${name}.ttf`), bytes);
   const source = `url(data:font/ttf;base64,${bytes.toString("base64")})`;
   return `@font-face{font-family:Inter;font-weight:${weight};src:${source}}`;
-};
-const faces = `<style>${face("Inter-Regular.ttf", 400)}${face("Inter-Medium.ttf", 500)}${face("Inter-SemiBold.ttf", 600)}</style>`;
-
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "talia-pages-"));
+});
+const config = path.join(scratch, "fonts.conf");
+fs.writeFileSync(
+  config,
+  `<?xml version="1.0"?><fontconfig><dir>${scratch}/fonts</dir><cachedir>${scratch}/cache</cachedir></fontconfig>`,
+);
 const child = spawn(
   chrome,
   ["--headless", "--remote-debugging-port=0", `--user-data-dir=${scratch}/profile`, "--no-sandbox", "--hide-scrollbars", "--force-device-scale-factor=2", "--font-render-hinting=none", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] },
+  { stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, FONTCONFIG_FILE: config } },
 );
 const address = await new Promise((resolve) => {
   let said = "";
@@ -82,7 +89,8 @@ for (const file of fs.readdirSync(here).filter((name) => name.endsWith(".html"))
   const name = path.basename(file, ".html");
   // The server names the fonts of its own machine; the tests give Inter for them, too.
   const text = html.replaceAll(/"Liberation (Sans|Mono)"/g, "Inter");
-  fs.writeFileSync(path.join(scratch, file), text.replace("<head>", () => `<head>${faces}`));
+  const style = `<head><style>${faces.join("")}</style>`;
+  fs.writeFileSync(path.join(scratch, file), text.replace("<head>", () => style));
   const widths = {};
   for (const width of [360, 728]) {
     await page("Emulation.setDeviceMetricsOverride", { width, height: 600, deviceScaleFactor: 0, mobile: false });

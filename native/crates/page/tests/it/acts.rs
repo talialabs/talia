@@ -219,6 +219,20 @@ fn a_timer_of_a_page_runs_in_its_own_time() {
     assert_eq!(words(&mut page, "p"), "1");
 }
 
+#[test]
+fn a_page_moves_things_by_the_time_its_frames_are_told() {
+    let mut page = page(
+        "<p id=p></p><script>let from=performance.now(),far=0;const step=(now)=>{\
+         far+=now-from;from=now;p.textContent=Math.round(far/100);requestAnimationFrame(step)};\
+         requestAnimationFrame(step)</script>",
+    );
+    let end = Duration::from_millis(1010);
+    while let Some(next) = page.wakes_at().filter(|next| *next <= end) {
+        page.tick(next);
+    }
+    assert_eq!(words(&mut page, "p"), "10");
+}
+
 /// Everything the slider's listeners were told, as the page wrote it down.
 const SLIDER: &str = "<input id=s type=range min=0 max=50 step=5 value=10 style='width:216px'>\
     <p id=p></p><script>for (const type of ['input', 'change', 'click'])\

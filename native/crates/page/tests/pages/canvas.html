@@ -67,7 +67,7 @@ draw("glass", (g) => { back(g); g.globalAlpha = 0.4; g.fillStyle = "blue"; g.fil
 for (const way of ["source-in", "source-out", "source-atop", "destination-over", "destination-in", "destination-out", "destination-atop", "lighter", "copy", "xor", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"]) {
   draw(way, (g) => { back(g); g.globalCompositeOperation = way; g.fillStyle = "rgba(0, 90, 200, .8)"; g.beginPath(); g.arc(36, 36, 20, 0, 7); g.fill(); });
 }
-draw("letters", (g) => { g.font = '600 24px "Liberation Sans"'; g.fillText("Hall", 6, 30); g.font = '20px "Liberation Sans"'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("squeezed", 32, 48, 50); }, 14);
+draw("letters", (g) => { g.font = '600 24px "Liberation Sans"'; g.fillText("Hall", 6, 30); g.font = '20px "Liberation Sans"'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("squeezed", 32, 48, 50); }, 3);
 
 // Pictures: one loaded by a script, one drawn before, a part of one, and one that is repeated.
 const tile = document.createElement("canvas");

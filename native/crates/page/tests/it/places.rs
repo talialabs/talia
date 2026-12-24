@@ -37,8 +37,9 @@ fn is_excused(name: &str, tag: &str, at: usize) -> bool {
 /// says how far each of them may be off.
 fn is_same(here: &str, there: &str) -> bool {
     let read = |line: &str| {
-        let start = line.find(|c: char| c.is_ascii_digit() || c == '-')?;
-        let (name, numbers) = line.split_at(start);
+        let is_number = |word: &str| word.starts_with(|c: char| c.is_ascii_digit());
+        let mut spaces = line.match_indices(' ').map(|(at, _)| line.split_at(at + 1));
+        let (name, numbers) = spaces.find(|(_, rest)| is_number(rest))?;
         let numbers = numbers.split(' ').map(str::parse);
         let numbers = numbers.collect::<Result<Vec<f64>, _>>().ok()?;
         Some((name.to_owned(), numbers))

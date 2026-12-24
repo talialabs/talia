@@ -281,6 +281,23 @@ fn size(word: &str, em: f64) -> Option<f64> {
     Some(named)
 }
 
+/// Whether what a script sets is to be read with the style of the canvas's own element.
+pub(super) fn asks_the_element(name: &str, text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    let is_relative = |word: &str| {
+        let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+        let has_unit = ["em", "ex", "ch", "%"]
+            .iter()
+            .any(|unit| word.ends_with(unit));
+        matches!(word, "smaller" | "larger") || is_length && has_unit && !word.ends_with("rem")
+    };
+    match name {
+        "font" => text.split([' ', '/']).any(is_relative),
+        "fillStyle" | "strokeStyle" | "shadowColor" => text.contains("currentcolor"),
+        _ => false,
+    }
+}
+
 /// Reads the words of CSS's `font`, and says how a context writes them.
 fn font(text: &str, em: f64, before: &Font) -> Option<(Font, String)> {
     let mut font = Font {

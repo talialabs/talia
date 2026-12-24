@@ -602,6 +602,13 @@
   };
   Object.defineProperty(globalThis, "__page", { value: page, enumerable: false });
 
+  // Blitz tells every frame the same time; a page moves things by the difference.
+  const nextFrame = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (call) => {
+    if (typeof call !== "function") throw new TypeError("requestAnimationFrame: this is no function");
+    return nextFrame(() => call(performance.now()));
+  };
+
   add(globalThis, {
     performance: {
       get timeOrigin() { return began; },
