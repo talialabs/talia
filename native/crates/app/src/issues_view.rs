@@ -271,7 +271,7 @@ fn head(look: &Look, words: &str) -> El {
 }
 
 /// The page in its pane, which is `wide` points across.
-pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> El {
     let look = app.look(dark);
     let list = [Some(controls(look, main)), page_notice(look, main)];
     let list = list.into_iter().flatten().chain([col()
@@ -302,7 +302,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 app,
                 main,
                 dark,
-                pages_view::beside_width(wide),
+                pages_view::beside_width(window, wide),
             )),
     });
     let beside = pull.or_else(|| {
@@ -323,7 +323,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         app,
         main,
         dark,
-        wide,
+        (window, wide),
         ("issues-page", "issues-column", Page::Issues),
         list,
         beside,

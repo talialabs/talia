@@ -22,10 +22,10 @@ pub(crate) use panel::menu as panel_menu;
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
 
 /// The page that the pane shows, if it shows one. The pane is `wide` points across.
-pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> Option<El> {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> Option<El> {
     match main.tab_page()? {
-        Page::Issues => Some(issues_view::view(app, main, dark, wide)),
-        Page::Pulls => Some(pulls_view::view(app, main, dark, wide)),
+        Page::Issues => Some(issues_view::view(app, main, dark, window, wide)),
+        Page::Pulls => Some(pulls_view::view(app, main, dark, window, wide)),
         Page::Workflows => Some(workflows_view::page(app, main, dark)),
         Page::NewTab | Page::Usage => None,
     }
@@ -52,15 +52,16 @@ pub fn sign(page: Page) -> &'static Icon {
 
 /// In a narrower pane what is chosen stands in the list's place.
 const SPLIT: f32 = 720.0;
-/// Of the pane, and the least.
-const BESIDE: (f32, f32) = (0.45, 360.0);
+/// The least of what is beside the list, and of the list next to it.
+const LEAST: f32 = 360.0;
 
-/// How wide what is beside the list of a page is drawn.
-pub fn beside_width(wide: f32) -> f32 {
+/// How wide what is beside the list of a page is drawn: 43% of the window, as the web app's panel
+/// starts (`PullRequestsPage`), as long as the list keeps its least.
+pub fn beside_width(window: f32, wide: f32) -> f32 {
     if wide < SPLIT {
         wide
     } else {
-        (wide * BESIDE.0).max(BESIDE.1)
+        (window * 0.43).floor().min(wide - LEAST).max(LEAST)
     }
 }
 
@@ -87,7 +88,7 @@ pub fn with_beside(
     app: &App,
     main: &Main,
     dark: bool,
-    wide: f32,
+    (window, wide): (f32, f32),
     (key, column, page): (&'static str, &'static str, Page),
     listed: impl Iterator<Item = El>,
     beside: Option<Beside>,
@@ -141,11 +142,11 @@ pub fn with_beside(
             let shown = col().key(one.key).w_full().grow(1.0).min_h(0.0);
             drawn.child(list("page-alone", vec![shown.child(bar).child(one.shown)]))
         }
-        Some(one) => drawn.child(list(column, listed.collect())).child(
+        // The list has what the other leaves, whatever stands in it.
+        Some(one) => (drawn.child(list(column, listed.collect()).flex_basis(0.0))).child(
             col()
                 .key(one.key)
-                .w_frac(BESIDE.0)
-                .min_w(BESIDE.1)
+                .w(beside_width(window, wide))
                 .h_full()
                 .pl(8.0)
                 .child(

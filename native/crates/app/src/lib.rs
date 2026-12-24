@@ -600,7 +600,13 @@ pub fn clock() -> Millis {
 /// The panes side by side, each with its tabs, in `room` points across: those of every server on
 /// the window, one server after the other. `beside`: the pane
 /// whose thread has the card right of it.
-fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room: f32) -> El {
+fn panes(
+    app: &App,
+    front: &Main,
+    dark: bool,
+    beside: Option<app::PaneId>,
+    (window, room): (f32, f32),
+) -> El {
     let blocks = app.blocks(front);
     let counts: Vec<usize> = { blocks.iter() }
         .map(|block| match block {
@@ -613,6 +619,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     for (block, count) in blocks.iter().zip(&counts) {
         let first = columns.len();
         let of = Columns {
+            window,
             first,
             last: all - 1,
             // Each column of the window is as wide as another, but for what its server says.
@@ -650,6 +657,8 @@ fn share(columns: usize) -> f32 {
 
 /// Where the columns of a server stand on the window.
 struct Columns {
+    /// How wide the window is.
+    window: f32,
     first: usize,
     /// The last column of the window.
     last: usize,
@@ -711,7 +720,8 @@ impl Columns {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
-                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                    } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
+                    {
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
@@ -909,7 +919,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, beside, room);
+    let thread = panes(app, main, dark, beside, (width, room));
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
