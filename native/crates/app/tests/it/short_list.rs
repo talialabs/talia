@@ -387,7 +387,8 @@ fn a_row_that_a_server_just_moved_takes_no_button_for_half_a_second() {
         let (mut runtime, _folder) = listed("short-list");
         runtime.state.shift_guard = true;
         let before = rect(&runtime, "t6");
-        change(&mut runtime, |threads| threads.retain(|row| row.id != "t1"));
+        // One that stands above it.
+        change(&mut runtime, |threads| threads.retain(|row| row.id != "t3"));
         assert!(rect(&runtime, "t6")[1] < before[1], "it has moved");
         press_on(&mut runtime, "t6", button);
         assert!(commands(&runtime).is_empty(), "{button}");
