@@ -674,6 +674,8 @@ impl Main {
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
         self.commit_typed();
+        // It hears of no key while it is aside.
+        self.command_held = false;
         // A question about a profile's data is of this server: not asked over the next one.
         self.leave_profile_question();
         self.leave_draft_row();

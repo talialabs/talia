@@ -15,6 +15,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
+use talia_native_client::shortcuts::Context;
 use talia_native_client::turns::resume;
 
 use crate::app::continuation::Resume;
@@ -27,8 +28,8 @@ use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
-    pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -511,7 +512,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
     let can = can && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
-    let queues = main.follow_up_queues(false);
+    let by_default = main.follow_up_queues(false);
+    // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).
+    let queues = main.follow_up_queues(main.command_held);
     // While the history is offered for compaction, Send does that first.
     let offer = main
         .compaction_offer()
@@ -540,17 +543,40 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             "Summarize {} tokens of history, then send",
             resume::tokens(offer.tokens)
         )),
-        None if queues => send.help(format!("{} with Return steers instead", keys::MOD)),
-        None if main.is_running() => {
-            send.help(format!("{} with Return queues it instead", keys::MOD))
-        }
+        None if main.is_running() => send.help(other_way(main, by_default)),
         None => send,
     };
     if can {
-        send.on_press(keys::meant(|app, tx| sends(app, tx, Main::send)))
+        send.on_press(keys::meant(|app, tx| {
+            // With ⌘ (Ctrl) the other of queue and steer (`handleSubmitMessage`).
+            let other = tx.mods().cmd;
+            sends(app, tx, move |main, tx| {
+                main.send_as(tx, main.follow_up_queues(other));
+            });
+        }))
     } else {
         send
     }
+}
+
+/// `dispatchTooltip`: what a click does while a turn runs, and what does the other.
+fn other_way(main: &Main, by_default: bool) -> String {
+    let (click, other) = if by_default {
+        ("queue", "steer")
+    } else {
+        ("steer", "queue")
+    };
+    // As the keys are bound while the field has the keyboard and a turn runs.
+    let context = Context {
+        mac: cfg!(target_os = "macos"),
+        composer_focus: true,
+        turn_running: true,
+        composer_requires_modifier: matches!(main.return_does(false, false), Return::Line),
+        ..Context::default()
+    };
+    let keys = palette_view::keys_while(main, "composer.sendAlternate", context)
+        .map_or_else(String::new, |keys| format!(" or {keys}"));
+    format!("Click to {click}, {}-click{keys} to {other}", keys::MOD)
 }
 
 /// "Resume thread", in the place of the button that sends.

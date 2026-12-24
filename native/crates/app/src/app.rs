@@ -454,6 +454,8 @@ pub struct Main {
     pub(crate) beside: beside::Beside,
     /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
     pub(crate) alternate_held: bool,
+    /// ⌘ (Ctrl off macOS) is down, which turns queue and steer round for a click on Send.
+    pub(crate) command_held: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
@@ -1088,6 +1090,7 @@ impl App {
                 main.disarm_pulls();
                 // A key let go elsewhere is not heard of here.
                 main.set_pull_speed(false);
+                main.command_held = false;
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -1700,6 +1703,7 @@ impl Main {
             aside: false,
             beside: beside::Beside::default(),
             alternate_held: false,
+            command_held: false,
             working_open: None,
             snoozed_open: None,
             settled_open: None,
