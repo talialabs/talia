@@ -21,6 +21,7 @@ const WEB = "apps/web/src";
 const FILES = {
   row: `${WEB}/components/sidebar/SidebarThreadRow.tsx`,
   layout: `${WEB}/components/sidebar/sidebarRowLayout.ts`,
+  top: `${WEB}/components/sidebar/SidebarThreadHeader.tsx`,
   markers: `${WEB}/components/sidebar/SidebarListMarkers.tsx`,
   group: `${WEB}/components/sidebar/SidebarThreadGroup.tsx`,
   draft: `${WEB}/components/sidebar/SidebarDraftBlock.tsx`,
@@ -91,6 +92,15 @@ read("CORNER_LESS", "`rounded-md`.", "css", "--radius-md", /--radius-md: calc\(v
 }
 
 read("FADE", "The list fades out so far towards an edge it runs on past.", "box", "function SidebarContent", /\[--fade-size:([\d.]+)rem\]/, 16);
+
+section("The first row.");
+tw("TOOL", "Search, the project filter, a new thread.", "top", "export function SidebarHeaderIconButton", "size-7");
+const field = '"flex h-8 min-w-0 flex-1 items-center';
+tw("FIELD", "The open search field.", "top", field, "h-8");
+tw("FIELD_GAP", "", "top", field, "gap-2");
+tw("FIELD_ICON", "", "top", '<SearchIcon className="size-4', "size-4");
+tw("FIELD_SIGN", "The clock and the cross in it.", "top", "<HistoryIcon", "size-3");
+read("AFTER_WAYS", "Between Forward and the field.", "classic", '[data-app-sidebar][data-has-history-controls="true"]', /\* 3 \+ ([\d.]+)rem/, 16);
 
 section("A heading of a section.");
 tw("HEADING", "", "header", '"flex h-8 w-full cursor-pointer', "h-8");
