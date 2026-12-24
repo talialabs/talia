@@ -83,7 +83,9 @@ fn listed(tokio: &tokio::runtime::Runtime, home: &Home) -> (Runtime<App>, Server
     runtime.click("branch");
     settle(&mut runtime);
     until(&mut runtime, "the branches", |runtime| {
-        runtime.find("branch:main").is_some()
+        let mut all = runtime.elements().into_iter();
+        // Open to a press once the server has said what the session may do.
+        all.any(|one| one.key.as_deref() == Some("branch:main") && !one.disabled)
     });
     (runtime, server)
 }

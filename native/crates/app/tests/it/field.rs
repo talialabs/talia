@@ -12,6 +12,7 @@ use talia_native_client::threads::Ref;
 use talia_native_client::wire::ShellItem;
 use talia_native_client::{Action, Event};
 
+use crate::starts::{ALL_RIGHTS, permits};
 use crate::threads::asked;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
@@ -201,6 +202,7 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
     assert!(
         matches!(actions(&runtime).last(), Some(Action::Branches { cwd }) if cwd == "/work/lighthouse")
     );
+    permits(&mut runtime, &ALL_RIGHTS);
     // One that is checked out elsewhere is listed with its mark.
     let elsewhere = runtime.elements().into_iter();
     let mut elsewhere =
@@ -219,11 +221,88 @@ fn while_a_turn_runs_the_thread_is_not_moved_to_another_worktree() {
     let mut runtime = scene("streaming");
     runtime.click("branch");
     settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
     let elements = runtime.elements();
     let of = |key: &str| elements.iter().find(|one| one.key.as_deref() == Some(key));
     assert!(of("branch:feat/tide-tables").expect("listed").disabled);
     assert!(!of("branch:main").expect("listed").disabled);
     assert!(of("refs-blocked").is_some());
+}
+
+/// The branches of the open list that take a press.
+fn taking(runtime: &Runtime<App>) -> Vec<String> {
+    let lines = runtime.elements().into_iter().filter(|one| !one.disabled);
+    let keys = lines.filter_map(|one| one.key);
+    keys.filter(|key| key.starts_with("branch:")).collect()
+}
+
+/// Nothing was asked of git and nothing of the thread.
+fn nothing_was_changed(runtime: &Runtime<App>) {
+    let all = actions(runtime).iter();
+    let changes = all.filter(|action| match action {
+        Action::Switch { .. } => true,
+        Action::Call { call, .. } => ["vcs.switchRef", "vcs.createRef"].contains(&call.method),
+        _ => false,
+    });
+    assert_eq!(changes.count(), 0);
+    assert!(commands(runtime).is_empty());
+}
+
+#[test]
+fn a_session_that_may_not_change_threads_takes_no_branch() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    // Nothing before the server has said what the session may do.
+    assert!(taking(&runtime).is_empty());
+    enter(&mut runtime, "");
+    nothing_was_changed(&runtime);
+    permits(&mut runtime, &["source-control:write"]);
+    assert!(taking(&runtime).is_empty());
+    type_in(&mut runtime, "lamp");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "vcs.listRefs").expect("a search");
+    let refs = json!({"refs": [{"name": "lamp-room"},
+        {"name": "old-lamp", "worktreePath": "/work/elsewhere"}], "totalCount": 2});
+    answered(&mut runtime, number, refs);
+    assert!(runtime.find("branch:old-lamp").is_some());
+    assert!(runtime.find("create-ref").is_none());
+    assert!(taking(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    nothing_was_changed(&runtime);
+}
+
+#[test]
+fn without_the_right_to_write_only_a_branch_of_a_worktree_is_taken() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    permits(&mut runtime, &["orchestration:operate"]);
+    assert_eq!(taking(&runtime), ["branch:feat/tide-tables"]);
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    nothing_was_changed(&runtime);
+    // The worktree has it no more: a checkout would be needed, and nothing happens.
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    answered(&mut runtime, number, json!({"isRepo": true, "refs": []}));
+    nothing_was_changed(&runtime);
+    // It has: the thread goes there, and nothing is checked out.
+    runtime.click("branch");
+    settle(&mut runtime);
+    runtime.click("branch:feat/tide-tables");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    let refs = json!({"isRepo": true, "refs": [
+        {"name": "feat/tide-tables", "worktreePath": "/work/tide-tables"}]});
+    answered(&mut runtime, number, refs);
+    assert!(asked(&runtime, "vcs.switchRef").is_none());
+    let sent = commands(&runtime);
+    let (kind, moved) = sent.last().expect("the thread is moved");
+    assert_eq!(kind, "thread.metadata.update");
+    assert_eq!(moved["worktreePath"], "/work/tide-tables");
 }
 
 /// The scene's thread as the server would now have it.
@@ -287,6 +366,7 @@ fn default_branch_from_a_worktree(turn: bool) -> Runtime<App> {
     folder_has(&mut runtime, "/work/lighthouse", "main", None);
     runtime.click("branch");
     settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
     runtime.click("branch:main");
     settle(&mut runtime);
     let (number, call) = asked(&runtime, "vcs.switchRef").expect("a checkout");
@@ -333,6 +413,7 @@ fn a_branch_of_the_checkout_around_a_project_in_a_subfolder_takes_the_thread_the
             "workingTree": {"rootPath": "/work/lighthouse/trees/oil"}});
         answered(&mut runtime, number, status);
     }
+    permits(&mut runtime, &ALL_RIGHTS);
     runtime.click("branch:main");
     settle(&mut runtime);
     let (number, call) = asked(&runtime, "vcs.listRefs").expect("the worktree is asked");
@@ -354,6 +435,7 @@ fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
     let mut runtime = scene("tools");
     runtime.click("branch");
     settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
     type_in(&mut runtime, "lamp");
     settle(&mut runtime);
     let (number, call) = asked(&runtime, "vcs.listRefs").expect("a search");

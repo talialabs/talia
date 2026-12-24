@@ -9,6 +9,7 @@ use talia_native::viewer_scenes::serve;
 use talia_native::workflows_scenes::files;
 use talia_native_client::Action;
 
+use crate::starts::{ALL_RIGHTS, permits};
 use crate::threads::choose;
 use crate::window::{actions, main_of};
 use crate::{dictation, find, scene, settle, workflows};
@@ -184,6 +185,7 @@ fn a_branchs_name_is_copied_from_its_row_and_from_the_list() {
 
     runtime.click("branch");
     settle(&mut runtime);
+    permits(&mut runtime, &ALL_RIGHTS);
     right(&mut runtime, "branch:main");
     assert_eq!(entries(&runtime), ["Copy branch name"]);
     take(&mut runtime, "Copy branch name");

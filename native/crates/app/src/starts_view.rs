@@ -200,13 +200,15 @@ fn offered_ref(main: &Main, draft: &Draft) -> Option<String> {
         .and_then(|list| list.refs.as_ref())
         .is_some_and(|refs| refs.refs.iter().any(|one| one.name == name));
     let loading = list.is_some_and(|list| list.loading);
-    (!draft.chooses_base() && !name.is_empty() && !taken && !loading).then_some(name)
+    let makes = !draft.chooses_base() && !main.session_denies_write();
+    (makes && !name.is_empty() && !taken && !loading).then_some(name)
 }
 
 /// The keys of the lines that can be taken, in the order shown.
 fn takeable(main: &Main, draft: &Draft) -> Vec<String> {
     let typed = pull::typed_key(main);
     let refs = shown_refs(main).into_iter().flat_map(|(_, refs)| refs);
+    let refs = refs.filter(|one| main.draft_takes_ref(draft, one));
     let refs = refs.map(|one| format!("ref:{}", one.name));
     let pulls = main.offered_pulls().into_iter();
     let pulls = pulls.map(|one| format!("pull:{}", one.number));
@@ -495,7 +497,7 @@ fn ref_line(
     let lit = lit == Some(key.as_str());
     let line = ref_row(look, key, one, &draft.row.root, chosen, now);
     mark(line, look, lit)
-        .disabled(main.starts.busy)
+        .disabled(main.starts.busy || !main.draft_takes_ref(draft, one))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_ref(picked.clone());

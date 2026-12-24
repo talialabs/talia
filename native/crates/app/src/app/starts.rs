@@ -222,6 +222,7 @@ impl Main {
         let (root, project) = (draft.row.root.clone(), draft.row.project_id.clone());
         match self.threads.menu {
             Some(Menu::Base) => {
+                self.ask_ref_rights();
                 self.ask_open_pulls(project);
                 self.ask_folder(root);
                 self.search_refs();
@@ -305,7 +306,8 @@ impl Main {
 
     /// A ref was picked in the list (`selectBranch`).
     pub fn pick_ref(&mut self, picked: Ref) {
-        if self.starts.busy {
+        let off = { self.new_draft() }.is_some_and(|draft| !self.draft_takes_ref(draft, &picked));
+        if self.starts.busy || off {
             return;
         }
         self.threads.menu = None;
@@ -383,6 +385,7 @@ impl Main {
         if number != self.starts.picked || self.starts.busy {
             return;
         }
+        let writes = !self.session_denies_write();
         let folders = &self.starts.folders;
         let Some(draft) = self.new_draft().filter(|draft| draft.row.id == id) else {
             return;
@@ -392,11 +395,16 @@ impl Main {
             .and_then(|one| one.root.clone());
         let target =
             starts::selection_target(&draft.row.root, checkout.as_deref(), draft.held(), &picked);
-        if target.reuse && !target.stays {
+        // A session that may not write takes a worktree's ref as it is there.
+        if target.reuse && !(target.stays && writes) {
             if let Some(draft) = self.picking(number, &id) {
                 draft.take(target.worktree, Some(picked));
             }
             self.reload_refs();
+            return;
+        }
+        // The worktree does not have it any more, and git would have to write.
+        if !writes {
             return;
         }
         self.check_out(&target.cwd, &picked, move |main, name| {
@@ -454,18 +462,45 @@ impl Main {
         row.is_running() && !self.ref_target(row, picked).stays
     }
 
+    /// Asks what the session may do, for the lines of a list of refs that is opened.
+    pub(crate) fn ask_ref_rights(&mut self) {
+        self.check_again();
+        self.ask_what_is_allowed();
+    }
+
+    /// The list of a thread that has started takes this one (its items' `disabled`, turned
+    /// round): the session may change threads, git may write or need not, and the turn that runs
+    /// stays in its folder. Nothing before the server has said what the session may do, as the
+    /// web app: a checkout that the thread could not record would leave the two apart.
+    pub(crate) fn takes_ref(&self, row: &ThreadRow, picked: &Ref) -> bool {
+        self.may_operate()
+            && (picked.worktree.is_some() || self.may_write_code())
+            && !self.ref_blocked(row, picked)
+    }
+
+    /// Whether that list makes new refs (`canCreateBranch`): git writes, and the thread records.
+    pub(crate) fn makes_refs(&self) -> bool {
+        self.may_operate() && self.may_write_code()
+    }
+
+    /// The new thread's list takes this one: a base, or a ref that a worktree has, needs no
+    /// checkout.
+    pub(crate) fn draft_takes_ref(&self, draft: &Draft, picked: &Ref) -> bool {
+        draft.chooses_base() || picked.worktree.is_some() || !self.session_denies_write()
+    }
+
     /// A ref was picked for a thread that has started (`selectBranch`).
     pub fn take_ref(&mut self, picked: Ref) {
         let Some(row) = self.menu_row() else {
             return;
         };
-        if self.ref_blocked(row, &picked) {
+        if !self.takes_ref(row, &picked) {
             return;
         }
         let thread = row.id.clone();
         // A local branch of the thread's own folder: the folder stays, and the worker switches
         // it and records the branch.
-        if !picked.remote && self.ref_target(row, &picked).stays {
+        if !picked.remote && self.ref_target(row, &picked).stays && self.may_write_code() {
             self.choose_branch(&picked.name);
             return;
         }
@@ -495,8 +530,12 @@ impl Main {
             self.notify(Notice::warning(BLOCKED));
             return;
         }
+        // The worktree may not have it any more, and then git would have to write.
+        if !self.takes_ref(row, &picked) {
+            return;
+        }
         let target = self.ref_target(row, &picked);
-        if target.reuse && !target.stays {
+        if target.reuse && !(target.stays && self.may_write_code()) {
             self.record_workspace(thread, &picked.name, target.worktree.as_deref());
             return;
         }
@@ -548,7 +587,8 @@ impl Main {
     /// Makes a ref of what was typed and checks it out (`createRef`).
     pub fn create_ref(&mut self, typed: &str) {
         let name = starts::new_ref_name(typed);
-        let Some(draft) = self.new_draft().filter(|_| !self.starts.busy) else {
+        let free = !self.starts.busy && !self.session_denies_write();
+        let Some(draft) = self.new_draft().filter(|_| free) else {
             return;
         };
         if name.is_empty() {
@@ -601,7 +641,8 @@ impl Main {
     pub fn create_branch(&mut self, typed: &str) {
         let name = starts::new_ref_name(typed);
         let target = self.menu_row().map(|row| (row.id.clone(), row.cwd.clone()));
-        let Some((thread, cwd)) = target.filter(|_| !name.is_empty() && !self.starts.busy) else {
+        let free = !self.starts.busy && self.makes_refs();
+        let Some((thread, cwd)) = target.filter(|_| !name.is_empty() && free) else {
             return;
         };
         self.close_menu();

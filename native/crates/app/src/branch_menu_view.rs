@@ -41,13 +41,13 @@ fn offered(main: &Main) -> Option<String> {
     let name = starts::new_ref_name(&main.starts.search.text);
     let list = main.starts.list.as_ref()?;
     let taken = { list.refs.iter() }.any(|refs| refs.refs.iter().any(|one| one.name == name));
-    (!name.is_empty() && !taken && !list.loading).then_some(name)
+    (main.makes_refs() && !name.is_empty() && !taken && !list.loading).then_some(name)
 }
 
 /// The keys of the lines that can be taken, in the order shown.
 fn takeable(main: &Main) -> Vec<String> {
     let row = main.menu_row();
-    let open = |one: &&Ref| row.is_some_and(|row| !main.ref_blocked(row, one));
+    let open = |one: &&Ref| row.is_some_and(|row| main.takes_ref(row, one));
     let branches = listed(main).filter(open);
     let made = offered(main).map(|_| "create-ref".to_owned());
     branches
@@ -174,10 +174,10 @@ fn ref_line(look: &Look, main: &Main, one: &Ref, lit: Option<&str>, now: Millis)
     let lit = lit == Some(key.as_str());
     let row = main.menu_row();
     let root = row.map_or("", |row| row.root.as_str());
-    let blocked = row.is_some_and(|row| main.ref_blocked(row, one));
+    let off = row.is_some_and(|row| !main.takes_ref(row, one));
     let taken = key.clone();
     let line = starts_view::ref_row(look, key, one, root, one.current, now)
-        .disabled(main.starts.busy || blocked)
+        .disabled(main.starts.busy || off)
         .on_press(keys::meant(move |app, tx| take(app, &taken, tx)));
     if lit { line.fill(look.hover) } else { line }
 }

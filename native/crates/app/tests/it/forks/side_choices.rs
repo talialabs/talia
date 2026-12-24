@@ -9,6 +9,7 @@ use talia_native_client::{Action, Event, News};
 use super::side_command::{list, offered};
 use super::side_faults::{ASIDE, hear, item, side_scene};
 use super::{answered, asked};
+use crate::starts::{ALL_RIGHTS, permits};
 use crate::window::{actions, main_of};
 use crate::{enter, settle};
 
@@ -35,6 +36,7 @@ fn the_branch_under_a_side_field_switches_for_that_chat() {
         actions(&runtime).last(),
         Some(Action::Branches { .. })
     ));
+    permits(&mut runtime, &ALL_RIGHTS);
     runtime.click("branch:main");
     settle(&mut runtime);
     assert!(matches!(

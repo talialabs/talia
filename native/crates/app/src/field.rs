@@ -283,6 +283,7 @@ impl Main {
             // The search is the new-thread screen's too, so its list closes.
             self.threads.menu = None;
             self.clear_ref_search();
+            self.ask_ref_rights();
             // Which worktree is the project's own checkout, for where a ref of another leads.
             self.ask_folder(root);
             self.act(Action::Branches { cwd });
