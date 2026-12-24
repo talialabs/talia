@@ -87,6 +87,7 @@ pub mod model_picker;
 pub mod navigate;
 pub mod notices;
 pub mod offline;
+pub(crate) mod on_its_way;
 pub(crate) mod one_list;
 pub mod outbox;
 pub mod outside;
@@ -537,6 +538,7 @@ pub struct Main {
     pub threads: threads::State,
     pub many: many::State,
     pub unsent: unsent::State,
+    on_its_way: on_its_way::State,
     pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
@@ -1455,6 +1457,7 @@ impl Main {
         // What a replaced connection said last is not said again by the new one for a while.
         self.leave_gone_thread(tx);
         let mut changed = self.take_news(tx);
+        changed |= self.stamp_sent(now);
         changed |= self.hear_pictures();
         changed |= self.send_held(tx);
         changed |= self.send_approved(tx);
@@ -1672,6 +1675,7 @@ impl Main {
             threads: threads::State::default(),
             many: many::State::default(),
             unsent: unsent::State::default(),
+            on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
@@ -1984,6 +1988,7 @@ impl Main {
             } => {
                 if !self.app_message_ended(&thread, &message, Ok(sequence)) {
                     self.sending_ended(&thread, &message);
+                    self.sent_answered(&thread, &message.id, Some(sequence));
                     self.message_answered(&thread, Some(sequence));
                 }
             }
@@ -2000,6 +2005,7 @@ impl Main {
                 }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
+                self.sent_gone(&thread, &message.id);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);

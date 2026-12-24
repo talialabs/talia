@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
+use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
@@ -541,4 +542,37 @@ fn a_written_side_chat_survives_its_closed_tab_on_the_real_server() {
     assert!(sides(&runtime).contains(&first));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// A side chat's message stands in the side chat at once, and nowhere else.
+#[test]
+fn a_message_sent_in_a_side_chat_stands_there_at_once() {
+    let typed_in = format!("side-field-{ASIDE}");
+    let mut runtime = side_scene("tools");
+    press(&mut runtime, &typed_in);
+    enter(&mut runtime, "on its way");
+    settle(&mut runtime);
+    let sent = actions(&runtime).iter().find_map(|action| match action {
+        Action::Send { thread, message } if thread == ASIDE => Some(message.clone()),
+        _ => None,
+    });
+    let sent = sent.expect("the message");
+    let stands = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
+        let theirs = main_of(runtime).rows.iter().map(|entry| &entry.row);
+        let here = |row: &Row| matches!(row, Row::Item(item) if item.id == sent.id);
+        assert!(!theirs.into_iter().any(here));
+        chat.rows.iter().any(here)
+    };
+    assert!(stands(&runtime));
+    heard(
+        &mut runtime,
+        Event::NotSent {
+            thread: ASIDE.to_owned(),
+            message: sent.clone(),
+            reason: "The connection broke.".to_owned(),
+            maybe_arrived: false,
+        },
+    );
+    assert!(!stands(&runtime));
 }

@@ -2359,6 +2359,7 @@ fn field(app: &mut App, dark: bool) {
     let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
     thread.queued = vec![Queued {
         run: "r2".into(),
+        message: String::new(),
         text: "Then update the notes for the keeper.".into(),
         attachments: 0,
         editable: true,

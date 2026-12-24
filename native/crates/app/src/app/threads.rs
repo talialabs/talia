@@ -19,7 +19,7 @@ use talia_native_client::catalog;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
-use talia_native_client::send::Picture;
+use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_groups::{Group, Member};
 use talia_native_client::threads::visit::Due;
@@ -753,6 +753,17 @@ impl Main {
                 sent: false,
             });
         }
+        self.show_sent(
+            &id,
+            &Outgoing {
+                id: launch.message.clone(),
+                text: launch.text.clone(),
+                pictures: pictures.clone(),
+                files: launch.files.clone(),
+                context: launch.context.clone(),
+                ..Outgoing::default()
+            },
+        );
         self.watch_setup();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
@@ -787,8 +798,12 @@ impl Main {
         // `commandId`: the server starts the thread once. After the minute that a call waits, it
         // is never sent again by itself.
         let call = Call::change("orchestration.launchThread", payload).repeatable();
+        let message = launch.message.clone();
         self.call(call, move |main, answer| match answer {
-            Ok(_) => main.launched(&id),
+            Ok(answer) => {
+                main.sent_answered(&id, &message, answer["sequence"].as_i64());
+                main.launched(&id);
+            }
             // The server may have it, and the list says so. After an unanswered launch of other
             // words the list only says that one of the two was started.
             Err(refusal)
@@ -796,6 +811,8 @@ impl Main {
                     && main.view.shell.thread(&id).is_some()
                     && main.threads.unconfirmed(&id).is_none() =>
             {
+                // It has the message: its row goes once the thread is read.
+                main.sent_answered(&id, &message, Some(0));
                 main.launched(&id);
             }
             Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
@@ -829,6 +846,7 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Writing;
         }
+        self.forget_sent(id);
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
         self.put_back(id, launching.text);

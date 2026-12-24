@@ -35,6 +35,7 @@ pub(crate) fn queue(runtime: &mut Runtime<App>, thread: &str, waiting: &[(&str, 
         thread.clone_into(&mut view.id);
         let queued = waiting.iter().map(|(run, text)| Queued {
             run: (*run).to_owned(),
+            message: String::new(),
             text: (*text).to_owned(),
             attachments: 0,
             editable: true,

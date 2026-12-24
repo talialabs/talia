@@ -62,6 +62,9 @@ impl Picture {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outgoing {
+    /// The message's id where the sender shows it before the server answers; empty: it is given
+    /// one here.
+    pub id: String,
     pub text: String,
     /// Waits for the running turn to end instead of going into it.
     pub queue: bool,
@@ -241,6 +244,7 @@ mod tests {
     fn a_message_with_pictures_and_another_access_takes_three_steps() {
         let picture = Picture::new("shot.png", b"\x89PNG\r\n".to_vec()).expect("a picture");
         let message = Outgoing {
+            id: String::new(),
             text: "look".into(),
             queue: true,
             pictures: vec![picture],
