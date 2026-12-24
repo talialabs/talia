@@ -5,6 +5,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createProject, SHELL, synchronized } from "./shared/flows.mjs";
+import { slowLookup } from "./shared/slow-lookup.mjs";
 
 const HOST = "code.example.test";
 
@@ -25,6 +26,7 @@ export default {
     const glab = join(t.home, "..", "bin", "glab");
     writeFileSync(glab, GLAB);
     chmodSync(glab, 0o755);
+    slowLookup(t);
 
     await t.connect();
     const shell = await t.subscribe("shell", "orchestration.subscribeShell", SHELL);

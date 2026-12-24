@@ -1,6 +1,6 @@
 # Working on talia
 
-talia is a Rust rewrite of the T3 Code server (`pingdotgg/t3code`, MIT). The first goal is a server that the unmodified upstream web UI runs against, so behaviour and wire format match upstream exactly. This branch, `rewrite`, starts the Rust over; a first attempt exists on the local branch `rust-server`.
+talia is a Rust rewrite of the T3 Code server (`pingdotgg/t3code`, MIT). The first goal is a server that the unmodified upstream web UI runs against, so behaviour and wire format match upstream exactly. There is one line, `main`; the branch `rewrite`, where it was written until December 24, takes nothing more. A first attempt exists on the local branch `rust-server`.
 
 ## Upstream is the spec
 
@@ -40,15 +40,21 @@ The user works on this machine all day, so it does only quick checks; everything
 - Exit code 75: it could not be done there, and nothing ran. 64: not a command for `heavy`; it says which one to use. 4: no test has that name.
 - `TALIA_HERE=1` keeps a command on this machine. Only for what GitHub cannot do (a login, an app that is not public), and say so in your report. Never for a build.
 - One command per call, no `sh -c "cargo ... && cargo ..."`. While you work, only your own crate and preferably single tests.
-- When your task is finished: commit, then `~/talia-restart/bin/ci-task`. It comes back at once with the address of the run: lint, the tests of what you changed and of what depends on it. Add `--tests "keys:: threads::"` (the native app), `--walk "<words of a step>"`, `--parity <scenario>` for what your change touches. `ci-task result` says green or red and prints only the failures; go on with other work or end your turn meanwhile. No sleep loops.
+- **The risk decides what a change needs before it is merged.** In doubt one level up.
+  - Low (how the app looks or reads, a mistake of one screen, tests, notes): it compiles and clippy is clean. No tests, no review.
+  - Medium (several screens or a shared part, new behaviour, a server change that is not high): the same, and one quick review by an agent that did not write it. No tests.
+  - High (the updater, signing, the pipeline; approvals and answers; sending, stopping, going on; deleting; drafts; sign-in and secrets; what the server stores, starts or sends to other machines; dependencies): one thorough review of exactly that commit, and only the few tests of the part it touches.
+  - Waits for the user's yes, whatever else it is, and does not go through `bin/land`: it weakens a rule about signing or access, can lose the user's data with no way back, changes something on their machines or sends something outside, or changes what they decided. The coordinator asks them.
+- Nobody runs everything for a single change. The complete run is made every four hours of what is merged. Say in your commit which tests you changed or expect to change.
+- For the tests of a high one: commit, then `~/talia-restart/bin/ci-task`. It comes back at once with the address of the run: lint, the tests of what you changed and of what depends on it. Add `--tests "keys:: threads::"` (the native app), `--walk "<words of a step>"`, `--parity <scenario>` for what your change touches. `ci-task result` says green or red and prints only the failures; go on with other work or end your turn meanwhile. No sleep loops.
 - Kill every process you started, by its process id. Keep temporary files in one directory of your own (`export TMPDIR=...` for walks and `parity/run`) and delete only that one. Never delete by a pattern in `/tmp`, and never `pkill -f` a script's name: others run the same tools. When your work is committed, delete your worktree's `target/`.
 
 ## Git
 
-- Work in your own worktree on a branch named after your task. Commit small, described steps; uncommitted work is lost.
-- You merge your own finished fix: `~/talia-restart/bin/land <commit> low|medium|high "<what a person gets>"` puts it onto `rewrite`; its first lines say what it needs. Do not push there otherwise, open no pull requests and add no reviewers. Also allowed: `scripts/heavy` and `~/talia-restart/bin/ci-task` push your work to a `ci-cmd/` or `ci-task/` branch, after a scan for private words, so that GitHub runs the checks.
+- Work in your own worktree on a branch named after your task, made from the newest `origin/main`: one branch, one fix. Commit small, described steps; uncommitted work is lost.
+- You merge your own finished fix: `~/talia-restart/bin/land <commit> low|medium|high "<what a person gets>"` puts it onto `main`; its first lines say what it needs. Nothing else pushes there. Open no pull requests and add no reviewers. Also allowed: `scripts/heavy` and `~/talia-restart/bin/ci-task` push your work to a `ci-cmd/` or `ci-task/` branch, after a scan for private words, so that GitHub runs the checks.
 - Never post or send anything outside this machine (chat apps, issues, comments, email), even if you have a tool that can.
-- Before your final check, `git merge next` and resolve conflicts.
+- Before your final check, `git fetch origin main && git merge origin/main` and resolve conflicts.
 - What you built goes into `docs/design/as-built/<crate>.md`: short, what exists, what is missing, what surprised you.
 - Read large upstream files in the ranges you need, not whole: your context is what limits you. When it has been summarised a third time, finish the step you are on, commit what passes, report PARTIAL and list the rest. Do not stop before that, and never while the main path of your task is missing.
 
