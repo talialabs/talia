@@ -25,7 +25,7 @@ openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out trial.p12 -passo
 sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
 
 step "the copy to install"
-mkdir -p copy/a/b; cp -R "$here" copy/a/b/signer; cp "$here/../../mac-app.entitlements" copy/
+mkdir -p copy/a/b; cp -R "$here" copy/a/b/signer; cp "$here/../../mac-app.entitlements" copy/a/
 signer=$work/copy/a/b/signer
 sed -i '' -e 's#^as .*notarytool store-credentials.*#true#' -e 's#grep -qx "TeamIdentifier=$team"#grep -q "Authority=Developer ID Application: Trial"#' "$signer/install"
 sed -i '' -e 's#^api=.*#api=http://127.0.0.1:8123/repos#' -e 's#--proto =https#--proto =http#' -e 's#^  \[ "$is" = "$team" \].*#  true#' "$signer/sign"
