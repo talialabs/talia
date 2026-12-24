@@ -234,10 +234,19 @@ fn access_is_chosen_with_the_keys() {
 fn a_branch_is_reached_with_the_keys() {
     let mut runtime = scene("tools");
     shortcut(&mut runtime, 'g');
-    let current = focused(&runtime);
-    assert!(current.contains("branch:"), "{current}");
-    stroke(&mut runtime, Key::Down);
-    assert_ne!(focused(&runtime), current);
+    // The keyboard is in the search, and the arrows move over the branches.
+    on(&runtime, "ref-search/value/input");
     stroke(&mut runtime, Key::Escape);
+    assert!(runtime.find("ref-search").is_none());
+    in_the_field(&runtime);
+
+    shortcut(&mut runtime, 'g');
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Enter);
+    let switched = actions(&runtime).last();
+    assert!(
+        matches!(switched, Some(Action::Switch { branch, .. }) if branch == "main"),
+        "{switched:?}"
+    );
     in_the_field(&runtime);
 }

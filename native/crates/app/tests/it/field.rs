@@ -4,11 +4,12 @@ use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use std::sync::Arc;
 use talia_native::app::App;
-use talia_native_client::Action;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ShellFold;
 use talia_native_client::wire::ShellItem;
+use talia_native_client::{Action, Event};
 
+use crate::threads::asked;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
@@ -32,6 +33,17 @@ fn sent(runtime: &Runtime<App>) -> &talia_native_client::send::Outgoing {
         Some(Action::Send { message, .. }) => message,
         last => panic!("nothing was sent: {last:?}"),
     }
+}
+
+/// The server answers a request.
+fn answered(runtime: &mut Runtime<App>, number: u64, value: serde_json::Value) {
+    let answer = Ok(value);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
 }
 
 fn png() -> Picture {
@@ -193,6 +205,39 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
     assert!(
         matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
     );
+}
+
+#[test]
+fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
+    let mut runtime = scene("tools");
+    runtime.click("branch");
+    settle(&mut runtime);
+    type_in(&mut runtime, "lamp");
+    settle(&mut runtime);
+    let (number, call) = asked(&runtime, "vcs.listRefs").expect("a search");
+    assert_eq!(call.payload["cwd"], "/work/lighthouse");
+    assert_eq!(call.payload["query"], "lamp");
+    let refs = json!({"refs": [{"name": "lamp-room"},
+        {"name": "old-lamp", "worktreePath": "/work/elsewhere"}], "totalCount": 2});
+    answered(&mut runtime, number, refs);
+    assert!(runtime.find("branch:lamp-room").is_some());
+    assert!(runtime.find("branch:old-lamp").is_none());
+    assert!(runtime.find("branch:main").is_none());
+
+    runtime.click("create-ref");
+    settle(&mut runtime);
+    assert!(runtime.find("ref-search").is_none());
+    let (number, call) = asked(&runtime, "vcs.createRef").expect("a new ref");
+    let wanted = json!({"cwd": "/work/lighthouse", "refName": "lamp", "switchRef": true});
+    assert_eq!(call.payload, wanted);
+    answered(&mut runtime, number, json!({"refName": "lamp"}));
+    let (_, call) = asked(&runtime, "orchestration.dispatchCommand").expect("recorded");
+    assert_eq!(call.payload["type"], "thread.metadata.update");
+    assert_eq!(call.payload["branch"], "lamp");
+    let switched = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Switch { .. }));
+    assert!(!switched, "the web asks for nothing more");
 }
 
 #[test]
