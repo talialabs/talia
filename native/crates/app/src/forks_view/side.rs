@@ -543,7 +543,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
-                if crate::writing_view::picture_of(main, content, &secret) {
+                if crate::writing_view::files_of(main, content, &secret)
+                    || crate::writing_view::picture_of(main, content, &secret)
+                {
                     return true;
                 }
                 let linked = crate::app::quotes::foreign(content.text()).or_else(|| {

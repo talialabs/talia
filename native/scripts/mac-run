@@ -3,7 +3,8 @@
 # that holds the invented data of native/looks. Fails when the app does not start, ends by itself or
 # never connects. Into <folder> go pictures of its window and of the screen (light and dark, a thread
 # open and the new-thread page), every scene drawn without a window, and the logs.
-#   native/scripts/mac-run <talia.app> <talia server program> <folder>
+#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder]
+# With "finder" only what is copied there and pasted into the app: neither the scenes nor the pictures.
 #
 # It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
 set -uo pipefail
@@ -17,6 +18,7 @@ mkdir -p "$3" && out=$(cd "$3" && pwd) || exit 2
 here=$(cd "$(dirname "$0")/.." && pwd)
 program=$app/Contents/MacOS/talia-native
 dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+only=${4:-}
 world=
 failed=0
 
@@ -46,7 +48,9 @@ cat "$out/machine.txt"
 
 # Every scene, without a window and without a server.
 mkdir -p "$out/scenes" "$dir/scenes"
-for scene in $(HOME=$dir/scenes "$program" --list-scenes | awk '{print $1}'); do
+scenes=
+[ -z "$only" ] && scenes=$(HOME=$dir/scenes "$program" --list-scenes | awk '{print $1}')
+for scene in $scenes; do
   [ "$scene" = live ] && continue
   HOME=$dir/scenes "$program" --snap "$out/scenes/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 \
     > /dev/null 2>> "$out/scenes.log" || error "the scene $scene was not drawn"
@@ -192,11 +196,83 @@ look() {
   kill -9 "$pid" 2>/dev/null
 }
 
-look thread-light Light thread
-look thread-dark Dark thread
-look new-thread-light Light new-thread
-look new-thread-dark Dark new-thread
-appearance Light
+# Files copied in Finder and pasted into the message field are attached to the message, not written as
+# their names. Finder itself copies them: only it says what a real copy puts on the clipboard. What the
+# message holds is read from the draft the app keeps.
+paste_from_finder() {
+  local home=$dir/finder log=$out/finder.log files="$dir/from finder" kept
+  mkdir -p "$home/Library/Application Support/talia desktop" "$files"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  screencapture -x "$files/one.png" && screencapture -x -t jpg "$files/two.jpg" && cp "$files/one.png" "$files/three.png"
+  echo "some words" > "$files/words.txt"
+  cat > "$dir/board.swift" <<'SWIFT'
+import AppKit
+let board = NSPasteboard.general
+// With files: as Finder does it, an item for each with its address and its name, for a machine whose Finder takes no keys.
+let paths = CommandLine.arguments.dropFirst()
+if !paths.isEmpty {
+  board.clearContents()
+  board.writeObjects(paths.map { path in
+    let url = URL(fileURLWithPath: path), item = NSPasteboardItem()
+    item.setString(url.absoluteString, forType: .fileURL)
+    item.setString(url.lastPathComponent, forType: .string)
+    return item
+  })
+}
+for item in board.pasteboardItems ?? [] {
+  print(item.types.map(\.rawValue).joined(separator: " "), "|", item.string(forType: .string) ?? "no text")
+}
+print("text:", (board.string(forType: .string) ?? "none").debugDescription)
+SWIFT
+  swiftc -o "$dir/board" "$dir/board.swift" 2>> "$out/capture.log" || { error "finder: the clipboard's reader was not built"; return; }
+  : > "$log"
+  open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=thread --stdout "$dir/finder.out" --stderr "$log" || { error "finder: the app could not be opened"; return; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  if [ -z "$pid" ] || ! said "$log" "talia: a thread is open"; then error "finder: the app shows no thread"; kill "$pid" 2>/dev/null; return; fi
+  sleep 3
+  paste_these "one file" one.png
+  paste_these "several files" three.png two.jpg words.txt
+  kill "$pid" 2>/dev/null
+  for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  kill -9 "$pid" 2>/dev/null
+}
+
+# paste_these <what> <file>...: copies these in Finder, pastes them into the app and looks for them in the draft.
+paste_these() {
+  local what=$1 name list="" by=Finder missing=
+  shift
+  for name in "$@"; do list="$list, (POSIX file \"$files/$name\") as alias"; done
+  : | pbcopy
+  osascript -e "with timeout of 30 seconds" -e 'tell application "Finder"' -e activate -e "reveal {${list#, }}" -e "select {${list#, }}" -e "end tell" \
+    -e "delay 2" -e 'tell application "System Events" to keystroke "c" using command down' -e "delay 1" -e "end timeout" >> "$out/capture.log" 2>&1
+  if ! "$dir/board" | grep -q file-url; then
+    by="a stand-in for Finder, which took no keys"
+    ( cd "$files" && "$dir/board" "${@/#/$files/}" ) > /dev/null
+  fi
+  { echo "== $what, copied by $by"; "$dir/board"; } >> "$out/finder-clipboard.txt"
+  osascript -e "with timeout of 30 seconds" -e "tell application \"System Events\"" -e "set frontmost of (first process whose unix id is $pid) to true" \
+    -e "delay 2" -e 'keystroke "v" using command down' -e "end tell" -e "end timeout" >> "$out/capture.log" 2>&1 \
+    || { warn "finder: the app took no keys on this machine: $(tail -1 "$out/capture.log")"; return; }
+  for _ in $(seq 40); do
+    missing=
+    for name in "$@"; do grep -rqsE "\"name\": ?\"$name\"" "$home/Library/Application Support" --include='*.json' || missing="$missing $name"; done
+    [ -z "$missing" ] && break
+    sleep 0.5
+  done
+  picture "finder-${what%% *}"
+  if [ -n "$missing" ]; then error "finder: $what copied by $by: not in the message:$missing"
+  else note "ok      finder: $what copied by $by: in the message ($*)"; fi
+}
+
+paste_from_finder
+if [ -z "$only" ]; then
+  look thread-light Light thread
+  look thread-dark Dark thread
+  look new-thread-light Light new-thread
+  look new-thread-dark Dark new-thread
+  appearance Light
+fi
 
 # What macOS wrote down if the app crashed.
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null
