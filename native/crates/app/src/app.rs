@@ -324,6 +324,8 @@ pub struct App {
     pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
+    /// When a task listed from another machine's screen reads differently next.
+    tasks_due: Option<Millis>,
     store: Store,
     /// [`Store::choices_kept`] when the screens last took up the choices.
     choices_seen: u64,
@@ -758,6 +760,7 @@ impl App {
             microphones: None,
             shift_guard: false,
             speaker: None,
+            tasks_due: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
             restyles: 0,
@@ -1401,6 +1404,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
     });
     changed |= app.spread_tick(tx);
+    changed |= app.tasks_tick(app.time(), tx);
     let now = app.time();
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);

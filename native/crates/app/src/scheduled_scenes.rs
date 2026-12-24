@@ -93,6 +93,8 @@ pub fn two_machines(app: &mut App, dark: bool) {
     }
     other.view.shell = Arc::new(shell);
     other.view.connection = Connection::Connected { failures: 0 };
+    // As when the app was switched away from it.
+    other.close_settings();
     page(app, dark, &list());
     if let Some(main) = app.main_mut() {
         main.environment = "Desk".into();

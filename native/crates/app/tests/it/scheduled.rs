@@ -39,7 +39,20 @@ fn unfollowed(runtime: &Runtime<App>, wanted: u64) -> bool {
 
 /// Every call of the scheduled tasks, in order.
 fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
-    (actions(runtime).iter())
+    calls_of(actions(runtime))
+}
+
+/// What a machine that is not shown was told.
+fn aside<'a>(runtime: &'a mut Runtime<App>, environment: &str) -> &'a [Action] {
+    let main = runtime.state.scripted_aside(environment).expect("parked");
+    match &main.server {
+        talia_native::app::Server::Scripted(actions) => actions,
+        talia_native::app::Server::Live(_) => panic!("a scene has no server"),
+    }
+}
+
+fn calls_of(actions: &[Action]) -> Vec<(u64, &'static str, Value)> {
+    (actions.iter())
         .filter_map(|action| match action {
             Action::Call { number, call } if call.method.starts_with("scheduledTasks.") => {
                 Some((*number, call.method, call.payload.clone()))
@@ -213,14 +226,125 @@ fn a_new_task_is_made_on_the_chosen_machine_and_the_one_shown_before_hears_nothi
             &json!("far-p1")
         )
     );
-    let desk = runtime.state.scripted_aside("env-desk").expect("Desk");
-    let talia_native::app::Server::Scripted(heard) = &desk.server else {
-        panic!("a scene has no server");
+    let desk = calls_of(aside(&mut runtime, "env-desk"));
+    assert!(desk.is_empty(), "{desk:?}");
+}
+
+/// Answers the last call of the scheduled tasks that Tower, not shown, was told.
+fn tower_answers(runtime: &mut Runtime<App>) {
+    let (number, ..) = *calls_of(aside(runtime, "env-tower")).last().expect("asked");
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let answer = Ok(json!({}));
+    tower.heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+/// [`two_machines`], where Tower has one task of its own.
+fn with_towers_task() -> Runtime<App> {
+    let mut runtime = two_machines();
+    let mut task = list()["tasks"][1].clone();
+    task["id"] = "backup".into();
+    task["title"] = "Back up the tower".into();
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    tower.set_scheduled(&json!({"timeZone": "Etc/UTC", "tasks": [task]}));
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn the_page_lists_every_machine_and_each_row_reaches_its_own() {
+    let mut runtime = with_towers_task();
+    let shown = said(&runtime);
+    for words in [
+        "Scheduled tasks",
+        "Desk",
+        "Tower",
+        "Back up the tower",
+        "Triage new issues",
+    ] {
+        assert!(shown.contains(words), "{words}: {shown}");
+    }
+    let last = |runtime: &mut Runtime<App>| {
+        let calls = calls_of(aside(runtime, "env-tower"));
+        calls
+            .last()
+            .map(|(_, method, payload)| (*method, payload.clone()))
     };
-    let changed = heard.iter().any(|action| {
-        matches!(action, Action::Call { call, .. } if call.method.starts_with("scheduledTasks."))
-    });
-    assert!(!changed, "{heard:?}");
+
+    click(&mut runtime, "task-switch-backup@env-tower");
+    assert_eq!(
+        last(&mut runtime),
+        Some((
+            "scheduledTasks.setEnabled",
+            json!({"id": "backup", "enabled": false})
+        ))
+    );
+    tower_answers(&mut runtime);
+
+    click(&mut runtime, "task-menu-backup@env-tower-trigger");
+    click(&mut runtime, "task-run");
+    assert_eq!(
+        last(&mut runtime),
+        Some(("scheduledTasks.runNow", json!({"id": "backup"})))
+    );
+    tower_answers(&mut runtime);
+
+    click(&mut runtime, "task-menu-backup@env-tower-trigger");
+    click(&mut runtime, "task-delete");
+    assert!(said(&runtime).contains("Delete \"Back up the tower\"?"));
+    click(&mut runtime, "task-delete-yes");
+    assert_eq!(
+        last(&mut runtime),
+        Some(("scheduledTasks.delete", json!({"id": "backup"})))
+    );
+    tower_answers(&mut runtime);
+    // The shown machine heard none of it.
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+    assert_eq!(main_of(&runtime).environment, "Desk");
+
+    // Its dialog is of Tower, which the save then reaches.
+    click(&mut runtime, "task-menu-backup@env-tower-trigger");
+    click(&mut runtime, "task-edit");
+    assert_eq!(main_of(&runtime).environment, "Tower");
+    click(&mut runtime, "task-form-checkout");
+    click(&mut runtime, "task-form-save");
+    let (_, method, payload) = asked(&runtime).pop().expect("saved");
+    assert_eq!(method, "scheduledTasks.upsert");
+    assert_eq!(
+        (&payload["id"], &payload["title"]),
+        (&json!("backup"), &json!("Back up the tower"))
+    );
+    let desk = calls_of(aside(&mut runtime, "env-desk"));
+    assert!(desk.is_empty(), "{desk:?}");
+}
+
+#[test]
+fn another_machine_is_followed_only_while_the_page_is_shown_and_it_is_connected() {
+    let mut runtime = two_machines();
+    let following = |runtime: &mut Runtime<App>| {
+        (aside(runtime, "env-tower").iter()).fold(None, |following, action| match action {
+            Action::Follow { number, follow } if follow.method == SUBSCRIBE => Some(*number),
+            Action::Unfollow { number } if Some(*number) == following => None,
+            _ => following,
+        })
+    };
+    assert!(following(&mut runtime).is_some());
+    click(&mut runtime, "nav-threads");
+    assert!(following(&mut runtime).is_none());
+
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    tower.view.connection = talia_native_client::connection::State::Waiting {
+        failures: 2,
+        reason: "Connection refused".to_owned(),
+    };
+    click(&mut runtime, "nav-scheduled");
+    assert!(following(&mut runtime).is_none());
+    assert!(
+        said(&runtime).contains("Not connected: Tower"),
+        "{}",
+        said(&runtime)
+    );
+    assert!(runtime.find("task-machine-env-tower").is_none());
 }
 
 #[test]
