@@ -526,10 +526,14 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let launcher = surfaces::launcher(look, main, room);
     let (launcher, cells) = launcher.unzip();
     // Its rows as they stand, for the arrow keys.
-    let mut keys: Vec<Vec<String>> = (main.view.shell.projects.iter())
+    let mut keys: Vec<Vec<String>> = (main.pickable_projects().into_iter())
         .map(|project| vec![format!("start:{}", project.id)])
         .collect();
     keys.extend(cells.into_iter().flatten());
+    let pages = Page::TABS
+        .into_iter()
+        .filter(|&page| pages_view::available(main, page));
+    keys.extend((pages.clone()).map(|page| vec![format!("start-page:{}", page.title())]));
     keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
     let projects = main.pickable_projects().into_iter().map(|project| {
@@ -555,9 +559,6 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         )
         .child(words(look, "Add project"))
         .on_press(|app: &mut App| act(app, Main::open_add_project));
-    let pages = Page::TABS
-        .into_iter()
-        .filter(|&page| pages_view::available(main, page));
     let pages = pages.map(|page| {
         let name = match page {
             Page::Pulls => "All pull requests",
@@ -589,7 +590,8 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
             let there = next.is_some();
             if let (Some(next), Some(main)) = (next, app.main()) {
-                pane_view::focus_now(main, tx, &next, false);
+                pane_view::focus_now(main, tx, &next, true);
+                tx.scroll_into_view_in(main.pane_key(), next);
             }
             there
         })
@@ -602,6 +604,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .children(projects)
         .children(launcher.map(|open| {
             col()
+                .key("surfaces")
                 .gap(2.0)
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
                 .child(open)
