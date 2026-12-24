@@ -106,14 +106,28 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
 /// beside the thread.
 const NOT_IN_THE_WAY: [&str; 4] = ["palette", "settings", "usage", "theme-editor"];
 
+/// Dialogs by their role that are in front of nothing: lists that hang from a button and go when
+/// they are left, the switcher that stands while its key is held, and a guide that is drawn among
+/// the rows of its page.
+const BESIDE: [&str; 5] = [
+    "pressure-list",
+    "pull-menu",
+    "layout-menu-popover-content",
+    "recent-threads",
+    "snap-shot-setup",
+];
+
 /// The dialogs on the screen, by their keys. What a page in the browser asks and a card under the
 /// pointer hold no keyboard, there as here.
 fn dialogs(runtime: &Runtime<App>) -> BTreeSet<String> {
     { runtime.elements().into_iter() }
         .filter(|one| !one.exiting && matches!(one.role, "dialog" | "alertdialog"))
         .filter(|one| !one.path.contains("-card-card"))
+        // Asked in the list of machines, under the row it is about.
+        .filter(|one| !one.path.contains("environment-item:"))
         .map(|one| one.path.rsplit('/').next().unwrap_or_default().to_owned())
         .filter(|key| !NOT_IN_THE_WAY.contains(&key.as_str()))
+        .filter(|key| !BESIDE.contains(&key.as_str()))
         .filter(|key| {
             !matches!(
                 key.as_str(),
@@ -181,13 +195,15 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
     let mut before = shown(runtime);
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
-        // Their own keys close these two, and the sheet's own closes that.
+        // Their own keys close these two, and the sheet's own closes that. A comment is dictated
+        // into its own field.
         if own
             && matches!(
                 command.as_str(),
                 "filePicker.toggle" | "projectSearch.toggle"
             )
             || open.contains("shortcut-sheet") && command == "layout.shortcutSheet"
+            || open.contains("citation") && command == "composer.dictation"
         {
             continue;
         }
