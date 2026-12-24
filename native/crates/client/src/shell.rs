@@ -10,7 +10,7 @@ mod returns;
 pub mod short_drag;
 
 pub(crate) use self::asking::is_live;
-pub use self::asking::{Asking, Task};
+pub use self::asking::{Asking, Errand};
 use self::returns::Returns;
 
 use std::cmp::Ordering;
@@ -50,7 +50,7 @@ pub struct ShellView {
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
     /// The threads that a thread of another server gave their work.
-    pub tasks: Arc<Vec<Task>>,
+    pub tasks: Arc<Vec<Errand>>,
     /// Counts up with each whole list, which leaves out idle subagents again.
     pub lists: u64,
     /// Of which threads it is known since the last whole list that they are not there if they are

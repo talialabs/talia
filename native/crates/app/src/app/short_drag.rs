@@ -528,11 +528,7 @@ impl App {
         if let Some(kept) = &self.short_kept().pinned_groups {
             return kept.clone();
         }
-        let of = short.lines.iter().filter_map(|line| match line {
-            Line::Group { head, .. } if head.part == Part::Pinned => Some(head.group.id.clone()),
-            _ => None,
-        });
-        of.collect()
+        short.pinned_groups()
     }
 
     /// The dragged row or heading is somewhere in the list, or nowhere in it.

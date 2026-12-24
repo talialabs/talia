@@ -11,6 +11,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+mod asks;
 pub mod attached_file;
 pub mod background;
 pub mod banners;
@@ -498,6 +499,7 @@ pub struct Main {
     /// The threads of linked machines that are read through this server.
     pub linked_threads: linked::State,
     children: children::State,
+    asks: asks::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -1411,6 +1413,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
     });
     changed |= app.follow_drops();
+    changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
     // Before a row is looked for by its name, which this may change.
@@ -1670,6 +1673,7 @@ impl Main {
             forks: forks::State::default(),
             linked_threads: linked::State::default(),
             children: children::State::default(),
+            asks: asks::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),

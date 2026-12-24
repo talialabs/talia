@@ -45,6 +45,11 @@ impl Kept {
         name(kind).is_some_and(|name| self.closed.iter().any(|one| one == name))
     }
 
+    #[must_use]
+    pub fn closed_count(&self) -> usize {
+        self.closed.len()
+    }
+
     pub fn set_closed(&mut self, kind: Kind, closed: bool) {
         let Some(name) = name(kind) else { return };
         self.closed.retain(|one| one != name);
@@ -57,6 +62,12 @@ impl Kept {
     #[must_use]
     pub fn unread_before(&self) -> Millis {
         self.unread_before
+    }
+
+    /// Whether a use of the app was ever kept.
+    #[must_use]
+    pub fn is_used(&self) -> bool {
+        self.last_used.is_some()
     }
 
     /// The app is used. Whether there is something new to keep.

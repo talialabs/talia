@@ -109,7 +109,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let hints = app.row_hints();
     if !searching {
         main.list_seen(
-            app_tidy::drawn(app),
+            app_tidy::placed(app),
             app_tidy::open_shelves(app),
             app.time(),
         );

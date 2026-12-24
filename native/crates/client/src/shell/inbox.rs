@@ -12,11 +12,15 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use super::across::Placed;
 use super::{Section as Shelf, ThreadRow};
 use crate::glance::{self, Link, Mark as Word};
 use crate::pull_code::order::collate;
+use crate::requests::Waiting;
+use crate::secret;
+use crate::thread::{Item, Kind as ItemKind};
 use crate::thread_groups::{Group, sort_pinned, together};
 use crate::time::Millis;
 
@@ -637,6 +641,50 @@ fn asks(row: &ThreadRow, approval: bool) -> Line {
         thread,
         child,
         fixed,
+    }
+}
+
+/// What a thread waits for, in the words of its latest request: a secret's name, the command or the
+/// change to approve, or the question (`pendingAskText`).
+#[must_use]
+pub fn request_words(items: &[Arc<Item>]) -> Option<String> {
+    let secret = items.iter().rev().find_map(|item| match &item.kind {
+        ItemKind::Secret(asked) if asked.state == secret::State::Pending => Some(asked),
+        _ => None,
+    });
+    if let Some(secret) = secret {
+        return first_line(&secret.label);
+    }
+    // Of two of one moment the first.
+    let newest = |of: &dyn Fn(&ItemKind) -> Option<&Waiting>| {
+        let mut found: Option<(Millis, &ItemKind)> = None;
+        for item in items {
+            let Some(waiting) = of(&item.kind).filter(|waiting| waiting.pending) else {
+                continue;
+            };
+            let since = waiting.since.unwrap_or_default();
+            if found.is_none_or(|(latest, _)| since > latest) {
+                found = Some((since, &item.kind));
+            }
+        }
+        found
+    };
+    let approval = newest(&|kind| match kind {
+        ItemKind::Approval(one) => Some(&one.waiting),
+        _ => None,
+    });
+    let asked = newest(&|kind| match kind {
+        ItemKind::Question(one) => Some(&one.waiting),
+        _ => None,
+    });
+    match (approval, asked) {
+        (Some((since, ItemKind::Approval(one))), asked)
+            if asked.is_none_or(|(other, _)| since >= other) =>
+        {
+            first_line(&one.prompt).or_else(|| first_line(&one.reason))
+        }
+        (_, Some((_, ItemKind::Question(one)))) => first_line(&one.questions.first()?.question),
+        _ => None,
     }
 }
 

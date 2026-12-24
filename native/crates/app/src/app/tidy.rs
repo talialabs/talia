@@ -218,8 +218,28 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
     due
 }
 
-/// Which shelves are open and have something in them.
+/// The lines of the list by which a row counts as moved: in the short one its headings too.
+pub(crate) fn placed(app: &App) -> Vec<Pick> {
+    match app.main() {
+        Some(main) if short_list::on(main) && main.thread_query().is_empty() => {
+            app.short_list(main).places()
+        }
+        _ => drawn(app),
+    }
+}
+
+/// Which shelves are open and have something in them. In the short list the last says only that
+/// one of the others was opened or closed.
 pub(crate) fn open_shelves(app: &App) -> [bool; 3] {
+    if let Some(main) = app.main().filter(|main| short_list::on(main)) {
+        let turned = app.short_kept().closed_count() + app.toggled_groups().len();
+        let open = |asked: Option<bool>| asked == Some(true);
+        return [
+            open(main.snoozed_open),
+            open(main.settled_open),
+            turned % 2 == 1,
+        ];
+    }
     app.main().map_or([false; 3], |main| {
         shelves(main, &app.one_list(main)).map(|(_, open, rows)| open && !rows.is_empty())
     })

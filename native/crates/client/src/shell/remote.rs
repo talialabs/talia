@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::asking::{Asking, Newest, Request, Task};
+use super::asking::{Asking, Errand, Newest, Request};
 use super::{ShellView, ThreadRow};
 
 /// A server of the list.
@@ -25,7 +25,7 @@ type At<'a> = (&'a str, &'a str);
 /// thread. Empty where no thread gave another server work.
 #[must_use]
 pub fn rows(servers: &[Server<'_>]) -> HashMap<(String, String), Arc<ThreadRow>> {
-    let tasks: Vec<(Server<'_>, &Task)> = { servers.iter() }
+    let tasks: Vec<(Server<'_>, &Errand)> = { servers.iter() }
         .flat_map(|server| server.view.tasks.iter().map(move |task| (*server, task)))
         .filter(|(server, task)| task.from.0 != server.id)
         .collect();
@@ -120,7 +120,7 @@ pub fn rows(servers: &[Server<'_>]) -> HashMap<(String, String), Arc<ThreadRow>>
 
 /// By each thread above them, the one that asked last among its tasks and what is below those.
 fn newest(
-    tasks: &[(Server<'_>, &Task)],
+    tasks: &[(Server<'_>, &Errand)],
     above: &impl Fn(At<'_>) -> Option<(String, String)>,
 ) -> HashMap<(String, String), Newest> {
     let given: HashMap<At<'_>, &(String, String)> = { tasks.iter() }

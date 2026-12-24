@@ -356,7 +356,14 @@ impl It<'_> {
         let calls = matches!(sign, Some(Mark::Needs | Mark::Failed | Mark::Unread));
         let line = inbox::line(self.thread, link, before, now);
         let project = Some(self.thread.project.as_str());
-        let words = line.words(None, project);
+        let asked = match &line {
+            Line::Asks { server, thread, .. } => {
+                let on = server.as_deref().unwrap_or(self.server);
+                { self.app.server_screen(on) }.and_then(|main| main.asked_words(thread))
+            }
+            _ => None,
+        };
+        let words = line.words(asked, project);
         let bright = self.chosen || calls || self.picked();
         let marks = self.main.row_marks(self.thread);
         let badges = glance_view::marks(look, (self.server, &self.thread.id), &marks, 0);

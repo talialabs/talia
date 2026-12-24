@@ -26,6 +26,8 @@ pub struct State {
     /// Read from this device when first needed.
     kept: OnceCell<Kept>,
     pub(super) moving: Option<Moving>,
+    /// The last input that counted as use of the app.
+    input: Option<std::time::Instant>,
 }
 
 /// Whether the sidebar shows the short list.
@@ -84,6 +86,54 @@ impl Short {
         })
     }
 
+    /// The first row that is whole below this height and `stays`.
+    pub(crate) fn row_below(&self, top: f32, stays: impl Fn(&Listed) -> bool) -> Option<String> {
+        let mut y = 0.0;
+        let shown = self.lines[..self.low].iter().find_map(|line| {
+            let whole = y >= top;
+            y += crate::short_list::height(self, line);
+            let Line::Thread { at, .. } = line else {
+                return None;
+            };
+            self.threads.get(*at).filter(|it| whole && stays(it))
+        });
+        shown.map(|it| it.row.id.clone())
+    }
+
+    /// The pinned groups, as they are listed.
+    pub(crate) fn pinned_groups(&self) -> Vec<String> {
+        let of = self.lines.iter().filter_map(|line| match line {
+            Line::Group { head, .. } if head.part == Part::Pinned => Some(head.group.id.clone()),
+            _ => None,
+        });
+        of.collect()
+    }
+
+    /// Every line with a room of its own, by what stays the same while it moves: a heading that
+    /// comes moves the rows below it as a row does.
+    pub(crate) fn places(&self) -> Vec<Pick> {
+        let of = |line: &Line| {
+            let (server, thread) = match line {
+                Line::Thread { at, .. } => {
+                    let it = self.threads.get(*at)?;
+                    (Arc::clone(&it.server), it.row.id.clone())
+                }
+                Line::Draft(at) => {
+                    let (server, draft) = self.drafts.get(*at)?;
+                    (Arc::clone(server), draft.id.clone())
+                }
+                Line::Section { kind, .. } => ("".into(), format!("section {kind:?}")),
+                Line::Group { head, .. } => (
+                    "".into(),
+                    format!("group {:?} {}", head.part, head.group.id),
+                ),
+                Line::Room | Line::More(_) | Line::Slot(..) => return None,
+            };
+            Some(Pick { server, thread })
+        };
+        self.lines.iter().filter_map(of).collect()
+    }
+
     pub(crate) fn picks(&self) -> Vec<Pick> {
         self.drawn()
             .map(|it| Pick {
@@ -127,6 +177,38 @@ impl App {
             let notice = Notice::error("The thread list was not saved as it is");
             main.notify(notice.text(error.to_string()));
         }
+    }
+
+    /// The app is used: what came unread before a pause of six hours asks no longer to be seen
+    /// (`unreadExpiry.ts`). Whether that changes the list.
+    pub(super) fn note_use(&mut self, visible: bool, now: Millis) -> bool {
+        let input = rune::last_input();
+        let known = self.short.kept.get().is_some_and(Kept::is_used);
+        if !visible || known && input == self.short.input {
+            return false;
+        }
+        self.short.input = input;
+        let mut kept = self.short_kept().clone();
+        if !kept.used(now) {
+            return false;
+        }
+        let changed = kept.unread_before() != self.short_kept().unread_before();
+        self.keep_short(|old| *old = kept);
+        changed
+    }
+
+    /// Keeps which groups count as pinned at first, once every server has sent its list.
+    pub(super) fn keep_first_pinned_groups(&mut self) {
+        if self.short_kept().pinned_groups.is_some() {
+            return;
+        }
+        let Some(main) = self.main() else { return };
+        let mut all = self.every_screen(main).map(|(_, one)| &one.view.shell);
+        if !all.all(|shell| shell.loaded && !shell.copied) {
+            return;
+        }
+        let first = self.short_list(main).pinned_groups();
+        self.keep_short(|kept| kept.pinned_groups = Some(first));
     }
 
     /// Opens a section that is closed, and closes one that is open.

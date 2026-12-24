@@ -162,7 +162,7 @@ fn strongest(threads: &HashMap<String, Thread>) -> HashMap<String, (Request, &Th
 /// A thread whose work a thread of another server gave it, for the row of that one
 /// ([`super::remote`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Task {
+pub struct Errand {
     /// The server and the thread that gave it the work.
     pub(super) from: (String, String),
     pub(super) id: String,
@@ -179,8 +179,8 @@ pub(crate) fn tasks(
     threads: &HashMap<String, Thread>,
     works: impl Fn(&str) -> bool,
     below: &HashMap<String, Newest>,
-) -> Vec<Task> {
-    let mut found: Vec<Task> = Vec::new();
+) -> Vec<Errand> {
+    let mut found: Vec<Errand> = Vec::new();
     let mut strongest_of = None;
     for thread in threads.values() {
         let from = &thread.delegated_from;
@@ -209,7 +209,7 @@ pub(crate) fn tasks(
             }
         });
         let newest = newest.into_iter().chain(below.get(&thread.id).cloned());
-        found.push(Task {
+        found.push(Errand {
             from: (from.0.to_owned(), from.1.to_owned()),
             id: thread.id.clone(),
             works: works(&thread.id),

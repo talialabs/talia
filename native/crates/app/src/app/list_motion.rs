@@ -50,7 +50,7 @@ impl Scrolled {
 
     /// Rune opens the room of a row that comes only in a list that is told what keeps its place:
     /// the start where the person sees it, else the first row they see.
-    fn hold(&self, main: &Main, order: &[Pick], tx: &mut Tx) {
+    fn hold(&self, app: &App, main: &Main, order: &[Pick], tx: &mut Tx) {
         for shelf in PLACES.iter().skip(1) {
             if self.at(shelf) < 1.0 {
                 tx.keep_on_screen(format!("{shelf}-start"));
@@ -59,6 +59,18 @@ impl Scrolled {
         let scrolled = self.at(LIST_TOP);
         if scrolled < 1.0 {
             tx.keep_on_screen(LIST_TOP);
+            return;
+        }
+        if super::short_list::on(main) {
+            let row = app.short_list(main).row_below(scrolled, |it| {
+                main.stays_in_list(&Pick {
+                    server: std::sync::Arc::clone(&it.server),
+                    thread: it.row.id.clone(),
+                })
+            });
+            if let Some(thread) = row {
+                tx.keep_on_screen(format!("{thread}/card"));
+            }
             return;
         }
         #[expect(
@@ -84,11 +96,11 @@ pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
     if !main.list_is_told() {
         return false;
     }
-    let order = tidy::drawn(app);
+    let order = tidy::placed(app);
     let moves = main.list_would_move(&order, tidy::open_shelves(app));
     if moves {
         news::move_with(tx, list::curve());
-        app.list_scrolled.hold(main, &order, tx);
+        app.list_scrolled.hold(app, main, &order, tx);
         app.list_moves.set(true);
     }
     moves
