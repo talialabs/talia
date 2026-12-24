@@ -6,7 +6,6 @@ use rune::{Color, ElementInfo, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pages::Page;
-use talia_native::{SIZE, scenes};
 use talia_native_client::{Action, Event, Store};
 
 use crate::window::{actions, main_of};
