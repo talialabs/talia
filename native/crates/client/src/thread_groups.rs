@@ -366,7 +366,10 @@ fn sort_active<'a>(
 
 /// `sortPinnedThreadsByOrderKey`: those with a key by it, then the others newest first, the
 /// threads of a group oldest first where its oldest is.
-fn sort_pinned<'a>(pinned: &mut [Placed<'a>], group: &impl Fn(&Placed<'a>) -> Option<&'a str>) {
+pub(crate) fn sort_pinned<'a>(
+    pinned: &mut [Placed<'a>],
+    group: &impl Fn(&Placed<'a>) -> Option<&'a str>,
+) {
     let keys = member_keys(pinned, &[], group, |it, member, _| Own {
         created: member.created,
         at: Millis::MIN,
@@ -403,7 +406,11 @@ fn sort_pinned<'a>(pinned: &mut [Placed<'a>], group: &impl Fn(&Placed<'a>) -> Op
 
 /// Each group's rows side by side (`adjacentGroupMembers`): where its first one is, or with
 /// `first`, the groups before every row without one.
-fn together<'a, T>(rows: Vec<T>, group: &impl Fn(&T) -> Option<&'a str>, first: bool) -> Vec<T> {
+pub(crate) fn together<'a, T>(
+    rows: Vec<T>,
+    group: &impl Fn(&T) -> Option<&'a str>,
+    first: bool,
+) -> Vec<T> {
     let mut blocks: Vec<(bool, Vec<T>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
     for row in rows {

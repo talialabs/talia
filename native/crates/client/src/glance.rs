@@ -13,7 +13,7 @@ use crate::alerts::{Facts, Status, list_status};
 use crate::connection;
 use crate::shell::{ThreadRow, ThreadState};
 use crate::time::{Millis, millis, optional};
-use crate::wire::Thread;
+use crate::wire::{BackgroundTask, Thread};
 
 /// What the list reads of a thread beyond what the thread's view does. The one of a made-up row is
 /// empty: such a row says what its [`ThreadState`] says.
@@ -41,6 +41,13 @@ pub struct Glance {
     /// What it waits for is its own run or work it left running, so that it belongs to the
     /// "Working" shelf (`isThreadWorking`). What a subagent asks is seen to by the list.
     pub at_work: bool,
+    /// The same, but a guest's message does not count as a stop (`isThreadRunWorking`).
+    pub(crate) runs: bool,
+    /// It has a plan that can be carried out.
+    pub(crate) plan: bool,
+    /// What the task is that waits for a step of the user's, and the one that it waits for itself.
+    pub(crate) step: Option<Arc<str>>,
+    pub(crate) awaited: Option<Arc<str>>,
     /// The pull request of its links, or the one of its branch that the server is asked about.
     pub pull: Arc<marks::Pulls>,
 }
@@ -97,6 +104,12 @@ impl Glance {
         let request = thread.pending_runtime_request.as_ref();
         let asks = request.is_some_and(|request| request.kind != "auth_refresh")
             || (thread.pending_background_tasks.iter()).any(|task| task.needs_user_action);
+        let runs = (active || parked) && !asks && !plan_ready;
+        let described = |which: fn(&BackgroundTask) -> bool| {
+            let task = { thread.pending_background_tasks.iter() }.find(|task| which(task))?;
+            let words = task.description.as_deref()?.trim();
+            (!words.is_empty()).then(|| Arc::from(words))
+        };
         let raise_unseen = thread.snoozed_until.is_some()
             && thread.settled_override.as_deref() != Some("settled")
             && (facts.raised_at()).is_some_and(|at| visited.is_none_or(|seen| seen < at));
@@ -121,10 +134,11 @@ impl Glance {
                 let tasks = thread.pending_background_tasks.iter();
                 tasks.filter(|task| task.kind == "subagent").count() as u64
             }),
-            at_work: (active || parked)
-                && thread.pending_guest_message_count == 0
-                && !asks
-                && !plan_ready,
+            at_work: runs && thread.pending_guest_message_count == 0,
+            runs,
+            plan: thread.has_actionable_proposed_plan,
+            step: described(|task| task.needs_user_action),
+            awaited: described(|task| task.awaited),
         }
     }
 }

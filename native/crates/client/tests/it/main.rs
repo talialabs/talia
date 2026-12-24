@@ -13,6 +13,7 @@ mod glance;
 mod group_drag;
 mod group_icon;
 mod groups;
+mod inbox;
 mod keys;
 mod mcp_frame;
 mod merged;

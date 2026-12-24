@@ -1,10 +1,11 @@
 //! Which threads wait for the user because a subagent of theirs, or a side chat, asks
 //! (`pendingSubagentRequestsByThread`).
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use crate::thread::agent;
-use crate::time::millis;
+use crate::time::{Millis, millis};
 use crate::wire::Thread;
 
 /// What a thread's subagent asks of the user.
@@ -144,6 +145,57 @@ pub(crate) fn rolled_up(threads: &HashMap<String, Thread>) -> HashMap<String, As
     };
     let found = found.into_iter();
     found.map(|(id, one)| (id, asking(one))).collect()
+}
+
+/// Of all below a thread that ask, the one that asked last.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Newest {
+    pub thread: String,
+    pub title: String,
+    pub at: Option<Millis>,
+}
+
+/// By each thread above them, the one below it that asked last (`childThreadInputsAtom`, as the
+/// second line of a row and its place among those that need the user read it). It need not be the
+/// one that marks the row ([`rolled_up`]): a question that a coordinator at work may still answer
+/// counts here.
+pub(crate) fn newest(threads: &HashMap<String, Thread>) -> HashMap<String, Newest> {
+    let asks = |thread: &Thread| {
+        let aside = thread.lineage.side_chat == Some(true)
+            && (request_of(thread).is_some() || waits_on_user(thread));
+        aside || request_of_subagent(thread).is_some()
+    };
+    let shown_above =
+        |thread: &Thread| is_subagent(thread) || thread.lineage.side_chat == Some(true);
+    let asked = |thread: &Thread| {
+        let request = thread.pending_runtime_request.as_ref();
+        request.and_then(|one| one.created_at.as_deref().and_then(millis))
+    };
+    let mut children: Vec<_> = { threads.values() }
+        .filter(|thread| shown_above(thread) && asks(thread))
+        .map(|thread| (asked(thread), thread))
+        .collect();
+    children.sort_by_key(|(at, thread)| (Reverse(*at), &thread.id));
+    let mut found: HashMap<String, Newest> = HashMap::new();
+    for (at, child) in children {
+        let mut next = child.lineage.parent_thread_id.as_deref();
+        let mut seen = HashSet::from([child.id.as_str()]);
+        while let Some(id) = next.filter(|id| seen.insert(id)) {
+            found.entry(id.to_owned()).or_insert_with(|| Newest {
+                thread: child.id.clone(),
+                title: if is_subagent(child) {
+                    agent::title(&child.title)
+                } else {
+                    child.title.clone()
+                },
+                at,
+            });
+            next = { threads.get(id) }
+                .filter(|above| shown_above(above))
+                .and_then(|above| above.lineage.parent_thread_id.as_deref());
+        }
+    }
+    found
 }
 
 /// By each thread above them: the threads whose approvals are answered in it too, the longest

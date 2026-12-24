@@ -136,6 +136,50 @@ impl Facts {
         self.completed_at
     }
 
+    pub(crate) fn has_run(&self) -> bool {
+        self.latest_run.is_some()
+    }
+
+    pub(crate) fn updated_at(&self) -> Option<Millis> {
+        self.updated_at
+    }
+
+    pub(crate) fn visited_at(&self) -> Option<Millis> {
+        self.visited_at
+    }
+
+    /// When the newest of an open question and of the waits for something only the user can do
+    /// began (`pendingUserInputAt`).
+    pub(crate) fn asked_at(&self) -> Option<Millis> {
+        self.asked_at
+    }
+
+    /// How many messages of guests wait for the user.
+    pub(crate) fn guests(&self) -> u64 {
+        self.guests
+    }
+
+    /// What its own open request is, and since when.
+    pub(crate) fn request(&self) -> Option<(&str, Option<Millis>)> {
+        let request = self.request.as_ref()?;
+        Some((&request.kind, request.created_at))
+    }
+
+    /// Whether it asks the user for something itself, by a request or by such a wait.
+    pub(crate) fn asks_itself(&self) -> bool {
+        self.asks().is_some() || self.user_action
+    }
+
+    /// Since when a thread that was snoozed is back (`threadWokeAt`). `below` is whether a subagent
+    /// or a side chat of it asks.
+    pub(crate) fn woke_at(&self, below: bool, now: Millis) -> Option<Millis> {
+        let until = self.snoozed_until?;
+        if raised_hand(self, below.then_some(Asks::Input)) {
+            return self.raised_at();
+        }
+        (until <= now).then_some(until)
+    }
+
     /// Work in the background that holds the run's end.
     pub(crate) fn held(&self) -> bool {
         self.held

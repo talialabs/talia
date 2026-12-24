@@ -3691,6 +3691,25 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## The list by what threads need (rules only)
+
+`client/src/shell/inbox.rs`: the sections Pinned, groups, Needs you, Idle, Drafts, Working, Snoozed,
+Settled, as the `refurnish` fork has them. Nothing draws it yet; the list of today is unchanged and
+stays the default. `sections` takes what `across::merged` gives, `lift`, `mark` and `line` one row.
+
+- The time is given, and the views have to be of the same time: `ShellFold::observe`, then
+  `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
+- `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
+  request is to be read; its words are not in the list.
+- The thread below that asked last (`ThreadRow::newest_ask`) need not be the one that marks the row
+  (`ThreadRow::asking`): the line and the time go by the former, as in the fork.
+- A guest's message does not take a working thread out of Working here (`Glance::runs`); in the list
+  of today it does (`Glance::at_work`).
+- `tests/upstream/inbox.mjs` writes the expectations and needs a clone of the fork and a built copy
+  of it, not only the upstream checkout. `cargo test` needs neither.
+- Not there: a thread that is only at work on another machine (`remoteWorking`), what a thread
+  handed to another machine asks (it keeps a row of its own while it asks), the latest reply.
+
 ## The list by project folders
 
 `client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
