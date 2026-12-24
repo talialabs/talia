@@ -33,7 +33,8 @@ pub(crate) fn opened_once_in_pane(field: El, which: Field, key: impl Into<String
     })
 }
 
-/// The same in the settings, which lie over the window.
+/// The same in what lies over the window: the settings, and a page's list that is mounted at the
+/// window's root. Such a list is in no pane, so that a search in its page's pane does not find it.
 pub(crate) fn opened(field: El, key: impl Into<String>) -> El {
     let key = key.into();
     field.on_mount(move |_: &mut App, tx: &mut Tx| tx.focus(key.clone(), false))
