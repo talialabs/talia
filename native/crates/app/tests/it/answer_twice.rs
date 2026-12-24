@@ -346,29 +346,6 @@ fn half_an_answer_that_comes_into_the_message_is_not_sent_by_the_next_return() {
     }
 }
 
-/// The same in a side chat.
-#[test]
-fn half_an_answer_in_a_side_chat_is_not_sent_by_the_next_return() {
-    let mut runtime = aside(false);
-    let question = [asked_aside(&[("colour", ["Red", "Blue"])])];
-    hear(&mut runtime, &question, &waits());
-    assert!(main_of(&runtime).side_asked(ASIDE).is_some());
-    runtime.frame(1.0);
-    runtime.click(&format!("side-field-{ASIDE}"));
-    for letter in ["g", "r"] {
-        write(&mut runtime, letter);
-    }
-    hear(&mut runtime, &[], &json!([]));
-    let chat = main_of(&runtime).side_chat(ASIDE).expect("the side chat");
-    assert_eq!(&*chat.field.text, "gr");
-    write(&mut runtime, "e");
-    press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
-    assert_eq!(sent(&runtime), 0);
-    runtime.frame(1.0);
-    press(&mut runtime, PhysicalKeyCode::Enter, 0.1);
-    assert_eq!(sent(&runtime), 1, "after a rest");
-}
-
 /// The caret alone writes nothing: the Return may still be the one for the question.
 #[test]
 fn a_caret_that_moved_since_the_question_went_sends_no_draft() {

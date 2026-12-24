@@ -76,9 +76,6 @@ pub struct Chat {
     pub field: TextEdit,
     /// The question that waits, while one does.
     ask: Option<Ask>,
-    /// The message has got an answer under it that was not sent. Kept here and not with the pane:
-    /// the question goes in the pane of the side chat, and its field comes back in the one in front.
-    half_answered: bool,
     /// What opened steps have, by item, with the state of the step it was asked in.
     steps: HashMap<String, (String, Arc<Detail>)>,
     /// The commands whose output is followed while their rows are open.
@@ -103,7 +100,6 @@ impl Chat {
             rows: Vec::new(),
             field: TextEdit::new(""),
             ask: None,
-            half_answered: false,
             steps: HashMap::new(),
             printing: HashMap::new(),
             wrote: false,

@@ -140,7 +140,6 @@ impl Main {
                 let typed = all_typed(&old.questions, old.answers, Some((old.index, typed)));
                 if !typed.is_empty() {
                     put(&mut chat.field, &under(&old.kept, &typed));
-                    chat.half_answered = true;
                 }
             }
         }
@@ -169,12 +168,6 @@ impl Main {
                 shown: None,
             }
         });
-    }
-
-    /// Whether the message of a side chat has got an answer under it that was not sent. Said once.
-    pub(in crate::app) fn side_half_answered(&mut self, thread: &str) -> bool {
-        let chat = self.forks.side.chats.get_mut(thread);
-        chat.is_some_and(|chat| std::mem::take(&mut chat.half_answered))
     }
 
     pub(in crate::app) fn side_ask_mut(&mut self, thread: &str) -> Option<&mut Ask> {

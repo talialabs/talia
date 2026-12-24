@@ -214,10 +214,8 @@ impl Main {
 
     fn field_is_back(&mut self, side: Option<&str>, clock: f64) {
         let of = side.map(str::to_owned);
-        let half = match side {
-            Some(thread) => self.side_half_answered(thread),
-            None => std::mem::take(&mut self.half_answered),
-        };
+        // Only for the thread's own field: half an answer in a side chat is not noticed yet.
+        let half = side.is_none() && std::mem::take(&mut self.half_answered);
         let words = (!half).then(|| self.words_in_field(side).to_owned());
         self.field_back.insert(of, (clock, words));
     }
