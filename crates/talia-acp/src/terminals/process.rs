@@ -7,6 +7,7 @@
 //! The release of a command that has ended by itself ends the group alone, so
 //! what left it on purpose goes on.
 
+use std::ffi::OsString;
 use std::io::{self, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt as _;
@@ -33,7 +34,8 @@ exec "$@" 3<&-"#;
 /// `$0` of the script, by which its watching half is told from the command.
 const WATCH_NAME: &str = "talia-terminal";
 
-const POLL: Duration = Duration::from_millis(20);
+/// A Mac is asked with a program of its own (`ps`), so not as often.
+const POLL: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 100 } else { 20 });
 
 /// How the command ended: its exit code, or the signal that ended it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,7 +206,7 @@ impl Process {
             for pid in self.others().await {
                 let _ = kill_process(pid, Signal::TERM);
             }
-            while !self.others().await.is_empty() {
+            while self.group_lives().await || !self.others().await.is_empty() {
                 clock.sleep(POLL).await;
             }
         };
@@ -229,7 +231,7 @@ impl Process {
         }
         self.signal_group(Signal::TERM);
         let gone = async {
-            while !self.in_group().await.is_empty() {
+            while self.group_lives().await {
                 clock.sleep(POLL).await;
             }
         };
@@ -264,20 +266,21 @@ impl Process {
         }
     }
 
-    /// What the command started and is still there.
+    /// What the command started and is still there, by its mark.
     async fn others(&self) -> Vec<Pid> {
         let mark = self.mark.clone();
         let found = tokio::task::spawn_blocking(move || marked(&mark)).await;
         found.unwrap_or_default()
     }
 
-    /// What is still in the command's group, with the mark or without.
-    async fn in_group(&self) -> Vec<Pid> {
+    /// Whether something is still in the command's group, with the mark or
+    /// without. A Mac hides the mark of its own programs.
+    async fn group_lives(&self) -> bool {
         let Some(group) = self.group else {
-            return Vec::new();
+            return false;
         };
-        let found = tokio::task::spawn_blocking(move || members(group)).await;
-        found.unwrap_or_default()
+        let lives = tokio::task::spawn_blocking(move || lives(group)).await;
+        lives.unwrap_or(false)
     }
 }
 
@@ -288,27 +291,52 @@ impl Drop for Process {
 }
 
 /// The processes that carry the mark, without the script that watches them.
-/// Looks in `/proc`; where there is none, nothing is found and only the group
-/// is given time to end. `kill_marked` finds the others there too.
 fn marked(mark: &str) -> Vec<Pid> {
-    let wanted = format!("{PROCESS_MARKER}={mark}").into_bytes();
+    let line = format!("{PROCESS_MARKER}={mark}");
+    if cfg!(target_os = "macos") {
+        return unwatched_on_mac(&talia_mac::marked(&line));
+    }
+    let wanted = line.into_bytes();
     processes(|folder| {
         let environ = std::fs::read(folder.join("environ")).unwrap_or_default();
         environ.split(|byte| *byte == 0).any(|line| line == wanted)
     })
 }
 
-/// The living processes of a group, without the script that watches them.
-/// Where there is no `/proc`, nothing is found.
-fn members(group: Pid) -> Vec<Pid> {
-    let group = group.as_raw_nonzero().get().to_string();
-    processes(|folder| {
+/// Whether a group has a living process beside the script that watches it.
+fn lives(group: Pid) -> bool {
+    let group = group.as_raw_nonzero().get();
+    if cfg!(target_os = "macos") {
+        return lives_on_mac(group);
+    }
+    let group = group.to_string();
+    let members = processes(|folder| {
         let stat = std::fs::read_to_string(folder.join("stat")).unwrap_or_default();
         // After the name, which may hold anything: state, parent, group.
         let mut fields = stat.rsplit(')').next().unwrap_or("").split_whitespace();
         let state = fields.next();
         state != Some("Z") && fields.nth(1) == Some(group.as_str())
-    })
+    });
+    !members.is_empty()
+}
+
+/// [`lives`] on a Mac. When that cannot be told, there may be something, and it
+/// is given its time.
+fn lives_on_mac(group: i32) -> bool {
+    let Some(all) = talia_mac::processes() else {
+        return true;
+    };
+    let members = all.iter().filter(|it| it.group == group && !it.zombie);
+    let members: Vec<i32> = members.map(|it| it.pid).collect();
+    !unwatched_on_mac(&members).is_empty()
+}
+
+fn unwatched_on_mac(pids: &[i32]) -> Vec<Pid> {
+    let arguments = talia_mac::arguments(pids);
+    let watches = |arguments: &Vec<OsString>| arguments.get(3).is_some_and(|it| it == WATCH_NAME);
+    // One without arguments has ended meanwhile.
+    let others = arguments.iter().filter(|(_, it)| !watches(it));
+    others.filter_map(|(pid, _)| Pid::from_raw(*pid)).collect()
 }
 
 /// Those of `/proc` that are asked for, without the watching scripts.
@@ -328,4 +356,39 @@ fn processes(wanted: impl Fn(&Path) -> bool) -> Vec<Pid> {
             (wanted(&folder) && !watches(&folder)).then(|| Pid::from_raw(pid))?
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a Mac is asked, which is answered on Linux too.
+    #[test]
+    fn a_group_lives_while_more_than_its_watching_script_is_in_it() {
+        use std::os::unix::process::CommandExt as _;
+        let script = |name: &str| {
+            std::process::Command::new("/bin/sh")
+                .args(["-c", "read -r _; exit 0", name])
+                .stdin(Stdio::piped())
+                .process_group(0)
+                .spawn()
+                .unwrap()
+        };
+        for (name, alive) in [(WATCH_NAME, false), ("a command", true)] {
+            let mut child = script(name);
+            let group = i32::try_from(child.id()).unwrap();
+            // Until it is the shell, it has the arguments of this program.
+            while !talia_mac::arguments(&[group])
+                .get(&group)
+                .is_some_and(|it| it.get(3).is_some_and(|it| it == name))
+            {
+                std::thread::yield_now();
+            }
+            assert_eq!(lives_on_mac(group), alive, "{name}");
+            assert_eq!(lives(Pid::from_raw(group).unwrap()), alive, "{name}");
+            drop(child.stdin.take());
+            child.wait().unwrap();
+            assert!(!lives_on_mac(group), "{name} has ended");
+        }
+    }
 }

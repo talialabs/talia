@@ -10,7 +10,7 @@ use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming, Re
 
 use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::Field;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, shared, source, way_back};
@@ -378,10 +378,7 @@ fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 
 }
 
 fn edited(app: &mut App, field: Field) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.upkeep_field_mut(field),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.upkeep_field_mut(field)))
 }
 
 /// Escape takes back what was typed; without anything typed it closes the page as everywhere.

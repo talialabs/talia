@@ -140,7 +140,7 @@ impl Main {
     /// Follows the database's size while the page Maintenance is open.
     pub(in crate::app) fn sync_database(&mut self) {
         self.upkeep.database.asking = None;
-        let shown = self.settings_page() == Some(Page::Maintenance);
+        let shown = self.own_settings_page() == Some(Page::Maintenance);
         if shown == self.upkeep.database.following.is_some() {
             return;
         }

@@ -298,7 +298,7 @@ impl App {
         }
     }
 
-    fn has_screen(&self, environment_id: &str) -> bool {
+    pub(crate) fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
     }

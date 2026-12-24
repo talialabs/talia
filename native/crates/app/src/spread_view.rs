@@ -2,7 +2,7 @@
 //! linked machines (`BranchToolbar.tsx`, `LoadBalancingSettings.tsx`).
 
 use rune::{El, Key, KeyEvent, Tx, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Select, SelectOption};
+use rune_kit::{Select, SelectOption};
 use talia_native_client::spread::PREFERENCES;
 
 use crate::app::spread::{Choice, Facts};
@@ -12,7 +12,7 @@ use crate::look::{Look, SMALL, TINY_MEDIUM};
 use crate::pin_view::pin;
 use crate::pull_sharing_view::{Head, environment_row, folded, note};
 use crate::starts_view::{dim, frame, heading, line, words};
-use crate::{composer, icons, pane_view};
+use crate::{composer, icons, pane_view, settings_page};
 
 const NOTE: &str = "New threads in shared projects start on the machine with the most free CPU and \
                     memory, weighted by each machine's preference.";
@@ -211,21 +211,13 @@ pub(crate) fn settings(app: &App, look: &Look, layer: &mut Vec<El>) -> Option<El
     }
     let chosen = app.balancing();
     let on = chosen.enabled;
-    let switch = Button::new(if on { "On" } else { "Off" })
-        .variant(if on {
-            ButtonVariant::Contrast
-        } else {
-            ButtonVariant::Neutral
-        })
+    let switch = settings_page::switch(look, on)
+        .key("balancing-switch")
+        .label("Automatically balance load")
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.set_balancing(!on);
             app.spread_tick(tx);
-        })
-        .build(&look.kit)
-        .key("balancing-switch")
-        .label("Automatically balance load")
-        .role("switch")
-        .checked(on);
+        });
     let open = app.spread.unfolded;
     let mut rows = Vec::new();
     if open {
