@@ -49,7 +49,7 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
         })
         .collect();
     main.quotes.backward = selection.is_some_and(TextSelection::backward);
-    main.selected(&parts);
+    main.selected(&parts, change.dragging);
 }
 
 /// "Cite" over the selection, at the end the pointer let go of.

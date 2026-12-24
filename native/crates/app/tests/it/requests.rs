@@ -374,7 +374,9 @@ fn unfolded(runtime: &Runtime<App>) -> bool {
 fn held(runtime: &Runtime<App>) -> Option<String> {
     let mut all = runtime.elements().into_iter();
     let path = all.find(|one| one.focused)?.path;
-    let mut steps = path.rsplit('/').filter(|step| *step != "input");
+    let mut steps = path
+        .rsplit('/')
+        .filter(|step| !matches!(*step, "input" | "scroll"));
     steps.next().map(ToOwned::to_owned)
 }
 
