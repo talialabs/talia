@@ -16,23 +16,38 @@ pub struct Presses {
     /// who presses Stop again and again is heard as soon as the time is over.
     first: Option<(f64, [f32; 2])>,
     again: bool,
+    /// The last one of all.
+    last: Option<(f64, [f32; 2])>,
+    follows: bool,
 }
 
 impl Presses {
     /// The pointer goes down at `place`; `double` is the system's time of a double click.
     pub(crate) fn down(&mut self, place: [f32; 2], now: f64, double: f64) {
-        self.again = self.first.is_some_and(|(then, was)| {
-            let near = |one: usize| (place[one] - was[one]).abs() <= NEAR;
-            now - then <= double.max(GLIDE) && near(0) && near(1)
-        });
+        let after = |one: Option<(f64, [f32; 2])>| {
+            one.is_some_and(|(then, was)| {
+                let near = |one: usize| (place[one] - was[one]).abs() <= NEAR;
+                now - then <= double.max(GLIDE) && near(0) && near(1)
+            })
+        };
+        self.again = after(self.first);
+        self.follows = after(self.last);
         if !self.again {
             self.first = Some((now, place));
         }
+        self.last = Some((now, place));
     }
 
     /// Whether the press that goes on follows another one so closely that it is part of it.
     pub(crate) fn again(&self) -> bool {
         self.again
+    }
+
+    /// Whether it belongs to a row of quick presses at one place, however long that goes on. Who
+    /// presses "Approve" again and again has seen only the first request: the next one comes up to
+    /// the same place.
+    pub(crate) fn follows(&self) -> bool {
+        self.follows
     }
 }
 
@@ -59,5 +74,18 @@ mod tests {
         // Where the system waits longer for a double click.
         presses.down([103.0, 60.0], 3.7, 1.0);
         assert!(presses.again());
+    }
+
+    #[test]
+    fn a_row_of_presses_goes_on_until_the_hand_rests() {
+        let mut presses = Presses::default();
+        for (at, now) in [1.0, 1.25, 1.5, 1.75, 2.0].into_iter().enumerate() {
+            presses.down([100.0, 40.0], now, DOUBLE);
+            assert_eq!(presses.follows(), at > 0, "{now}");
+        }
+        presses.down([100.0, 40.0], 2.8, DOUBLE);
+        assert!(!presses.follows(), "after a rest");
+        presses.down([100.0, 60.0], 2.9, DOUBLE);
+        assert!(!presses.follows(), "elsewhere");
     }
 }

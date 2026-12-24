@@ -77,12 +77,13 @@ fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
 
 /// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
 /// details card lies over the window: Tab leaves those open, and what it reaches is not seen. From
-/// the pointer it does nothing as the second of a double press ([`meant`]).
+/// the pointer it does nothing in a row of quick presses at one place but for the first: the next
+/// request comes up to where the answered one was.
 pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
     let act = Rc::new(act);
     move |app, tx| {
         let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
-            if is_meant(app, tx) {
+            if tx.press_point().is_none() || !app.presses.follows() {
                 act(app);
             }
             return;
