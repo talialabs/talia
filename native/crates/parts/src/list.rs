@@ -185,7 +185,17 @@ impl Order {
         stack(&mut old, self.free.max(0.0));
         self.free += height(&old) - next.iter().map(|line| line.height).sum::<f32>();
         self.rows = self.rows(next);
-        let Some(mut crossing) = self.crossing(&old).filter(|_| may) else {
+        // Another name would take the keyboard from a row, and Rune slides one that keeps its name
+        // over the others: with such a row the list lands at once.
+        let typed = |crossing: &[Rc<str>]| {
+            let typed = { self.typed.iter() }.find(|of| crossing.contains(of));
+            typed.is_some_and(|of| {
+                let block = |rows: &[Row]| Some(rows.iter().find(|row| row.of == *of)?.block);
+                block(&old) == block(&self.rows)
+            })
+        };
+        let crossing = { self.crossing(&old) }.filter(|crossing| may && !typed(crossing));
+        let Some(crossing) = crossing else {
             // Nothing glides on to a place that is no longer its own.
             for glide in self.glides.values() {
                 glide.offset.snap([0.0; 2]);
@@ -193,12 +203,6 @@ impl Order {
             self.seen = None;
             return false;
         };
-        // Another name would take the keyboard from it: it is there at once.
-        let typed = self.typed.clone().filter(|of| {
-            let block = |rows: &[Row]| rows.iter().find(|row| row.of == *of).map(|row| row.block);
-            crossing.contains(of) && block(&old) == block(&self.rows)
-        });
-        crossing.retain(|of| Some(of) != typed.as_ref());
         for of in crossing {
             *self.turns.entry(of).or_default() += 1;
         }
@@ -225,12 +229,6 @@ impl Order {
         }
         let seen = { old.iter() }
             .filter_map(|row| {
-                if Some(&row.of) == typed.as_ref() {
-                    if let Some(glide) = self.glides.get(&row.name) {
-                        glide.offset.snap([0.0; 2]);
-                    }
-                    return None;
-                }
                 Some(Seen {
                     name: Rc::clone(&row.name),
                     at: row.top + self.remaining(&row.name),

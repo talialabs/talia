@@ -311,9 +311,15 @@ fn a_row_whose_title_is_typed_in_keeps_the_keyboard() {
             .to_string()
     };
     let before = typed(&mut runtime, "a");
+    let first = top(&runtime, "t30");
     told(&mut runtime, |shell| pin(shell, "t28"));
+    frames(&mut runtime, 1);
+    let there = |runtime: &Runtime<App>| ["t28", "t30", "t29"].map(|id| top(runtime, id));
+    let landed = there(&runtime);
+    at(landed[0], first);
+    at(landed[1], first + PITCH);
     settle(&mut runtime);
-    at(top(&runtime, "t28"), list_rect(&runtime)[1] + 4.0);
+    assert_eq!(there(&runtime), landed);
     assert_eq!(typed(&mut runtime, "b"), format!("{before}b"));
 }
 
