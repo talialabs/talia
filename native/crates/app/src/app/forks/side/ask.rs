@@ -9,7 +9,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Question;
 
-use crate::app::asked::{all_typed, questions_in, under};
+use crate::app::asked::{all_typed, under};
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
@@ -18,6 +18,8 @@ use crate::app::{ADVANCE_AFTER, Main};
 
 pub struct Ask {
     pub request: String,
+    /// The ids of its questions.
+    questions: Vec<String>,
     pub index: usize,
     /// By question.
     answers: HashMap<String, Answer>,
@@ -64,35 +66,33 @@ impl Main {
 
     /// The field goes to a question that has come, and back once it is gone.
     pub(super) fn settle_side_ask(&mut self, thread: &str) {
-        let waits = self
-            .side_question(thread)
-            .map(|asked| asked.request.clone());
-        let had = self.side_chat(thread).and_then(|chat| chat.ask.as_ref());
-        if had.map(|ask| &ask.request) == waits.as_ref() {
-            return;
-        }
-        let questions = had.map_or_else(Vec::new, |ask| {
-            questions_in(self.side_items(thread), &ask.request)
+        let waits = self.side_question(thread).map(|asked| {
+            let questions: Vec<String> = asked.questions.iter().map(|one| one.id.clone()).collect();
+            (asked.request.clone(), questions)
         });
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
+        if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref().map(|(request, _)| request) {
+            return;
+        }
         if let Some(old) = chat.ask.take() {
             let typed = written(&chat.field);
             put(&mut chat.field, &old.kept);
             // What was typed for answers that were not sent from here is not lost.
             if !old.responding {
-                let typed = all_typed(&questions, old.answers, Some((old.index, typed)));
+                let typed = all_typed(&old.questions, old.answers, Some((old.index, typed)));
                 if !typed.is_empty() {
                     put(&mut chat.field, &under(&old.kept, &typed));
                 }
             }
         }
-        chat.ask = waits.map(|request| {
+        chat.ask = waits.map(|(request, questions)| {
             let kept = written(&chat.field);
             chat.field.replace_text(String::new());
             Ask {
                 request,
+                questions,
                 index: 0,
                 answers: HashMap::new(),
                 responding: false,

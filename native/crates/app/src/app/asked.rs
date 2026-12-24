@@ -288,6 +288,8 @@ impl Main {
             .chain(self.child_requests())
             .collect();
         self.cards.retain(|request, _| waiting.contains(request));
+        let ids = |asked: &Asked| asked.questions.iter().map(|one| one.id.clone()).collect();
+        let questions: Vec<String> = self.question().map_or_else(Vec::new, ids);
         let asked = self.question().map(|asked| asked.request.clone());
         if self.asking.as_ref().map(|asking| &asking.request) != asked.as_ref() {
             self.advance_at = None;
@@ -295,6 +297,7 @@ impl Main {
             if let Some(request) = asked {
                 let ask = self.asks.entry(request.clone()).or_insert_with(|| Ask {
                     thread: thread.clone(),
+                    questions,
                     ..Ask::default()
                 });
                 ask.collapsed = false;
@@ -337,8 +340,8 @@ impl Main {
         };
         // What was typed for answers that were not sent from here is not lost.
         if !ask.responding {
-            let ids = self.questions_of(&asking.request);
-            self.append_to_draft(&all_typed(&ids, ask.answers, Some((ask.index, typed))));
+            let field = Some((ask.index, typed));
+            self.append_to_draft(&all_typed(&ask.questions, ask.answers, field));
         }
     }
 
@@ -349,28 +352,8 @@ impl Main {
         if ask.responding {
             return;
         }
-        let ids = self.questions_of(request);
-        self.append_to_draft(&all_typed(&ids, ask.answers, None));
+        self.append_to_draft(&all_typed(&ask.questions, ask.answers, None));
     }
-
-    /// The questions of a request of the open thread, also of one that waits no longer.
-    fn questions_of(&self, request: &str) -> Vec<String> {
-        let items = self.thread().into_iter().flat_map(|thread| &*thread.items);
-        questions_in(items.map(|item| &item.kind), request)
-    }
-}
-
-/// The ids of this request's questions, in their order.
-pub(super) fn questions_in<'a>(
-    kinds: impl IntoIterator<Item = &'a Kind>,
-    request: &str,
-) -> Vec<String> {
-    let asked = kinds.into_iter().find_map(|kind| match kind {
-        Kind::Question(asked) if asked.request == request => Some(asked),
-        _ => None,
-    });
-    let questions = asked.into_iter().flat_map(|asked| &asked.questions);
-    questions.map(|one| one.id.clone()).collect()
 }
 
 /// All that was typed for these questions, in their order. `field`: which question had the field,

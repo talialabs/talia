@@ -179,6 +179,22 @@ fn the_words_of_every_question_come_back_when_it_is_answered_elsewhere() {
     }
 }
 
+/// Nor twice, where the question is no longer in the part of the thread that is loaded.
+#[test]
+fn half_an_answer_comes_back_once_when_its_question_is_gone_from_the_thread() {
+    let mut runtime = asked_over_a_message();
+    typed(&mut runtime, "800 m");
+    press(&mut runtime, "t4/card");
+    press(&mut runtime, "t1/card");
+    change(&mut runtime, "limit", |_| {});
+    assert_eq!(written(&runtime), "800 m");
+    server_says(&mut runtime, |view| {
+        let items = view.items.iter().filter(|item| item.id != "limit");
+        view.items = items.cloned().collect::<Vec<_>>().into();
+    });
+    assert_eq!(written(&runtime), "Also\n\n800 m");
+}
+
 /// Half an answer goes under the queued message's words, as in the web app, and the edit is kept
 /// when that message starts.
 #[test]

@@ -599,6 +599,8 @@ pub struct Card {
 #[derive(Debug, Default)]
 pub struct Ask {
     thread: String,
+    /// The ids of its questions, which are known also when the request is gone from the thread.
+    questions: Vec<String>,
     pub index: usize,
     /// By question.
     pub answers: HashMap<String, Answer>,
