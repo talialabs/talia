@@ -307,8 +307,7 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   that there is none.
 - Every terminal the server lists for a thread on the screen has a tab, also one that
   another client or an action of an older version left (`take_in_terminals`): next to
-  the thread's terminals that are shown, else behind the conversation, where ⌘J finds
-  it. Its × ends the shell also when the tab was never looked at.
+  the thread's other terminals, else behind the conversation, where ⌘J puts them too. Its × ends the shell also when the tab was never looked at.
 - A project action runs in the thread's idle terminal, the one in front first, and shows
   it (`terminal_for_an_action`). It gets a new one when all are busy, when the server's
   list is not known, or when the action stops on settle; a setup script's shell is never

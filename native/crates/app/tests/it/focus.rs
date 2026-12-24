@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::workflows::Scope;
@@ -337,6 +337,7 @@ fn escape_from_a_menu_gives_the_keyboard_back_to_the_message_of_its_pane() {
 /// the right one. (Those that this app makes have names of their own.)
 fn shells(runtime: &mut Runtime<App>) -> PaneId {
     let main = main_mut(runtime);
+    main.hear_terminals(&json!({"type": "snapshot", "terminals": []}));
     for pane in main.panes() {
         main.in_pane(pane, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
@@ -704,6 +705,7 @@ fn a_press_beside_a_shell_takes_the_keys_from_it() {
         let mut runtime = scene("beside-streaming");
         with_a_link(&mut runtime);
         let (left, right) = both(&runtime);
+        main_mut(&mut runtime).hear_terminals(&json!({"type": "snapshot", "terminals": []}));
         main_mut(&mut runtime).in_pane(left, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
