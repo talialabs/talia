@@ -10,6 +10,10 @@ mod serialize;
 mod stylo_data;
 #[cfg(feature = "svg")]
 mod svg;
+#[cfg(feature = "svg")]
+mod svg_geometry;
+#[cfg(feature = "svg")]
+mod svg_style;
 mod text;
 
 pub use crate::text::parley::{INLINE_BOX_CHAR, TextBrush, TextLayout, TextOffsetMap};

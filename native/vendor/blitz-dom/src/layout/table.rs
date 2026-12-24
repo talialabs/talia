@@ -6,8 +6,6 @@ use stylo_taffy::CopyStyleGetters;
 
 use atomic_refcell::AtomicRefCell;
 use markup5ever::local_name;
-use style::properties::style_structs::Border;
-use style::servo_arc::Arc as ServoArc;
 use style::typed_om::NumericBaseType;
 use style::values::computed::calc::CalcPercentageLeaf;
 use style::values::computed::length_percentage::{
@@ -29,6 +27,7 @@ use taffy::{
 use crate::BaseDocument;
 use crate::layout::LayoutPassState;
 
+use super::collapsed_borders::CollapsedBorders;
 use super::damage::{CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC};
 use super::resolve_calc_value;
 
@@ -48,8 +47,8 @@ pub struct TableContext {
     pub rows: Vec<TableRow>,
     pub columns: Vec<TableColumn>,
     pub computed_grid_info: AtomicRefCell<Option<DetailedGridInfo<Atom>>>,
-    pub border_style: Option<ServoArc<Border>>,
     pub border_collapse: BorderCollapse,
+    pub collapsed_borders: CollapsedBorders,
     /// Backing storage for `calc()` track sizes synthesised by the table layout code.
     /// Taffy stores calc values as raw pointers, so these must outlive the `style`.
     #[allow(dead_code)]
@@ -70,7 +69,18 @@ pub struct TableCell {
     pub row: u16,
     /// Index of the column the cell originates in
     pub column: u16,
+    pub(super) rowspan: u16,
+    pub(super) colspan: u16,
+    /// In the collapsing border model: how much wider the cell's place in the grid is than its
+    /// own box on each side (half of the border there, less the border the cell itself has).
+    pub outset: taffy::Rect<f32>,
     style: taffy::Style<Atom>,
+}
+
+impl TableCell {
+    pub(super) fn set_border(&mut self, border: taffy::Rect<f32>) {
+        self.style.border = border.map(style_helpers::length);
+    }
 }
 
 /// Tracks the current column position while walking the table's cells, so that
@@ -161,7 +171,7 @@ fn table_taffy_style(style: &ComputedValues, table_wm: WritingMode) -> taffy::St
     stylo_taffy::to_taffy_style_in(style, table_wm)
 }
 
-fn side_width(width: app_units::Au, style: BorderStyle) -> f32 {
+pub(super) fn side_width(width: app_units::Au, style: BorderStyle) -> f32 {
     if style.none_or_hidden() {
         0.0
     } else {
@@ -257,7 +267,6 @@ pub(crate) fn build_table_context(
             }
         }
     }
-    let mut first_cell_border: Option<ServoArc<Border>> = None;
     // Percentage widths set on first-row cells: (column index, percentage, padding + border)
     let mut percent_columns: Vec<(u16, f32, f32)> = Vec::new();
     let mut calc_values: Vec<LengthPercentage> = Vec::new();
@@ -289,7 +298,6 @@ pub(crate) fn build_table_context(
                 &mut oof_children,
                 &mut rows,
                 &mut column_sizes,
-                &mut first_cell_border,
                 &mut percent_columns,
             );
         }
@@ -388,30 +396,20 @@ pub(crate) fn build_table_context(
                 height: style_helpers::length(spacing_y),
             }
         }
-        BorderCollapse::Collapse => first_cell_border
-            .as_ref()
-            .map(|border| {
-                let x = side_width(border.border_left_width.0, border.border_left_style).max(
-                    side_width(border.border_right_width.0, border.border_right_style),
-                );
-                let y = side_width(border.border_top_width.0, border.border_top_style).max(
-                    side_width(border.border_bottom_width.0, border.border_bottom_style),
-                );
-                taffy::Size {
-                    width: style_helpers::length(x),
-                    height: style_helpers::length(y),
-                }
-            })
-            .unwrap_or(taffy::Size::ZERO.map(style_helpers::length)),
+        BorderCollapse::Collapse => taffy::Size::ZERO.map(style_helpers::length),
     };
 
+    let mut collapsed_borders = CollapsedBorders::default();
     if border_collapse == BorderCollapse::Collapse {
-        style.border = taffy::Rect {
-            left: style.gap.width,
-            right: style.gap.width,
-            top: style.gap.height,
-            bottom: style.gap.height,
-        };
+        collapsed_borders = CollapsedBorders::resolve(
+            doc,
+            table_root_node_id,
+            &mut cells,
+            &rows,
+            num_columns as usize,
+        );
+        style.border = collapsed_borders.of_table().map(style_helpers::length);
+        style.padding = taffy::Rect::ZERO.map(style_helpers::length);
     }
 
     let layout_children = cells
@@ -431,7 +429,7 @@ pub(crate) fn build_table_context(
             columns,
             computed_grid_info: AtomicRefCell::new(None),
             border_collapse,
-            border_style: first_cell_border,
+            collapsed_borders,
             calc_values,
         },
         layout_children,
@@ -527,7 +525,6 @@ fn collect_table_cells(
     oof_children: &mut Vec<(NodeId, taffy::Position)>,
     rows: &mut Vec<TableRow>,
     columns: &mut Vec<TrackSizingFunction>,
-    first_cell_border: &mut Option<ServoArc<Border>>,
     percent_columns: &mut Vec<(u16, f32, f32)>,
 ) {
     let node = &mut doc.nodes[node_id];
@@ -577,7 +574,6 @@ fn collect_table_cells(
                     oof_children,
                     rows,
                     columns,
-                    first_cell_border,
                     percent_columns,
                 );
             }
@@ -618,7 +614,6 @@ fn collect_table_cells(
                     oof_children,
                     rows,
                     columns,
-                    first_cell_border,
                     percent_columns,
                 );
             }
@@ -638,16 +633,6 @@ fn collect_table_cells(
                 .unwrap_or(1);
             let mut style = table_taffy_style(stylo_style, wm);
             let col = cursor.next_free();
-
-            // In the collapsed borders model the borders are laid out as gutters between
-            // the cells (see the table's `gap`) rather than as part of the cells
-            if border_collapse == BorderCollapse::Collapse {
-                style.border = taffy::Rect::ZERO.map(style_helpers::length);
-            }
-
-            if first_cell_border.is_none() {
-                *first_cell_border = Some(stylo_style.clone_border());
-            }
 
             // In the fixed table layout algorithm the widths of columns are not
             // affected by cell contents, so cells must not impose a min-content
@@ -734,6 +719,9 @@ fn collect_table_cells(
                 node_id,
                 row: row.saturating_sub(1),
                 column: col,
+                rowspan,
+                colspan,
+                outset: taffy::Rect::ZERO,
                 style,
             });
 
@@ -822,18 +810,47 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
     }
 
     fn set_unrounded_layout(&mut self, node_id: taffy::NodeId, layout: &taffy::Layout) {
-        let node_id = crate::taffy_node_id(self.ctx.cells[usize::from(node_id)].node_id);
-        self.doc.set_unrounded_layout(node_id, layout)
+        let cell = &self.ctx.cells[usize::from(node_id)];
+        let outset = cell.outset;
+        let mut layout = *layout;
+        layout.location.x += outset.left;
+        layout.location.y += outset.top;
+        layout.size.width -= outset.left + outset.right;
+        layout.size.height -= outset.top + outset.bottom;
+        self.doc
+            .set_unrounded_layout(crate::taffy_node_id(cell.node_id), &layout)
     }
 
     fn compute_child_layout(
         &mut self,
         node_id: taffy::NodeId,
-        inputs: taffy::tree::LayoutInput,
+        mut inputs: taffy::tree::LayoutInput,
     ) -> taffy::LayoutOutput {
         let cell = &self.ctx.cells[usize::from(node_id)];
-        let node_id = crate::taffy_node_id(cell.node_id);
-        self.doc.compute_child_layout(node_id, inputs)
+        let (outset, node_id) = (cell.outset, crate::taffy_node_id(cell.node_id));
+        // The grid works with the cell's place, the cell with its own box.
+        let extra = taffy::Size {
+            width: outset.left + outset.right,
+            height: outset.top + outset.bottom,
+        };
+        let own = |known: Option<f32>, extra: f32| known.map(|size| (size - extra).max(0.0));
+        inputs.known_dimensions.width = own(inputs.known_dimensions.width, extra.width);
+        inputs.known_dimensions.height = own(inputs.known_dimensions.height, extra.height);
+        let space = |space: taffy::AvailableSpace, extra: f32| match space {
+            taffy::AvailableSpace::Definite(size) => {
+                taffy::AvailableSpace::Definite((size - extra).max(0.0))
+            }
+            other => other,
+        };
+        inputs.available_space.width = space(inputs.available_space.width, extra.width);
+        inputs.available_space.height = space(inputs.available_space.height, extra.height);
+        let mut output = self.doc.compute_child_layout(node_id, inputs);
+        output.size.width += extra.width;
+        output.size.height += extra.height;
+        let down = |baseline: Option<f32>| baseline.map(|at| at + outset.top);
+        output.baselines.first = down(output.baselines.first);
+        output.baselines.last = down(output.baselines.last);
+        output
     }
 }
 

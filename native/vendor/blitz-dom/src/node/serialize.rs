@@ -247,7 +247,21 @@ impl Node {
                 }
 
                 let mut declared_prefixes = Vec::new();
+                let styled_svg = opts.xml_namespaces
+                    && data.name.ns == ns!(svg)
+                    && self.primary_styles().is_some();
                 for attr in data.attrs() {
+                    #[cfg(feature = "svg")]
+                    if styled_svg
+                        && attr.name.ns == ns!()
+                        && super::svg_style::replaced_by_style(
+                            &data.name.local,
+                            &attr.name.local,
+                            nesting == 0,
+                        )
+                    {
+                        continue;
+                    }
                     if opts.skip_root_transform
                         && nesting == 0
                         && attr.name.expanded() == nsname!("transform")
@@ -284,6 +298,10 @@ impl Node {
                     }
                     writer.push('"');
                 }
+                #[cfg(feature = "svg")]
+                if styled_svg {
+                    super::svg_style::write_svg_style(self, nesting == 0, writer);
+                }
                 if opts.skip_root_background
                     && nesting == 0
                     && data.attr(local_name!("style")).is_none()
@@ -300,6 +318,14 @@ impl Node {
 
                 if has_children {
                     for &child_id in &self.children {
+                        // The document's stylesheets are already in the computed styles.
+                        if opts.xml_namespaces
+                            && self.tree()[child_id]
+                                .data
+                                .is_element_with_tag_name(&local_name!("style"))
+                        {
+                            continue;
+                        }
                         self.tree()[child_id].write_outer_html_in_style(writer, opts, nesting + 1);
                     }
 

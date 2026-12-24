@@ -1,12 +1,13 @@
 use anyrender::{AntiAliasing, PaintScene};
-use blitz_dom::CopyStyleGetters;
 use blitz_dom::node::SpecialElementData;
+use blitz_dom::{CollapsedBorder, CopyStyleGetters};
 use kurbo::{BezPath, Cap, Circle, Insets, Join, PathEl, Point, Rect, Shape as _, Stroke, Vec2};
 use peniko::{Color, Fill};
 use smallvec::SmallVec;
 use style::{
     computed_values::border_collapse::T as BorderCollapse,
     values::computed::{BorderStyle, Color as StyloColor, OutlineStyle},
+    values::specified::box_::DisplayOutside,
 };
 
 use crate::{
@@ -155,6 +156,9 @@ struct BorderSide {
 impl ElementCx<'_, '_> {
     /// Draw all borders for a node
     pub(crate) fn draw_border(&self, scene: &mut impl PaintScene) {
+        if self.borders_belong_to_table() {
+            return;
+        }
         let border = self.style.get_border();
         let current_color = self.style.clone_color();
         let side = |style: BorderStyle, color: &StyloColor| BorderSide {
@@ -542,90 +546,123 @@ impl ElementCx<'_, '_> {
         scene.pop_layer();
     }
 
+    /// Whether the box's borders are drawn by the table they belong to.
+    fn borders_belong_to_table(&self) -> bool {
+        let display = self.style.clone_display();
+        let of_table = matches!(self.element.special_data, SpecialElementData::TableRoot(_))
+            || display.outside() == DisplayOutside::InternalTable;
+        of_table && self.style.clone_border_collapse() == BorderCollapse::Collapse
+    }
+
+    /// The borders of a table in the collapsing model, each on its line of the grid.
     pub(crate) fn draw_table_borders(&self, scene: &mut impl PaintScene) {
         let SpecialElementData::TableRoot(table) = &self.element.special_data else {
             return;
         };
-        // Borders are only handled at the table level when BorderCollapse::Collapse
         if table.border_collapse != BorderCollapse::Collapse {
             return;
         }
-
-        let Some(grid_info) = &mut *table.computed_grid_info.borrow_mut() else {
+        let Some(grid_info) = &*table.computed_grid_info.borrow() else {
             return;
         };
-        let Some(border_style) = table.border_style.as_deref() else {
-            return;
+        let borders = &table.collapsed_borders;
+        let lines = |tracks: PhysicalTracks| -> Vec<f64> {
+            let first = tracks.iter().next().map(|track| track.start);
+            first
+                .into_iter()
+                .chain(tracks.iter().map(|track| track.end))
+                .map(f64::from)
+                .collect()
         };
-
-        let outer_border_style = self.style.get_border();
-
-        let cols = PhysicalTracks::from_tracks(&grid_info.columns);
-        let rows = PhysicalTracks::from_tracks(&grid_info.rows);
-
-        // TODO: support different colors for different borders
-        let current_color = self.style.clone_color();
-        let border_color = border_style
-            .border_top_color
-            .resolve_to_absolute(&current_color)
-            .as_srgb_color();
-
-        // No need to draw transparent borders (as they won't be visible anyway)
-        if border_color == Color::TRANSPARENT {
+        let xs = lines(PhysicalTracks::from_tracks(&grid_info.columns));
+        let ys = lines(PhysicalTracks::from_tracks(&grid_info.rows));
+        let (columns, rows) = (borders.columns(), borders.rows());
+        if xs.len() != columns + 1 || ys.len() != rows + 1 {
             return;
         }
+        let half = |border: Option<&CollapsedBorder>| border.map_or(0.0, |b| f64::from(b.width) / 2.0);
 
-        // Border widths are not adjusted for border-style in computed styles,
-        // so a border with `none`/`hidden` style must be treated as zero-width.
-        if border_style.border_top_style.none_or_hidden() {
+        // The horizontal lines run through the corners, the vertical ones stop at them, so that
+        // no corner is painted twice.
+        for (line, &y) in ys.iter().enumerate() {
+            let around = |x_line: usize| {
+                let above = (line > 0).then(|| borders.vertical(line - 1, x_line)).flatten();
+                half(above).max(half(borders.vertical(line, x_line)))
+            };
+            let mut column = 0;
+            while column < columns {
+                let border = borders.horizontal(line, column);
+                let start = column;
+                while column < columns && borders.horizontal(line, column) == border {
+                    column += 1;
+                }
+                if let Some(border) = border {
+                    let from = Point::new(xs[start] - around(start), y);
+                    self.draw_table_line(scene, border, from, Point::new(xs[column] + around(column), y));
+                }
+            }
+        }
+        for (line, &x) in xs.iter().enumerate() {
+            let around = |y_line: usize| {
+                let before = (line > 0).then(|| borders.horizontal(y_line, line - 1)).flatten();
+                half(before).max(half(borders.horizontal(y_line, line)))
+            };
+            let mut row = 0;
+            while row < rows {
+                let border = borders.vertical(row, line);
+                let start = row;
+                row += 1;
+                // A line goes on through a crossing where there is no horizontal border.
+                while row < rows && borders.vertical(row, line) == border && around(row) == 0.0 {
+                    row += 1;
+                }
+                if let Some(border) = border {
+                    let from = Point::new(x, ys[start] + around(start));
+                    self.draw_table_line(scene, border, from, Point::new(x, ys[row] - around(row)));
+                }
+            }
+        }
+    }
+
+    /// One straight border between two points on its middle, on whole device pixels.
+    fn draw_table_line(
+        &self,
+        scene: &mut impl PaintScene,
+        border: &CollapsedBorder,
+        from: Point,
+        to: Point,
+    ) {
+        let color = border.color.as_srgb_color();
+        if color == Color::TRANSPARENT {
             return;
         }
-
-        // The borders are laid out as the gutters between the tracks, and as the border
-        // of the table around them. Track positions are relative to the table's border box.
-        let border_width = table.style.gap.map(|gap| gap.into_raw().value() as f64);
-        let left = cols.origin() as f64 - border_width.width;
-        let right = (cols.origin() + cols.span()) as f64 + border_width.width;
-        let top = rows.origin() as f64 - border_width.height;
-        let bottom = (rows.origin() + rows.span()) as f64 + border_width.height;
-
-        let mut fill = |x0: f64, y0: f64, x1: f64, y1: f64| {
-            let shape = Rect::new(x0, y0, x1, y1).scale_from_origin(self.scale);
-            scene.fill(
-                Fill::NonZero,
-                self.transform,
-                border_color,
-                None,
-                &shape,
-                AntiAliasing::Enabled,
-            );
+        let width = (f64::from(border.width) * self.scale).round().max(1.0);
+        let across = |middle: f64| (middle * self.scale - width / 2.0).round();
+        let along = |at: f64| (at * self.scale).round();
+        let level = from.y == to.y;
+        let line = if level {
+            Rect::new(along(from.x), across(from.y), along(to.x), across(from.y) + width)
+        } else {
+            Rect::new(across(from.x), along(from.y), across(from.x) + width, along(to.y))
         };
-
-        // Horizontal borders: the outer edges, then the gutters between adjacent row tracks.
-        // The vertical borders are drawn between them so that no corner is painted twice.
-        if outer_border_style.border_top_style != BorderStyle::Hidden {
-            fill(left, top, right, top + border_width.height);
+        if !matches!(border.style, BorderStyle::Dashed | BorderStyle::Dotted) {
+            scene.fill(Fill::NonZero, self.transform, color, None, &line, AntiAliasing::Enabled);
+            return;
         }
-        if outer_border_style.border_bottom_style != BorderStyle::Hidden {
-            fill(left, bottom - border_width.height, right, bottom);
-        }
-        for (prev, next) in rows.iter().zip(rows.iter().skip(1)) {
-            fill(left, prev.end as f64, right, next.start as f64);
-        }
-
-        // Vertical borders, one segment per row
-        for row in rows.iter() {
-            let (y0, y1) = (row.start as f64, row.end as f64);
-            if outer_border_style.border_left_style != BorderStyle::Hidden {
-                fill(left, y0, left + border_width.width, y1);
-            }
-            if outer_border_style.border_right_style != BorderStyle::Hidden {
-                fill(right - border_width.width, y0, right, y1);
-            }
-            for (prev, next) in cols.iter().zip(cols.iter().skip(1)) {
-                fill(prev.end as f64, y0, next.start as f64, y1);
-            }
-        }
+        let (dash, gap) = match border.style {
+            BorderStyle::Dotted => (1.0, 1.0),
+            _ => dashed_ratios(width, self.scale),
+        };
+        let middle = line.center();
+        let path = if level {
+            kurbo::Line::new((line.x0, middle.y), (line.x1, middle.y))
+        } else {
+            kurbo::Line::new((middle.x, line.y0), (middle.x, line.y1))
+        };
+        let stroke = Stroke::new(width)
+            .with_caps(Cap::Butt)
+            .with_dashes(0.0, [dash * width, gap * width]);
+        scene.stroke(&stroke, self.transform, color, None, &path, AntiAliasing::Enabled);
     }
 
     /// Draw a node's outline as a uniform border around its border box, pushed out by

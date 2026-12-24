@@ -3195,6 +3195,16 @@ impl BaseDocument {
         }
 
         let node = self.get_node(node_id)?;
+        #[cfg(feature = "svg")]
+        if let Some((svg, shape)) = node.svg_box() {
+            let svg = self.get_client_bounding_rect(svg)?;
+            return Some(BoundingRect {
+                x: snap_to_layout_unit(svg.x + shape.x0),
+                y: snap_to_layout_unit(svg.y + shape.y0),
+                width: snap_to_layout_unit(shape.width()),
+                height: snap_to_layout_unit(shape.height()),
+            });
+        }
         let (pos, layout) = self.physical_unrounded_geometry(node_id);
         let size = layout.size;
         let scroll = self.client_scroll_offset(node);

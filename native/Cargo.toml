@@ -40,7 +40,6 @@ blitz-vibey-script = { git = "https://github.com/DioxusLabs/blitz", rev = "5a130
 # The fonts Blitz measures and paints with. The system's are found through a library that is opened
 # when it is there, not linked.
 fontique = { version = "0.14", default-features = false, features = ["system", "fontconfig-dlopen"] }
-kurbo = "0.13"
 # What a name's letters on an account's tab are read with.
 unicode-normalization = "0.1.26"
 unicode-segmentation = "=1.13.3"

@@ -1747,6 +1747,19 @@ impl Node {
             }
         }
 
+        #[cfg(feature = "svg")]
+        if matches_self
+            && self.is_outermost_svg()
+            && let Some(node_id) = self.svg_shape_at(x, y)
+        {
+            return Some(HitResult {
+                node_id,
+                x,
+                y,
+                is_text: false,
+            });
+        }
+
         // Self (this node)
         if matches_self && !pointer_events_none {
             return Some(HitResult {

@@ -1338,7 +1338,14 @@ impl ElementCx<'_, '_> {
         let x = x + x_offset.px() as f64;
         let y = y + y_offset.px() as f64;
 
-        let viewport = svg_viewport_affine(svg, paint_size.width, paint_size.height);
+        // An `<svg>` of the page without a `viewBox` has a unit of one CSS pixel, however large
+        // the box is; as an image it is stretched.
+        let is_inline = self.node.data.is_element_with_tag_name(&local_name!("svg"));
+        let viewport = if is_inline && svg.viewbox_aspect_ratio().is_none() {
+            Affine::scale(self.scale)
+        } else {
+            svg_viewport_affine(svg, paint_size.width, paint_size.height)
+        };
         let transform = self.transform * Affine::translate(Vec2 { x, y }) * viewport;
 
         // An inline `<svg>`'s `transform` attribute is applied inside the tree, so its
