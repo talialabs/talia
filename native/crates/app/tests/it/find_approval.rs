@@ -854,7 +854,8 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                 }
                 off(&mut page, size);
                 let (mut place, mut silent) = (None, 0);
-                for _ in 0..300 {
+                // In steps an "Allow" cannot jump over: it and the place are higher together.
+                for _ in 0..100 {
                     if let Some(at) = over(&runtime) {
                         let (answers, there) = page_answers(&mut page, size, at);
                         if answers {
@@ -868,8 +869,10 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                             break;
                         }
                     }
-                    rolls(&mut runtime, size);
-                    rolls(&mut page, size);
+                    for on in [&mut runtime, &mut page] {
+                        on.wheel(size.0 / 2.0, size.1 / 2.0, 18.0);
+                        settle(on);
+                    }
                 }
                 let Some((x, y)) = place else {
                     lines += &format!("\n{size:?} {now:?} {side}: no Allow comes there");
