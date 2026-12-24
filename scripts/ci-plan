@@ -51,7 +51,15 @@ else:
         words = ["all"]
 crates = len(scope.split()) // 2
 wide = scope == "--workspace" or crates > FEW
-walk, parity = ask.get("walk", []), ask.get("parity", [])
+walk, parity = ask.get("walk", []), list(ask.get("parity", []))
+# What every kind of agent shares, a change of one crate breaks for all of them, unseen by that crate's own tests (Dec 22 and 23).
+SHARED = [
+    (r"crates/talia-(providers|maintenance|install)/", ["38-codex-account-calls", "44-codex-provider", "50-opencode-providers"]),
+    (r"crates/talia-(mcp|sessions|timeline|fold)/src/", ["19-antigravity-turn", "51-opencode-thread", "54-fx-thread", "66-muse-thread", "69-antigravity-undo"]),
+]
+for paths, scenarios in SHARED:
+    if any(re.match(paths, p) for p in changed):
+        parity += [s for s in scenarios if not {s, s[:2]} & set(parity) and os.path.exists(f"parity/scenarios/{s}.mjs")]
 rust = [a for a, on in (("server", scope), ("native", native)) if on]
 out["lint"] = rust
 out["scope"] = scope
