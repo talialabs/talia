@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Makes talia-mac-app-arm64.zip of a cut, as scripts/release/assemble does of a release, from the new app and the
+# folder of its server (native/scripts/cut/server):
+#
+#   native/scripts/cut/assemble <version> "<what is new>" <talia.app> <the server's folder> <out>
+#
+# The version says of both halves which commit they are of: VERSION beside the app (`talia`, `server`), and under
+# the signature Info.plist (TaliaCommit, TaliaServerCommit). NEW beside the app is one line for the person.
+set -euo pipefail
+[ $# = 5 ] || { sed -n 2,10p "$0" >&2; exit 2; }
+version=$1 new=$2 app=$3 from=$4 out=$5
+top=$(cd "$(dirname "$0")/../../.." && pwd)
+name=talia-mac-app-arm64
+commit=$(git -C "$top" rev-parse HEAD) server=$(cat "$from/commit")
+[[ $server =~ ^[0-9a-f]{40}$ ]] || { echo "assemble: $server is no whole commit" >&2; exit 1; }
+rm -rf "$out"
+mkdir -p "$out/$name"
+folder=$out/$name
+cp -R "$app" "$folder/talia.app"
+plist=$folder/talia.app/Contents/Info.plist
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion ${version%%-*}" \
+  -c "Add :TaliaCommit string $commit" -c "Add :TaliaServerCommit string $server" "$plist"
+codesign --force --sign - "$folder/talia.app"
+codesign --verify --strict "$folder/talia.app"
+printf 'talia %s\nrelease %s\nserver %s\n' "$commit" "$version" "$server" >"$folder/VERSION"
+printf '%s\n' "$new" >"$folder/NEW"
+cp "$top/LICENSE" "$from/LICENSE-upstream" "$from/THIRD-PARTY-server.txt" "$folder/"
+"$top/scripts/release/third-party" "$folder/THIRD-PARTY.txt" --workspace "$top/native" --package talia-native --target aarch64-apple-darwin \
+  --note "Rune's notices and the licences of its fonts and grammars are in talia.app/Contents/Resources."
+sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/${commit:0:10}, its server ${server:0:10}/g" -e "s/@ARCH@/arm64/g" \
+  "$top/scripts/release/README-mac-app.md" >"$folder/README.md"
+"$top/scripts/release/check-private" "$folder"
+ditto -c -k --keepParent "$folder" "$out/$name.zip"
+jq -n --arg version "$version" --arg commit "$commit" --arg server "$server" --arg new "$new" \
+  '{version: $version, commit: $commit, server: $server, new: $new}' | tee "$out/about.json"

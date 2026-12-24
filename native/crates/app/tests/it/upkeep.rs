@@ -1267,6 +1267,36 @@ fn picking_another_machine_shows_the_page_there_and_drops_the_question() {
 }
 
 #[test]
+fn a_page_without_a_picker_names_its_machine_when_there_are_several() {
+    for (name, page) in [
+        ("archive", Page::Archived),
+        ("settings-providers", Page::Providers),
+    ] {
+        let mut runtime = scene(name);
+        assert_eq!(main_of(&runtime).settings_page(), Some(page), "{name}");
+        assert!(runtime.find("settings-machine-named").is_none(), "{name}");
+        runtime.update(|app, _| {
+            let known = |id: &str, label: &str| Machine {
+                environment_id: id.to_owned(),
+                label: label.to_owned(),
+                origin: format!("https://{label}.example.test"),
+                current: id == "environment-workshop",
+            };
+            app.machines.known = vec![
+                known("environment-workshop", "workshop"),
+                known("environment-attic", "attic"),
+            ];
+            app.main_mut().expect("the main screen").environment = "workshop".into();
+        });
+        settle(&mut runtime);
+        let named = { runtime.elements().into_iter() }
+            .find(|one| one.key.as_deref() == Some("settings-machine-named"))
+            .and_then(|one| one.text);
+        assert_eq!(named.as_deref(), Some("on workshop"), "{name}");
+    }
+}
+
+#[test]
 fn one_machine_is_not_picked() {
     let runtime = scene("settings-maintenance");
     assert!(runtime.find("settings-machine-trigger").is_none());

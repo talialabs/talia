@@ -195,6 +195,7 @@ fn menu(look: &Look, main: &Main) -> Vec<El> {
     let list = col()
         .key("pull-talk-menu")
         .surface("menu")
+        .focus_group()
         .label("Filter comments")
         .anchored(
             pane_view::way_back(main, FILTER),

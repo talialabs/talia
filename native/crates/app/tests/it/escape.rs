@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
+use talia_native::app::palette::Page;
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
 use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::shell::ThreadState;
@@ -199,7 +200,17 @@ fn stopped_under_a_list(
             continue;
         }
         lists += 1;
-        let stopped = escape(&mut runtime);
+        let deeper = |runtime: &Runtime<App>| {
+            let open = runtime.state.main().and_then(|main| main.palette());
+            open.is_some_and(|palette| palette.page != Page::Root)
+        };
+        let inside = deeper(&runtime);
+        let mut stopped = escape(&mut runtime);
+        // In a list the palette opened, such as "New thread in…", the first Escape goes back to
+        // the palette and the next closes it (`handleSubmenuEscape`).
+        if inside && !stopped && !deeper(&runtime) {
+            stopped = escape(&mut runtime);
+        }
         let left = lists_of(&runtime);
         if stopped || opened.iter().all(|one| left.contains(one)) {
             let said = format!("{screen}: {} opened {opened:?}", name(control));

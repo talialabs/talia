@@ -201,6 +201,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// When the user last took it out of the settled ones, as the server writes it.
     pub unsettled_at: Option<String>,
+    /// When it was settled, as the server writes it.
+    pub settled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
@@ -316,6 +318,7 @@ impl ThreadRow {
             server_name: None,
             pinned: false,
             unsettled_at: None,
+            settled_at: None,
             moved_to: None,
             background: None,
             settled: false,
@@ -431,6 +434,7 @@ impl ThreadRow {
         match &queued.change {
             Change::Settle => {
                 (self.settled, self.pinned, self.pin_key) = (true, false, None);
+                self.settled_at = Some(queued.at.clone());
                 (self.snooze, self.active_key) = (None, None);
                 if !unlisted {
                     self.section = Section::Settled;
@@ -948,6 +952,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         pinned,
         unsettled_at: thread.unsettled_at.clone(),
+        settled_at: thread.settled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),

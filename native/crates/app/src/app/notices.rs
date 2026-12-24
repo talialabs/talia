@@ -29,6 +29,7 @@ mod spoken;
 mod undo;
 mod warnings;
 
+pub(crate) use spoken::behind;
 pub(crate) use undo::Undoable;
 
 use std::collections::HashMap;

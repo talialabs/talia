@@ -70,7 +70,7 @@ fn a_picture_of_an_answer_has_its_paths_and_is_saved() {
     settle(&mut runtime);
     assert!(actions(&runtime).iter().any(|action| matches!(
         action,
-        Action::Save { name, .. } if name == "curves.png"
+        Action::Save { name, over: false, .. } if name == "curves.png"
     )));
 }
 

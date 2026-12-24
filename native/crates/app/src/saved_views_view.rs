@@ -155,6 +155,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
     let list = col()
         .key("views-menu")
         .surface("menu")
+        .focus_group()
         .label(V::WORDS.saved)
         .w(250.0)
         .max_h(420.0)

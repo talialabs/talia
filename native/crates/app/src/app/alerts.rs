@@ -463,7 +463,7 @@ pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
         if app.main_mut().is_some_and(|main| main.ask_before_told(of)) {
             return;
         }
-        app.switch_machine(&of.server, tx);
+        app.go_to_machine(&of.server, tx);
     }
     if shown(app)
         && let Some(main) = app.main_mut()

@@ -160,6 +160,24 @@ fn the_page_is_not_remade_when_the_window_behind_it_changes() {
 }
 
 #[test]
+fn the_dialog_says_which_machine_the_task_runs_on() {
+    let mut runtime = shown();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.environment = "Tower".to_owned();
+    let named = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| one.key.as_deref() == Some("task-form-machine"));
+        found.expect("the machine").accessible_name
+    };
+    click(&mut runtime, "new-task");
+    assert_eq!(named(&runtime).as_deref(), Some("Runs on: Tower"));
+    click(&mut runtime, "task-form-cancel");
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-edit");
+    assert_eq!(named(&runtime).as_deref(), Some("Runs on: Tower"));
+}
+
+#[test]
 fn a_switch_sends_once_and_says_a_refusal() {
     let mut runtime = shown();
     click(&mut runtime, "task-switch-triage");

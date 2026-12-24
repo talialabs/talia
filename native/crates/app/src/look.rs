@@ -43,6 +43,8 @@ pub struct Look {
     /// Ages and other words that only say when.
     pub faint: Color,
     pub line: Color,
+    /// The line of the sidebar's edge (`--sidebar-border`).
+    pub(crate) sidebar_line: Color,
     pub hover: Color,
     /// Headings of the sidebar's shelves.
     pub section: Color,
@@ -96,6 +98,8 @@ pub const TINY_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0);
 pub const PARAGRAPH: f32 = 10.4;
 pub const HEADING: TextStyle = TextStyle::new(18.0, 600.0);
 pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
+/// The letters on an account's tab: the web app keeps them at 9 px or more.
+pub const ACCOUNT: TextStyle = TextStyle::new(9.0, 700.0);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;
@@ -628,6 +632,7 @@ impl Look {
             muted,
             faint: contrast.words(faint),
             line,
+            sidebar_line: contrast.line(of("sidebarBorder", "#0000001a", "#ffffff14")),
             hover: text.alpha(0.06),
             section: contrast.words(of("sidebarMutedForeground", "#71717a", "#a3a3a3")),
             claude: color("#d97757"),

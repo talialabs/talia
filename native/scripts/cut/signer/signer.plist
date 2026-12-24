@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>dev.talialabs.talia.signer</string>
+	<key>ProgramArguments</key><array><string>/Library/TaliaSigner/sign</string></array>
+	<key>UserName</key><string>_taliasign</string>
+	<key>GroupName</key><string>_taliasign</string>
+	<key>SessionCreate</key><true/>
+	<key>WatchPaths</key><array><string>/var/db/talia-signer/in</string></array>
+	<key>ProcessType</key><string>Background</string>
+	<key>StandardOutPath</key><string>/dev/null</string>
+	<key>StandardErrorPath</key><string>/var/db/talia-signer/out/errors</string>
+</dict>
+</plist>
