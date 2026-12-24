@@ -123,7 +123,11 @@ fn dialogs(runtime: &Runtime<App>) -> BTreeSet<String> {
         .collect()
 }
 
-/// A key of its own for every command of the thread and of the list.
+/// So many commands can be bound at a time: twelve keys with every set of three modifiers.
+const AT_ONCE: usize = 12 * 8;
+
+/// Every command of the thread and of the list, each with a key that no other of its
+/// [`AT_ONCE`] has.
 fn every_command() -> Vec<(String, KeyEvent, Value)> {
     let commands = behind_a_dialog().flat_map(|name| match name {
         "thread.jump" | "modelPicker.jump" => vec![format!("{name}.1"), format!("{name}.2")],
@@ -135,10 +139,10 @@ fn every_command() -> Vec<(String, KeyEvent, Value)> {
     let script = { actions.iter() }
         .map(|action| format!("script.{}.run", action.id()))
         .collect::<Vec<_>>();
-    let mut keys = (0..8_u8).flat_map(|mods| (1..=12_u8).map(move |number| (mods, number)));
+    let keys = (0..8_u8).flat_map(|mods| (1..=12_u8).map(move |number| (mods, number)));
     { commands.chain(recent).chain(script) }
-        .map(|command| {
-            let (mods, number) = keys.next().expect("a key for every command");
+        .zip(keys.cycle())
+        .map(|(command, (mods, number))| {
             let [shift, alt, primary] = [mods & 1 > 0, mods & 2 > 0, mods & 4 > 0];
             let event = with(Key::Function(number), shift, alt, primary);
             let rule = rule(&command, &format!("f{number}"), shift, alt, primary);
@@ -162,8 +166,16 @@ fn shown(runtime: &Runtime<App>) -> String {
 
 /// Presses every key with this dialog open. The commands that did something.
 fn done_behind(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
-    let rules: Vec<_> = commands.iter().map(|(.., rule)| rule.clone()).collect();
-    bound(runtime, &json!(rules));
+    let mut wrong = Vec::new();
+    for some in commands.chunks(AT_ONCE) {
+        let rules: Vec<_> = some.iter().map(|(.., rule)| rule.clone()).collect();
+        bound(runtime, &json!(rules));
+        wrong.extend(done_by(runtime, some));
+    }
+    wrong
+}
+
+fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
     let open = dialogs(runtime);
     let own = open.contains("file-picker") || open.contains("content-search");
     let mut before = shown(runtime);
