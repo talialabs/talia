@@ -6,8 +6,8 @@ use rune::{El, ElementInfo, Key, KeyEvent, Tx};
 
 use crate::app::{App, Main};
 use crate::keys::LAYERS;
-use crate::pane_view;
 use crate::panel::FLOATING;
+use crate::{composer, pane_view};
 
 pub(crate) trait Left {
     /// `close` runs when Tab takes the keyboard from this to the page behind, and not when it goes
@@ -16,8 +16,13 @@ pub(crate) trait Left {
     fn closes_when_left(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
 
     /// `closes_when_left` for a list that floats. Tab has it after all else in the window, so the
-    /// keyboard goes back to the button with the key `opener`, which opened it.
-    fn returns_when_left(self, close: impl Fn(&mut App) + Clone + 'static, opener: String) -> Self;
+    /// keyboard goes back to the button with the key `opener`, which opened it, or to the message
+    /// field where the list has no button.
+    fn returns_when_left(
+        self,
+        close: impl Fn(&mut App) + Clone + 'static,
+        opener: Option<String>,
+    ) -> Self;
 
     /// The same, and Escape closes too.
     fn closes(self, close: impl Fn(&mut App) + Clone + 'static) -> Self;
@@ -44,16 +49,23 @@ impl Left for El {
         })
     }
 
-    fn returns_when_left(self, close: impl Fn(&mut App) + Clone + 'static, opener: String) -> Self {
+    fn returns_when_left(
+        self,
+        close: impl Fn(&mut App) + Clone + 'static,
+        opener: Option<String>,
+    ) -> Self {
         let own = self.key_ref().map(str::to_owned);
         self.on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
             if !within {
                 let (close, opener) = (close.clone(), opener.clone());
                 left(app, tx, own.clone(), move |app, tx| {
                     close(app);
-                    if let Some(main) = app.main() {
-                        pane_view::focus_now(main, tx, &opener, true);
-                    }
+                    let Some(main) = app.main() else {
+                        return;
+                    };
+                    // The field of the list's own pane, which need not be the one in front.
+                    let key = opener.as_deref().unwrap_or(composer::FIELD);
+                    pane_view::focus_now(main, tx, key, true);
                 });
             }
         })

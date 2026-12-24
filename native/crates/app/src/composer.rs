@@ -273,7 +273,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         )
         // Floating over its button. The branches of the card are the card's own.
         .children(
-            choose::menu(look, main, app.now, over.clone())
+            choose::menu(look, main, app.now, over.clone(), details)
                 .filter(|_| !elsewhere && main.menu_of().is_none())
                 .into_iter()
                 .flatten(),
