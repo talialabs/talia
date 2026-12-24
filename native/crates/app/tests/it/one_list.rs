@@ -511,7 +511,8 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         projects(runtime).len() == 1
     });
     let line = projects(&runtime).remove(0);
-    assert!(line.starts_with("Lighthouse on "), "{line}");
+    // Both have their data here, so no other machine is said.
+    assert_eq!(line, "Lighthouse");
     runtime.click(&format!("scope:{PROJECT}"));
     settle(&mut runtime);
     assert!(runtime.find("one/card").is_some() && runtime.find("two/card").is_some());
@@ -920,11 +921,11 @@ fn filter_of_two(remote: Option<&str>) {
         assert_eq!(rows.len(), 2, "{rows:?}");
         for (key, label, path) in rows {
             if key.contains(&id_a) {
-                assert_eq!(label, format!("project, On {there}"));
+                assert_eq!(label, format!("Lighthouse, On {there}"));
                 assert_eq!(signs(path), 1);
             } else {
                 // The one that is here has its name and nothing else.
-                assert_eq!(label, "project");
+                assert_eq!(label, "Lighthouse");
                 assert_eq!(signs(path), 0);
             }
         }
