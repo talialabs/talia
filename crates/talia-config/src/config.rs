@@ -44,10 +44,19 @@ pub fn default_settings() -> Result<Value, serde_json::Error> {
     serde_json::to_value(settings)
 }
 
-/// Through the contract's type, which checks the values and fixes their order.
+/// Through the contract's type, which checks the values and fixes their order,
+/// and keeps talia's own capabilities.
 pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
+    let capabilities = config.get("environment").map(|it| &it["capabilities"]);
+    let own: Vec<(&str, Value)> = { talia_contracts::ADDED_CAPABILITIES.iter() }
+        .filter_map(|name| Some((*name, capabilities?.get(name)?.clone())))
+        .collect();
     let config: ServerConfig = serde_json::from_value(Value::Object(config))?;
-    Ok(serde_json::to_value(config)?)
+    let mut config = serde_json::to_value(config)?;
+    for (name, value) in own {
+        config["environment"]["capabilities"][name] = value;
+    }
+    Ok(config)
 }
 
 /// `PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES`

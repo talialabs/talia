@@ -213,6 +213,13 @@ async fn every_session_is_listed_and_the_chosen_ones_come_whole() {
 
     let server = Server::start(&machine.home).await;
     let mut client = Client::connect(&server).await;
+    // The app asks for the list only where the server says that it has one.
+    let id = client.request("server.getConfig", json!({})).await;
+    let config = client.next(&id).await["exit"]["value"].take();
+    let told = &config["environment"]["capabilities"];
+    for name in talia_contracts::ADDED_CAPABILITIES {
+        assert_eq!(told[name], true, "{name}: {told}");
+    }
     let first = list(&mut client).await;
     assert_eq!(
         shown(&first, &shop),

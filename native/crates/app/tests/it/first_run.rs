@@ -187,7 +187,7 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
     assert!(says(&runtime, &folder.display().to_string()));
     assert!(says(&runtime, "1 of 1 selected"));
     assert!(says(&runtime, "Import 1 thread and start"));
-    runtime.click("start");
+    press(&mut runtime, "start");
 
     until(&mut runtime, "the project and its thread", |runtime| {
         runtime.state.main().is_some_and(|main| {
@@ -315,7 +315,12 @@ fn provider(driver: &str, name: &str, more: Value) -> Value {
     one
 }
 
+/// The welcome is longer than the window: who presses scrolls there first.
 fn press(runtime: &mut Runtime<App>, key: &str) {
+    if runtime.find(key).is_some() {
+        runtime.update(|_, tx| tx.scroll_into_view(key.to_owned()));
+        settle(runtime);
+    }
     runtime.click(key);
     settle(runtime);
 }
