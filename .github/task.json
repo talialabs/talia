@@ -1,0 +1,17 @@
+{
+ "commit": "7bba47130f5c1de75592e0fb45d704006f3e0e52",
+ "base": "14551c9fd67fe4a41c32e77c8324c8247ca2c181",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "usage::",
+  "usage_credit::",
+  "places::",
+  "settings::",
+  "wake_keys::",
+  "signs::",
+  "field::",
+  "details_card::"
+ ]
+}
