@@ -477,6 +477,12 @@ pub struct Stage {
     directory: tempfile::TempDir,
 }
 
+impl Stage {
+    pub fn state_dir(&self) -> &std::path::Path {
+        self.directory.path()
+    }
+}
+
 pub async fn stage(name: &str, settings: Value) -> Stage {
     staged(name, settings, false).await
 }

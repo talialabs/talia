@@ -3095,6 +3095,7 @@ dependencies = [
  "talia-kernel",
  "talia-peers",
  "talia-prims",
+ "talia-reports",
  "talia-settings",
  "talia-store",
  "talia-tailscale",
@@ -3478,10 +3479,10 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
- "talia-mac",
  "talia-model",
  "talia-prims",
  "talia-reads",
+ "talia-reports",
  "talia-rules",
  "talia-store",
  "tempfile",
@@ -4081,6 +4082,7 @@ dependencies = [
  "talia-provider",
  "talia-pull-requests",
  "talia-reads",
+ "talia-reports",
  "talia-rules",
  "talia-run-output",
  "talia-schema",
@@ -4582,6 +4584,19 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "talia-reports"
+version = "0.0.0"
+dependencies = [
+ "regress",
+ "serde_json",
+ "talia-json",
+ "talia-mac",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

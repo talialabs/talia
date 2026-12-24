@@ -521,6 +521,68 @@ const FEEDBACK: Spec = Spec {
     required: &["kind", "subject", "expected", "actual"],
 };
 
+/// talia's own; upstream has no such command.
+const REPORT: Spec = Spec {
+    name: "report",
+    description: "Report a fault in talia itself. The report is kept in a folder on this machine and nothing is sent; what looks private is taken out of it.",
+    arguments: &[],
+    flags: &[
+        BASE_DIR,
+        Flag {
+            name: "kind",
+            kind: Kind::Choice(talia_reports::KINDS),
+            description: "What it is.",
+        },
+        Flag {
+            name: "place",
+            kind: Kind::Choice(talia_reports::PLACES),
+            description: "Where in talia.",
+        },
+        Flag {
+            name: "subject",
+            kind: Kind::Text,
+            description: "The tool or command it is about, as in `talia doctor`.",
+        },
+        Flag {
+            name: "expected",
+            kind: Kind::Text,
+            description: "What should have happened, in at most 300 characters.",
+        },
+        Flag {
+            name: "actual",
+            kind: Kind::Text,
+            description: "What happened instead, in at most 300 characters.",
+        },
+        Flag {
+            name: "steps",
+            kind: Kind::Text,
+            description: "How to make it happen again, in at most 600 characters.",
+        },
+    ],
+    commands: &[
+        leaf(
+            "list",
+            "List the reports kept on this machine, newest first. --json prints them whole.",
+            &[],
+            &[BASE_DIR, JSON],
+        ),
+        leaf(
+            "agents",
+            "Say whether agents have a tool to file reports with, or switch it. It is off until you switch it on.",
+            &[],
+            &[
+                BASE_DIR,
+                Flag {
+                    name: "set",
+                    kind: Kind::Choice(&["on", "off"]),
+                    description: "Give agents the tool, or take it away.",
+                },
+            ],
+        ),
+    ],
+    required: &["kind", "place", "expected", "actual"],
+};
+
 const TRACE_COMMANDS: &[Spec] = &[leaf(
     "summary",
     "Summarize the local server trace file: counts, rates, and latency.",
@@ -879,6 +941,7 @@ pub(crate) static ROOT: Spec = group(
             BROWSER_COMMANDS,
         ),
         FEEDBACK,
+        REPORT,
         group(
             "trace",
             "Inspect the local server trace file.",

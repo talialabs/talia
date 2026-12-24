@@ -4,7 +4,7 @@
 
 use regress::Regex;
 
-const REDACTED: &str = "[redacted]";
+pub(crate) const REDACTED: &str = "[redacted]";
 const TOKEN_PREFIX: &str = r"\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA)[A-Za-z0-9_-]{8,}";
 const JWT: &str = r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+";
 const CREDENTIAL_URL: &str = r"\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@\S+";
@@ -100,7 +100,7 @@ fn redact_all(text: &str, patterns: &[(String, &str)]) -> Option<String> {
     Some(result)
 }
 
-fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     let mut escaped = String::new();
     for found in value.chars() {
         if r".*+?^${}()|[]\".contains(found) {
@@ -112,7 +112,7 @@ fn escape(value: &str) -> String {
 }
 
 /// What is left of `text` in at most `most` characters, and whether any was cut.
-pub(crate) fn scrub(text: &str, sensitive: &[String], most: usize) -> (String, bool) {
+pub fn scrub(text: &str, sensitive: &[String], most: usize) -> (String, bool) {
     // Bounds the work; the margin keeps a secret that crosses the cap whole.
     let mut characters = text.chars();
     let mut scrubbed: String = characters.by_ref().take(most * 4).collect();
@@ -162,4 +162,16 @@ pub(crate) fn scrub(text: &str, sensitive: &[String], most: usize) -> (String, b
     };
     let cut = next.is_some() || done.chars().count() > most;
     (done.chars().take(most).collect(), cut)
+}
+
+/// What the machine itself says of its user, which no report may hold.
+pub fn machine() -> [String; 3] {
+    let home = std::env::home_dir().unwrap_or_default();
+    let home = home.to_string_lossy().into_owned();
+    let user = std::env::var("USER").unwrap_or_default();
+    let host = std::fs::read_to_string("/proc/sys/kernel/hostname");
+    #[cfg(target_os = "macos")]
+    let host = host.or_else(|_| talia_mac::host_name());
+    let host = host.unwrap_or_default();
+    [home, user, host.trim().to_owned()]
 }
