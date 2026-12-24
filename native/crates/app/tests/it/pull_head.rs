@@ -638,21 +638,36 @@ fn a_pull_request_is_linked_to_a_picked_thread_from_its_menu() {
     assert_eq!(sent[0]["source"], "manual");
 }
 
+/// The server says that these are the thread's pull requests.
+fn give(runtime: &mut Runtime<App>, thread: &str, links: Vec<Link>) {
+    let thread = thread.to_owned();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a window");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            Arc::make_mut(row).pulls = Arc::new(links.clone());
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    settle(runtime);
+}
+
 #[test]
 fn beside_a_thread_the_menu_links_it_to_that_thread_and_takes_it_off_again() {
     let mut runtime = scene("pull-fix");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_pull();
-    main.refresh_pull();
-    issues_scenes::answer(main, "pullRequests.detail", Ok(talk_detail()));
     settle(&mut runtime);
     let open = open_thread(&runtime);
+    // What opens is one of the thread's links: taken from it, the menu has it to link.
+    give(&mut runtime, &open, Vec::new());
     press(&mut runtime, "pull-more-actions");
     assert!(says(&runtime, "Link to this thread"));
     press(&mut runtime, "pull-link-thread");
     let sent = dispatched(&runtime, "thread.pull-request.link");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["threadId"], open.as_str());
+    assert_eq!(sent[0]["number"], 52);
 
     // The thread has it now.
     let link: Link = serde_json::from_value(json!({
@@ -660,15 +675,7 @@ fn beside_a_thread_the_menu_links_it_to_that_thread_and_takes_it_off_again() {
         "number": sent[0]["number"], "url": sent[0]["url"], "source": "manual",
     }))
     .expect("a link");
-    runtime.update(move |app, _| {
-        let main = app.main_mut().expect("a window");
-        let mut shell = (*main.view.shell).clone();
-        for row in shell.threads.iter_mut().filter(|row| row.id == open) {
-            Arc::make_mut(row).pulls = Arc::new(vec![link.clone()]);
-        }
-        main.view.shell = Arc::new(shell);
-    });
-    settle(&mut runtime);
+    give(&mut runtime, &open, vec![link]);
     press(&mut runtime, "pull-more-actions");
     assert!(says(&runtime, "Unlink from this thread"));
     press(&mut runtime, "pull-unlink-thread");
