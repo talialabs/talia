@@ -63,8 +63,9 @@ pub fn markdown(words: &str, labelled: bool) -> Markdown {
     let (tables, open) = every(words);
     let long = tables.iter().any(|table| long(table.columns, table.rows));
     let markdown = Markdown::new(&*noted(words, &tables, open, labelled));
-    // Set only where it matters: it keeps the toolkit from remembering a document.
-    if long {
+    // Set only where it matters: it keeps the toolkit from remembering a document. Rows made as
+    // they come into sight are not painted over, so broadcast mode has the table cut instead.
+    if long && !crate::broadcast_view::hiding() {
         markdown.windowed(true)
     } else {
         markdown
