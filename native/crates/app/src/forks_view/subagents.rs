@@ -11,7 +11,7 @@ use talia_native_client::workflows::tool::{Member, Phase};
 use crate::app::fold::place;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::{icons, subagent};
+use crate::{agent_sign, icons, subagent};
 
 /// The deepest indent there is room for.
 const DEPTH: usize = 3;
@@ -233,7 +233,7 @@ fn member_line(
     });
     let of = workflow.record.as_deref().unwrap_or_default();
     let instance = subagent::workflow_instance(main, of);
-    let driver = instance.unwrap_or_default();
+    let driver = instance.map_or("", |instance| agent_sign::driver(main, instance));
     let key = format!("subagent-member:{}:{}", workflow.key, member.index);
     // The time or "Cached" is not how it is doing, which the name says.
     let name = format!("{}, {}", member.label, panel::status_label(state));
@@ -315,7 +315,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
             let theirs = theirs.and_then(|(there, id)| there.catalog().provider(id));
             theirs.map_or("", |provider| provider.driver.as_str())
         }
-        None => child.map_or("", |child| child.provider.as_str()),
+        None => instance.map_or("", |instance| agent_sign::driver(main, instance)),
     };
     let attention = child.and_then(|child| match child.state {
         ThreadState::NeedsApproval => Some("Needs approval"),
