@@ -172,6 +172,43 @@ fn a_choice_pressed_twice_answers_only_the_question_it_was_read_for() {
     }
 }
 
+/// Who presses the same key again and again has read the first question alone, however long that
+/// goes on. After a rest a press is for the one that is there now.
+#[test]
+fn a_choice_pressed_again_and_again_answers_one_question() {
+    let mut wrong = Vec::new();
+    for code in [
+        PhysicalKeyCode::Digit1,
+        PhysicalKeyCode::Enter,
+        PhysicalKeyCode::Space,
+    ] {
+        for gap in [0.15, 0.25, 0.4] {
+            let mut runtime = asked();
+            if code == PhysicalKeyCode::Digit1 {
+                runtime.update(|_, tx| tx.blur());
+                settle(&mut runtime);
+            } else {
+                hold(&mut runtime, "choice:1");
+            }
+            press(&mut runtime, code, 0.2);
+            go_on(&mut runtime);
+            assert_eq!(index(&runtime), 1);
+            for _ in 0..8 {
+                press(&mut runtime, code, gap);
+            }
+            let after = done(&runtime);
+            if after != ["Pick 1"] {
+                wrong.push(format!("{code:?}, every {gap} s: {after:?}"));
+                continue;
+            }
+            runtime.frame(0.6);
+            press(&mut runtime, code, 0.1);
+            assert_ne!(done(&runtime), ["Pick 1"], "{code:?}, {gap}: after a rest");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The message that was being written comes back into the field when the question goes.
 fn drafted() -> Runtime<App> {
     let mut runtime = scene("question");
