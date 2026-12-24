@@ -13,6 +13,7 @@ use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY};
 use crate::opened::opened;
 use crate::{icons, pane_view};
@@ -427,7 +428,15 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
         .build(&look.kit)
         .key(WAYS)
         .label(said)
-        .expanded(main.pull_methods_open());
+        .opens_list(
+            main.pull_methods_open(),
+            "pull-methods-menu",
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_pull_methods();
+                }
+            },
+        );
     pane_view::opens(main, WAYS, button)
 }
 
@@ -490,7 +499,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_pull_methods();
             }

@@ -9,6 +9,7 @@ use talia_native_client::saved_views::view_name_error;
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pane_view;
 
@@ -42,7 +43,9 @@ pub fn button<V: ViewsPage>(look: &Look, main: &Main) -> El {
         .role("button")
         .focusable(true)
         .label(label)
-        .expanded(V::menu_open(main))
+        .opens_list(V::menu_open(main), "views-menu", |app: &mut App| {
+            act(app, V::close_menu)
+        })
         .h(32.0)
         .max_w(220.0)
         .px(10.0)
@@ -168,7 +171,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, V::close_menu))
+        .closes(|app: &mut App| act(app, V::close_menu))
         .children(rows)
         .anchored(
             pane_view::way_back(main, BUTTON),

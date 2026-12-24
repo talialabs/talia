@@ -167,6 +167,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let wide = width(main, window);
     col()
         .key("sidebar")
+        .on_key(crate::left::into_card)
         .w(wide)
         .h_full()
         .role("navigation")
@@ -267,6 +268,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
 fn rail(main: &Main, look: &Look) -> El {
     col()
         .key("sidebar")
+        .on_key(crate::left::into_card)
         .w(RAIL)
         .h_full()
         // Without the window's buttons there is nothing to stand below.

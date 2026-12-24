@@ -186,6 +186,7 @@ mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod tab_out;
 mod tab_strip;
 mod tabs;
 mod task_line;

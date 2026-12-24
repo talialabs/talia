@@ -6,6 +6,7 @@ use talia_native_client::pressure::{self, Agent, Hide, KINDS, Kind, Strained};
 
 use crate::app::{App, Main};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pages_view;
 use crate::release_view::foot_button;
@@ -84,7 +85,8 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .on_escape(|app: &mut App, tx: &mut Tx| {
             close(app);
             tx.focus(SIGN, true);
-        });
+        })
+        .closes_when_left(close);
     if let [one] = &shown[..] {
         list = list
             .children(explanations(look, &one.kinds, Some(one)))

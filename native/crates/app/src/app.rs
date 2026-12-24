@@ -342,6 +342,8 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// Whether the last key pressed was Tab.
+    pub(crate) tabbed: bool,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -769,6 +771,7 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            tabbed: false,
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),

@@ -33,7 +33,7 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
 
 /// What a bare key does nothing under, as in the web app (`ComposerPendingUserInputPanel.tsx`,
 /// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR`).
-const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
+pub(crate) const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
 
 /// Those of them that lie beside the conversation for as long as one likes: the sidebar's search
 /// results and what a page asks for in the browser. They count while the keyboard is in them.
@@ -134,7 +134,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !event.mods.cmd && app.main().is_some_and(Main::just_moved) {
         return true;
     }
-    workflows_view::keys::key(app, event, tx)
+    crate::left::into_card(app, event, tx)
+        || workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || surfaces::key(app, event, tx)
         || git_actions::key(app, event)

@@ -142,6 +142,7 @@ pub mod kit;
 mod labs_view;
 mod layout_editor_view;
 mod layout_page_view;
+mod left;
 pub mod limits;
 mod link_card;
 mod link_menu_view;
@@ -630,6 +631,7 @@ fn panes(app: &App, front: &Main, dark: bool, beside: Option<app::PaneId>, room:
     }
     row()
         .key("main-column")
+        .on_key(left::into_card)
         .grow(1.0)
         .min_w(0.0)
         .h_full()
