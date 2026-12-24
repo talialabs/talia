@@ -479,8 +479,13 @@ impl Launched<'_> {
 }
 
 /// `separate` are the runs whose wakes stand on their own: the running one, and the latest
-/// unless it completed (`separateSubagentWakeRunIds`).
-fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) -> Turns<'a> {
+/// unless it completed (`separateSubagentWakeRunIds`). None: every wake does, also one that a fork
+/// inherited, and every last word before one sent in is kept, whatever the provider calls it.
+fn turns<'a>(
+    shown: &'a [Arc<Item>],
+    stamps: &Stamps,
+    separate: Option<&HashSet<&str>>,
+) -> Turns<'a> {
     let key = |run: Option<&'a str>, boundary: usize| match run {
         Some(run) => (Some(run), 0),
         None => (None, boundary),
@@ -531,7 +536,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
         let mut joins = false;
         if let (Some(previous), Some(run), Some(report)) = (previous, run, report)
             && run != previous
-            && !separate.contains(run)
+            && separate.is_some_and(|separate| !separate.contains(run))
             && launched.by(report, previous)
         {
             joins = true;
@@ -574,7 +579,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
         // Narration, and what was superseded, is no answer to keep for a word sent in.
         if matches!(item.kind, Kind::Assistant { .. }) {
             let at = stamp(stamps, item);
-            if at.phase != Phase::Commentary && at.attempt.is_none() {
+            if separate.is_none() || at.phase != Phase::Commentary && at.attempt.is_none() {
                 last_reply = Some(index);
             }
         }
@@ -902,8 +907,8 @@ struct Fold {
     end: TurnEnd,
 }
 
-/// Why a turn's run ended, from its own items and, for the latest one, the run.
-fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, latest: bool) -> Ending {
+/// Why a turn's run ended, from its own items and, where `by_run`, the run's status.
+fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, by_run: bool) -> Ending {
     let of_run =
         || { shown.iter() }.filter(|item| turn.run.is_some() && item.run.as_deref() == turn.run);
     let errors = || {
@@ -915,7 +920,7 @@ fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, latest: b
     if run.is_some_and(|run| run.limited) {
         return Ending::Limited;
     }
-    let status = run.filter(|_| latest).map(|run| run.status);
+    let status = run.filter(|_| by_run).map(|run| run.status);
     if status == Some(RunStatus::Failed) || errors().next().is_some() {
         return if errors().any(|error| error.limit) {
             Ending::Limited
@@ -947,7 +952,7 @@ fn fold_of(
     let times = run.and_then(|id| thread.runs.iter().rfind(|times| times.id == id));
     let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
     let is_latest = run.is_some() && run == latest.map(|times| times.id.as_str());
-    let ending = match ending_of(shown, turn, times, is_latest) {
+    let ending = match ending_of(shown, turn, times, is_latest || !all) {
         // One in which something was stopped, though it went on to its end.
         Ending::Worked if !all && times.is_some_and(|times| times.stop_asked) => Ending::Stopped,
         ending => ending,
@@ -1030,12 +1035,12 @@ fn fold_of(
                 })
             || matches!(
                 item.kind,
-                Kind::Fork { .. }
-                    | Kind::Created { .. }
-                    | Kind::Secret(_)
+                Kind::Fork { .. } | Kind::Secret(_)
                     | Kind::Handoff(_)
                     | Kind::Link(_)
             )
+            // Else its card under the answer stays.
+            || (super::is_created(item) && (all || turn.reply.is_none()))
             || live.contains(&at)
             || kept.contains(&at)
             || matches!(&item.kind, Kind::Error(error) if error.failed)
@@ -1180,16 +1185,17 @@ pub(super) fn rows(
     let all = folds_as == Folds::TurnsAndRunning;
     let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
     // What wakes the agent stays in sight in the other way, so each wake begins a turn.
-    let separate: HashSet<&str> = match all {
-        true => latest
+    let separate: Option<HashSet<&str>> = all.then(|| {
+        { latest.into_iter() }
             .filter(|times| times.status != RunStatus::Completed)
             .map(|times| times.id.as_str())
-            .into_iter()
-            .collect(),
-        false => thread.runs.iter().map(|times| times.id.as_str()).collect(),
-    };
-    let found = turns(shown, &thread.stamps, &separate);
+            .collect()
+    });
+    let found = turns(shown, &thread.stamps, separate.as_ref());
     let mut folds: Vec<Fold> = Vec::new();
+    // Under a turn stands a card for each thread it made, by the last item of the turn.
+    let mut cards: HashMap<usize, Vec<Row>> = HashMap::new();
+    let mut only_cards: HashSet<usize> = HashSet::new();
     // "Zen" has nothing to fold.
     if calls != Calls::Zen {
         // The turn under way, and what has woken it, is not folded.
@@ -1210,7 +1216,7 @@ pub(super) fn rows(
             retained(&entries, &mut kept);
         }
         if shown.len() != thread.items.len() {
-            let whole = turns(&thread.items, &thread.stamps, &separate);
+            let whole = turns(&thread.items, &thread.stamps, separate.as_ref());
             for turn in &whole.turns {
                 let entries = told(turn, |at| {
                     let item = &thread.items[at];
@@ -1230,6 +1236,17 @@ pub(super) fn rows(
             let at_work = turn.run.is_some_and(|run| unfolded.contains(run));
             if at_work || turn.streaming {
                 continue;
+            }
+            if let Some((reply, &last)) = turn.reply.zip(turn.entries.last()).filter(|_| !all) {
+                let created = { turn.entries.iter() }
+                    .copied()
+                    .filter(|&at| super::is_created(&shown[at]));
+                // What was made after the answer has only its card.
+                only_cards.extend(created.clone().filter(|&at| at > reply));
+                let made: Vec<Row> = created.map(|at| super::card(&shown[at])).collect();
+                if !made.is_empty() {
+                    cards.insert(last, made);
+                }
             }
             folds.extend(fold_of(
                 thread,
@@ -1280,32 +1297,35 @@ pub(super) fn rows(
         false => attempts::Folds::default(),
     };
     for at in order {
-        if let Some(fold) = lines.get(&at) {
-            rows.push(Row::Fold {
-                key: fold.key.clone(),
-                label: fold.label.clone(),
-                open: fold.open,
-                diff: fold.diff,
-                turn: Some(Box::new(fold.end.clone())),
-            });
+        'item: {
+            if let Some(fold) = lines.get(&at) {
+                rows.push(Row::Fold {
+                    key: fold.key.clone(),
+                    label: fold.label.clone(),
+                    open: fold.open,
+                    diff: fold.diff,
+                    turn: Some(Box::new(fold.end.clone())),
+                });
+            }
+            if collapsed.contains(&at) || only_cards.contains(&at) {
+                break 'item;
+            }
+            if let Some(line) = replaced.lines.get(&at) {
+                rows.push(line.clone());
+            }
+            if calls != Calls::Zen && found.completed.contains(&at) {
+                break 'item;
+            }
+            if replaced.shut.contains(&at) {
+                break 'item;
+            }
+            // What a retry sends again is above already, under the failed run.
+            if matches!(shown[at].kind, Kind::User { retried: true, .. }) {
+                break 'item;
+            }
+            rows.push(Row::Item(Arc::clone(&shown[at])));
         }
-        if collapsed.contains(&at) {
-            continue;
-        }
-        if let Some(line) = replaced.lines.get(&at) {
-            rows.push(line.clone());
-        }
-        if calls != Calls::Zen && found.completed.contains(&at) {
-            continue;
-        }
-        if replaced.shut.contains(&at) {
-            continue;
-        }
-        // What a retry sends again is above already, under the failed run.
-        if matches!(shown[at].kind, Kind::User { retried: true, .. }) {
-            continue;
-        }
-        rows.push(Row::Item(Arc::clone(&shown[at])));
+        rows.extend(cards.remove(&at).into_iter().flatten());
     }
 }
 

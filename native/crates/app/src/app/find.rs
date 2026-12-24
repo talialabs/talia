@@ -398,8 +398,13 @@ impl Main {
             return;
         }
         // Where each turn's work is folded as one, its line has the run in its key, and so has
-        // the line of a running turn.
-        let shut = item.run.as_deref().and_then(|run| {
+        // the line of a running turn. A turn that was imported has none: its line has what began it.
+        let begins = |one: &&Arc<Item>| matches!(one.kind, Kind::User { .. } | Kind::Wake(_));
+        let turn = item.run.as_deref().or_else(|| {
+            let began = thread.items[..at].iter().rfind(begins)?;
+            Some(began.id.as_str())
+        });
+        let shut = turn.and_then(|run| {
             self.rows.iter().find_map(|entry| match &entry.row {
                 Row::Fold {
                     key,
