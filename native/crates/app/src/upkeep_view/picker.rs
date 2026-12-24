@@ -60,6 +60,7 @@ pub(crate) fn machine_picker(
             if let Some(main) = app.main_mut() {
                 main.close_choice();
             }
+            app.leave_for(id);
             app.settings_of_machine(id, page, tx);
         });
     Some(select.build(&look.kit, layer))

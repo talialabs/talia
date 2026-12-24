@@ -64,6 +64,8 @@ pub(crate) struct Line {
 /// is made until they have.
 pub(crate) struct State {
     moving: Option<Moving>,
+    /// Something of the list is on the pointer, whether or not the list takes it.
+    carried: bool,
     held: Option<(u64, Ahead)>,
     /// What the servers are being told. It goes on also once the list needs holding no longer.
     telling: Option<Telling>,
@@ -85,6 +87,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             moving: None,
+            carried: false,
             held: None,
             telling: None,
             drops: 0,
@@ -190,6 +193,19 @@ impl App {
             .collect()
     }
 
+    /// A row or a heading of the list is picked up, or let go. While one is on the pointer no
+    /// hover card stays up or opens (the web app's `disabled={isDragging}`).
+    pub(super) fn carry(&mut self, carried: bool) {
+        if carried {
+            self.close_thread_card();
+        }
+        self.dragging.carried = carried;
+    }
+
+    pub(crate) fn is_dragging_row(&self) -> bool {
+        self.dragging.carried
+    }
+
     /// Whether a drag can begin.
     pub(crate) fn can_drag(&self) -> bool {
         self.dragging.held.is_none() && self.dragging.telling.is_none()
@@ -260,6 +276,7 @@ impl App {
     /// A row is being dragged. One that can be arranged is fainter in the list meanwhile; any
     /// row can be let go over a message field.
     pub(crate) fn lift_row(&mut self, row: &ThreadDrag) {
+        self.carry(true);
         // In the list by folders a row goes to a message field or onto another folder, and
         // nothing is put in order by hand (`isContextDrag`).
         if self.lists_folders() {
@@ -308,6 +325,7 @@ impl App {
 
     /// The drag ended, wherever it was let go.
     pub(crate) fn end_drag(&mut self) {
+        self.carry(false);
         self.dragging.moving = None;
         self.each_on_window(|app| {
             if let Some(main) = app.main_mut() {
@@ -433,7 +451,8 @@ impl App {
         let every = self.every_row(main);
         let every = borrowed(&every);
         let current = self.shown_server();
-        let toggled = self.toggled_groups();
+        let open =
+            |it: &Listed| *it.server == *current && main.thread_id() == Some(it.row.id.as_str());
         let world = groups::world(
             &shown,
             &every,
@@ -443,7 +462,13 @@ impl App {
                 } else {
                     Part::Active
                 };
-                thread_groups::closed(part, group, toggled)
+                let holds = rows.iter().any(|it| {
+                    let within = it.pinned == (part == Part::Pinned)
+                        && it.group.as_deref() == Some(group)
+                        && it.row.section == Section::Active;
+                    within && open(it)
+                });
+                self.group_closed(main, part, group, holds)
             },
             |it| *it.server == *current && main.thread_id() == Some(it.row.id.as_str()),
             |server| {

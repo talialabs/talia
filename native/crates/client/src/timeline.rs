@@ -933,6 +933,7 @@ mod tests {
             id: id.into(),
             run: Some(run.into()),
             status: Status::Done,
+            ending: None,
             started: Some(1_000),
             completed: Some(3_000),
             kind,

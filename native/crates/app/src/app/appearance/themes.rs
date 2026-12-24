@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::browse::write_over;
 use talia_native_client::themes::{self, Colors, Mode, Theme, color};
 
 use super::theme_search::Search;
@@ -431,10 +432,11 @@ impl App {
             [] => {}
             [path] => match read(path) {
                 Ok(text) => {
-                    adding.read = themes::parse_import(&text).ok();
+                    let read = themes::parse_import(&text);
+                    adding.error = read.as_ref().err().map(|refused| refused.0.clone());
+                    adding.read = read.ok();
                     adding.paste.replace_text(text);
                     adding.file = Some(file_name(path));
-                    adding.error = None;
                     adding.conflicts.clear();
                 }
                 Err(words) => adding.error = Some(words),
@@ -590,26 +592,8 @@ impl App {
         if themes::is_reserved(&theme.id) {
             theme.id = format!("{}-copy", theme.id);
         }
-        // Written beside the file and then put in its place, so that a file that was there stays
-        // whole when this does not work. A link to a file stays a link. The folder is the person's:
-        // a plain `.new` there could be a file of theirs.
-        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-        let mut beside = path.clone().into_os_string();
-        beside.push(".talia-new");
-        let file = theme.file();
-        let written = match std::fs::write(&beside, &file) {
-            // The folder takes no new file: the one of the person's choice is written as it is.
-            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                std::fs::write(&path, &file)
-            }
-            new => new
-                .and_then(|()| std::fs::rename(&beside, &path))
-                .inspect_err(|_| {
-                    let _ = std::fs::remove_file(&beside);
-                }),
-        };
-        match written {
-            Ok(()) => main.notify(Notice::success("Theme exported").lasting(2500)),
+        match write_over(path, theme.file().as_bytes()) {
+            Ok(_) => main.notify(Notice::success("Theme exported").lasting(2500)),
             Err(error) => main.notify(Notice::error("Theme not exported").text(error.to_string())),
         };
     }

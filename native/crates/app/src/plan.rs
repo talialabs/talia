@@ -244,6 +244,7 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
     let list = col()
         .key("plan-actions")
         .surface("menu")
+        .focus_group()
         .label("Plan actions")
         .anchored(anchor, Side::Bottom, Align::End, 4.0)
         .w(210.0)
