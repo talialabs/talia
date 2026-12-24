@@ -1,0 +1,24 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "test",
+  "--locked",
+  "--no-fail-fast",
+  "-p",
+  "talia-native",
+  "--test",
+  "it",
+  "--",
+  "parts_only",
+  "changes::the_base_of_the_branch_is_chosen_from_its_refs",
+  "usage::agents_that_may_not_be_read_are_asked_about",
+  "spread::",
+  "appearance::",
+  "focus::",
+  "menu_clicks::a_list_that_stays_open_leaves_the_caret_in_its_search"
+ ],
+ "env": {},
+ "build": false
+}

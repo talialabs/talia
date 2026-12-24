@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# The build folder of `rewrite` for whoever compiles something close to it: with the compiled workspace crates and the
+# compiler's own incremental state, which GitHub's caches (rust-cache) leave out. As artifacts: caches are seen by one
+# branch only and have room for 10 GB.
+#   scripts/ci-warm get <area>            unpacks the newest one that fits. Exit code 1: there is none
+#   scripts/ci-warm pack <area> <folder>  packs the one here into <folder>/warm.tar.zst (warm.yml)
+#   scripts/ci-warm name <area>
+# Areas: native, server (what builds and tests need), native-check, server-check (what check and clippy need: less than half as much to fetch).
+# Cargo compiles a crate again when a source file is younger than the last build, and a checkout is always younger. So the
+# files whose text is the same as when it was built get an old time.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+area=$2 target=target
+[ "${area%-check}" != native ] || target=native/target
+# Not the lock file: cargo compiles anew what another version of a dependency touches, and most branches differ a little there.
+name() {
+  { rustc --version; cat rust-toolchain.toml; uname -m; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"
+}
+case $1 in
+  name) name ;;
+  get)
+    mkdir -p "${RUNNER_TEMP:?}/warm"
+    scripts/ci-kept get "$(name)" "$RUNNER_TEMP/warm" || exit 1
+    tar --zstd -xf "$RUNNER_TEMP/warm/warm.tar.zst" -C / && rm "$RUNNER_TEMP/warm/warm.tar.zst"
+    # What did not change since: an old time. All others keep that of the checkout, which is now.
+    git ls-files -s | sort > "$RUNNER_TEMP/now"
+    comm -12 "$RUNNER_TEMP/now" "$target/.sources" | cut -f2- | tr '\n' '\0' | xargs -0 -r touch -h -d 2020-01-01
+    echo "$(comm -23 "$RUNNER_TEMP/now" "$target/.sources" | wc -l) files differ from the warm build folder, which is $(cat "$target/.age") builds old" ;;
+  pack)
+    git ls-files -s | sort > "$target/.sources"
+    echo $(($(cat "$target/.age" 2>/dev/null || echo 0) + 1)) > "$target/.age"
+    # Finished programs are linked again in seconds and are most of the bytes.
+    find "$target" -type f -executable ! -name '*.so' ! -name 'build[-_]script*' -size +1M -delete
+    here=()
+    for one in "$PWD/$target" ~/.cargo/registry/index ~/.cargo/registry/cache ~/.cargo/git; do [ ! -e "$one" ] || here+=("${one#/}"); done
+    du -sh "${here[@]/#//}"
+    mkdir -p "$3"
+    tar -C / -cf - "${here[@]}" | zstd -T0 -3 -q -o "$3/warm.tar.zst"
+    ls -la "$3" ;;
+  *) exit 2 ;;
+esac
