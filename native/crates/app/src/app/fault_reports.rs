@@ -18,7 +18,10 @@ pub struct Failure {
 
 #[derive(Default)]
 pub struct State {
-    asking: bool,
+    /// Which question for the list is the newest: only its answer counts, as an older one does not
+    /// know of a report that was sent since. None is on its way at 0.
+    asking: u64,
+    last: u64,
     reports: Option<Reports>,
     problem: Option<String>,
     /// The report whose whole text is in view.
@@ -62,25 +65,28 @@ impl Main {
         if self.settings_page() != Some(Page::Reports) {
             self.fault_reports = State {
                 visit: self.fault_reports.visit + 1,
+                last: self.fault_reports.last,
                 ..State::default()
             };
-        } else if self.fault_reports.reports.is_none() && self.fault_reports.problem.is_none() {
+            return;
+        }
+        let page = &self.fault_reports;
+        if page.reports.is_none() && page.problem.is_none() && page.asking == 0 {
             self.read_reports();
         }
     }
 
     pub fn read_reports(&mut self) {
-        if self.fault_reports.asking {
-            return;
-        }
-        self.fault_reports.asking = true;
-        let visit = self.fault_reports.visit;
+        let page = &mut self.fault_reports;
+        page.last += 1;
+        page.asking = page.last;
+        let asked = page.last;
         self.call(rules::list(), move |main, answer| {
             let page = &mut main.fault_reports;
-            if page.visit != visit {
+            if page.asking != asked {
                 return;
             }
-            page.asking = false;
+            page.asking = 0;
             match answer {
                 Ok(answer) => main.show_reports(&answer),
                 Err(refusal) => page.problem = Some(refusal.text),

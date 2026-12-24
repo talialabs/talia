@@ -30,7 +30,7 @@ pub(crate) fn page(look: &Look, main: &Main, now: i64) -> El {
         );
         return section
             .child(alert(look, problem))
-            .child(row().child(again));
+            .child(row().key("reports-foot").child(again));
     }
     let Some(list) = main.fault_reports() else {
         return section.child(words(look, "Reading the reports…").role("status"));
@@ -131,7 +131,12 @@ fn whole(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
             .child(words(look, "This exact text will be public:"))
             .child(exact(look, public))
             .children(failure(look, main, &one.id))
-            .child(row().justify_end().child(press(look, main, list, one))),
+            .child(
+                row()
+                    .key("report-foot")
+                    .justify_end()
+                    .child(press(look, main, list, one)),
+            ),
         State::Held(why) => part
             .child(said(look, &one.actual))
             .child(words(look, format!("It cannot be sent. {why}"))),

@@ -86,9 +86,18 @@ fn a_report_is_sent_with_the_text_in_view_by_one_press() {
         lists + 1,
         "the list is read anew"
     );
+    // An answer from before the press comes late: it does not know that the report was sent.
+    let old = asked(&runtime, LIST)[0].0;
     let mut list = reports();
     list["reports"][0]["sentAt"] = "2026-12-21T12:00:00.000Z".into();
     list["reports"][0]["issue"] = issue.into();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: old,
+        answer: Ok(json!({"repository": "x", "perDay": 5, "left": 5, "more": 0, "reports": []})),
+    });
+    settle(&mut runtime);
+    assert!(there(&runtime, "report-picture"));
     answer(&mut runtime, LIST, Ok(list));
     assert!(!there(&runtime, "report-send"));
     assert!(there(&runtime, "report-issue"));
