@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# ci-test   may the green of a run be trusted? The rules of scripts/ci-plan and scripts/ci-result for `rewrite`, tried in a few seconds
+# in a checkout of its own. First step of .github/workflows/task.yml.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+top=$PWD work=$(mktemp -d)
+trap 'git worktree remove --force "$work/tree" 2>/dev/null; rm -rf "$work"' EXIT
+git worktree add -q --detach "$work/tree" HEAD
+cp scripts/ci-plan scripts/ci-result "$work/tree/scripts/"
+cd "$work/tree"
+rm -f .github/task.json
+failed=0
+is() { if [ "$2" = "$3" ]; then echo "ok      $1"; else echo "error: $1: $2, expected $3"; failed=1; fi; }
+plan() { # <ref>: "all", "a part" or "refused"
+  : > "$work/out"
+  if ! GITHUB_REF=$1 GITHUB_OUTPUT=$work/out scripts/ci-plan 2> "$work/said"; then
+    if [ -s "$work/out" ]; then echo "refused, but with a plan"; else echo refused; fi
+  elif grep -qx everything=true "$work/out"; then echo all; else echo "a part"; fi
+}
+result() { # <ref> <NEEDS>
+  if GITHUB_REF=$1 NEEDS=$2 GITHUB_REPOSITORY=x GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1 PATH="$work/bin:$PATH" scripts/ci-result > "$work/said"; then echo green; else echo red; fi
+}
+is "a push to rewrite" "$(plan refs/heads/rewrite)" all
+is "a push to main" "$(plan refs/heads/main)" all
+# The same plan for both.
+plan refs/heads/rewrite > /dev/null && cp "$work/out" "$work/of-rewrite" && plan refs/heads/main > /dev/null
+is "main asks for what rewrite asks for" "$(cmp -s "$work/out" "$work/of-rewrite" && echo same || echo other)" same
+here=$(git rev-parse HEAD)
+echo "{\"commit\": \"$here\", \"base\": \"$here\", \"all\": false}" > .github/task.json
+is "a task" "$(plan refs/heads/ci-task/one)" "a part"
+is "a task's file on rewrite" "$(plan refs/heads/rewrite)" refused
+is "a task's file on main" "$(plan refs/heads/main)" refused
+echo '{"all": true}' > .github/task.json
+is "also one that asks for everything" "$(plan refs/heads/rewrite)" refused
+echo 'no json' > .github/task.json
+is "also one that nobody can read" "$(plan refs/heads/rewrite)" refused
+
+mkdir "$work/bin" && printf '#!/bin/sh\necho "{}"\n' > "$work/bin/gh" && chmod +x "$work/bin/gh"
+# Every part as task.yml names them, all green, then changed by a jq expression.
+parts=$(sed -n 's/^    needs: \[\(plan, lint.*\)\]$/\1/p' "$top/.github/workflows/task.yml")
+[ -n "$parts" ] || { echo "error: task.yml: the needs of the job result were not found"; failed=1; }
+needs() {
+  jq -cn --arg parts "$parts" '($parts | split(", ") | map({key: ., value: {result: (if . == "crates" or . == "chosen" then "skipped" else "success" end)}}) | from_entries)
+    | .plan.outputs.everything = "true" | '"$1"
+}
+task=refs/heads/ci-task/one
+for name in rewrite main; do
+  line=refs/heads/$name
+  is "all ran, $name" "$(result $line "$(needs .)")" green
+  for part in plan lint server archive test walk parity native-build native crates chosen; do
+    is "$part is not in task.yml, $name" "$(result $line "$(needs "del(.[\"$part\"])")")" red
+  done
+  for part in plan lint server archive test walk parity native-build native; do
+    is "$part was skipped, $name" "$(result $line "$(needs ".[\"$part\"].result = \"skipped\"")")" red
+    is "$part failed, $name" "$(result $line "$(needs ".[\"$part\"].result = \"failure\"")")" red
+  done
+  is "a part was stopped, $name" "$(result $line "$(needs '.walk.result = "cancelled"')")" red
+  is "a part that nobody knows, $name" "$(result $line "$(needs '.more = {result: "success"}')")" red
+  is "a task's form instead of all, $name" "$(result $line "$(needs '.chosen.result = "success"')")" red
+  is "only a part was asked for, $name" "$(result $line "$(needs '.plan.outputs.everything = "false"')")" red
+  is "nothing was said of it, $name" "$(result $line "$(needs 'del(.plan.outputs)')")" red
+done
+is "only a part was asked for, a task" "$(result $task "$(needs '.plan.outputs.everything = "false" | .walk.result = "skipped" | .chosen.result = "success"')")" green
+is "a task's test failed" "$(result $task "$(needs '.plan.outputs.everything = "false" | .crates.result = "failure"')")" red
+cd "$top"
+exit $failed

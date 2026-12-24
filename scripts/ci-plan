@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""ci-plan   what .github/workflows/task.yml has to run for a commit: one `name=value` a line, for $GITHUB_OUTPUT.
+
+.github/task.json, which bin/ci-task puts into the commit it pushes, says what is asked for:
+  {"commit": the agent's own commit, "base": what it is compared with, "all": false,
+   "walk": [words of a step], "parity": [scenario], "tests": [words in the names of the native app's tests]}
+Without that file (a push to `rewrite` or main, a pull request) it is everything.
+On `rewrite` and main nobody may ask for less: the green of such a run decides what is signed. A task's commit that got there
+by mistake brings the file with it, and then this fails."""
+import json, os, re, subprocess, sys
+
+TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
+# More crates than this are built once and tested on several machines.
+FEW = 6
+
+
+def git(*a):
+    return subprocess.run(["git", *a], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+LINES = ("refs/heads/rewrite", "refs/heads/main")
+if os.environ.get("GITHUB_REF") in LINES and os.path.lexists(".github/task.json"):
+    sys.exit("error: .github/task.json is on this branch, where every run checks everything: a task's commit was merged. Take the file out.")
+try:
+    ask = json.load(open(".github/task.json"))
+except OSError:
+    ask = {"all": True}
+everything = ask.get("all", False)
+out = {}
+words = []
+if everything:
+    changed = []
+    scope = "--workspace"
+    native = True
+else:
+    changed = git("diff", "--no-renames", "--name-only", ask["base"], ask["commit"]).splitlines()
+    listed = subprocess.run(
+        ["scripts/check-changed.sh", "--base", ask["base"], "--dependents", "--list"],
+        check=True, stdout=subprocess.PIPE, text=True).stdout
+    names = re.search(r"^checking: (.*)$", listed, re.M)
+    scope = "--workspace" if "whole workspace" in listed else " ".join(f"-p {n}" for n in names[1].split()) if names else ""
+    # The app is made of these crates of the server's workspace too, and reads its contract.
+    native = any(re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc)/|crates/talia-thread-stream/src/command_output/", p)
+                 for p in changed)
+    modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")} - {"main"}
+    for path in changed:
+        m = re.match(r"native/crates/app/(?:tests/it|src/app|src)/([^/.]+)", path)
+        name = m and re.sub(r"_(view|scenes)$", "", m[1])
+        if name in modules and f"{name}::" not in words:
+            words.append(f"{name}::")
+    words += [w for w in ask.get("tests", []) if w not in words]
+    native = native or bool(ask.get("tests"))
+    # `--tests all`: the app is changed all over, as when a lead joins several branches.
+    if "all" in words:
+        words = ["all"]
+crates = len(scope.split()) // 2
+wide = scope == "--workspace" or crates > FEW
+walk, parity = ask.get("walk", []), list(ask.get("parity", []))
+# What every kind of agent shares, a change of one crate breaks for all of them, unseen by that crate's own tests (Dec 22 and 23).
+SHARED = [
+    (r"crates/talia-(providers|maintenance|install)/", ["38-codex-account-calls", "44-codex-provider", "50-opencode-providers"]),
+    (r"crates/talia-(mcp|sessions|timeline|fold)/src/", ["19-antigravity-turn", "51-opencode-thread", "54-fx-thread", "66-muse-thread", "69-antigravity-undo"]),
+]
+for paths, scenarios in SHARED:
+    if any(re.match(paths, p) for p in changed):
+        parity += [s for s in scenarios if not {s, s[:2]} & set(parity) and os.path.exists(f"parity/scenarios/{s}.mjs")]
+rust = [a for a, on in (("server", scope), ("native", native)) if on]
+out["lint"] = rust
+out["scope"] = scope
+out["few"] = bool(scope) and not wide
+out["wide"] = wide
+out["test_parts"] = list(range(1, TEST_PARTS + 1))
+out["walks"] = list(range(1, WALKS + 1)) if everything else []
+out["parity_parts"] = [f"{i}/{PARITY_PARTS}" for i in range(1, PARITY_PARTS + 1)] if everything else []
+out["chosen"] = bool(walk or parity) and not everything
+out["walk"] = "\n".join(walk)
+out["parity"] = "\n".join(parity)
+out["native"] = native
+if everything:
+    words = ["all"]
+# All in six parts; for a task the tests of what it changed on as many machines as their time asks for.
+if words == ["all"]:
+    parts = NATIVE_PARTS
+else:
+    slow = [line.split() for line in open("scripts/ci-slow-tests") if line[0].isdigit()]
+    seconds = 30 * len(words) + sum(int(s) for s, name in slow if any(name.startswith(w) if w.endswith("::") else w in name for w in words))
+    parts = min(NATIVE_PARTS, 1 + seconds // 400)
+out["native_parts"] = [f"{i}/{parts}" for i in range(1, parts + 1)]
+out["native_tests"] = " ".join(words)
+out["server"] = bool(out["native"] or out["walks"] or out["chosen"])
+out["everything"] = everything
+with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
+    for name, value in out.items():
+        if name in ("walk", "parity"):
+            f.write(f"{name}<<END-OF-{name}\n{value}\nEND-OF-{name}\n")
+        else:
+            f.write(f"{name}={value if isinstance(value, str) else json.dumps(value)}\n")
+print(f"changed files: {len(changed) if changed else 'all'}; server: {scope or 'nothing'}; native: "
+      f"{'nothing' if not native else 'everything' if everything else 'lint, client, library, a trial and ' + (' '.join(words) or 'no named test') + f' in {parts} parts'}", file=sys.stderr)

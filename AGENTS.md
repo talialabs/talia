@@ -34,19 +34,21 @@ Compare against upstream, not against your own reading: run upstream's own code 
 
 ## Machine rules
 
-The machine is shared, and another job on it has priority.
+The user works on this machine all day, so it does only quick checks; everything that takes long runs on GitHub (docs/ci.md).
 
-- Put `scripts/heavy` in front of every build, test run, clippy run and install (`scripts/heavy cargo nextest run -p talia-json`). It limits how many run at once and freezes them while another job needs the machine. "waiting for a free slot" and "on hold" are normal: wait, do not work around it. This replaces `offload` in this repository.
-- While you work, build and test only your own crate, and preferably single tests. Never use `--workspace`. Before you report, run `cargo fmt -p <crate>` and `scripts/check-changed.sh` once.
-- Do other useful work while a long check runs in the background. No sleep loops.
+- Put `scripts/heavy` in front of every cargo command and install; it sends each where it belongs. Here, on four cores: `cargo fmt`, `cargo check` and clippy of the crate you work on, the tests that only read source. On GitHub, by itself, also with what you have not committed: every other test and every build. The command waits (1 minute for a small crate, 3 to 5 for the native app), prints the result and ends with its exit code; a program that was built comes back into `target/`, and `cargo run` starts it here.
+- Exit code 75: it could not be done there, and nothing ran. 64: not a command for `heavy`; it says which one to use. 4: no test has that name.
+- `TALIA_HERE=1` keeps a command on this machine. Only for what GitHub cannot do (a login, an app that is not public), and say so in your report. Never for a build.
+- One command per call, no `sh -c "cargo ... && cargo ..."`. While you work, only your own crate and preferably single tests.
+- When your task is finished: commit, then `~/talia-restart/bin/ci-task`. It comes back at once with the address of the run: lint, the tests of what you changed and of what depends on it. Add `--tests "keys:: threads::"` (the native app), `--walk "<words of a step>"`, `--parity <scenario>` for what your change touches. `ci-task result` says green or red and prints only the failures; go on with other work or end your turn meanwhile. No sleep loops.
 - Kill every process you started, by its process id. Keep temporary files in one directory of your own (`export TMPDIR=...` for walks and `parity/run`) and delete only that one. Never delete by a pattern in `/tmp`, and never `pkill -f` a script's name: others run the same tools. When your work is committed, delete your worktree's `target/`.
 
 ## Git
 
 - Work in your own worktree on a branch named after your task. Commit small, described steps; uncommitted work is lost.
-- Do not push, open pull requests or ask anyone for review. The coordinator merges. One exception, which the user allowed: `~/talia-restart/bin/final` pushes your commit to a `ci/` branch, after a scan for private words, so that GitHub runs the big checks.
+- Do not push, open pull requests or ask anyone for review. The coordinator merges. One exception, which the user allowed: `scripts/heavy` and `~/talia-restart/bin/ci-task` push your work to a `ci-cmd/` or `ci-task/` branch, after a scan for private words, so that GitHub runs the checks.
 - Never post or send anything outside this machine (chat apps, issues, comments, email), even if you have a tool that can.
-- Before your final check, `git merge rewrite` and resolve conflicts.
+- Before your final check, `git merge next` and resolve conflicts.
 - What you built goes into `docs/design/as-built/<crate>.md`: short, what exists, what is missing, what surprised you.
 - Read large upstream files in the ranges you need, not whole: your context is what limits you. When it has been summarised a third time, finish the step you are on, commit what passes, report PARTIAL and list the rest. Do not stop before that, and never while the main path of your task is missing.
 
