@@ -458,15 +458,13 @@ fn a_merged_branch_is_deleted_and_the_change_reverted_on_a_real_server() {
     real.reads("This deletes feature/one from Acme/App.");
     assert!(real.github.sent("DeletePullRequestBranch").is_none());
     BRANCH_MOVED.store(true, Ordering::SeqCst);
-    let asked = std::time::Instant::now();
-    until(&mut real.runtime, "a moment", |_| {
-        asked.elapsed() > Duration::from_millis(600)
-    });
+    real.a_moment();
     real.press("pull-do:delete-branch");
     real.reads("The source branch has new commits and was not deleted.");
     assert!(real.github.sent("DeletePullRequestBranch").is_none());
 
     BRANCH_MOVED.store(false, Ordering::SeqCst);
+    real.a_moment();
     real.twice("pull-do:delete-branch");
     let sent = real.sent("DeletePullRequestBranch");
     assert_eq!(
@@ -478,10 +476,7 @@ fn a_merged_branch_is_deleted_and_the_change_reverted_on_a_real_server() {
     real.press("pull-do:revert");
     real.reads("takes #7 (feature/one) out of main.");
     assert!(real.github.sent("RevertPullRequest").is_none());
-    let asked = std::time::Instant::now();
-    until(&mut real.runtime, "a moment", |_| {
-        asked.elapsed() > Duration::from_millis(600)
-    });
+    real.a_moment();
     real.press("pull-do:revert");
     let sent = real.sent("RevertPullRequest");
     assert_eq!(sent["variables"], json!({"pullRequestId": "PR_7"}));
@@ -531,10 +526,7 @@ fn waiting_workflows_are_approved_on_a_real_server() {
     real.press("pull-do:approve-workflows");
     real.reads("This lets 1 workflow run of feature/one at 1111111 run");
     assert!(real.github.sent(APPROVE).is_none());
-    let asked = std::time::Instant::now();
-    until(&mut real.runtime, "a moment", |_| {
-        asked.elapsed() > Duration::from_millis(600)
-    });
+    real.a_moment();
     real.press("pull-do:approve-workflows");
     real.sent(APPROVE);
     until(&mut real.runtime, "nothing left to approve", |runtime| {
@@ -552,10 +544,7 @@ fn workflows_are_not_approved_past_a_head_that_moved() {
     real.press("pull-do:approve-workflows");
     real.reads("at 1111111 run");
     HEAD_MOVED.store(true, Ordering::SeqCst);
-    let asked = std::time::Instant::now();
-    until(&mut real.runtime, "a moment", |_| {
-        asked.elapsed() > Duration::from_millis(600)
-    });
+    real.a_moment();
     real.press("pull-do:approve-workflows");
     real.reads(&format!("The head is now {OTHER}, not {HEAD}."));
     assert!(real.github.sent(APPROVE).is_none());

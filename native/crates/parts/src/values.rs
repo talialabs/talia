@@ -187,6 +187,53 @@ pub const DIMMED: f32 = 0.64;
 /// `refurnish, apps/web/src/components/ui/switch.tsx:31`
 pub const MIXED: f32 = 0.7;
 
+// A surface that changes its size: the pill above the composer.
+
+/// Its width glides; so does the way it comes from.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:52`
+pub const GROW_WIDE: f32 = 0.26;
+
+/// Its height glides.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:58`
+pub const GROW_HIGH: f32 = 0.24;
+
+/// Its corner turns.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:59`
+pub const GROW_CORNER: f32 = 0.22;
+
+/// It fades in.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:55`
+pub const SURFACE_SEEN: f32 = 0.15;
+
+/// It goes.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:68`
+pub const SURFACE_GONE: f32 = 0.14;
+
+/// How far below its place it comes from and goes to.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:64`
+pub const SURFACE_LOWER: f32 = 3.0;
+
+/// How small it is there.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:64`
+pub const SURFACE_SMALLER: f32 = 0.94;
+
+/// What is new in it fades in.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:388`
+pub const NEW: f32 = 0.18;
+
+/// How far below its place what is new comes from.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:394`
+pub const NEW_LOWER: f32 = 2.0;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -254,6 +301,14 @@ pub fn slide(time: f32) -> Curve {
     Curve::tween(time, Easing::cubic(0.22, 1.0, 0.36, 1.0))
 }
 
+/// A surface that changes its size.
+///
+/// `refurnish, apps/web/src/components/chat/ComposerActivityPill.css:52`
+#[must_use]
+pub fn glide(time: f32) -> Curve {
+    Curve::tween(time, Easing::cubic(0.2, 0.8, 0.2, 1.0))
+}
+
 /// The dash of a checkbox, on a square of 24.
 ///
 /// `refurnish, apps/web/src/components/ui/checkbox.tsx:48`
@@ -289,4 +344,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 0d6d020262953b4b4b01e8f53911a57cafb37c9eb97c8bb1be2294a7176c141e
+// ff593d93a89de724bc6ab99680d0e5d760aca0e315c3ed010be05660706fbf5d

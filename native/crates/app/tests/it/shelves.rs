@@ -170,3 +170,27 @@ fn a_snoozed_row_says_when_it_wakes() {
         .collect();
     assert_eq!(said, ["Snoozed until 3h"]);
 }
+
+/// A closed shelf is a heading alone, also one of a single thread: a screen reader is told of a
+/// list only while there is a row in it.
+#[test]
+fn the_shelves_are_a_list_only_while_one_shows_a_row() {
+    fn role(runtime: &Runtime<App>) -> &'static str {
+        let all = runtime.elements();
+        let shelves = all.iter().find(|one| one.key.as_deref() == Some("shelves"));
+        shelves.expect("the shelves").role
+    }
+    let mut runtime = scene("several");
+    let all = runtime.elements();
+    let one = |name: &str| name == "Settled, 1";
+    assert!(
+        all.iter()
+            .any(|it| it.accessible_name.as_deref().is_some_and(one))
+    );
+    assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(false));
+    assert_ne!(role(&runtime), "list");
+    press(&mut runtime, "Settled");
+    assert_eq!(role(&runtime), "list");
+    press(&mut runtime, "Settled");
+    assert_ne!(role(&runtime), "list");
+}

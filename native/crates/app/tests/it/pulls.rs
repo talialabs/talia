@@ -16,6 +16,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::issues::{GitHub, scripted_gh};
 use crate::server::{now, until};
+use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
@@ -435,6 +436,7 @@ fn a_merge_beside_the_list_is_of_the_chosen_one_and_its_question_ends_with_it() 
     assert!(!says(&runtime, QUESTION));
 
     // The page is left and come back to.
+    wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "pull-merge");
     assert!(says(&runtime, QUESTION));
     let main = runtime.state.main_mut().expect("the main screen");
@@ -444,8 +446,10 @@ fn a_merge_beside_the_list_is_of_the_chosen_one_and_its_question_ends_with_it() 
     assert!(!says(&runtime, QUESTION));
 
     // Confirmed, it is this one that is merged, and the list is read again.
+    wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "pull-merge");
-    PASSED.store(500, SeqCst);
+    PASSED.store(800, SeqCst);
+    wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "pull-merge");
     heard(&mut runtime, "pullRequests.invalidate", Value::Null);
     heard(&mut runtime, "pullRequests.detail", pulls_scenes::detail());

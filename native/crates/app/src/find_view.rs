@@ -322,9 +322,7 @@ impl Offer {
         match self {
             Self::Add => {
                 close(app);
-                if let Some(main) = app.main_mut() {
-                    main.open_add_project();
-                }
+                app.add_project();
             }
             Self::All => {
                 close(app);

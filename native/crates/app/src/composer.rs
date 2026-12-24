@@ -197,10 +197,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::background_view::lines(look, main, app.now))
         .children(task_line_view::view(look, main, narrow))
         .children(queue_view::view(look, main))
+        .children(attachments::kept(look, main))
         .children(
-            (main.thread_id())
-                .filter(|_| main.editing_queued().is_none())
-                .and_then(|thread| attachments::view(look, main, thread)),
+            (main.edit_files())
+                .or_else(|| main.thread_id().map(str::to_owned))
+                .and_then(|key| attachments::view(look, main, &key)),
         )
         .children(ask::panel(look, main, app.in_field))
         .children(notice)
@@ -238,11 +239,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .items_end()
                         .children(crate::ways_view::suggestion(look, main))
                         .children(compaction(look, main))
-                        .children(
-                            main.editing_queued()
-                                .is_none()
-                                .then(|| attach(look, main, is_there)),
-                        )
+                        .child(attach(look, main, is_there))
                         .children(dictation_view::button(
                             look,
                             main,
@@ -634,6 +631,8 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let missing = (!editing && main.missing_folder().is_some()).then_some(MISSING);
     let held = missing.or(held);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
+    // An edit is saved once what it adds is at the server.
+    let adding = main.edit_is_adding();
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
@@ -641,7 +640,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = has_words && connected && !failed && held.is_none() && !asked && !moved;
     let blocked = main.keys_block();
     let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
-    let can = can && blocked.is_none();
+    let can = can && blocked.is_none() && !adding;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let by_default = main.follow_up_queues(false);
     // With ⌘ (Ctrl) held the button shows what a click does then (`watchModifier`).

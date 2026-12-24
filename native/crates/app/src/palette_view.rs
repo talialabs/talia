@@ -223,7 +223,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     match command {
         Command::NewThread(project) => main.new_thread_in(&project),
-        Command::AddProject => main.open_add_project(),
+        Command::AddProject => app.add_project(),
         Command::WithoutProject => {
             main.new_without_project();
         }
@@ -289,7 +289,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Menu(thread, item) => main.title_action(&thread, item),
         Command::AutoSettle(thread, enabled) => main.set_auto_settle(&thread, enabled),
         Command::Subagents => main.open_surface(Surface::Subagents),
-        Command::NewProject => main.open_new_project(),
+        Command::NewProject => app.new_project(),
         // The dialog is one of the settings.
         Command::UseElsewhere => {
             main.open_settings(Settings::Access);

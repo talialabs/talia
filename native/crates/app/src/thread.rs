@@ -298,7 +298,6 @@ pub(crate) fn row_at(
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
-    let before = index.checked_sub(1).and_then(|at| main.rows.get(at));
     let around = match &entry.row {
         Row::Item(item) => match &item.kind {
             Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
@@ -322,7 +321,6 @@ pub(crate) fn row_at(
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
-        joined: before.is_some_and(|before| rows::is_own(&before.row)),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -361,7 +359,7 @@ pub(crate) fn row_at(
         entry.version,
         (dark, shown.look.math, shown.look.stamp, written),
         now,
-        (tight, shown.joined),
+        tight,
         (
             drawn,
             around.clone(),
@@ -440,7 +438,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     match row {
         Row::Member(_) => 28.0,
         Row::Viewed { .. } => 176.0,
-        Row::Group { .. } => 32.0,
+        Row::Group { .. } => 36.0,
         Row::Item(item) => match &item.kind {
             Kind::User {
                 text, attachments, ..

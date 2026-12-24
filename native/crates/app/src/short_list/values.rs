@@ -14,6 +14,8 @@ pub(super) const CORNER: f32 = 8.0;
 pub(super) const CORNER_LESS: f32 = 2.0;
 /// The room between Pinned and the first group, where a group is pinned. `SidebarListMarkers.tsx:91`.
 pub(super) const AFTER_PINNED: f32 = 18.0;
+/// The list fades out so far towards an edge it runs on past. `sidebar.tsx:834`.
+pub(super) const FADE: f32 = 12.0;
 
 // A heading of a section.
 
@@ -103,6 +105,8 @@ pub(super) const BADGES_GAP: f32 = 6.0;
 pub(super) const BADGES_INK: f32 = 0.8;
 /// In seconds. `classicLayout.css:963`.
 pub(super) const BADGES_FADE: f32 = 0.1;
+/// In the dark a selected row has so much of the open one's ground. `index.css:1501`.
+pub(super) const SELECTED_PART: f32 = 0.636;
 
 // What stands at the end of the title.
 
