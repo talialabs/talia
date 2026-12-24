@@ -13,6 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::{Access, Section, ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
+use talia_native_client::threads::snooze;
 use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
@@ -887,6 +888,70 @@ fn a_time_of_ones_own_is_typed_in_the_dialog() {
     settle(&mut runtime);
     assert!(runtime.find("snooze-dialog").is_none());
     assert_eq!(commands(&runtime).len(), 1);
+}
+
+#[test]
+fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
+    let mut runtime = scene("tools");
+    let open = |runtime: &mut Runtime<App>| {
+        right_click(runtime, "t1");
+        choose(runtime, "Snooze");
+        choose(runtime, "Custom…");
+    };
+    let until = |runtime: &Runtime<App>, at: usize| {
+        let sent = commands(runtime);
+        assert_eq!(sent.len(), at + 1);
+        millis(sent[at]["snoozedUntil"].as_str().expect("a time"))
+    };
+    let hour = 3_600_000;
+
+    // Two hours when it opens; a button each way, and Up and Down in a field.
+    open(&mut runtime);
+    for step in ["days-more", "hours-less", "minutes-less"] {
+        runtime.click(&format!("snooze-{step}"));
+        settle(&mut runtime);
+    }
+    runtime.click("snooze-minutes");
+    for key in [Key::Up, Key::Up, Key::Down] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let length = 25 * hour + 60_000;
+    assert_eq!(until(&runtime, 0), Some(scenes::NOW + length));
+
+    // The cross closes it and sends nothing.
+    open(&mut runtime);
+    runtime.click("snooze-close");
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_none());
+    assert_eq!(commands(&runtime).len(), 1);
+
+    // The day is picked in a calendar; the time is an hour from now.
+    open(&mut runtime);
+    let by_date = runtime.elements().iter().find_map(|one| {
+        let entry = one.accessible_name.as_deref() == Some("Date and time");
+        entry.then(|| one.path.clone())
+    });
+    runtime.click(&by_date.expect("the other way"));
+    settle(&mut runtime);
+    let (year, month, day) = snooze::today(scenes::NOW).expect("a day");
+    assert!(said(&runtime, &snooze::day_words((year, month, day))));
+    runtime.click("snooze-date");
+    settle(&mut runtime);
+    let later = (year, month, day + 2);
+    runtime.click(&format!(
+        "snooze-calendar-day-{year:04}-{month:02}-{:02}",
+        later.2
+    ));
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-calendar-grid").is_none());
+    assert!(said(&runtime, &snooze::day_words(later)));
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    assert_eq!(until(&runtime, 1), Some(scenes::NOW + 49 * hour));
+    assert!(runtime.find("snooze-dialog").is_none());
 }
 
 #[test]

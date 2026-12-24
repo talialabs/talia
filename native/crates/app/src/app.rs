@@ -280,6 +280,8 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// And what a calendar or a time field writes once it has gone.
+    pub(crate) spare: (rune_kit::DatePickerState, rune_kit::TimeFieldState),
     pub(crate) caret_left: Option<crate::pane_view::Left>,
     pub(crate) presses: crate::steady::Presses,
     /// The open thread whose row was pressed again, with its server: F2 as the next thing that
@@ -776,6 +778,7 @@ impl App {
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            spare: Default::default(),
             caret_left: None,
             presses: crate::steady::Presses::default(),
             rename_next: None,
