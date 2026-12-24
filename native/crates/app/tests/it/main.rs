@@ -57,6 +57,7 @@ mod field_chips;
 mod file_page;
 mod file_tools;
 mod find;
+mod find_approval;
 mod first_run;
 mod focus;
 mod folders;
