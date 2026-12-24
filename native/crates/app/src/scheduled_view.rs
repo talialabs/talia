@@ -7,6 +7,7 @@ use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
 
 use crate::app::scheduled::Listed;
+use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::glance_view;
 use crate::icons;
@@ -107,6 +108,8 @@ fn every_list(look: &Look, machines: &[Listed], layer: &mut Vec<El>, now: Millis
         let screen = (machine.screen)
             .filter(|screen| matches!(screen.view.connection, Connection::Connected { .. }));
         let Some(screen) = screen else {
+            let problem = machine.screen.and_then(Main::scheduled_problem);
+            groups.extend(problem.map(|words| alert(look, &format!("{label}: {words}"))));
             away.push(label);
             continue;
         };
@@ -322,7 +325,8 @@ fn thread_link(look: &Look, on: &On, thread: String, title: String) -> El {
         .child(text(title).font(TINY_MEDIUM).color(look.text).truncate())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(there) = &elsewhere {
-                app.switch_machine(there, tx);
+                // The page is left on this machine too: it would cover what is opened here next.
+                app.settings_of_machine(there, Page::Scheduled, tx);
                 if app.fronted() != there {
                     return;
                 }

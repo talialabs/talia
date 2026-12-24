@@ -75,7 +75,6 @@ impl Main {
         if !listed {
             self.scheduled.menu = None;
             self.scheduled.deleting = None;
-            self.scheduled.problem = None;
         }
         let wanted = listed || self.wants_automations() || self.shows_a_task();
         if wanted == self.scheduled.following.is_some() {
@@ -409,6 +408,16 @@ impl App {
         {
             main.sync_scheduled();
             changed = true;
+        }
+        // What was refused is said until the page is left, also of a machine that went away
+        // meanwhile: a run that got no answer would else look as if it had never been asked.
+        if !shown {
+            if let Some(main) = self.main_mut() {
+                changed |= main.scheduled.problem.take().is_some();
+            }
+            for main in self.machines.every_parked() {
+                changed |= main.scheduled.problem.take().is_some();
+            }
         }
         let mut due = None;
         for main in self.machines.every_parked() {

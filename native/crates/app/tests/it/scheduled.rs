@@ -330,6 +330,63 @@ fn the_page_lists_every_machine_and_each_row_reaches_its_own() {
 }
 
 #[test]
+fn a_thread_of_another_machine_is_not_left_behind_the_page() {
+    let mut runtime = two_machines();
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let thread = tower.view.shell.threads[0].id.clone();
+    let mut task = list()["tasks"][1].clone();
+    task["id"] = "backup".into();
+    task["threadId"] = thread.clone().into();
+    task["threadMode"] = "continue".into();
+    tower.set_scheduled(&json!({"timeZone": "Etc/UTC", "tasks": [task]}));
+    settle(&mut runtime);
+    click(&mut runtime, "task-thread-backup@env-tower");
+    assert_eq!(main_of(&runtime).environment, "Tower");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(main_of(&runtime).thread_id(), Some(thread.as_str()));
+    let desk = runtime.state.scripted_aside("env-desk").expect("Desk");
+    assert_eq!(desk.settings_page(), None);
+}
+
+#[test]
+fn a_run_that_got_no_answer_is_still_said_when_its_machine_is_back() {
+    let mut runtime = with_towers_task();
+    click(&mut runtime, "task-menu-backup@env-tower-trigger");
+    click(&mut runtime, "task-run");
+    let (number, ..) = *calls_of(aside(&mut runtime, "env-tower"))
+        .last()
+        .expect("asked");
+    // The connection breaks: what was asked is answered first, then the machine is away.
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    let connected = tower.view.connection.clone();
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection closed.".to_owned(),
+    });
+    tower.heard(Event::Answered { number, answer });
+    let words = "Tower: No answer came; it may have been done";
+    let waiting = talia_native_client::connection::State::Waiting {
+        failures: 1,
+        reason: "Connection refused".to_owned(),
+    };
+    for connection in [waiting, connected] {
+        let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+        tower.view.connection = connection;
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+        let shown = said(&runtime);
+        assert!(shown.contains(words), "{shown}");
+    }
+    // It goes with the page.
+    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "nav-scheduled");
+    let shown = said(&runtime);
+    assert!(!shown.contains(words), "{shown}");
+}
+
+#[test]
 fn another_machine_is_followed_only_while_the_page_is_shown_and_it_is_connected() {
     let mut runtime = two_machines();
     let following = |runtime: &mut Runtime<App>| {
