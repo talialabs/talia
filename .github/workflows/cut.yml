@@ -4,8 +4,8 @@
 # (native/scripts/cut/plan). Only the app is built, on the build folder of that cut; the server inside is that
 # cut's too while its sources are the same, and is built here when they are not.
 #
-# Beside it the complete run of native.yml goes over the same commit. Nothing here is published or signed for
-# anybody: the Mac with the key signs only when both passed. docs/design/as-built/cut.md
+# The whole suite runs every four hours and not for each cut. Nothing here is published or signed for anybody: the Mac
+# with the key signs only when this passed and the last complete run is green. docs/design/as-built/cut.md
 name: Cut
 
 on:
@@ -16,11 +16,6 @@ permissions:
   contents: read
   actions: read
 
-# The next one takes its number and its build folder from this one.
-concurrency:
-  group: cut-${{ github.ref }}
-  cancel-in-progress: false
-
 env:
   CARGO_TERM_COLOR: always
   TALIA_AGENT_SCOPES: ""
@@ -28,6 +23,10 @@ env:
 jobs:
   app:
     runs-on: macos-15
+    # The next one takes its number and its build folder from this one; it does not wait for the job `long`.
+    concurrency:
+      group: cut-app-${{ github.ref }}
+      cancel-in-progress: false
     # The server alone takes 25 minutes when it changed.
     timeout-minutes: 100
     env:
