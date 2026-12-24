@@ -85,22 +85,27 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
 await browser.close();
 server.close();
 
-// Where /download/mac leads: to our newest disk image, or to the page of all releases
+// Where /download/mac leads: to the disk image of the newest version, or to the page of all releases
 const { default: worker } = await import("./worker.js");
 const releases = "https://github.com/talialabs/talia/releases";
-const image = `${releases}/download/v0.1.0-a.2/talia-mac-app-arm64.dmg`;
-const json = (downloads) => async () => new Response(JSON.stringify({ v: 1, downloads }));
-for (const [what, answer, to] of [
-  ["the newest", json([{ name: "Linux", url: `${releases}/download/v0.1.0/talia-linux-x64.tar.gz` }, { url: image }]), image],
-  ["none", json([]), releases],
-  ["an odd list", json("x"), releases],
-  ["odd entries", json([null, 3, { url: 7 }]), releases],
-  ["elsewhere", json([{ url: "https://example.com/talia-mac-app-arm64.dmg" }, { url: `${releases}/download/../../../../x/y/talia-mac-app-arm64.dmg` }]), releases],
-  ["no JSON", async () => new Response("<!DOCTYPE html>"), releases],
-  ["an error", async () => new Response("", { status: 404 }), releases],
-  ["no answer", async () => { throw new Error("no network"); }, releases],
+const image = (tag) => `${releases}/download/${tag}/talia-mac-app-arm64.dmg`;
+const feed = (...tags) => `<feed>${tags.map((tag) => `<entry><link rel="alternate" href="${releases}/tag/${tag}"/></entry>`).join("")}</feed>`;
+const r = "v0.1.0-rehearsal.";
+for (const [what, answer, without, to] of [
+  ["the newest", feed(`${r}9`, `${r}21`, `${r}22`), [], image(`${r}22`)],
+  ["the first real one", feed(`${r}30`, "v0.1.0"), [], image("v0.1.0")],
+  ["a trial is passed over", feed("v0.1.0-nightly.20261224.92", `${r}21`), [], image(`${r}21`)],
+  ["one without an image", feed(`${r}22`, `${r}21`), [`${r}22`], image(`${r}21`)],
+  ["no version", feed(), [], releases],
+  ["elsewhere", '<link href="https://github.com/x/y/releases/tag/v9.0.0"/>', [], releases],
+  ["an error", null, [], releases],
+  ["no answer", new Error("no network"), [], releases],
 ]) {
-  globalThis.fetch = answer;
+  globalThis.fetch = async (address) => {
+    if (answer instanceof Error) throw answer;
+    if (address === `${releases}.atom`) return new Response(answer ?? "", { status: answer === null ? 500 : 200 });
+    return new Response(null, { status: without.some((tag) => address === image(tag)) ? 404 : 302 });
+  };
   const got = await worker.fetch(new Request("https://talialabs.dev/download/mac"), {});
   if (got.status !== 302 || got.headers.get("location") !== to) complain(`download, ${what}: ${got.status} ${got.headers.get("location")}`);
 }

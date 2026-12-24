@@ -13,7 +13,7 @@ node site/check.mjs out   # pictures at eight sizes, and checks: errors, sideway
 
 The last two need `PLAYWRIGHT` (the path of a `playwright-core`) and `CHROME` (the path of a Chromium).
 
-The button goes to `/download/mac`. The worker sends that on to the entry of `/status.json`'s `downloads` that is a `talia-mac-app-arm64.dmg` of this repository's releases, and to the page of all releases while there is none. So a new version needs no new page, but the page goes online only when there is a release. `/status.json` is the live count (`example-status.json` is what it looks like); the page does not show it any more.
+The button goes to `/download/mac`. The worker reads the feed of this repository's releases (`releases.atom`) and leads to `talia-mac-app-arm64.dmg` of the newest version, `v0.1.0` or `v0.1.0-rehearsal.21`; other tags are trials. Without one it leads to the page of all releases. So a new version needs no new page and no file that somebody changes. `/status.json` is the live count (`example-status.json` is what it looks like); the page does not show it any more.
 
 The page needs no script to be read. Its numbers have a date: `numbers.json` for the wall, the table in `src/index.html` for the speed. When one is counted or measured again, change it, its date and its heading.
 
