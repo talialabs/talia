@@ -179,7 +179,11 @@ fn queued_messages_are_edited_and_sent_from_the_keyboard() {
     );
     assert_eq!(&*main_of(&runtime).draft.text, "Open a pull request.");
     assert!(main_of(&runtime).editing_queued().is_some());
+    // Escape leaves the edit alone, as in the web app.
     press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(main_of(&runtime).editing_queued().is_some());
+    runtime.click("cancel-edit");
+    settle(&mut runtime);
     assert!(main_of(&runtime).editing_queued().is_none());
     press(&mut runtime, shift(command(Key::Enter)));
     assert_eq!(sent(&runtime), ["into"]);
