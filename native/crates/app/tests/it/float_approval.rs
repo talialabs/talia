@@ -2,6 +2,7 @@
 //! press on an empty place of one goes to nothing under it.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use rune::{ElementInfo, Runtime};
 use talia_native::app::{App, Screen, Server};
@@ -71,7 +72,7 @@ fn press(runtime: &mut Runtime<App>, x: f32, y: f32) -> (Vec<String>, bool) {
 }
 
 /// A point of the floating thing `key` with nothing of its own to press, over something of what
-/// lies under it that can be pressed; with `under`, over that.
+/// lies under it that can be pressed; with `under`, over that, where the thread is seen.
 fn blank_over(runtime: &Runtime<App>, key: &str, under: Option<&str>) -> Option<(f32, f32)> {
     let all: Vec<ElementInfo> = runtime.elements().into_iter().collect();
     let floating = all.iter().find(|one| one.key.as_deref() == Some(key))?;
@@ -86,22 +87,73 @@ fn blank_over(runtime: &Runtime<App>, key: &str, under: Option<&str>) -> Option<
         .filter(|one| under.is_none_or(|under| one.key.as_deref() == Some(under)))
         .map(|one| one.rect)
         .collect();
+    // What stands over the thread and under it covers what scrolled there.
+    let seen = under.map(|_| {
+        let top = found(runtime, "float-chat").map_or(0.0, |chat| chat.rect[1]);
+        let end = found(runtime, "float-under").map_or(f32::MAX, |under| under.rect[1]);
+        (top + 8.0, end - 8.0)
+    });
     let [left, top, wide, high] = floating.rect;
-    // The padding first: the very edge of the card.
-    let mut y = top + 2.0;
-    while y < top + high - 2.0 {
-        let mut x = left + 2.0;
-        while x < left + wide - 2.0 {
+    // From the very edge of it on: what is round its content is its own as well.
+    let mut y = top + 0.5;
+    while y < top + high {
+        let mut x = left + 0.5;
+        while x < left + wide {
             if !own.iter().any(|rect| holds(*rect, x, y))
                 && below.iter().any(|rect| holds(*rect, x, y))
+                && seen.is_none_or(|(from, to)| y > from && y < to)
             {
                 return Some((x, y));
             }
-            x += 3.0;
+            x += 2.0;
         }
-        y += 3.0;
+        y += 2.0;
     }
     None
+}
+
+/// The thread shown is given what the one of `scene` holds, under its own id.
+fn holding(runtime: &mut Runtime<App>, scene: &str, size: (f32, f32)) {
+    let other = scene_in(scene, size, clock);
+    let thread = other.state.main().and_then(|main| main.view.thread.clone());
+    let mut thread = thread.expect("a thread");
+    runtime.update(|app, _| {
+        let Some(main) = app.main_mut() else { return };
+        let mut view = main.view.clone();
+        if let Some(shown) = &view.thread {
+            Arc::make_mut(&mut thread).id.clone_from(&shown.id);
+        }
+        view.thread = Some(thread);
+        main.show_at_once(view);
+    });
+    rest(runtime);
+}
+
+/// The thread is scrolled until an empty place of `card` lies over the button `under`.
+fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option<(f32, f32)> {
+    let [x, y, _, high] = found(runtime, "float-chat")?.rect;
+    let (x, y) = (x + 10.0, y + high / 2.0);
+    for _ in 0..3 {
+        runtime.wheel(x, y, -100_000.0);
+        settle(runtime);
+    }
+    for _ in 0..400 {
+        if let Some(at) = blank_over(runtime, card, Some(under)) {
+            return Some(at);
+        }
+        runtime.wheel(x, y, 5.0);
+        settle(runtime);
+    }
+    None
+}
+
+/// Where the card and the buttons are, for a test that did not get one over the other.
+fn places(runtime: &Runtime<App>, card: &str, under: &str) -> String {
+    let at: Vec<String> = (runtime.elements().into_iter())
+        .filter(|one| [Some(card), Some(under)].contains(&one.key.as_deref()))
+        .map(|one| format!("{:?} {:?}", one.key, one.rect))
+        .collect();
+    at.join(", ")
 }
 
 /// The pointer is rested on one thing after another that `of` picks until `card` is up.
@@ -142,14 +194,32 @@ fn leaves(runtime: &mut Runtime<App>, card: &str, at: (f32, f32)) {
     assert!(found(runtime, card).is_none(), "{card} goes");
 }
 
-/// The thread with a subagent's row and approvals, and the card of that row over the thread.
+/// The thread shown gets, after what it has, the eight commands that wait in another scene. Its
+/// rows of subagents and their cards stay.
+fn asking(runtime: &mut Runtime<App>, size: (f32, f32)) {
+    let other = scene_in("thread-find-approvals", size, clock);
+    let other = other.state.main().and_then(|main| main.view.thread.clone());
+    let items = other.expect("a thread").items.clone();
+    let asked = items[items.len() - 8..].to_vec();
+    runtime.update(|app, _| {
+        let Some(main) = app.main_mut() else { return };
+        let mut view = main.view.clone();
+        if let Some(thread) = &mut view.thread {
+            let thread = Arc::make_mut(thread);
+            thread.items = thread.items.iter().cloned().chain(asked).collect();
+        }
+        main.show_at_once(view);
+    });
+    rest(runtime);
+}
+
+/// The thread with approvals, and the card of its running subagent's row beside the thread.
 fn subagent(size: (f32, f32)) -> Runtime<App> {
-    let mut runtime = scene_in("subagent-approvals", size, clock);
+    let mut runtime = scene_in("subagent-card", size, clock);
     rest(&mut runtime);
+    asking(&mut runtime, size);
     let up = raise(&mut runtime, "agent-card-card", |one| {
-        one.label
-            .as_deref()
-            .is_some_and(|label| label.contains("Measure the oil"))
+        one.key.as_deref() == Some("agent-open:thread:oil-thread")
     });
     assert!(up, "the subagent's card at {size:?}");
     runtime
@@ -161,8 +231,9 @@ fn a_subagent_s_card_keeps_a_press_from_approve_and_decline() {
     for size in [(1280.0, 800.0), (1440.0, 900.0)] {
         for under in ["approve", "decline"] {
             let mut runtime = subagent(size);
-            let Some((x, y)) = blank_over(&runtime, "agent-card-card", Some(under)) else {
-                lines += &format!("\n{size:?} {under}: never under the card");
+            let Some((x, y)) = scrolled_under(&mut runtime, "agent-card-card", under) else {
+                let at = places(&runtime, "agent-card-card", under);
+                lines += &format!("\n{size:?} {under}: never under the card: {at}");
                 continue;
             };
             made += 1;
@@ -171,81 +242,72 @@ fn a_subagent_s_card_keeps_a_press_from_approve_and_decline() {
             lines += &format!("\n{size:?} {under} at {x},{y}: {}", asks.join("; "));
         }
     }
-    println!("{lines}");
-    assert!(!sent && made > 0, "{lines}");
+    assert!(!sent && made == 4, "{lines}");
     let mut runtime = subagent((1280.0, 800.0));
-    let at = blank_over(&runtime, "agent-card-card", None).expect("over something");
+    let at = scrolled_under(&mut runtime, "agent-card-card", "approve").expect("over it");
     leaves(&mut runtime, "agent-card-card", at);
 }
 
-/// A press on an empty place of `card`, which `up` puts on the screen, in each window.
-fn others(
-    name: &str,
-    card: &str,
-    up: impl Fn((f32, f32)) -> Option<Runtime<App>>,
-) -> (String, usize, usize) {
-    let (mut lines, mut through, mut made) = (String::new(), 0, 0);
+/// A thread with rows of subagents, and the card of a row of the sidebar beside it.
+fn thread(size: (f32, f32)) -> Option<Runtime<App>> {
+    let mut runtime = scene_in("subagent-card", size, clock);
+    rest(&mut runtime);
+    asking(&mut runtime, size);
+    raise(&mut runtime, "thread-card-card", |one| {
+        one.rect[0] < 200.0 && one.rect[2] > 100.0 && one.rect[3] < 100.0
+    })
+    .then_some(runtime)
+}
+
+/// The card that `scene` puts up, over a thread with approvals.
+fn card_of(scene: &str, card: &str, size: (f32, f32)) -> Option<Runtime<App>> {
+    let mut runtime = scene_in(scene, size, clock);
+    rest(&mut runtime);
+    found(&runtime, card)?;
+    holding(&mut runtime, "thread-find-approvals", size);
+    found(&runtime, card).is_some().then_some(runtime)
+}
+
+/// A press on an empty place of `card` over an "Approve", in each window that has one there.
+fn over_approve(card: &str, up: impl Fn((f32, f32)) -> Option<Runtime<App>>) {
+    let (mut lines, mut sent, mut made) = (String::new(), false, 0);
     for size in SIZES {
         let Some(mut runtime) = up(size) else {
-            lines += &format!("\n{name} {size:?}: no card");
+            lines += &format!("\n{size:?}: no card");
             continue;
         };
-        let Some((x, y)) = blank_over(&runtime, card, None) else {
-            lines += &format!("\n{name} {size:?}: nothing to press under it");
+        let Some((x, y)) = scrolled_under(&mut runtime, card, "approve") else {
+            let at = places(&runtime, card, "approve");
+            lines += &format!("\n{size:?}: no Approve under it: {at}");
+            continue;
+        };
+        made += 1;
+        let (asks, _) = press(&mut runtime, x, y);
+        sent |= !asks.is_empty();
+        lines += &format!("\n{size:?} at {x},{y}: {}", asks.join("; "));
+    }
+    assert!(!sent && made > 0, "{card}{lines}");
+}
+
+/// This card does not reach an "Approve": under it is a subagent's row, which a press opens.
+#[test]
+fn a_sidebar_row_s_card_keeps_a_press_from_the_row_under_it() {
+    let (mut lines, mut through, mut made) = (String::new(), 0, 0);
+    for size in SIZES {
+        let Some(mut runtime) = thread(size) else {
+            lines += &format!("\n{size:?}: no card");
+            continue;
+        };
+        let Some((x, y)) = scrolled_under(&mut runtime, "thread-card-card", "subagent") else {
+            let at = places(&runtime, "thread-card-card", "subagent");
+            lines += &format!("\n{size:?}: no row under it: {at}");
             continue;
         };
         made += 1;
         let (asks, changed) = press(&mut runtime, x, y);
-        if !asks.is_empty() || changed {
-            through += 1;
-        }
-        lines += &format!(
-            "\n{name} {size:?} at {x},{y}: changed={changed} {}",
-            asks.join("; ")
-        );
+        through += usize::from(!asks.is_empty() || changed);
+        lines += &format!("\n{size:?} at {x},{y}: {changed} {}", asks.join("; "));
     }
-    (lines, through, made)
-}
-
-#[test]
-fn the_other_hover_cards_keep_a_press_from_what_is_under_them() {
-    let shown = |scene: &'static str, card: &'static str| {
-        move |size| {
-            let mut runtime = scene_in(scene, size, clock);
-            rest(&mut runtime);
-            found(&runtime, card).is_some().then_some(runtime)
-        }
-    };
-    let thread = |size: (f32, f32)| {
-        let mut runtime = scene_in("thread-find-approvals", size, clock);
-        rest(&mut runtime);
-        raise(&mut runtime, "thread-card-card", |one| {
-            one.rect[0] < 200.0 && one.rect[2] > 100.0 && one.rect[3] < 100.0
-        })
-        .then_some(runtime)
-    };
-    let results = [
-        others("thread", "thread-card-card", thread),
-        others(
-            "link",
-            "link-card-card",
-            shown("links-pull", "link-card-card"),
-        ),
-        others(
-            "issue",
-            "issue-card-card",
-            shown("issue-hover", "issue-card-card"),
-        ),
-        others(
-            "size",
-            "pull-size-card-card",
-            shown("pulls-size", "pull-size-card-card"),
-        ),
-    ];
-    let lines: String = results.iter().map(|one| one.0.clone()).collect();
-    println!("{lines}");
-    let through: usize = results.iter().map(|one| one.1).sum();
-    let made: usize = results.iter().map(|one| one.2).sum();
     assert!(through == 0 && made > 0, "{lines}");
     let mut runtime = thread((1280.0, 800.0)).expect("the thread's card");
     let at = blank_over(&runtime, "thread-card-card", None).expect("over something");
@@ -253,39 +315,76 @@ fn the_other_hover_cards_keep_a_press_from_what_is_under_them() {
 }
 
 #[test]
+fn a_link_s_card_keeps_a_press_from_approve() {
+    over_approve("link-card-card", |size| {
+        card_of("links-pull", "link-card-card", size)
+    });
+}
+
+#[test]
+fn an_issue_s_card_keeps_a_press_from_approve() {
+    over_approve("issue-card-card", |size| {
+        card_of("issue-hover", "issue-card-card", size)
+    });
+}
+
+/// This card lies over its own list, where a press asks for another pull request.
+#[test]
+fn a_pull_request_s_size_keeps_a_press_from_what_is_under_it() {
+    let (mut lines, mut through, mut made) = (String::new(), 0, 0);
+    for size in SIZES {
+        let mut runtime = scene_in("pulls-size", size, clock);
+        rest(&mut runtime);
+        let Some((x, y)) = blank_over(&runtime, "pull-size-card-card", None) else {
+            lines += &format!("\n{size:?}: nothing to press under it");
+            continue;
+        };
+        made += 1;
+        let (asks, changed) = press(&mut runtime, x, y);
+        through += usize::from(!asks.is_empty() || changed);
+        lines += &format!("\n{size:?} at {x},{y}: {changed} {}", asks.join("; "));
+    }
+    assert!(through == 0 && made > 0, "{lines}");
+}
+
+/// The thread with approvals under a floating preview that still connects. The scene's screen is
+/// made anew, so the chat is told its size here, which a window that stays does by itself.
+fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
+    let mut runtime = scene_in("thread-find-approvals", size, clock);
+    rest(&mut runtime);
+    runtime.update(|app, _| scenes::float_connecting(app, device));
+    rest(&mut runtime);
+    let chat = found(&runtime, "float-chat").expect("the chat").rect;
+    let under = found(&runtime, "float-under")
+        .expect("what stands under")
+        .rect;
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.float_chat(chat[2], chat[3], chat[2] - 48.0);
+            main.float_under(under[3]);
+        }
+    });
+    rest(&mut runtime);
+    runtime
+}
+
+#[test]
 fn a_floating_preview_that_still_connects_keeps_a_press_from_approve() {
-    let (mut lines, mut sent, mut made) = (String::new(), false, 0);
+    let (mut lines, mut sent, mut made) = (String::new(), false, [0, 0]);
     for size in SIZES {
         for device in [true, false] {
-            let mut runtime = scene_in("thread-find-approvals", size, clock);
-            settle(&mut runtime);
-            runtime.update(|app, _| scenes::float_connecting(app, device));
-            rest(&mut runtime);
-            for _ in 0..3 {
-                runtime.wheel(size.0 / 3.0, size.1 / 2.0, -100_000.0);
-                settle(&mut runtime);
-            }
+            let mut runtime = connecting(size, device);
             let what = if device { "device" } else { "browser" };
-            let mut at = None;
-            for _ in 0..300 {
-                at = blank_over(&runtime, "browser-float", Some("approve"));
-                if at.is_some() {
-                    break;
-                }
-                runtime.wheel(size.0 / 3.0, size.1 / 2.0, 6.0);
-                settle(&mut runtime);
-            }
-            let Some((x, y)) = at else {
-                let up = found(&runtime, "browser-float").is_some();
-                lines += &format!("\n{what} {size:?}: no Approve under it (up={up})");
+            let Some((x, y)) = scrolled_under(&mut runtime, "browser-float", "approve") else {
+                let at = places(&runtime, "browser-float", "approve");
+                lines += &format!("\n{what} {size:?}: no Approve under it: {at}");
                 continue;
             };
-            made += 1;
+            made[usize::from(device)] += 1;
             let (asks, _) = press(&mut runtime, x, y);
             sent |= asks.iter().any(|one| one.starts_with("Decide"));
             lines += &format!("\n{what} {size:?} at {x},{y}: {}", asks.join("; "));
         }
     }
-    println!("{lines}");
-    assert!(!sent && made > 0, "{lines}");
+    assert!(!sent && made[0] > 0 && made[1] > 0, "{lines}");
 }
