@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::{Loaded, Opened};
@@ -210,13 +210,20 @@ fn a_turn_folded_into_one_line_keeps_retry_there() {
     assert_eq!(called(&runtime, sent).len(), 1);
 }
 
+/// The element under a key, with its place and name.
+fn keyed(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+        .expect("an element under the key")
+}
+
 /// The room between the last words of the error and the button under them.
 fn under_the_words(runtime: &Runtime<App>) -> f32 {
     let elements = runtime.elements();
     let words = (elements.iter())
         .find(|one| one.text.as_deref() == Some(ERROR))
         .expect("the words");
-    let retry = runtime.find("retry").expect("Retry");
+    let retry = keyed(runtime, "retry");
     retry.rect[1] - (words.rect[1] + words.rect[3])
 }
 
@@ -243,7 +250,7 @@ fn a_title_of_two_lines_keeps_its_sign_and_time_on_the_first() {
     assert_eq!(title.rect[3], 45.5, "two lines");
     let first = title.rect[1] + 22.75 / 2.0;
     let middle = |rect: [f32; 4]| rect[1] + rect[3] / 2.0;
-    let sign = runtime.find("error-sign").expect("its sign");
+    let sign = keyed(&runtime, "error-sign");
     assert!((middle(sign.rect) - first).abs() <= 0.5);
     // The only other words in the title's line.
     let line = title.path.rsplit_once('/').expect("a line").0;

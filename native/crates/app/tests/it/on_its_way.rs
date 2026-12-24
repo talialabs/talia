@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native_client::connection;
@@ -162,6 +162,13 @@ fn png() -> Picture {
     Picture::new("pasted.png", b"\x89PNG\r\n\x1a\n".to_vec()).expect("a picture")
 }
 
+/// The element under a key, with its place and name.
+fn keyed(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+        .expect("an element under the key")
+}
+
 #[test]
 fn a_sent_message_stands_at_once_and_the_servers_row_takes_its_place() {
     let mut runtime = scene("tools");
@@ -193,7 +200,7 @@ fn a_message_on_its_way_has_three_dots_and_stays_where_it_is_as_they_go() {
             .max_by(|a, b| a[1].total_cmp(&b[1]))
             .expect("a bubble")
     };
-    let dots = runtime.find("pending").expect("its dots");
+    let dots = keyed(&runtime, "pending");
     assert_eq!(dots.label.as_deref(), Some("Sending message"));
     let was = bubble(&runtime);
     server_says(&mut runtime, |view| row_of(view, "theirs", &message));
@@ -412,7 +419,7 @@ fn a_steer_stands_in_the_conversation_with_dots_that_say_it_is_on_its_way() {
             ..
         }
     ));
-    let dots = runtime.find("pending").expect("its dots");
+    let dots = keyed(&runtime, "pending");
     assert_eq!(dots.label.as_deref(), Some("Sending message"));
     // It comes after the work that runs.
     let last = main_of(&runtime).rows.last().expect("rows");
