@@ -125,7 +125,7 @@ still() {
 server_goes_on() { for pid in $world $served; do kill -0 "$pid" 2>/dev/null || return 1; done; }
 
 cp "$server" "$dir/server" && strip -S "$dir/server" 2>/dev/null
-for number in 91 92 94; do
+for number in 91 92 94 95 96 97 98 99; do
   bundle "0.1.0-rehearsal.$number" "$trial" "$dir/$number" || { cat "$out/bundles.log"; error "no bundle of .$number"; exit 1; }
 done
 # One that says its number, as an app does, and ends instead of showing a window.
@@ -146,8 +146,9 @@ sed -i '' "s/PROTOCOL/$protocol/" "$dir/broken.c"
 clang -o "$dir/broken" "$dir/broken.c" && bundle 0.1.0-rehearsal.93 "$dir/broken" "$dir/93" || { error "no broken bundle"; exit 1; }
 
 # The usual app says no to what is signed for one computer, and to a trial build's own word.
-if "$usual" --check-version "$dir/92/talia.app" 0.1.0-rehearsal.92 >"$out/usual.txt"; then
-  error "the usual app would install a version that is not signed by talia"
+"$usual" --check-version "$dir/92/talia.app" 0.1.0-rehearsal.92 >"$out/usual.txt"
+if ! grep -q "not signed by talia's developer" "$out/usual.txt"; then
+  error "the usual app does not refuse a version that is not signed by talia: $(cat "$out/usual.txt")"
 else
   note "ok      the usual app refuses the signature made here: $(cat "$out/usual.txt")"
 fi
@@ -184,24 +185,22 @@ two=$(runs)
 server_goes_on && note "ok      the server went on" || error "the server was touched"
 
 # These stay where they are. The arrow is pressed for each that becomes ready.
-spoil='printf x >>'$name'.zip' put 0.1.0-rehearsal.95 "$dir/94" "Not its sum"
+spoil='printf x >>'$name'.zip' put 0.1.0-rehearsal.95 "$dir/95" "Not its sum"
 still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a zip that is not its sum is refused" || error "a zip with another sum was taken"
 picture 3-sum; rm -rf "$versions/0.1.0-rehearsal.95"
 spoil='dd if='$name'.zip of=half bs=1000000 count=5 2>/dev/null; mv half '$name'.zip; shasum -a 256 '$name'.zip >SHA256SUMS' \
-  put 0.1.0-rehearsal.96 "$dir/94" "Half of it"
+  put 0.1.0-rehearsal.96 "$dir/96" "Half of it"
 still 0.1.0-rehearsal.92 "$two" 40 && note "ok      half a zip is refused" || error "half a zip was taken"
 picture 4-half; rm -rf "$versions/0.1.0-rehearsal.96"
-bundle 0.1.0-rehearsal.97 "$trial" "$dir/97"
 echo changed >>"$dir/97/talia.app/Contents/Resources/LICENSE"
 put 0.1.0-rehearsal.97 "$dir/97" "Changed after it was signed"
 still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a bundle that was changed after its signature is refused" || error "a changed bundle was taken"
 picture 5-changed; rm -rf "$versions/0.1.0-rehearsal.97"
-bundle 0.1.0-rehearsal.98 "$trial" "$dir/98"
 codesign --remove-signature "$dir/98/talia.app" 2>>"$out/bundles.log"
 put 0.1.0-rehearsal.98 "$dir/98" "Without a signature"
 still 0.1.0-rehearsal.92 "$two" 40 && note "ok      one without a signature is refused" || error "one without a signature was taken"
 picture 6-unsigned; rm -rf "$versions/0.1.0-rehearsal.98"
-spoil='echo "It loses words." >withdrawn' put 0.1.0-rehearsal.99 "$dir/94" "Withdrawn"
+spoil='echo "It loses words." >withdrawn' put 0.1.0-rehearsal.99 "$dir/99" "Withdrawn"
 still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a withdrawn one is left alone" || error "a withdrawn one was taken"
 rm -rf "$versions/0.1.0-rehearsal.99"
 

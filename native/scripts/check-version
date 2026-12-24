@@ -28,6 +28,7 @@ said=$(spctl -a -vv -t exec "$app" 2>&1) || fail "Gatekeeper refuses it: $said"
 answer=$("$program" --check-version "$app" "$version") || fail "${answer#no: }"
 other=$work/other.app
 ditto "$app" "$other"
-codesign --force --deep --sign - "$other" 2>/dev/null
-if "$program" --check-version "$other" "$version" >/dev/null; then fail "it takes signatures that are not talia's"; fi
+codesign --force --deep --sign - "$other" 2>/dev/null || fail "its copy could not be signed for this computer"
+said=$("$program" --check-version "$other" "$version") && fail "it takes signatures that are not talia's"
+case $said in *"not signed by talia's developer"*) ;; *) fail "it refuses its copy for another reason: $said" ;; esac
 echo "check-version: $answer"

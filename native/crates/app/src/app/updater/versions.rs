@@ -334,6 +334,8 @@ impl App {
         };
         let mut changed = update.refused != refusal;
         update.refused.clone_from(&refusal);
+        // Whoever has just pressed is told again.
+        let pressed = changed && refusal.is_some() && (state.preparing || state.asking);
         if refusal.is_some() && !state.preparing {
             changed |= state.versions.waits.take().is_some();
             changed |= std::mem::take(&mut state.asking);
@@ -345,7 +347,7 @@ impl App {
             return changed;
         };
         let now = (version, refusal);
-        if state.versions.told.contains(&now) {
+        if state.versions.told.contains(&now) && !pressed {
             return changed;
         }
         let new = { state.release.as_ref() }.map_or("", |release| release.notes.as_str());
