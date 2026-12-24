@@ -217,7 +217,7 @@ use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
-use talia_native_client::http::pair_blocking;
+use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
@@ -390,7 +390,10 @@ pub struct Pairing {
     pub phase: Phase,
     /// The link that was opened from outside into the field, and when.
     pub filled: Option<(String, Millis)>,
-    answer: Latest<Result<Session, String>>,
+    /// The only machine this page pairs with, and its name: a code asked for one thread's machine.
+    pub expected: Option<(String, String)>,
+    /// The request this page waits for, by its number in `machines.asking`.
+    asked: Option<u64>,
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
@@ -1098,12 +1101,19 @@ impl App {
             talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
         pairing.phase = match read {
             Ok(link) => {
+                let answer = Latest::default();
                 if let Some(waker) = waker {
-                    pairing.answer.set_waker(waker);
+                    answer.set_waker(waker);
                 }
-                pairing.answer.request(link, |link| {
-                    pair_blocking(&link).map_err(|error| error.to_string())
+                let expected = { pairing.expected.as_ref() }.map(|(machine, _)| machine.clone());
+                answer.request(link, move |link| {
+                    let paired = match &expected {
+                        Some(machine) => pair_blocking_expecting(&link, machine),
+                        None => pair_blocking(&link),
+                    };
+                    paired.map_err(|error| error.to_string())
                 });
+                pairing.asked = Some(self.machines.ask(answer));
                 Phase::Asking
             }
             Err(error) => Phase::Refused(error.to_string()),
@@ -1171,27 +1181,35 @@ impl App {
     }
 
     fn take_pairing(&mut self) -> bool {
-        let Screen::Pairing(pairing) = &mut self.screen else {
-            return false;
-        };
-        match pairing.answer.take() {
-            None => return false,
-            Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
-            // Whoever answers can claim to be a saved server: it gets no place unasked.
-            Some(Ok(session)) => match self.store.elsewhere(&session) {
-                Some(was) => {
-                    let session = Box::new(session);
-                    let asked = (self.clock)();
-                    pairing.phase = Phase::Replace {
-                        was,
-                        session,
-                        asked,
-                    };
+        let mut any = false;
+        while let Some((number, answer)) = self.machines.answered_pairing() {
+            any = true;
+            let pairing = match &mut self.screen {
+                Screen::Pairing(pairing) if pairing.asked == Some(number) => pairing,
+                _ => {
+                    self.keep_left_pairing(answer);
+                    continue;
                 }
-                None => self.take_session(session),
-            },
+            };
+            pairing.asked = None;
+            match answer {
+                Err(reason) => pairing.phase = Phase::Refused(reason),
+                // Whoever answers can claim to be a saved server: it gets no place unasked.
+                Ok(session) => match self.store.elsewhere(&session) {
+                    Some(was) => {
+                        let session = Box::new(session);
+                        let asked = (self.clock)();
+                        pairing.phase = Phase::Replace {
+                            was,
+                            session,
+                            asked,
+                        };
+                    }
+                    None => self.take_session(session),
+                },
+            }
         }
-        true
+        any
     }
 }
 
