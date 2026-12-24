@@ -1,7 +1,7 @@
 //! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape
 //! for an approval that waits.
 
-use rune::{Key, KeyEvent, Mods, Tx};
+use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
@@ -27,6 +27,41 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
     };
     let first = typed.next()?;
     typed.next().is_none().then(|| first.to_ascii_lowercase())
+}
+
+/// What a bare key does nothing under, as in the web app (`ComposerPendingUserInputPanel.tsx`,
+/// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR`).
+const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
+
+/// Does what a bare key answers, sends or writes, unless the key is for something else: a menu, a
+/// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
+/// window, or in another pane.
+pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
+    tx.read_elements(move |app: &mut App, shown, tx| {
+        let Some(pane) = app.main().map(Main::keyboard_key) else {
+            return;
+        };
+        if !is_covered(shown, &pane) {
+            act(app, tx);
+        }
+    });
+}
+
+fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
+    let there = || shown.iter().filter(|one| !one.exiting);
+    if there().any(|one| LAYERS.contains(&one.role)) {
+        return true;
+    }
+    let Some(held) = there().find(|one| one.focused) else {
+        return false;
+    };
+    // The message field is off while a question takes no words of one's own.
+    let field = matches!(held.role, "textbox" | "searchbox" | "combobox")
+        && held.key.as_deref() != Some(composer::FIELD);
+    let mut parts = held.path.split('/');
+    let floats = !matches!(parts.nth(1), Some("main-column" | "sidebar"));
+    let elsewhere = parts.any(|part| part.starts_with("pane:") && part != pane);
+    field || floats || elsewhere
 }
 
 /// `chat.new`: a thread is begun and its message field has the keyboard.
