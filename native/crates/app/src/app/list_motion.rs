@@ -4,7 +4,7 @@
 //! What a server says reaches the window without a press, and such a change lands at once unless
 //! it asks to move. Here it asks, when the news change the list the person looks at: not for a list
 //! that is loaded or comes whole again, nor for a shelf that opens or closes, nor under a row
-//! that is dragged. Everything beside the list still lands at once ([`news::still`]): what
+//! that is dragged. Everything beside the list still lands at once ([`super::news`]): what
 //! is streamed, and the buttons of a question, never move under the pointer.
 
 use std::cell::Cell;
@@ -12,8 +12,9 @@ use std::rc::Rc;
 
 use rune::{El, ScrollPos, Tx, el};
 use talia_native_client::tidy::Pick;
-use talia_native_parts::{list, news};
+use talia_native_parts::list;
 
+use super::news::Place;
 use super::{App, Main, tidy};
 use crate::sidebar::{LIST_TOP, PITCH};
 
@@ -68,7 +69,7 @@ impl Scrolled {
         )]
         let first = (scrolled / PITCH).ceil() as usize;
         if let Some(row) = order.iter().skip(first).find(|row| main.stays_in_list(row)) {
-            tx.keep_on_screen(format!("{}/card", row.thread));
+            tx.keep_on_screen(main.row_key(&row.server, &row.thread, &row.thread));
         }
     }
 }
@@ -87,9 +88,8 @@ pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
     let order = tidy::drawn(app);
     let moves = main.list_would_move(&order, tidy::open_shelves(app));
     if moves {
-        news::move_with(tx, list::curve());
+        app.news.places.ask(Place::Threads, tx, list::curve());
         app.list_scrolled.hold(main, &order, tx);
-        app.list_moves.set(true);
     }
     moves
 }

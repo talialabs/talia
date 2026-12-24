@@ -11,6 +11,7 @@ use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
+use talia_native_parts::fold;
 
 use crate::app::drag::Over;
 use crate::app::one_list::Listed;
@@ -90,11 +91,6 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         Some(mark) => format!("{name}, {count}, {}", mark.words()),
         None => format!("{name}, {count}"),
     };
-    let chevron = if head.closed {
-        &icons::CHEVRON
-    } else {
-        &icons::CHEVRON_DOWN
-    };
     let (part, id) = (head.part, head.group.id.clone());
     let group = head.group.clone();
     let toggle = row()
@@ -115,7 +111,12 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
             app.set_group_menu(Some((part, group.clone())));
         })
-        .child(icon(chevron, 12.0).color(look.muted))
+        .child(fold::chevron(
+            &icons::CHEVRON,
+            12.0,
+            look.muted,
+            !head.closed,
+        ))
         .children({
             let icon = head.group.icon.as_ref();
             icon.and_then(|icon| group_icon_view::glyph(look, icon, 16.0))

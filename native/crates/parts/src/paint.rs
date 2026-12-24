@@ -1,6 +1,8 @@
 use rune::{Color, Shadow};
 use rune_kit::Kit;
 
+use crate::values::{FLOAT, FLOAT_DARK};
+
 /// The colours a part draws with. They are the app's, which a theme can change.
 #[derive(Clone, Copy)]
 pub struct Paint<'a> {
@@ -18,16 +20,12 @@ impl Paint<'_> {
     /// Under everything that floats (`--float-shadow`).
     #[must_use]
     pub fn float(&self) -> Shadow {
-        let (y, blur, part) = if self.kit.dark {
-            (12.0, 32.0, 0.7)
-        } else {
-            (8.0, 24.0, 0.24)
-        };
+        let [y, blur, spread, ink] = if self.kit.dark { FLOAT_DARK } else { FLOAT };
         Shadow {
             y,
             blur,
-            spread: -12.0,
-            color: Color::BLACK.alpha(part),
+            spread,
+            color: Color::BLACK.alpha(ink),
             ..Shadow::default()
         }
     }

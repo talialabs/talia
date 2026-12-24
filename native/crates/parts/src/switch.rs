@@ -4,7 +4,7 @@
 use rune::{El, el, row};
 
 use crate::Paint;
-use crate::values::{MOVE, ease};
+use crate::values::{self, ease};
 
 const TRACK: [f32; 2] = [34.0, 20.0];
 const EDGE: f32 = 2.0;
@@ -28,6 +28,6 @@ pub fn switch(paint: Paint, on: bool) -> El {
         } else {
             paint.muted.alpha(0.3)
         })
-        .child(el().animated_width(if on { way } else { 0.0 }, ease(MOVE)))
+        .child(el().animated_width(if on { way } else { 0.0 }, ease(values::KNOB)))
         .child(el().size(KNOB, KNOB).radius(KNOB / 2.0).fill(paint.raised))
 }
