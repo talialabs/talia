@@ -590,7 +590,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 rune::text(words)
                     .font(TINY)
                     .color(look.muted)
-                    .flex_1()
+                    .grow(1.0)
                     .min_w(0.0)
             });
             // The button stands a little past the table's edge.
