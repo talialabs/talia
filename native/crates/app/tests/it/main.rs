@@ -18,6 +18,7 @@ mod appearance;
 mod approval_text;
 mod archive;
 mod background;
+mod bare_keys;
 mod beside;
 mod broadcast;
 mod browse;
