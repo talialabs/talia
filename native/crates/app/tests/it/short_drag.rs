@@ -4,7 +4,6 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
-use talia_native_client::short_list::{CHOICE, SHORT};
 use talia_native_client::{Action, Event, News, Store};
 
 use crate::forks::side_faults::{item, request};
@@ -22,10 +21,12 @@ pub(crate) fn short_in(
     clock: fn() -> i64,
 ) -> (Runtime<App>, tempfile::TempDir) {
     let folder = tempfile::tempdir().expect("a folder");
+    let chosen = json!({"sidebarThreadList": "short"}).to_string();
+    std::fs::write(folder.path().join("preferences.json"), chosen).expect("the choice");
     let mut runtime = scene_with(folder.path().to_owned(), name, size, clock);
-    // A made-up screen does not read what this device chose.
+    // A scene's screen reads no file by itself.
     let main = runtime.state.main_mut().expect("the main screen");
-    main.keep_preference(CHOICE, SHORT.into());
+    main.load_preferences(Store::new(folder.path().to_owned()));
     settle(&mut runtime);
     assert!(runtime.find("short-list").is_some(), "the short list");
     (runtime, folder)
@@ -116,7 +117,8 @@ fn a_row_dragged_onto_settled_is_settled_at_once() {
         told(&runtime),
         [("thread.settle".into(), thread.clone(), Value::Null)]
     );
-    assert!(!names(&runtime).contains(&thread), "{:?}", names(&runtime));
+    // It is the open thread, which a closed section shows under its heading.
+    assert_eq!(under(&runtime, "section-Settled"), thread);
 }
 
 #[test]
