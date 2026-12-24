@@ -258,6 +258,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                 main.go(true);
                 composer::focus(main, tx);
             }
+            app.window_asks(tx);
         }))
         .child(tool(
             look,
@@ -270,6 +271,7 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
                     main.go(false);
                     composer::focus(main, tx);
                 }
+                app.window_asks(tx);
             },
         ))
 }

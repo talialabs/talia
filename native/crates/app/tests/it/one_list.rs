@@ -863,3 +863,82 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
         b.kill().await;
     });
 }
+
+/// Which server is shown, and what on it: a page's name, or the open thread.
+fn standing(runtime: &Runtime<App>, first: &str) -> (&'static str, String) {
+    let server = if runtime.state.machines.current.as_deref() == Some(first) {
+        "first"
+    } else {
+        "second"
+    };
+    let main = runtime.state.main().expect("the main screen");
+    let shown = main.page().map(|page| format!("{page:?}"));
+    (
+        server,
+        shown
+            .or_else(|| open(runtime).map(str::to_owned))
+            .unwrap_or_default(),
+    )
+}
+
+#[test]
+fn back_and_forward_go_through_the_places_of_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let goes = |runtime: &mut Runtime<App>, key: &str, server: &str, shown: &str| {
+        runtime.click(key);
+        until(runtime, &format!("{key} to {server} {shown}"), |runtime| {
+            standing(runtime, &id_a) == (server, shown.to_owned())
+        });
+    };
+
+    // A thread of the other server, and back to the one that was left.
+    goes(&mut runtime, "one/card", "first", "one");
+    goes(&mut runtime, "back", "second", "two");
+    goes(&mut runtime, "forward", "first", "one");
+    goes(&mut runtime, "back", "second", "two");
+
+    // A page of the first server is a place too, and stays in the row when that server is left.
+    goes(&mut runtime, "one/card", "first", "one");
+    goes(&mut runtime, "open-pulls", "first", "Pulls");
+    goes(&mut runtime, "two/card", "second", "two");
+    goes(&mut runtime, "back", "first", "Pulls");
+    goes(&mut runtime, "back", "first", "one");
+    goes(&mut runtime, "back", "second", "two");
+    assert!(!runtime.state.main().expect("shown").can_go(true));
+    goes(&mut runtime, "forward", "first", "one");
+    goes(&mut runtime, "forward", "first", "Pulls");
+    goes(&mut runtime, "forward", "second", "two");
+    assert!(!runtime.state.main().expect("shown").can_go(false));
+
+    // A server that is removed takes its places with it.
+    goes(&mut runtime, "one/card", "first", "one");
+    assert!(runtime.state.main().expect("shown").can_go(true));
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id_b}"));
+    runtime.click("remove-confirm");
+    assert!(runtime.state.machines.parked(&id_b).is_none());
+    assert_eq!(open(&runtime), Some("one"));
+    // What stays is the first server's own places.
+    let escape = KeyEvent {
+        key: Key::Escape,
+        mods: Default::default(),
+    };
+    runtime.key(escape);
+    settle(&mut runtime);
+    goes(&mut runtime, "back", "first", "Pulls");
+    goes(&mut runtime, "back", "first", "one");
+    assert!(!runtime.state.main().expect("shown").can_go(true));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}

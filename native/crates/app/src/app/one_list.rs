@@ -190,7 +190,7 @@ impl App {
             there.resume_tabs();
         }
         act(there);
-        self.switch_machine(server, tx);
+        self.go_to_machine(server, tx);
         // Unlike what a server merely had open, this was asked for: the filter ends if it hides it.
         self.machines.revealed = None;
     }

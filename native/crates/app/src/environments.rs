@@ -177,7 +177,7 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -
         .radius(8.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&switch, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&switch, tx))
         .child(
             el().size(14.0, 14.0)
                 .children(shown.then(|| icon(&icons::CHECK, 14.0).color(look.text))),

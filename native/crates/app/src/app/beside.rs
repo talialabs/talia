@@ -20,6 +20,7 @@ use rune_kit::diff::DiffState;
 use talia_native_client::client::Action;
 use talia_native_client::tabs::Direction;
 
+use super::going;
 use super::notices::Notice;
 use super::pane::Lent;
 use super::{App, Main, PaneId, Screen};
@@ -48,6 +49,8 @@ pub struct Window {
     left: Option<String>,
     /// How wide it was last laid out.
     pub(super) width: Option<f32>,
+    /// Where the user has been, on every server.
+    pub(super) trail: going::Trail,
 }
 
 impl Window {
@@ -73,6 +76,8 @@ pub(crate) enum Ask {
     Off,
     /// The keyboard goes to the server beside it.
     Go { back: bool },
+    /// The place to go back or forward to is of another server.
+    Travel { back: bool },
 }
 
 /// A server's part of the window.
@@ -433,6 +438,7 @@ impl App {
             match ask {
                 Ask::Off => self.take_off(&id, tx),
                 Ask::Go { back } => self.go_beside(&id, back, tx),
+                Ask::Travel { back } => self.travel(back, tx),
             }
         }
         asked
@@ -531,6 +537,7 @@ impl App {
 
     /// The server was removed.
     pub(super) fn window_forgets(&mut self, id: &str) -> Option<String> {
+        self.window.trail.forget(id);
         let at = self.window.servers.iter().position(|one| one == id)?;
         self.window.servers.remove(at);
         let mut open = self.window.servers.iter();
@@ -700,6 +707,8 @@ impl Main {
     /// It is on the window again.
     pub(super) fn take_up(&mut self, focused: bool, now: talia_native_client::time::Millis) {
         self.aside = false;
+        // What it opens by itself leaves no place behind.
+        let moving = std::mem::replace(&mut self.pages.moving, true);
         // The cards' forms were dropped when it was put aside.
         self.each_pane(Main::refold);
         // The window may have been left or come back to while it was put aside.
@@ -720,6 +729,7 @@ impl Main {
         {
             self.open_thread(&first);
         }
+        self.pages.moving = moving;
     }
 
     /// Another server on the window has the keyboard: what is only up while one is here is closed.

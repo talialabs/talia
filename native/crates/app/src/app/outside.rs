@@ -470,7 +470,7 @@ impl App {
             pending.switching = Some(other.clone());
             pending.until = None;
             self.outside.queue.push_front(pending);
-            self.switch_machine(&other, tx);
+            self.go_to_machine(&other, tx);
             tx.wake_at_unix_key(WAKE, self.time());
             return;
         }
