@@ -4445,3 +4445,12 @@ tooltip (`BranchToolbar.tsx`). The card's own menu opens from every other place 
 before, but not from this row.
 
 Missing: T3 Code's row has another icon for a worktree.
+
+## How wide a pull request is beside its list
+
+43% of the window, as T3 Code's right panel starts (`PullRequestsPage.tsx` at `6deba9acf3`; the
+server's pin has half), but the list keeps 360. It was 45% of the pane: at 1360 wide the Code tab
+was under the width from which a file row says its folder, so two files of one name looked alike.
+It is 584 there now. The Issues page lays out the same way and has the same width. In a pane under 720 what is chosen still stands in the list's place.
+
+Missing: T3 Code's panel can be dragged to another width, and keeps it.
