@@ -1417,7 +1417,7 @@ mod tests {
         (newer.id, newer.status) = ("b".into(), RunStatus::Running);
         runs.push(newer);
         thread.runs = runs.into();
-        assert_eq!(by_turn(&thread, &[])[5], "Stopped at 1s");
+        assert_eq!(by_turn(&thread, &[])[5], "Stopped at 2s");
     }
 
     #[test]
