@@ -20,17 +20,19 @@ const NOT_FOR_PEOPLE: &[&str] = &[
 ];
 
 /// A text that goes on in the next line of the source.
-static GOES_ON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\\n\s*").unwrap());
+static GOES_ON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\\n\s*").expect("a pattern"));
 static QUOTED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"`(?:[^`\s]*/)?talia ([^`]+)`").unwrap());
+    LazyLock::new(|| Regex::new(r"`(?:[^`\s]*/)?talia ([^`]+)`").expect("a pattern"));
 /// `Around::command` puts the program before these.
 static MADE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\.command\(\s*(?:&format!\()?"([^"]+)""#).unwrap());
+    LazyLock::new(|| Regex::new(r#"\.command\(\s*(?:&format!\()?"([^"]+)""#).expect("a pattern"));
 /// A guide leaves the program's name away, and has blocks to paste.
-static SHORT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`(service [^`]+)`").unwrap());
+static SHORT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"`(service [^`]+)`").expect("a pattern"));
 static BLOCK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?m)^ {4,}(?:\S*/)?talia (.+)$").unwrap());
-static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z_][a-z_-]*$").unwrap());
+    LazyLock::new(|| Regex::new(r"(?m)^ {4,}(?:\S*/)?talia (.+)$").expect("a pattern"));
+static WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z_][a-z_-]*$").expect("a pattern"));
 
 /// Each command named in `text`, as its words up to the first that is none:
 /// `talia auth session revoke <id>` is `auth session revoke`, and
@@ -70,8 +72,12 @@ fn files(folder: &Path, found: &mut Vec<PathBuf>) {
         return;
     };
     for entry in entries {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let path = entry.expect("an entry").path();
+        let name = path
+            .file_name()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned();
         // Upstream's own words, and those of tests.
         if ["upstream", "tests", "tests.rs", "target", "vendor"].contains(&name.as_str()) {
             continue;
@@ -114,7 +120,7 @@ fn refused(home: &Path, words: &str) -> Option<String> {
         .env(talia_agent_scope::SWITCH, "")
         .current_dir(home)
         .output()
-        .unwrap();
+        .expect("talia runs");
     let said = String::from_utf8_lossy(&ran.stderr);
     let first = said.lines().next().unwrap_or_default().to_owned();
     (!ran.status.success()).then_some(first)
