@@ -128,7 +128,6 @@ icons! {
     APPROVAL r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1l5.75 2.1v4.4c0 3.5-2.4 6.3-5.75 7.5-3.35-1.2-5.75-4-5.75-7.5V3.1zM7.1 4.25h1.8v4.5H7.1zM7.1 9.9h1.8v1.8H7.1z"/>"#
     DONE r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM11.2 5.3L7.1 9.6 4.8 7.4 3.65 8.6l3.5 3.35 5.25-5.5z"/>"#
     FAILED r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM7.1 4h1.8v5H7.1zM7.1 10.2h1.8V12H7.1z"/>"#
-    CLAUDE r#"<path d="M8 1.75v12.5M1.75 8h12.5M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8" stroke-width="1.5"/>"#
     FOLDER_TREE r#"<path d="M3 2.5v8.75a1 1 0 0 0 1 1h3M3 6h4M9.5 4h3.5v4H9.5zM9.5 10.25h3.5v3.5H9.5z"/>"#
     CHEVRONS_OUT r#"<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>"#
     CHEVRONS_IN r#"<path d="M5 3l3 3 3-3M5 13l3-3 3 3"/>"#
@@ -201,6 +200,7 @@ icons! {
     MESSAGE_PLUS r#"<path d="M2.5 3.25h11v8h-6l-3 2.5v-2.5h-2zM8 5.25v4M6 7.25h4"/>"#
     EXTERNAL r#"<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>"#
     ARROWS_RIGHT_LEFT r#"<path d="M10.5 2l2.750 2.750L10.500 7.500M13.250 4.750H2.750M5.500 8.500L2.750 11.250 5.500 14M2.750 11.250h10.500"/>"#
+    ARROW_LEFT r#"<path d="M13 8H3M7.25 3.75L3 8l4.25 4.25"/>"#
     ARROW_RIGHT r#"<path d="M3 8h10M8.75 3.75L13 8l-4.25 4.25"/>"#
     ARROW_UP_RIGHT r#"<path d="M5 11l6-6M5.5 5H11v5.5"/>"#
     ARROW_UP_LEFT r#"<path d="M11 11L5 5M10.5 5H5v5.5"/>"#

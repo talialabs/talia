@@ -8,6 +8,7 @@ use talia_native::app::{App, Server as Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
+use talia_native_client::unsent::file_name;
 use talia_native_client::{Action, Store, Wake};
 use talia_native_testing::{Home, Server, call};
 
@@ -231,6 +232,61 @@ fn waiting_changes_that_cannot_be_read_are_set_aside_and_said() {
     let bad = std::fs::read_to_string(kept.join("queued.json.bad"));
     assert_eq!(bad.expect("what stood there"), half);
     assert!(!kept.join("queued.json").exists());
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_draft_that_cannot_be_read_is_said_over_its_field_when_the_tabs_come_back() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "Lamp").await;
+        server.create_thread(&session, "two", "Stairs").await;
+        (server, session)
+    });
+    let folder = own.path().join("app");
+    let store = Store::new(&folder);
+    store.save(&session).expect("a session file");
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the list", |runtime| {
+        titles(runtime).len() == 2
+    });
+    open(&mut runtime, "one");
+    runtime.request_quit(rune::QuitReason::User);
+    drop(runtime);
+    let drafts = folder
+        .join("servers")
+        .join(&session.environment_id)
+        .join("drafts");
+    std::fs::create_dir_all(&drafts).expect("a folder");
+    std::fs::write(drafts.join(file_name("one")), "{\"version\":1,\"thr").expect("a file");
+
+    let mut runtime = start(&store);
+    let said = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.notice.clone())
+    };
+    let shown = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.thread().map(|thread| thread.id.clone()))
+    };
+    until(&mut runtime, "the thread of the tab", |runtime| {
+        titles(runtime).len() == 2 && shown(runtime).as_deref() == Some("one")
+    });
+    let words = said(&runtime).expect("a sentence over the field");
+    assert!(
+        words.starts_with("A saved draft could not be read"),
+        "{words}"
+    );
+    open(&mut runtime, "two");
+    assert_eq!(said(&runtime), None);
+    open(&mut runtime, "one");
+    assert!(said(&runtime).is_some());
+    drop(runtime);
     tokio.block_on(server.kill());
 }
 

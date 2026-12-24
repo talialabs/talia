@@ -13,7 +13,6 @@ use talia_native_client::issues::Reference;
 use talia_native_client::tabs::{Content, NewTabAt, Open, PageKind};
 use talia_native_client::workflows::Pull;
 
-use super::going::Place;
 use super::workflows::Scope;
 use super::*;
 
@@ -180,10 +179,9 @@ impl Main {
 
     /// "Back" at the foot of the list: to the thread that was open last. The page's tab stays.
     pub fn back_from_page(&mut self) {
-        let last = { self.past.iter().rev() }.find_map(|place| match place {
-            Place::Thread(id) if self.has_thread(id) => Some(id.clone()),
-            _ => None,
-        });
+        let last = self
+            .trail
+            .last_thread(&self.machine, |id| self.has_thread(id));
         let any = || {
             let mut tabs = self.layout()?.tabs();
             tabs.find_map(|tab| match &tab.content {

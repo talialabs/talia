@@ -22,6 +22,7 @@ use talia_native_client::threads::snooze::{self, Preset};
 use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
+use super::selected_place::Fold;
 use super::tidy::working_shelf;
 use super::{App, Main};
 use crate::app::notices::Notice;
@@ -39,6 +40,8 @@ pub enum Asks {
     },
     Rename(Group),
     Dissolve(Group),
+    /// "Unpin group" of the short list, which pins a group as a whole.
+    Unpin(Group),
 }
 
 #[derive(Default)]
@@ -70,7 +73,7 @@ impl Dialog {
 }
 
 /// A thread of the list: its server, its row, its group and whether it is among the pinned.
-type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
+pub(crate) type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
 
 #[derive(Default)]
 pub struct Groups {
@@ -144,7 +147,7 @@ impl App {
 
     pub fn ask_group(&mut self, asks: Asks) {
         let name = match &asks {
-            Asks::Add { .. } | Asks::Dissolve(_) => "",
+            Asks::Add { .. } | Asks::Dissolve(_) | Asks::Unpin(_) => "",
             Asks::Rename(group) => &group.name,
         };
         let icon = match &asks {
@@ -153,7 +156,7 @@ impl App {
                 group_icon::color_index(project_icon::color(&group.name)),
                 project_icon::monogram(&group.name),
             )),
-            Asks::Add { .. } | Asks::Dissolve(_) => None,
+            Asks::Add { .. } | Asks::Dissolve(_) | Asks::Unpin(_) => None,
         };
         self.groups.asked += 1;
         self.groups.dialog = Some(Dialog {
@@ -216,6 +219,12 @@ impl App {
 
     /// The window's button: into the named group, or with a new name, and out of it for all.
     pub fn submit_group(&mut self) {
+        if let Some(Asks::Unpin(group)) = self.group_dialog().map(|dialog| &dialog.asks) {
+            let id = group.id.clone();
+            self.groups.dialog = None;
+            self.unpin_group_in_short(&id);
+            return;
+        }
         let Some(main) = self.main() else {
             return;
         };
@@ -227,7 +236,7 @@ impl App {
         // The server an id is to be made for, where the group is a new one.
         let mut new_on = None;
         let group = match (&dialog.asks, typed) {
-            (Asks::Dissolve(_), _) => None,
+            (Asks::Dissolve(_) | Asks::Unpin(_), _) => None,
             (_, None) => return,
             (Asks::Rename(group), Some(name)) => {
                 let edit = dialog.icon.as_ref();
@@ -293,6 +302,8 @@ impl App {
                     .collect(),
                 None => return,
             },
+            // It is kept on this device: no thread changes.
+            Asks::Unpin(_) => return,
         };
         *sent.borrow_mut() = Sent {
             over: changes.is_empty(),
@@ -455,7 +466,8 @@ impl App {
                 let it = &of[at];
                 !it.there && main.thread_id() == Some(it.row.id.as_str())
             };
-            for line in thread_groups::outline(part, &groups, open, self.toggled_groups()) {
+            let closed = |group: &str, holds| self.group_closed(main, part, group, holds);
+            for line in thread_groups::outline_with(&groups, open, closed) {
                 lines.push(match line {
                     Line::Row(at) => Entry::Row(range.start + at),
                     Line::Heading(heading) => {
@@ -483,8 +495,27 @@ impl App {
         Some(lines.into())
     }
 
-    /// Opens a closed group and closes an open one; it stays so on this device.
-    pub fn toggle_group(&mut self, part: Part, group: &str) {
+    /// Whether a group is closed in this part of the list. The one that `holds` the open thread is
+    /// open, unless it was closed over it.
+    pub(super) fn group_closed(&self, main: &Main, part: Part, group: &str, holds: bool) -> bool {
+        let opened = holds && !main.is_shut(&Fold::Group(part, group.to_owned()));
+        !opened && thread_groups::closed(part, group, self.toggled_groups())
+    }
+
+    /// Opens a closed group and closes an open one, as it was drawn; it stays so on this device.
+    pub(crate) fn turn_group(&mut self, head: &Head) {
+        let (part, group) = (head.part, &head.group.id);
+        let close = !head.closed;
+        if let Some(main) = self.main() {
+            let fold = Fold::Group(part, group.clone());
+            main.keep_shut(fold, close);
+        }
+        if thread_groups::closed(part, group, self.toggled_groups()) != close {
+            self.toggle_group(part, group);
+        }
+    }
+
+    fn toggle_group(&mut self, part: Part, group: &str) {
         let mut toggled = self.toggled_groups().to_vec();
         thread_groups::toggle(&mut toggled, part, group);
         let kept = self.store.keep_toggled_groups(&toggled);

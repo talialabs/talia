@@ -7,6 +7,8 @@ use rune::{
     text,
 };
 use rune_kit::TextInput;
+use talia_native_client::glance::Mark;
+use talia_native_client::short_list;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread_menu::Item;
@@ -14,7 +16,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
-use crate::app::palette::{Command, Entry, GroupWay, Page, Shape};
+use crate::app::palette::{self, Command, Entry, GroupWay, Page, Shape};
 use crate::app::right::Surface;
 use crate::app::settings::Page as Settings;
 use crate::app::thread_groups::Asks;
@@ -24,7 +26,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
 use crate::theme_previews;
 use crate::{
-    agent_sign, browse_view, choose, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+    agent_sign, browse_view, choose, composer, find_view, glance_view, icons, navigate_view,
+    surfaces, tabs_view,
 };
 
 pub(crate) const FIELD: &str = "palette-input";
@@ -75,6 +78,32 @@ fn changed(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Back to the list above, with what was typed there; false on the first page.
+fn back(app: &mut App, tx: &mut Tx) -> bool {
+    let went = app.main_mut().is_some_and(Main::palette_back);
+    if went {
+        changed(app, tx);
+    }
+    went
+}
+
+/// The button that stands where the sign of searching does, in a list inside another.
+fn back_button(look: &Look) -> El {
+    el().key("palette-back")
+        .size(22.0, 22.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .label("Back")
+        .child(icon(&icons::ARROW_LEFT, 16.0).color(look.muted))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if back(app, tx) {
+                // The press took the keyboard from the field.
+                tx.focus_when_shown(FIELD, false);
+            }
+        })
+}
+
 /// The rows' commands, in the order shown.
 fn commands(app: &App) -> Vec<Command> {
     let Some(main) = app.main() else {
@@ -104,6 +133,20 @@ fn group(app: &mut App, tx: &mut Tx, thread: &str, way: GroupWay) {
     }
 }
 
+/// Add, rename and remove of a saved server: they are the app's, not the shown server's.
+fn of_environments(app: &mut App, tx: &mut Tx, command: Command) {
+    let Some(main) = app.main_mut() else { return };
+    close(main, tx);
+    if let Command::RenameEnvironment(id) = &command {
+        return app.ask_to_rename(id);
+    }
+    main.open_settings(crate::app::settings::Page::Environments);
+    match command {
+        Command::RemoveEnvironment(id) => app.ask_to_remove(Some(&id)),
+        _ => app.add_environment(None),
+    }
+}
+
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::There(server, command) = command {
@@ -129,6 +172,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
+    if let Command::AddEnvironment | Command::RenameEnvironment(_) | Command::RemoveEnvironment(_) =
+        command
+    {
+        return of_environments(app, tx, command);
+    }
     // A greyed row does nothing, and the palette stays.
     if matches!(command, Command::Off(_)) {
         return;
@@ -138,6 +186,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     let now = app.now;
     let snapshot = command == Command::TakeSnapShot;
+    let update = command == Command::UpdateTalia;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
@@ -160,6 +209,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             | Command::Theme(_)
             | Command::ThemeEditor
             | Command::Folders(_)
+            | Command::ShortList(_)
     );
     if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
@@ -247,9 +297,14 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
         Command::Folders(on) => main.keep_preference(crate::app::folders::ON, on.into()),
+        Command::ShortList(on) => {
+            let list = if on { short_list::SHORT } else { "cards" };
+            main.keep_preference(short_list::CHOICE, list.into());
+        }
         Command::Setting(id) => main.open_setting(id, tx),
         // Taken below: it needs the system's way, which the app holds.
         Command::TakeSnapShot
+        | Command::UpdateTalia
         | Command::There(..)
         | Command::ChooseProject
         | Command::ChooseAppearance
@@ -266,10 +321,16 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::Ports(_)
         | Command::ChooseTheme
         | Command::Theme(_)
-        | Command::ThemeEditor => {}
+        | Command::ThemeEditor
+        | Command::AddEnvironment
+        | Command::RenameEnvironment(_)
+        | Command::RemoveEnvironment(_) => {}
     }
     if snapshot {
         app.take_snapshot();
+    }
+    if update {
+        app.press_update();
     }
 }
 
@@ -312,8 +373,8 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Escape => {
-            if let Some(main) = app.main_mut()
-                && !main.palette_back()
+            if !back(app, tx)
+                && let Some(main) = app.main_mut()
             {
                 close(main, tx);
             }
@@ -321,10 +382,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Backspace if !tx.key_repeat() => {
             let main = app.main_mut();
-            main.is_some_and(|main| {
-                let empty = main.palette().is_some_and(|one| one.input.text.is_empty());
-                empty && main.palette_back()
-            })
+            let empty = main
+                .and_then(|main| main.palette())
+                .is_some_and(|one| one.input.text.is_empty());
+            empty && back(app, tx)
         }
         _ => false,
     }
@@ -366,7 +427,7 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 
 /// The keys bound to `command` while the list of models is open.
 pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
-    let all = rules(&main.server_config().value()["keybindings"]);
+    let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
     let context = shortcuts::Context {
         mac,
@@ -381,7 +442,7 @@ pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
 
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
-    let all = rules(&main.server_config().value()["keybindings"]);
+    let all = rules(main.keybindings());
     let mac = cfg!(target_os = "macos");
     Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
 }
@@ -407,6 +468,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
         Command::TakeSnapShot => &icons::CAMERA,
+        Command::UpdateTalia => &icons::UPDATE,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::BlackChrome => &icons::APP_WINDOW,
         Command::Appearance(appearance) => match appearance.dark() {
@@ -417,6 +479,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Settings(_) => &icons::SETTINGS,
         Command::Ports(_) => &icons::PLUG,
         Command::Folders(_) | Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
+        Command::ShortList(_) => &icons::SIDEBAR,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
         Command::SplitTerminal(_) => &icons::TERMINAL,
@@ -447,6 +510,9 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::PinProject(_, true) => &icons::PIN,
         Command::PinProject(_, false) => &icons::PIN_OFF,
         Command::Setting(_) => &icons::SETTINGS,
+        Command::AddEnvironment | Command::RenameEnvironment(_) | Command::RemoveEnvironment(_) => {
+            &icons::SERVER
+        }
     }
 }
 
@@ -459,26 +525,54 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 /// The provider's mark, as on the sidebar's rows.
 pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     let drawn = el().size(16.0, 16.0).center();
-    if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
-        return drawn.child(own);
-    }
-    let entry = main.catalog().list.provider(provider);
-    let (sign, ink) = if entry.map_or(provider, |one| one.driver.as_str()) == "claudeAgent" {
-        (&icons::CLAUDE, look.claude)
-    } else {
-        (&icons::AGENT, look.muted)
-    };
-    drawn.child(icon(sign, 14.0).color(ink))
+    let driver = agent_sign::driver(main, provider);
+    drawn.child(agent_sign::of_agent(
+        look,
+        main,
+        Some(provider),
+        driver,
+        14.0,
+    ))
+}
+
+/// What stands under or beside a thread's title, of the parts it has.
+fn beside(first: Option<&str>, second: Option<&str>) -> Option<String> {
+    let parts = [first, second].into_iter().flatten();
+    let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();
+    (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+}
+
+/// The cloud of a thread of another server than the shown one.
+fn elsewhere(look: &Look, entry: &Entry) -> Option<El> {
+    let there = matches!(entry.command, Command::There(..));
+    there.then(|| icon(&icons::CLOUD, 12.0).color(look.faint))
+}
+
+/// The dot and the word of a thread's status, before its title.
+fn pill(look: &Look, mark: Mark) -> Option<El> {
+    let words = palette::pill(mark)?;
+    let ink = glance_view::ink_of(look, mark);
+    let pill = row()
+        .gap(4.0)
+        .mr(6.0)
+        .items_center()
+        .child(el().size(6.0, 6.0).radius(3.0).fill(ink))
+        .child(text(words).font(TINY).color(ink));
+    Some(pill)
 }
 
 fn title(look: &Look, entry: &Entry) -> El {
-    let words = row().items_center().min_w(0.0).child(
-        text(entry.title.clone())
-            .font(SMALL)
-            .color(look.text)
-            .min_w(0.0)
-            .truncate(),
-    );
+    let words = row()
+        .items_center()
+        .min_w(0.0)
+        .children(entry.status.and_then(|mark| pill(look, mark)))
+        .child(
+            text(entry.title.clone())
+                .font(SMALL)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        );
     if entry.strong.is_empty() {
         words
     } else {
@@ -514,8 +608,17 @@ pub(crate) fn keycap(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
 }
 
-fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
-    let name = entry.name();
+fn line(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    entry: &Entry,
+    query: &str,
+    index: usize,
+    lit: bool,
+) -> El {
+    let look = app.look(dark);
+    let name = entry.spoken();
     let mut line = row()
         .key(row_key(index, &entry.command))
         .role("option")
@@ -537,6 +640,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             keys,
             more,
         } => {
+            let under = match &entry.machine {
+                Some(machine) if under.is_empty() => machine,
+                _ => under,
+            };
             let words = grow()
                 .child(title(look, entry))
                 .children((!under.is_empty()).then(|| dim(look, under)));
@@ -550,24 +657,36 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 )
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
-        Shape::Project { root } => line
-            .child(match &entry.command {
-                Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
+        Shape::Project { root } => {
+            // A project of another server has its icon there.
+            let (of, command) = match &entry.command {
+                Command::There(server, command) => (app.server_screen(server), &**command),
+                command => (Some(main), command),
+            };
+            let mark = match (of, command) {
+                (Some(of), Command::Project(id) | Command::NewThread(id)) => {
+                    icon::of(look, of, id, 16.0)
+                }
                 _ => el(),
-            })
-            .child(grow().child(title(look, entry)).child(dim(look, root))),
+            };
+            line.child(mark)
+                .child(grow().child(title(look, entry)).child(dim(look, root)))
+        }
         Shape::Recent {
             provider,
             branch,
             time: when,
-        } => line
-            .child(mark(look, main, provider))
-            .child(
-                grow()
-                    .child(title(look, entry))
-                    .children(branch.as_deref().map(|branch| dim(look, branch))),
-            )
-            .child(time(look, when)),
+        } => {
+            let under = beside(entry.machine.as_deref(), branch.as_deref());
+            line.child(mark(look, main, provider))
+                .child(
+                    grow()
+                        .child(title(look, entry))
+                        .children(under.map(|under| dim(look, &under))),
+                )
+                .children(elsewhere(look, entry))
+                .child(time(look, when))
+        }
         Shape::Thread {
             project,
             time: when,
@@ -586,10 +705,14 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                                 Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
                                 _ => el(),
                             })
-                            .child(dim(look, project)),
+                            .children(
+                                beside(Some(project), entry.machine.as_deref())
+                                    .map(|under| dim(look, &under)),
+                            ),
                     )
                     .children(why.as_deref().map(|why| dim(look, why))),
             )
+            .children(elsewhere(look, entry))
             .child(time(look, when)),
         Shape::Message {
             project,
@@ -605,10 +728,14 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                             .gap(8.0)
                             .items_center()
                             .child(title(look, entry).grow(1.0))
-                            .child(dim(look, project)),
+                            .children(
+                                beside(Some(project), entry.machine.as_deref())
+                                    .map(|under| dim(look, &under)),
+                            ),
                     )
                     .child(find_view::excerpt(look, hit, query)),
             )
+            .children(elsewhere(look, entry))
             .child(time(look, when)),
     };
     if off {
@@ -660,11 +787,15 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         .width(None)
         .height(36.0)
         .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
         .leading_icon_size(16.0)
         .plain()
         .on_change(changed)
-        .on_edit(input)
+        .on_edit(input);
+    let field = match deeper {
+        true => field.leading(back_button(look)),
+        false => field.leading_icon(&icons::SEARCH),
+    };
+    let field = field
         .build(&look.kit)
         .key(FIELD)
         .autofocus()
@@ -682,7 +813,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
         for entry in &group.entries {
             let lit = at == highlighted;
-            list.push(line(look, main, entry, &listed.hit_query, at, lit));
+            list.push(line(app, main, dark, entry, &listed.hit_query, at, lit));
             at += 1;
         }
     }

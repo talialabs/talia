@@ -12,9 +12,9 @@ use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
 
-use crate::forks::side_faults::{ASIDE, side_scene};
-use crate::window::{actions, main_of};
-use crate::{enter, scene, settle};
+use crate::forks::side_faults::{self, ASIDE, item, side_scene};
+use crate::window::{actions, main_of, toast, toasted};
+use crate::{beside, enter, scene, settle};
 
 fn command(key: Key) -> KeyEvent {
     let mut event = KeyEvent::from(key);
@@ -141,6 +141,7 @@ fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
         id: id.to_owned(),
         run: None,
         status: Status::Done,
+        ending: None,
         started: None,
         completed: None,
         kind,
@@ -290,6 +291,221 @@ fn a_connection_cut_while_sending_sends_nothing_twice() {
     server_says(&mut runtime, |view| row_of(view, "theirs", &message));
     assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
     assert_eq!(sent(&runtime).len(), 1);
+}
+
+/// What the field holds: its words and how many pictures.
+fn field(runtime: &Runtime<App>) -> (String, usize) {
+    let main = main_of(runtime);
+    (main.draft_words(), main.pictures().len())
+}
+
+/// Types at the caret, which stands where the words that came back end.
+fn add(runtime: &mut Runtime<App>, words: &str) {
+    runtime.update(|app, _| app.main_mut().expect("paired").draft.insert(words));
+    settle(runtime);
+}
+
+fn listed(runtime: &mut Runtime<App>, id: &str, message: &Outgoing) {
+    server_says(runtime, |view| row_of(view, id, message));
+}
+
+#[test]
+fn a_message_that_was_sent_after_all_leaves_the_field() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    paste(&mut runtime);
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    assert_eq!(field(&runtime), ("Light the lamp".to_owned(), 1));
+    assert!(main_of(&runtime).notice.is_some());
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime), (String::new(), 0));
+    assert_eq!(main_of(&runtime).notice, None);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+}
+
+#[test]
+fn a_row_that_came_before_the_failure_leaves_the_field_empty() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    listed(&mut runtime, "theirs", &message);
+    not_sent(&mut runtime, "t1", message, true);
+    assert_eq!(field(&runtime), (String::new(), 0));
+    assert_eq!(main_of(&runtime).notice, None);
+}
+
+#[test]
+fn words_changed_since_they_came_back_stay() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    add(&mut runtime, " now");
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime).0, "Light the lamp now");
+    // The warning is about these words still.
+    assert!(main_of(&runtime).notice.is_some());
+}
+
+#[test]
+fn a_picture_taken_off_what_came_back_keeps_the_words() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    paste(&mut runtime);
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    runtime.update(|app, _| app.main_mut().expect("paired").detach("t1", 0));
+    settle(&mut runtime);
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime), ("Light the lamp".to_owned(), 0));
+}
+
+#[test]
+fn a_picture_added_since_stays_when_the_message_leaves() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    paste(&mut runtime);
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    paste(&mut runtime);
+    assert_eq!(field(&runtime).1, 2);
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime), (String::new(), 1));
+}
+
+#[test]
+fn words_typed_while_it_was_on_its_way_stay_when_it_leaves() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    write(&mut runtime, "And the stove");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    assert_eq!(field(&runtime).0, "Light the lamp\n\nAnd the stove");
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime).0, "And the stove");
+}
+
+#[test]
+fn two_that_came_back_leave_one_at_a_time() {
+    let mut runtime = scene("tools");
+    let first = send(&mut runtime, "One");
+    let second = send(&mut runtime, "Two");
+    not_sent(&mut runtime, "t1", first.clone(), true);
+    not_sent(&mut runtime, "t1", second.clone(), true);
+    assert_eq!(field(&runtime).0, "Two\n\nOne");
+    listed(&mut runtime, "theirs-1", &first);
+    assert_eq!(field(&runtime).0, "Two");
+    // The other may still have arrived or not.
+    assert!(main_of(&runtime).notice.is_some());
+    listed(&mut runtime, "theirs-2", &second);
+    assert_eq!(field(&runtime).0, "");
+    assert_eq!(main_of(&runtime).notice, None);
+}
+
+#[test]
+fn a_message_of_a_thread_that_was_not_open_leaves_its_field_when_it_is_read() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    open(&mut runtime, "t2");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    open(&mut runtime, "t1");
+    assert_eq!(field(&runtime).0, "Light the lamp");
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime).0, "");
+    assert_eq!(main_of(&runtime).notice, None);
+}
+
+#[test]
+fn a_message_that_turns_out_to_be_in_the_queue_leaves_the_field() {
+    let mut runtime = scene("streaming");
+    write(&mut runtime, "Later");
+    runtime.key(command(Key::Enter));
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    assert_eq!(field(&runtime).0, "Later");
+    server_says(&mut runtime, |view| {
+        view.queued = vec![talia_native_client::thread::Queued {
+            run: "theirs".to_owned(),
+            message: message.id.clone(),
+            text: message.text.clone(),
+            attachments: 0,
+            editable: true,
+        }]
+        .into();
+    });
+    assert_eq!(field(&runtime).0, "");
+}
+
+/// The reason typed for an approval comes back too, and nothing tells later whether it arrived.
+#[test]
+fn what_was_in_doubt_already_stays_so_when_a_message_leaves_the_field() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    paste(&mut runtime);
+    let message = send(&mut runtime, "Light the lamp");
+    hear(
+        &mut runtime,
+        Event::NotAnswered {
+            thread: "t1".to_owned(),
+            request: "r1".to_owned(),
+            feedback: Some("Not that one".to_owned()),
+            reason: "The connection broke.".to_owned(),
+            maybe_arrived: true,
+        },
+    );
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    listed(&mut runtime, "theirs", &message);
+    assert_eq!(field(&runtime), ("Not that one".to_owned(), 0));
+    let line = main_of(&runtime).notice.clone().expect("still in doubt");
+    assert!(line.starts_with("It is not known whether"), "{line}");
+}
+
+#[test]
+fn a_send_that_waited_with_what_leaves_the_field_is_said_to_be_off() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    not_sent(&mut runtime, "t1", message.clone(), true);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        main.attach_file("notes.txt", b"the lamp".to_vec());
+    });
+    settle(&mut runtime);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("held-send").is_some());
+    listed(&mut runtime, "theirs", &message);
+    assert!(runtime.find("held-send").is_none());
+    let why = "The thread shows the message that came back, so it left the field.";
+    assert_eq!(toasted(&runtime), toast("Message not sent", why));
+    assert_eq!(sent(&runtime).len(), 1);
+}
+
+#[test]
+fn a_side_message_that_was_sent_after_all_leaves_its_field() {
+    let mut runtime = side_scene("tools");
+    runtime.click(&format!("side-field-{ASIDE}"));
+    enter(&mut runtime, "on its way");
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    not_sent(&mut runtime, ASIDE, message.clone(), true);
+    let kept = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
+        chat.field.text.clone()
+    };
+    assert_eq!(kept(&runtime), "on its way");
+    assert!(beside::notice(&runtime).is_some());
+    let more = json!({"messageId": message.id, "text": "on its way", "attachments": [],
+        "status": "completed"});
+    side_faults::hear(
+        &mut runtime,
+        &[item("theirs", "user_message", more)],
+        &json!([]),
+    );
+    assert_eq!(kept(&runtime), "");
+    assert_eq!(beside::notice(&runtime), None);
 }
 
 #[test]
@@ -616,6 +832,7 @@ fn a_side_chats_second_message_stays_in_its_field_until_the_first_is_there() {
 /// The new-thread button, a message and Return.
 fn start_thread(runtime: &mut Runtime<App>, words: &str) -> String {
     runtime.click("new-thread");
+    crate::take_the_current(runtime);
     settle(runtime);
     let id = main_of(runtime).thread_id().expect("a new thread");
     let id = id.to_owned();

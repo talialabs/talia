@@ -15,12 +15,13 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::sent;
-use talia_native_client::thread::{Item, Kind, Status, Steer};
+use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::failed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
@@ -148,23 +149,24 @@ impl Main {
 }
 
 /// The row, with the button that prepares its run's workspace again.
-pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>) -> El {
+pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: PaneId) -> El {
     let Some((run, asked)) = retry else {
         return row;
     };
-    let run = run.clone();
     let button = Button::new("Retry")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .disabled(*asked)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.prepare_again(&run);
-            }
-        })
         .build(&look.kit)
         .key("prepare-again")
         .label("Retry");
+    let again = run.clone();
+    let button = match asked {
+        true => button,
+        false => failed::presses(button.press_on_return(), run, pane, move |main| {
+            main.prepare_again(&again);
+        }),
+    };
     col()
         .child(row)
         .child(rune::row().pl(26.0).pb(4.0).child(button))
@@ -288,6 +290,24 @@ pub(crate) fn steer_mark(look: &Look, item: &Item) -> Option<El> {
             .child(word("steer"))
             .children(unread.then(|| word("waiting to be read").ml(4.0))),
     )
+}
+
+/// The word under a message that did not come to its end (`UserMessageProjectedStatus`).
+pub(crate) fn ended(look: &Look, item: &Item) -> Option<El> {
+    let ending = item.ending?;
+    let color = match ending {
+        Ending::Failed => look.failed,
+        Ending::Interrupted | Ending::Cancelled => look.faint,
+    };
+    let word = text(ending.label()).font(TINY).color(color);
+    Some(word.key("ended").pr(4.0))
+}
+
+/// The word under a reply that a stop cut off and that has no row of its own to say it in
+/// (`AssistantTimelineRow`).
+pub(crate) fn cut_off(look: &Look, item: &Item) -> Option<El> {
+    let word = ended(look, item).filter(|_| item.ending == Some(Ending::Interrupted))?;
+    Some(word.mt(6.0))
 }
 
 /// What the time of a steer says where the mark is left out.
@@ -423,6 +443,7 @@ fn own(
         .children(bubble)
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
+        .children(ended(look, item))
         .child(rows::sent_actions(item, &plain, shown, None))
 }
 
@@ -505,7 +526,9 @@ fn written(
         })
         .collect();
     let key = format!("sent:{}:{index}", item.id);
-    let written = Markdown::new(&*sent.markdown)
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
+    let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
+    let written = Markdown::new(marked)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
@@ -533,6 +556,10 @@ fn written(
     let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
     let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
+    let written = match lined {
+        Some(lined) => lined.written(written, &item.id, beside),
+        None => written,
+    };
     let written = code_blocks_view::frames(
         written,
         look,
@@ -897,6 +924,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .items_end()
         .child(bubble)
         .children(steer_mark(look, item))
+        .children(ended(look, item))
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(actions)

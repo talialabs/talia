@@ -316,6 +316,7 @@ pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize) -> 
     };
     let kinds = SegmentedControl::new(&["Icons", "Emoji", "Monogram"], Some(at))
         .label("Icon type")
+        .width(None)
         .on_pick(|app: &mut App, picked, _: &mut Tx| app.group_icon_kind(picked))
         .build(&look.kit)
         .key("group-icon-kind");

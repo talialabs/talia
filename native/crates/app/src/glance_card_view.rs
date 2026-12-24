@@ -253,14 +253,7 @@ fn provider(look: &Look, screen: &Main, it: &ThreadRow) -> Option<El> {
     let entry = screen.catalog().provider(&it.provider)?;
     let model = screen.catalog().model(&it.selection);
     let model = model.map_or_else(|| it.model.clone(), |model| model.short.clone());
-    let own = agent_sign::of(look, screen, &it.provider, 12.0, look.muted);
-    let sign = own.unwrap_or_else(|| {
-        if entry.driver == "claudeAgent" {
-            icon(&icons::CLAUDE, 12.0).color(look.claude)
-        } else {
-            icon(&icons::AGENT, 12.0).color(look.muted)
-        }
-    });
+    let sign = agent_sign::of_agent(look, screen, Some(&it.provider), &entry.driver, 12.0);
     // A dot of the account's colour on the sign, where it has one.
     let accent = screen.catalog().list.provider(&it.provider);
     let accent = accent.and_then(|one| agent_sign::colour(one.accent.as_deref()?));

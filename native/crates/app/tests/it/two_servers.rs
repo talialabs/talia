@@ -1690,3 +1690,29 @@ fn a_folder_opened_on_one_server_comes_up_after_the_keyboard_went_to_the_other()
     });
     two.end();
 }
+
+#[test]
+fn retry_on_a_row_sends_again_to_the_server_of_its_pane() {
+    let mut two = Two::side_by_side();
+    two.click(B, "message");
+    two.types("break down");
+    two.runtime.key(KeyEvent::from(Key::Enter));
+    two.until("the failure's row", |two| two.find(B, "retry").is_some());
+    assert!(two.find(B, "failed-run").is_none(), "no strip beside it");
+    assert!(two.find(A, "retry").is_none());
+    let runs = |two: &Two, at| {
+        let thread = two.of(at).and_then(|main| main.thread());
+        thread.map_or(0, |thread| thread.runs.len())
+    };
+    assert_eq!((runs(&two, A), runs(&two, B)), (0, 1));
+
+    // The other pane has the keyboard as Retry is pressed.
+    two.click(A, "message");
+    assert_eq!(two.front(), A);
+    wait_out_a_double_click(&mut two.runtime);
+    two.click(B, "retry");
+    two.until("the run sent again", |two| runs(two, B) == 2);
+    two.until("its failure", |two| two.find(B, "retry").is_some());
+    assert_eq!(runs(&two, A), 0);
+    two.end();
+}

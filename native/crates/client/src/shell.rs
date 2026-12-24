@@ -3,10 +3,14 @@
 pub mod across;
 mod asking;
 pub mod groups;
+pub mod inbox;
 pub mod order;
+pub mod remote;
 mod returns;
+pub mod short_drag;
 
-pub use self::asking::Asking;
+pub(crate) use self::asking::is_live;
+pub use self::asking::{Asking, Errand};
 use self::returns::Returns;
 
 use std::cmp::Ordering;
@@ -45,6 +49,8 @@ pub struct ShellView {
     pub removals: u64,
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
+    /// The threads that a thread of another server gave their work.
+    pub tasks: Arc<Vec<Errand>>,
     /// Counts up with each whole list, which leaves out idle subagents again.
     pub lists: u64,
     /// Of which threads it is known since the last whole list that they are not there if they are
@@ -163,6 +169,8 @@ pub struct ThreadRow {
     pub runs_under: Option<String>,
     /// A subagent or a side chat of it waits for the user.
     pub asking: Option<Asking>,
+    /// The one below it that asked last, while [`Self::asking`] is set.
+    pub(crate) newest_ask: Option<asking::Newest>,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
@@ -201,6 +209,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// When the user last took it out of the settled ones, as the server writes it.
     pub unsettled_at: Option<String>,
+    /// When it was settled, as the server writes it.
+    pub settled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
@@ -236,7 +246,7 @@ pub struct ThreadRow {
     /// When a message was written that no run has taken up.
     unadopted: Option<Millis>,
     /// Its place among the pinned ones; those without one come after, newest first.
-    pub(crate) pin_key: Option<String>,
+    pub pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     pub(crate) order: Millis,
     /// Where the user put it among the active ones, as the server has it.
@@ -257,6 +267,9 @@ pub struct ThreadRow {
     pub(crate) made_sort: String,
     /// When the user last sent to it: what a project's folder is in order of.
     pub(crate) sent: Millis,
+    /// The newest thing done in it, its making and its return from the settled among them
+    /// (`sortSidebarRowsByActivity`).
+    pub(crate) stirred: Millis,
     /// When it was made.
     pub(crate) created: Option<Millis>,
     /// When the user last wrote in it, as a project is ranked by it.
@@ -291,6 +304,7 @@ impl ThreadRow {
             delegated: false,
             runs_under: None,
             asking: None,
+            newest_ask: None,
             root: String::new(),
             actions: Arc::default(),
             issues: Arc::default(),
@@ -316,6 +330,7 @@ impl ThreadRow {
             server_name: None,
             pinned: false,
             unsettled_at: None,
+            settled_at: None,
             moved_to: None,
             background: None,
             settled: false,
@@ -335,6 +350,7 @@ impl ThreadRow {
             active_sort: order::implied(at),
             made_sort: order::implied(at),
             sent: at,
+            stirred: at,
             created: Some(at),
             written: Some(at),
             seen: Arc::from(""),
@@ -431,6 +447,7 @@ impl ThreadRow {
         match &queued.change {
             Change::Settle => {
                 (self.settled, self.pinned, self.pin_key) = (true, false, None);
+                self.settled_at = Some(queued.at.clone());
                 (self.snooze, self.active_key) = (None, None);
                 if !unlisted {
                     self.section = Section::Settled;
@@ -812,6 +829,10 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .or_else(|| crate::time::millis(&thread.updated_at))
         .or(created)
         .unwrap_or_default();
+    let ended = facts.completed_at().filter(|_| facts.has_run());
+    let unsettled = optional(thread.unsettled_at.as_ref());
+    let stirred = [created, unsettled, wrote, requested, started, ended];
+    let stirred = stirred.into_iter().flatten().max().unwrap_or_default();
     let returned = returned(thread);
     let active_key = thread
         .active_order_key
@@ -903,6 +924,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .then(|| thread.lineage.parent_thread_id.clone())
         .flatten(),
         asking: None,
+        newest_ask: None,
         project_id: thread.project_id.clone(),
         kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
@@ -948,6 +970,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         pinned,
         unsettled_at: thread.unsettled_at.clone(),
+        settled_at: thread.settled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
@@ -971,6 +994,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         active_sort,
         made_sort,
         sent: sent(thread),
+        stirred,
         written: written(thread),
         created,
         seen: seen(thread),
@@ -1271,7 +1295,12 @@ impl ShellFold {
     }
 
     /// The row as the list has it: with what a subagent of it asks, and with what was seen of it.
-    fn shown(&self, row: &Arc<ThreadRow>, asking: Option<&Asking>) -> Arc<ThreadRow> {
+    fn shown(
+        &self,
+        row: &Arc<ThreadRow>,
+        asking: Option<&Asking>,
+        newest: Option<&asking::Newest>,
+    ) -> Arc<ThreadRow> {
         let seen = self.returns.returned(&row.id);
         // One that only just stopped stays among the working ones for a moment.
         let held = self.returns.working(&row.id)
@@ -1293,6 +1322,7 @@ impl ShellFold {
         }
         if let Some(asking) = asking {
             row.ask(asking.clone());
+            row.newest_ask = newest.cloned();
         }
         Arc::new(row)
     }
@@ -1300,7 +1330,9 @@ impl ShellFold {
     #[must_use]
     pub fn view(&self) -> ShellView {
         let asking = asking::rolled_up(&self.threads);
-        let shown = |row: &Arc<ThreadRow>| self.shown(row, asking.get(&row.id));
+        let newest = asking::newest(&self.threads);
+        let shown =
+            |row: &Arc<ThreadRow>| self.shown(row, asking.get(&row.id), newest.get(&row.id));
         let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().map(shown).collect();
         sort(&mut threads);
         ShellView {
@@ -1312,6 +1344,11 @@ impl ShellFold {
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
             approving: Arc::new(asking::approving(&self.threads)),
+            tasks: Arc::new(asking::tasks(
+                &self.threads,
+                |id| self.rows.get(id).is_some_and(|row| row.facts.at_work()),
+                &newest,
+            )),
             lists: self.lists,
             settled: Arc::clone(&self.settled),
         }

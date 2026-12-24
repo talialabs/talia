@@ -847,6 +847,34 @@ fn a_title_and_a_description_stay_open_until_the_host_has_them() {
     assert!(runtime.find("pull-body-field").is_none());
 }
 
+#[test]
+fn a_description_being_rewritten_folds_away_and_keeps_its_words() {
+    let mut runtime = scene("pull-rewrite");
+    typed(&mut runtime, "pull-body-field", " Mine.");
+    reach(&mut runtime, "pull-body-fold");
+    for gone in ["pull-body-field", "pull-body-save", "pull-body-edit"] {
+        assert!(runtime.find(gone).is_none(), "{gone}");
+    }
+    assert!(runtime.find("pull-title-field").is_some(), "its own part");
+    reach(&mut runtime, "pull-body-fold");
+    assert!(runtime.find("pull-body-save").is_some());
+    let main = runtime.state.main().expect("the main screen");
+    let field = main.pull_field(Part::Body).expect("the field");
+    assert!(field.text.contains(" Mine."), "{}", field.text);
+}
+
+/// "Edit" is in the part that folds: while that is shut there is nothing it could open.
+#[test]
+fn a_folded_description_offers_no_edit() {
+    let mut runtime = scene("pull-rewrite");
+    reach(&mut runtime, "pull-body-cancel");
+    assert!(runtime.find("pull-body-edit").is_some());
+    reach(&mut runtime, "pull-body-fold");
+    assert!(runtime.find("pull-body-edit").is_none());
+    reach(&mut runtime, "pull-body-fold");
+    assert!(runtime.find("pull-body-edit").is_some());
+}
+
 fn read_first(runtime: &mut Runtime<App>, detail: Value) {
     answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
     answered(runtime, "pullRequests.detail", Ok(detail));

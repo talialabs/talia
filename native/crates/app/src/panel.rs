@@ -10,6 +10,7 @@ use talia_native_client::vcs::Changes;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
 use crate::field::Menu;
+use crate::floats::Floats as _;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::{actions, choose, git_actions, icons, limits};
 
@@ -529,7 +530,8 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         });
     let shown = col()
         .key("details")
-        .role("region")
+        // A press that nothing in it takes is not one beside it.
+        .surface("region")
         .label("Thread details")
         .absolute(window.0 - CARD - RIGHT, 46.0)
         .w(CARD)
