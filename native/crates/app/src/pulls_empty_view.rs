@@ -153,7 +153,7 @@ pub(crate) fn empty(look: &Look, main: &Main) -> Vec<El> {
             "pull-add-project",
             "Add project",
             false,
-            Main::open_add_project,
+            Main::ask_add_project,
         );
         return vec![
             notice(

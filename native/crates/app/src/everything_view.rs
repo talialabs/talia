@@ -1,0 +1,444 @@
+//! The arrow at the foot of the sidebar and the window it opens, which updates this app, the
+//! servers and the agents' programs of all machines at once (`SidebarUpdatePill.tsx`,
+//! `DesktopUpdateStatusIcon.tsx`, `UpdateEverythingDialog.tsx` and `SidebarUpdateCapsule.tsx`).
+
+use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Spinner};
+
+use crate::app::App;
+use crate::app::everything::{Part, Plan, Row, Run, Sign, Step};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::release_view::{SIGN, foot_button, notes};
+
+const WIDTH: f32 = 520.0;
+const MACHINE: f32 = 132.0;
+const WHAT: f32 = 92.0;
+
+/// The arrow, while there is something to do.
+pub fn arrow(app: &App, look: &Look) -> Option<El> {
+    let (sign, words) = app.update_sign()?;
+    let drawn = |drawn, color| icon(drawn, 16.0).color(color);
+    let spins = || Spinner::new().size(16.0).color(look.muted).build(&look.kit);
+    let mark = match sign {
+        Sign::Checking | Sign::Updating => spins(),
+        Sign::Available => drawn(&icons::DOWNLOAD, look.waiting),
+        Sign::Downloading(_) => drawn(&icons::DOWNLOAD, look.muted),
+        Sign::Downloaded | Sign::Everything => drawn(&icons::UPDATE, look.waiting),
+        Sign::Failed => drawn(&icons::UPDATE, look.failed),
+    };
+    let done = |percent: f64| {
+        #[expect(clippy::cast_possible_truncation, reason = "points on the screen")]
+        let wide = (percent.clamp(0.0, 100.0) / 100.0 * 20.0) as f32;
+        el().absolute(6.0, 27.0)
+            .size(20.0, 2.0)
+            .radius(1.0)
+            .fill(look.line)
+            .child(el().size(wide, 2.0).radius(1.0).fill(look.muted))
+    };
+    let bar = match sign {
+        Sign::Downloading(percent) => percent.map(done),
+        _ => None,
+    };
+    let button = foot_button(look, SIGN)
+        .label(words.clone())
+        .help(words)
+        .child(mark)
+        .children(bar);
+    Some(if sign == Sign::Checking {
+        button.aria_disabled(true)
+    } else {
+        button
+            .expanded(app.everything.open)
+            .on_press(App::press_updates)
+            .press_on_return()
+    })
+}
+
+fn line(words: impl Into<String>, color: Color) -> El {
+    let words = words.into();
+    text(words.clone())
+        .label(words)
+        .font(SMALL.lh(18.0))
+        .color(color)
+        .wrap()
+}
+
+fn cell(wide: Option<f32>) -> El {
+    let cell = col().gap(2.0).min_w(0.0);
+    match wide {
+        Some(wide) => cell.w(wide),
+        None => cell.grow(1.0).flex_basis(0.0),
+    }
+}
+
+/// A machine that is updated: what it gets, and what its restart ends.
+fn machine(look: &Look, at: usize, one: &Row) -> El {
+    let small = |words: String| text(words).font(TINY).color(look.muted).wrap();
+    let restarts = one.what.map(|what| {
+        let last = if what == crate::app::everything::What::ThisApp {
+            "restarts last"
+        } else {
+            "restarts"
+        };
+        small(last.to_owned())
+    });
+    let threads = match one.running {
+        0 => None,
+        1 => Some("1 thread runs".to_owned()),
+        many => Some(format!("{many} threads run")),
+    };
+    let after = { one.after.as_ref() }.map(|what| line(format!("Waits for {what}"), look.muted));
+    row()
+        .key(format!("updates-row:{at}"))
+        .role("row")
+        .py(7.0)
+        .gap(12.0)
+        .child(cell(Some(MACHINE)).child(line(one.label.clone(), look.text)))
+        .child(
+            cell(Some(WHAT))
+                .children(one.what.map(|what| line(what.words(), look.text)))
+                .children(restarts),
+        )
+        .child(
+            cell(None)
+                .children(
+                    (!one.programs.is_empty()).then(|| line(one.programs.join(", "), look.text)),
+                )
+                .children(threads.map(small))
+                .children(after),
+        )
+}
+
+fn heads(look: &Look) -> El {
+    let head = |words: &str| text(words.to_owned()).font(TINY).color(look.muted);
+    row()
+        .role("row")
+        .pb(6.0)
+        .gap(12.0)
+        .child(cell(Some(MACHINE)).child(head("Machine")))
+        .child(cell(Some(WHAT)).child(head("talia")))
+        .child(cell(None).child(head("Agents")))
+}
+
+/// What a machine of a run is at.
+fn step(look: &Look, at: usize, one: &Step) -> El {
+    let spins = || Spinner::new().size(12.0).color(look.muted).build(&look.kit);
+    let (mark, words, color) = if let Some(why) = one.failure() {
+        let mark = icon(&icons::WARNING, 14.0).color(look.failed);
+        (mark, why.to_owned(), look.failed)
+    } else if one.programs == Part::Runs {
+        (spins(), "Updating its agents…".to_owned(), look.muted)
+    } else if one.itself.eq(&Part::Runs) {
+        let words = "Updating. Its server restarts…".to_owned();
+        (spins(), words, look.muted)
+    } else if one.is_open() {
+        let words = { one.after.as_ref() }.map(|what| format!("Waits for {what}…"));
+        let words = words.unwrap_or_else(|| "Waiting…".to_owned());
+        (spins(), words, look.muted)
+    } else {
+        let mark = icon(&icons::CIRCLE_CHECK, 14.0).color(look.done);
+        (mark, "Updated".to_owned(), look.muted)
+    };
+    row()
+        .key(format!("updates-row:{at}"))
+        .role("row")
+        .py(7.0)
+        .gap(12.0)
+        .child(cell(Some(MACHINE)).child(line(one.label.clone(), look.text)))
+        .child(
+            row()
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(0.0)
+                .gap(8.0)
+                .child(el().h(18.0).center().child(mark))
+                .child(line(words, color).role("status").min_w(0.0)),
+        )
+}
+
+/// The machines that stay as they are, folded until somebody asks.
+fn skipped(app: &App, look: &Look, plan: &Plan) -> Option<El> {
+    let count = plan.skipped().count();
+    if count == 0 {
+        return None;
+    }
+    let open = app.everything.unfolded;
+    let mark = if open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    let title = row()
+        .key("updates-skipped")
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .press_on_return()
+        .gap(4.0)
+        .items_center()
+        .child(icon(mark, 12.0).color(look.muted))
+        .child(
+            text(format!("{count} skipped"))
+                .font(TINY)
+                .color(look.muted),
+        )
+        .on_press(|app: &mut App| app.everything.unfolded = !app.everything.unfolded);
+    let those = plan.skipped().map(|(row, why)| {
+        rune::row()
+            .gap(12.0)
+            .pl(16.0)
+            .child(cell(Some(MACHINE - 16.0)).child(line(row.label.clone(), look.muted)))
+            .child(cell(None).child(line(why.to_owned(), look.muted)))
+    });
+    let those: Vec<El> = if open { those.collect() } else { Vec::new() };
+    Some(col().gap(4.0).child(title).children(those))
+}
+
+/// `UpdateEverythingDialog`'s sentence about what the restarts end.
+fn interrupted(plan: &Plan) -> Option<String> {
+    let (all, on) = plan.interrupted();
+    let sentence = |after: &str| match all {
+        1 => format!("1 running thread will be interrupted{after}."),
+        many => format!("{many} running threads will be interrupted{after}."),
+    };
+    match (all, on) {
+        (0, _) => None,
+        (all, on) if all == on => Some(sentence(" and can resume after the restart")),
+        (_, 0) => Some(sentence("")),
+        (_, on) => Some(format!(
+            "{} {on} can resume after the restart.",
+            sentence("")
+        )),
+    }
+}
+
+fn button(
+    look: &Look,
+    key: &'static str,
+    words: &str,
+    variant: ButtonVariant,
+    press: fn(&mut App),
+) -> El {
+    Button::new(words)
+        .variant(variant)
+        .on_press(press)
+        .build(&look.kit)
+        .key(key)
+        .press_on_return()
+}
+
+/// What the window says and offers before a run.
+fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
+    let state = &app.everything;
+    let count = plan.updating().count();
+    let title = if count > 0 {
+        format!("{}?", plan.title())
+    } else if state.looks() {
+        "Checking for updates…".to_owned()
+    } else if plan.skipped().next().is_some() {
+        "Nothing to update".to_owned()
+    } else {
+        "Up to date".to_owned()
+    };
+    let mut body = Vec::new();
+    let to = { plan.app().map(|version| format!("talia {version}")) }
+        .or_else(|| {
+            let to = plan.updating().find_map(|row| row.to.clone())?;
+            Some(format!("Servers to {to}"))
+        })
+        .into_iter();
+    let programs: usize = plan.updating().map(|row| row.programs.len()).sum();
+    let programs = match programs {
+        0 => None,
+        1 => Some("1 agent update".to_owned()),
+        many => Some(format!("{many} agent updates")),
+    };
+    let more = (state.looks() && count > 0).then(|| "Checking for more…".to_owned());
+    let said: Vec<String> = to.chain(programs).chain(more).collect();
+    if !said.is_empty() {
+        body.push(line(said.join(" · "), look.muted));
+    }
+    let new = { app.updater.release() }.filter(|release| plan.app() == Some(&release.version));
+    let new = new.map(|release| release.notes.trim());
+    body.extend(
+        new.filter(|new| !new.is_empty())
+            .map(|new| notes(look, new)),
+    );
+    if count > 0 {
+        let rows = plan.updating().enumerate();
+        body.push(
+            col()
+                .role("table")
+                .pt(4.0)
+                .child(heads(look))
+                .children(rows.map(|(at, one)| machine(look, at, one))),
+        );
+    }
+    body.extend(skipped(app, look, plan));
+    let ends = interrupted(plan);
+    let has_threads = ends.is_some();
+    body.extend(ends.map(|words| line(words, look.muted).role("status")));
+
+    let mut buttons = Vec::new();
+    if state.waits() {
+        body.push(line("It starts when no agent is working.", look.muted));
+        buttons.push(button(
+            look,
+            "updates-wait-no-more",
+            "Do not wait",
+            ButtonVariant::Neutral,
+            App::wait_no_more,
+        ));
+    } else {
+        let words = if count > 0 { "Cancel" } else { "Close" };
+        let cancel = button(
+            look,
+            "updates-close",
+            words,
+            ButtonVariant::Neutral,
+            App::close_updates,
+        );
+        buttons.push(cancel);
+        if has_threads {
+            buttons.push(button(
+                look,
+                "updates-when-done",
+                "When they are done",
+                ButtonVariant::Neutral,
+                App::update_everything_when_done,
+            ));
+        }
+    }
+    if count > 0 {
+        let update = button(
+            look,
+            "updates-go",
+            "Update",
+            ButtonVariant::Contrast,
+            App::update_everything,
+        );
+        buttons.push(update.autofocus());
+    }
+    (title, body, buttons)
+}
+
+/// What it says while a run goes on, and when some of it failed.
+fn during(look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
+    let failed = !run.is_open() && run.has_failed();
+    let title = if failed {
+        "Not everything was updated".to_owned()
+    } else if run.is_open() || run.app.is_some() {
+        "Updating…".to_owned()
+    } else {
+        "Everything is updated".to_owned()
+    };
+    let steps = run.steps.iter().enumerate();
+    let mut body = vec![
+        line(run.words(), look.muted),
+        col()
+            .role("table")
+            .children(steps.map(|(at, one)| step(look, at, one))),
+    ];
+    if let Some(version) = &run.app {
+        body.push(line(
+            if failed {
+                format!("talia {version} is not installed yet.")
+            } else {
+                format!("talia {version} is installed at the end: this app restarts then.")
+            },
+            look.muted,
+        ));
+    }
+    let mut buttons = Vec::new();
+    if failed {
+        buttons.push(button(
+            look,
+            "updates-dismiss",
+            "Dismiss",
+            ButtonVariant::Neutral,
+            App::dismiss_updates,
+        ));
+        if run.app.is_some() {
+            buttons.push(button(
+                look,
+                "updates-restart",
+                "Restart to update",
+                ButtonVariant::Neutral,
+                App::restart_after_all,
+            ));
+        }
+        let again = button(
+            look,
+            "updates-go",
+            "Retry",
+            ButtonVariant::Contrast,
+            App::update_everything,
+        );
+        buttons.push(again.autofocus());
+    } else {
+        let close = button(
+            look,
+            "updates-close",
+            "Close",
+            ButtonVariant::Neutral,
+            App::close_updates,
+        );
+        buttons.push(close.autofocus());
+    }
+    (title, body, buttons)
+}
+
+/// The window. Closing it stops nothing.
+pub fn window(app: &App, dark: bool) -> Option<El> {
+    if !app.everything.open {
+        return None;
+    }
+    let look = &app.look(dark);
+    let (title, body, buttons) = match app.everything.run() {
+        Some(run) => during(look, run),
+        None => before(app, look, &app.everything()),
+    };
+    let card = col()
+        .key("updates-card")
+        .role("alertdialog")
+        .label(title.clone())
+        .w(WIDTH)
+        .max_h(620.0)
+        .padding(20.0)
+        .gap(10.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal_tx(true, |app: &mut App, _: &mut Tx| app.close_updates())
+        .child(text(title).font(TITLE).color(look.text).wrap())
+        .child(
+            col()
+                .key("updates-body")
+                .min_h(0.0)
+                .shrink()
+                .gap(10.0)
+                .scroll(ScrollSpec::default())
+                .children(body),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .pt(6.0)
+                .child(el().grow(1.0))
+                .children(buttons),
+        );
+    Some(
+        col()
+            .key("updates-window")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
+}

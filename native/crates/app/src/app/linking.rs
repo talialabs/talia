@@ -301,7 +301,7 @@ impl Main {
 
     /// The settings page was left: what was typed there goes.
     pub(super) fn links_left(&mut self) {
-        if self.settings_page() != Some(Page::Links) {
+        if self.own_settings_page() != Some(Page::Links) {
             self.drop_link_forms();
         }
     }

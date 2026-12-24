@@ -12,7 +12,7 @@ use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use talia_native_client::background::Wake;
-use talia_native_client::events::{self, Author, Failure};
+use talia_native_client::events::{self, Failure};
 use talia_native_client::quotes;
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
@@ -31,7 +31,7 @@ use crate::app::secrets;
 use crate::app::viewer;
 use crate::app::{App, Aside, Main, PaneId};
 use crate::failed;
-use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE, WORK, WORK_MEDIUM};
 use crate::media;
 use crate::read_aloud_view;
 use crate::turn_fold_view;
@@ -51,8 +51,6 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
-    /// The row above is a message of the user's own, which this one reads as going on from.
-    pub joined: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
     /// What answers name and show.
@@ -84,12 +82,6 @@ pub struct Shown<'a> {
     pub error: ErrorPlace,
 }
 
-/// Whether `row` is a message the user sent themself (`timelineRowIsOwnUserMessage`).
-pub(crate) fn is_own(row: &Row) -> bool {
-    matches!(row, Row::Item(item)
-        if matches!(item.kind, Kind::User { author: Author::You, .. }))
-}
-
 /// Whether the last of `down_to`, the rows of a list from its first, stands before the first
 /// message of a list that has earlier ones: the row that loads them, and the headings of a turn
 /// whose start they hold. The list holds none of these still as a page comes before it, or the
@@ -109,11 +101,8 @@ pub fn view(row: &Row, shown: &Shown) -> El {
     match row {
         Row::Older(older) => earlier(look, *older),
         Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
-        Row::Item(item) if is_step(item) => {
-            let room = if shown.tight { 0.0 } else { 8.0 };
-            // Wrapped as a group's member is, so that a step keeps its place when its group goes.
-            col().pb(room).child(item_row(item, shown))
-        }
+        // Wrapped as a group's member is, so that a step keeps its place when its group goes.
+        Row::Item(item) if is_step(item) => apart(item_row(item, shown), shown.tight),
         Row::Item(item) => item_row(item, shown),
         Row::Member(item) => col().pl(16.0).pb(4.0).child(item_row(item, shown)),
         Row::Group {
@@ -128,11 +117,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 words,
                 failed: false,
             };
-            let mut head = step(look, &line, key, shown.open);
+            let mut head = step(look, &line, key, shown.open).hover_fill(look.hover);
             if *failed {
                 head = head.label(format!("{words}, tool call failed"));
             }
-            col().pb(8.0).child(head)
+            apart(head, shown.tight || shown.open)
         }
         Row::Live { key, item, .. } => {
             let words = work::line(item, shown.root);
@@ -141,8 +130,8 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 words: &words,
                 failed: false,
             };
-            let room = if shown.tight { 0.0 } else { 8.0 };
-            col().pb(room).child(step(look, &line, key, shown.open))
+            let head = step(look, &line, key, shown.open).hover_fill(look.hover);
+            apart(head, shown.tight)
         }
         Row::Answer(item) => answer(item, shown),
         Row::Card { item, .. } => events_view::created(look, item, true, shown.aside.events.opens),
@@ -202,13 +191,17 @@ fn working(
         true => warnings_view::list(look, shown.links, shown.beside, warnings),
         false => Vec::new(),
     };
-    let line = col().pt(13.0).pb(6.0).role("status").child(
-        row()
-            .h(32.0)
-            .gap(8.0)
-            .items_center()
-            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .child(turn_fold_view::working(look, words, history))
+    let mut head = row().h(24.0).px(4.0).gap(8.0).items_center();
+    // The web app has this line, with the rule under it, only where there is no message field.
+    let no_field = (shown.links.thread_row()).is_some_and(|row| row.runs_under.is_some());
+    if no_field && shown.beside.is_none() {
+        head = head
+            .h(33.0)
+            .pb(8.0)
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line);
+    }
+    let line = col().pt(20.0).pb(6.0).role("status").child(
+        head.child(turn_fold_view::working(look, words, history))
             .children(preview.map(|line| {
                 text(line)
                     .key("answer-preview")
@@ -262,29 +255,45 @@ fn earlier(look: &Look, older: Older) -> El {
 
 fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
     let toggles = key.to_owned();
-    col().pt(20.0).pb(7.0).child(
-        row()
-            .key("fold")
-            .h(32.0)
-            .gap(6.0)
-            .items_center()
-            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .role("button")
-            .label(label)
-            .expanded(open)
-            .focusable(true)
-            .press_on_return()
-            .keyboard_focus_only()
-            .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
-            .child(text(label).font(SMALL_MEDIUM).color(look.muted))
-            .child(chevron(look, open))
-            .children(diff.map(|(added, removed)| {
-                row()
-                    .grow(1.0)
-                    .justify_end()
-                    .child(diff_stat::view(look, added, removed))
-            })),
-    )
+    let quiet = look.muted.alpha(0.85);
+    let button = row()
+        .key("fold")
+        .h(24.0)
+        .px(4.0)
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .hover_group()
+        .hover_fill(look.text.alpha(0.05))
+        .role("button")
+        .label(label)
+        .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
+        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
+        .child(
+            text(label)
+                .font(WORK)
+                .color(quiet)
+                .group_color(look.text)
+                .font_features([(*b"tnum", 1)]),
+        )
+        .child(chevron(look, open).color(quiet).group_color(look.text));
+    col()
+        .pt(16.0)
+        .pb(4.0)
+        .child(
+            row()
+                .items_center()
+                .child(button)
+                .children(diff.map(|(added, removed)| {
+                    row()
+                        .grow(1.0)
+                        .justify_end()
+                        .child(diff_stat::view(look, added, removed))
+                })),
+        )
 }
 
 pub(crate) fn chevron(look: &Look, open: bool) -> El {
@@ -369,7 +378,14 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(text) => {
-            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            let row = notice(
+                look,
+                &icons::STOPPED,
+                "Run interrupted",
+                text,
+                look.muted,
+                None,
+            );
             events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Error(failed) => {
@@ -405,7 +421,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
         Kind::Compaction { words, failure, .. } => {
-            compaction::line(look, words, failure.as_deref())
+            let took = item.started.zip(item.completed).map(|(from, to)| to - from);
+            compaction::line(look, words, failure.as_deref(), took)
         }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
         Kind::ContextHandoff(_) => {
@@ -435,9 +452,7 @@ pub(crate) fn sent_actions(item: &Item, words: &str, shown: &Shown, first: Optio
             match item.kind {
                 Kind::User {
                     steer: Some(steer), ..
-                } if events_view::steer_joins(item, shown) => {
-                    time.help(events_view::steer_about(steer))
-                }
+                } => time.help(events_view::steer_about(steer)),
                 _ => time,
             }
         }))
@@ -819,6 +834,24 @@ struct Line<'a> {
     failed: bool,
 }
 
+/// The frame of a line of work: a sign in its place, and beside it what the caller says
+/// (`WorkLogLine`).
+pub(crate) fn work_line(sign: &'static Icon, ink: Color) -> El {
+    row()
+        .h(24.0)
+        .gap(6.0)
+        .pr(2.0)
+        .items_center()
+        .radius(6.0)
+        .child(row().w(24.0).center().child(icon(sign, 16.0).color(ink)))
+}
+
+/// A lone line stands apart from what follows it; lines of one run of work stand together.
+pub(crate) fn apart(line: El, more_follows: bool) -> El {
+    let room = if more_follows { 0.0 } else { 8.0 };
+    col().pt(2.0).pb(2.0 + room).child(line)
+}
+
 /// The line itself: a sign and words.
 fn head(look: &Look, line: &Line) -> El {
     let ink = if line.failed {
@@ -826,20 +859,13 @@ fn head(look: &Look, line: &Line) -> El {
     } else {
         look.muted
     };
-    row()
-        .key("work")
-        .h(24.0)
-        .gap(10.0)
-        .items_center()
-        .radius(6.0)
-        .child(icon(line.icon, 14.0).color(ink))
-        .child(
-            text(line.words)
-                .font(SMALL)
-                .color(look.muted)
-                .min_w(0.0)
-                .truncate(),
-        )
+    work_line(line.icon, ink).key("work").child(
+        text(line.words)
+            .font(WORK)
+            .color(look.muted)
+            .min_w(0.0)
+            .truncate(),
+    )
 }
 
 /// A line that opens what is under it.
@@ -848,7 +874,6 @@ fn step(look: &Look, line: &Line, key: &str, open: bool) -> El {
     head(look, line)
         .role("button")
         .focusable(true)
-        .hover_fill(look.hover)
         .expanded(open)
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
 }
@@ -860,10 +885,23 @@ fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
     };
     let detail = shown
         .open
-        .then(|| col().pl(24.0).pt(6.0).pb(14.0).child(detail));
-    col()
-        .child(step(shown.look, line, &item.id, shown.open))
-        .children(detail)
+        .then(|| col().pl(30.0).pt(2.0).pb(14.0).child(detail));
+    // That the line opens shows at its end when the pointer is on it, and while it is open.
+    let way = if shown.open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    let way = icon(way, 12.0).color(shown.look.muted.alpha(0.7));
+    let way = if shown.open {
+        way
+    } else {
+        way.group_opacity(0.0, 1.0)
+    };
+    let head = step(shown.look, line, &item.id, shown.open)
+        .hover_group()
+        .child(row().grow(1.0).justify_end().child(way));
+    col().child(head).children(detail)
 }
 
 fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
@@ -902,6 +940,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .w_full()
                 .h(24.0)
                 .gap(6.0)
+                .pr(18.0)
                 .items_center()
                 .justify_end()
                 .child(text(format!("+{added}")).font(TINY).color(look.added))
@@ -969,21 +1008,36 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         false => (failed.label.clone(), look.failed),
     };
     let at = item.started.or(item.completed);
+    // The sign and the time stand on the first line of the title, however many it takes.
+    const FIRST: f32 = 22.75;
     let time = at.map(|at| {
         let time = text(clock(at, shown.now))
             .font(TINY)
             .color(look.muted)
             .font_features([(*b"tnum", 1)]);
-        row().grow(1.0).justify_end().child(time)
+        row()
+            .h(FIRST)
+            .grow(1.0)
+            .items_center()
+            .justify_end()
+            .child(time)
     });
+    let sign = icon(&icons::ERROR, 16.0).color(ink);
     let head = row()
-        .min_h(22.0)
-        .gap(10.0)
-        .items_center()
-        .child(icon(&icons::ERROR, 16.0).color(ink))
+        .min_h(24.0)
+        .gap(6.0)
+        .items_start()
+        .child(
+            row()
+                .key("error-sign")
+                .w(24.0)
+                .h(FIRST)
+                .center()
+                .child(sign),
+        )
         .child(
             text(words)
-                .font(TITLE)
+                .font(TITLE.lh(FIRST))
                 .color(ink)
                 .min_w(0.0)
                 .shrink()
@@ -991,10 +1045,10 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         )
         .children(time);
     let detail = (!failed.limit).then(|| {
-        col().pl(26.0).child(
+        col().pl(30.0).py(4.0).child(
             text(failed.detail.as_str())
-                .font(BODY)
-                .color(look.text)
+                .font(BODY.lh(FIRST))
+                .color(look.text.alpha(0.8))
                 .wrap_anywhere()
                 .selectable(true),
         )
@@ -1012,16 +1066,17 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
             })
             .build(&look.kit)
             .key("verify");
-        row().pl(26.0).child(button)
+        row().pl(30.0).pt(4.0).child(button)
     });
     let again = (shown.error.retry.as_ref()).map(|(run, asked)| {
         row()
-            .pl(26.0)
+            .pl(30.0)
+            .pt(4.0)
             .child(failed::button(look, run, *asked, shown.pane))
     });
     col()
-        .py(4.0)
-        .gap(4.0)
+        .pt(2.0)
+        .pb(10.0)
         .role("article")
         .label("Error")
         .child(head)
@@ -1075,13 +1130,12 @@ fn warning(look: &Look, words: &str, info: bool, count: u32) -> El {
             .color(look.faint)
             .label(format!("Repeated {count} times"))
     });
-    notice(look, sign, "", words, ink)
+    notice(look, sign, "", words, ink, repeats)
         .role("article")
         .label(match info {
             true => "Notice",
             false => "Warning",
         })
-        .children(repeats)
 }
 
 /// What stands where the app has nothing to show, so that nobody waits for an agent that waits.
@@ -1093,23 +1147,36 @@ fn unshown(look: &Look, waits: bool) -> El {
         ),
         false => ("Something this app cannot show yet.", look.muted),
     };
-    notice(look, &icons::NOTICE, "", words, ink)
+    notice(look, &icons::NOTICE, "", words, ink, None)
 }
 
-fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {
-    let title = (!title.is_empty()).then(|| text(title).font(SMALL_MEDIUM).color(ink));
+/// `after` stands beside the words, level with their first line.
+fn notice(
+    look: &Look,
+    sign: &'static Icon,
+    title: &str,
+    words: &str,
+    ink: Color,
+    after: Option<El>,
+) -> El {
+    let title = (!title.is_empty()).then(|| text(title).font(WORK_MEDIUM).color(ink));
     let words = (!words.is_empty()).then(|| {
         text(words)
-            .font(SMALL)
+            .font(WORK)
             .color(look.muted)
             .grow(1.0)
+            .min_w(0.0)
             .wrap_anywhere()
             .selectable(true)
     });
-    row()
-        .py(6.0)
-        .gap(8.0)
-        .child(el().pt(1.0).child(icon(sign, 16.0).color(ink)))
+    let sign = icon(sign, 16.0).color(ink);
+    let line = row()
+        .min_h(24.0)
+        .gap(6.0)
+        .items_start()
+        .child(row().w(24.0).h(19.5).center().child(sign))
         .children(title)
         .children(words)
+        .children(after.map(|after| row().h(19.5).items_center().child(after)));
+    col().pt(2.0).pb(10.0).child(line)
 }

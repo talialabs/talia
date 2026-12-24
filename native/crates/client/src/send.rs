@@ -8,6 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::attached::words;
+use crate::client::Call;
 use crate::commands::{self, Delivery};
 use crate::places::files::{self, File};
 use crate::turns::{compact, plan};
@@ -218,6 +219,14 @@ impl Sending {
         }
         true
     }
+}
+
+/// Has the server keep the pictures of a message before the message names them.
+#[must_use]
+pub fn persist(thread: &str, message: &str, pictures: &[Picture]) -> Call {
+    let pictures: Vec<Value> = pictures.iter().map(upload).collect();
+    let payload = json!({"threadId": thread, "messageId": message, "attachments": pictures});
+    Call::change("assets.persistChatAttachments", payload)
 }
 
 /// What the server answered for the stored pictures, with what each SnapShot says about its own:

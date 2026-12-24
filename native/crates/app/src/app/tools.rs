@@ -367,7 +367,7 @@ impl State {
 
 impl Main {
     fn on_tools_page(&self) -> bool {
-        self.settings_page() == Some(Page::Tools)
+        self.own_settings_page() == Some(Page::Tools)
     }
 
     /// Asks for what the page shows, and forgets it all, typed values too, when the page goes.

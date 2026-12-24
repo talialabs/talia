@@ -14,6 +14,7 @@ use crate::app::pull_stack::Drawn;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{card as framed, heading, quiet};
 use crate::icons;
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -455,7 +456,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let yes = Button::new(pull_stack::yes_words(kind))
         .variant(ButtonVariant::Contrast)
         .disabled(reading || main.pull_stack_offer(kind) != Some(None))
-        .on_press(|app: &mut App, tx: &mut Tx| {
+        .on_press(keys::meant(|app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let now = app.time();
             act(app, |main| {
@@ -463,7 +464,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     main.confirm_stack_action(now);
                 }
             });
-        })
+        }))
         .build(&look.kit)
         .key("stack-confirm")
         .press_on_return();

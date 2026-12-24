@@ -90,6 +90,8 @@ read("CORNER_LESS", "`rounded-md`.", "css", "--radius-md", /--radius-md: calc\(v
   add("AFTER_PINNED", 18, "The room between Pinned and the first group, where a group is pinned.", "markers", at("markers", "export function SidebarDragBoundary", found[0]));
 }
 
+read("FADE", "The list fades out so far towards an edge it runs on past.", "box", "function SidebarContent", /\[--fade-size:([\d.]+)rem\]/, 16);
+
 section("A heading of a section.");
 tw("HEADING", "", "header", '"flex h-8 w-full cursor-pointer', "h-8");
 tw("HEADING_OUT", "", "markers", '"relative mx-0.5 h-8"', "mx-0.5");
@@ -143,6 +145,7 @@ tw("NO_WIFI", "", "row", mark, "size-3");
 {
   const found = /WifiOffIcon/.exec(sources.row) && "animate-spin";
   add("TURN", 1, "One turn of the ring, in seconds (`animate-spin`).", "row", at("row", mark, found));
+  values.push({ name: "TURN_RATE", value: 24, own: ["How often a second the ring is drawn while it turns. Without a rate the window would draw at the", "display's for as long as any agent works."] });
 }
 
 section("The second line.");
@@ -154,6 +157,20 @@ tw("BADGES_PART", "And the badges that take its place.", "row", "data-inbox-row-
 tw("BADGES_GAP", "", "row", "data-inbox-row-links\n", "gap-1.5");
 read("BADGES_INK", "", "classic", "[data-sidebar-row]:is(:hover, :focus-visible, :focus-within) [data-inbox-row-links]", /opacity: ([\d.]+)/);
 read("BADGES_FADE", "In seconds.", "classic", "[data-inbox-row-links] {", /transition: opacity (\d+)ms/, 0.001);
+
+{
+  // In the light both are white.
+  const from = "--sidebar-row-hover: color-mix(in srgb, var(--contrast-foreground) 8%";
+  const share = (name) => {
+    const text = sources.css;
+    const found = new RegExp(`--sidebar-row-${name}: color-mix\\(in srgb, var\\(--contrast-foreground\\) (\\d+)%`).exec(text.slice(text.indexOf(from)));
+    if (!found) throw new Error(`no --sidebar-row-${name} in the dark`);
+    return [Number(found[1]), found[0]];
+  };
+  const [open] = share("active");
+  const [selected, token] = share("selected");
+  add("SELECTED_PART", Math.round((selected / open) * 1000) / 1000, "In the dark a selected row has so much of the open one's ground.", "css", at("css", from, token));
+}
 
 section("What stands at the end of the title.");
 const slot = "const renderStatusSlot";
@@ -217,6 +234,12 @@ const lines = [
 for (const one of values) {
   if (one.section) {
     lines.push("", `// ${one.section}`, "");
+    continue;
+  }
+  // The app's own, which the fork has not.
+  if (one.own) {
+    lines.push(...one.own.map((words) => `/// ${words}`));
+    lines.push(`pub(super) const ${one.name}: f32 = ${number(one.value)};`);
     continue;
   }
   const where = `\`${FILES[one.file].split("/").pop()}:${one.line}\``;

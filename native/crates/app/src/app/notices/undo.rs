@@ -372,7 +372,7 @@ impl Main {
         if done {
             undoing.group.undone.fetch_add(1, Ordering::Relaxed);
             if entry.done == Done::Archived {
-                if self.settings_page() == Some(Page::Archived) {
+                if self.own_settings_page() == Some(Page::Archived) {
                     self.load_archive();
                 }
                 // Unless the user has gone elsewhere since.
