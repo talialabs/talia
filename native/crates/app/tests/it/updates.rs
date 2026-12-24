@@ -50,12 +50,7 @@ pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
 
 /// The press on the server's page.
 fn update_server(runtime: &mut Runtime<App>) {
-    let now = scenes::NOW;
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.note_time(now);
-        main.update_server();
-    });
+    runtime.update(|app, _| app.main_mut().expect("main").update_server());
     settle(runtime);
 }
 
