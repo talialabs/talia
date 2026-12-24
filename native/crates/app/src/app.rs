@@ -53,6 +53,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+pub mod everything;
 mod families;
 pub mod fault_reports;
 pub mod favicons;
@@ -110,6 +111,7 @@ pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
 pub mod preferences;
+pub mod presence;
 mod pressure;
 mod proactive;
 pub mod project;
@@ -164,6 +166,7 @@ pub mod secrets_page;
 pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
+pub mod settings_machine;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -301,6 +304,9 @@ pub struct App {
     pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
+    /// The machine that was opened for a settings page about it, and the page
+    /// (`app/settings_machine.rs`).
+    pub(super) page_machine: Option<(String, settings::Page)>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -388,6 +394,10 @@ pub struct App {
     pub releases: releases::State,
     /// The update of this app itself.
     pub updater: updater::State,
+    /// Whether somebody is at this computer.
+    pub presence: presence::Presence,
+    /// The window that updates every machine at once.
+    pub everything: everything::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -812,6 +822,7 @@ impl App {
             rename_next: None,
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
+            page_machine: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -822,6 +833,8 @@ impl App {
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
+            presence: presence::Presence::default(),
+            everything: everything::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
@@ -1368,6 +1381,7 @@ impl App {
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
+    app.commit_page_machine();
     app.each_on_window(|app| {
         app.end_recordings();
         if let Some(main) = app.main_mut() {
@@ -1449,6 +1463,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     app.look_past_parting();
     changed |= app.hear_parked();
+    changed |= app.follow_page_machine(tx);
+    changed |= app.tend_page_machine();
     changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();
@@ -1461,6 +1477,18 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= told;
     if let Some(due) = due {
         tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
+    let (due, told) = app.everything_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(everything::WAKE, due);
+    }
+    if app.updater.versions.takes_a_look() {
+        tx.read_elements(|app: &mut App, shown, _| {
+            if !crate::keys::in_use(shown) {
+                app.restart_that_waited();
+            }
+        });
     }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
