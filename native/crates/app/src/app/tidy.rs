@@ -12,6 +12,7 @@ use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::thread_groups::{self, Group};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, End, Entry, Part, Pick, Selection, Several, Tally};
@@ -22,7 +23,7 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
-use crate::app::thread_groups::Entry as Line;
+use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
 use crate::app::{selected_place, shift_guard};
 
@@ -330,13 +331,55 @@ pub fn entries(app: &App) -> (usize, Vec<Entry>) {
         }
         titles &= screen.offers().titles;
     }
-    let mut entries = tidy::entries(&rows, app.now, titles);
+    let join = groups(app).map(|groups| !groups.is_empty());
+    let mut entries = tidy::entries(&rows, app.now, titles, join);
     for entry in &mut entries {
-        let off =
-            tidy::needs_server(entry.action) && !tidy::targets(entry.action, &away).is_empty();
+        // The web app greys it for all that are selected, not for those in a group alone.
+        let of = match entry.action {
+            Several::Ungroup => Several::Group,
+            action => action,
+        };
+        let off = tidy::needs_server(of) && !tidy::targets(of, &away).is_empty();
         entry.enabled &= !off;
     }
     (rows.len(), entries)
+}
+
+/// The groups that the selected threads can join; None where a server of theirs has groups off.
+#[must_use]
+pub fn groups(app: &App) -> Option<Vec<Group>> {
+    let picks = picked_drawn(app);
+    let on = |pick: &Pick| {
+        let screen = app.server_screen(&pick.server);
+        screen.is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
+    };
+    if !picks.iter().all(on) {
+        return None;
+    }
+    let has = picks.iter().map(|pick| {
+        let member = row(app, pick)?.group.as_deref()?;
+        Some(member.group.id.as_str())
+    });
+    let has: Vec<Option<&str>> = has.collect();
+    Some(app.groups_to_join(app.main()?, &has))
+}
+
+/// Ends the selection and gives the threads of an entry, each with the group it is in.
+fn take_grouping(app: &mut App, action: Several) -> Vec<Grouping> {
+    let picks = targets(app, action);
+    app.close_row_menus();
+    if let Some(main) = app.main_mut() {
+        main.clear_picks();
+    }
+    let threads = picks.iter();
+    let threads = threads.filter_map(|pick| app.grouping(&pick.server, &pick.thread));
+    threads.collect()
+}
+
+/// Puts the selected threads into this group.
+pub fn join(app: &mut App, group: &Group) {
+    let threads = take_grouping(app, Several::Group);
+    app.set_groups(threads, Some(group));
 }
 
 /// A press on a row with ⌘, Ctrl or Shift selects. True when this was one.
@@ -382,6 +425,14 @@ pub fn several(app: &mut App, action: Several) {
         Several::MarkUnread => RowAction::MarkUnread,
         Several::RegenerateTitle => RowAction::RegenerateTitle,
         Several::Delete => return ask_delete(app, picks),
+        Several::Group => {
+            let threads = take_grouping(app, action);
+            return app.ask_group(Asks::Add(threads));
+        }
+        Several::Ungroup => {
+            let threads = take_grouping(app, action);
+            return app.set_groups(threads, None);
+        }
         // Its times are picked one by one.
         Several::Snooze => return,
     };

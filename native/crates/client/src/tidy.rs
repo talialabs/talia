@@ -281,6 +281,9 @@ pub enum Several {
     Settle,
     MarkUnread,
     RegenerateTitle,
+    /// Into a group there is or a new one.
+    Group,
+    Ungroup,
     Delete,
 }
 
@@ -302,15 +305,16 @@ pub fn targets<'a>(action: Several, rows: &[&'a ThreadRow]) -> Vec<&'a ThreadRow
         Several::Settle => !row.settled,
         Several::MarkUnread => row.can_mark_unread && row.can_archive,
         Several::RegenerateTitle => !row.retitling,
-        Several::Snooze | Several::Delete => true,
+        Several::Ungroup => row.group.is_some(),
+        Several::Snooze | Several::Group | Several::Delete => true,
     };
     rows.iter().copied().filter(|row| keep(row)).collect()
 }
 
-/// The menu of `rows`, in the web app's order. `titles`: the server writes titles. Groups of
-/// threads are a Labs feature this app has not got.
+/// The menu of `rows`, in the web app's order. `titles`: the servers write titles. `join`: whether
+/// there are groups to join, or None where a server has groups off (`buildGroupMenuItems`).
 #[must_use]
-pub fn entries(rows: &[&ThreadRow], now: Millis, titles: bool) -> Vec<Entry> {
+pub fn entries(rows: &[&ThreadRow], now: Millis, titles: bool, join: Option<bool>) -> Vec<Entry> {
     let count = |action| targets(action, rows).len();
     let mut all = Vec::new();
     let mut entry = |action, words: String, enabled, separated| {
@@ -358,6 +362,21 @@ pub fn entries(rows: &[&ThreadRow], now: Millis, titles: bool) -> Vec<Entry> {
         };
         entry(Several::RegenerateTitle, words, free > 0, true);
     }
+    if let Some(join) = join {
+        let grouped = count(Several::Ungroup) > 0;
+        let words = if grouped { "Move" } else { "Add" };
+        let more = if join { "" } else { "…" };
+        entry(
+            Several::Group,
+            format!("{words} to group{more}"),
+            true,
+            !titles,
+        );
+        if grouped {
+            let words = "Remove from group".to_owned();
+            entry(Several::Ungroup, words, true, false);
+        }
+    }
     entry(
         Several::Delete,
         format!("Delete ({})", rows.len()),
@@ -373,7 +392,11 @@ pub fn entries(rows: &[&ThreadRow], now: Millis, titles: bool) -> Vec<Entry> {
 pub fn needs_server(action: Several) -> bool {
     matches!(
         action,
-        Several::Unpin | Several::RegenerateTitle | Several::Delete
+        Several::Unpin
+            | Several::RegenerateTitle
+            | Several::Group
+            | Several::Ungroup
+            | Several::Delete
     )
 }
 
