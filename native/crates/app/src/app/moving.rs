@@ -166,7 +166,7 @@ mod tests {
     fn an_avif_is_a_picture_where_the_system_reads_it() {
         let read = decode(include_bytes!("../../tests/data/red.avif"), 64, 64);
         let Some(read) = read else {
-            assert!(cfg!(target_os = "linux"), "a Mac reads it");
+            assert_eq!(std::env::consts::OS, "linux", "a Mac reads it");
             return;
         };
         assert_eq!(read.natural, (16, 16));
