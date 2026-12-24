@@ -256,7 +256,7 @@ pub fn card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }
             });
         })
-        .child(body.px(6.0).py(4.0))
+        .child(crate::glance_card_view::keeps_presses(body.px(6.0).py(4.0)))
         .build_overlay(&look.kit, layer);
 }
 
