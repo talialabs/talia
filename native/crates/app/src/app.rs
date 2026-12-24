@@ -1963,10 +1963,13 @@ impl Main {
         };
         let news = client.news();
         let mut events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
-        let mut changed = news.is_some();
+        let mut changed = false;
         if let Some(view) = news {
             events = self.hear_refused(&view, events);
+            let before = self.view.clone();
+            let waits = self.has_queued();
             self.show(view, tx);
+            changed = waits || !self.draws_as(&before);
         }
         for event in events {
             self.heard(event);
@@ -1996,6 +1999,46 @@ impl Main {
         self.every_pane(|main| main.take_diff_jump(tx));
         self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
+    }
+
+    /// Whether the window looks as it did with the view `before`: the server said something that
+    /// nothing drawn says.
+    fn draws_as(&self, before: &View) -> bool {
+        // Named one by one, so that a new field has to be thought of here.
+        let View {
+            connection,
+            retry_in,
+            shell,
+            thread,
+            beside,
+            changes,
+            no_repository,
+            run,
+            details,
+            catalog,
+            branches,
+        } = &self.view;
+        let still = |now: &Option<Arc<ThreadView>>, was: &Option<Arc<ThreadView>>| match (now, was)
+        {
+            (Some(now), Some(was)) => Arc::ptr_eq(now, was),
+            (None, None) => true,
+            _ => false,
+        };
+        let open = || self.of_all_panes(|main| main.thread_id().map(str::to_owned));
+        *connection == before.connection
+            && *retry_in == before.retry_in
+            && still(thread, &before.thread)
+            && Arc::ptr_eq(beside, &before.beside)
+            && *changes == before.changes
+            && *no_repository == before.no_repository
+            && *run == before.run
+            && Arc::ptr_eq(details, &before.details)
+            && Arc::ptr_eq(catalog, &before.catalog)
+            && Arc::ptr_eq(branches, &before.branches)
+            && (Arc::ptr_eq(shell, &before.shell) || {
+                let open: Vec<String> = open().into_iter().flatten().collect();
+                shell.draws_as(&before.shell, &open)
+            })
     }
 
     /// What was refused for want of a connection was refused before the connection `view` tells
