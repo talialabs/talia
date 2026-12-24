@@ -233,6 +233,7 @@ fn pressed(
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(label)
         .h(16.0)
         .px(2.0)
