@@ -1,0 +1,437 @@
+# The one check of this repository: for a finished task what it changed and what depends on that, for `next` and a release everything.
+# `~/talia-restart/bin/ci-task` pushes a commit to ci-task/<branch> with what is asked in .github/task.json, and comes back
+# at once; `ci-task result` reads the answer. A push starts it, so it needs neither a request to the API nor this file on `main`.
+# What runs is decided in scripts/ci-plan. What is needed twice is built once: the server and all test programs go to the
+# machines that run them as artifacts. The last job, `result`, is green only when all is, and prints nothing but the failures.
+#
+# A push to `rewrite` (or main) only makes the run of that commit and leaves it empty: every job is skipped, which counts as no answer.
+# Four hours after the last one, or later when nothing was new, the run of the newest commit is started again, and that second attempt is the complete run. So whatever asks
+# GitHub for "a push to `rewrite`, this commit, job `result`" finds the complete run or nothing green. By hand: "Re-run all jobs".
+name: Task
+
+on:
+  push:
+    # `rewrite` is where every commit lands.
+    branches: [rewrite, "ci-task/**"]
+
+concurrency:
+  # The empty first attempts take turns with nobody.
+  group: task-${{ github.ref }}${{ github.run_attempt == 1 && (github.ref == 'refs/heads/rewrite' || github.ref == 'refs/heads/main') && format('-{0}', github.sha) || '' }}
+  # A commit of `rewrite` or main: the run that has begun is finished, and of those that wait only the newest stays.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/ci-task/next' }}
+
+permissions:
+  contents: read
+  actions: read # artifacts of earlier runs, and the logs of this one's jobs
+
+env:
+  # Part of the caches' names (rust-cache reads the variables that begin with CARGO): as in ci.yml and native.yml.
+  CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  plan:
+    # Every other job needs this one, and is skipped with it.
+    if: github.run_attempt > 1 || (github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      everything: ${{ steps.plan.outputs.everything }}
+      lint: ${{ steps.plan.outputs.lint }}
+      scope: ${{ steps.plan.outputs.scope }}
+      few: ${{ steps.plan.outputs.few }}
+      wide: ${{ steps.plan.outputs.wide }}
+      test_parts: ${{ steps.plan.outputs.test_parts }}
+      walks: ${{ steps.plan.outputs.walks }}
+      parity_parts: ${{ steps.plan.outputs.parity_parts }}
+      chosen: ${{ steps.plan.outputs.chosen }}
+      walk: ${{ steps.plan.outputs.walk }}
+      parity: ${{ steps.plan.outputs.parity }}
+      native: ${{ steps.plan.outputs.native }}
+      native_parts: ${{ steps.plan.outputs.native_parts }}
+      native_tests: ${{ steps.plan.outputs.native_tests }}
+      server: ${{ steps.plan.outputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: scripts/ci-test
+      - id: plan
+        run: scripts/ci-plan
+
+  # Named as in ci.yml: the job's name is part of the name of the server's cache.
+  lint:
+    needs: plan
+    if: needs.plan.outputs.lint != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        area: ${{ fromJSON(needs.plan.outputs.lint) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get ${{ matrix.area }}-check; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: matrix.area == 'server' && steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - if: matrix.area == 'native' && steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        env:
+          CARGO_BUILD_JOBS: 4
+        with:
+          shared-key: check
+          save-if: false
+          workspaces: |
+            native
+            .
+      - if: matrix.area == 'server'
+        run: |
+          cargo fmt --all --check
+          cargo clippy ${{ needs.plan.outputs.scope }} --all-targets --locked -- -D warnings
+      - if: matrix.area == 'native'
+        working-directory: native
+        env:
+          CARGO_BUILD_JOBS: 4
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          # What no other job runs of native/.
+          scripts/sign-mac-test
+          scripts/put-version-test
+          cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
+
+  # The tests of a few crates: built and run on one machine.
+  crates:
+    needs: plan
+    if: needs.plan.outputs.few == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      # Workflow definitions run in Node.js, and the tests that run one need 22.18 or newer: the runner's own is older.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The preview's tests drive a real browser; without one they would pass by doing nothing.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-newest
+          restore-keys: chromium-${{ runner.os }}-
+      # When a test's program crashes, Ubuntu's crash reporter (`apport`) works in its folder for some seconds, and nobody may
+      # look where. The folders of the storage tests are then rightly left alone, and the tests fail.
+      - run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
+      - run: cargo test -q -p talia-source-rules --test it
+      - run: cargo nextest run ${{ needs.plan.outputs.scope }} --locked --profile ci --no-tests=pass
+        env:
+          TALIA_NEEDS_BROWSER: "1"
+
+  # The server and the stand-in agent, for the walk, parity and the native app's tests. The same sources are built once,
+  # whatever branch they are on.
+  server:
+    needs: plan
+    if: needs.plan.outputs.server == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      name: ${{ steps.kept.outputs.name }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: kept
+        run: |
+          name=server-$(scripts/ci-kept name)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if scripts/ci-kept get "$name" out; then echo "there=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.kept.outputs.there != 'true'
+        run: rustup show
+      - if: steps.kept.outputs.there != 'true'
+        id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+      - if: steps.kept.outputs.there != 'true' && steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - if: steps.kept.outputs.there != 'true'
+        run: |
+          cargo build --locked -p talia-server --bins
+          mkdir -p out && cp target/debug/talia target/debug/fake-claude out/ && strip --strip-debug out/talia out/fake-claude
+          tar --zstd -cf out/server.tar.zst -C out talia fake-claude && rm out/talia out/fake-claude
+      # Also when it was there: the jobs after this take it from their own run.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.kept.outputs.name }}
+          path: out/server.tar.zst
+          compression-level: 0
+          retention-days: 5
+
+  # The test programs of the whole workspace, once for all parts.
+  archive:
+    needs: plan
+    if: needs.plan.outputs.wide == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest archive ${{ needs.plan.outputs.scope }} --locked --archive-file tests.tar.zst --zstd-level 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: tests.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  test:
+    needs: [plan, archive]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.test_parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-newest
+          restore-keys: chromium-${{ runner.os }}-
+      - run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: tests
+      # Into target/, where the tests look for the workspace's other programs.
+      - run: |
+          cargo nextest run --archive-file tests.tar.zst --extract-to . --extract-overwrite --workspace-remap . \
+            --profile ci --no-tests=pass --partition count:${{ matrix.part }}/${{ strategy.job-total }}
+        env:
+          TALIA_NEEDS_BROWSER: "1"
+
+  # The walk through the web app and the comparisons with upstream. Left out, because they need what only a developer's
+  # machine has: the walk of the redesigned app (it is not public) and `walk --real-claude` (a login).
+  walk:
+    needs: [plan, server]
+    if: needs.plan.outputs.walks != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        quarter: ${{ fromJSON(needs.plan.outputs.walks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/upstream
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.server.outputs.name }}
+      - run: |
+          mkdir -p target/debug && tar --zstd -xf server.tar.zst -C target/debug
+          scripts/ci-walk.sh target/debug/talia "$RUNNER_TEMP/walk" ${{ matrix.quarter }}
+        timeout-minutes: 15
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walk-${{ matrix.quarter }}
+          path: ${{ runner.temp }}/walk
+          retention-days: 3
+
+  parity:
+    needs: [plan, server]
+    if: needs.plan.outputs.parity_parts != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parity_parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.server.outputs.name }}
+      - run: |
+          mkdir -p target/debug && tar --zstd -xf server.tar.zst -C target/debug
+          scripts/ci-parity.sh target/debug/talia "$RUNNER_TEMP/dump" ${{ matrix.part }}
+        timeout-minutes: 15
+      - if: failure()
+        run: echo "NAME=parity-$(cut -d/ -f1 <<<'${{ matrix.part }}')" >> "$GITHUB_ENV"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            ${{ runner.temp }}/dump
+            /tmp/parity-*/*/*.log
+          retention-days: 3
+
+  # The steps of the walk and the scenarios that a task names.
+  chosen:
+    needs: [plan, server]
+    if: needs.plan.outputs.chosen == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/upstream
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.server.outputs.name }}
+      - run: mkdir -p target/debug && tar --zstd -xf server.tar.zst -C target/debug
+      - if: needs.plan.outputs.walk != ''
+        run: |
+          only=(); while read -r step; do [ -z "$step" ] || only+=(--only "$step"); done <<<"$STEPS"
+          crates/talia-server/tests/web/walk --binary target/debug/talia --out "$RUNNER_TEMP/walk" "${only[@]}"
+        env:
+          STEPS: ${{ needs.plan.outputs.walk }}
+      - if: ${{ !cancelled() && needs.plan.outputs.parity != '' }}
+        # One that fails is played once more, as scripts/ci-parity.sh does: some orders are races.
+        run: |
+          play() { xargs -r parity/run --known --talia target/debug/talia --no-write --verbose --keep; }
+          set -o pipefail
+          play <<<"$SCENARIOS" | tee "$RUNNER_TEMP/parity.log" && exit 0
+          failed=$(grep -oE '^[0-9]{2}-[a-z0-9-]+ +FAIL' "$RUNNER_TEMP/parity.log" | cut -d' ' -f1 | sort -u)
+          [ -n "$failed" ] || exit 1
+          echo "once more: "$failed
+          play <<<"$failed" || exit 1
+          for name in $failed; do echo "FLAKY parity $name"; done
+        env:
+          SCENARIOS: ${{ needs.plan.outputs.parity }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walk
+          path: ${{ runner.temp }}/walk
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # The native app and all its test programs, once.
+  native-build:
+    needs: plan
+    if: needs.plan.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      - id: warm
+        run: if scripts/ci-warm get native; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
+          save-if: false
+          workspaces: |
+            native
+            .
+      - working-directory: native
+        run: |
+          mkdir -p ../out
+          cargo build --locked -p talia-native --bin talia-native
+          # Cargo names each test program: its package and target, then the path.
+          cargo test --locked --no-run -p talia-native -p talia-native-client --lib --test it --message-format=json-render-diagnostics > ../out/said
+          jq -r 'select(.executable != null and .profile.test) | [(.package_id | test("client")), .target.kind[0], .executable] | @tsv' ../out/said |
+            while IFS=$'\t' read -r client kind path; do
+              name=$([ "$kind" = test ] && echo it || echo lib); [ "$client" = true ] && name=client-$name
+              cp "$path" "../out/$name"
+            done
+          cp target/debug/talia-native ../out/ && rm ../out/said
+          ls -la ../out; test "$(ls ../out | wc -l)" = 5
+          tar --zstd -cf ../native.tar.zst -C ../out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native
+          path: native.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  native:
+    needs: [plan, server, native-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.native_parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: native
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.server.outputs.name }}
+      - run: |
+          mkdir -p target/debug programs
+          tar --zstd -xf server.tar.zst -C target/debug
+          tar --zstd -xf native.tar.zst -C programs
+          read -ra words <<<"$WORDS"
+          scripts/ci-native-tests programs ${{ matrix.part }} "${words[@]}"
+        env:
+          WORDS: ${{ needs.plan.outputs.native_tests }}
+
+  # One name for all of it, which bin/ci-task reads: green when nothing failed, and the failures of all jobs in one log.
+  result:
+    needs: [plan, lint, crates, server, archive, test, walk, parity, chosen, native-build, native]
+    if: always() && (github.run_attempt > 1 || (github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci-result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
