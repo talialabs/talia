@@ -29,6 +29,9 @@ pub struct State {
     pub environment: String,
     /// What "Cite" would quote: the selected part of an answer of the open thread.
     cited: Option<Quote>,
+    /// The last selection, and whether its buttons were closed.
+    last: Option<Quote>,
+    closed: bool,
     /// The step of the first selected text in its path.
     text: String,
     /// Where the pointer let go of the drag that selected it: the buttons show there.
@@ -339,15 +342,33 @@ impl Main {
 
     /// The text selection changed: `parts` of the texts keyed in `paths`, or none while nothing is
     /// selected or the selection is still being dragged.
-    /// `release` is where the pointer let go, if it was dragged.
-    pub(crate) fn selected(&mut self, parts: &[(&str, Part)], release: Option<[f32; 2]>) {
-        self.quotes.cited = self.quoted(parts);
-        let path = parts.first().map_or("", |(path, _)| path);
-        let step = path.split('/').find(|step| step.starts_with("text:"));
-        step.unwrap_or_default().clone_into(&mut self.quotes.text);
-        self.quotes.release = release;
-        self.quotes.scrolls = None;
-        self.quotes.window.set(None);
+    ///
+    /// `release` is where the pointer let go, if it was dragged. The window tells of an old
+    /// selection anew when the texts are drawn again: then its buttons stay where they are, or
+    /// closed.
+    pub(crate) fn selected(
+        &mut self,
+        parts: &[(&str, Part)],
+        dragging: bool,
+        release: Option<[f32; 2]>,
+    ) {
+        let quote = self.quoted(parts);
+        let state = &mut self.quotes;
+        if dragging {
+            state.last = None;
+        }
+        let again = release.is_none() && quote == state.last;
+        if quote.is_some() && !again {
+            let path = parts.first().map_or("", |(path, _)| path);
+            let step = path.split('/').find(|step| step.starts_with("text:"));
+            step.unwrap_or_default().clone_into(&mut state.text);
+            state.last.clone_from(&quote);
+            state.closed = false;
+            state.release = release;
+            state.scrolls = None;
+            state.window.set(None);
+        }
+        state.cited = quote.filter(|_| !state.closed);
     }
 
     /// The conversation of this pane moved: the buttons over a selection go until it rests, and
@@ -409,6 +430,12 @@ impl Main {
     pub fn citable(&self) -> Option<&Quote> {
         let quote = self.quotes.cited.as_ref()?;
         (Some(quote.thread.as_str()) == self.thread_id()).then_some(quote)
+    }
+
+    /// The buttons over the selection go; the words stay selected.
+    pub(crate) fn leave_selection(&mut self) {
+        self.quotes.cited = None;
+        self.quotes.closed = true;
     }
 
     /// "Cite selection in composer": the quote goes into the field at the caret, and its comment

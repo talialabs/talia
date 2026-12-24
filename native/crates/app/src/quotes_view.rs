@@ -14,7 +14,7 @@ use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, find_view, forks_view, icons, pane_view};
+use crate::{composer, find_view, forks_view, icons, keys, pane_view};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -57,7 +57,7 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
         })
         .collect();
     main.quotes.backward = selection.is_some_and(TextSelection::backward);
-    main.selected(&parts, release);
+    main.selected(&parts, change.dragging, release);
 }
 
 /// The box around all that is selected: left, top, right and bottom.
@@ -155,6 +155,12 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
                     main.leave_selection();
                 }
             })
+            .on_escape(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.leave_selection();
+                }
+            })
+            .escape_band(keys::SELECTION)
             .child(button)
             .children(side),
     )
