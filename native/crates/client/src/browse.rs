@@ -493,6 +493,30 @@ pub fn write_new(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<Pat
     Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
+/// The file beside one that is replaced, until it is whole.
+const BESIDE: &str = ".talia-new";
+
+/// Writes a file in place of the one at `path`, if there is one: only where the person was asked
+/// about that very path. The old one stays whole until the new one is. A link stays a link.
+pub fn write_over(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let folder = target.parent().unwrap_or(Path::new("."));
+    let beside = write_new(folder, BESIDE, bytes)?;
+    let put = || {
+        std::fs::File::open(&beside)?.sync_all()?;
+        // Who may read the old one may read the new one, and nobody else.
+        if let Ok(old) = std::fs::metadata(&target) {
+            std::fs::set_permissions(&beside, old.permissions())?;
+        }
+        std::fs::rename(&beside, &target)
+    };
+    put().inspect_err(|_| {
+        // The first error is the one to tell.
+        let _ = std::fs::remove_file(&beside);
+    })?;
+    Ok(path.to_owned())
+}
+
 /// Writes what belongs into the file just made at `path`, and removes it if that fails.
 fn fill(mut file: impl std::io::Write, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.write_all(bytes)
@@ -667,5 +691,46 @@ mod tests {
         std::fs::write(&half, b"").expect("made");
         assert!(fill(Full, &half, b"words").is_err());
         assert!(!half.exists());
+    }
+
+    #[test]
+    fn a_file_the_person_gave_up_is_replaced_and_nothing_else_is() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let at = |name: &str| folder.path().join(name);
+        let read = |name: &str| std::fs::read(at(name)).expect("read");
+        let count = || std::fs::read_dir(folder.path()).expect("listed").count();
+        // What somebody else has under the name of the file beside it stays.
+        std::fs::write(at(BESIDE), b"theirs").expect("made");
+        assert_eq!(
+            write_over(&at("a.png"), b"first").expect("written"),
+            at("a.png")
+        );
+        write_over(&at("a.png"), b"second").expect("written");
+        assert_eq!(read("a.png"), b"second");
+        assert_eq!(read(BESIDE), b"theirs");
+        assert_eq!(count(), 2);
+
+        // It cannot be put there: what was there stays, and nothing is left beside it.
+        std::fs::create_dir(at("inner")).expect("made");
+        std::fs::write(at("inner").join("kept"), b"kept").expect("made");
+        assert!(write_over(&at("inner"), b"third").is_err());
+        assert_eq!(read("inner/kept"), b"kept");
+        assert_eq!(count(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_replaced_file_keeps_its_link_and_who_may_read_it() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let folder = tempfile::tempdir().expect("a folder");
+        let (file, link) = (folder.path().join("a.png"), folder.path().join("link.png"));
+        std::fs::write(&file, b"first").expect("made");
+        std::fs::set_permissions(&file, PermissionsExt::from_mode(0o600)).expect("set");
+        symlink(&file, &link).expect("made");
+        write_over(&link, b"second").expect("written");
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(&file).expect("read"), b"second");
+        let mode = std::fs::metadata(&file).expect("told").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 }

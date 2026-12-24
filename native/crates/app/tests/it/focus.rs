@@ -70,6 +70,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("row_menu.rs", 1, "the list of threads is there once"),
     ("sidebar.rs", 1, "the button that hides or shows the list"),
     (
+        "app/threads/menu.rs",
+        1,
+        "the row's title as a field: the list of threads is there once",
+    ),
+    (
         "pressure_view.rs",
         2,
         "the foot of the list of threads is there once, and its list lies over the window",

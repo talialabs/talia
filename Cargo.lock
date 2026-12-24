@@ -4966,6 +4966,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures-util",
+ "notify",
  "serde",
  "serde_json",
  "talia-app",
