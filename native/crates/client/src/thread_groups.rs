@@ -574,7 +574,7 @@ impl Store {
     pub fn keep_toggled_groups(&self, toggled: &[String]) -> io::Result<()> {
         let _held = self.hold_choices()?;
         let kept = talia_json::stringify(&json!(toggled));
-        self.put_private(TOGGLED, kept.as_bytes())
+        self.put_private_as::<Vec<String>>(TOGGLED, kept.as_bytes())
     }
 }
 
