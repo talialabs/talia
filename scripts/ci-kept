@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# What an earlier run built from exactly the same sources, of whatever branch: GitHub's caches are seen by one branch
+# only and have room for 10 GB, artifacts have neither limit.
+#   scripts/ci-kept name             the name for what the server's sources are in this commit
+#   scripts/ci-kept get <name> <to>  fetches and unpacks the newest such artifact. Exit code 1: there is none.
+# Only of runs of this repository's own branches: anybody may open a pull request and name an artifact.
+# The run of a commit of `rewrite` decides what is signed (one day that of main). So on these two it takes only what a run of the same branch left, started by a push, of a
+# commit that really was its head: a branch's name proves nothing (a tag can have it too), GitHub's list of pushes does.
+set -euo pipefail
+case $1 in
+  name)
+    for path in crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo; do git rev-parse "HEAD:$path"; done | sha256sum | cut -c1-20 ;;
+  get)
+    api="repos/$GITHUB_REPOSITORY"
+    found=$(gh api "$api/actions/artifacts?name=$2&per_page=100" --jq \
+      '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | "\(.workflow_run.id) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"')
+    case $GITHUB_REF in refs/heads/rewrite | refs/heads/main) line=${GITHUB_REF#refs/heads/} ;; *) line= ;; esac
+    if [ -n "$line" ]; then
+      heads=$(gh api "$api/activity?ref=$GITHUB_REF&per_page=100" --jq ".[] | select(.ref == \"$GITHUB_REF\") | .after") || exit 1
+      found=$(while read -r run branch commit; do
+        [ "$branch" = "$line" ] && grep -qxF "$commit" <<<"$heads" || continue
+        how=$(gh api "$api/actions/runs/$run" --jq '"\(.event) \(.path)"') || continue
+        case $how in "push .github/workflows/task.yml"* | "push .github/workflows/warm.yml"*) echo "$run $branch $commit"; break ;; esac
+      done <<<"$found")
+    fi
+    run=${found%% *}
+    [ -n "$run" ] || { echo "$2: nothing that this run may take"; exit 1; }
+    mkdir -p "$3"
+    gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$2" -D "$3" || exit 1
+    echo "$2 is from run $run" ;;
+  *) exit 2 ;;
+esac
