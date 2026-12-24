@@ -65,7 +65,7 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         .grow(1.0)
         .min_w(0.0)
         .on_press(toggle_editors);
-    let open = main.preferred_editor().map(|(_, editor)| {
+    let open = main.folder_preferred().map(|(_, editor)| {
         // No editor's own icon is drawn: each would need its notice.
         let name = format!("Open in {editor}");
         end(look, "environment-editor", name, &icons::EXTERNAL).on_press(open_preferred)
@@ -94,7 +94,8 @@ pub fn opens(main: &Main) -> bool {
 /// The row of its own that "Open in" has where it does not stand beside the environment: a press
 /// opens the folder in the preferred editor, and what stands at its end lists them all.
 pub fn open_in(look: &Look, main: &Main) -> El {
-    let preferred = main.preferred_editor();
+    // The folder's own: on another machine they are this computer's editors.
+    let preferred = main.folder_preferred();
     let words = preferred.map_or_else(
         || "Open in…".to_owned(),
         |(_, editor)| format!("Open in {editor}"),
