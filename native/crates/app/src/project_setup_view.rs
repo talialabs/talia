@@ -388,9 +388,9 @@ fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
 }
 
 /// The dialogs over the settings page.
-pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+pub(crate) fn dialogs(look: &Look, main: &Main, server: &str, window: (f32, f32)) -> Vec<El> {
     let picker = picker::dialog(look, main, window);
-    let files = files::dialog(look, main, window);
+    let files = files::dialog(look, main, server, window);
     let folder = places::dialog(look, main, window);
     picker.into_iter().chain(files).chain(folder).collect()
 }
