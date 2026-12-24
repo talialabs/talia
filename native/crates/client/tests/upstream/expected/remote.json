@@ -5,7 +5,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -30,7 +30,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -55,7 +55,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -80,7 +80,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -105,7 +105,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -130,7 +130,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -165,7 +165,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -200,7 +200,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -235,7 +235,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -270,7 +270,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},
@@ -295,7 +295,7 @@
 {"id":"rests","title":"Title of rests"},
 {"id":"works","title":"Title of works","status":"running","activeRunId":"r","latestRunCompletedAt":null},
 {"id":"waits","title":"Title of waits","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]},
-{"id":"failed","title":"Title of failed","status":"failed","lastError":"No"},
+{"id":"failed","title":"Title of failed","status":"failed","lastError":"No","lastVisitedAt":"2026-12-23T10:25:00.000Z"},
 {"id":"guest","title":"Title of guest","pendingGuestMessageCount":1},
 {"id":"asks","title":"Title of asks","status":"running","activeRunId":"r","latestRunCompletedAt":null,"pendingRuntimeRequest":
 {"id":"q","kind":"command","createdAt":"2026-12-23T11:51:00.000Z","responseCapability":{"type":"live"}}},

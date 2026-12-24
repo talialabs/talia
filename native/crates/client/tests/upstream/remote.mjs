@@ -93,7 +93,8 @@ const parents = [
   thread("rests"),
   thread("works", runs),
   thread("waits", waits({})),
-  thread("failed", { status: "failed", lastError: "No" }),
+  // Not seen yet: one that was seen has no word in the list, though its status stays "failed".
+  thread("failed", { status: "failed", lastError: "No", lastVisitedAt: ago(95) }),
   thread("guest", { pendingGuestMessageCount: 1 }),
   thread("asks", runs, request("command", 9)),
   thread("question", runs, request("user_input", 9)),
