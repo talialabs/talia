@@ -11,7 +11,8 @@ on:
 
 concurrency:
   group: task-${{ github.ref }}
-  cancel-in-progress: true
+  # A commit of `next`: the run that has begun is finished, and of those that wait only the newest stays.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/ci-task/next' }}
 
 permissions:
   contents: read
@@ -29,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      everything: ${{ steps.plan.outputs.everything }}
       lint: ${{ steps.plan.outputs.lint }}
       scope: ${{ steps.plan.outputs.scope }}
       few: ${{ steps.plan.outputs.few }}

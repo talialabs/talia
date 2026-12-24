@@ -64,7 +64,7 @@ out["native"] = native and not main
 out["native_parts"] = [f"{i}/{NATIVE_PARTS}" for i in range(1, NATIVE_PARTS + 1)] if everything else ["named"]
 out["native_tests"] = " ".join(words)
 out["server"] = bool(out["native"] or out["walks"] or out["chosen"])
-out["main"] = main
+out["everything"] = everything and not main
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
     for name, value in out.items():
         if name in ("walk", "parity"):
