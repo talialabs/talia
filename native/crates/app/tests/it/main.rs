@@ -129,6 +129,7 @@ mod palette_rest;
 mod pane_fields;
 mod panes;
 mod pasted;
+mod pasted_files;
 mod pdf;
 mod places;
 mod preferences;
