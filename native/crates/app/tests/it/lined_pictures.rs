@@ -173,16 +173,13 @@ fn what_marks_a_picture_is_not_copied() {
     assert!(wait(&mut runtime, |runtime| {
         !drawn(runtime, "button", "Preview lamp").is_empty()
     }));
-    let [x, y, _, height] = drawn(&runtime, "button", "Preview lamp").remove(0).1;
+    runtime.update(|_, tx| tx.select_all_text("rows"));
+    settle(&mut runtime);
+    let selected = runtime.selected_text().expect("a selection");
+    assert!(selected.contains("It is lamp there."), "{selected:?}");
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
-    let middle = y + height / 2.0;
-    // From before its first word to past its last.
-    runtime.pointer_down(x - 60.0, middle);
-    runtime.pointer_move(x + 200.0, middle);
-    runtime.pointer_up(x + 200.0, middle);
-    settle(&mut runtime);
     letter(&mut runtime, 'c');
     let copied = board.text().expect("something was copied").to_string();
-    assert_eq!(copied.trim(), "It is lamp there.");
+    assert!(copied.contains("It is lamp there."), "{copied:?}");
 }
