@@ -6,7 +6,7 @@
 //! put back and sent is [`written`], what is shown is [`put`].
 
 use crate::app::notices::Notice;
-use rune::{Mark, MarkRange, TextEdit, Tx};
+use rune::{Mark, MarkRange, TextEdit, Tx, WakeKey};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
@@ -19,19 +19,53 @@ use super::*;
 /// What a chip shows of a quote: the web app's is cut off at about this.
 const CHIP: usize = 32;
 
+/// How long after the last scroll the buttons over a selection come back, as in the web app.
+pub(crate) const SCROLL_RESTS: Millis = 150;
+pub(crate) const WAKE: WakeKey = WakeKey::new(32);
+
 #[derive(Default)]
 pub struct State {
     /// The id of the server, which a quote names.
     pub environment: String,
     /// What "Cite" would quote: the selected part of an answer of the open thread.
     cited: Option<Quote>,
-    /// The selection was made backwards: "Cite" shows at its start.
+    /// The last selection, and whether its buttons were closed.
+    last: Option<Quote>,
+    closed: bool,
+    /// The step of the first selected text in its path.
+    text: String,
+    /// Where the pointer let go of the drag that selected it: the buttons show there.
+    release: Option<[f32; 2]>,
+    /// The conversation is scrolled: they show again at this time.
+    scrolls: Option<Millis>,
+    /// How far it is scrolled.
+    offset: f32,
+    /// The window's size when they first showed. They go when it changes.
+    window: std::cell::Cell<Option<(f32, f32)>>,
+    /// The selection was made backwards.
     pub backward: bool,
-    /// Where "Cite" shows, for its shortcut: the comment opens there.
+    /// Where the comment of a quote opens.
     pub at: std::cell::Cell<[f32; 2]>,
     pub editor: Option<Editor>,
     /// The chip of a comment on lines whose card is open, and where it was pressed.
     pub peek: Option<(String, [f32; 2])>,
+}
+
+impl State {
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub(crate) fn release(&self) -> Option<[f32; 2]> {
+        self.release
+    }
+
+    /// Whether the buttons over a selection show in a window of this size.
+    pub(crate) fn shows(&self, window: (f32, f32)) -> bool {
+        let first = self.window.get().unwrap_or(window);
+        self.window.set(Some(first));
+        self.scrolls.is_none() && first == window
+    }
 }
 
 /// The comment of one chip, while it is written.
@@ -310,8 +344,62 @@ impl Main {
 
     /// The text selection changed: `parts` of the texts keyed in `paths`, or none while nothing is
     /// selected or the selection is still being dragged.
-    pub(crate) fn selected(&mut self, parts: &[(&str, Part)]) {
-        self.quotes.cited = self.quoted(parts);
+    ///
+    /// `release` is where the pointer let go, if it was dragged. The window tells of an old
+    /// selection anew when the texts are drawn again: then its buttons stay where they are, or
+    /// closed.
+    pub(crate) fn selected(
+        &mut self,
+        parts: &[(&str, Part)],
+        dragging: bool,
+        release: Option<[f32; 2]>,
+    ) {
+        let quote = self.quoted(parts);
+        let state = &mut self.quotes;
+        if dragging {
+            state.last = None;
+        }
+        // An answer that is still written changes what stands around the selection.
+        let place = |quote: &Quote| {
+            let at = &quote.selector;
+            (quote.message.clone(), at.start, at.end, at.text.clone())
+        };
+        let same = quote.as_ref().map(place) == state.last.as_ref().map(place);
+        let again = release.is_none() && same;
+        if quote.is_some() && !again {
+            let path = parts.first().map_or("", |(path, _)| path);
+            let step = path.split('/').find(|step| step.starts_with("text:"));
+            step.unwrap_or_default().clone_into(&mut state.text);
+            state.last.clone_from(&quote);
+            state.closed = false;
+            state.release = release;
+            state.scrolls = None;
+            state.window.set(None);
+        }
+        state.cited = quote.filter(|_| !state.closed);
+    }
+
+    /// The conversation of this pane is scrolled to `offset`, or only its length changed. When it
+    /// moved, the buttons over a selection go until it rests, and then show beside the selection.
+    /// True when they went just now.
+    pub(crate) fn quote_scrolled(&mut self, offset: f32, now: Millis) -> bool {
+        let moved = (offset - self.quotes.offset).abs() > 0.5;
+        if moved {
+            self.quotes.offset = offset;
+        }
+        if !moved || self.quotes.cited.is_none() {
+            return false;
+        }
+        self.quotes.release = None;
+        self.quotes.scrolls.replace(now + SCROLL_RESTS).is_none()
+    }
+
+    /// Whether they show again now, and when they will.
+    pub(crate) fn quote_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let due = self.quotes.scrolls.filter(|due| *due > now);
+        let rests = self.quotes.scrolls.is_some() && due.is_none();
+        self.quotes.scrolls = due;
+        (rests, due)
     }
 
     /// A quote of what is selected, if it is all of one answer.
@@ -355,6 +443,12 @@ impl Main {
     pub fn citable(&self) -> Option<&Quote> {
         let quote = self.quotes.cited.as_ref()?;
         (Some(quote.thread.as_str()) == self.thread_id()).then_some(quote)
+    }
+
+    /// The buttons over the selection go; the words stay selected.
+    pub(crate) fn leave_selection(&mut self) {
+        self.quotes.cited = None;
+        self.quotes.closed = true;
     }
 
     /// "Cite selection in composer": the quote goes into the field at the caret, and its comment
