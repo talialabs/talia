@@ -37,6 +37,14 @@ impl Ask {
     }
 }
 
+/// The words as they stand under the message that was being written.
+fn under(kept: &str, typed: String) -> String {
+    match kept.trim_end() {
+        "" => typed,
+        kept => format!("{kept}\n\n{typed}"),
+    }
+}
+
 impl Main {
     /// The question that waits in a side chat, the first if there are several.
     fn side_question(&self, thread: &str) -> Option<&Asked> {
@@ -77,11 +85,7 @@ impl Main {
             put(&mut chat.field, &old.kept);
             // What was typed for an answer that was not sent from here is not lost.
             if !old.responding && !typed.trim().is_empty() {
-                let both = match old.kept.trim_end() {
-                    "" => typed,
-                    kept => format!("{kept}\n\n{typed}"),
-                };
-                put(&mut chat.field, &both);
+                put(&mut chat.field, &under(&old.kept, typed));
             }
         }
         chat.ask = waits.map(|request| {
@@ -167,7 +171,7 @@ impl Main {
         if ask.responding || self.side_deleting(thread) {
             return;
         }
-        answer.custom.clear();
+        let typed = std::mem::take(&mut answer.custom).trim().to_owned();
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
@@ -178,6 +182,11 @@ impl Main {
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
             ask.advance_at = one.then_some(now + ADVANCE_AFTER);
+            // As in the thread: the choice takes the place of the words, which are kept.
+            if !typed.is_empty() {
+                ask.kept = under(&ask.kept, typed);
+                self.say_set_aside();
+            }
         }
     }
 

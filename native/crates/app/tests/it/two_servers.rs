@@ -1527,6 +1527,32 @@ fn a_message_stays_with_the_server_that_said_it() {
     two.end();
 }
 
+/// The place of a message of the server beside is free after its moment, also when the one in front
+/// has a message that stays for longer.
+#[test]
+fn a_message_beside_that_left_frees_its_place_in_time() {
+    // Whichever server is asked last: the other's message, which stays longer, must not win.
+    for leaves in [0, 1] {
+        let mut two = Two::side_by_side();
+        let id = two.change(leaves, |main| main.notify(Notice::error("Leaves")));
+        two.change(1 - leaves, |main| main.notify(Notice::error("Stays")));
+        settle(&mut two.runtime);
+        two.change(leaves, |main| main.dismiss_notice(id));
+        two.runtime.frame(FRAME);
+        let stands = |two: &Two| {
+            { two.runtime.elements().into_iter() }
+                .any(|one| one.key.as_deref() == Some("message-gone"))
+        };
+        assert!(stands(&two), "its place takes a press: {leaves}");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        // Only what the window was asked to wake for.
+        two.runtime.frame(0.3);
+        two.runtime.frame(FRAME);
+        assert!(!stands(&two), "its place is free: {leaves}");
+        two.end();
+    }
+}
+
 impl Two {
     /// A new thread on this server, in which an agent answers without anybody looking.
     fn turn_elsewhere(&self, at: usize, id: &str) {

@@ -1,11 +1,13 @@
 //! Keys that no control takes: the shortcuts and the digits of a question. No key answers an
 //! approval (the web app has none).
 
-use rune::{Key, KeyEvent, Mods, Tx};
+use std::rc::Rc;
+
+use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
-    ask, composer, dictation_view, git_actions, pull_guide_view, surfaces, tabs_view,
+    ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
 };
 
@@ -27,6 +29,61 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
     };
     let first = typed.next()?;
     typed.next().is_none().then(|| first.to_ascii_lowercase())
+}
+
+/// What a bare key does nothing under, as in the web app (`ComposerPendingUserInputPanel.tsx`,
+/// `TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR`).
+const LAYERS: [&str; 4] = ["menu", "listbox", "dialog", "alertdialog"];
+
+/// Does what a bare key answers, sends or writes, unless the key is for something else: a menu, a
+/// list or a dialog lies over the window, or the keyboard is in a field, in what floats over the
+/// window, or in another pane.
+pub(crate) fn uncovered(tx: &mut Tx, act: impl FnOnce(&mut App, &mut Tx) + 'static) {
+    tx.read_elements(move |app: &mut App, shown, tx| {
+        let Some(pane) = app.main().map(Main::keyboard_key) else {
+            return;
+        };
+        if !is_covered(shown, &pane) {
+            act(app, tx);
+        }
+    });
+}
+
+fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
+    let there = || shown.iter().filter(|one| !one.exiting);
+    if there().any(|one| LAYERS.contains(&one.role)) {
+        return true;
+    }
+    let Some(held) = there().find(|one| one.focused) else {
+        return false;
+    };
+    // The message field is off while a question takes no words of one's own.
+    let field = matches!(held.role, "textbox" | "searchbox" | "combobox")
+        && held.key.as_deref() != Some(composer::FIELD);
+    let mut parts = held.path.split('/');
+    let floats = !matches!(parts.nth(1), Some("main-column" | "sidebar"));
+    let elsewhere = parts.any(|part| part.starts_with("pane:") && part != pane);
+    field || floats || elsewhere
+}
+
+/// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
+/// details card lies over the window: Tab leaves those open, and what it reaches is not seen.
+pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let act = Rc::new(act);
+    move |app, tx| {
+        let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
+            return act(app);
+        };
+        let act = Rc::clone(&act);
+        tx.read_elements(move |app: &mut App, shown, _| {
+            let over = |one: &ElementInfo| {
+                LAYERS.contains(&one.role) || one.key.as_deref() == Some("details-behind")
+            };
+            if !shown.iter().any(|one| !one.exiting && over(one)) {
+                pane_view::act_in(app, pane, |app| act(app));
+            }
+        });
+    }
 }
 
 /// `chat.new`: a thread is begun and its message field has the keyboard.
