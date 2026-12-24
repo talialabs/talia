@@ -446,7 +446,7 @@ pub fn rows_folded(
     let mut items = &shown[..];
     if folds != Folds::Segments {
         let (over, rest) = match folds {
-            Folds::Turns => shown.split_at(not_over(thread, &shown)),
+            Folds::Turns => shown.split_at(not_over(thread, latest, &shown)),
             _ => (&shown[..], &[][..]),
         };
         turn_fold::rows(&mut rows, thread, over, open, asking, calls, folds);
@@ -581,14 +581,26 @@ pub fn rows_folded(
     rows
 }
 
-/// Where in `shown` the first turn begins that is under way, or waits for the one before it.
-fn not_over(thread: &ThreadView, shown: &[Arc<Item>]) -> usize {
-    let under_way: HashSet<&str> = { thread.runs.iter() }
-        .filter(|run| matches!(run.status, RunStatus::Running | RunStatus::Held))
+/// Whether a turn has ended so that its work may be folded, in every way but "Fold each turn's
+/// work". One that was stopped, in which something was stopped, or that failed stays open until
+/// there is a newer one.
+fn is_over(run: &RunTimes, latest: Option<&RunTimes>) -> bool {
+    let is_latest = latest.is_some_and(|latest| latest.id == run.id);
+    match run.status {
+        RunStatus::Completed => !(run.stop_asked && is_latest),
+        RunStatus::Interrupted | RunStatus::Failed => !is_latest,
+        _ => false,
+    }
+}
+
+/// Where in `shown` the first turn begins that is not over, or waits for the one before it.
+fn not_over(thread: &ThreadView, latest: Option<&RunTimes>, shown: &[Arc<Item>]) -> usize {
+    let open: HashSet<&str> = { thread.runs.iter() }
+        .filter(|run| !is_over(run, latest))
         .map(|run| run.id.as_str())
         .collect();
     { shown.iter() }
-        .position(|item| { item.run.as_deref() }.is_some_and(|run| under_way.contains(run)))
+        .position(|item| { item.run.as_deref() }.is_some_and(|run| open.contains(run)))
         .unwrap_or(shown.len())
 }
 
@@ -851,13 +863,7 @@ fn segment_rows(
     (diff, took): (Option<(u64, u64)>, Option<Millis>),
 ) {
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
-    let is_latest = run.is_some() && run.map(|run| &run.id) == latest.map(|run| &run.id);
-    let is_over = run.is_none_or(|run| match run.status {
-        // A turn in which something was stopped stays open until there is a newer one.
-        RunStatus::Completed => !(run.stop_asked && is_latest),
-        RunStatus::Interrupted | RunStatus::Failed => !is_latest,
-        _ => false,
-    });
+    let is_over = run.is_none_or(|run| is_over(run, latest));
     let streams = segment.iter().any(|item| {
         matches!(
             item.kind,
@@ -1423,6 +1429,60 @@ mod tests {
         );
         // What was only an answer has nothing to open, and no line.
         assert_eq!(rows[rows.len() - 2..], ["next", "only an answer"]);
+    }
+
+    /// Today's rule holds in both ways: what was cut off stays in sight until a newer turn begins.
+    #[test]
+    fn the_last_turn_keeps_its_steps_in_sight_when_it_was_stopped_or_failed() {
+        use RunStatus::{Completed, Failed, Interrupted};
+        let items = vec![
+            user("before", "z"),
+            tool("old", "z"),
+            answer("old answer", "z"),
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("so far", "a"),
+            user("also", "a"),
+            tool("cut off", "a"),
+        ];
+        let steps = ["ask", "tool", "so far", "also", "cut off"];
+        for (status, stop_asked) in [(Interrupted, false), (Failed, false), (Completed, true)] {
+            let ended = |runs: &[(&str, RunStatus)]| {
+                let mut thread = thread(items.clone(), runs);
+                let runs = thread.runs.iter().cloned();
+                thread.runs = runs
+                    .map(|run| RunTimes {
+                        stop_asked: stop_asked && run.id == "a",
+                        ..run
+                    })
+                    .collect();
+                thread
+            };
+            let last = ended(&[("z", Completed), ("a", status)]);
+            let rows = by_turn(&last, &[]);
+            // The turn before it has its line.
+            assert_eq!([&*rows[0], &*rows[2]], ["before", "old answer"]);
+            assert!(rows[1].starts_with("Worked for"), "{rows:?}");
+            assert_eq!(rows[3..], steps, "{status:?}");
+            // One that only waits for it is no newer turn.
+            let waits = ended(&[("z", Completed), ("a", status), ("b", RunStatus::Held)]);
+            assert_eq!(by_turn(&waits, &[])[3..], steps, "{status:?}");
+
+            let folded = |thread: &ThreadView, folds: Folds| {
+                let none = HashSet::new();
+                let rows = rows_folded(thread, &none, false, &none, Calls::All, folds);
+                let keys: Vec<String> = rows.iter().map(|row| row.key().to_owned()).collect();
+                let line = keys.iter().filter(|key| *key == "turn-fold:a").count();
+                let has = |step: &str| keys.iter().any(|key| key == step);
+                (line, has("tool"), has("cut off"))
+            };
+            for newer in [RunStatus::Running, Completed] {
+                let next = ended(&[("z", Completed), ("a", status), ("b", newer)]);
+                assert_eq!(folded(&next, Folds::Turns), (1, false, false), "{status:?}");
+            }
+            // "Fold each turn's work" goes by its own rule, the web app's.
+            assert_eq!(folded(&last, Folds::TurnsAndRunning).0, 1, "{status:?}");
+        }
     }
 
     #[test]
