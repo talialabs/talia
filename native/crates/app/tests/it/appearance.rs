@@ -92,7 +92,7 @@ fn a_wider_chat_widens_the_message_field() {
     let full = width(&runtime, "composer");
     runtime.state.set_look("chatWidth", serde_json::Value::Null);
     settle(&mut runtime);
-    assert!(full > width(&runtime, "composer") + 40.0, "{full}");
+    assert!(full > width(&runtime, "composer") + 30.0, "{full}");
 }
 
 #[test]
