@@ -31,6 +31,7 @@ use crate::app::glance::card::Part as CardPart;
 use crate::app::list_motion::Scrolled;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::palette::Page;
+use crate::app::short_list as short_rules;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -50,6 +51,7 @@ use crate::pages_view;
 use crate::palette_view::keycap;
 use crate::project_setup_view::icon;
 use crate::row_layout_view::{self, Pieces};
+use crate::short_list;
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
@@ -119,6 +121,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && drafts.is_empty()
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
+    let short = (listing && !none && short_rules::on(main))
+        .then(|| news::moves(short_list::view(app, main, &hints, dark)));
     let list = if searching {
         find_view::results(app, main, dark).key("found")
     } else if let Some(words) = recent {
@@ -155,7 +159,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let line = app.dragged_to(marker);
         { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
-    let shelves = listing.then(|| {
+    let shelves = (listing && short.is_none()).then(|| {
         news::moves(col().key("shelves")).px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
@@ -192,7 +196,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     over.fill(look.raised).radius(8.0).child(place)
                 })),
         )
-        .child(
+        .child(short.unwrap_or_else(|| {
             (app.list_scrolled)
                 .heard(LIST_TOP, news::moves(col().key("thread-list")))
                 .mt(6.0)
@@ -210,8 +214,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                         .flatten(),
                 )
                 .child(list)
-                .children(empty(Marker::ActivePlaceholder)),
-        )
+                .children(empty(Marker::ActivePlaceholder))
+        }))
         .children(shelves)
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
@@ -846,7 +850,7 @@ pub(crate) const DELETING: &str = "Deleting…";
 
 /// How long a snoozed thread sleeps, or how old the newest thing of a row is, which stands in the
 /// corner where no word does.
-fn when(thread: &ThreadRow, now: Millis) -> String {
+pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
     match &thread.snooze {
         Some(snooze) => wake_label(snooze.until, now),
         None => age(thread.at, now),
@@ -1048,7 +1052,7 @@ pub(crate) struct ThreadDrag {
 
 /// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
 /// row that the list has just moved (the web app's shift guard).
-fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
     !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
 }
@@ -1063,7 +1067,7 @@ fn close_details_card(app: &mut App) {
 }
 
 /// What a press does on a row, on the screen of its server.
-fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
+pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
     let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
@@ -1198,7 +1202,7 @@ pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
 /// Project and status, title, and where it runs with which agent.
 /// The title as a field, while the thread is being renamed: Return and leaving it keep the words,
 /// Escape drops them.
-fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
+pub(crate) fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
     let (edited, sent, dropped, left) = (
         Arc::clone(server),
         Arc::clone(server),
@@ -1352,7 +1356,7 @@ fn card(
 }
 
 /// The two lines of a row in a project folder, as the row layout has them.
-fn folder_lines(
+pub(crate) fn folder_lines(
     look: &Look,
     layout: &Layout,
     main: &Main,
@@ -1483,7 +1487,7 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(
+pub(crate) fn row_entry(
     server: &Arc<str>,
     thread: &str,
     action: RowAction,

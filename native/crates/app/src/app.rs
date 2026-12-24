@@ -159,6 +159,7 @@ pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub(crate) mod list_motion;
 pub(crate) mod shift_guard;
+pub(crate) mod short_list;
 pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
@@ -349,6 +350,8 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window about a group of threads.
     pub(crate) groups: thread_groups::Groups,
+    /// What the short thread list keeps.
+    pub(crate) short: short_list::State,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
@@ -734,6 +737,7 @@ impl App {
         let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
+            short: short_list::State::default(),
             spread: spread::State::default(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),

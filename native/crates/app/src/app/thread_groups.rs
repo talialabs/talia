@@ -70,7 +70,7 @@ impl Dialog {
 }
 
 /// A thread of the list: its server, its row, its group and whether it is among the pinned.
-type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
+pub(crate) type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
 
 #[derive(Default)]
 pub struct Groups {

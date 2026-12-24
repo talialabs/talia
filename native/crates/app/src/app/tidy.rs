@@ -233,6 +233,9 @@ pub fn drawn(app: &App) -> Vec<Pick> {
     if !main.thread_query().is_empty() {
         return Vec::new();
     }
+    if short_list::on(main) {
+        return app.short_list(main).picks();
+    }
     let all = app.one_list(main);
     let of = |rows: Vec<Listed>, section| match app.group_lines(main, &rows, section) {
         // What is under a heading that is closed is not drawn.
@@ -737,8 +740,13 @@ impl Main {
     #[must_use]
     pub(crate) fn settled_listed(&self, all: Vec<Listed>) -> Vec<Listed> {
         let open = |it: &Listed| !it.there && self.thread_id() == Some(it.row.id.as_str());
+        self.settled_page(&all, open)
+    }
+
+    /// The same of rows in any order; `open` finds the open thread's.
+    pub(crate) fn settled_page<T: Clone>(&self, all: &[T], open: impl Fn(&T) -> bool) -> Vec<T> {
         let limit = tidy::SETTLED_FIRST + self.tidy.settled_more;
-        tidy::page(&all, open, limit)
+        tidy::page(all, open, limit)
     }
 
     /// The selected threads, of every server.

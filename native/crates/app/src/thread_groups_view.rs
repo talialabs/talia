@@ -50,7 +50,7 @@ pub(crate) fn member(look: &Look, line: El, member: bool, tint: Option<Color>) -
 }
 
 /// Lower is more urgent; a status left out leaves the heading its count (`HEADING_STATUS_RANK`).
-fn rank(mark: Mark) -> Option<u8> {
+pub(crate) fn rank(mark: Mark) -> Option<u8> {
     match mark {
         Mark::Input => Some(0),
         Mark::Approval | Mark::NeedsYou => Some(1),
@@ -307,7 +307,7 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
     menu.item(snooze).separator()
 }
 
-fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
+pub(crate) fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
     let label = format!("Group actions for {}", group.name);
     let trigger = el()
         .size(24.0, 24.0)

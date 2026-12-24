@@ -476,6 +476,38 @@ pub fn mark(row: &ThreadRow, link: Option<Link>, before: Millis, now: Millis) ->
     marked(row, link, before, now).1
 }
 
+/// What stands at the end of a row's title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clock {
+    /// What the user did to it is not sent yet.
+    Pending,
+    /// For how long it works or waits; nothing where that is not known.
+    For(Option<Millis>),
+    /// How old the newest thing in it is.
+    Age,
+}
+
+/// What the end of a row's title says. A lost connection changes only the mark.
+#[must_use]
+pub fn clock(row: &ThreadRow, link: Option<Link>, before: Millis, now: Millis) -> Clock {
+    if row.pending {
+        return Clock::Pending;
+    }
+    if matches!(
+        mark(row, link, before, now),
+        Some(Mark::Needs | Mark::Failed | Mark::Unread)
+    ) {
+        return Clock::Age;
+    }
+    let shown = glance::shown(row, None);
+    match shown.mark {
+        Some(Word::SettingUp | Word::Goal | Word::Working | Word::Waiting) => {
+            Clock::For(shown.since)
+        }
+        _ => Clock::Age,
+    }
+}
+
 /// The second line of a row, by where its words come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
