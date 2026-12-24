@@ -9,6 +9,7 @@
 //!   nor into any message.
 
 mod keep;
+pub mod sessions;
 mod supervisor;
 pub mod welcome;
 

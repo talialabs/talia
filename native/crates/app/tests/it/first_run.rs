@@ -8,7 +8,7 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, record, welcome};
+use talia_native_client::first_run::{Local, record, sessions, welcome};
 use talia_native_client::{Store, http};
 use talia_native_testing::{Home, server_environment, server_program};
 
@@ -173,8 +173,8 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
         says(runtime, "Find my projects")
     });
     runtime.click("Find my projects");
-    until(&mut runtime, "the folders", |runtime| {
-        says(runtime, "Review all 1")
+    until(&mut runtime, "the sessions", |runtime| {
+        says(runtime, "Count the buoys")
     });
     // Asked for with the folders: the server may read what Claude may still use.
     until(&mut runtime, "the leave", |runtime| {
@@ -183,12 +183,10 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
             config["settings"]["providerInstances"]["claudeAgent"]["usageAccess"] == "allowed"
         })
     });
-    // One thread is too few to be picked by itself.
-    assert!(says(&runtime, "Import projects and their threads"));
-    runtime.click("review");
+    // Its file was written just now, so it is ticked.
     assert!(says(&runtime, &folder.display().to_string()));
-    runtime.click("import-all");
-    assert!(says(&runtime, "Import 1 project and start"));
+    assert!(says(&runtime, "1 of 1 selected"));
+    assert!(says(&runtime, "Import 1 thread and start"));
     runtime.click("start");
 
     until(&mut runtime, "the project and its thread", |runtime| {
@@ -200,7 +198,7 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
                 && main.new_draft().is_some()
         })
     });
-    assert!(says(&runtime, "Imported 1 thread"));
+    assert!(says(&runtime, "1 thread imported"));
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(
         main.view.shell.projects[0].workspace_root,
@@ -279,6 +277,8 @@ fn the_welcomes_scenes_show_it() {
     for (name, words) in [
         ("welcome", "1 agent ready"),
         ("welcome-projects", "harbour-review"),
+        ("import-sessions", "Repaint the harbour crane"),
+        ("import-sessions-result", "42 threads imported"),
     ] {
         let store = Store::new(crate::scene_folder());
         let host = host_with(store, now);
@@ -466,6 +466,102 @@ fn settings_projects_opens_the_welcome_at_its_projects() {
     press(&mut runtime, "Back");
     assert!(runtime.find("welcome").is_none());
     assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
+}
+
+/// The imports that were asked for, as streams.
+fn imports(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == sessions::IMPORT => {
+                Some((*number, follow.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Session by session, on a server that lists them: ticked, imported folder by folder, and what
+/// did not come is said with its reason.
+#[test]
+fn sessions_are_chosen_and_what_did_not_come_is_said() {
+    let mut runtime = scene("import-sessions");
+    assert!(says(&runtime, "4 of 8 selected"));
+    assert!(says(&runtime, "14 more sessions ran in folders"));
+    press(&mut runtime, "pick-session:4");
+    assert!(says(&runtime, "4 of 8 selected"), "it is here already");
+    press(&mut runtime, "pick-session:6");
+    assert!(says(&runtime, "5 of 8 selected"));
+    let notes = "pick-folder:/home/keeper/notes";
+    press(&mut runtime, notes);
+    assert!(says(&runtime, "6 of 8 selected"));
+    press(&mut runtime, notes);
+    assert!(says(&runtime, "4 of 8 selected"));
+
+    press(&mut runtime, "sessions-search");
+    for letter in "galley".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(says(&runtime, "Shopping for the galley"));
+    assert!(!says(&runtime, "Night watch plan"));
+    press(&mut runtime, "sessions-All");
+    assert!(says(&runtime, "5 of 8 selected"));
+    press(&mut runtime, "sessions-None");
+
+    press(&mut runtime, "start");
+    let created = asked(&runtime, "projects.mutate");
+    assert_eq!((created.len(), imports(&runtime).len()), (1, 0));
+    let answer = Ok(json!({"sequence": 1}));
+    let number = created[0];
+    hear(&mut runtime, Event::Answered { number, answer });
+    let [(number, payload)] = &imports(&runtime)[..] else {
+        panic!("one folder has something ticked");
+    };
+    let number = *number;
+    assert_eq!(payload["sessions"], json!(["1", "2", "3", "6"]));
+    assert_eq!(payload["expectedWorkspaceRoot"], "/home/keeper/harbour");
+    let news = News::Values(vec![json!({"type": "progress", "processedCount": 3})]);
+    hear(&mut runtime, Event::Streamed { number, news });
+    assert!(says(&runtime, "Importing 3 of 4…"));
+    press(&mut runtime, "Back");
+    assert!(runtime.find("welcome").is_some(), "it is still at work");
+
+    let result = json!({"importedCount": 2, "continuedCount": 1, "hereCount": 0,
+        "skipped": [{"id": "6", "title": "6", "why": "It is too large."}]});
+    let news = News::Values(vec![json!({"type": "complete", "result": result})]);
+    hear(&mut runtime, Event::Streamed { number, news });
+    let words = "2 threads imported, 1 brought up to date, 1 not imported";
+    assert!(says(&runtime, words));
+    assert!(says(&runtime, "Winter storage of the boats"));
+    assert!(says(&runtime, "It is too large."));
+    press(&mut runtime, "sessions-done");
+    assert!(runtime.find("welcome").is_none());
+}
+
+/// The server goes away in the middle: that is said, and the rest stays ticked.
+#[test]
+fn an_import_that_was_cut_off_can_be_gone_on_with() {
+    let mut runtime = scene("import-sessions");
+    press(&mut runtime, "start");
+    let number = asked(&runtime, "projects.mutate")[0];
+    let refusal = || talia_native_client::Refusal {
+        tag: talia_native_client::NOT_REACHED.into(),
+        text: "The server is not connected.".into(),
+    };
+    let answer = Ok(json!({"sequence": 1}));
+    hear(&mut runtime, Event::Answered { number, answer });
+    let (number, _) = imports(&runtime)[0];
+    let news = News::Ended(Some(refusal()));
+    hear(&mut runtime, Event::Streamed { number, news });
+    assert!(says(&runtime, "0 threads imported, 4 not imported"));
+    assert!(says(&runtime, "The server went away"));
+    assert_eq!(
+        imports(&runtime).len(),
+        1,
+        "the other folder is not asked for"
+    );
+    press(&mut runtime, "sessions-again");
+    assert!(says(&runtime, "4 of 8 selected"));
 }
 
 /// A version that is known not to work is brought on from the providers' page.

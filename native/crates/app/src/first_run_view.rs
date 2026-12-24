@@ -13,7 +13,9 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{notices_view, offline_view, rows, settings_page, sign_in_view, updates_view};
+use crate::{
+    notices_view, offline_view, rows, sessions_view, settings_page, sign_in_view, updates_view,
+};
 
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
@@ -69,6 +71,15 @@ pub(crate) fn welcome(
         1 => ("You're set.", "1 agent ready.".to_owned()),
         many => ("You're set.", format!("{many} agents ready.")),
     };
+    let sources = main.projects_open().then(|| welcome::sources(config));
+    let sources = sources.flatten();
+    let (title, words) = match &sources {
+        Some(sources) if welcome.review => (
+            "Import projects and their threads",
+            format!("From your {sources} history."),
+        ),
+        _ => (title, words),
+    };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
             .role("alert")
@@ -98,6 +109,20 @@ pub(crate) fn welcome(
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
     let mut questions = Vec::new();
     updates_view::dialog(app, main, dark, &mut questions);
+    let agents = col()
+        .key("agents")
+        .gap(8.0)
+        .child(agents_head(look, welcome, config))
+        .children(shown.map(|one| agent(look, main, one, config)))
+        .children(more);
+    let projects = sources.map(|sources| projects(app, look, main, welcome, &sources));
+    let end = footer(app, main, look, welcome, ready);
+    // What it was opened for comes first.
+    let parts: Vec<El> = if welcome.review {
+        projects.into_iter().chain([end, agents]).collect()
+    } else {
+        [agents].into_iter().chain(projects).chain([end]).collect()
+    };
     let page = col()
         .key("welcome-page")
         .w_full()
@@ -114,21 +139,7 @@ pub(crate) fn welcome(
                 .child(muted(look, words)),
         )
         .children(problem)
-        .child(
-            col()
-                .key("agents")
-                .gap(8.0)
-                .child(agents_head(look, welcome, config))
-                .children(shown.map(|one| agent(look, main, one, config)))
-                .children(more),
-        )
-        .children(
-            main.projects_open()
-                .then(|| welcome::sources(config))
-                .flatten()
-                .map(|sources| projects(app, look, main, welcome, &sources)),
-        )
-        .child(footer(app, main, look, welcome, ready));
+        .children(parts);
     col()
         .key("welcome")
         .role("main")
@@ -313,6 +324,15 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
         let words = format!("Looking for projects in your {sources} history…");
         muted(look, words).role("status")
     };
+    if let Some(came) = &welcome.listing.result {
+        return part.child(sessions_view::result(look, came));
+    }
+    let cut = |look: &Look| {
+        muted(
+            look,
+            "Scan limit reached. Some projects or conversations may be missing.",
+        )
+    };
     match &welcome.scan {
         Scanned::Not => {
             let words = format!(
@@ -359,16 +379,15 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
             ))),
         Scanned::Found(scan) => part
             .children(welcome.searching.then(|| looking(look)))
-            .children(scan.truncated.then(|| {
-                muted(
-                    look,
-                    "Scan limit reached. Some projects or conversations may be missing.",
-                )
-            }))
+            .children(scan.truncated.then(|| cut(look)))
             .children(
                 (!scan.candidates.is_empty())
                     .then(|| found(app, look, main, welcome, scan, sources)),
             ),
+        Scanned::Listed(list) => part
+            .children(welcome.searching.then(|| looking(look)))
+            .children(list.truncated.then(|| cut(look)))
+            .children(sessions_view::listed(app, look, welcome, list)),
     }
 }
 
@@ -523,6 +542,18 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     if ready == 0 && !welcome.review {
         return part;
     }
+    if let Some(came) = &welcome.listing.result {
+        return row()
+            .key("end")
+            .items_center()
+            .gap(12.0)
+            .child(el().grow(1.0))
+            .children(sessions_view::after_result(look, came));
+    }
+    if let Scanned::Listed(_) = &welcome.scan {
+        let (words, can) = sessions_view::import_button(welcome, main.projects_open());
+        return part.child(start(look, words, can && (ready > 0 || welcome.review)));
+    }
     let folders = main.folders();
     let selected = welcome.selected(&folders, app.now);
     let new = match &welcome.scan {
@@ -537,14 +568,16 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
         (true, false) => "Importing…".to_owned(),
         (false, _) => welcome::start_words(new, selected.len()),
     };
-    part.child(
-        Button::new(words)
-            .variant(ButtonVariant::Contrast)
-            .disabled(ready == 0 || welcome.importing)
-            .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
-            .build(&look.kit)
-            .key("start"),
-    )
+    part.child(start(look, words, ready > 0 && !welcome.importing))
+}
+
+fn start(look: &Look, words: String, can: bool) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Contrast)
+        .disabled(!can)
+        .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
+        .build(&look.kit)
+        .key("start")
 }
 
 /// Settings, Projects: the way back to the welcome, at its projects.

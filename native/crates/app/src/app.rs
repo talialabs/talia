@@ -168,6 +168,7 @@ pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub(crate) mod selected_place;
+pub mod sessions;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
