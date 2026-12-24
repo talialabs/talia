@@ -465,8 +465,9 @@ fn a_pointer_that_moves_takes_the_mark_in_the_lists_of_the_strip() {
     click(&mut runtime, "repositories");
     click(&mut runtime, "repositories");
     let before = label(&runtime, "repositories");
-    points_at(&mut runtime, "repository-all");
-    marked(&runtime, "repository-all");
+    // All are chosen as the scene opens, so "Select all" is off.
+    points_at(&mut runtime, "repository-none");
+    marked(&runtime, "repository-none");
     stroke(&mut runtime, Key::Enter);
     assert_ne!(label(&runtime, "repositories"), before);
 }
@@ -508,15 +509,14 @@ fn a_pointer_that_moves_lights_a_ref_and_return_takes_the_lit_one() {
     // The branch list under the message field.
     let mut runtime = scene("tools");
     shortcut(&mut runtime, 'g');
+    // Until the session's rights are known no line can be taken, and none is marked.
+    permits(&mut runtime, &ALL_RIGHTS);
     points_at(&mut runtime, "branch:main");
     marked(&runtime, "branch:main");
     on(&runtime, "ref-search/value/input");
     stroke(&mut runtime, Key::Enter);
-    let switched = actions(&runtime).last();
-    assert!(
-        matches!(switched, Some(Action::Switch { branch, .. }) if branch == "main"),
-        "{switched:?}"
-    );
+    let (_, switched) = asked(&runtime, "vcs.switchRef").expect("a checkout");
+    assert_eq!(switched.payload["refName"], "main");
 }
 
 /// The project of the new thread that is open.
