@@ -29,6 +29,13 @@ def run(args, cwd):
     return (code if code >= 0 else 128 - code), b"".join(said).decode(errors="replace")
 
 
+if ask["build"]:
+    # A debug build knows the folder it was built in and reads files there. So it is built under a path of 120 letters, which
+    # bin/on-github then writes over in the finished program with that of the worktree, filled up with slashes.
+    long = "/home/runner/at/" + "x" * 104
+    subprocess.run(["sudo", "mkdir", "-p", long], check=True)
+    subprocess.run(["sudo", "mount", "--bind", top, long], check=True)
+    top = long
 cwd = os.path.join(top, ask["cwd"])
 print("=== command begins", " ".join(args), flush=True)
 if ask["build"]:
