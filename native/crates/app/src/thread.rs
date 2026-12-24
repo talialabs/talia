@@ -1,16 +1,21 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, memo, row, text};
+use rune::{
+    El, GrowthSpec, ScrollPos, ScrollSource, ScrollSpec, Tx, col, el, icon, memo, row, text,
+};
+use talia_native_client::issues::ago;
 use talia_native_client::thread::Kind;
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main, quotes};
 use crate::broadcast_view;
-use crate::look::{COLUMN_PAD, Look, SMALL};
+use crate::look::{COLUMN_PAD, Look, SMALL, TINY};
 use crate::rows::{self, Shown};
 use crate::{
-    agent_sign, browser_float_view, composer, find_view, navigate_view, pane_view, setup_card,
-    subagent, tabs_view,
+    agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
+    setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -181,6 +186,66 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             }
         })
         .child(rows)
+        .children(put_away(app, main, dark))
+}
+
+/// Under the last message of a thread that is put away: that it is, and the way back
+/// (`ThreadStatusLine.tsx`).
+fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let thread = main.thread_row()?;
+    let asleep = (thread.snooze.as_ref()).filter(|snooze| snooze.until > app.now);
+    let (sign, words, action, does) = if let Some(snooze) = asleep {
+        let words = match wake_label(snooze.until, app.now).as_str() {
+            "∞" => "Snoozed".to_owned(),
+            left => format!("Snoozed, {left} left"),
+        };
+        (&icons::ALARM, words, "Wake now", RowAction::Wake)
+    } else if thread.settled {
+        let at = thread.settled_at.as_deref();
+        let words = match at.map(|at| ago(at, app.now)) {
+            Some(ago) if !ago.is_empty() => format!("Settled {ago}"),
+            _ => "Settled".to_owned(),
+        };
+        (
+            &icons::CIRCLE_CHECK,
+            words,
+            "Un-settle",
+            RowAction::Unsettle,
+        )
+    } else {
+        return None;
+    };
+    let look = app.look(dark);
+    let (pane, id) = (main.pane(), thread.id.clone());
+    let button = row()
+        .key("put-away-back")
+        .role("button")
+        .focusable(true)
+        .label(action)
+        .px(4.0)
+        .radius(4.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.row_action(&id, does);
+            }
+        })
+        .child(text(action).font(TINY).color(look.link));
+    let line = row()
+        .key("put-away")
+        .role("status")
+        .label(words.clone())
+        .w_full()
+        .max_w(look.column + 2.0 * COLUMN_PAD)
+        .px(COLUMN_PAD + 4.0)
+        .pb(8.0)
+        .gap(6.0)
+        .items_center()
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(text(words).font(TINY).color(look.muted).truncate())
+        .child(text("·").font(TINY).color(look.muted))
+        .child(button);
+    Some(line)
 }
 
 /// One row, when it is scrolled to.

@@ -226,7 +226,7 @@ use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
-use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
+use talia_native_client::time::{Millis, age_changes_in, millis, working_changes_in};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
     Action, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
@@ -1146,6 +1146,7 @@ impl App {
                 .chain(main.turn_stop_due(self.now))
                 .chain(main.resume_due(self.now))
                 .chain(background)
+                .chain(main.put_away_ages_at(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .chain(main.lineage_changes_at(self.now))
@@ -2164,6 +2165,14 @@ impl Main {
             Some(row) => Some(row),
             None => self.threads.row(id),
         }
+    }
+
+    /// When the line under a settled thread reads differently. A snoozed one is woken for by its
+    /// row.
+    fn put_away_ages_at(&self, now: Millis) -> Option<Millis> {
+        let row = self.thread_row().filter(|row| row.settled)?;
+        let at = millis(row.settled_at.as_deref()?)?;
+        Some(now + age_changes_in(at, now))
     }
 
     /// When the open thread's running turn began, unless it waits for the user.
