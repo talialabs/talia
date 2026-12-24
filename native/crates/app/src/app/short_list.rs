@@ -4,9 +4,9 @@
 use std::cell::OnceCell;
 use std::sync::Arc;
 
+use talia_native_client::shell::ThreadRow;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::inbox::{self, Gathered, How, Kind, List, Section};
-use talia_native_client::shell::{Section as Shelf, ThreadRow};
 use talia_native_client::short_list::{CHOICE, Kept, SHORT};
 use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::tidy::Pick;
@@ -380,14 +380,4 @@ impl Lines<'_> {
 /// Whether a row of this shelf has one line.
 pub(crate) fn is_slim(kind: Kind) -> bool {
     matches!(kind, Kind::Snoozed | Kind::Settled)
-}
-
-/// The section of today's list that a line's threads are of, for what still asks for it.
-pub(crate) fn shelf(kind: Kind) -> Shelf {
-    match kind {
-        Kind::Snoozed => Shelf::Snoozed,
-        Kind::Settled => Shelf::Settled,
-        Kind::Working => Shelf::Working,
-        _ => Shelf::Active,
-    }
 }

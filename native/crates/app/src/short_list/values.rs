@@ -74,8 +74,6 @@ pub(super) const DOT: f32 = 6.0;
 /// `SidebarThreadRow.tsx:1022`.
 pub(super) const RING: f32 = 10.0;
 /// `SidebarThreadRow.tsx:1022`.
-pub(super) const RING_LINE: f32 = 1.0;
-/// `SidebarThreadRow.tsx:1022`.
 pub(super) const RING_INK: f32 = 0.25;
 /// A quarter of the ring, while it turns. `SidebarThreadRow.tsx:1024`.
 pub(super) const RING_ARC: f32 = 0.8;

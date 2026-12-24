@@ -476,6 +476,7 @@ impl It<'_> {
                 el().min_w(32.0)
                     .child(
                         row()
+                            .w_full()
                             .h(24.0)
                             .items_center()
                             .justify_end()

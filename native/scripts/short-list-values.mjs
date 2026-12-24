@@ -134,7 +134,6 @@ section("The marks.");
 const mark = "export function InboxRowMark";
 tw("DOT", "", "row", 'aria-hidden className={cn("size-1.5', "size-1.5");
 tw("RING", "", "row", mark, "size-2.5");
-tw("RING_LINE", "", "row", '"size-2.5 shrink-0 rounded-full border', "border");
 tw("RING_INK", "", "row", mark, "border-sidebar-foreground/25");
 tw("RING_ARC", "A quarter of the ring, while it turns.", "row", mark, "border-t-sidebar-foreground/80");
 tw("NO_WIFI", "", "row", mark, "size-3");
