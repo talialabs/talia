@@ -1,0 +1,35 @@
+[package]
+name = "talia-report-sender"
+version = "0.0.0"
+description = "Sends one kept report of a fault in talia to its public issues, when its user presses for that one"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-contracts = { path = "../talia-contracts" }
+talia-issues = { path = "../talia-issues" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-pull-requests = { path = "../talia-pull-requests" }
+talia-reports = { path = "../talia-reports" }
+talia-store = { path = "../talia-store" }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

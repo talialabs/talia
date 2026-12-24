@@ -7,6 +7,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
+use talia_prims::DateTimeUtc;
 
 use crate::{
     Circumstances, Draft, FiledBy, Held, Issue, Refusal, issue, private_names, scrub, written,
@@ -20,6 +21,8 @@ const AGENTS_PER_HOUR: usize = 10;
 /// Reports the folder holds. Nobody deletes one but its user.
 const MOST: usize = 500;
 const HOUR: i64 = 3_600_000;
+/// Reports that become public issues in a day, however often somebody presses.
+pub const SENT_PER_DAY: usize = 5;
 /// No report is this large; another file is not read whole.
 const LARGEST: u64 = 64 * 1024;
 /// Two reports of one place are the same fault from this share of common words.
@@ -82,13 +85,7 @@ impl Folder {
         let mut report = written(draft, around)?;
         let private = private_names(around);
         let public = issue(&report, &private);
-        self.create()?;
-        // The server and the command are two programs.
-        let turn = private_file(
-            &self.0.join(".turn"),
-            OpenOptions::new().create(true).truncate(false).write(true),
-        )?;
-        turn.lock()?;
+        let _turn = self.turn()?;
         let known = self.list()?.reports;
         if around.filed_by == FiledBy::Agent {
             let since = around.now.checked_add_millis(-HOUR);
@@ -111,7 +108,7 @@ impl Folder {
             note_agent(&mut same, around);
             // Said anew so that it can be public, it takes the place of what
             // could not.
-            if public.is_ok() && issue(&same, &private).is_err() {
+            if public.is_ok() && !same.contains_key("sentAt") && issue(&same, &private).is_err() {
                 for key in ["expected", "actual", "steps", "version", "system", "agent"] {
                     same.insert(key.to_owned(), report[key].clone());
                 }
@@ -120,6 +117,9 @@ impl Folder {
             // In this reporter's words: the other's may come from another project.
             report.insert("id".to_owned(), same["id"].clone());
             report.insert("seen".to_owned(), same["seen"].clone());
+            if let Some(issue) = same.get("issue") {
+                report.insert("issue".to_owned(), issue.clone());
+            }
             return Ok(answer("known", &report, &public));
         }
         if known.len() >= MOST {
@@ -130,6 +130,61 @@ impl Folder {
         note_agent(&mut report, around);
         self.write(&report)?;
         Ok(answer("kept", &report, &public))
+    }
+
+    /// Held while a report is changed: the server and the command are two
+    /// programs.
+    fn turn(&self) -> std::io::Result<File> {
+        self.create()?;
+        let turn = private_file(
+            &self.0.join(".turn"),
+            OpenOptions::new().create(true).truncate(false).write(true),
+        )?;
+        turn.lock()?;
+        Ok(turn)
+    }
+
+    /// Notes that a report is about to be sent, before it is: one that may have
+    /// arrived is never sent twice. Refused above the day's number.
+    pub fn begin_sending(&self, id: &str, now: DateTimeUtc) -> Result<(), Refusal> {
+        let no = |why: &str| Err(Refusal::Invalid(why.to_owned()));
+        let _turn = self.turn()?;
+        let known = self.list()?.reports;
+        if sent_lately(&known, now) >= SENT_PER_DAY {
+            return Err(Refusal::Invalid(format!(
+                "{SENT_PER_DAY} reports were sent in the last day already. This one can be sent tomorrow."
+            )));
+        }
+        let report = known.into_iter().find(|it| it["id"].as_str() == Some(id));
+        let Some(mut report) = report else {
+            return no("There is no such report.");
+        };
+        if report.contains_key("issue") {
+            return no("This report is on GitHub already.");
+        }
+        if report.contains_key("sentAt") {
+            return no(
+                "This report was sent before and GitHub did not say whether it took it. Look there first.",
+            );
+        }
+        report.insert("sentAt".to_owned(), json!(now.format_iso()));
+        self.write(&report)
+    }
+
+    /// The address of the issue a report became, or `None` when GitHub surely
+    /// has none.
+    pub fn end_sending(&self, id: &str, issue: Option<&str>) -> Result<(), Refusal> {
+        let _turn = self.turn()?;
+        let known = self.list()?.reports;
+        let report = known.into_iter().find(|it| it["id"].as_str() == Some(id));
+        let Some(mut report) = report else {
+            return Err(Refusal::Invalid("There is no such report.".to_owned()));
+        };
+        match issue {
+            Some(issue) => report.insert("issue".to_owned(), json!(issue)),
+            None => report.shift_remove("sentAt"),
+        };
+        self.write(&report)
     }
 
     /// Every report, newest first. A file that is none is counted and left alone.
@@ -172,6 +227,14 @@ impl Folder {
         file.sync_all()?;
         Ok(fs::rename(&made, &place)?)
     }
+}
+
+/// How many of `reports` were sent in the day before `now`.
+pub fn sent_lately(reports: &[Map<String, Value>], now: DateTimeUtc) -> usize {
+    let since = now.checked_add_millis(-24 * HOUR).unwrap_or(now);
+    let since = since.format_iso();
+    let sent = reports.iter().filter_map(|it| it.get("sentAt")?.as_str());
+    sent.filter(|at| *at > since.as_str()).count()
 }
 
 /// Only its owner reads it. A link in its place is not followed.
@@ -241,6 +304,10 @@ fn answer(status: &str, report: &Map<String, Value>, public: &Result<Issue, Held
     });
     if let Err(why) = public {
         answer["why"] = json!(why.to_string());
+    }
+    if let Some(issue) = report.get("issue") {
+        answer["issue"] = issue.clone();
+        answer["note"] = json!("This fault is on GitHub already.");
     }
     answer
 }
