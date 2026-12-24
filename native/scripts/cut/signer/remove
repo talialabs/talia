@@ -4,6 +4,7 @@
 # there: the app-specific password (account.apple.com) or the key of App Store Connect.
 set -u
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
+[ "$(uname)" = Darwin ] || { echo "only on a Mac"; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "with sudo"; exit 2; }
 label=dev.talialabs.talia.signer left=0
 still() { echo "still there: $*"; left=1; }

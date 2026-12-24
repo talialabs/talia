@@ -139,6 +139,9 @@ request() {
   [ "$is" = "$team" ] || fail "signed for the team '$is', not $team"
   "$base/notarize" "$app" "$own/signer.keychain-db" "$work" >"$work/err" 2>&1 || { cp "$work/err" "$home/out/$run.notary"; fail "Apple's check: $(tail -1 "$work/err")"; }
 
+  # Once more as it goes out, with Apple's ticket in it, and all that is in it.
+  codesign --verify --strict --deep "$app" 2>"$work/err" || fail "the signature does not hold: $(tail -1 "$work/err")"
+
   to=$home/out/.$version.new
   rm -rf "$to"; mkdir "$to" && ditto -c -k --keepParent "$folder" "$to/$name.zip" &&
     (cd "$to" && shasum -a 256 $name.zip >SHA256SUMS) && printf '%s\n' "$new" >"$to/new.txt" || fail "it could not be packed"

@@ -7,7 +7,7 @@
 # Three things are not the real ones: the certificate (nobody trusts it, so it has no team), Apple's check, and
 # GitHub, whose answers come from this Mac; one request goes to the real one.
 set -euo pipefail
-[ "${GITHUB_ACTIONS:-}" = true ] || { echo "only on GitHub's Mac: it makes a user and trusts a certificate"; exit 2; }
+[ "$(uname)" = Darwin ] && [ "${GITHUB_ACTIONS:-}" = true ] || { echo "only on GitHub's Mac: it makes a user and trusts a certificate"; exit 2; }
 artifact=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); mkdir -p "$2"; work=$(cd "$2" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 home=/var/db/talia-signer
@@ -88,6 +88,7 @@ nothing() { # that nothing of the signer is on this Mac
 }
 cat >broken-off.py <<'BROKEN'
 import os, pty, sys
+if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") != "true": sys.exit("only on GitHub's Mac")
 question, child_args = sys.argv[1].encode(), sys.argv[2:]
 child, screen = pty.fork()
 if child == 0:

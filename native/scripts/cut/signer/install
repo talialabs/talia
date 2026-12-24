@@ -19,12 +19,13 @@ set -eu -o pipefail
 umask 022
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/libexec
 export HOME=/var/root
+[ "$(uname)" = Darwin ] || { echo "only on a Mac"; exit 2; }
 from=https://raw.githubusercontent.com/talialabs/talia
 # sign-test says when one of these is not right any more.
 sums='
-c44581af566b30d6b1391429c22bdb4a385d7729675d206a6530ee9a37021db1  sign
+c532c90d1f011b64f7009f62007e58049e76d36ea8c8804d0a67fbf8108de6b3  sign
 6f696ca7a98cfb5288cf86bf0f913c4bb36238a3733c4647500bcbb0537795c8  notarize
-435cf480fd10aeb8dd642aaa7b4c068e2303a9b94cc622f86c9152abfeacb960  remove
+43d4be36ada29982af739a7516330cb57e31ef6c1ec8bf3206b45c2f9d7423c5  remove
 b640d04aa49d8ff257de9249a9f2f3aeb3be20b098b2883597322949b83eebf6  signer.plist
 f227d798274c67b00c60f45a27c8d990c4095923d136b99aed0987724eab93c9  mac-app.entitlements
 '

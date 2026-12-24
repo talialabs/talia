@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 now=$(for file in sign notarize remove signer.plist ../../mac-app.entitlements; do
   printf '%s  %s\n' "$({ sha256sum "$file" 2>/dev/null || shasum -a 256 "$file"; } | cut -c1-64)" "$(basename "$file")"; done)
-new=$(awk -v now="$now" '/^sums=/ { print; print now; skip = 1; next } skip && /^.$/ { skip = 0 } !skip' install)
+new=$(sed '/^sums=/q' install; printf '%s\n' "$now"; sed -n '/^sums=/,$p' install | sed -n "/^'\$/,\$p")
 [ "$new" != "$(cat install)" ] || exit 0
 [ "${1:-}" != --check ] || { echo "sums: install does not have the sums of the files beside it" >&2; exit 1; }
 printf '%s\n' "$new" >install

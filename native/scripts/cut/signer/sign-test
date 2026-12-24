@@ -41,7 +41,12 @@ case $1 in -x) mkdir -p "$4"; tar -xf "$3" -C "$4" 2>/dev/null ;; -c) tar -cf "$
 S2
 stand_in codesign <<'S2'
 #!/usr/bin/env bash
-echo "codesign $1" >>"$STATE/calls"
+echo "codesign $*" >>"$STATE/calls"
+# From how many times --verify --strict --deep is asked on it says no.
+if [ "$1" = --verify ]; then
+  [ "$2 $3" = "--strict --deep" ] || exit 1
+  [ "$(grep -c '^codesign --verify' "$STATE/calls")" -lt "$(cat "$STATE/broken from" 2>/dev/null || echo 9)" ] || { echo "nested code is modified or invalid" >&2; exit 1; }
+fi
 [ "$1" != --display ] || echo "TeamIdentifier=$(cat "$STATE/team" 2>/dev/null || echo ABCDE12345)" >&2
 [ ! -f "$STATE/codesign refuses" ] || { echo "errSecInternalComponent" >&2; exit 1; }
 S2
@@ -167,6 +172,9 @@ mv "$STATE/kept" "$STATE/github/actions_runs_7"; sleep 1; run; grep -q '^signed'
 late=yes
 begin "the notary refuses"; touch "$STATE/notary refuses"; ends failed "Apple's check: the reason"
 begin "the key cannot be used"; touch "$STATE/codesign refuses"; ends failed "codesign: errSecInternalComponent"
+begin "the inner server's signature is broken"; echo 1 >"$STATE/broken from"; ends failed "codesign: nested code is modified or invalid"
+! grep -q notarize "$STATE/calls" || wrong "Apple was asked all the same"
+begin "broken after Apple's ticket"; echo 2 >"$STATE/broken from"; ends failed "the signature does not hold: nested code is modified or invalid"
 begin "another team"; echo ZZZZZ12345 >"$STATE/team"; ends failed "signed for the team 'ZZZZZ12345'"
 late=
 
