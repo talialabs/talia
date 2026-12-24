@@ -394,6 +394,7 @@ impl Main {
         self.side_forget(thread);
         self.unsent.edits.remove(thread);
         self.doubts.remove(thread);
+        self.fresh.remove(thread);
         self.forget_line_comments(thread);
         self.forget_keys(thread);
         self.field.forget(thread);

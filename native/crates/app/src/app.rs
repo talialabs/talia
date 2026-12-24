@@ -59,6 +59,7 @@ pub(crate) mod folders;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
+mod fresh;
 pub mod glance;
 mod going;
 pub mod handoff;
@@ -440,6 +441,8 @@ pub struct Main {
     /// What to say again at a thread whose words are in its field although the server may have
     /// them.
     doubts: HashMap<String, String>,
+    /// The threads whose next message starts a fresh session.
+    fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
     pub save_again: bool,
     /// Where the server is, for one that is connected to.
@@ -1595,6 +1598,7 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
+            fresh: std::collections::HashSet::new(),
             save_again: false,
             environment: String::new(),
             details_hidden: false,
@@ -2000,6 +2004,10 @@ impl Main {
                 }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
+                // The message that was to start over comes back: so does its arm.
+                if message.fresh {
+                    self.fresh.insert(thread.clone());
+                }
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);

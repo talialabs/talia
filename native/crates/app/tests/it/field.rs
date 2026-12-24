@@ -241,6 +241,64 @@ fn the_branches_of_a_started_thread_are_searched_and_a_new_ref_is_made() {
 }
 
 #[test]
+fn clear_arms_a_fresh_session_for_the_next_message() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["freshContext"] = true.into();
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    runtime.click("message");
+
+    // Chosen from the list.
+    type_in(&mut runtime, "/cle");
+    settle(&mut runtime);
+    runtime.click("suggestion:slash:clear");
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "");
+    assert!(runtime.find("fresh-session").is_some());
+    runtime.click("fresh-keep");
+    settle(&mut runtime);
+    assert!(runtime.find("fresh-session").is_none());
+
+    // Written as the whole message: it arms and nothing is sent.
+    runtime.click("message");
+    enter(&mut runtime, "/clear ");
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "");
+    assert!(runtime.find("fresh-session").is_some());
+    let sends = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| matches!(action, Action::Send { .. }))
+            .count()
+    };
+    assert_eq!(sends(&runtime), 0);
+
+    enter(&mut runtime, "Go");
+    settle(&mut runtime);
+    assert!(sent(&runtime).fresh);
+    assert!(runtime.find("fresh-session").is_none());
+
+    // It did not get there: the arm comes back with the words.
+    let Some(Action::Send { thread, message }) = actions(&runtime).last().cloned() else {
+        panic!("nothing was sent");
+    };
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").heard(Event::NotSent {
+            thread,
+            message,
+            reason: "Not connected.".to_owned(),
+            maybe_arrived: false,
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "Go");
+    assert!(runtime.find("fresh-session").is_some());
+}
+
+#[test]
 fn the_branch_is_in_the_card_and_under_the_field_without_it() {
     let mut runtime = scene("tools");
     let height = |runtime: &Runtime<App>, key| runtime.find(key).expect(key).1;

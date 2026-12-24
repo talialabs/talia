@@ -1014,6 +1014,7 @@ impl Main {
                 model: None,
                 access: None,
                 compact_first: false,
+                fresh: false,
             };
             // Not counted among the person's own: what fails does not go into their draft.
             main.message_sent_off(&thread);

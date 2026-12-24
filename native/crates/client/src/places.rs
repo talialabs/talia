@@ -219,6 +219,8 @@ pub enum Pick {
     Secret,
     /// Forks the thread from its last answer.
     Fork,
+    /// The next message starts a fresh session.
+    Clear,
     /// Writes `/name `.
     Command(String),
     /// Writes `$name `.
@@ -296,8 +298,10 @@ pub struct Offer<'a> {
     pub at_start: bool,
     /// `/compact` can be sent: the thread has something to compact and nothing else goes along.
     pub compact: bool,
-    /// The provider's `/clear` is left out: the web app has its own for a thread with messages.
+    /// The provider's `/clear` is left out: it would clear a session that is still taken for live.
     pub hide_clear: bool,
+    /// The app's own `/clear` is offered: the next message starts a fresh session.
+    pub clear: bool,
     /// The last answer can be forked from, so `/fork` is offered.
     pub fork: bool,
     /// `/side` and `/btw` are offered, with why neither can be used just now.
@@ -410,6 +414,12 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             description: "Fork from the last response",
         });
     }
+    if offer.clear {
+        all.push(search::Entry::Own {
+            name: "clear",
+            description: "Start a fresh session; earlier messages stay visible",
+        });
+    }
     // Claude Code lists each skill as a command too; those are the skills.
     let shadows = offer.driver == "antigravity";
     let commands = offer.abilities.commands.iter().filter(|command| {
@@ -457,6 +467,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
                 let (sign, pick) = match name {
                     "secret" => (Sign::Secret, Pick::Secret),
                     "fork" => (Sign::Command, Pick::Fork),
+                    "clear" => (Sign::Command, Pick::Clear),
                     "model" => (Sign::Model, Pick::Model),
                     _ => (Sign::Command, Pick::Command(name.to_owned())),
                 };
@@ -645,7 +656,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
         Pick::Skill(name) => format!("${name} "),
         Pick::Mention(written) => format!("{written} "),
         // The word goes, and the list of models opens.
-        Pick::Model | Pick::Secret | Pick::Fork => String::new(),
+        Pick::Model | Pick::Secret | Pick::Fork | Pick::Clear => String::new(),
     };
     trigger::replace(text, trigger, &words)
 }

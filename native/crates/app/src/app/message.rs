@@ -232,6 +232,16 @@ impl Main {
             }
             return true;
         }
+        // `/clear` as the whole message arms a fresh session and nothing is sent.
+        if text.eq_ignore_ascii_case("/clear")
+            && !attached
+            && self.fresh_offered()
+            && self.message_context(&thread, &text).is_none()
+        {
+            self.arm_fresh();
+            self.draft.replace_text("");
+            return true;
+        }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
@@ -268,6 +278,10 @@ impl Main {
             self.decide(&request, Decision::Decline);
         }
         self.record_branch();
+        let fresh = self.fresh_armed();
+        if fresh {
+            self.disarm_fresh();
+        }
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
         // The comments of the diff and the side chats that the words point at.
@@ -282,6 +296,7 @@ impl Main {
             model,
             access,
             compact_first,
+            fresh,
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);

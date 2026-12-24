@@ -442,6 +442,7 @@ async fn what_the_actions_send_is_in_the_contracts() {
         leave_plan: true,
         context: None,
         compact_first: true,
+        fresh: false,
     };
     let mut sending = crate::send::Sending::new(thread(), message, "message".to_owned(), true);
     let stored = json!({"attachments": [{
