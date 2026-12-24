@@ -7,7 +7,6 @@ use crate::{scene_with, settle};
 use rune::Runtime;
 use talia_native::{SIZE, scenes};
 use talia_native_client::thread::Kind;
-use talia_native_client::timeline::turn_fold::history_key;
 
 fn turns(folder: &std::path::Path) -> Runtime<App> {
     // Tall enough for all of it, so the first turn's line can be pressed without scrolling.
@@ -258,26 +257,13 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
         scenes::NOW
     });
     // With the turn's work opened, its card is far under the line.
-    runtime.update(|app, tx| {
-        let main = app.main_mut().expect("main");
-        let run = main.thread().and_then(|thread| thread.runs.last());
-        let run = run.expect("a run").id.clone();
-        main.toggle(&history_key(&run));
-        let timeline = main.scroll_key();
-        tx.release_stick_bottom(timeline);
-        tx.scroll_key_to("working", 40.0);
-    });
+    let elements = runtime.elements();
+    let line = { elements.iter() }
+        .map(|one| one.path.to_string())
+        .find(|path| path.ends_with("/history"))
+        .expect("the line opens");
+    runtime.click(&line);
     settle(&mut runtime);
-    // The heights of rows that were never drawn are a guess: the wheel brings the line into sight.
-    for _ in 0..5 {
-        let (path, _) = chip(&runtime);
-        let y = runtime.find(&path).expect("the chip").1;
-        if (y - 100.0).abs() < 40.0 {
-            break;
-        }
-        runtime.wheel(600.0, 180.0, 100.0 - y);
-        settle(&mut runtime);
-    }
     let at = rows(&runtime).iter().position(|row| row == "publish");
     let at = at.expect("the card's row");
     let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
