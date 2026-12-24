@@ -230,6 +230,12 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
 /// The rows of the list from the top, as they are drawn; search results are not the list.
 #[must_use]
 pub fn drawn(app: &App) -> Vec<Pick> {
+    in_the_list(app, false)
+}
+
+/// The same, and with `closed` also those under the heading of a closed group: the list has them
+/// (`threadByKey`), and does not draw them.
+fn in_the_list(app: &App, closed: bool) -> Vec<Pick> {
     let Some(main) = app.main() else {
         return Vec::new();
     };
@@ -239,13 +245,13 @@ pub fn drawn(app: &App) -> Vec<Pick> {
     let all = app.one_list(main);
     let of = |rows: Vec<Listed>, section| match app.group_lines(main, &rows, section) {
         // What is under a heading that is closed is not drawn.
-        Some(lines) => { lines.iter() }
+        Some(lines) if !closed => { lines.iter() }
             .filter_map(|line| match line {
                 Line::Row(at) => rows.get(*at).cloned(),
                 _ => None,
             })
             .collect(),
-        None => rows,
+        _ => rows,
     };
     let mut rows = if folders::on(main) {
         // What a closed group hides of the pinned ones is not drawn.
@@ -271,22 +277,23 @@ pub fn drawn(app: &App) -> Vec<Pick> {
         .collect()
 }
 
-/// The selected threads that are drawn and not being deleted, in the order in which they were
-/// picked: what the menu counts and what is done to (`threadByKey`).
+/// The selected threads that the list has and that are not being deleted, in the order in which
+/// they were picked: what the menu counts and what is done to (`threadByKey`). One whose group was
+/// closed is still selected; one on a closed shelf or in a closed folder is not.
 #[must_use]
 pub fn picked_drawn(app: &App) -> Vec<Pick> {
     let Some(main) = app.main() else {
         return Vec::new();
     };
-    let drawn = drawn(app);
+    let listed = in_the_list(app, true);
     let window = locked(&main.tidy.window);
     let picked = window.picked.ids().iter();
     let going = |one: &Pick| {
         let screen = app.server_screen(&one.server);
         screen.is_some_and(|screen| screen.goes(&one.thread))
     };
-    let drawn = picked.filter(|one| drawn.contains(one) && !going(one));
-    drawn.cloned().collect()
+    let picked = picked.filter(|one| listed.contains(one) && !going(one));
+    picked.cloned().collect()
 }
 
 fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {

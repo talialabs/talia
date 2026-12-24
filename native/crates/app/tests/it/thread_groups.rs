@@ -951,3 +951,22 @@ fn a_new_group_for_several_is_tried_again_only_for_those_that_were_refused() {
     answer(&mut runtime, Ok(json!({})));
     assert!(!dialog_open(&runtime));
 }
+
+/// Closing a group takes none of its threads out of the selection, though its rows are gone.
+#[test]
+fn a_selected_thread_stays_selected_when_its_group_is_closed() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    pick(&mut runtime, "t3");
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    assert_eq!(drawn(&runtime, "t3"), None);
+    assert_eq!(picked(&runtime), ["t1", "t3"]);
+    right_click(&mut runtime, "t1");
+    let shown = entries(&runtime);
+    assert!(
+        shown.iter().any(|one| one == "Delete (2)"),
+        "Delete (2) in {shown:?}"
+    );
+    choose(&mut runtime, "Remove from group");
+    assert_eq!(sent(&runtime), [set("t3", None, LAMPS)]);
+}
