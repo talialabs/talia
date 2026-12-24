@@ -108,7 +108,7 @@ function figures(change, frames) {
   });
   return {
     x,
-    markup: `${graph("place, points: top of a row, left of a knob or a message (solid ours, dashed web)", Math.max(...tops), (p) => p.top)}
+    markup: `${graph(scene.chart ?? "place, points: top of a row, left of a knob or a message (solid ours, dashed web)", Math.max(...tops), (p) => p.top)}
 ${graph("opacity", 1, (p) => p.opacity)}
 <table><tr><th>row</th><th colspan="3">ours: first · last change (ms) · goes (pt)</th><th colspan="3">web: first · last change (ms) · goes (pt)</th></tr>${lines.join("")}</table>`,
   };

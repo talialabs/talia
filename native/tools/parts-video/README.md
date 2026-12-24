@@ -10,6 +10,10 @@ The program is the gallery of `crates/parts` (from `native/`):
 
     ../scripts/heavy cargo build --locked -p talia-native-parts --features tooling --bin parts-gallery
 
+The surface is compared with refurnish's pill in refurnish's own running app, which `make.mjs` does
+not start by itself: name it, `--only surface`, and give the directory of `refurnish-up` in
+`PARTS_REFURNISH` (`web-surface.mjs` says more).
+
 Both sides are stepped on a clock of their own, 120 moments a second: ours by Rune's headless
 stepper, the web's by setting `currentTime` of the browser's animations. Wall time plays no part.
 
@@ -18,6 +22,7 @@ stepper, the web's by setting `currentTime` of the browser's animations. Wall ti
 | thread list | `Sidebar.motion.ts` of the web app at `6deba9acf3` | the rows |
 | switch | `components/ui/switch.tsx` and `index.css` of the web app at `6deba9acf3`, over Base UI; a press is the browser's mouse | the page, and `cn` |
 | messages | `components/ui/toast.tsx` and `index.css` of the web app at `6deba9acf3`, over Base UI | what the messages say; what the component asks the app (the open thread, the clipboard, translation) |
+| surface | the frame of refurnish's `ComposerActivityPill` in its running app: size, coming, going and the fade of what is new | a plain box of the scene's sizes in the place of what the pill says |
 
 Needs Node 22.13 or later, `ffmpeg`, a headless Chromium (`PARTS_CHROME`, else the newest one
 Playwright has downloaded) and a checkout of the web app with its packages installed (`--web`).

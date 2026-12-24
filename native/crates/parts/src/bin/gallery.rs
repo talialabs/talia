@@ -4,7 +4,7 @@
 //! `parts-gallery` opens a window, or draws without one with Rune's own flags (`--list-scenes`,
 //! `--scene list --snap list.png`). `parts-gallery record <scene> <directory>` plays each change
 //! of a scene of `tools/parts-video/scenes` and writes, moment by moment, the picture and where
-//! each row, knob or message is. `parts-gallery states <directory>` draws every part in every
+//! each row, knob or message is and how large the surface is. `parts-gallery states <directory>` draws every part in every
 //! state (`gallery/states.rs`).
 
 use std::collections::HashMap;
@@ -18,7 +18,8 @@ use rune::{App as Host, AppSpec, Color, Cx, El, Icon, Tx, col, el, row, text};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
 use talia_native_parts::news::News;
-use talia_native_parts::values::{CARD, CONTROL, CONTROL_HIGH, ROW_HIGH};
+use talia_native_parts::surface::Surface;
+use talia_native_parts::values::{CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, ROW_HIGH, glide};
 use talia_native_parts::{Paint, checkbox, fold, list, notice, switch};
 
 #[path = "gallery/states.rs"]
@@ -36,6 +37,8 @@ const SCALE: f32 = 2.0;
 const LIGHT: [&str; 5] = ["#f7f7f7", "#fdfdfd", "#171717", "#636363", "#dcdcdc"];
 const DARK: [&str; 5] = ["#161616", "#202020", "#ededed", "#a3a3a3", "#303030"];
 
+type Face = (String, [f32; 2]);
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Shown {
     #[default]
@@ -44,6 +47,8 @@ enum Shown {
     Messages,
     /// What folds, what a row shows under the pointer, and the offer to undo.
     Lines,
+    /// The box that changes its size, at the foot of the window.
+    Surface,
     /// One part alone, for its picture.
     Piece,
 }
@@ -53,6 +58,7 @@ enum Shown {
 enum Place {
     List,
     Messages,
+    Surface,
 }
 
 /// The chevron of a line that folds, pointing right.
@@ -80,6 +86,9 @@ struct Gallery {
     messages: Vec<String>,
     /// The part that stands alone.
     piece: states::Piece,
+    surface: Surface,
+    /// What is in the surface: its words, which name it, and its size. Nothing takes it away.
+    face: Option<Face>,
     news: News<Place>,
 }
 
@@ -117,6 +126,8 @@ impl Gallery {
             moved: HashMap::new(),
             messages: Vec::new(),
             piece: states::Piece::default(),
+            surface: Surface::default(),
+            face: None,
             news: News::default(),
         }
     }
@@ -154,6 +165,38 @@ impl Gallery {
         }
         self.messages = messages;
     }
+
+    /// As news put other content into the surface, or take it away.
+    fn fill(&mut self, face: Option<Face>, tx: &mut Tx) {
+        self.news.ask(Place::Surface, tx, glide(GROW_WIDE));
+        self.face = face;
+    }
+}
+
+/// The content of the surface as a scene gives it: words, width and height, or nothing.
+fn face(value: &Value) -> Option<Face> {
+    let words = value[0].as_str()?.to_owned();
+    Some((words, [number(&value[1]), number(&value[2])]))
+}
+
+/// The surface on the line 20 above the window's foot, in the middle.
+fn surface(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
+    let paint = page.paint();
+    let foot = cx.window_size().1 - 20.0;
+    let content = page.face.as_ref().map(|(words, [width, height])| {
+        let said = text(words.clone())
+            .font(SMALL)
+            .color(paint.words)
+            .max_lines(1);
+        let inside = col().w(*width).h(*height).items_center().justify_center();
+        (words.as_str(), inside.child(said))
+    });
+    let frame = col().fill(paint.raised).border(1.0, paint.line);
+    let surface = page.surface.draw(cx, "surface", frame, 16.0, content);
+    col()
+        .w_full()
+        .child(col().h(foot))
+        .child(page.news.moves(&Place::Surface, surface))
 }
 
 /// The lines of a card, as the web's side has them.
@@ -361,6 +404,7 @@ fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
         Shown::Switches => window.child(switches(page)),
         Shown::Messages => window.children(messages(page, cx.window_size().0)),
         Shown::Lines => window.child(lines(page)),
+        Shown::Surface => window.child(surface(page, cx)),
         Shown::Piece => window.child(states::view(page)),
     };
     page.news.window(window)
@@ -434,7 +478,21 @@ fn places(stepper: &HeadlessStepper<Gallery>) -> Vec<Value> {
                 "opacity": one.opacity,
             })
         });
-    rows.chain(knobs).chain(messages).collect()
+    // The surface's width, height and bottom edge, each as a row of the table.
+    let surface = { all.iter() }
+        .filter(|one| one.key.as_deref() == Some("surface"))
+        .flat_map(|one| {
+            let [_, y, width, height] = one.rect;
+            [("width", width), ("height", height), ("foot", y + height)].map(|(row, size)| {
+                json!({
+                    "row": row,
+                    "ghost": one.exiting,
+                    "top": size,
+                    "opacity": one.opacity,
+                })
+            })
+        });
+    rows.chain(knobs).chain(messages).chain(surface).collect()
 }
 
 /// The picture of this moment as raw RGBA, and where the rows are in it.
@@ -506,8 +564,10 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
             messages = scene.clone();
             Shown::Messages
         }
+        Some("surface") => Shown::Surface,
         name => {
-            return Err(format!("no video is called {name:?}: threads, switch, messages").into());
+            let known = "threads, switch, messages, surface";
+            return Err(format!("no video is called {name:?}: {known}").into());
         }
     };
     let until = f64::from(number(&scene["until"]));
@@ -533,6 +593,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 Shown::List => page.rows = strings(&before["rows"]),
                 Shown::Switches => page.on = scene_switches(&before),
                 Shown::Messages => page.messages = strings(&before["shown"]),
+                Shown::Surface => page.face = face(&before["content"]),
                 Shown::Lines | Shown::Piece => {}
             }
         });
@@ -563,10 +624,16 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 }
             }
             Shown::Messages => page.tell(strings(&step["shown"]), tx),
+            Shown::Surface => page.fill(face(&step["content"]), tx),
             Shown::Switches | Shown::Lines | Shown::Piece => {}
         });
         before = step.clone();
         before["switches"] = scene["switches"].clone();
+        // A second change while the first is still moving.
+        let mut then = step.get("then");
+        if let Some(then) = then {
+            before["content"] = then["content"].clone();
+        }
         for count in 0.. {
             let at = f64::from(count) * 1000.0 / RATE;
             if at > until + 0.01 {
@@ -577,6 +644,11 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
             if let Some((x, y)) = press.filter(|_| down && at + 0.01 >= held) {
                 down = false;
                 stepper.runtime_mut().pointer_up(x, y);
+                stepper.step_by(0.0)?;
+            }
+            if let Some(next) = then.filter(|next| at + 0.01 >= f64::from(number(&next["at"]))) {
+                then = None;
+                stepper.update(|page, tx| page.fill(face(&next["content"]), tx));
                 stepper.step_by(0.0)?;
             }
             take(&mut stepper, &folder, &mut frames, at)?;
