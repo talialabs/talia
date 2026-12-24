@@ -4380,7 +4380,8 @@ use too): one that runs, is held, or is the latest and was stopped, had somethin
 failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
 turn has the same rows with the setting and without (a test compares the running ones over the web
 app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
-cut off, until a newer turn begins. Refurnish keeps only a stopped turn open so; a failed one it folds
+cut off, until a newer turn begins. A turn that was cancelled before it started counts as held only while
+no later one has started. Refurnish keeps only a stopped turn open so; a failed one it folds
 at once, except its error and last answer.
 
 What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
