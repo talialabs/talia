@@ -14,6 +14,8 @@ use crate::no_second_approve::{another, beside};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter_text, scene, scene_in, settle};
 
+type Scene = fn() -> Runtime<App>;
+
 fn wait(runtime: &mut Runtime<App>, seconds: f64) {
     let mut left = seconds;
     while left > 0.0 {
@@ -146,7 +148,7 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
         runtime
     };
     let queue = || scene("queue");
-    let ways: [(fn() -> Runtime<App>, _); 2] = [
+    let ways: [(Scene, _); 2] = [
         (queue, ["send-queued", "remove-queued"]),
         (question, ["skip", "answer"]),
     ];
