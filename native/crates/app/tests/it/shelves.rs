@@ -97,6 +97,10 @@ fn open_shelves_take_nothing_from_a_long_list_and_scroll_with_it() {
     let before = cards(&runtime);
     let [_, _, _, room] = list_rect(&runtime);
     assert!(before >= 5, "{before} cards in {room}");
+    // It opened with the open thread.
+    scroll(&mut runtime, -9000.0);
+    assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(true));
+    press(&mut runtime, "Settled");
     // They are at the end, and each is seen whole as far as it fits once it is opened.
     scroll(&mut runtime, -9000.0);
     for (shelf, last) in [

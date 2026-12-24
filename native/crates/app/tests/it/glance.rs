@@ -177,17 +177,21 @@ fn a_server_that_can_is_asked_for_gitlabs_issues_together() {
 const PAINT: &str = "Paint the lantern room before the inspection";
 const ASK: &str = "Ask the harbour master why the night bell rings twice\nand what the log says";
 
-/// The scene with new threads, and the head of its list: it starts at the open thread, which is
-/// further down.
+/// The scene with new threads, and the head of its list.
 fn drafted() -> Runtime<App> {
     let mut runtime = scene("drafts");
+    to_the_head(&mut runtime);
+    runtime
+}
+
+/// The list starts at the open thread, which is further down.
+fn to_the_head(runtime: &mut Runtime<App>) {
     let list = runtime.elements().into_iter();
     let mut list = list.filter(|one| one.key.as_deref() == Some("thread-list"));
     let [x, y, width, height] = list.next().expect("the list").rect;
     runtime.wheel(x + width / 2.0, y + height / 2.0, 9000.0);
     runtime.pointer_move(900.0, 400.0);
-    settle(&mut runtime);
-    runtime
+    settle(runtime);
 }
 
 fn main(runtime: &Runtime<App>) -> &Main {
@@ -373,6 +377,7 @@ thread_local! {
 #[test]
 fn what_is_thrown_away_is_gone_with_the_offer() {
     let mut runtime = crate::scene_timed("drafts", || NOW.get());
+    to_the_head(&mut runtime);
     discard(&mut runtime, PAINT);
     named(&runtime, "Undo");
     NOW.set(NOW.get() + 60_000);
