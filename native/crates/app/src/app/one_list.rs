@@ -572,7 +572,7 @@ impl App {
             .then(|| self.one_list(main))
             .and_then(|list| {
                 let row = list.into_iter().find(|it| !it.there && it.row.id == open);
-                row.map(|it| main.row_key(&it.server, &it.row.id, &it.key))
+                row.map(|it| it.key)
             });
         let seen = (
             server.to_owned(),

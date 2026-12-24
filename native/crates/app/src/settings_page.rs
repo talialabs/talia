@@ -897,9 +897,22 @@ fn held(parts: Vec<El>, locked: bool) -> Option<El> {
     })
 }
 
-/// The shared switch in this window's colours.
+/// The web app's switch: a dark track and a light knob when on.
 pub(crate) fn switch(look: &Look, on: bool) -> El {
-    talia_native_parts::switch::switch(look.paint(), on)
+    let track = row()
+        .w(34.0)
+        .h(20.0)
+        .padding(2.0)
+        .radius(10.0)
+        .role("switch")
+        .focusable(true)
+        .checked(on)
+        .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised));
+    if on {
+        track.justify_end().fill(look.text)
+    } else {
+        track.fill(look.muted.alpha(0.3))
+    }
 }
 
 /// What the server says of one provider.

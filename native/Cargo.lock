@@ -3188,7 +3188,6 @@ dependencies = [
  "talia-native",
  "talia-native-client",
  "talia-native-contract",
- "talia-native-parts",
  "talia-native-testing",
  "tempfile",
  "tokio",
@@ -3250,14 +3249,6 @@ version = "0.0.0"
 dependencies = [
  "regress",
  "serde_json",
-]
-
-[[package]]
-name = "talia-native-parts"
-version = "0.0.0"
-dependencies = [
- "rune",
- "rune-kit-core",
 ]
 
 [[package]]

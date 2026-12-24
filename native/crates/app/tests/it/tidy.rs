@@ -959,7 +959,7 @@ fn many_folders_dropped_together_are_all_taken() {
 }
 
 /// Twenty threads more than fit the sidebar, none pinned, and those of `new`, which are newer.
-pub(crate) fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
+fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
     let thread = |id: &str, title: &str, minute: usize| {
         let at = format!("2026-12-21T{:02}:{:02}:00Z", 9 + minute / 60, minute % 60);
         json!({
@@ -991,7 +991,7 @@ pub(crate) fn full_list(runtime: &mut Runtime<App>, new: &[&str]) {
     settle(runtime);
 }
 
-pub(crate) fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
+fn list_rect(runtime: &Runtime<App>) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let list = all.find(|one| one.key.as_deref() == Some("thread-list"));
     list.expect("the list").rect
