@@ -337,6 +337,199 @@ fn a_new_thread_that_moves_leaves_the_other_tabs_of_its_server() {
     assert_eq!(desk.thread_id(), Some(&*thread));
 }
 
+/// "Tower" has a thread, and it is open there.
+fn open_on_tower(runtime: &mut Runtime<App>) -> String {
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let mut row = (*desk.view.shell.threads[0]).clone();
+    row.id = "there".to_owned();
+    row.title = "Paint the door".to_owned();
+    let tower = main_of(&mut runtime.state, "env-tower");
+    row.project_id.clone_from(&tower.view.shell.projects[0].id);
+    Arc::make_mut(&mut tower.view.shell)
+        .threads
+        .push(Arc::new(row));
+    tower.open_thread("there");
+    settle(runtime);
+    "there".to_owned()
+}
+
+/// The threads whose tab is shown in each pane of a server.
+fn in_panes(runtime: &mut Runtime<App>, machine: &str) -> Vec<Option<String>> {
+    let main = main_of(&mut runtime.state, machine);
+    let panes = main.pane_columns().into_iter().flat_map(|one| one.panes);
+    let panes: Vec<_> = panes.map(|(pane, _)| pane).collect();
+    { panes.into_iter() }
+        .map(|pane| main.with_pane(pane, |main| main.thread_id().map(str::to_owned)))
+        .map(Option::flatten)
+        .collect()
+}
+
+/// The new thread stands where it stood, and what the other server showed beside it stays
+/// (finding 387).
+#[test]
+fn a_new_thread_that_moves_takes_no_pane_from_the_other_server() {
+    for by_hand in [false, true] {
+        let mut runtime = scene("spread-beside");
+        let there = open_on_tower(&mut runtime);
+        let draft = main_of(&mut runtime.state, "env-desk").thread_id();
+        let draft = draft.expect("a new thread").to_owned();
+        type_words(&mut runtime, "sound the horn");
+        poll(&mut runtime);
+        if by_hand {
+            runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+            settle(&mut runtime);
+            poll(&mut runtime);
+        } else {
+            loads(&mut runtime, 0.9, 0.1);
+        }
+        assert_eq!(shown(&runtime), "Tower", "by hand: {by_hand}");
+        assert_eq!(words(&runtime), "sound the horn");
+        assert_eq!(fields(&runtime), 2, "by hand: {by_hand}");
+        assert_eq!(
+            in_panes(&mut runtime, "env-tower"),
+            [Some(draft), Some(there)],
+            "by hand: {by_hand}"
+        );
+    }
+}
+
+/// "New thread" that goes to the other server at once leaves both as they were (finding 375).
+#[test]
+fn a_new_thread_that_starts_elsewhere_gives_back_the_tab_it_was_pressed_in() {
+    let mut runtime = scene("spread-beside");
+    let there = open_on_tower(&mut runtime);
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let ids: Vec<String> = { desk.view.shell.threads.iter() }
+        .map(|row| row.id.clone())
+        .collect();
+    let (first, second) = (ids[0].clone(), ids[1].clone());
+    let project = desk.view.shell.projects[0].id.clone();
+    let (one, other) = (first.clone(), second.clone());
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&one);
+        main.open_in_tab(&other);
+        main.new_thread_in(&project);
+    });
+    settle(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(in_panes(&mut runtime, "env-desk"), [Some(second)]);
+    let desk = main_of(&mut runtime.state, "env-desk");
+    assert_eq!(desk.tabs_open(), 2);
+    let tower = main_of(&mut runtime.state, "env-tower");
+    assert_eq!(tower.tabs_open(), 2, "its own thread and the new one");
+    runtime.update(move |app, _| app.main_mut().expect("Tower").step_tab(true));
+    settle(&mut runtime);
+    assert_eq!(in_panes(&mut runtime, "env-tower"), [Some(there)]);
+}
+
+/// Where that was the only tab of its server, the new thread stands in its place, as in the web
+/// app's one layout for all servers; the tab is there when the server comes back.
+#[test]
+fn a_new_thread_that_starts_elsewhere_stands_where_it_was_pressed() {
+    for by_hand in [false, true] {
+        let mut runtime = scene("spread-beside");
+        let there = open_on_tower(&mut runtime);
+        let desk = main_of(&mut runtime.state, "env-desk");
+        let first = desk.view.shell.threads[0].id.clone();
+        let project = desk.view.shell.projects[0].id.clone();
+        let one = first.clone();
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_thread(&one);
+            main.new_thread_in(&project);
+        });
+        settle(&mut runtime);
+        poll(&mut runtime);
+        let draft = main_of(&mut runtime.state, "env-desk").thread_id();
+        let draft = draft.expect("a new thread").to_owned();
+        if by_hand {
+            runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+            settle(&mut runtime);
+            poll(&mut runtime);
+        } else {
+            loads(&mut runtime, 0.9, 0.1);
+        }
+        assert_eq!(shown(&runtime), "Tower", "by hand: {by_hand}");
+        assert_eq!(fields(&runtime), 2, "by hand: {by_hand}");
+        assert_eq!(
+            in_panes(&mut runtime, "env-tower"),
+            [Some(draft), Some(there)],
+            "by hand: {by_hand}"
+        );
+        assert_eq!(in_panes(&mut runtime, "env-desk"), [Some(first)]);
+        assert_eq!(main_of(&mut runtime.state, "env-desk").tabs_open(), 1);
+    }
+}
+
+/// What stood below the thread is there again with it.
+#[test]
+fn the_tab_given_back_brings_what_stood_beside_its_thread() {
+    let mut runtime = scene("spread-beside");
+    open_on_tower(&mut runtime);
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let first = desk.view.shell.threads[0].id.clone();
+    let project = desk.view.shell.projects[0].id.clone();
+    let one = first.clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&one);
+        main.new_terminal();
+    });
+    settle(&mut runtime);
+    let both = [Some(first.clone()), Some(first.clone())];
+    assert_eq!(in_panes(&mut runtime, "env-desk"), both);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&first);
+        main.new_thread_in(&project);
+    });
+    settle(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(in_panes(&mut runtime, "env-desk"), both);
+}
+
+/// It stood left of all that the other server shows, and stands there still.
+#[test]
+fn a_new_thread_that_moves_stands_at_the_edge_of_the_other_servers_panes() {
+    let mut runtime = scene("spread-beside");
+    let there = open_on_tower(&mut runtime);
+    let tower = main_of(&mut runtime.state, "env-tower");
+    let mut row = tower
+        .view
+        .shell
+        .threads
+        .last()
+        .expect("a thread")
+        .as_ref()
+        .clone();
+    row.id = "further".to_owned();
+    Arc::make_mut(&mut tower.view.shell)
+        .threads
+        .push(Arc::new(row));
+    tower.open_beside("further", Direction::Right);
+    settle(&mut runtime);
+    let further = Some("further".to_owned());
+    assert_eq!(
+        in_panes(&mut runtime, "env-tower"),
+        [Some(there.clone()), further.clone()]
+    );
+    let draft = main_of(&mut runtime.state, "env-desk").thread_id();
+    let draft = draft.expect("a new thread").to_owned();
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(
+        in_panes(&mut runtime, "env-tower"),
+        [Some(draft), Some(there), further]
+    );
+}
+
 /// The project was removed from the other server after its load was asked.
 #[test]
 fn a_new_thread_stays_with_its_words_where_the_other_server_has_lost_the_project() {

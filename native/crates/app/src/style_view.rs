@@ -7,18 +7,23 @@ use talia_native_client::appearance::{self, Style};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::settings_page::{CONTENT, heading};
+use crate::settings_page::heading;
 
 const BETWEEN: f32 = 12.0;
 
-pub(crate) fn section(look: &Look, main: &Main) -> El {
+/// Under this the cards stand two across, as the web app's do in a narrow window.
+const THREE: f32 = 520.0;
+
+pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
     let chosen = appearance::style(main.device());
-    let width = (CONTENT - 2.0 * BETWEEN) / 3.0;
-    let rows = Style::ALL.chunks(3).enumerate().map(|(at, styles)| {
+    let across = if column < THREE { 2 } else { 3 };
+    let width = (column - (across - 1) as f32 * BETWEEN) / across as f32;
+    let rows = Style::ALL.chunks(across).enumerate().map(|(at, styles)| {
+        let cards = styles.iter();
         row()
             .key(format!("style-row-{at}"))
             .gap(BETWEEN)
-            .children(styles.iter().map(|one| card(look, *one, chosen, width)))
+            .children(cards.map(|one| card(look, *one, chosen, width, across == 2)))
     });
     col()
         .key("appearance-style")
@@ -33,11 +38,12 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
         )
 }
 
-fn card(look: &Look, style: Style, chosen: Style, width: f32) -> El {
+fn card(look: &Look, style: Style, chosen: Style, width: f32, narrow: bool) -> El {
     let on = style == chosen;
     let kit = look.sample(style);
     // Only to be looked at: the card is what is pressed.
-    let sample = row()
+    let sample = if narrow { col() } else { row() };
+    let sample = sample
         .inert()
         .h(96.0)
         .items_center()

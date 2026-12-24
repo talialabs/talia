@@ -166,10 +166,7 @@ pub(crate) struct Shown {
 impl Shown {
     fn new(project: &str, host: Option<&str>, repository: &str, number: u64) -> Self {
         Self {
-            key: format!(
-                "{project}:{}/{repository}#{number}",
-                host.unwrap_or_default()
-            ),
+            key: pull_talk::page_key(project, host, repository, number),
             payload: pulls::reference(project, repository, number, host),
             number,
             project: project.to_owned(),

@@ -16,6 +16,7 @@ use talia_native_client::read_aloud::{
 use talia_native_client::time::Millis;
 
 use super::notices::Notice;
+use super::pane::PaneId;
 use super::{App, Main};
 use crate::speaker::{Playing, Speaker};
 
@@ -25,6 +26,9 @@ const HEARD: WakeKey = WakeKey::new(257);
 const EVERY: Millis = 50;
 /// The bars of the meter, as many as show of upstream's `VoiceWaveform`.
 pub const BARS: usize = 12;
+
+/// The key of the marked word in the answer, which the thread scrolls to.
+pub(crate) const WORD: &str = "read-word";
 
 /// A server's speech is fetched whole before it is heard, so it is asked for in shorter pieces
 /// than the server takes: the first words come soon.
@@ -79,6 +83,8 @@ struct Reading {
     /// The word being said, as a byte of the piece.
     word: Option<usize>,
     mark: Option<Mark>,
+    /// The user has scrolled the thread since: it no longer follows the word until asked to.
+    held: bool,
     meter: VecDeque<f32>,
     level: f32,
     metered: Millis,
@@ -359,6 +365,7 @@ impl Main {
             mark_of: (0.0, 0.0),
             word: None,
             mark: None,
+            held: false,
             meter: VecDeque::new(),
             level: 0.0,
             metered: 0,
@@ -423,6 +430,64 @@ impl Main {
         self.read_aloud.reading.as_ref()?.mark.as_ref()
     }
 
+    /// The user scrolled `pane`. If the answer being read is there, the word is left to itself.
+    /// True when that is news.
+    pub(crate) fn scrolled_by_hand(&mut self, pane: PaneId) -> bool {
+        let Some(reading) = &self.read_aloud.reading else {
+            return false;
+        };
+        if reading.held || self.pane_of(&reading.thread) != Some(pane) {
+            return false;
+        }
+        if let Some(reading) = &mut self.read_aloud.reading {
+            reading.held = true;
+        }
+        true
+    }
+
+    /// Where the answer being read is, of the rows in sight, while the thread does not follow it:
+    /// `Some(true)` when it is above them.
+    #[must_use]
+    pub fn reading_left(&self) -> Option<bool> {
+        let reading = self.read_aloud.reading.as_ref().filter(|one| one.held)?;
+        let pane = self.pane_ref(self.pane_of(&reading.thread)?)?;
+        let row = pane
+            .rows
+            .iter()
+            .position(|one| one.row.key() == reading.item)?;
+        Some(row < pane.navigate.seen.start)
+    }
+
+    /// "Jump to current": back to the word, which the thread follows again.
+    pub(crate) fn jump_to_reading(&mut self, tx: &mut Tx) {
+        if let Some(reading) = &mut self.read_aloud.reading {
+            reading.held = false;
+        }
+        self.show_read_word(true, tx);
+    }
+
+    /// Scrolls the marked word into sight; with `always`, to the middle even when it is in sight.
+    fn show_read_word(&mut self, always: bool, tx: &mut Tx) {
+        let Some(reading) = &self.read_aloud.reading else {
+            return;
+        };
+        let Some(pane) = self.pane_of(&reading.thread) else {
+            return;
+        };
+        if reading.held || reading.mark.is_none() {
+            return;
+        }
+        let row = reading.item.clone();
+        self.in_pane(pane, |main| {
+            if always {
+                tx.release_stick_bottom(main.scroll_key());
+                tx.scroll_center_highlight_in(main.pane_key(), row, WORD);
+            } else {
+                tx.scroll_center_highlight_unless_visible_in(main.pane_key(), row, WORD);
+            }
+        });
+    }
+
     /// How loud the reading has been lately, the newest last.
     #[must_use]
     pub fn reading_levels(&self) -> Vec<f32> {
@@ -449,6 +514,7 @@ impl Main {
             _ => 0.0,
         };
         let mut changed = false;
+        let mut moved = false;
         // Nothing measured and nothing to fall from: the meter rests, as for a system voice.
         let measured = timed.is_some_and(|timed| !timed.levels.is_empty());
         if (measured || reading.level > 0.0) && now >= reading.metered + EVERY {
@@ -475,10 +541,14 @@ impl Main {
             if next.is_some() {
                 reading.mark = next;
                 changed = true;
+                moved = true;
             }
         }
         if !reading.paused || reading.level > 0.0 {
             tx.wake_at_unix_key(HEARD, now + EVERY);
+        }
+        if moved {
+            self.show_read_word(false, tx);
         }
         changed
     }

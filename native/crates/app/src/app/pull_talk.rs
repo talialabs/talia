@@ -44,6 +44,8 @@ const MODES: [&str; 3] = ["comment", "approve", "request-changes"];
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Slot {
     Composer,
+    /// The composer's review, among those that were not heard of.
+    Review,
     Thread(String),
 }
 
@@ -158,9 +160,9 @@ struct Write {
     partly: Option<Vec<String>>,
     /// The summary was first doubted by this send.
     doubts_summary: bool,
-    /// Set where it sends a comment's or a reply's words, which are noted as gone out: true
-    /// where this try first noted them, and no earlier one left them in doubt.
-    noted: Option<bool>,
+    /// Set where what it sends is noted as gone out: what it is noted as, and true where this
+    /// try first noted it, and no earlier one left it in doubt.
+    noted: Option<(Slot, bool)>,
     /// When it was pressed, where the host is read before the words go.
     pressed: Option<Millis>,
 }
@@ -199,6 +201,9 @@ impl Main {
             }
             if draft.text_unsure {
                 self.pull_talk.maybe.insert((page.clone(), Slot::Composer));
+            }
+            if draft.review_unsure {
+                self.pull_talk.maybe.insert((page.clone(), Slot::Review));
             }
             for thread in &draft.replies_unsure {
                 let slot = Slot::Thread(thread.clone());
@@ -303,6 +308,11 @@ impl Main {
                 }
             }
         }
+        for (page, slot) in &held.maybe {
+            if *slot == Slot::Review && held.modes.get(page) == Some(&"approve") {
+                drafts.entry(page.clone()).or_default();
+            }
+        }
         for (page, draft) in &mut drafts {
             // Also an empty one is written, which tells this file from an old one.
             draft.summary.get_or_insert_default();
@@ -311,11 +321,18 @@ impl Main {
             draft.summary_unsure = !summary.is_empty() && held.doubted.contains(page);
             let at = (page.clone(), Slot::Composer);
             draft.text_unsure = !draft.text.is_empty() && held.maybe.contains(&at);
+            let at = (page.clone(), Slot::Review);
+            // Not of a review whose words and line comments were all taken back.
+            let something = !draft.summary.as_deref().unwrap_or_default().is_empty()
+                || !draft.comments.is_empty()
+                || draft.mode.as_deref() == Some("approve");
+            draft.review_unsure = something && held.maybe.contains(&at);
         }
         // Words that were taken back doubt nothing that is typed after them.
         held.maybe.retain(|(page, slot)| {
             drafts.get(page).is_some_and(|draft| match slot {
                 Slot::Composer => draft.text_unsure,
+                Slot::Review => draft.review_unsure,
                 Slot::Thread(thread) => draft.replies_unsure.contains(thread),
             })
         });
@@ -485,7 +502,7 @@ impl Main {
         else {
             return;
         };
-        self.note_going_out(&mut write);
+        self.note_going_out(&mut write, Slot::Composer);
         let mut payload = write.shown.payload.clone();
         payload["body"] = body.trim().into();
         let call = Call::change(COMMENT, payload).within(WITHIN);
@@ -1006,24 +1023,24 @@ impl Main {
     }
 
     /// Notes on the disk that these words go out: the app may be quit before the answer.
-    fn note_going_out(&mut self, write: &mut Write) {
-        let at = (write.shown.key.clone(), write.slot.clone());
-        write.noted = Some(self.pull_talk.maybe.insert(at));
+    fn note_going_out(&mut self, write: &mut Write, noted: Slot) {
+        let at = (write.shown.key.clone(), noted.clone());
+        write.noted = Some((noted, self.pull_talk.maybe.insert(at)));
         self.write_pull_drafts();
     }
 
     /// Taken, the words are in no doubt. A refusal says so of this try alone, and no answer of
     /// none.
     fn note_heard(&mut self, write: &Write, answer: &Result<Value, Refusal>) {
-        let Some(first) = write.noted else {
+        let Some((noted, first)) = &write.noted else {
             return;
         };
         let cleared = match answer {
             Ok(_) => true,
-            Err(refusal) => first && (refusal.never_sent() || !pull_review::unsure(refusal)),
+            Err(refusal) => *first && (refusal.never_sent() || !pull_review::unsure(refusal)),
         };
         if cleared {
-            let at = (write.shown.key.clone(), write.slot.clone());
+            let at = (write.shown.key.clone(), noted.clone());
             self.pull_talk.maybe.remove(&at);
         }
     }
@@ -1032,6 +1049,12 @@ impl Main {
     #[must_use]
     pub fn pull_comment_doubted(&self) -> bool {
         !self.pull_reviewing() && self.sent_unheard(Slot::Composer)
+    }
+
+    /// The same of the composer's review.
+    #[must_use]
+    pub fn pull_send_doubted(&self) -> bool {
+        self.pull_reviewing() && !self.pull_sending() && self.sent_unheard(Slot::Review)
     }
 
     /// The same of the reply whose field is open.
@@ -1190,7 +1213,10 @@ impl Main {
             REVIEW
         };
         if plain {
-            self.note_going_out(&mut write);
+            self.note_going_out(&mut write, Slot::Composer);
+        } else if write.partly.is_none() {
+            // A review that goes comment by comment has a doubt of its own for each of them.
+            self.note_going_out(&mut write, Slot::Review);
         }
         let key = write.shown.key.clone();
         self.talk_send(write, method, payload, move |main| {
@@ -1236,7 +1262,7 @@ impl Main {
         let mut payload = write.shown.payload.clone();
         payload["threadId"] = thread.clone().into();
         payload["body"] = body.trim().into();
-        self.note_going_out(&mut write);
+        self.note_going_out(&mut write, Slot::Thread(thread.clone()));
         let key = write.shown.key.clone();
         self.talk_send(write, REPLY, payload, move |main| {
             let at = (key.clone(), thread.clone());

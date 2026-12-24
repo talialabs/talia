@@ -424,6 +424,50 @@ fn test_files_are_hidden_counted_and_brought_back() {
     assert_eq!(paths(&runtime), ["tests/fog.rs"]);
 }
 
+/// The server answers no source at all for a folder that is gone, as for a repository that was
+/// chosen and then removed. The web app shows an empty panel, not a failure.
+#[test]
+fn a_folder_that_is_gone_shows_an_empty_panel() {
+    let mut runtime = scene("diff");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, json!({"sources": []}));
+    assert!(reads(&runtime, "No patch available"));
+    assert!(!reads(&runtime, "Couldn't load this diff"));
+}
+
+/// The web app keeps the switch in the browser's storage: it is as it was left after a restart.
+#[test]
+fn the_switch_for_test_files_is_kept_after_a_restart() {
+    let home = Home::new();
+    let started = || {
+        let mut runtime = scene("diff");
+        let store = Store::in_home(home.path());
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.load_preferences(store);
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let mut first = started();
+    first.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_hide_tests();
+    });
+
+    let mut again = started();
+    again.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    let listed = json!({"sources": [{"kind": "branch-range", "baseRef": "main", "files": [
+        {"path": "src/signal.rs", "changeType": "new", "additions": 1, "deletions": 0},
+        {"path": "tests/fog.rs", "changeType": "new", "additions": 1, "deletions": 0}]}]});
+    answer(&mut again, PREVIEW, listed);
+    assert_eq!(paths(&again), ["src/signal.rs"]);
+}
+
 #[test]
 fn a_turn_is_read_as_one_patch() {
     let mut runtime = scene("tools");

@@ -254,6 +254,8 @@ const COMMENT: &str = "pullRequests.comment";
 const REPLY: &str = "pullRequests.replyToThread";
 const COMMENT_UNHEARD: &str = "pull-comment-unheard";
 const REPLY_UNHEARD: &str = "pull-reply-unheard";
+const REVIEW: &str = "pullRequests.submitReview";
+const REVIEW_UNHEARD: &str = "pull-review-unheard";
 
 /// A comment and a reply sent, and the app quit before an answer came.
 fn cut_off(store: &Store) -> Runtime<App> {
@@ -376,5 +378,39 @@ fn a_later_try_that_did_not_go_leaves_the_doubt_of_the_first() {
         answered(&mut runtime, method, Value::Null);
         read_again(&mut runtime, talk_activity());
         assert!(runtime.find(note).is_none(), "{method}: taken");
+    }
+}
+
+#[test]
+fn a_review_cut_off_by_a_quit_comes_back_as_maybe_posted() {
+    // With a summary, and an approval without a word.
+    for summary in ["Looks right.", ""] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_owned());
+        let start = || {
+            let mut runtime = scene("pull-talk");
+            kept(&store, &mut runtime);
+            runtime
+        };
+        let mut runtime = start();
+        reach(&mut runtime, "pull-mode:approve");
+        if !summary.is_empty() {
+            typed(&mut runtime, "pull-draft", summary);
+        }
+        reach(&mut runtime, "pull-send");
+        assert_eq!(asked(&runtime, REVIEW).len(), 1, "{summary:?}");
+        assert!(runtime.find(REVIEW_UNHEARD).is_none(), "on its way");
+        drop(runtime);
+
+        let mut runtime = start();
+        assert!(runtime.find(REVIEW_UNHEARD).is_some(), "{summary:?}");
+
+        // Sent again and heard of: nothing is in doubt, not even after another quit.
+        refresh(&mut runtime, talk_activity());
+        reach(&mut runtime, "pull-send");
+        assert!(runtime.find(REVIEW_UNHEARD).is_none());
+        answered(&mut runtime, REVIEW, Value::Null);
+        drop(runtime);
+        assert!(start().find(REVIEW_UNHEARD).is_none(), "{summary:?}");
     }
 }

@@ -134,6 +134,9 @@ pub struct Facts {
     pub runs: Vec<Run>,
     /// A queued run is about to start.
     pub starting: bool,
+    /// The messages of the runs that are about to start: neither the queue nor, maybe, a row
+    /// shows one for that moment.
+    pub starting_messages: Vec<String>,
     /// Where the thread stands in the server's log: what a command there did is shown from its
     /// sequence on.
     pub sequence: i64,

@@ -154,6 +154,15 @@ fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Mark
 
 /// With ⌘ or another of the keys, a web page goes to the browser.
 pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
+    // A run of another server is shown there.
+    if let Some((server, run)) = read::workflow_run(url)
+        && app.shown_server() != server
+        && let Some(main) = app.main()
+        && (app.workflow_servers(main).iter()).any(|(id, _)| *id == server)
+    {
+        app.open_there(&server, tx, |main| main.open_workflow(&run));
+        return;
+    }
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };

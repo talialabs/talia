@@ -26,7 +26,7 @@ use crate::style_view;
 use crate::themes_view;
 
 /// Under the choice of light and dark.
-pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
     let mut rows = vec![
         marked(
             look,
@@ -112,13 +112,13 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             look,
             main,
             "theme",
-            themes_view::section(look, main),
+            themes_view::section(look, main, column),
         ))
         .child(marked(
             look,
             main,
             "surface-style",
-            style_view::section(look, main),
+            style_view::section(look, main, column),
         ))
         .child(interface)
         .child(motion)

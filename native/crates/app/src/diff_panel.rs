@@ -433,6 +433,12 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
             says(look, &words, None).child(el().h(4.0)).child(show)
         }
+        // As the web app: nothing was read, which says nothing about changes.
+        Phase::Ready if main.diff_files().is_empty() && main.diff_absent() => says(
+            look,
+            "No patch available",
+            Some("There is nothing to show for this selection.".to_owned()),
+        ),
         Phase::Ready if main.diff_files().is_empty() => {
             let words = match scope {
                 Scope::Branch => "This branch has no changes against its base.",

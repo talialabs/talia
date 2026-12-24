@@ -140,3 +140,21 @@ fn a_linear_link_is_resolved_as_the_web_app_resolves_it() {
         assert_eq!(may_link_linear(words), case["may"], "{words}");
     }
 }
+
+#[test]
+fn a_link_to_a_workflow_run_is_read_as_the_web_app_reads_it() {
+    let run = |href| workflow_run(href);
+    let named = Some(("desk one".to_owned(), "run-7".to_owned()));
+    assert_eq!(run("/workflows?env=desk%20one&run=run-7#top"), named);
+    assert_eq!(run("/workflows?run=run-7&env=desk+one"), named);
+    for other in [
+        "/workflows?env=desk",
+        "/workflows?env=desk&run=%20",
+        "/workflows?env=&run=run-7",
+        "/workflows",
+        "workflows?env=desk&run=run-7",
+        "https://host/workflows?env=desk&run=run-7",
+    ] {
+        assert_eq!(run(other), None, "{other}");
+    }
+}

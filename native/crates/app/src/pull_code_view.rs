@@ -233,7 +233,7 @@ fn counts(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> Vec<El> {
         Some(commit) => commit.changed_files,
         None => Some(detail.changed_files),
     };
-    let reported = if main.pull_code.hide_tests {
+    let reported = if main.hide_tests() {
         0
     } else {
         reported.unwrap_or(0) as usize
@@ -261,7 +261,7 @@ fn counts(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> Vec<El> {
         };
         shown.push(quiet("pull-code-count", words));
     }
-    if main.pull_code.hide_tests && tab.hidden_tests() > 0 {
+    if main.hide_tests() && tab.hidden_tests() > 0 {
         let words = format!("{} hidden", count(tab.hidden_tests(), "test file"));
         shown.push(link(
             look,
@@ -274,7 +274,7 @@ fn counts(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> Vec<El> {
         let viewed = &tab.viewed;
         let of_all = store == Some("host")
             && tab.commit().is_none()
-            && !main.pull_code.hide_tests
+            && !main.hide_tests()
             && viewed.count() <= total;
         let here = { tab.files().iter() }
             .filter(|file| viewed.is_viewed(&file.path))
@@ -525,7 +525,7 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         rows.push(item(
             "pull-hide-tests",
             format!("Hide test files ({tests})"),
-            main.pull_code.hide_tests,
+            main.hide_tests(),
             Main::toggle_hide_tests,
         ));
     }

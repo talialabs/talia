@@ -64,8 +64,8 @@ fn a_word_with_no_place_to_break_wraps_and_stays_in_sight() {
             .find(|element| element.key.as_deref() == Some(key) && element.path.contains(inside));
         found.unwrap_or_else(|| panic!("{key} of the answer is drawn"))
     };
-    // A paragraph, a list and code in a line: each is several lines, not one that runs out.
-    for key in ["b0", "b1", "b2"] {
+    // A paragraph, a list, code in a line and a link: each is several lines, not one that runs out.
+    for key in ["b0", "b1", "b2", "b3"] {
         let rect = part(key).rect;
         assert!(rect[3] > 60.0, "{key} is {} high", rect[3]);
     }
@@ -399,6 +399,43 @@ fn a_line_is_not_run_once_its_thread_was_left() {
     settle(&mut runtime);
     answer_open(&mut runtime, Ok(json!({})));
     assert!(calls(&runtime, "terminal.write").is_empty());
+}
+
+/// The words of every element that holds some.
+fn words(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter_map(|element| element.text)
+        .collect()
+}
+
+#[test]
+fn a_table_too_wide_to_be_drawn_says_so_and_is_copied_whole() {
+    let mut runtime = scene("wide-table");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let said = "128 of 200 columns are shown. “Copy table” has all of them.";
+    let notes = { words(&runtime).into_iter() }
+        .filter(|words| words.contains("columns are shown"))
+        .collect::<Vec<_>>();
+    assert_eq!(notes, [said]);
+    let button = labelled(&runtime, "button", "Copy table").path;
+    runtime.click(&button);
+    settle(&mut runtime);
+    let item = labelled(&runtime, "menuitem", "Copy as CSV").path;
+    runtime.click(&item);
+    settle(&mut runtime);
+    let copied = board.text().expect("something was copied");
+    assert!(copied.contains(",h199,h200"), "the head has every column");
+    assert!(copied.contains(",v199,v200"), "the row has every column");
+}
+
+#[test]
+fn a_long_table_has_its_last_row() {
+    let runtime = scene("long-table");
+    let words = words(&runtime);
+    let cut = words.iter().find(|words| words.contains("more row"));
+    assert_eq!(cut, None);
+    assert!(words.iter().any(|words| words == "mark 2100"));
 }
 
 #[test]

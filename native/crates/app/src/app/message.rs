@@ -6,7 +6,7 @@ use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
 use talia_native_client::{Call, background};
 
-use super::threads::{Draft, Stage};
+use super::threads::{Draft, STARTED_BEFORE, Stage, UNKNOWN_LAUNCH};
 use super::ways::Then;
 use super::*;
 
@@ -15,6 +15,8 @@ use super::*;
 const STOP_PENDING_MAX: Millis = 10_000;
 /// The web app's words when a Stop is refused without any.
 const INTERRUPT_FAILED: &str = "Failed to interrupt the current turn.";
+
+const NOT_KNOWN_SENT: &str = "It is not known whether the message was sent.";
 
 /// A Stop of a turn that was pressed.
 pub(super) struct TurnStop {
@@ -61,13 +63,24 @@ impl Main {
     /// The server may have a message whose words are in its field again: that is said for as long
     /// as they are there.
     pub(super) fn doubt_message(&mut self, thread: &str, reason: &str) -> String {
-        let said = format!(
-            "It is not known whether the message was sent. {reason} Look at the thread before you \
-             send it again."
-        );
+        let said =
+            format!("{NOT_KNOWN_SENT} {reason} Look at the thread before you send it again.");
         let (at, kept) = self.heard_where(thread, said.clone());
         self.doubts.insert(at, kept);
         said
+    }
+
+    /// Whether what stands written for `thread` may have arrived already, as was said of it: that
+    /// is kept with the words, so that a start says it again.
+    pub(super) fn may_have_arrived(&self, thread: &str) -> bool {
+        [NOT_KNOWN_SENT, UNKNOWN_LAUNCH, STARTED_BEFORE]
+            .iter()
+            .any(|start| {
+                let (at, start) = self.heard_where(thread, (*start).to_owned());
+                self.doubts
+                    .get(&at)
+                    .is_some_and(|said| said.starts_with(&start))
+            })
     }
 
     /// Puts a message that did not arrive back into its thread's field.
@@ -191,8 +204,9 @@ impl Main {
             Files::Up => {}
         }
         // A new thread's message waits for the checkout that the thread was opened for: it would
-        // start in the project's own folder (`readPendingWorkspaceDefault`).
-        if self.checkout_runs(&thread) {
+        // start in the project's own folder (`readPendingWorkspaceDefault`). And one for a message
+        // before it that is not with the server yet.
+        if self.checkout_runs(&thread) || self.would_overtake(&thread) {
             self.hold(&thread, queue, then);
             return true;
         }
@@ -232,6 +246,16 @@ impl Main {
             }
             return true;
         }
+        // `/clear` as the whole message arms a fresh session and nothing is sent.
+        if text.eq_ignore_ascii_case("/clear")
+            && !attached
+            && self.fresh_offered()
+            && self.message_context(&thread, &text).is_none()
+        {
+            self.arm_fresh();
+            self.draft.replace_text("");
+            return true;
+        }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
@@ -268,11 +292,16 @@ impl Main {
             self.decide(&request, Decision::Decline);
         }
         self.record_branch();
+        let fresh = self.fresh_armed();
+        if fresh {
+            self.disarm_fresh();
+        }
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
         // The comments of the diff and the side chats that the words point at.
         let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {
+            id: self.new_id("command"),
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
@@ -282,9 +311,11 @@ impl Main {
             model,
             access,
             compact_first,
+            fresh,
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);
+        self.show_sent(&thread, &message);
         self.act(Action::Send { thread, message });
         self.take_step(step);
         true

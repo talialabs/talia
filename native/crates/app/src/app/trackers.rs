@@ -107,6 +107,8 @@ pub struct Form {
     serial: u64,
     pub of: Target,
     pub host: TextEdit,
+    /// The host the token was typed for: another one starts with an empty field.
+    host_of: String,
     pub token: TextEdit,
     /// The secret provider a host's token can be read from instead.
     pub source: SourceDraft,
@@ -126,6 +128,33 @@ fn hidden() -> TextEdit {
     TextEdit::new("").secure()
 }
 
+impl Form {
+    /// Something was typed here and is not saved.
+    fn written(&self) -> bool {
+        let fields = self.fields.iter().zip(&self.opened);
+        let mut fields = fields.map(|((_, edit), opened)| edit.text != *opened);
+        !self.token.text.is_empty() || fields.any(|edited| edited)
+    }
+
+    /// The server took these: they leave their fields. What it refused, or did not answer,
+    /// stays for another press.
+    fn taken(&mut self, secrets: &[String]) {
+        let sent = |edit: &TextEdit| secrets.iter().any(|one| one == edit.text.trim());
+        if sent(&self.token) {
+            self.token = hidden();
+        }
+        let Target::Host(kind) = &self.of else {
+            return;
+        };
+        let slots = trackers::fielded(kind).map_or(&[][..], |one| one.slots);
+        for (slot, (_, edit)) in slots.iter().zip(&mut self.fields) {
+            if slot.secret && sent(edit) {
+                *edit = hidden();
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// The page is on screen.
@@ -136,6 +165,9 @@ pub struct State {
     accounts: Option<Vec<Account>>,
     accounts_problem: Option<String>,
     form: Option<Form>,
+    /// The forms of the rows that are not the open one. Each row keeps what was typed into its
+    /// own, as the web app's rows do; all of it goes with the page.
+    kept: Vec<Form>,
     serial: u64,
     asked: Option<Removal>,
     /// The newest scan and read; an older answer that comes later is left alone.
@@ -178,6 +210,7 @@ impl Main {
         self.trackers.chooser = None;
         self.trackers.revealed.clear();
         self.trackers.form = None;
+        self.trackers.kept.clear();
         self.trackers.asked = None;
         self.trackers.may_write = None;
         self.trackers.checking = false;
@@ -299,16 +332,32 @@ impl Main {
         form.fields.get_mut(index).map(|(_, edit)| edit)
     }
 
-    /// Opens the form of `target`, or closes it when it is the open one.
+    /// A row that is not open holds something that was typed.
+    #[must_use]
+    pub fn has_tracker_drafts(&self) -> bool {
+        self.trackers.kept.iter().any(Form::written)
+    }
+
+    /// Opens the form of `target`, or closes it when it is the open one. A row finds its form as
+    /// it left it when another was opened. Closing that of a new account is its Cancel, which drops
+    /// it, and a host's row forgets what was typed when it is closed, as the web app's does.
     pub fn toggle_tracker_form(&mut self, target: Target) {
         self.trackers.chooser = None;
-        if self
-            .trackers
-            .form
-            .as_ref()
-            .is_some_and(|form| form.of == target)
-        {
-            self.trackers.form = None;
+        if let Some(shown) = self.trackers.form.take() {
+            let same = shown.of == target;
+            if !(same && matches!(target, Target::Add(_) | Target::Host(_))) {
+                self.trackers.kept.push(shown);
+            }
+            if same {
+                return;
+            }
+        }
+        let kept = self.trackers.kept.iter().position(|one| one.of == target);
+        if let Some(at) = kept {
+            self.trackers.form = Some(self.trackers.kept.remove(at));
+            // The settings may have changed meanwhile.
+            self.trackers_follow_settings();
+            self.reseed_forge_source();
             return;
         }
         let account = |key: &str| {
@@ -354,6 +403,7 @@ impl Main {
         self.trackers.form = Some(Form {
             serial: self.trackers.serial,
             host: TextEdit::new(host),
+            host_of: trackers::host_name(host),
             of: target,
             token: hidden(),
             source: SourceDraft::new(None),
@@ -398,6 +448,12 @@ impl Main {
             form.source = SourceDraft::new(None);
             form.picked = None;
             form.seen = None;
+            // A token is not saved for a host it was not typed for.
+            let host = trackers::host_name(&form.host.text);
+            if host != form.host_of {
+                form.host_of = host;
+                form.token = hidden();
+            }
         }
         self.reseed_forge_source();
     }
@@ -429,7 +485,7 @@ impl Main {
         providers::parse(known, provider, &form.source.reference.text).is_some()
     }
 
-    /// Sends the typed token; the field is empty from here on.
+    /// Sends the typed token; it stays in its field until the server has taken it.
     pub fn save_token(&mut self) {
         // Return under an open question is not an answer to it, nor a save.
         let account = self
@@ -524,7 +580,6 @@ impl Main {
                 (call, account.name.clone())
             }
         };
-        form.token = hidden();
         form.saving = true;
         form.problem = None;
         let number = self.begin_change(&name);
@@ -590,11 +645,6 @@ impl Main {
         let Some(form) = &mut self.trackers.form else {
             return;
         };
-        for (slot, (_, edit)) in one.slots.iter().zip(&mut form.fields) {
-            if slot.secret {
-                *edit = hidden();
-            }
-        }
         form.saving = true;
         form.problem = None;
         let serial = form.serial;
@@ -676,19 +726,41 @@ impl Main {
                 if failed.is_none() && matches!(form.of, Target::Add(_)) {
                     self.trackers.form = None;
                 } else if failed.is_none() {
+                    form.taken(secrets);
                     // The settings say from here on what the host has.
                     form.picked = None;
                     self.reseed_forge_source();
                 }
             }
-            (None, Some(why)) => {
-                self.notify(Notice::error(format!("{name}: {why}")));
+            (None, why) => {
+                self.kept_answered(serial, secrets, why.as_ref());
+                if let Some(why) = why {
+                    self.notify(Notice::error(format!("{name}: {why}")));
+                }
             }
-            (None, None) => {}
         }
         // Whatever it said, what the server has now is looked up.
         if !never_sent {
             self.after_a_change();
+        }
+    }
+
+    /// The answer to a save of a row that is not the open one.
+    fn kept_answered(&mut self, serial: u64, secrets: &[String], failed: Option<&String>) {
+        let kept = &mut self.trackers.kept;
+        let Some(at) = kept.iter().position(|one| one.serial == serial) else {
+            return;
+        };
+        if failed.is_none() && matches!(kept[at].of, Target::Add(_)) {
+            kept.remove(at);
+            return;
+        }
+        let form = &mut kept[at];
+        form.saving = false;
+        form.problem = failed.cloned();
+        if failed.is_none() {
+            form.taken(secrets);
+            form.picked = None;
         }
     }
 
@@ -829,6 +901,7 @@ impl Main {
     /// The screen is put aside: a typed token and an open question do not wait in it.
     pub(super) fn drop_tracker_form(&mut self) {
         self.trackers.form = None;
+        self.trackers.kept.clear();
         self.trackers.asked = None;
     }
 

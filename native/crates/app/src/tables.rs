@@ -22,6 +22,39 @@ impl<'a> Part<'a> {
     }
 }
 
+/// What the toolkit draws of a table: this many columns, and, unless its rows are made as they come
+/// into sight, this many cells.
+const DRAWN_COLUMNS: usize = 128;
+const DRAWN_CELLS: usize = 4_096;
+
+/// Past this many columns the text is no table to the parser, and all of it is shown as words.
+const PARSED_COLUMNS: usize = 1024;
+
+/// How many columns and rows under its head the table written in `source` has.
+fn size(source: &str) -> (usize, usize) {
+    let mut lines = source.lines().skip(1);
+    let rule = lines.next().unwrap_or_default().trim();
+    let cells = rule.trim_start_matches('|').trim_end_matches('|');
+    (cells.split('|').count(), lines.count())
+}
+
+/// Whether the table has too many cells to be made all at once, so that it would end in "… more
+/// rows". The web app shows every row.
+pub fn long(source: &str) -> bool {
+    let (columns, rows) = size(source);
+    rows > (DRAWN_CELLS / columns.clamp(1, DRAWN_COLUMNS)).max(1)
+}
+
+/// What to say under a table whose last columns are not drawn: the toolkit says nothing of them.
+pub fn left_out(source: &str) -> Option<String> {
+    let (columns, _) = size(source);
+    (DRAWN_COLUMNS + 1..=PARSED_COLUMNS)
+        .contains(&columns)
+        .then(|| {
+            format!("{DRAWN_COLUMNS} of {columns} columns are shown. “Copy table” has all of them.")
+        })
+}
+
 /// Cuts after every table that stands by itself, and around every callout that does. A table
 /// inside a list or a quote stays where it is, and a text with link references is not cut: they are
 /// looked up in one piece.

@@ -20,6 +20,9 @@ const NEW: &str = "keybinding-new";
 const KEYS_WIDTH: f32 = 128.0;
 const WHEN_WIDTH: f32 = 160.0;
 const END_WIDTH: f32 = 64.0;
+/// Under this the table has the command on a line of its own and no head, as the web app's
+/// (`@max-lg/keybindings`).
+const TABLE_WIDTH: f32 = 512.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -54,7 +57,8 @@ fn pick_text(app: &mut App) -> &mut TextEdit {
     }
 }
 
-pub(crate) fn page(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+pub(crate) fn page(look: &Look, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
+    let stacked = column < TABLE_WIDTH;
     let rows = main.binding_rows();
     let query = main.binding_search().text.trim().to_owned();
     let mac = cfg!(target_os = "macos");
@@ -62,16 +66,18 @@ pub(crate) fn page(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) ->
     let edit = main.binding_edit();
     let adding = edit
         .filter(|edit| edit.row.is_none())
-        .map(|edit| new_line(look, main, edit, &rows));
+        .map(|edit| new_line(look, main, edit, &rows, stacked));
     let mut seen: HashMap<String, usize> = HashMap::new();
     let lines = found.iter().map(|line| {
         let id = line.id();
         let times = seen.entry(id.clone()).or_default();
         let key = format!("binding-{id}-{times}");
         *times += 1;
-        entry(look, main, layer, line, &rows).key(key)
+        entry(look, main, layer, line, &rows, stacked).key(key)
     });
-    let table: Vec<El> = std::iter::once(head(look))
+    let table: Vec<El> = (!stacked)
+        .then(|| head(look))
+        .into_iter()
         .chain(adding)
         .chain(lines)
         .collect();
@@ -148,7 +154,8 @@ fn toolbar(look: &Look, main: &Main) -> El {
     row()
         .gap(8.0)
         .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(search))
+        .flex_wrap()
+        .child(col().grow(1.0).min_w(160.0).child(search))
         .child(open)
         .child(add)
 }
@@ -254,20 +261,34 @@ fn warning(look: &Look, commands: &[String]) -> Option<El> {
 }
 
 /// One line at rest, or being changed.
-fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]) -> El {
+fn entry(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    line: &Row,
+    rows: &[Row],
+    stacked: bool,
+) -> El {
     let id = line.id();
     let edit = main
         .binding_edit()
         .filter(|edit| edit.row.as_deref() == Some(id.as_str()));
-    let frame = row()
+    let frame = if stacked { col() } else { row() };
+    let frame = frame
         .role("group")
         .label(page::label(&line.command))
         .min_h(40.0)
         .px(16.0)
-        .py(4.0)
-        .gap(12.0)
-        .items_center()
-        .child(name(look, &line.command, line.source));
+        .py(4.0);
+    // The two halves of a stacked line share it.
+    let part = move |width: f32| {
+        let part = col();
+        if stacked {
+            part.grow(1.0).min_w(0.0)
+        } else {
+            part.w(width)
+        }
+    };
     let command = page::label(&line.command);
     let keys = match edit {
         Some(edit) => capture(look, edit, &command),
@@ -289,21 +310,22 @@ fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]
     };
     let changed = edit.is_some() && main.binding_changed();
     let condition = if line.unassigned && !changed {
-        col().w(WHEN_WIDTH).child(
+        part(WHEN_WIDTH).child(
             text("No keyboard shortcut assigned. Click Unassigned to set one.")
                 .font(TINY)
                 .color(look.muted)
                 .wrap(),
         )
     } else if let Some(edit) = edit.filter(|edit| edit.asking_when) {
-        col().w(WHEN_WIDTH).child(field(look, edit, &command))
+        part(WHEN_WIDTH).child(field(look, edit, &command))
     } else {
         let when = edit.map_or(line.when.as_str(), |edit| &*edit.when.text);
         let words = if when.is_empty() { "Always" } else { when };
         let line_id = id.clone();
-        col().w(WHEN_WIDTH).items_start().child(
+        part(WHEN_WIDTH).items_start().child(
             pressable(look, "when", format!("Edit when clause for {command}"))
                 .max_w(WHEN_WIDTH)
+                .max_w_full()
                 .child(
                     text(words.to_owned())
                         .font(TINY)
@@ -342,10 +364,18 @@ fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]
         .items_center()
         .children(warning(look, &conflicts))
         .children(last);
-    frame
-        .child(col().w(KEYS_WIDTH).items_start().child(keys))
-        .child(condition)
-        .child(end)
+    let title = name(look, &line.command, line.source);
+    let keys = part(KEYS_WIDTH).items_start().child(keys);
+    // One tree at both widths: what records keys or is typed in keeps its place.
+    let values = row()
+        .gap(12.0)
+        .items_center()
+        .children([keys, condition, end]);
+    if stacked {
+        frame.child(title.h(28.0)).child(values)
+    } else {
+        frame.gap(12.0).items_center().child(title).child(values)
+    }
 }
 
 /// Where the keys of the line are recorded.
@@ -501,7 +531,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row) -> Option<El>
 }
 
 /// The line of a new binding: its command, then its keys and its condition.
-fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
+fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row], stacked: bool) -> El {
     let command = if edit.command.is_empty() {
         "Command".to_owned()
     } else {
@@ -538,15 +568,14 @@ fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
         .key("keybinding-cancel")
         .press_on_return();
     // The list of commands comes and goes before it.
-    let values = row()
-        .key("keybinding-values")
-        .gap(12.0)
-        .items_center()
+    let values = row().key("keybinding-values").gap(12.0).items_center();
+    let values = if stacked { values.flex_wrap() } else { values };
+    let values = values
         .child(col().w(KEYS_WIDTH).child(capture(look, edit, &command)))
         .child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .min_w(if stacked { WHEN_WIDTH } else { 0.0 })
                 .child(field(look, edit, &command)),
         )
         .children(warning(look, &conflicts))

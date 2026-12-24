@@ -2,7 +2,10 @@
 //! a message carry it as a link, which the app shows as a chip in the message field and as a card in
 //! the sent message, and which the server writes out for the agent.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
+
+use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
 mod stream;
 
@@ -244,6 +247,30 @@ pub fn parse(href: &str) -> Option<Quote> {
         },
         comment,
     })
+}
+
+/// The quotes of an answer that are links of its Markdown and stand outside a table: a card
+/// can stand in their place. In code a link is only letters.
+#[must_use]
+pub fn linked(text: &str) -> Vec<Found> {
+    let mut found = collect(text);
+    if found.is_empty() {
+        return found;
+    }
+    let mut tables = 0usize;
+    let mut links = BTreeSet::new();
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_TABLES).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Table(_)) => tables += 1,
+            Event::End(TagEnd::Table) => tables -= 1,
+            Event::Start(Tag::Link { .. }) if tables == 0 => {
+                links.insert(range.start);
+            }
+            _ => {}
+        }
+    }
+    found.retain(|one| links.contains(&one.range.start));
+    found
 }
 
 /// The quotes written in a message (`collectAssistantCitations`).

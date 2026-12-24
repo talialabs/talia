@@ -1005,6 +1005,7 @@ impl Main {
             let row = main.view.shell.thread(&thread).cloned();
             // Queued, and with no records attached, whatever the words say.
             let message = Outgoing {
+                id: String::new(),
                 context: None,
                 leave_plan: row.is_some_and(|row| row.plan_mode),
                 queue: true,
@@ -1014,6 +1015,7 @@ impl Main {
                 model: None,
                 access: None,
                 compact_first: false,
+                fresh: false,
             };
             // Not counted among the person's own: what fails does not go into their draft.
             main.message_sent_off(&thread);

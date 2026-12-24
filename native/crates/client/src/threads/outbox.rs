@@ -117,20 +117,36 @@ impl Shelf {
         }
     }
 
-    /// What waits. A file that cannot be read holds nothing.
-    #[must_use]
-    pub fn read(&self) -> Vec<Queued> {
-        let bytes = std::fs::read(&self.file).unwrap_or_default();
-        serde_json::from_slice(&bytes).unwrap_or_default()
+    /// What waits, and whether a file stood there that is not the list, as a half-written one or
+    /// one of a later version: it is moved to `queued.json.bad`, which no change writes over.
+    ///
+    /// # Errors
+    /// When the file is there and cannot be opened or moved. It is left as it is.
+    pub fn read(&self) -> io::Result<(Vec<Queued>, bool)> {
+        let _held = self.store.hold_choices()?;
+        self.take_up()
+    }
+
+    fn take_up(&self) -> io::Result<(Vec<Queued>, bool)> {
+        let bytes = match std::fs::read(&self.file) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Default::default()),
+            Err(error) => return Err(error),
+        };
+        if let Ok(queue) = serde_json::from_slice(&bytes) {
+            return Ok((queue, false));
+        }
+        std::fs::rename(&self.file, self.file.with_extension("json.bad"))?;
+        Ok((Vec::new(), true))
     }
 
     /// Changes the file's list, which another running app of this computer may change too.
     ///
     /// # Errors
-    /// When the file cannot be written.
+    /// When the file cannot be opened or written.
     pub fn change(&self, change: impl FnOnce(&mut Vec<Queued>)) -> io::Result<Vec<Queued>> {
         let _held = self.store.hold_choices()?;
-        let mut queue = self.read();
+        let (mut queue, _) = self.take_up()?;
         let before = queue.clone();
         change(&mut queue);
         if queue == before {

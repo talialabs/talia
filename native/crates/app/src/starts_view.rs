@@ -137,7 +137,7 @@ pub(crate) fn branch_name(draft: &Draft) -> &'static str {
     }
 }
 
-fn query(app: &mut App) -> &mut TextEdit {
+pub(crate) fn query(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
         Screen::Main(main) => &mut main.starts.search,
         Screen::Pairing(_) => &mut app.nowhere,

@@ -477,7 +477,7 @@ fn code_in_the_field(runtime: &Runtime<App>) -> String {
 }
 
 #[test]
-fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
+fn a_code_is_for_one_address_and_stays_until_the_server_takes_it() {
     let mut runtime = scene("linked-machines");
     press(&mut runtime, "link-add");
     typed(&mut runtime, "link-address", "https://anchor.example.test");
@@ -487,7 +487,8 @@ fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
     typed(&mut runtime, "link-code", "SECOND-CODE");
     press(&mut runtime, "link-access:full-access");
     press(&mut runtime, "link-send");
-    assert_eq!(code_in_the_field(&runtime), "");
+    assert_eq!(code_in_the_field(&runtime), "SECOND-CODE");
+    assert!(!says(&runtime, "SECOND-CODE"), "a code was drawn");
     let sent = calls(&runtime, "peerLinks.link");
     let [(number, payload, again)] = sent.as_slice() else {
         panic!("{} requests", sent.len());
@@ -507,8 +508,14 @@ fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
         ),
         "{said:?}"
     );
-    // The dialog stays for another try, without the used code.
+    // The dialog stays for another try, with the code: it is not known to have been used.
     assert!(runtime.find("link-dialog").is_some());
+    assert_eq!(code_in_the_field(&runtime), "SECOND-CODE");
+    press(&mut runtime, "link-send");
+    let sent = calls(&runtime, "peerLinks.link");
+    assert_eq!(sent.len(), 2);
+    answer(&mut runtime, sent[1].0, Ok(json!({"label": "Anchor"})));
+    assert!(runtime.find("link-dialog").is_none());
 }
 
 #[test]
@@ -580,6 +587,8 @@ fn a_code_does_not_follow_an_address_that_was_shortened_ahead_of_the_caret() {
 #[test]
 fn a_link_under_way_takes_no_typing_and_leaving_drops_the_code() {
     let mut runtime = scene("link-machine");
+    let held = code_in_the_field(&runtime);
+    assert!(!held.is_empty());
     press(&mut runtime, "link-send");
     typed(&mut runtime, "link-address", "x");
     typed(&mut runtime, "link-code", "x");
@@ -590,7 +599,7 @@ fn a_link_under_way_takes_no_typing_and_leaving_drops_the_code() {
     };
     assert_eq!(
         form(&runtime),
-        Some(("https://anchor.example.test".into(), String::new()))
+        Some(("https://anchor.example.test".into(), held))
     );
     runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
     settle(&mut runtime);
