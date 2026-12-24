@@ -11,6 +11,7 @@ use crate::app::settings::Page;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::pull_talk::Draft;
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Session, Store};
@@ -763,13 +764,32 @@ impl App {
         self.machines.removing = environment_id.map(str::to_owned);
     }
 
+    /// "Remove" of the question. What would be lost is looked up again: where that is no longer
+    /// what the question said, the question says it and waits.
+    pub fn answer_removal(&mut self, environment_id: &str, tx: &mut Tx) {
+        let loses = self.not_sent_of(environment_id);
+        if loses != self.machines.removing_loses {
+            self.machines.removing_loses = loses;
+            return;
+        }
+        self.remove_machine(environment_id, tx);
+    }
+
+    /// A question about removal that is no longer drawn is not there to be answered later: the
+    /// settings were closed on it. True when one was taken away.
+    pub(crate) fn drop_unseen_removal(&mut self) -> bool {
+        // The list of the sidebar's foot and the pairing screen draw it too.
+        let unseen = self.machines.removing.is_some() && !self.machines.open && { self.main() }
+            .is_some_and(|main| main.settings_page() != Some(Page::Environments));
+        if unseen {
+            self.machines.removing = None;
+        }
+        unseen
+    }
+
     /// What was written for a server and has not gone to it: removing it drops that.
     fn not_sent_of(&self, environment_id: &str) -> Option<String> {
-        let main = if self.machines.current.as_deref() == Some(environment_id) {
-            self.main()
-        } else {
-            self.machines.parked(environment_id)
-        };
+        let main = self.server_screen(environment_id);
         // One with no screen has it on disk only.
         let all = main.map_or_else(
             || Shelf::open(&self.store, environment_id).1,
@@ -798,15 +818,30 @@ impl App {
         if new > 0 {
             threads.push(counted(new, "new thread"));
         }
-        if stashed > 0 {
-            threads.push(counted(stashed, "stashed prompt"));
+        let mut lost = Vec::new();
+        if !threads.is_empty() {
+            lost.push(format!("what is written for {}", threads.join(", ")));
         }
-        (!threads.is_empty()).then(|| {
-            format!(
-                "Not sent, and lost: what is written for {}",
-                threads.join(", ")
-            )
-        })
+        if stashed > 0 {
+            lost.push(counted(stashed, "stashed prompt"));
+        }
+        let pulls = main.map_or_else(
+            || self.store.pull_drafts(environment_id),
+            Main::pull_drafts_now,
+        );
+        let reviews = pulls.values().filter(|draft| holds_words(draft)).count();
+        if reviews > 0 {
+            lost.push(format!("a review of {}", counted(reviews, "pull request")));
+        }
+        let issues = main.map_or(0, Main::issues_written_on);
+        if issues > 0 {
+            lost.push(format!("what is written on {}", counted(issues, "issue")));
+        }
+        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
+        if let Some(card) = main.and_then(Main::being_written_anywhere) {
+            lost.push(format!("what is typed into {card}"));
+        }
+        (!lost.is_empty()).then(|| format!("Not sent, and lost: {}", lost.join("; ")))
     }
 
     /// Forgets the server and its token on this device.
@@ -1126,6 +1161,16 @@ impl Main {
         }
         changed
     }
+}
+
+/// Whether words wait in it: a chosen verdict alone is none.
+fn holds_words(draft: &Draft) -> bool {
+    let written = |words: &str| !words.trim().is_empty();
+    written(&draft.text)
+        || draft.summary.as_deref().is_some_and(written)
+        || !draft.comments.is_empty()
+        || !draft.replies.is_empty()
+        || !draft.edits.is_empty()
 }
 
 /// "1 new thread", "2 new threads".
