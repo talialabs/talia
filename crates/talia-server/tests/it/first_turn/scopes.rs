@@ -143,7 +143,8 @@ async fn a_killed_agent_may_say_that_it_failed_before_it_is_stopped() {
     let agents = processes_in(home.path());
     let agent = agents.iter().find(is_agent).expect("the agent");
     let agent = agent.split(' ').next().expect("its id");
-    // systemctl answers once the end of the agent is stored.
+    // systemctl answers once the failure's row and, in a write of its own after
+    // it, the end of the run are stored: until then Force stop can still end it.
     let stored = home.path().join("stored");
     let gone = systemd.dir().join("units").join(&scope);
     systemd
@@ -158,10 +159,14 @@ async fn a_killed_agent_may_say_that_it_failed_before_it_is_stopped() {
         let is_stored = || {
             let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
             let database = Connection::open_with_flags(&database, flags).ok()?;
-            let query = "SELECT COUNT(*) FROM orchestration_events \
-                 WHERE event_type = 'turn-item.updated' AND payload_json LIKE '%\"failure\":{%'";
-            let count: i64 = database.query_row(query, [], |row| row.get(0)).ok()?;
-            (count > 0).then_some(())
+            let query = "SELECT \
+                 EXISTS (SELECT 1 FROM orchestration_events \
+                     WHERE event_type = 'turn-item.updated' AND payload_json LIKE '%\"failure\":{%') \
+                 AND EXISTS (SELECT 1 FROM orchestration_events \
+                     WHERE event_type = 'run.updated' \
+                     AND json_extract(payload_json, '$.status') = 'failed')";
+            let both: bool = database.query_row(query, [], |row| row.get(0)).ok()?;
+            both.then_some(())
         };
         while is_stored().is_none() {
             tokio::time::sleep(Duration::from_millis(5)).await;
