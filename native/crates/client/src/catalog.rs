@@ -239,6 +239,18 @@ impl Catalog {
         }
     }
 
+    /// Whether a message with this selection runs on the model it names, and on no other in its
+    /// place.
+    #[must_use]
+    pub fn has(&self, selection: &ModelSelection) -> bool {
+        let taken = self.taken(selection, false);
+        let found = { self.any(&selection.instance_id) }
+            .map(|provider| resolve(provider, selection.model.trim()).map(|one| &one.slug));
+        found.is_some_and(|found| {
+            taken.model == selection.model || found.is_some_and(|slug| *slug == taken.model)
+        })
+    }
+
     /// The model button's words (`ProviderModelPicker`), also for a provider that is not offered
     /// and for a model in no list. What stands in the place of a model that is gone is
     /// [`Self::taken`]'s to say, before this.

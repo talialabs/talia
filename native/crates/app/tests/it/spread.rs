@@ -975,6 +975,78 @@ fn a_chosen_model_goes_along_to_a_machine_chosen_by_hand() {
     assert!(!said(&runtime).iter().any(|one| one.contains("model")));
 }
 
+/// Each machine starts new threads with a model and an access of its own.
+fn defaults_of_their_own(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        for (machine, model, access) in [
+            ("env-desk", "claude-sonnet-5-5", "auto-accept-edits"),
+            ("env-tower", "claude-haiku-4-5", "approval-required"),
+        ] {
+            let main = main_of(app, machine);
+            let mut config = main.server_config().value().clone();
+            let model = json!({"instanceId": "claudeAgent", "model": model});
+            config["settings"]["defaultModelSelection"] = model;
+            config["settings"]["defaultRuntimeMode"] = json!(access);
+            main.set_config(&config);
+        }
+    });
+    settle(runtime);
+}
+
+fn access(runtime: &Runtime<App>) -> &'static str {
+    let main = runtime.state.main().expect("the main screen");
+    main.access().expect("an access")
+}
+
+/// Nobody chose the machine, so nothing that was shown changes with it.
+#[test]
+fn a_thread_that_load_moves_runs_with_the_model_and_the_access_that_were_shown() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    defaults_of_their_own(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    assert_eq!(access(&runtime), "auto-accept-edits");
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    refs(&mut runtime, "env-tower");
+    no_commands(&mut runtime, "env-tower");
+    let started = asked(&mut runtime, "env-tower", LAUNCH);
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    let started = &started[0].1;
+    assert_eq!(started["modelSelection"]["model"], "claude-sonnet-5-5");
+    assert_eq!(started["runtimeMode"], "auto-accept-edits");
+}
+
+/// As the web app, where that machine then says its own model and the access stays.
+#[test]
+fn a_machine_chosen_by_hand_says_its_own_model() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    defaults_of_their_own(&mut runtime);
+    run_on_tower(&mut runtime);
+    assert_eq!(model(&runtime), "claude-haiku-4-5");
+    assert_eq!(access(&runtime), "auto-accept-edits");
+}
+
+#[test]
+fn load_moves_no_thread_to_a_machine_without_its_model() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, Some("claude-sonnet-5-5"));
+    defaults_of_their_own(&mut runtime);
+    poll(&mut runtime);
+    answer(&mut runtime, "env-desk", RESOURCES, load(0.9));
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    assert_eq!(label(&runtime), "Auto balance");
+}
+
 #[test]
 fn several_chosen_models_go_along_to_the_other_machine() {
     let mut runtime = scene("spread");

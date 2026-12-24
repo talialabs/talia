@@ -92,6 +92,8 @@ pub struct Draft {
     pub row: ThreadRow,
     /// The model of the thread that was open when this one was begun.
     carried: Option<ModelSelection>,
+    /// What came along from another machine, which that of this one does not replace.
+    brought: Brought,
     pub(super) defaults: Defaults,
     /// Where it will work and from what, where the user said; else the settings and git say.
     pub(super) mode: Option<Mode>,
@@ -125,6 +127,16 @@ pub struct Draft {
     begun: u64,
     /// What was last asked of its folder, if anything.
     read_for: Option<Read>,
+}
+
+/// What a new thread was shown with on the machine it comes from.
+#[derive(Clone, Default)]
+pub(super) struct Brought {
+    /// None after a move by hand: the other machine then says its own
+    /// (`seedDraftModelSelection`).
+    pub(super) model: Option<ModelSelection>,
+    /// The web app's draft keeps it through every move.
+    pub(super) access: Option<&'static str>,
 }
 
 /// What the answers about the folder of a new thread are answers to: it is asked again once this is
@@ -210,12 +222,14 @@ impl Draft {
         self.defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
         self.no_project =
             talia_native_client::starts::without_project(config, &project.workspace_root);
-        let model = { self.defaults.model.clone() }
+        let model = { self.brought.model.clone() }
+            .or_else(|| self.defaults.model.clone())
             .or_else(|| self.carried.clone())
             .or_else(|| self.defaults.first_model.clone())
             .unwrap_or_default();
         let group = self.row.group.take();
-        self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
+        let access = self.brought.access.unwrap_or(&self.defaults.access);
+        self.row = start::draft_row(&self.row.id, project, model, access);
         self.row.group = group;
         self.hold(self.worktree.clone());
     }
@@ -266,6 +280,8 @@ pub(super) struct Placed {
     pub(super) base: Option<Ref>,
     pub(super) from_origin: Option<bool>,
     pub(super) several: Option<Vec<ModelSelection>>,
+    pub(super) carried: Option<ModelSelection>,
+    pub(super) brought: Brought,
 }
 
 impl Main {
@@ -405,6 +421,8 @@ impl Main {
             base: draft.base,
             from_origin: draft.from_origin,
             several: draft.several,
+            carried: draft.carried,
+            brought: draft.brought,
         })
     }
 
@@ -417,15 +435,19 @@ impl Main {
         placed: Placed,
         beside: Option<Direction>,
     ) -> bool {
-        if self.project(project).is_none() {
-            return false;
-        }
-        self.begin_thread(project, id.to_owned(), |main, id| {
-            main.place_arrival(id, beside)
-        });
-        let Some(draft) = self.threads.find_mut(id) else {
+        let Some(project) = self.project(project) else {
             return false;
         };
+        self.begin_thread(&project.id, id.to_owned(), |main, id| {
+            main.place_arrival(id, beside)
+        });
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) else {
+            return false;
+        };
+        (draft.carried, draft.brought) = (placed.carried, placed.brought);
+        draft.aim(&project, config, has_threads);
         (draft.route, draft.mode, draft.base) = (placed.route, placed.mode, placed.base);
         draft.from_origin = placed.from_origin;
         true
@@ -523,6 +545,7 @@ impl Main {
             return;
         };
         draft.several = None;
+        draft.brought = Brought::default();
         if let Some(carried) = carried.filter(|selection| !selection.model.is_empty()) {
             draft.carried = Some(carried);
         }
@@ -539,6 +562,7 @@ impl Main {
             let mut draft = Draft {
                 row: start::draft_row(&id, &project, ModelSelection::default(), "full-access"),
                 carried: carried.filter(|selection| !selection.model.is_empty()),
+                brought: Brought::default(),
                 defaults: Defaults::default(),
                 mode: None,
                 base: None,
@@ -599,6 +623,7 @@ impl Main {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
             (draft.worktree, draft.from_origin) = (None, None);
             draft.checkout = None;
+            draft.brought.model = None;
             draft.aim(&project, config, has_threads);
         }
         self.threads.menu = None;
@@ -1083,6 +1108,10 @@ impl Main {
                 from_origin: draft.from_origin,
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
+                brought: (
+                    draft.brought.model.as_ref().map(catalog::selection),
+                    draft.brought.access.map(str::to_owned),
+                ),
                 begun: draft.begun,
                 group: draft.row.group.as_deref().map(|it| it.group.clone()),
             });
@@ -1134,6 +1163,7 @@ impl Main {
             return;
         };
         let carried = new.carried.clone();
+        let (model, access) = new.brought.clone();
         let mode = |worktree| {
             if worktree {
                 Mode::Worktree
@@ -1144,6 +1174,10 @@ impl Main {
         let mut draft = Draft {
             row: start::draft_row(id, &project, ModelSelection::default(), "full-access"),
             carried: carried.and_then(|one| serde_json::from_value(one).ok()),
+            brought: Brought {
+                model: model.and_then(|one| serde_json::from_value(one).ok()),
+                access: access.as_deref().and_then(crate::field::known_mode),
+            },
             defaults: Defaults::default(),
             mode: new.worktree.map(mode),
             base: new.base.clone(),
