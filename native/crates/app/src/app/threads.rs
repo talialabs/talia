@@ -792,6 +792,7 @@ impl Main {
         self.draft.replace_text("");
         self.notice = None;
         self.doubts.remove(&id);
+        self.forget_gone_draft(&id);
         self.threads.menu = None;
         tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {

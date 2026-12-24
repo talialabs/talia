@@ -248,6 +248,7 @@ impl Main {
         self.draft.replace_text("");
         self.notice = None;
         self.doubts.remove(&id);
+        self.forget_gone_draft(&id);
         self.threads.menu = None;
         self.many.count += 1;
         let number = self.many.count;

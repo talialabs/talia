@@ -154,7 +154,9 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-fn file_name(thread: &str) -> String {
+/// The name of the file that keeps what is written for `thread`.
+#[must_use]
+pub fn file_name(thread: &str) -> String {
     format!("{:016x}.json", hash(thread.as_bytes()))
 }
 
@@ -203,6 +205,8 @@ pub struct Shelf {
     named: Vec<(Arc<[u8]>, String)>,
     /// What did not come back when the drafts were read.
     lost: Lost,
+    /// And that of each file, by its name.
+    gone: HashMap<String, Lost>,
 }
 
 /// What of the drafts could not be read.
@@ -224,6 +228,7 @@ impl Shelf {
             stored: HashSet::new(),
             named: Vec::new(),
             lost: Lost::default(),
+            gone: HashMap::new(),
         };
         let mut all = Vec::new();
         let mut blobs = Vec::new();
@@ -249,6 +254,11 @@ impl Shelf {
                             // for the person.
                             broken = true;
                             let _ = shelf.keep_aside(&name, &text);
+                            let gone = Lost {
+                                drafts: 0,
+                                parts: shelf.lost.parts - parts,
+                            };
+                            shelf.gone.insert(name.clone(), gone);
                         }
                         shelf.written.insert(name, text);
                         all.push(draft);
@@ -256,6 +266,11 @@ impl Shelf {
                     None => {
                         broken = true;
                         shelf.lost.drafts += 1;
+                        let gone = Lost {
+                            drafts: 1,
+                            parts: 0,
+                        };
+                        shelf.gone.insert(name.clone(), gone);
                         // Half a file is set aside at once. One that cannot be opened, or is of
                         // a later version, stays where it is until the thread's next draft.
                         let damaged = text
@@ -283,6 +298,13 @@ impl Shelf {
     #[must_use]
     pub fn lost(&self) -> Lost {
         self.lost
+    }
+
+    /// What could not be read of each file, by its name ([`file_name`]): a file that cannot be
+    /// read does not say whose it was.
+    #[must_use]
+    pub fn gone(&self) -> &HashMap<String, Lost> {
+        &self.gone
     }
 
     /// Sets a copy of the file `name`, which says `text`, aside.

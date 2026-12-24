@@ -12,6 +12,8 @@ use talia_native_client::thread::{Kind, ThreadView};
 use super::Main;
 use super::quotes::{put, written};
 
+const SHOWN: &str = "The thread shows the message that came back, so it left the field.";
+
 /// What one such message put into the field.
 pub(super) struct Part {
     id: String,
@@ -43,6 +45,8 @@ pub(super) struct CameBack {
     before: String,
     /// The field's words as the last of them left them.
     left: String,
+    /// Something in the field was in doubt before the first of them: that stays in doubt.
+    doubted: bool,
 }
 
 impl Main {
@@ -61,8 +65,9 @@ impl Main {
         }
     }
 
-    /// `part` has just been put back into a field that said `before`.
-    pub(super) fn came_back(&mut self, thread: &str, part: Part, before: String) {
+    /// `part` has just been put back into a field that said `before`, and of which it was
+    /// already not known whether it had arrived when `doubted`.
+    pub(super) fn came_back(&mut self, thread: &str, part: Part, before: String, doubted: bool) {
         let left = self.field_words(thread);
         match self.came_back.get_mut(thread) {
             // Nothing was changed since the one before.
@@ -76,6 +81,7 @@ impl Main {
                     parts,
                     before,
                     left,
+                    doubted,
                 };
                 self.came_back.insert(thread.to_owned(), kept);
             }
@@ -96,6 +102,8 @@ impl Main {
                 return;
             }
             self.take_out(thread, &part);
+            // A send that waits was of these words too.
+            self.take_back_held(thread, SHOWN);
             let words = { kept.parts.iter().map(|part| part.words.as_str()) }
                 .chain([kept.before.as_str()])
                 .filter(|words| !words.is_empty())
@@ -105,7 +113,9 @@ impl Main {
                 self.set_field_words(thread, &words);
             }
             if kept.parts.is_empty() {
-                self.drop_doubt(thread);
+                if !kept.doubted {
+                    self.drop_doubt(thread);
+                }
                 return;
             }
             kept.left = self.field_words(thread);
@@ -137,21 +147,10 @@ impl Main {
         }
     }
 
-    /// Nothing is left that could be sent a second time.
+    /// Nothing is left of what came back that could be sent a second time.
     fn drop_doubt(&mut self, thread: &str) {
-        if !self.may_have_arrived(thread) {
-            return;
-        }
-        let at = self
-            .side_parent(thread)
-            .unwrap_or_else(|| thread.to_owned());
-        let said = self.doubts.remove(&at);
-        if let Some(pane) = self.pane_of(&at) {
-            self.in_pane(pane, |main| {
-                if main.notice == said {
-                    main.notice = None;
-                }
-            });
+        if self.may_have_arrived(thread) {
+            self.forget_doubt(thread);
         }
     }
 }
