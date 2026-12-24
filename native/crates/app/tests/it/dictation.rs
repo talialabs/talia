@@ -291,14 +291,14 @@ fn return_while_recording_stops_and_sends_the_words_with_the_message() {
 }
 
 /// The open thread's id and another's.
-fn two_threads(runtime: &Runtime<App>) -> (String, String) {
+pub(crate) fn two_threads(runtime: &Runtime<App>) -> (String, String) {
     let main = main_of(runtime);
     let first = main.thread_id().expect("a thread").to_owned();
     let second = main.view.shell.threads.iter().find(|one| one.id != first);
     (first, second.expect("another").id.clone())
 }
 
-fn open(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn open(runtime: &mut Runtime<App>, thread: &str) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_thread(thread);
     settle(runtime);
@@ -2286,7 +2286,7 @@ fn every_look_for_microphones_says_what_came_of_it() {
 }
 
 /// Where the element with this key is drawn: x, y, width and height.
-fn drawn(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+pub(crate) fn drawn(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
     let elements = runtime.elements();
     let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
     found.map(|one| one.rect)

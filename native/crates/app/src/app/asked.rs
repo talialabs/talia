@@ -137,6 +137,8 @@ impl Main {
 
     /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
     pub fn pick(&mut self, value: &str, now: Millis) {
+        // What is written about a quote belongs to its chip, as before a question comes.
+        self.close_comment();
         let (Some(asked), Some(mut answer)) = (self.question(), self.answer()) else {
             return;
         };
@@ -147,6 +149,7 @@ impl Main {
         if ask.responding {
             return;
         }
+        let typed = answer.custom.trim().to_owned();
         requests::toggle(question, &mut answer, value);
         let id = question.id.clone();
         let one = question.multi_select != Some(true);
@@ -155,6 +158,17 @@ impl Main {
         }
         self.draft.replace_text("");
         self.advance_at = one.then_some(now + ADVANCE_AFTER);
+        // The choice takes the place of the words, which are the person's all the same.
+        if !typed.is_empty() {
+            self.append_to_draft(&typed);
+            self.say_set_aside();
+        }
+    }
+
+    /// Half an answer has made way for a choice, and waits with the message.
+    pub(super) fn say_set_aside(&mut self) {
+        let after = "It will be back in the composer once the question is answered.";
+        self.notify(Notice::info("Your typed text was set aside").text(after));
     }
 
     /// To the next question, or sends the answers after the last one.
