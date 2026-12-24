@@ -367,7 +367,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Escape => {
-            if !back(app, tx)
+            // A held key says its press again, which neither steps back nor closes, as in the web
+            // app.
+            if !tx.key_repeat()
+                && !back(app, tx)
                 && let Some(main) = app.main_mut()
             {
                 close(main, tx);
