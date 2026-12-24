@@ -434,6 +434,10 @@ impl Look {
         }
     }
 
+    pub(crate) fn is_dark(&self) -> bool {
+        self.ground.dark
+    }
+
     /// The sidebar's open row.
     pub(crate) fn open_face(&self, row: El) -> El {
         match &self.finishes {
