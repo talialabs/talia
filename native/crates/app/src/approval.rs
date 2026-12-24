@@ -5,7 +5,10 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
@@ -650,9 +653,33 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .min_w(0.0)
     });
 
+    // Left and Right go from one of these to the next, and round (`onActionsKeyDown` of the web
+    // app); switched off, none of them takes the keyboard.
+    let mut stops = Vec::new();
+    if !off {
+        let there = [
+            ("session", session.is_some()),
+            ("more", others.is_some()),
+            ("decline", decline.is_some()),
+            ("approve", primary.is_some()),
+        ];
+        stops.extend(there.iter().filter(|one| one.1).map(|one| one.0));
+    }
+    // Names this card alone: the same buttons can stand in another pane, or on a card above.
+    let around = pane_view::way_back(main, &format!("answers:{request}"));
+    let scope = around.clone();
+    let arrows = move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let to = tx.focused().and_then(|here| beside(&stops, here, event));
+        if let Some(to) = to {
+            tx.focus_in(scope.as_str(), to, true);
+        }
+        to.is_some()
+    };
+
     col().key("decide").gap(8.0).children(more).child(
         row()
-            .key("answers")
+            .key(around)
+            .on_key(arrows)
             .flex_wrap()
             // In a narrow pane what does not fit goes on at the right.
             .justify_end()
@@ -677,6 +704,18 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
                     .children(primary),
             ),
     )
+}
+
+/// The button that Left or Right goes to from the one with the keyboard.
+fn beside(stops: &[&'static str], here: &str, event: &KeyEvent) -> Option<&'static str> {
+    let by = match event.key {
+        Key::Right => 1,
+        Key::Left => stops.len().checked_sub(1)?,
+        _ => return None,
+    };
+    let at = stops.iter().position(|one| *one == here)?;
+    let to = stops.get((at + by) % stops.len()).copied();
+    to.filter(|_| event.mods == Mods::NONE && stops.len() > 1)
 }
 
 /// `by_key` is when a key pressed the button and how far apart the presses of a double click are.

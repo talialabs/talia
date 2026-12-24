@@ -101,6 +101,10 @@ What `native/` does with a thread. The layout of the workspace is in
   the buttons below a question are others for each part. After a choice made by key the keyboard
   is on the next part's choice, as in the web app. The pointer is not held back.
   `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
