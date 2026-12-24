@@ -3042,6 +3042,11 @@ Missing or not tried:
   at that moment is not known, so nothing is said of it.
 - One press restarts at once when no agent stops by it; else the question is asked, with "When they are done": the app restarts once
   no agent has worked for five seconds.
+- A restart that waited (`presence.rs`, `App::restart_that_waited`) begins only when somebody is there: the screen is not locked,
+  the computer was touched within 50 seconds (`rune::system_idle_time`; displays sleep after a minute at the earliest) but not
+  within the last five, no menu, list or dialog is open, no field but a message's has the keyboard, and nothing is dictated. Behind a
+  locked or sleeping screen a Mac gives a window no frame, and `swap` takes a version without one for broken. Where that
+  happens all the same, `Failure::Unseen` says so and does not blame the version.
 - `withdrawn` in a version's folder: it is skipped, taken back when it was fetched already, and asked for once more right
   before the swap. For the version that runs it is only said.
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
@@ -3065,6 +3070,8 @@ Missing or not tried:
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
   last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
+  This app's own restart then waits for a free moment, as above. Whoever agreed that agents are interrupted and has left
+  meanwhile is taken not to have meant the agents that began since: then it waits for those too.
 - What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
   updating already. With nothing else to do there is no arrow; the About page has the command to copy.
 - A run presses what the pages press (`Main::update_all_providers`, `start_server_update`, `restart_now`), so there is one
