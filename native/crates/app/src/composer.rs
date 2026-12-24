@@ -22,6 +22,7 @@ use crate::app::continuation::Resume;
 use crate::app::dictation::Phase;
 use crate::app::missing_folder::MISSING;
 use crate::app::pasted::Place;
+use crate::app::right::Surface;
 use crate::app::threads::Stage;
 use crate::app::{App, Main, PaneId};
 use crate::dialogs;
@@ -56,6 +57,28 @@ pub fn focus(main: &Main, tx: &mut Tx) {
     });
     let field = field.flatten().unwrap_or_else(|| FIELD.to_owned());
     tx.focus_when_shown_in(main.keyboard_key(), field, false);
+}
+
+/// Follows a link. One to a thread gives that thread the keyboard, as the web app does when it opens
+/// a thread, also where it is open in another pane: Rune leaves the caret where it was when a link
+/// is pressed, and the next key would be for the thread that was left. Where that thread has no
+/// field to write in, the caret is nowhere ([`pane_view::note_link`]).
+pub(crate) fn follow<T>(main: &mut Main, tx: &mut Tx, link: impl FnOnce(&mut Main) -> T) -> T {
+    // The conversation there. What else is open beside one, as a pull request, is none.
+    let shown = |main: &Main| match main.surface() {
+        Some(Surface::Side(chat)) => Some(chat.clone()),
+        Some(_) => None,
+        None => main.thread_id().map(str::to_owned),
+    };
+    let at = |main: &Main| main.with_pane(main.keyboard_pane(), shown).flatten();
+    let before = at(main);
+    let done = link(main);
+    let now = at(main);
+    if now.is_some() && now != before {
+        focus(main, tx);
+        main.left_by_link = true;
+    }
+    done
 }
 
 /// The same after something was done to a thread of any server: the shown one's field has it.
