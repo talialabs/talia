@@ -296,6 +296,8 @@ mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod short_list;
+mod short_list_scenes;
 mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
@@ -887,6 +889,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    app::news::drawing(app);
     // The Mac's alone, and in full screen they are the system's.
     if cfg!(target_os = "macos") {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
@@ -1007,7 +1010,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
-    drag_view::takes_rows(row())
+    let window = drag_view::takes_rows(row());
+    // News of the threads move their list, and nothing the pointer may be over.
+    let window = app.news.places.window(window);
+    window
         // A press anywhere is the person's own: what it moves in the list takes a press at once.
         .on_any_press(|app: &mut App, _, at: PointerEvent, tx: &mut Tx| {
             let (clock, interval) = (tx.clock(), tx.double_click_interval());

@@ -7,6 +7,7 @@ use talia_native_client::shell::ThreadRow;
 
 use crate::app::glance::Marks;
 use crate::app::row_layout::{Edit, NEW_SPACER, RowItem, line_name};
+use crate::app::short_list;
 use crate::app::{App, Main};
 use crate::appearance_view::back;
 use crate::icons;
@@ -764,13 +765,13 @@ pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
                 main.toggle_row_editor();
             }
         });
-    let head = setting(
-        look,
-        "Sidebar thread rows",
-        "Choose what sidebar thread cards show, and where.",
-        reset,
-        vec![customize],
-    );
+    let about = if short_list::on(main) {
+        "Choose what sidebar thread cards show, and where. The short thread list, which is on, \
+         does not use this."
+    } else {
+        "Choose what sidebar thread cards show, and where."
+    };
+    let head = setting(look, "Sidebar thread rows", about, reset, vec![customize]);
     let editor = open.then(|| editor(look, app, main, &layout));
     col()
         .key("appearance-rows")

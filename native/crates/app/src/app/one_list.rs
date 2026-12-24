@@ -15,7 +15,8 @@ use talia_native_client::time::Millis;
 
 use super::folders;
 use super::settings::Page;
-use super::thread_groups::Entry;
+use super::short_list;
+use super::thread_groups::{Entry, Grouped};
 use super::threads::drafts::DraftRow;
 use super::tidy::{shelves, working_shelf};
 use super::{App, Main, Screen};
@@ -307,22 +308,36 @@ impl App {
         chosen.map(|group| group.label).collect()
     }
 
-    /// The list, with `main` the shown server's screen.
-    pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
+    /// Whether the list, narrowed as it is, has a row for a thread of a server.
+    pub(crate) fn in_scope_of<'a>(
+        &'a self,
+        main: &'a Main,
+    ) -> impl Fn(&str, &ThreadRow) -> bool + 'a {
         let current = self.shown_server();
         let narrowed = self.narrowed(main);
-        let shown = |server: &str, row: &ThreadRow| {
+        move |server, row| {
             let screen = if server == current {
                 Some(main)
             } else {
                 self.server_screen(server)
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
-        };
+        }
+    }
+
+    /// The list, with `main` the shown server's screen.
+    pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
+        let shown = self.in_scope_of(main);
         let shelved = working_shelf(main);
         let listed = self.grouped_list(main, shown, |listed| {
             self.dragging.arrange(listed, shelved);
         });
+        self.as_listed(main, listed)
+    }
+
+    /// The rows as the sidebar draws them, whatever their order.
+    pub(crate) fn as_listed(&self, main: &Main, listed: Vec<Grouped>) -> Vec<Listed> {
+        let current = self.shown_server();
         let names = self.project_names(main);
         let mut ids: HashMap<&str, usize> = HashMap::new();
         for (_, row, ..) in &listed {
@@ -373,6 +388,9 @@ impl App {
     /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
     /// shelf left out (`orderedThreadKeys`).
     fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
+        if short_list::on(main) {
+            return self.short_list(main).stops();
+        }
         // Not those a closed group hides.
         let mut hidden: HashSet<String> = HashSet::new();
         for section in [Section::Active, Section::Snoozed, Section::Settled] {
@@ -431,7 +449,10 @@ impl App {
             return RowHints::default();
         };
         // With several servers, groups or folders the jump goes by the list as it is drawn.
-        let by_list = self.several_servers() || self.lists_groups() || self.lists_folders();
+        let by_list = self.several_servers()
+            || self.lists_groups()
+            || self.lists_folders()
+            || short_list::on(main);
         let stops: Vec<(Arc<str>, String)> = if by_list {
             let stops = self.stops(main, &self.one_list(main)).into_iter();
             stops.map(|(_, server, id)| (server, id)).collect()
@@ -573,7 +594,7 @@ impl App {
             .then(|| self.one_list(main))
             .and_then(|list| {
                 let row = list.into_iter().find(|it| !it.there && it.row.id == open);
-                row.map(|it| it.key)
+                row.map(|it| [self.rows.key_of(&it.key), self.rows.next_key_of(&it.key)])
             });
         let seen = (
             server.to_owned(),
@@ -583,10 +604,13 @@ impl App {
         );
         self.machines.opened_row = Some(seen);
         // What the pointer is on was just pressed, and stays under it.
-        if let Some(key) = key
+        if let Some([key, next]) = key
             && !tx.is_hovered(&key)
         {
             tx.scroll_into_view_in("sidebar", key);
+            // What this very moment brings may take the row across the others: only one of the two
+            // is in the list then.
+            tx.scroll_into_view_in("sidebar", next);
         }
     }
 
@@ -603,9 +627,9 @@ impl App {
         let rows: Vec<Listed> = rows.collect();
         let last = if rows.len() < count {
             // The row that shows more of them.
-            Some("settled-more".to_owned())
+            Some(self.rows.key_of("settled-more"))
         } else {
-            rows.last().map(|it| it.key.clone())
+            rows.last().map(|it| self.rows.key_of(&it.key))
         };
         if let Some(last) = last {
             tx.scroll_into_view_in("sidebar", last);

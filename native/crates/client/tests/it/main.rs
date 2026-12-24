@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod approval_text;
+mod asked;
 mod broadcast;
 mod comment_help;
 mod composer_tokens;
@@ -13,14 +14,17 @@ mod glance;
 mod group_drag;
 mod group_icon;
 mod groups;
+mod inbox;
 mod keys;
 mod mcp_frame;
 mod merged;
 mod order;
 mod pull_sharing;
 mod raw_audio;
+mod remote;
 mod remote_open;
 mod returns;
+mod short_drag;
 #[cfg(unix)]
 mod snapshot;
 #[cfg(unix)]
