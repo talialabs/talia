@@ -9,6 +9,7 @@ use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::notices::undo::{Claim, Done};
+use talia_native_client::shell::order::{Step, Told};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
@@ -203,10 +204,64 @@ impl Main {
             return;
         }
         let command = self.new_id("command");
-        let Some(payload) = action.command(&command, thread) else {
+        let payload = match action {
+            RowAction::Pin => Some(self.pin_on_top(&command, thread)),
+            _ => action.command(&command, thread),
+        };
+        let Some(payload) = payload else {
             return;
         };
-        self.send_row_action(&row, action, payload);
+        self.send_row_action(&row, action, payload, |_, _| {});
+    }
+
+    /// Pins the thread above all others (`pinThread` without a key).
+    fn pin_on_top(&self, command: &str, thread: &str) -> Value {
+        match self.key_above_pins(thread) {
+            Some(key) => actions::pin_at(command, thread, &key),
+            None => actions::pin(command, thread),
+        }
+    }
+
+    /// Tells the server one step of a drop. What the row's menu does too is done as from there, so
+    /// that it can be undone and an open thread that is settled gives way; nothing is asked first.
+    /// `then` hears whether the server took it.
+    pub(in crate::app) fn send_drop_step(
+        &mut self,
+        step: &Step,
+        then: impl FnOnce(&mut Self, bool) + 'static,
+    ) {
+        let action = match &step.told {
+            Told::Unpin => Some(RowAction::Unpin),
+            Told::Settle => Some(RowAction::Settle),
+            Told::Unsettle => Some(RowAction::Unsettle),
+            Told::Unsnooze => Some(RowAction::Wake),
+            Told::Pin(_) | Told::PinTop => Some(RowAction::Pin),
+            Told::PinnedKey(_) | Told::ActiveKey(_) | Told::Group(_) => None,
+        };
+        let command = self.new_id("command");
+        let row = self.listed(&step.thread).map(Arc::clone);
+        if let Some((action, row)) = action.zip(row) {
+            let payload = match &step.told {
+                Told::PinTop => self.pin_on_top(&command, &step.thread),
+                _ => step.command(&command),
+            };
+            self.send_row_action(&row, action, payload, then);
+            return;
+        }
+        if matches!(step.told, Told::PinnedKey(_)) {
+            self.forget_undo(&step.thread, &[Claim::Pin]);
+        }
+        let failed = step.failed();
+        self.call(
+            Call::command(step.command(&command)),
+            move |main, answer| {
+                let taken = answer.is_ok();
+                if let Err(refusal) = answer {
+                    main.notify(Notice::error(failed).text(refusal.text));
+                }
+                then(main, taken);
+            },
+        );
     }
 
     /// Archives a thread the user has said yes to.
@@ -216,7 +271,7 @@ impl Main {
         };
         let command = self.new_id("command");
         if let Some(payload) = RowAction::Archive.command(&command, thread) {
-            self.send_row_action(&row, RowAction::Archive, payload);
+            self.send_row_action(&row, RowAction::Archive, payload, |_, _| {});
         }
     }
 
@@ -228,7 +283,7 @@ impl Main {
         };
         let command = self.new_id("command");
         if let Some(payload) = RowAction::Unpin.command(&command, thread) {
-            self.send_row_action(&row, RowAction::Unpin, payload);
+            self.send_row_action(&row, RowAction::Unpin, payload, |_, _| {});
         }
     }
 
@@ -245,7 +300,7 @@ impl Main {
         };
         let command = self.new_id("command");
         let payload = actions::snooze(&command, thread, &until);
-        self.send_row_action(&row, RowAction::Snooze, payload);
+        self.send_row_action(&row, RowAction::Snooze, payload, |_, _| {});
     }
 
     /// The user has read that it woke: it is told as seen, which is all the word goes by.
@@ -274,7 +329,14 @@ impl Main {
         (self.threads.parting.as_ref()).is_some_and(|it| it.thread == thread)
     }
 
-    fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
+    /// `then` hears whether the server took it.
+    fn send_row_action(
+        &mut self,
+        row: &Arc<ThreadRow>,
+        action: RowAction,
+        payload: Value,
+        then: impl FnOnce(&mut Self, bool) + 'static,
+    ) {
         // Whether the open thread leaves the list. One of a server that is not shown is not open
         // in the window.
         let leaves = matches!(
@@ -311,7 +373,11 @@ impl Main {
             (main.threads.bringing_back).retain(|(one, does)| *one != id || *does != action);
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
+            then(main, !failed);
             if failed {
+                if action == RowAction::Pin {
+                    main.forget_pin(&id);
+                }
                 main.threads.parting.take_if(|it| it.thread == id);
                 return;
             }
@@ -508,6 +574,11 @@ impl App {
             return;
         };
         let after = self.listed_after(main, &parting.thread);
+        self.go_on_to(after);
+    }
+
+    /// Where the user goes from the open thread that was just told to leave the list.
+    pub(in crate::app) fn go_on_to(&mut self, after: Option<Vec<(Arc<str>, String)>>) {
         let parting = self
             .main_mut()
             .and_then(|main| main.threads.parting.as_mut());
