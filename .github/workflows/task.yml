@@ -7,12 +7,13 @@ name: Task
 
 on:
   push:
-    branches: ["ci-task/**"]
+    # `rewrite` is where every commit lands: each push there is a complete run of the commit itself.
+    branches: [rewrite, "ci-task/**"]
 
 concurrency:
   group: task-${{ github.ref }}
-  # A commit of `next`: the run that has begun is finished, and of those that wait only the newest stays.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/ci-task/next' }}
+  # A commit of `rewrite`: the run that has begun is finished, and of those that wait only the newest stays.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/ci-task/next' }}
 
 permissions:
   contents: read
