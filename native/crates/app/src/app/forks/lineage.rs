@@ -34,7 +34,7 @@ pub struct State {
     more: Option<(String, usize)>,
     /// What is under way, and for which thread.
     busy: Option<(String, Busy)>,
-    /// The thread whose "Lineage actions" are open.
+    /// The thread whose menu of "Lineage actions" is up.
     actions: Option<String>,
     /// The relatives the list does not have, by id.
     named: HashMap<String, Named>,
@@ -136,7 +136,7 @@ pub struct Section {
     pub shown: usize,
     pub folded: bool,
     pub merge: Option<Merge>,
-    /// "Lineage actions" is there, and whether it is open and busy.
+    /// "Lineage actions" is there, and whether its menu is up and whether it is busy.
     pub actions: Option<(bool, bool)>,
     /// The thread's subagents.
     pub agents: Agents,
@@ -215,7 +215,7 @@ impl Main {
             folded: state.folded,
             merge,
             actions: disconnects.then(|| {
-                let open = state.actions.as_deref() == Some(&thread.id);
+                let open = state.actions.as_deref() == Some(&thread.id) && busy.is_none();
                 (open, busy.is_some())
             }),
         })
@@ -380,6 +380,19 @@ impl Main {
         } else {
             thread
         };
+    }
+
+    pub fn close_lineage_actions(&mut self) {
+        self.forks.lineage.actions = None;
+    }
+
+    /// Whether the menu of "Lineage actions" is up for the open thread.
+    #[must_use]
+    pub fn lineage_menu_up(&self) -> bool {
+        // Asked first: the section is much to put together.
+        let asked = self.forks.lineage.actions.is_some();
+        let actions = || self.lineage().and_then(|section| section.actions);
+        asked && actions().is_some_and(|(open, _)| open)
     }
 
     /// "Merge back": hands what the fork did to the thread it came from, and goes there.

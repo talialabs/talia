@@ -67,6 +67,14 @@ pub(crate) fn lineage(app: &mut App, dark: bool) {
     related(app, dark, "t2");
 }
 
+/// With the menu of "Lineage actions" up.
+pub(crate) fn lineage_menu(app: &mut App, dark: bool) {
+    lineage(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.lineage_actions();
+    }
+}
+
 /// The same, where the parent has been archived: the list does not have it.
 pub(crate) fn lineage_unlisted(app: &mut App, dark: bool) {
     related(app, dark, "put-away");

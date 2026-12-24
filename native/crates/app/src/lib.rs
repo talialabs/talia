@@ -1005,6 +1005,14 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
+    // The card's own menu, whose press is of the pane the card is of.
+    if let Some(talk) = talk.filter(|_| expanded) {
+        let mut card = Vec::new();
+        main.with_pane(talk, |main| {
+            forks_view::lineage_menu(app, main, dark, &mut card);
+        });
+        menus.extend(card.into_iter().map(|menu| pane_view::own(talk, menu)));
+    }
     if expanded {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
