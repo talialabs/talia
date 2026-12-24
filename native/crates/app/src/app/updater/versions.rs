@@ -341,8 +341,9 @@ impl App {
         };
         let mut changed = update.refused != refusal;
         update.refused.clone_from(&refusal);
-        // Whoever has just pressed is told again.
-        let pressed = changed && refusal.is_some() && (state.preparing || state.asking);
+        // Whoever has just pressed, or waits, is told again.
+        let waits = state.preparing || state.asking || state.versions.waits.is_some();
+        let pressed = changed && refusal.is_some() && waits;
         if refusal.is_some() && !state.preparing {
             changed |= state.versions.waits.take().is_some();
             changed |= std::mem::take(&mut state.asking);
