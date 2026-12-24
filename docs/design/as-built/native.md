@@ -2363,9 +2363,9 @@ wrote into a message's words: those come back as the conversation shows them.
 
 It saves what was typed and closes the settings, as in the web app: `close_settings`
 sends it (`Main::commit_typed`), since a field that is taken down with the keyboard in
-it is never told that it was left. Only fields of days take it back and stay. Unlike the
-web app, what a server runs (a provider's binary, launch arguments, a local command and
-its arguments) is taken back too.
+it is never told that it was left. Fields of days take it back and stay. Unlike the web
+app, so do how many skipped runs are kept (the rest is deleted) and what a server runs (a
+provider's binary, launch arguments and ACP agent, a local command and its arguments).
 
 ## A side chat's field
 

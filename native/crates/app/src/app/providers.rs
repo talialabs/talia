@@ -212,7 +212,7 @@ fn fields_of(driver: &str) -> &'static [Field] {
 /// typed in them goes only by Return or by leaving the field.
 #[must_use]
 pub fn is_run(key: &str) -> bool {
-    ["binaryPath", "commandPath", "launchArgs"].contains(&key)
+    ["binaryPath", "commandPath", "launchArgs", "agentId"].contains(&key)
 }
 
 fn secrets_of(driver: &str) -> impl Iterator<Item = &'static Field> {
@@ -1406,7 +1406,14 @@ impl Main {
         }
         let mut blocked = false;
         self.edit_shown(|entry, editor| {
+            // The variables go once: a secret that went is no longer in its field.
+            let secret = |row: &RowDraft| row.sensitive && !row.value.text.is_empty();
+            let with_secrets = editor.rows.iter().any(secret);
+            let typed = editor.rows.iter().any(RowDraft::is_typed);
             blocked = !write_typed_secrets(entry, editor);
+            if typed && !with_secrets {
+                blocked |= !send_rows(entry, editor);
+            }
             if editor.name.text != text_of(&editor.seen, "displayName") {
                 providers::set_name(entry, &editor.name.text);
             }
@@ -1417,9 +1424,6 @@ impl Main {
                 if let Some((_, edit)) = edit.filter(|(_, edit)| edit.text != saved) {
                     providers::set_field(entry, field, &edit.text);
                 }
-            }
-            if editor.rows.iter().any(RowDraft::is_typed) {
-                send_rows(entry, editor);
             }
         });
         if blocked {

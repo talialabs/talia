@@ -324,8 +324,7 @@ impl Main {
         self.upkeep.drafts[field.at()].typed = true;
     }
 
-    /// Whether something is typed that is not saved: Escape then takes it back instead of closing
-    /// the page.
+    /// Whether something is typed that is not saved.
     #[must_use]
     pub fn has_typed(&self, field: Field) -> bool {
         self.upkeep.drafts[field.at()].typed

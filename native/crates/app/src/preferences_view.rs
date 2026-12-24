@@ -505,11 +505,11 @@ fn commit(app: &mut App, one: &'static Setting) {
     }
 }
 
-/// Escape saves what was typed and closes the page, as leaving a field does. Only the days until a
-/// thread settles are taken back by it, and the page stays (`AutoSettleDaysInput`).
+/// Escape in a text saves what was typed and closes the page, as leaving a field does. A number is
+/// taken back and the page stays: the days until a thread settles as in the web app
+/// (`AutoSettleDaysInput`), and how many skipped runs are kept because the rest is deleted.
 fn reverted(app: &mut App, one: &'static Setting, event: &KeyEvent) -> bool {
     event.key == Key::Escape
-        && one.id == "days-before-auto-settle"
         && app
             .main_mut()
             .is_some_and(|main| main.revert_setting(one.id))

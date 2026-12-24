@@ -214,6 +214,28 @@ fn a_typed_variable_is_masked_sent_once_and_never_shown() {
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowName(id)), "PASS");
 }
 
+/// The value first, then the name: leaving the value saved nothing, for it had no name yet.
+#[test]
+fn escape_after_the_name_of_a_typed_variable_sends_its_value() {
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let id = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
+    type_in(&mut runtime, &format!("provider-var-name-{id}"), "PASS");
+    let sent = calls_made(&runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(calls_made(&runtime), sent + 1);
+    let (_, payload) = asked(&runtime);
+    let all = &payload["providerInstanceMutation"]["instance"]["environment"];
+    assert_eq!(
+        all[2],
+        json!({"name": "PASS", "value": TYPED, "sensitive": true})
+    );
+}
+
 /// Picks an entry of the select that is open.
 fn pick(runtime: &mut Runtime<App>, select: &str, words: &str) {
     press(runtime, &format!("{select}-trigger"));

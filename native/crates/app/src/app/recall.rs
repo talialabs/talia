@@ -28,6 +28,8 @@ struct Loading {
     caret: (usize, usize),
     /// The oldest row then.
     oldest: Option<String>,
+    /// The client is at it: the page before this one had failed, and that is no answer to this.
+    begun: bool,
 }
 
 impl Main {
@@ -38,7 +40,12 @@ impl Main {
             return false;
         };
         let words = self.draft_words();
-        if !self.may_recall() || !words.is_empty() && self.recalled(&thread, &words).is_none() {
+        // Over a selection the arrows are the field's.
+        let (start, end) = self.draft.range();
+        if start != end
+            || !self.may_recall()
+            || !words.is_empty() && self.recalled(&thread, &words).is_none()
+        {
             return false;
         }
         let older = self.thread().map(|thread| thread.older);
@@ -64,6 +71,7 @@ impl Main {
             words,
             caret: self.draft.range(),
             oldest: self.oldest_row(),
+            begun: older != Some(Older::Failed),
         });
         true
     }
@@ -86,11 +94,22 @@ impl Main {
             return;
         };
         if self.thread_id() != Some(&loading.thread) {
+            // Its field has lost the keyboard to this one.
+            if self.is_front() {
+                self.recall.loading = None;
+            }
             return;
         }
         let older = self.thread().map(|thread| thread.older);
-        let came = self.oldest_row() != loading.oldest;
-        if !came && !matches!(older, Some(Older::None | Older::Failed)) {
+        let over = match older {
+            Some(Older::None) => true,
+            Some(Older::Failed) => loading.begun,
+            _ => false,
+        };
+        if self.draft.focused && self.oldest_row() == loading.oldest && !over {
+            if let Some(loading) = &mut self.recall.loading {
+                loading.begun |= older == Some(Older::Loading);
+            }
             return;
         }
         let same = self.draft.focused
@@ -109,7 +128,8 @@ impl Main {
         Some(first.id.clone())
     }
 
-    /// Not over a question's answer, nor while something goes with the message.
+    /// Not over a question's answer, nor while something goes with the message or words are
+    /// dictated into it.
     fn may_recall(&self) -> bool {
         let coming = self.thread_id().map_or(0, |id| self.pictures_coming(id));
         self.question().is_none()
@@ -117,6 +137,7 @@ impl Main {
             && self.pictures().is_empty()
             && self.files().is_empty()
             && coming == 0
+            && !self.dictation_under_way()
     }
 
     fn recalled(&self, thread: &str, words: &str) -> Option<&Position> {

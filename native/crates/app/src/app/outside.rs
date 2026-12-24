@@ -137,6 +137,9 @@ pub struct State {
     awaited: Option<Awaited>,
     /// A call whose answer opens something is under way.
     calling: bool,
+    /// A linked thread that is not in the list and is there, with the link's prompt. It is opened
+    /// from the tick: an answer runs in the pane that asked, whatever pane has the thread.
+    found: Option<(String, Option<Linked>)>,
     /// The time of the last wake-up, for what a press on a message of a link stamps.
     now: Millis,
     /// The message that asks about a link, while it stands.
@@ -608,10 +611,13 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let (mut changed, mut awaited_due) = app
         .main_mut()
         .map_or((false, None), |main| main.awaited_tick(now));
-    // A folder opened on a server that has lost the keyboard since comes up there, and takes it.
+    if let Some(main) = app.main_mut() {
+        changed |= main.open_found();
+    }
+    // What is opened on a server that has lost the keyboard since comes up there, and takes it.
     let mut listed = None;
     for (server, main) in app.machines.parked_mut() {
-        if main.awaited_is_listed() {
+        if main.awaited_is_listed() || main.outside.found.is_some() {
             listed = Some(server.to_owned());
             continue;
         }
@@ -622,6 +628,7 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     if let Some(server) = listed {
         app.open_there(&server, tx, |main| {
             main.open_awaited();
+            main.open_found();
         });
         changed = true;
     }
@@ -1059,20 +1066,31 @@ impl Main {
         let named = link.threads.clone();
         let asked = json!({"threadIds": named});
         let call = Call::read("orchestration.getThreadLinkMetadata", asked);
+        self.outside.calling = true;
         self.call(call, move |main, answer| {
+            main.outside.calling = false;
             let thread = match answer {
                 Ok(found) => named.into_iter().find(|id| found.get(id).is_some()),
                 // The thread itself says what is wrong.
                 Err(_) => named.into_iter().next(),
             };
             match thread {
-                Some(thread) => main.show_thread(thread, linked),
+                Some(thread) => main.outside.found = Some((thread, linked)),
                 None => {
                     let why = "This thread is no longer available.";
                     main.notify(Notice::error("Could not open the link").text(why));
                 }
             }
         });
+    }
+
+    /// True when there was one.
+    fn open_found(&mut self) -> bool {
+        let Some((thread, linked)) = self.outside.found.take() else {
+            return false;
+        };
+        self.show_thread(thread, linked);
+        true
     }
 
     fn show_thread(&mut self, thread: String, prompt: Option<Linked>) {
