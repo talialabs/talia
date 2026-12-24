@@ -350,8 +350,42 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_project_folders(&self, kept: &Kept) -> io::Result<()> {
-        self.make_folder()?;
+        let _held = self.hold_choices()?;
         let kept = talia_json::stringify(&serde_json::json!(kept));
-        std::fs::write(self.folder().join(FILE), kept)
+        self.put_private(FILE, kept.as_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folders_are_not_written_in_place_nor_over_half_a_file() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        let file = folder.path().join(FILE);
+        let half = r#"{"order":["mi"#;
+        std::fs::write(&file, half).expect("written");
+        let kept = Kept {
+            order: vec!["a".to_owned()],
+            ..Kept::default()
+        };
+        store.keep_project_folders(&kept).expect("kept");
+        let aside = folder.path().join("project-folders.json.bad");
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+        // A second name of the same file sees only what is written into it.
+        let held = folder.path().join("held");
+        std::fs::hard_link(&file, &held).expect("a link");
+        let before = std::fs::read(&held).expect("read");
+        store.keep_project_folders(&Kept::default()).expect("kept");
+        assert_eq!(std::fs::read(held).expect("read"), before);
+        assert_eq!(store.project_folders(), Kept::default());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(file).expect("there").permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
     }
 }

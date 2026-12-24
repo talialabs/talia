@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use serde::de::IgnoredAny;
 
 use crate::store::Store;
+use crate::unsent::write_private;
 
 impl Store {
     /// Held from the reading of a file to its writing, against another running app. Freed when
@@ -39,6 +40,13 @@ impl Store {
             .inspect_err(|_| {
                 let _ = std::fs::remove_file(&new);
             })
+    }
+
+    /// [`Store::put_file`] of a file that only its owner may read. To be called with
+    /// [`Store::hold_choices`].
+    pub(crate) fn put_private(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        before_replacing(&self.folder().join(name))?;
+        write_private(self.folder(), name, bytes)
     }
 
     /// [`Store::put_file`] of a choice that holds on every server.
