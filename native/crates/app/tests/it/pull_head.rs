@@ -448,7 +448,9 @@ fn finish_review_opens_the_review_at_the_button_with_its_field_ready() {
         "the field is at {top} and {high} high, the button at {button:?}"
     );
     assert_eq!(runtime.find("pull-finish-review"), Some(button));
-    assert_eq!(keyboard(&runtime), "pull-draft");
+    // The keyboard is on what the field is made of, inside it.
+    let inside = |one: rune::ElementInfo| one.focused && one.path.contains("pull-draft");
+    assert!(runtime.elements().into_iter().any(inside));
     runtime.key(KeyEvent::from(Key::Text("!".to_owned())));
     settle(&mut runtime);
     assert_eq!(summary(&runtime), "Fine!");
