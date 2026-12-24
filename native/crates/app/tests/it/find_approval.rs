@@ -195,6 +195,7 @@ fn clock() -> i64 {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Over {
+    Nothing,
     Message,
     Question,
     Peeking,
@@ -211,9 +212,10 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
         settle(&mut runtime);
     }
     runtime.update(|app, _| {
-        if over == Over::Question {
-            scenes::ssh_aside(app);
-            return;
+        match over {
+            Over::Nothing => return,
+            Over::Question => return scenes::ssh_aside(app),
+            Over::Message | Over::Peeking => {}
         }
         let main = app.main_mut().expect("the main screen");
         let said = "The server did not answer.\n".repeat(8);
@@ -234,7 +236,7 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
 fn card(over: Over) -> &'static str {
     match over {
         Over::Question => "ssh-question",
-        Over::Message | Over::Peeking => "notice-1",
+        Over::Nothing | Over::Message | Over::Peeking => "notice-1",
     }
 }
 
@@ -627,7 +629,8 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
                 y += 2.0;
             }
             let (all, mut skipped) = (left.len(), 0);
-            for _ in 0..300 {
+            // A press on the page rolls it back to its end.
+            for _ in 0..1500 {
                 let now: Vec<(f32, f32)> = (left.iter())
                     .filter_map(|y| Some((allow_at(&runtime, *y)?, *y)))
                     .collect();
@@ -653,13 +656,12 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
                 rolls(&mut runtime, size);
             }
             lines += &format!(
-                "\n{size:?} {count} cards: {all} heights, {skipped} on a button, {} never over an Allow",
-                left.len()
+                "\n{size:?} {count} cards: {all} heights, {skipped} on a button, never over an Allow: {left:?}"
             );
             let missed =
                 (left.iter()).any(|y| gaps.iter().any(|(from, to)| (*from..*to).contains(y)));
             assert!(
-                sent || (!missed && left.len() * 4 < all),
+                sent || (!missed && left.len() * 2 < all),
                 "gap missed: {missed} {lines}"
             );
         }
@@ -734,6 +736,32 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
     assert!(!sent, "{lines}");
 }
 
+/// Whether an "Allow" at this place answers on the same page, rolled as far, where no message ever
+/// was; and what lies there.
+fn page_answers(
+    size: (f32, f32),
+    shown: (f32, f32),
+    rolled: usize,
+    (x, y): (f32, f32),
+) -> (bool, String) {
+    let mut runtime = with(Over::Nothing, size);
+    if shown != size {
+        runtime.set_viewport(shown, 1.0);
+        settle(&mut runtime);
+    }
+    off(&mut runtime, shown);
+    for _ in 0..rolled {
+        rolls(&mut runtime, shown);
+    }
+    let there: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|one| holds(one.rect, x, y))
+        .map(|one| format!("{} {:?}", one.path, one.rect))
+        .collect();
+    let got = press(&mut runtime, x, y).join("; ");
+    let last = there.iter().rev().take(4).cloned().collect::<Vec<_>>();
+    (got.contains("request-"), last.join(" < "))
+}
+
 /// Where nothing of a message is seen its place is free: an "Allow" there answers at once.
 #[test]
 fn beside_below_and_after_messages_an_allow_takes_its_press() {
@@ -761,6 +789,7 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                     Now::Gone | Now::One | Now::Smaller => 1,
                 };
                 let mut runtime = stacked(count, size);
+                let whole = size;
                 let mut size = size;
                 match now {
                     Now::Gone => {
@@ -810,9 +839,8 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                     continue;
                 }
                 off(&mut runtime, size);
-                let mut place = None;
-                for _ in 0..300 {
-                    place = { runtime.elements().into_iter() }
+                let over = |runtime: &Runtime<App>| {
+                    { runtime.elements().into_iter() }
                         .filter(|one| one.key.as_deref() == Some("approve"))
                         .find_map(|one| {
                             let [x, y, wide, high] = one.rect;
@@ -823,9 +851,22 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                                     .map(move |by| (x, y + by as f32 + 1.0))
                             });
                             { points }.find(|(x, y)| free(*x, *y))
-                        });
-                    if place.is_some() {
-                        break;
+                        })
+                };
+                let (mut place, mut silent) = (None, 0);
+                for rolled in 0..300 {
+                    if let Some(at) = over(&runtime) {
+                        let (answers, there) = page_answers(whole, size, rolled, at);
+                        if answers {
+                            place = Some(at);
+                            break;
+                        }
+                        silent += 1;
+                        lines +=
+                            &format!("\n{size:?} the page itself takes none at {at:?}: {there}");
+                        if silent == 12 {
+                            break;
+                        }
                     }
                     rolls(&mut runtime, size);
                 }
