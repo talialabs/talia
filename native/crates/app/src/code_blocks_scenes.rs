@@ -74,8 +74,8 @@ pub(crate) fn table(app: &mut App, dark: bool, open: bool) {
     }
 }
 
-/// A table with more columns than are drawn, and after it one with more rows than are made at once.
-pub(crate) fn big_tables(app: &mut App, dark: bool) {
+/// A table with more columns than are drawn.
+pub(crate) fn wide_table(app: &mut App, dark: bool) {
     let line = |cells: Vec<String>| format!("| {} |\n", cells.join(" | "));
     let cells = |name: &str| (1..=200).map(|at| format!("{name}{at}")).collect();
     let wide = [
@@ -83,13 +83,20 @@ pub(crate) fn big_tables(app: &mut App, dark: bool) {
         line(vec!["---".to_owned(); 200]),
         line(cells("v")),
     ];
+    let words = format!("All the gauges:\n\n{}", wide.concat());
+    let items = vec![
+        user("ask", "r1", "What did all the gauges say?"),
+        answer("answer", "r1", &words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// A table with more cells than are made at once.
+pub(crate) fn long_table(app: &mut App, dark: bool) {
     let long: String = (1..=2100)
         .map(|at| format!("| {at} | mark {at} |\n"))
         .collect();
-    let words = format!(
-        "All the gauges:\n\n{}\nEvery sounding:\n\n| Number | Mark |\n| --- | --- |\n{long}",
-        wide.concat()
-    );
+    let words = format!("Every sounding:\n\n| Number | Mark |\n| --- | --- |\n{long}");
     let items = vec![
         user("ask", "r1", "What did all the soundings say?"),
         answer("answer", "r1", &words),
