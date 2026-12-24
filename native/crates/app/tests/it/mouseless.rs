@@ -203,6 +203,27 @@ fn return_on_a_row_of_the_sidebar_opens_its_thread() {
 }
 
 #[test]
+fn f2_renames_the_row_of_the_sidebar_that_has_the_keyboard() {
+    let mut runtime = whole("tools");
+    tab_to_a_row(&mut runtime, "t3/card");
+    runtime.key(KeyEvent::from(Key::Function(2)));
+    settle(&mut runtime);
+    let renaming = |runtime: &Runtime<App>| {
+        let renaming = crate::window::main_of(runtime).renaming();
+        renaming.map(|one| one.thread.clone())
+    };
+    assert_eq!(renaming(&runtime).as_deref(), Some("t3"));
+    assert!(
+        focused(&runtime).0.ends_with("/rename"),
+        "{:?}",
+        focused(&runtime)
+    );
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(renaming(&runtime), None);
+}
+
+#[test]
 fn arrows_move_between_the_rows_of_the_file_tree_and_fold_its_folders() {
     let mut runtime = whole("project-files");
     let tree_row = |runtime: &Runtime<App>| {
