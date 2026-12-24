@@ -191,6 +191,9 @@ strip = "symbols"
 # A covered window burns a core without it. Delete when Rune has the repair.
 [patch."https://github.com/anomalyco/rune"]
 rune-host = { path = "vendor/rune-host" }
+# Long words, line numbers and unknown rests in diffs, and room under a line of the editor. Delete
+# when Rune has the repairs.
+rune-kit-core = { path = "vendor/rune-kit-core" }
 
 # Charts lose their colours and tables their lines without them. Delete when Blitz has the repairs.
 [patch."https://github.com/DioxusLabs/blitz"]
