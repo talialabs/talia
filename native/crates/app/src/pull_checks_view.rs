@@ -14,7 +14,7 @@ use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::opened::opened_in_pane;
+use crate::opened::opened;
 use crate::{icons, pane_view};
 
 /// A row and, where it is open, what it holds.
@@ -466,11 +466,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
                 }
             });
         // The keys go to the one that is chosen.
-        if on {
-            opened_in_pane(choice, key)
-        } else {
-            choice
-        }
+        if on { opened(choice, key) } else { choice }
     });
     let scrim = el()
         .key("pull-methods-scrim")

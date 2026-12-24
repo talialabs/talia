@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
-use talia_native::{SIZE, scenes};
+use talia_native::pull_review_scenes::{edit_detail, talk_activity};
+use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::{RunStatus, RunTimes};
 
@@ -326,4 +327,73 @@ fn in_a_narrow_window_escape_puts_the_panel_away_and_the_turn_goes_on() {
     }
     assert!(field(&runtime) && !card(&runtime));
     assert!(escape(&mut runtime, true), "nothing is open");
+}
+
+/// The page's lists lie at the window's root, in no pane: with the thread's pane beside the page
+/// they were looked for in the page's pane, and the keyboard stayed where it was.
+#[test]
+fn a_list_of_the_pull_request_beside_a_running_thread_takes_the_keyboard_and_escape() {
+    const LINK: &str = "https://github.com/harbour/lighthouse/pull/44";
+    let mut wrong = Vec::new();
+    for (opener, list, held) in [
+        ("pull-labels", "pick-menu", "pick-search"),
+        ("pull-reviewers", "pick-menu", "pick-search"),
+        ("pull-methods", "pull-methods-menu", "pull-method:"),
+    ] {
+        // The keyboard where the list put it, and in the message field.
+        for writing in [false, true] {
+            let mut runtime = scene_in("links", SIZE, || scenes::NOW);
+            assert!(run_a_turn(&mut runtime), "a turn runs");
+            runtime.click(LINK);
+            settle(&mut runtime);
+            let main = runtime.state.main_mut().expect("a screen");
+            assert_eq!(main.panes().len(), 2, "the page is beside the thread");
+            for (method, answer) in [
+                ("pullRequests.detail", edit_detail()),
+                ("pullRequests.activity", talk_activity()),
+            ] {
+                issues_scenes::answer(main, method, Ok(answer));
+            }
+            settle(&mut runtime);
+            if opener == "pull-reviewers" {
+                runtime.click("pull-reviews");
+                settle(&mut runtime);
+            }
+            let (x, y) = runtime
+                .find(opener)
+                .unwrap_or_else(|| panic!("no {opener}"));
+            if !(100.0..750.0).contains(&y) {
+                runtime.wheel(x, 450.0, 450.0 - y);
+                settle(&mut runtime);
+            }
+            runtime.click(opener);
+            settle(&mut runtime);
+            assert!(runtime.find(list).is_some(), "{opener} opens {list}");
+            let all = runtime.elements();
+            let has = { all.iter() }
+                .any(|one| one.focused && one.path.split('/').any(|part| part.starts_with(held)));
+            if !has {
+                wrong.push(format!("{opener}: the list has not the keyboard"));
+            }
+            if held == "pick-search" {
+                runtime.key(KeyEvent::from(Key::Text("l".to_owned())));
+                settle(&mut runtime);
+                let main = runtime.state.main().expect("a screen");
+                if main.pull_picker_query().text != "l" {
+                    wrong.push(format!("{opener}: the letter is not in the search"));
+                }
+            }
+            if escape(&mut runtime, writing) {
+                wrong.push(format!("{opener}, writing {writing}: the turn is stopped"));
+            }
+            if runtime.find(list).is_some() {
+                wrong.push(format!("{opener}, writing {writing}: the list stays"));
+            }
+            // The next one is for the turn, as before.
+            if wrong.is_empty() {
+                assert!(escape(&mut runtime, true), "{opener}: nothing is open");
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
