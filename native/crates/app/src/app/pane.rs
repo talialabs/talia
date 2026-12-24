@@ -60,8 +60,9 @@ pub struct Pane {
     pub(super) cards: HashMap<String, Card>,
     /// When a key last answered an approval, by the window's clock.
     pub(super) answered_by_key: Option<f64>,
-    /// When the field was given back to the message, or got the keyboard after an approval.
-    pub(super) field_back: Option<f64>,
+    /// When a field was given back to the message, or got the keyboard after an approval, and what
+    /// was in it then: the thread's own field under none, a side chat's under its thread.
+    pub(super) field_back: HashMap<Option<String>, (f64, String)>,
     /// A key picked a choice: the keyboard goes along to the next question.
     pub(super) picked_by_key: bool,
     /// The approval whose going gives the message field the keyboard.
@@ -152,7 +153,7 @@ impl Pane {
             cards: HashMap::new(),
             answered_by_key: None,
             compose_after: None,
-            field_back: None,
+            field_back: HashMap::new(),
             picked_by_key: false,
             secrets: secrets::Secrets::default(),
             mcp: mcp_sign_in::McpSignIns::default(),

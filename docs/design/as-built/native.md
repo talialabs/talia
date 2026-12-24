@@ -96,7 +96,9 @@ What `native/` does with a thread. The layout of the workspace is in
   a question only once its card has stood for half a second (the double-click time, at most a
   second); a question counts again from each of its parts, and one out of sight takes no key
   (`Main::approval_settled`, `question_settled`). When a question or approval goes, Return in the
-  message field sends nothing for as long (`return_settled`). The keyboard does not go from a
+  message field sends nothing for as long (`return_settled`), unless words were typed since: that
+  is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return there gives
+  up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
   the buttons below a question are others for each part. After a choice made by key the keyboard
   is on the next part's choice, as in the web app.

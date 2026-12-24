@@ -1,11 +1,11 @@
 //! The question of a side chat, above its field (`ComposerPendingUserInputPanel`).
 
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::requests::{self, Reply};
 
-use crate::app::Main;
 use crate::app::pasted::Place;
+use crate::app::{App, Main};
 use crate::ask::{left, named, option, reached, seen};
 use crate::keys;
 use crate::look::{Look, TINY};
@@ -123,8 +123,9 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .role("alert")
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
-    let box_ =
-        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
+    let gone = thread.to_owned();
+    let box_ = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
+        .on_unmount(move |app: &mut App, tx: &mut Tx| left(app, Some(&gone), tx));
     Some(
         box_.key("side-question")
             .child(seen(Some(thread), asked, ask.index, question, &answer))
