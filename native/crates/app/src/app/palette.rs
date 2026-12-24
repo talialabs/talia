@@ -10,6 +10,7 @@ use talia_native_client::Call;
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
+use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
 use talia_native_client::palette_rest::Target;
 use talia_native_client::preferences;
@@ -72,6 +73,8 @@ struct Candidate {
     id: String,
     /// Its row; where an earlier server has one of this id, under another.
     row: Arc<ThreadRow>,
+    /// The word of its row, as its server is reached.
+    status: Option<Mark>,
 }
 
 /// `command` on the screen of `server`, or here.
@@ -262,6 +265,26 @@ pub enum Shape {
     },
 }
 
+/// What the palette calls the status of a thread (`resolveThreadStatusPill`): longer words than
+/// the list's cards have, and none for a thread that only woke.
+#[must_use]
+pub(crate) fn pill(mark: Mark) -> Option<&'static str> {
+    Some(match mark {
+        Mark::Approval => "Pending Approval",
+        Mark::Input => "Awaiting Input",
+        Mark::NeedsYou => "Needs you",
+        Mark::Request => "Guest Request",
+        Mark::Connecting | Mark::SettingUp => "Connecting",
+        Mark::Reconnecting => "Reconnecting",
+        Mark::Offline => "Offline",
+        Mark::Goal | Mark::Working => "Working",
+        Mark::Waiting => "Waiting",
+        Mark::Limited | Mark::Failed => "Failed",
+        Mark::Done => "Completed",
+        Mark::Woke => return None,
+    })
+}
+
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub command: Command,
@@ -271,6 +294,8 @@ pub struct Entry {
     pub shape: Shape,
     /// Where the row begins or opens something, on a project's row with several servers.
     pub machine: Option<String>,
+    /// The word of a thread's row (`resolveThreadStatusPill`).
+    pub status: Option<Mark>,
 }
 
 impl Entry {
@@ -280,13 +305,17 @@ impl Entry {
         format!("{}{}", self.title, self.strong)
     }
 
-    /// What a screen reader is told: the title, and the machine where one is named.
+    /// What a screen reader is told: the title, then the word of its status and the machine, each
+    /// where there is one.
     #[must_use]
     pub fn spoken(&self) -> String {
-        match &self.machine {
-            Some(machine) => format!("{}, {machine}", self.name()),
-            None => self.name(),
-        }
+        let status = self.status.and_then(pill);
+        let parts = [
+            Some(self.name()),
+            status.map(str::to_owned),
+            self.machine.clone(),
+        ];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -348,6 +377,7 @@ fn action(command: Command, title: &str, terms: &[&str]) -> Offer {
                 more: false,
             },
             machine: None,
+            status: None,
         },
         terms: terms.iter().map(|&term| term.to_owned()).collect(),
         secondary: false,
@@ -1359,9 +1389,13 @@ impl Main {
                 .iter()
                 .filter(|thread| thread.listed)
         }
+        let status = |screen: &Main, row: &ThreadRow| {
+            glance::shown(row, Link::of(&screen.view.connection)).mark
+        };
         let Some(over) = over else {
             return listed(self)
                 .map(|row| Candidate {
+                    status: status(self, row),
                     there: None,
                     id: row.id.clone(),
                     row: Arc::clone(row),
@@ -1378,6 +1412,7 @@ impl Main {
                     named.id = format!("{server}:{}", row.id);
                 }
                 all.push(Candidate {
+                    status: status(screen, row),
                     there: (at != 0).then(|| server.to_owned()),
                     id: row.id.clone(),
                     row: Arc::new(named),
@@ -1397,7 +1432,9 @@ impl Main {
                 time: ago(last_used(&one.row), now),
                 why: None,
             },
-            machine: None,
+            // Named where there are several: two threads may have one name.
+            machine: (one.row.server_name.clone()).filter(|name| !name.is_empty()),
+            status: one.status,
         }
     }
 
@@ -1823,6 +1860,7 @@ fn project_offer(command: Command, name: &str, root: &str, others: Vec<String>) 
                 root: root.to_owned(),
             },
             machine: None,
+            status: None,
         },
         terms,
         secondary: false,

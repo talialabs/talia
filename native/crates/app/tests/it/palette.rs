@@ -378,3 +378,30 @@ fn equal_projects_on_two_machines_are_told_apart() {
         }
     }
 }
+
+/// Two threads of one name on two servers are told apart by the machine, and each says its status.
+#[test]
+fn a_threads_row_says_its_status_and_its_machine() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "tools")
+            .expect("the scene");
+        fill(app);
+        app.main_mut().expect("the shown server").environment = "Workshop".into();
+        app.scripted_aside("env-far").expect("Far").environment = "Attic".into();
+    });
+    settle(&mut runtime);
+    chord(&mut runtime);
+    typed(&mut runtime, "tide tables");
+    let listed: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|one| one.role == "option")
+        .filter_map(|one| one.label)
+        .collect();
+    for machine in ["Workshop", "Attic"] {
+        let row = format!("May I delete the old tide tables?, Pending Approval, {machine}");
+        let found = listed.iter().filter(|one| **one == row).count();
+        assert_eq!(found, 1, "{row}: {listed:?}");
+    }
+}

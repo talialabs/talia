@@ -543,7 +543,7 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         settle(&mut runtime);
         let listed = options(&runtime);
         if words == "thread" {
-            let has = |title: &str| listed.iter().any(|one| one == title);
+            let has = |title: &str| listed.iter().any(|one| one.starts_with(title));
             assert!(has("First thread") && has("Second thread"), "{listed:?}");
             for _ in words.chars() {
                 runtime.key(KeyEvent::from(Key::Backspace));
