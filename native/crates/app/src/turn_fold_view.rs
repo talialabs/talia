@@ -5,9 +5,9 @@ use rune::{El, Tx, col, icon, row, text};
 use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd, retry_after};
 
 use crate::app::App;
-use crate::look::{BODY, Look, SMALL_MEDIUM, TINY};
+use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
 use crate::rows::{Shown, chevron, toggle};
-use crate::{diff_stat, failed, icons};
+use crate::{composer, diff_stat, failed, icons, navigate_view};
 
 pub(crate) fn view(
     shown: &Shown,
@@ -121,24 +121,7 @@ pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> 
         .font(BODY)
         .color(look.muted)
         .font_features([(*b"tnum", 1)]);
-    let trouble = history.and_then(|history| history.trouble).map(|trouble| {
-        let (sign, ink) = match trouble {
-            Trouble::Reconnecting => (&icons::SYNC, look.waiting),
-            Trouble::TestsFailed(_) => (&icons::ERROR, look.failed),
-        };
-        row()
-            .key("trouble")
-            .gap(4.0)
-            .items_center()
-            .child(icon(sign, 12.0).color(ink))
-            .child(text(trouble.words()).font(SMALL_MEDIUM).color(ink))
-    });
-    let line = row()
-        .key("history")
-        .gap(6.0)
-        .items_center()
-        .child(said)
-        .children(trouble);
+    let line = row().key("history").gap(6.0).items_center().child(said);
     let Some(history) = history.filter(|history| history.foldable) else {
         return line;
     };
@@ -155,4 +138,67 @@ pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> 
         .keyboard_focus_only()
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
         .child(chevron(look, open))
+}
+
+/// At the end of a running turn's line: what waits, what is wrong, or else the lines it changed.
+pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
+    let Some(trouble) = &history.trouble else {
+        let (added, removed) = history.diff?;
+        return Some(diff_stat::view(look, added, removed));
+    };
+    let (sign, ink) = match trouble {
+        Trouble::Approval { .. } => (&icons::APPROVAL, look.waiting),
+        Trouble::Question(_) => (&icons::QUESTION, look.working),
+        Trouble::Reconnecting => (&icons::SYNC, look.waiting),
+        Trouble::TestsFailed(_) | Trouble::SetupFailed => (&icons::ERROR, look.failed),
+    };
+    let words = trouble.words();
+    let chip = row()
+        .key("trouble")
+        .h(22.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .radius(6.0)
+        .items_center()
+        .child(icon(sign, 12.0).color(ink))
+        .child(
+            text(words.as_str())
+                .font(TINY_MEDIUM)
+                .color(ink)
+                .min_w(0.0)
+                .truncate(),
+        );
+    let (chip, does) = match trouble {
+        Trouble::Approval { row, .. } => {
+            let key = row.clone();
+            let chip =
+                chip.px(8.0)
+                    .fill(ink.alpha(0.1))
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.go_to_row(&key);
+                            navigate_view::show(main, tx);
+                        }
+                    });
+            (chip, "Scroll to approval")
+        }
+        Trouble::Question(_) => {
+            let chip = chip.on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.show_question();
+                    composer::focus(main, tx);
+                }
+            });
+            (chip, "Answer in the message field")
+        }
+        _ => return Some(chip),
+    };
+    Some(
+        chip.role("button")
+            .label(format!("{words}. {does}"))
+            .help(format!("{words}\n{does}"))
+            .focusable(true)
+            .press_on_return()
+            .keyboard_focus_only(),
+    )
 }

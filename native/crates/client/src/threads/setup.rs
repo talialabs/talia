@@ -132,7 +132,8 @@ impl Setup {
         self.phase == Phase::Running && !self.agent_started() && !checking
     }
 
-    fn failed_stage(&self) -> bool {
+    #[must_use]
+    pub fn failed_stage(&self) -> bool {
         let mut stages = self.stages.iter();
         stages.any(|stage| stage.status == Status::Failed)
     }

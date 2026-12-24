@@ -5,13 +5,16 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_native_client::events::Failure;
+use talia_native_client::requests::Reply;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, Tool, ToolKind};
 
 use crate::app::App;
 use crate::app::settings::Page;
 use crate::labs_view;
-use crate::scenes::{NOW, Scene, answer, item, show, thread_of, tool, user};
-use crate::settings_scenes;
+use crate::scenes::{
+    self, NOW, Scene, answer, asks_to, item, show, thread_of, tool, user, waiting,
+};
+use crate::{settings_scenes, threads_scenes};
 
 pub const ALL: &[(&str, Scene)] = &[
     ("turn-fold", |app| turns(app, false, true)),
@@ -26,6 +29,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("one-fold-off-dark", |app| off(app, true)),
     ("one-fold-endings", |app| turns(app, false, false)),
     ("one-fold-endings-dark", |app| turns(app, true, false)),
+    ("fold-approval", |app| approval(app, false)),
+    ("fold-approval-dark", |app| approval(app, true)),
+    ("fold-question", |app| question(app, false)),
+    ("fold-question-dark", |app| question(app, true)),
+    ("fold-setup", |app| setup(app, false)),
+    ("fold-setup-dark", |app| setup(app, true)),
     ("turn-fold-labs", |app| labs(app, false)),
     ("turn-fold-labs-dark", |app| labs(app, true)),
 ];
@@ -272,4 +281,60 @@ fn turns(app: &mut App, dark: bool, labs: bool) {
     if let Some(main) = app.main_mut() {
         main.keep_preference("turnWorkFoldEnabled", json!(labs));
     }
+}
+
+/// The turn at work of `turns` waits to be let through.
+fn approval(app: &mut App, dark: bool) {
+    turns(app, dark, true);
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let Some(thread) = &mut view.thread else {
+        return;
+    };
+    let asks = asks_to(
+        "publish",
+        "command",
+        "git push origin main",
+        waiting(Reply::LiveFeedback),
+    );
+    let thread = Arc::make_mut(thread);
+    let asks = at(item("publish", "r4", Status::Running, asks), 20, 20);
+    let mut items = thread.items.to_vec();
+    items.push(asks);
+    thread.items = items.into_iter().collect();
+    main.show_at_once(view);
+}
+
+fn question(app: &mut App, dark: bool) {
+    scenes::question(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.keep_preference("turnWorkFoldEnabled", json!(true));
+    }
+}
+
+/// The worktree could not be set up, and the turn works all the same.
+fn setup(app: &mut App, dark: bool) {
+    threads_scenes::setup(app, dark, true);
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    if let Some(thread) = &mut view.thread {
+        let thread = Arc::make_mut(thread);
+        let first = { thread.items.first() }.map_or("", |item| item.id.as_str());
+        let look = at(
+            step("look", "r1", ToolKind::Command, "Ran command", "ls src"),
+            20,
+            18,
+        );
+        let over = thread_of(
+            vec![
+                user(first, "r1", "Why does the fog signal start late?"),
+                look,
+            ],
+            &[("r1", RunStatus::Running)],
+        );
+        thread.items = over.items;
+        thread.runs = over.runs;
+    }
+    main.show_at_once(view);
+    main.keep_preference("turnWorkFoldEnabled", json!(true));
 }
