@@ -347,6 +347,8 @@ pub struct App {
     /// Whether Return and Escape answer an approval with the keyboard on none of its buttons, as in
     /// the web app. Off until the user has said that they want it.
     pub bare_keys_approve: bool,
+    /// When the last key was pressed and the one before it, by the window's clock.
+    pub(crate) pressed_at: [Option<f64>; 2],
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -778,6 +780,7 @@ impl App {
             still: std::cell::Cell::new(false),
             tabbed: false,
             bare_keys_approve: false,
+            pressed_at: [None, None],
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),

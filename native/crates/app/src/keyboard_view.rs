@@ -10,6 +10,7 @@ use crate::{ask, composer, find_view, left, pane_view};
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     app.tabbed = event.key == Key::Tab;
+    app.pressed_at = [Some(tx.clock()), app.pressed_at[0]];
     pane_view::walks(app, event);
     if tx.focused().is_some()
         && let Some(main) = app.main_mut()

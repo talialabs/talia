@@ -354,6 +354,10 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let does = main.return_does(command, shift);
+    // A held Return approved, say, and the field has the keyboard since: that sends no draft.
+    if matches!(does, Return::Send { .. }) && tx.key_repeat() {
+        return true;
+    }
     // A link's words are not sent by a key until the person has touched them.
     if matches!(does, Return::Send { .. }) && main.holds_linked() {
         return true;

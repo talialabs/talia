@@ -141,6 +141,12 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Whether what came up at `since` has stood for longer than the presses of a double click are
+/// apart. A press that was under way is not one on it.
+pub(crate) fn settled(since: f64, clock: f64, wait: f64) -> bool {
+    clock - since >= wait.max(0.5)
+}
+
 /// Return approves and Escape declines when the keyboard is in no field, button or dialog
 /// (`keepsApprovalKeys` in the web app's `TimelinePendingApprovalRow.tsx`). Of what else takes the
 /// keyboard here, the card's scroll boxes keep no keys there. Like a question's digits, the keys do
@@ -169,6 +175,10 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let (held, clock, wait) = (tx.key_repeat(), tx.clock(), tx.double_click_interval());
+    // The second of two quick presses was meant for what the first one closed.
+    if app.pressed_at[1].is_some_and(|last| !settled(last, clock, wait)) {
+        return true;
+    }
     uncovered(tx, move |app, _| {
         if let Some(main) = app.main_mut() {
             main.answer_by_key(approve, held, clock, wait);

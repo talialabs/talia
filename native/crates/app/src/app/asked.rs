@@ -64,7 +64,7 @@ impl Main {
         let shown = self.cards.get(request).and_then(|card| card.shown);
         shown.is_none_or(|shown| {
             let since = self.answered_by_key.map_or(shown, |last| last.max(shown));
-            clock - since >= wait.max(0.5)
+            crate::keys::settled(since, clock, wait)
         })
     }
 
