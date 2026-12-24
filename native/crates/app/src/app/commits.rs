@@ -599,7 +599,8 @@ impl Main {
                         Some(name) => format!("{name}: {title}"),
                         None => title,
                     };
-                    let notice = Notice::error(format!("{title} failed")).text(why);
+                    // It stays until it is closed, as there ("Action failed").
+                    let notice = Notice::error(format!("{title} failed")).text(why).stays();
                     self.notify(match &run.thread {
                         Some(thread) => notice.in_thread(thread.clone()),
                         None => notice,
@@ -630,7 +631,7 @@ impl Main {
                     (done.title, done.description)
                 };
                 if run.by_key {
-                    let notice = Notice::success(title);
+                    let notice = Notice::success(title).lasting(SHOWN_FOR);
                     let notice = match description {
                         Some(words) => notice.text(words),
                         None => notice,
@@ -723,7 +724,12 @@ impl Main {
                     });
                 }
                 Err(refusal) => {
-                    main.notify(Notice::error(failed).text(refusal_words(&refusal)));
+                    let notice = Notice::error(failed).text(refusal_words(&refusal));
+                    // "Pull failed" stays there; "Git initialization failed" does not.
+                    main.notify(match method {
+                        "vcs.pull" => notice.stays(),
+                        _ => notice,
+                    });
                 }
             }
         });
@@ -834,7 +840,6 @@ fn checkout_news(checkout: &mut Checkout, news: News) {
 
 /// The button of a result, as the web app's toast has it.
 fn offer(notice: Notice, next: Next, thread: Option<String>, cwd: String) -> Notice {
-    let notice = notice.lasting(SHOWN_FOR);
     match next {
         Next::OpenRequest { label, url } => notice.action_tx(&label, move |main, tx| {
             // Beside the thread where it can be read, else in the browser.

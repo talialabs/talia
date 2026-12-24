@@ -4330,3 +4330,35 @@ measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread
 the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
 while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
 above says nothing about them, as a scene starts none that talk to a server.
+
+## How long a notice stays
+
+T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
+commit, push or pull request was gone after five seconds, and with it the reason.
+
+| Notice | T3 Code | Before | Now |
+| --- | --- | --- | --- |
+| Commit, push or pull request failed | stays | 5 s | stays |
+| "Pull failed" | stays | 5 s | stays |
+| "Git initialization failed" | 5 s | 5 s | 5 s |
+| What git did, asked for by a key | 10 s | 5 s, 10 s with a next step | 10 s |
+| History that was not imported | stays | 5 s | stays |
+| A clone under way | stays | stays | stays |
+| A clone that is done | 8 s | 8 s | 8 s |
+| A clone cancelled or failed | stays | stays | stays |
+| "Started in background" | 5 s | 5 s | 5 s |
+| "A background prompt could not be sent" | stays | stays | stays |
+| "Could not start {model}" with "Allow retry" | stays | stays | stays |
+| "This model accepts audio" | 8 s | 8 s | 8 s |
+| A linked prompt: hidden characters, or a draft to replace | stays | stays | stays |
+| Threads being restored | stays | stays | stays |
+| Loading a thread's context | stays | stays | stays |
+| "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| "Permissions have changed" | stays | the app has no such notice | |
+| The request for a GitHub star | stays | the app has no such notice | |
+| A host asks to connect | stays | the app has no such notice | |
+| Triage starting, or not started | stays | the app has no such notice | |
+
+The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
+history was not imported", as a warning, with the words below. Only its time is changed.
