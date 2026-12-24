@@ -540,6 +540,35 @@ mod tests {
         assert!(drafts.join("0.json.bad").exists());
     }
 
+    #[test]
+    fn a_picture_of_a_draft_that_cannot_be_read_is_said() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let drafts = folder.path().join("app/servers/server1/drafts");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.selected = Some("one".to_owned());
+        main.keep_unsent_of(&store, "server1", true);
+        assert!(main.take_picture("one", "shot.png", vec![1, 2, 3], None));
+        main.flush_unsent();
+        let named = |end: &str| {
+            let all = std::fs::read_dir(&drafts).expect("the drafts");
+            all.map(|one| one.expect("an entry").path())
+                .filter(|path| path.to_string_lossy().ends_with(end))
+                .collect::<Vec<_>>()
+        };
+        for blob in named(".blob") {
+            std::fs::remove_file(blob).expect("removed");
+        }
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.keep_unsent_of(&store, "server1", true);
+        let said = again.notice.clone().expect("a sentence");
+        assert!(
+            said.starts_with("A picture or a file of a saved draft could not be read"),
+            "{said}"
+        );
+        assert_eq!(named(".bad").len(), 1);
+    }
+
     /// The app quits with what `editing` has written anew, and starts on a thread whose queue
     /// is `queued`.
     fn started_again(queued: &[Queued]) -> Main {
