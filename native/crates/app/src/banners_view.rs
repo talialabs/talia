@@ -73,12 +73,12 @@ fn button(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Main, Mi
     if on {
         button
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
+            .on_press(crate::keys::meant(move |app, _| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
                     press(main, now);
                 }
-            })
+            }))
     } else {
         button.aria_disabled(true).opacity(0.5)
     }
