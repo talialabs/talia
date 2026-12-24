@@ -108,6 +108,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .radius(8.0)
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(said)
         .expanded(!head.closed)
         .hover_fill(look.hover)
