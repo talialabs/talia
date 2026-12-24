@@ -1,0 +1,22 @@
+[
+{"asked":[],"words":null},
+{"asked":[{"kind":"approval","pending":true,"words":"npm run build","reason":"","at":1}],"words":"npm run build"},
+{"asked":[{"kind":"approval","pending":false,"words":"npm run build","reason":"","at":1}],"words":null},
+{"asked":[{"kind":"approval","pending":true,"words":"","reason":"It writes outside the folder","at":1}],"words":"It writes outside the folder"},
+{"asked":[{"kind":"approval","pending":true,"words":"","reason":"","at":1}],"words":null},
+{"asked":[{"kind":"approval","pending":true,"words":"```sh\nnpm test\n```","reason":"","at":1}],"words":"npm test"},
+{"asked":[{"kind":"question","pending":true,"words":"Which **chart** library?\nSay one.","at":1}],"words":"Which chart library?"},
+{"asked":[{"kind":"question","pending":true,"words":"","at":1}],"words":null},
+{"asked":[{"kind":"approval","pending":true,"words":"first","reason":"","at":1},{"kind":"approval","pending":true,"words":"second","reason":"","at":2}],"words":"second"},
+{"asked":[{"kind":"approval","pending":true,"words":"second","reason":"","at":2},{"kind":"approval","pending":true,"words":"first","reason":"","at":1}],"words":"second"},
+{"asked":[{"kind":"approval","pending":true,"words":"one","reason":"","at":3},{"kind":"approval","pending":true,"words":"other","reason":"","at":3}],"words":"one"},
+{"asked":[{"kind":"approval","pending":true,"words":"a command","reason":"","at":1},{"kind":"question","pending":true,"words":"a question","at":2}],"words":"a question"},
+{"asked":[{"kind":"approval","pending":true,"words":"a command","reason":"","at":2},{"kind":"question","pending":true,"words":"a question","at":1}],"words":"a command"},
+{"asked":[{"kind":"approval","pending":true,"words":"a command","reason":"","at":2},{"kind":"question","pending":true,"words":"a question","at":2}],"words":"a command"},
+{"asked":[{"kind":"approval","pending":true,"words":"","reason":"","at":2},{"kind":"question","pending":true,"words":"a question","at":1}],"words":null},
+{"asked":[{"kind":"approval","pending":false,"words":"a command","reason":"","at":9},{"kind":"question","pending":true,"words":"a question","at":1}],"words":"a question"},
+{"asked":[{"kind":"secret","pending":true,"words":"Weather key"},{"kind":"approval","pending":true,"words":"a command","reason":"","at":9}],"words":"Weather key"},
+{"asked":[{"kind":"secret","pending":true,"words":"Old key"},{"kind":"secret","pending":true,"words":"New key"}],"words":"New key"},
+{"asked":[{"kind":"secret","pending":false,"words":"Weather key"},{"kind":"question","pending":true,"words":"a question","at":1}],"words":"a question"},
+{"asked":[{"kind":"secret","pending":true,"words":"  "},{"kind":"approval","pending":true,"words":"a command","reason":"","at":1}],"words":null}
+]
