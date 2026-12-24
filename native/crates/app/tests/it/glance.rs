@@ -103,7 +103,7 @@ fn an_issue_whose_question_got_no_answer_is_asked_again_on_a_new_connection() {
 
 #[test]
 fn a_card_and_a_draft_show_the_kind_of_machine_of_their_server() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let signs = |runtime: &Runtime<App>, kind: &str| -> Vec<String> {
         let end = format!("/machine-{kind}");
         { runtime.elements().into_iter() }
@@ -176,6 +176,23 @@ fn a_server_that_can_is_asked_for_gitlabs_issues_together() {
 
 const PAINT: &str = "Paint the lantern room before the inspection";
 const ASK: &str = "Ask the harbour master why the night bell rings twice\nand what the log says";
+
+/// The scene with new threads, and the head of its list.
+fn drafted() -> Runtime<App> {
+    let mut runtime = scene("drafts");
+    to_the_head(&mut runtime);
+    runtime
+}
+
+/// The list starts at the open thread, which is further down.
+fn to_the_head(runtime: &mut Runtime<App>) {
+    let list = runtime.elements().into_iter();
+    let mut list = list.filter(|one| one.key.as_deref() == Some("thread-list"));
+    let [x, y, width, height] = list.next().expect("the list").rect;
+    runtime.wheel(x + width / 2.0, y + height / 2.0, 9000.0);
+    runtime.pointer_move(900.0, 400.0);
+    settle(runtime);
+}
 
 fn main(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
@@ -262,7 +279,7 @@ fn undo_key(runtime: &mut Runtime<App>) {
 
 #[test]
 fn drafts_stand_at_the_head_of_the_list_and_open() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let first = ASK.lines().next().expect("a line");
     // The latest begun first, each with its first line.
     assert_eq!(says(&runtime), [first, PAINT]);
@@ -287,7 +304,7 @@ fn drafts_stand_at_the_head_of_the_list_and_open() {
 
 #[test]
 fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let first = ASK.lines().next().expect("a line");
     open(&mut runtime, first);
     let asking = main(&runtime).thread_id().map(str::to_owned);
@@ -313,7 +330,7 @@ fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
 
 #[test]
 fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let row = |runtime: &Runtime<App>| {
         let found = runtime.elements().into_iter().find(|one| {
             one.path.contains("/threads/t3/card/") && one.path.ends_with("row-discard")
@@ -339,7 +356,7 @@ fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
 
 #[test]
 fn the_menu_of_a_draft_throws_it_away() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let first = ASK.lines().next().expect("a line");
     let path = drafts(&runtime)[1].1.clone();
     let found = runtime.elements().into_iter().find(|one| one.path == path);
@@ -360,6 +377,7 @@ thread_local! {
 #[test]
 fn what_is_thrown_away_is_gone_with_the_offer() {
     let mut runtime = crate::scene_timed("drafts", || NOW.get());
+    to_the_head(&mut runtime);
     discard(&mut runtime, PAINT);
     named(&runtime, "Undo");
     NOW.set(NOW.get() + 60_000);
@@ -493,7 +511,7 @@ fn open_draft_of_a_discarded_draft_opens_nothing() {
 /// Behind a new tab the discarded thread is not kept as the open one.
 #[test]
 fn a_draft_behind_a_new_tab_is_left_when_discarded() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     open(&mut runtime, PAINT);
     let id = main(&runtime).thread_id().expect("a draft").to_owned();
     change(&mut runtime, |main| main.open_in_tab(&id));
@@ -788,7 +806,7 @@ fn in_draft(runtime: &Runtime<App>, words: &str) -> (Option<[f32; 4]>, f32) {
 
 #[test]
 fn a_drafts_card_is_drawn_as_the_row_layout_says() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let server = main(&runtime).environment.clone();
     let says = drafts(&runtime).swap_remove(0).0;
     let top = |runtime: &Runtime<App>, words: &str| in_draft(runtime, words).0.map(|at| at[1]);
@@ -1176,7 +1194,7 @@ fn the_samples_edge_steps_by_the_arrow_keys_and_starts_over_with_the_editor() {
 
 #[test]
 fn a_drafts_menu_throws_it_away_in_the_colour_of_danger() {
-    let mut runtime = scene("drafts");
+    let mut runtime = drafted();
     let (_, path) = drafts(&runtime).into_iter().next().expect("a draft");
     let at = runtime.elements().into_iter().find(|one| one.path == path);
     let [x, y, width, height] = at.expect("its row").rect;

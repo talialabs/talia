@@ -2,7 +2,7 @@
 
 use rune::{App as Host, AppSpec, Color, Cx, Easing, El, Env, Runtime, col};
 use rune_kit::{Kit, PaletteSeed};
-use talia_native_parts::list::{self, Rows};
+use talia_native_parts::list::{self, Line, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::{Paint, switch};
 
@@ -10,6 +10,8 @@ struct Page {
     kit: Kit,
     on: bool,
     rows: Vec<&'static str>,
+    /// What stands at the foot of a short list.
+    foot: Vec<&'static str>,
     list: Rows,
     news: News<()>,
 }
@@ -28,22 +30,34 @@ fn paint(kit: &Kit) -> Paint<'_> {
 
 fn view(page: &Page, _: &mut Cx<Page>) -> El {
     page.news.begin();
-    let names = page.rows.clone();
-    let count = names.len();
-    let placed = names.iter().map(|name| ((*name).into(), 50.0));
-    let moves = page.list.place(placed, page.news.asked(&()));
-    let (keyed, drawn) = (page.list.clone(), page.list.clone());
-    let list = col()
-        .key("list")
-        .growth(rune::GrowthSpec::default())
-        .scroll_anchor_off_top()
-        .virtual_rows(
-            count,
-            50.0,
-            move |_: &Page, at| keyed.key(at).into(),
-            move |_: &Page, at| drawn.row(at, col().h(50.0).label(names[at]).role("listitem")),
-        );
-    let list = if moves { list } else { list.instant_changes() };
+    let lines = page.rows.iter().map(|name| Line::new(*name, 50.0));
+    let foot = { page.foot.iter() }.map(|name| Line::new(*name, 50.0).block(1));
+    let moves = page.list.place(lines.chain(foot), page.news.asked(&()));
+    let list = |key: &'static str, first: usize, names: &[&'static str]| {
+        let names = names.to_vec();
+        let (keyed, drawn) = (page.list.from(first), page.list.from(first));
+        col()
+            .key(key)
+            .growth(rune::GrowthSpec::default())
+            .scroll_anchor_off_top()
+            .virtual_rows(
+                names.len(),
+                50.0,
+                move |_: &Page, at| keyed.key(at).into(),
+                move |_: &Page, at| drawn.row(at, col().h(50.0).label(names[at]).role("listitem")),
+            )
+    };
+    let foot = (!page.foot.is_empty()).then(|| {
+        let foot = list("foot", page.rows.len(), &page.foot);
+        [page.list.room().key("room"), foot]
+    });
+    let list = list("list", 0, &page.rows);
+    let scroll = col().key("scroll");
+    let scroll = if moves {
+        page.news.moves(&(), scroll)
+    } else {
+        scroll.instant_changes()
+    };
     let window = col()
         .w_full()
         .h_full()
@@ -54,17 +68,14 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         )
         .child(
             page.list.viewport(
-                page.news.moves(
-                    &(),
-                    col()
-                        .key("scroll")
-                        .h(400.0)
-                        .scroll(rune::ScrollSpec {
-                            stick_bottom: false,
-                        })
-                        .child(rune::el().key("top").h(0.0))
-                        .child(list),
-                ),
+                scroll
+                    .h(400.0)
+                    .scroll(rune::ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .child(rune::el().key("top").h(0.0))
+                    .child(list)
+                    .children(foot.into_iter().flatten()),
             ),
         );
     page.news.window(window)
@@ -81,6 +92,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
         }),
         on: false,
         rows,
+        foot: Vec::new(),
         list: Rows::default(),
         news: News::default(),
     });
@@ -248,6 +260,90 @@ fn a_first_row_drops_in() {
         }
     }
     near(top(&runtime, "a"), first);
+    rest(&mut runtime);
+}
+
+/// The row that leaves, where another of its name comes.
+fn leaves(runtime: &Runtime<Page>, name: &str) -> Option<[f32; 3]> {
+    let mut all = runtime.elements().into_iter();
+    let row = all.find(|one| one.exiting && one.label.as_deref() == Some(name))?;
+    Some([row.rect[1], row.rect[3], row.opacity])
+}
+
+#[test]
+fn a_first_row_that_leaves_drops() {
+    let mut runtime = window(&["a", "b", "c"]);
+    let first = top(&runtime, "a");
+    moved(&mut runtime, &["b", "c"]);
+    let mut pictures = 0;
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "b"), first + 50.0 * left(frame));
+        if let Some([at, _, seen]) = leaves(&runtime, "a").filter(|at| at[2] > 0.0) {
+            near(at, first + 40.0 * (1.0 - left(frame)));
+            near(seen, seen_leaving(frame));
+            pictures += 1;
+        }
+    }
+    assert!(pictures > 1, "{pictures}");
+    rest(&mut runtime);
+}
+
+#[test]
+fn what_stands_at_the_foot_of_a_short_list_does_not_move() {
+    let mut runtime = window(&["a", "b", "c"]);
+    let first = top(&runtime, "a");
+    told(&mut runtime, |page| page.foot = vec!["Settled", "s"]);
+    rest(&mut runtime);
+    near(top(&runtime, "Settled"), first + 300.0);
+    moved(&mut runtime, &["b", "c"]);
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        near(top(&runtime, "b"), first + 50.0 * left(frame));
+        near(top(&runtime, "Settled"), first + 300.0);
+        near(top(&runtime, "s"), first + 350.0);
+    }
+    rest(&mut runtime);
+}
+
+#[test]
+fn a_row_from_the_foot_of_a_long_list_goes_with_what_is_above_it() {
+    let mut runtime = window(&["a", "b", "c", "d", "e", "f"]);
+    let first = top(&runtime, "a");
+    told(&mut runtime, |page| {
+        page.foot = vec!["Settled", "s", "t", "u"];
+    });
+    rest(&mut runtime);
+    near(top(&runtime, "s"), first + 350.0);
+    runtime.update(|page, tx| {
+        page.rows.insert(0, "s");
+        page.foot = vec!["Settled", "t", "u"];
+        page.news.ask((), tx, list::curve());
+    });
+    let mut pictures = 0;
+    for frame in 0..12 {
+        frames(&mut runtime, 1);
+        let on = 50.0 * (1.0 - left(frame));
+        near(top(&runtime, "a"), first + on);
+        near(top(&runtime, "Settled"), first + 300.0 + on);
+        // Its own place is taken by the row that comes above.
+        near(top(&runtime, "t"), first + 400.0);
+        if let Some([at, ..]) = leaves(&runtime, "s").filter(|at| at[2] > 0.0) {
+            near(at, first + 350.0 + on);
+            pictures += 1;
+        }
+    }
+    assert!(pictures > 1, "{pictures}");
+    rest(&mut runtime);
+    near(top(&runtime, "s"), first);
+    // The other way it is in another part of the list: it fades, though it goes one place only.
+    runtime.update(|page, tx| {
+        page.rows = vec!["s", "a", "b", "c", "d", "e"];
+        page.foot = vec!["f", "Settled", "t", "u"];
+        page.news.ask((), tx, list::curve());
+    });
+    frames(&mut runtime, 1);
+    assert!(leaves(&runtime, "f").is_some());
     rest(&mut runtime);
 }
 

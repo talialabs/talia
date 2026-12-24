@@ -1,0 +1,310 @@
+//! Settings, "Environments": every saved server and what is done to it there.
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Main, Screen};
+use talia_native::{SIZE, host_with};
+use talia_native_client::Store;
+use talia_native_testing::Home;
+
+use crate::machines::{draft, edit_file, hit, open, serve_two, show, tab_to, type_letter, write};
+use crate::one_list::serve;
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
+
+fn started(store: &Store) -> Runtime<App> {
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime
+}
+
+fn page(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(Page::Environments);
+    });
+    settle(runtime);
+}
+
+fn on_page(runtime: &Runtime<App>) -> bool {
+    runtime.state.main().and_then(Main::settings_page) == Some(Page::Environments)
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The second line of a server's row.
+fn state_of(runtime: &Runtime<App>, id: &str) -> String {
+    let key = format!("machine-state:{id}");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.key.as_deref() == Some(&key));
+    found.and_then(|one| one.text.clone()).unwrap_or_default()
+}
+
+fn name_of(store: &Store, id: &str) -> String {
+    let mut all = store.machines().into_iter();
+    all.find(|one| one.environment_id == id)
+        .map_or_else(String::new, |one| one.label)
+}
+
+fn asks(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        one.path.contains("remove-question")
+            && one.text.as_deref().is_some_and(|text| text.contains(words))
+    })
+}
+
+#[test]
+fn a_server_is_added_renamed_pinned_and_removed_from_the_page_and_the_other_is_untouched() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let mut runtime = started(&store);
+    press(&mut runtime, "link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let id_a = store.load().expect("a session").environment_id;
+    write(&mut runtime, "half written");
+
+    // Given up: the page is there again.
+    page(&mut runtime);
+    press(&mut runtime, "add-another");
+    assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
+    press(&mut runtime, "cancel-pairing");
+    assert!(on_page(&runtime));
+    assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
+
+    // Added: the page is there again, and the window is still the first server's.
+    press(&mut runtime, "add-another");
+    press(&mut runtime, "link");
+    enter(&mut runtime, &link_b);
+    until(&mut runtime, "the second server", |runtime| {
+        store.machines().len() == 2 && runtime.state.main().is_some()
+    });
+    let mut all = store.machines().into_iter();
+    let id_b = all.find(|one| one.environment_id != id_a);
+    let id_b = id_b.expect("the second").environment_id;
+    assert!(on_page(&runtime));
+    assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
+    assert!(runtime.state.machines.parked(&id_b).is_some());
+    assert_eq!(store.load().expect("a session").environment_id, id_a);
+    until(
+        &mut runtime,
+        "its row saying that it is reached",
+        |runtime| state_of(runtime, &id_b).starts_with("Connected \u{b7} "),
+    );
+    assert!(runtime.find(&format!("machine-pair:{id_b}")).is_none());
+
+    press(&mut runtime, &format!("machine-pin:{id_b}"));
+    assert!(runtime.find("saved-pinned").is_some());
+    let before = name_of(&store, &id_b);
+    press(&mut runtime, &format!("machine-rename:{id_b}"));
+    until(&mut runtime, "the dialog", |runtime| {
+        runtime.find("rename-note").is_none() && runtime.find("rename-name").is_some()
+    });
+    press(&mut runtime, "rename-name");
+    runtime.key(KeyEvent::from(Key::End));
+    for letter in " two".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "rename-save");
+    let after = format!("{before} two");
+    until(&mut runtime, "the new name in the file", |runtime| {
+        runtime.find("rename-name").is_none() && name_of(&store, &id_b) == after
+    });
+    drop(runtime);
+
+    // Both outlast a restart.
+    let mut runtime = started(&store);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one") && runtime.state.machines.parked(&id_b).is_some()
+    });
+    page(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert!(main.machine_pinned(&id_b));
+    let named = format!("Rename {after}\u{2026}");
+    let elements = runtime.elements();
+    assert!(
+        elements
+            .iter()
+            .any(|one| one.accessible_name.as_deref() == Some(named.as_str())),
+        "{named}"
+    );
+
+    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    press(&mut runtime, "remove-cancel");
+    assert_eq!(store.machines().len(), 2);
+    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    press(&mut runtime, "remove-confirm");
+    until(&mut runtime, "one server", |_| store.machines().len() == 1);
+    assert!(on_page(&runtime));
+    assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
+    assert!(runtime.state.machines.parked(&id_b).is_none());
+    // One server: its row, no headings and nothing to choose.
+    assert!(runtime.find(&format!("machine:{id_a}")).is_some());
+    assert!(runtime.find("saved-pinned").is_none());
+    assert!(runtime.find("saved-other").is_none());
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+#[test]
+fn a_server_that_is_not_reached_says_so_and_removing_the_shown_one_stays_on_the_page() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let mut runtime = started(&store);
+    press(&mut runtime, "link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let id_a = store.load().expect("a session").environment_id;
+    page(&mut runtime);
+    press(&mut runtime, "add-another");
+    press(&mut runtime, "link");
+    enter(&mut runtime, &link_b);
+    until(&mut runtime, "both", |runtime| {
+        store.machines().len() == 2 && on_page(runtime)
+    });
+    let mut all = store.machines().into_iter();
+    let id_b = all.find(|one| one.environment_id != id_a);
+    let id_b = id_b.expect("the second").environment_id;
+
+    tokio.block_on(b.kill());
+    until(&mut runtime, "its row saying that it is gone", |runtime| {
+        state_of(runtime, &id_b).starts_with("Not connected \u{b7} ")
+    });
+    // "Pair again" fills the address in, and giving it up comes back.
+    press(&mut runtime, &format!("machine-pair:{id_b}"));
+    let Screen::Pairing(pairing) = &runtime.state.screen else {
+        panic!("not the pairing screen");
+    };
+    assert!(pairing.link.text.ends_with("/pair#token="));
+    press(&mut runtime, "cancel-pairing");
+    assert!(on_page(&runtime));
+    assert_eq!(open(&runtime), Some("one"));
+
+    // The shown one goes: the other has the window, and the page stays.
+    press(&mut runtime, &format!("machine-remove:{id_a}"));
+    press(&mut runtime, "remove-confirm");
+    until(&mut runtime, "one server", |_| store.machines().len() == 1);
+    assert!(on_page(&runtime));
+    assert!(runtime.find(&format!("machine:{id_b}")).is_some());
+    assert!(runtime.find(&format!("machine:{id_a}")).is_none());
+    // The last one: the first screen.
+    press(&mut runtime, &format!("machine-remove:{id_b}"));
+    press(&mut runtime, "remove-confirm");
+    until(&mut runtime, "the first screen", |runtime| {
+        matches!(runtime.state.screen, Screen::Pairing(_))
+    });
+    drop(runtime);
+    tokio.block_on(a.kill());
+}
+
+#[test]
+fn removing_from_the_page_names_what_is_not_saved() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    std::fs::write(folder.join("plain.txt"), "two").expect("a file");
+    let store = Store::in_home(&own.path().join("home"));
+    let mut runtime = started(&store);
+    press(&mut runtime, "link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    let id = store.load().expect("a session").environment_id;
+    show(&mut runtime, "one");
+    edit_file(&mut runtime, "plain.txt");
+    server.freeze();
+    type_letter(&mut runtime, "Y");
+    page(&mut runtime);
+    press(&mut runtime, &format!("machine-remove:{id}"));
+    assert!(asks(&runtime, "Not saved yet, and lost: plain.txt"));
+    press(&mut runtime, "remove-cancel");
+    assert_eq!(store.machines().len(), 1);
+    server.go_on();
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn every_button_of_a_row_is_reached_and_pressed_by_keyboard() {
+    for with in [Key::Enter, Key::Text(" ".to_owned())] {
+        let mut runtime = scene("environments");
+        page(&mut runtime);
+        tab_to(&mut runtime, "machine-pin:laptop");
+        tab_to(&mut runtime, "machine-rename:laptop");
+        hit(&mut runtime, with.clone());
+        assert!(runtime.find("rename-name").is_some(), "{with:?}");
+        press(&mut runtime, "rename-cancel");
+
+        tab_to(&mut runtime, "machine-remove:laptop");
+        hit(&mut runtime, with.clone());
+        assert!(runtime.find("remove-confirm").is_some(), "{with:?}");
+        tab_to(&mut runtime, "remove-cancel");
+        hit(&mut runtime, with.clone());
+        assert!(runtime.find("remove-confirm").is_none(), "{with:?}");
+
+        tab_to(&mut runtime, "add-another");
+        hit(&mut runtime, with.clone());
+        assert!(
+            matches!(runtime.state.screen, Screen::Pairing(_)),
+            "{with:?}"
+        );
+    }
+}
+
+fn palette(runtime: &mut Runtime<App>, words: &str) {
+    let mods = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    let key = Key::Text("k".to_owned());
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+    hit(runtime, Key::Enter);
+}
+
+#[test]
+fn the_palette_finds_the_page_and_what_is_done_there() {
+    let mut runtime = scene("environments");
+    runtime.update(|app, _| app.machines.open = false);
+    palette(&mut runtime, "connections");
+    assert!(on_page(&runtime));
+
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    palette(&mut runtime, "rename laptop");
+    assert!(runtime.find("rename-name").is_some());
+    press(&mut runtime, "rename-cancel");
+
+    palette(&mut runtime, "remove laptop");
+    assert!(on_page(&runtime));
+    assert!(asks(&runtime, "Laptop"));
+    press(&mut runtime, "remove-cancel");
+
+    palette(&mut runtime, "add environment");
+    assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
+}

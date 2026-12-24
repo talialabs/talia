@@ -1,0 +1,19 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "nextest",
+  "run",
+  "--locked",
+  "--no-fail-fast",
+  "-p",
+  "talia-native",
+  "-p",
+  "talia-native-parts",
+  "-E",
+  "package(talia-native-parts) + test(/^(list_motion|notices|one_list|folders|thread_groups|tidy|find|keyboard|shelves|selected_place|glance|drag|navigate)::|shift_guard/)"
+ ],
+ "env": {},
+ "build": false
+}

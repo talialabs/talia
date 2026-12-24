@@ -8,38 +8,10 @@
 //! is streamed, and the buttons of a question, never move under the pointer.
 
 use rune::Tx;
-use talia_native_parts::list::{self, Rows};
+use talia_native_parts::list;
 
 use super::news::Place;
 use super::{App, tidy};
-
-/// The list of threads and its shelves, each with its rows.
-#[derive(Clone, Default)]
-pub(crate) struct Lists {
-    pub threads: Rows,
-    pub working: Rows,
-    pub snoozed: Rows,
-    pub settled: Rows,
-}
-
-impl Lists {
-    fn all(&self) -> [&Rows; 4] {
-        [&self.threads, &self.working, &self.snoozed, &self.settled]
-    }
-
-    /// None of them is on the window.
-    pub(crate) fn away(&self) {
-        for rows in self.all() {
-            rows.away();
-        }
-    }
-
-    /// The key in the window of the row that is known by `row`.
-    pub(crate) fn key_of(&self, row: &str) -> String {
-        let known = self.all().into_iter().find_map(|rows| rows.key_of(row));
-        known.unwrap_or_else(|| row.to_owned())
-    }
-}
 
 /// Whether anything moves in this window's list now.
 pub(crate) fn may_move(app: &App) -> bool {

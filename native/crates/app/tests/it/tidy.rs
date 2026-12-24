@@ -779,7 +779,7 @@ fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
     settle(runtime);
 }
 
-fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
+pub(crate) fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.load_tidy(Store::new(folder), Default::default());
     settle(runtime);
@@ -830,10 +830,7 @@ fn settled_threads_come_a_page_at_a_time() {
     runtime.click("Settled");
     settle(&mut runtime);
     assert!(said(&runtime, "Settled, 35"));
-    // The row is at the end of the shelf.
-    let [x, y, w, h] = place(&runtime, "shelves");
-    runtime.wheel(x + w / 2.0, y + h - 20.0, -4000.0);
-    settle(&mut runtime);
+    // The list goes to the end of what was opened.
     assert!(said(&runtime, "Show 25 more"));
     runtime.click("settled-more");
     settle(&mut runtime);
@@ -1062,7 +1059,7 @@ fn a_row_that_a_server_just_moved_takes_no_press() {
 }
 
 /// The list's card with this title, and where it is.
-fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
+pub(crate) fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
     let mut all = runtime.elements().into_iter();
     let card = all.find(|one| {
         let name = one.accessible_name.as_deref().unwrap_or_default();
@@ -1071,7 +1068,7 @@ fn card_rect(runtime: &Runtime<App>, title: &str) -> [f32; 4] {
     card.expect("the card is drawn").rect
 }
 
-fn in_sight(runtime: &Runtime<App>, title: &str) {
+pub(crate) fn in_sight(runtime: &Runtime<App>, title: &str) {
     let ([_, top, _, height], [_, list, _, room]) = (card_rect(runtime, title), list_rect(runtime));
     assert!(
         top >= list - 0.5 && top + height <= list + room + 0.5,
@@ -1114,4 +1111,48 @@ fn the_list_scrolls_to_a_thread_that_is_opened_by_a_key() {
         (after - half).abs() < 0.5,
         "it moved from {half} to {after}"
     );
+}
+
+/// As `useLocalStorage` in `Sidebar.tsx`: opened or closed by hand, a section is so again.
+#[test]
+fn a_section_opened_or_closed_by_hand_is_so_again_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let started = || {
+        let mut runtime = scene("several");
+        kept_in(&mut runtime, folder.path());
+        // One thread sleeps, so that both shelves are there.
+        let until = runtime.state.time() + 3 * 60 * 60_000;
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        let row = shell.threads.iter_mut().find(|row| row.id == "t4");
+        let row = row.expect("the thread");
+        *row = Arc::new((**row).clone().snoozed(until));
+        main.view.shell = Arc::new(shell);
+        settle(&mut runtime);
+        runtime
+    };
+    let open = |runtime: &Runtime<App>| {
+        ["Snoozed", "Settled"].map(|name| {
+            let all = runtime.elements();
+            let found = all.iter().find(|one| one.key.as_deref() == Some(name));
+            found.expect(name).expanded
+        })
+    };
+    let press = |runtime: &mut Runtime<App>, name: &str| {
+        runtime.click(name);
+        settle(runtime);
+    };
+
+    let mut runtime = started();
+    assert_eq!(open(&runtime), [Some(false), Some(false)]);
+    press(&mut runtime, "Settled");
+    press(&mut runtime, "Snoozed");
+    press(&mut runtime, "Snoozed");
+    assert_eq!(open(&runtime), [Some(false), Some(true)]);
+    assert_eq!(open(&started()), [Some(false), Some(true)]);
+
+    let mut again = started();
+    press(&mut again, "Settled");
+    press(&mut again, "Snoozed");
+    assert_eq!(open(&started()), [Some(true), Some(false)]);
 }

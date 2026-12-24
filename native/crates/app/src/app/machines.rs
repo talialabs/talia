@@ -10,6 +10,7 @@ use crate::app::settings::Page;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 use talia_native_client::{Locked, Machine, Session, Store};
 
@@ -43,6 +44,9 @@ pub struct State {
     /// How often each server was paired since the start: what was asked of the store for an
     /// earlier pairing leaves a later one alone.
     paired: HashMap<String, u64>,
+    /// The server that was shown when "Add environment" was pressed in the settings: once one is
+    /// paired the settings are there again.
+    return_to: Option<String>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
@@ -52,9 +56,9 @@ pub struct State {
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
-    /// The open thread, with its server, as the list last saw it, and whether it is still to
-    /// scroll to its row.
-    pub(super) opened_row: Option<(String, String, bool)>,
+    /// The open thread, with its server and where it lay, as the list last saw it, and whether it
+    /// is still to scroll to its row.
+    pub(super) opened_row: Option<(String, String, Option<Section>, bool)>,
 }
 
 struct Unkept {
@@ -398,6 +402,7 @@ impl App {
     /// Switches, and opens this page of the settings there; the page is then closed on the server
     /// that is left.
     fn switch_showing(&mut self, environment_id: &str, page: Option<Page>, tx: &mut Tx) {
+        self.machines.return_to = None;
         self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
@@ -515,6 +520,7 @@ impl App {
     /// The pairing screen, from which one can go back: for another server, or for the shown one
     /// again. Its session stays in the file until a new one is written over it.
     pub fn add_machine(&mut self) {
+        self.machines.return_to = None;
         self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
@@ -525,8 +531,17 @@ impl App {
         self.tell_menu_bar();
     }
 
+    /// "Add environment" of the settings page, which is shown again afterwards, as the web app
+    /// stays there. `host` fills the address in.
+    pub fn add_environment(&mut self, host: Option<&str>) {
+        let shown = self.machines.current.clone();
+        self.pair_by_hand(host);
+        self.machines.return_to = shown;
+    }
+
     /// From the pairing screen to the server that was shown before it.
     pub fn leave_pairing(&mut self, tx: &mut Tx) {
+        self.machines.return_to = None;
         self.machines.turn += 1;
         let turn = self.machines.turn;
         let current = { self.store.machines().into_iter() }.find(|machine| machine.current);
@@ -552,8 +567,28 @@ impl App {
         });
     }
 
-    /// Keeps a new session and shows its server, with what was written there before.
+    /// Keeps a new session and shows its server, with what was written there before. One that
+    /// was added from the settings is kept aside, and the settings are shown again.
     pub(super) fn take_session(&mut self, session: Session) {
+        let Some(back) = self.machines.return_to.take() else {
+            return self.take_session_shown(session);
+        };
+        // The one that was shown keeps the window. Where it was paired again itself, or is gone,
+        // the new session has it.
+        if back != session.environment_id && self.show_parked(&back, None) {
+            self.machines.turn += 1;
+            self.machines.said = None;
+            self.take_session_aside(session.clone());
+            self.connect_aside(session);
+        } else {
+            self.take_session_shown(session);
+        }
+        if let Some(main) = self.main_mut() {
+            main.open_settings(Page::Environments);
+        }
+    }
+
+    fn take_session_shown(&mut self, session: Session) {
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
         let mut old = self.machines.take(&id);
@@ -767,6 +802,8 @@ impl App {
         sweep_copies(&self.store);
         self.unpin_forgotten(environment_id);
         let shown = self.machines.current.as_deref() == Some(environment_id);
+        // Removed on the settings page, the person stays there.
+        let page = self.main().filter(|_| shown).and_then(Main::settings_page);
         if shown {
             self.end_recordings();
         }
@@ -803,6 +840,7 @@ impl App {
                 (None, Some(tx)) => self.leave_pairing(tx),
                 (None, None) => {}
             }
+            self.open_settings_for(page);
         } else {
             self.settle_window();
         }
@@ -919,6 +957,7 @@ impl Main {
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
+        self.came_back = old.came_back;
         // What the chips of those drafts point at.
         self.review = old.review;
         self.browser_mark.take_over(&mut old.browser_mark);

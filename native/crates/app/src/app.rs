@@ -26,6 +26,7 @@ pub mod browser_settings;
 pub mod browser_settings_profiles;
 pub mod browser_style;
 mod calls;
+mod came_back;
 pub mod carry;
 pub mod changes;
 mod children;
@@ -101,6 +102,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod pins;
 pub mod places;
+pub(crate) mod pointer;
 pub mod preferences;
 mod pressure;
 mod proactive;
@@ -152,6 +154,7 @@ mod search_history;
 pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
+pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod shortcuts;
@@ -278,6 +281,9 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) presses: crate::steady::Presses,
+    /// Whether an approval or a question waited when the window was last drawn.
+    pub(crate) asked: std::cell::Cell<bool>,
     /// The pane that had the keyboard when it was last looked at.
     pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
@@ -309,8 +315,11 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
+    bindings_here: Option<Rc<serde_json::Value>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
+    pub(crate) pointer: pointer::Pointer,
     /// The threads that were on screen, and their switcher.
     pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
@@ -351,7 +360,7 @@ pub struct App {
     pub(crate) still: std::cell::Cell<bool>,
     /// What the next drawing moves although nobody pressed anything.
     pub(crate) news: news::News,
-    pub(crate) lists: list_motion::Lists,
+    pub(crate) rows: talia_native_parts::list::Rows,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -452,10 +461,14 @@ pub struct Main {
     /// What to say again at a thread whose words are in its field although the server may have
     /// them.
     doubts: HashMap<String, String>,
+    /// What came back into a field although the server may have it, by thread.
+    came_back: HashMap<String, came_back::CameBack>,
     /// The threads whose next message starts a fresh session.
     fresh: std::collections::HashSet<String>,
     /// "Save again" was pressed in a message over this screen.
     pub save_again: bool,
+    /// So was "Restart to update".
+    pub update_asked: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -623,6 +636,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Read from the disk, and not shown since.
+    restored: bool,
 }
 
 struct Asking {
@@ -741,6 +756,8 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            bindings_here: None,
+            pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
             microphone: None,
@@ -756,6 +773,8 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            presses: crate::steady::Presses::default(),
+            asked: std::cell::Cell::new(false),
             had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -788,7 +807,7 @@ impl App {
             away: false,
             still: std::cell::Cell::new(false),
             news: news::News::default(),
-            lists: list_motion::Lists::default(),
+            rows: talia_native_parts::list::Rows::default(),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1324,6 +1343,7 @@ fn smoothing(device: &Device) -> Option<FontSmoothing> {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.updater.versions.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
     app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
@@ -1342,7 +1362,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if asked {
             app.save_again();
         }
-        asked
+        let main = app.main_mut();
+        let update = main.is_some_and(|main| std::mem::take(&mut main.update_asked));
+        if update {
+            app.press_update();
+        }
+        asked | update
     });
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
@@ -1361,6 +1386,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After what a restart waits for was heard.
+    let (due, told) = app.versions_tick(app.time());
+    changed |= told;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(updater::versions::WAKE, due);
+    }
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
@@ -1369,6 +1400,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
+    app.follow_bindings();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
@@ -1392,6 +1424,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
+    app.follow_selected();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1535,6 +1568,12 @@ impl Main {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
         });
+        let mut quotes = false;
+        self.each_pane(|main| {
+            let (rests, due) = main.quote_tick(now);
+            quotes |= rests;
+            wakes.at(quotes::WAKE, due);
+        });
         wakes.at(palette::WAKE, self.palette_tick(now));
         wakes.at(pullwork::WAKE, self.preview_tick(now));
         self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
@@ -1542,7 +1581,7 @@ impl Main {
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
-        changed |= turned;
+        changed |= turned | quotes;
         wakes.at(glance::card::WAKE, due);
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
@@ -1634,8 +1673,10 @@ impl Main {
             ahead: Vec::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
+            came_back: HashMap::new(),
             fresh: std::collections::HashSet::new(),
             save_again: false,
+            update_asked: false,
             environment: String::new(),
             details_hidden: false,
             card_floating: None,
@@ -2047,14 +2088,25 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.sent_gone(&thread, &message.id);
                 // The message that was to start over comes back: so does its arm.
-                if message.fresh {
-                    self.fresh.insert(thread.clone());
-                }
+                let fresh = message.fresh && self.fresh.insert(thread.clone());
+                // Where the server may have it, what comes back is kept in mind.
+                let part = maybe_arrived.then(|| {
+                    (
+                        came_back::Part::of(&message, fresh),
+                        self.field_words(&thread),
+                        self.may_have_arrived(&thread),
+                    )
+                });
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
+                if let Some((part, before, doubted)) = part {
+                    self.came_back(&thread, part, before, doubted);
+                    // The thread may show it already.
+                    self.refold_sent(&thread);
+                }
             }
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));

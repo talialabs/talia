@@ -30,6 +30,7 @@ impl Main {
     pub fn open_thread(&mut self, id: &str) {
         self.chose_thread();
         self.clear_picks();
+        self.open_its_place();
         // A side chat is shown beside its thread, as a tab of its panel.
         if let Some(parent) = self.side_parent(id) {
             self.open_thread(&parent);
@@ -246,10 +247,12 @@ impl Main {
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
         // What may have arrived is said again for as long as its words are here.
-        if kept.is_empty() && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
+        let no_files = self.attached_files().get(id).is_none_or(Vec::is_empty);
+        if kept.is_empty() && no_files && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
             self.doubts.remove(id);
         }
-        self.notice = self.doubts.get(id).cloned();
+        self.settle_said_beside(id);
+        self.notice = self.field_says(id);
         self.selected = Some(id.to_owned());
         // Another thread's list starts closed.
         self.turns.task_line_open = None;
