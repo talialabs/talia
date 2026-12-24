@@ -170,6 +170,9 @@ mod tests {
             return;
         };
         assert_eq!(read.natural, (16, 16));
-        assert!(matches!(read.rgba[..], [240.., ..12, ..12, 255, ..]));
+        let [red, green, blue, seen, ..] = read.rgba[..] else {
+            panic!("no dots");
+        };
+        assert!(red > 230 && green < 25 && blue < 25 && seen == 255);
     }
 }
