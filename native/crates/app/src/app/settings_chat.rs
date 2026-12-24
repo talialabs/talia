@@ -245,6 +245,8 @@ impl Main {
         bytes: Vec<u8>,
         source: Option<Arc<Value>>,
     ) -> bool {
+        let thread = self.attaching_to(thread);
+        let thread = thread.as_str();
         if !self.room_for(thread) {
             return false;
         }

@@ -842,7 +842,7 @@ impl Main {
     pub(crate) fn room_for(&mut self, thread: &str) -> bool {
         let pictures = self.pictures_for(thread).len() + self.pictures_coming(thread);
         let files = self.files_for(thread).len() + self.files_coming(thread);
-        let room = pictures + files < MOST_PICTURES;
+        let room = pictures + files + self.kept_by_edit(thread) < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -869,6 +869,8 @@ impl Main {
         bytes: Vec<u8>,
         mime: Option<&'static str>,
     ) -> Option<u64> {
+        let thread = self.attaching_to(thread);
+        let thread = thread.as_str();
         if !self.room_for(thread) {
             return None;
         }

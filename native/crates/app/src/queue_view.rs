@@ -221,7 +221,7 @@ fn queued(
         label,
         mark,
         &one.text,
-        one.attachments,
+        one.attachments.len(),
         open,
     );
     let full = full(look, &one.message, &one.text, open);

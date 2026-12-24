@@ -2445,7 +2445,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         message: String::new(),
         text: "Then update the notes for the keeper.".into(),
-        attachments: 0,
+        attachments: Vec::new(),
         editable: true,
     }]
     .into();

@@ -6,13 +6,14 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
+use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, many, scene, settle};
 
 #[test]
 fn a_long_plan_is_cut_until_it_is_expanded() {
@@ -513,6 +514,77 @@ fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
     };
     assert_eq!(call.payload["type"], "queued-run.edit");
     assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
+}
+
+/// The files of a queued message are left alone until one is taken off or another is added.
+#[test]
+fn the_files_of_a_queued_message_go_with_its_edit() {
+    let file = |id: &str| {
+        json!({"type": "file", "id": id, "name": format!("{id}.txt"),
+            "mimeType": "text/plain", "sizeBytes": 4})
+    };
+    let under_edit = || {
+        let mut runtime = scene("queue");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+        let mut queued = thread.queued.to_vec();
+        let run = queued[1].run.clone();
+        queued[1].attachments = vec![file("one"), file("two")];
+        thread.queued = queued.into();
+        main.edit_queued(&run);
+        settle(&mut runtime);
+        runtime
+    };
+    let save = |runtime: &mut Runtime<App>, more: &str| {
+        runtime.click("message");
+        runtime.key(KeyEvent::from(Key::End));
+        for letter in more.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    let edited = |runtime: &Runtime<App>| {
+        let Some(Action::Call { call, .. }) = actions(runtime).last() else {
+            panic!("{:?}", actions(runtime));
+        };
+        assert_eq!(call.payload["type"], "queued-run.edit");
+        call.payload.clone()
+    };
+
+    // Only the words: the command leaves the files out.
+    let mut runtime = under_edit();
+    save(&mut runtime, " now");
+    assert!(edited(&runtime).get("attachments").is_none());
+
+    // One taken off: what stays is named.
+    let mut runtime = under_edit();
+    runtime.click("kept-one");
+    settle(&mut runtime);
+    save(&mut runtime, "");
+    assert_eq!(edited(&runtime)["attachments"], json!([file("two")]));
+
+    // One added: stored first, then named behind those that are there.
+    let mut runtime = under_edit();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+    main.attach(Picture::new("rail.png", png).expect("a picture"));
+    settle(&mut runtime);
+    save(&mut runtime, "");
+    let (number, _) = many::calls(&runtime, "assets.persistChatAttachments")
+        .pop()
+        .expect("the picture is stored");
+    let stored = json!({"type": "image", "id": "stored", "name": "rail.png",
+        "mimeType": "image/png", "sizeBytes": 8});
+    many::answer(
+        &mut runtime,
+        number,
+        Ok(json!({"attachments": [stored.clone()]})),
+    );
+    assert_eq!(
+        edited(&runtime)["attachments"],
+        json!([file("one"), file("two"), stored])
+    );
 }
 
 /// A waiting message of several lines is one line until it is opened.

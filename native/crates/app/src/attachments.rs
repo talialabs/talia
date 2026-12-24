@@ -22,6 +22,72 @@ const SHOT: (f32, f32) = (208.0, 112.0);
 const REMOVE: f32 = 18.0;
 const DETAILS: f32 = 40.0;
 
+/// The files the edited queued message carries: each can be taken off, and put back while the
+/// edit is open.
+pub fn kept(look: &Look, main: &Main) -> Option<El> {
+    let all = main.edited_attachments();
+    if all.is_empty() {
+        return None;
+    }
+    let rows = all.into_iter().map(|(file, removed)| {
+        let id = file.id.clone();
+        let name = file.label().to_owned();
+        let (verb, sign) = match removed {
+            true => ("Restore", "↺"),
+            false => ("Remove", "✕"),
+        };
+        let said = match removed {
+            true => "Removed when saved".to_owned(),
+            false => file.facts(),
+        };
+        let button = el()
+            .key(format!("kept-{id}"))
+            .role("button")
+            .focusable(true)
+            .label(format!("{verb} {name}"))
+            .size(24.0, 24.0)
+            .radius(6.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(text(sign).font(BODY).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_edited_attachment(&id);
+                }
+            });
+        row()
+            .role("listitem")
+            .label(name.clone())
+            .h(34.0)
+            .pl(10.0)
+            .pr(4.0)
+            .gap(8.0)
+            .items_center()
+            .radius(8.0)
+            .fill(look.code)
+            .child(
+                text(name)
+                    .font(TINY)
+                    .color(if removed { look.muted } else { look.text })
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(text(said).font(TINY).color(look.muted))
+            .child(button)
+    });
+    Some(
+        col()
+            .key("kept")
+            .role("list")
+            .label("Files of the queued message")
+            .px(14.0)
+            .pt(12.0)
+            .gap(4.0)
+            .children(rows),
+    )
+}
+
 /// The tiles, then the rows; nothing when there is nothing attached.
 pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let (pictures, files) = (main.pictures_for(thread), main.files_for(thread));

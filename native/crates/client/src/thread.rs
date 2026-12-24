@@ -92,7 +92,8 @@ pub struct Queued {
     /// The id of the message that waits.
     pub message: String,
     pub text: String,
-    pub attachments: usize,
+    /// What it carries, as the server stores it.
+    pub attachments: Vec<Value>,
     /// A guest's message the owner can take away, not rewrite.
     pub editable: bool,
 }
@@ -962,7 +963,7 @@ pub struct Gap(pub String);
 /// What the queue needs of a message.
 struct Said {
     text: String,
-    attachments: usize,
+    attachments: Vec<Value>,
     editable: bool,
 }
 
@@ -1605,7 +1606,7 @@ impl ThreadFold {
                 run: run.id.clone(),
                 message: run.user_message_id.clone().unwrap_or_default(),
                 text: said.text.clone(),
-                attachments: said.attachments,
+                attachments: said.attachments.clone(),
                 editable: said.editable,
             })
         });
@@ -1694,7 +1695,7 @@ impl ThreadFold {
             let said = Said {
                 editable: message.context["guest"].is_null(),
                 text: message.text,
-                attachments: message.attachments.len(),
+                attachments: message.attachments.clone(),
             };
             self.said.insert(message.id, said);
         }
