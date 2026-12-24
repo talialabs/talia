@@ -92,7 +92,7 @@ fn a_picture_of_an_answer_is_added_to_the_message() {
     let pictures = main_of(&runtime).pictures();
     assert_eq!(pictures.len(), 1);
     assert_eq!(pictures[0].name, "curves.png");
-    // Saved where the dialog says, and never over a file.
+    // Saved where the dialog says.
     let (name, _) = main_of(&runtime).saved_picture().expect("a picture");
     assert_eq!(name, "curves.png");
     let folder = tempfile::tempdir().expect("a folder");

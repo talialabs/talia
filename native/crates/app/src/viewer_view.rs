@@ -294,15 +294,16 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
     let Some((name, bytes)) = app.main().and_then(Main::saved_picture) else {
         return;
     };
-    // It was asked for on the server the picture is of, whichever has the keyboard by then.
-    let asked = pane_view::Asked::from(app.main());
     let options = FileDialogOptions {
         title: "Save image".to_owned(),
         file_name: Some(name),
         ..FileDialogOptions::default()
     };
     dialogs::save(tx, options, move |app, path| {
-        asked.there(app, |main| main.save_picture_to(&path, bytes));
+        // The picture is here already: whatever its pane shows by now, it is saved and told.
+        if let Some(main) = app.main_mut() {
+            main.save_picture_to(&path, bytes);
+        }
     });
 }
 

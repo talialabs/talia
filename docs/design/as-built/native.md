@@ -2360,6 +2360,10 @@ saved. What a file cannot be used for is said by the place that takes it.
   something that exists only with the feature, so the app does not compile without it.
 - The feature brings Rune's `dbus` along: on Linux the app now follows the desktop's light and dark too.
 - Unlike the web app, a single file that holds no theme says why at once, not first at "Add theme".
+- A picture or a theme saved over a file replaces it, as the person answered: written beside it, then put in
+  its place (`client/src/browse.rs::write_over`; a folder that takes no new file refuses it, in words). What is
+  saved without a dialog never takes a file's place (`write_new`).
+- A picture is saved also when its pane shows something else by the time the dialog is answered.
 - `scripts/mac-dialogs` opens the dialogs of a packaged app on GitHub's Mac, chooses files with the
   keyboard and looks whether the app shows them. Tests: `tests/it/dialogs.rs`.
 - Missing: choosing a project's folder with the system's dialog (`pickFolder`); ours browses the server's
