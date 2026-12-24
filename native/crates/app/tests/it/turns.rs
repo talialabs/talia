@@ -835,6 +835,11 @@ fn a_compaction_that_is_refused_says_why() {
             .collect::<Vec<_>>()
             .into();
         view.thread = Some(Arc::new(thread));
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).turn_over = true;
+        }
+        view.shell = shell.into();
         main.show(view, tx);
     });
     settle(&mut runtime);
