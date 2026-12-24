@@ -197,7 +197,8 @@ fn nothing_flashes_over_the_field_before_the_rows_are_here() {
 fn a_turn_folded_into_one_line_keeps_retry_there() {
     // One line per finished turn, and "Fold each turn's work" in Labs with and without it.
     for (one, labs, folded) in [
-        (true, false, true),
+        // The turn had no work to fold: its error has its own row.
+        (true, false, false),
         (true, true, true),
         (false, true, true),
         (false, false, false),

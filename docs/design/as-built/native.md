@@ -4251,7 +4251,9 @@ through `turn_fold::rows`, what is after through today's segments, so a running 
 with the setting and without (a test compares them over the web app's recorded threads).
 
 What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
-every error, compaction and wake keeps its row, and so does a subagent that failed; a turn that a
+every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
+that failed; the line of a turn that failed only says so, and starts closed; "Run interrupted" is under the
+opened line; a turn that a
 subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
 is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
 went on to its end; more than three subagents are cut to three with the rest behind a press.

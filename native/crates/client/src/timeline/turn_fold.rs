@@ -913,7 +913,8 @@ fn fold_of(
         if Some(at) == turn.reply || turns.steer_replies.contains(&at) {
             continue;
         }
-        if failed {
+        // Else the rows that say how it ended stay, and the line only names it.
+        if failed && all {
             match &item.kind {
                 Kind::Error(error) if error.failed && !again => {
                     failure = Some(error.detail.clone()).filter(|words| !words.is_empty());
@@ -959,7 +960,13 @@ fn fold_of(
             continue;
         }
         let stays = Some(at) == last_compaction
-            || (!all && matches!(item.kind, Kind::Error(_) | Kind::Compaction { .. }))
+            || (!all
+                && match &item.kind {
+                    Kind::Error(_) | Kind::Compaction { .. } => true,
+                    Kind::Stopped(_) => again,
+                    Kind::Notice { sign_in, .. } => failed && *sign_in,
+                    _ => false,
+                })
             || matches!(
                 item.kind,
                 Kind::Fork { .. }
@@ -980,7 +987,7 @@ fn fold_of(
             continue;
         }
         hidden.insert(at);
-        if interrupt && !failed {
+        if interrupt && !failed && all {
             closing.insert(at);
         }
     }
@@ -1080,7 +1087,7 @@ fn fold_of(
     };
     // One whose work was opened while it ran folds into an open line.
     let watched = run.is_some_and(|run| open.contains(&history_key(run)));
-    let is_open = open.contains(&key) != (watched || ending.starts_open());
+    let is_open = open.contains(&key) != (all && (watched || ending.starts_open()));
     Some(Fold {
         hidden,
         closing,
@@ -1354,7 +1361,7 @@ mod tests {
         assert!(compared > 200, "{compared}");
     }
 
-    /// No row that upstream keeps beside its folds goes, but for what the line itself says.
+    /// No row that upstream keeps beside its folds goes.
     #[test]
     fn one_line_for_a_finished_turn_hides_nothing_that_was_never_folded() {
         for case in cases() {
@@ -1373,17 +1380,13 @@ mod tests {
                 )
             };
             let rows = of(Folds::Turns);
-            let said = |words: &str| {
-                rows.iter().any(|row| {
-                    matches!(row, Row::Fold { turn: Some(end), .. }
-                        if end.said.as_deref() == Some(words))
-                })
-            };
             for row in of(Folds::Segments) {
                 let Row::Item(item) = &row else { continue };
                 let kept = match &item.kind {
-                    Kind::Error(error) => !said(&error.detail),
-                    Kind::Compaction { .. } | Kind::Wake(_) | Kind::User { .. } => true,
+                    Kind::Error(_)
+                    | Kind::Compaction { .. }
+                    | Kind::Wake(_)
+                    | Kind::User { .. } => true,
                     _ => false,
                 };
                 if kept {

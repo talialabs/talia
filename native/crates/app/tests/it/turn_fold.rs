@@ -105,7 +105,8 @@ fn a_turn_a_limit_ended_says_so_once() {
         settle(&mut runtime);
         let shown = shown(&runtime).join("\n");
         assert!(runtime.find("limit-line").is_some());
-        assert_eq!(shown.contains("Limited at"), one || labs, "{shown}");
+        // Without work to fold there is a line only in Labs.
+        assert_eq!(shown.contains("Limited at"), labs, "{shown}");
         assert!(!shown.contains("rate limit reached"), "{shown}");
         assert!(!shown.contains("This turn is paused"), "{shown}");
     }
@@ -193,6 +194,13 @@ fn only_finished_turns_change_with_the_setting() {
     ] {
         assert_eq!(says(&runtime, words), 1, "{words}");
     }
+    // The error keeps its row, and what was stopped is told in full under the opened line.
+    let has = |runtime: &Runtime<App>, key: &str| rows(runtime).iter().any(|row| row == key);
+    assert!(has(&runtime, "broke") && !has(&runtime, "send"));
+    assert!(!has(&runtime, "stop"));
+    runtime.click("turn-fold:r2/fold");
+    settle(&mut runtime);
+    assert!(has(&runtime, "stop") && has(&runtime, "draw"));
     keep(&mut runtime, "oneFoldPerTurn", false);
     assert_eq!(running(&runtime), on);
     assert_eq!(says(&runtime, "Stopped at"), 0);
