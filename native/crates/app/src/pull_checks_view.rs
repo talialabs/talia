@@ -482,6 +482,7 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
     let list = col()
         .key("pull-methods-menu")
         .surface("menu")
+        .focus_group()
         .label("Merge method")
         .w(220.0)
         .padding(4.0)
