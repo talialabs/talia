@@ -135,6 +135,10 @@ if opened theme; then
   else error "export: the button was not found"; fi
 fi
 
+press "Add theme" && sleep 2 && press "Search community themes" || error "search: the button was not found"
+sleep 8; look search
+if has "Could not" 0; then error "search: it failed"; fi
+
 kill -0 "$pid" 2>/dev/null || error "the app ended by itself"
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null
 echo; cat "$out/summary.txt"

@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 
 use rune::{FileDialogKind, FileDialogOptions, Runtime};
 use talia_native::app::App;
+use talia_native_client::Action;
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 use talia_native_client::themes;
 
 use crate::appearance::click;
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 const WHY: &str = "no portal answers";
@@ -116,8 +117,7 @@ fn a_side_chats_files_come_from_the_dialog() {
     choose(&mut runtime, &chosen);
     let main = main_of(&runtime);
     assert!(main.files().is_empty(), "not the thread's own message");
-    let chat = main.side_chats()[0].thread.clone();
-    assert_eq!(main.files_for(&chat).len(), 1);
+    assert_eq!(main.files_for("aside").len(), 1);
 }
 
 #[test]
@@ -127,16 +127,29 @@ fn a_picture_is_saved_where_the_dialog_says() {
         runtime.click("save-image");
         settle(runtime);
     };
-    cancelled_and_refused(&mut runtime, &open);
+    let folder = tempfile::tempdir().expect("a folder");
     open(&mut runtime);
     let (kind, _, options) = asked(&runtime);
     assert_eq!(kind, FileDialogKind::Save);
     assert_eq!(options.file_name.as_deref(), Some("curves.png"));
+    choose_one(&mut runtime, &folder.path().join("mine.png"));
+    let saved = { actions(&runtime).iter() }.find_map(|action| match action {
+        Action::Save { folder, name, .. } => Some((folder.clone(), name.clone())),
+        _ => None,
+    });
+    assert_eq!(
+        saved,
+        Some((folder.path().to_path_buf(), "mine.png".to_owned()))
+    );
+    // Last: the notice lies over the button.
+    cancelled_and_refused(&mut runtime, &open);
 }
 
 #[test]
 fn a_projects_icon_is_one_picture_of_its_folder() {
+    let data = tempfile::tempdir().expect("a folder");
     let mut runtime = crate::project_setup::page_of_p1();
+    crate::tidy::keeps_data_in(&mut runtime, data.path());
     runtime.click("upload-icon");
     settle(&mut runtime);
     let open = |runtime: &mut Runtime<App>| {
