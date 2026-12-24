@@ -137,7 +137,8 @@ fn a_message_goes_after_five_seconds_but_not_under_the_pointer() {
 #[test]
 fn a_message_over_a_tab_of_a_pull_request_takes_the_press_until_it_is_closed() {
     NOW.set(scenes::NOW);
-    let mut runtime = crate::scene_timed("pull-description", clock);
+    // Narrow enough that the tabs beside the list stand under the message: it is 43% of the window.
+    let mut runtime = crate::scene_in("pull-description", (1100.0, SIZE.1), clock);
     let tab = keyed_by(&runtime, "pull-tab-timeline").rect;
     let (x, y) = (tab[0] + tab[2] / 2.0, tab[1] + tab[3] / 2.0);
     let main = runtime.state.main_mut().expect("a window");
