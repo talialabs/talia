@@ -139,12 +139,72 @@ fn letter(look: &Look, change: Option<&str>) -> (&'static str, rune::Color) {
     }
 }
 
-fn line(look: &Look, main: &Main, of: &'static Of, changes: &[Option<String>], line: &Line) -> El {
+/// What a row of the pane `pane` is keyed, for the arrows to find it again.
+fn row_key(pane: &str) -> String {
+    format!("line:{pane}")
+}
+
+/// The list of the tree in the pane `pane`.
+fn list_key(pane: &str) -> String {
+    format!("diff-tree-list:{pane}")
+}
+
+/// The arrows of the row on line `at`, as the web's tree has them: Right opens a closed folder and
+/// from an open one goes to its first line, Left closes an open folder and from anything else goes
+/// to the folder it is in.
+fn arrows(
+    of: &'static Of,
+    lines: Rc<Vec<Line>>,
+    at: usize,
+    pane: String,
+) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
+    move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let Some(here) = lines.get(at).filter(|_| event.mods == Mods::NONE) else {
+            return false;
+        };
+        let folder = here.file.is_none();
+        let to = match event.key {
+            Key::Right if here.open => lines.get(at + 1).filter(|one| one.depth > here.depth),
+            Key::Left if !here.open => {
+                let mut above = lines.iter().take(at).rev();
+                above.find(|one| one.depth < here.depth)
+            }
+            Key::Right | Key::Left if folder => {
+                let main = app.main_mut();
+                return main
+                    .map(|main| (of.toggle_folder)(main, &here.path))
+                    .is_some();
+            }
+            _ => None,
+        };
+        let Some(to) = to else {
+            return false;
+        };
+        // The list draws only the rows in view.
+        tx.scroll_into_view_in(list_key(&pane), to.path.clone());
+        tx.focus_when_shown_in(to.path.clone(), row_key(&pane), true);
+        true
+    }
+}
+
+fn line(
+    look: &Look,
+    main: &Main,
+    of: &'static Of,
+    changes: &[Option<String>],
+    lines: &Rc<Vec<Line>>,
+    at: usize,
+) -> El {
+    let Some(line) = lines.get(at) else {
+        return el();
+    };
+    let pane = main.pane_key();
     let file = line.file.and_then(|index| changes.get(index));
     let shown = row()
-        .key("line")
+        .key(row_key(&pane))
         .role("treeitem")
         .focusable(true)
+        .on_key(arrows(of, Rc::clone(lines), at, pane))
         .label(line.path.trim_end_matches('/').to_owned())
         .w_full()
         .h(ROW)
@@ -166,19 +226,8 @@ fn line(look: &Look, main: &Main, of: &'static Of, changes: &[Option<String>], l
         } else {
             &icons::CHEVRON
         };
-        let (turned, open) = (path.clone(), line.open);
         return shown
             .expanded(line.open)
-            .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                // Right opens a closed folder, Left closes an open one.
-                let turns = match event.key {
-                    Key::Right => !open,
-                    Key::Left => open,
-                    _ => false,
-                };
-                let main = app.main_mut().filter(|_| turns && event.mods == Mods::NONE);
-                main.map(|main| (of.toggle_folder)(main, &turned)).is_some()
-            })
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     (of.toggle_folder)(main, &path);
@@ -243,8 +292,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
             },
             broadcast_view::rows(move |app: &App, index| {
                 pane_view::later(app, pane, |main| {
-                    let one = lines.get(index);
-                    one.map_or_else(el, |one| line(app.look(dark), main, of, &changes, one))
+                    line(app.look(dark), main, of, &changes, &lines, index)
                 })
             }),
         );
@@ -255,7 +303,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
         .child(head)
         .child(
             col()
-                .key("diff-tree-list")
+                .key(list_key(&main.pane_key()))
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec {

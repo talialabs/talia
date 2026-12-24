@@ -250,9 +250,16 @@ fn arrows_move_between_the_rows_of_the_file_tree_and_fold_its_folders() {
     assert!(runtime.find("src/signal/horn.rs").is_none());
     press(&mut runtime, Key::Right, "/src/signal");
     assert_eq!(focused(&runtime).2, Some(true));
+    // From an open folder Right goes into it, and Left goes back out.
+    runtime.key(KeyEvent::from(Key::Right));
+    settle(&mut runtime);
+    let inside = tree_row(&runtime).unwrap_or_default();
+    assert!(!inside.ends_with("/src/signal"), "{inside:?}");
+    press(&mut runtime, Key::Left, "/src/signal");
+    assert_eq!(focused(&runtime).2, Some(true));
     press(&mut runtime, Key::Left, "/src/signal");
     assert_eq!(focused(&runtime).2, Some(false));
-    press(&mut runtime, Key::Up, "/src");
+    press(&mut runtime, Key::Left, "/src");
     press(&mut runtime, Key::End, "/README.md");
     // The tree is one stop of Tab.
     stroke(&mut runtime, PhysicalKeyCode::Tab, false);
