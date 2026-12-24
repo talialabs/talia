@@ -87,7 +87,7 @@ impl Versions {
     }
 
     /// The person decided something else.
-    pub(super) fn wait_no_more(&mut self) {
+    pub(in crate::app) fn wait_no_more(&mut self) {
         self.waits = None;
         self.interrupts = false;
         self.look_at_window = false;

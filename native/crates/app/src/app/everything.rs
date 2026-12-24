@@ -173,8 +173,10 @@ pub struct Run {
     pub steps: Vec<Step>,
     /// The version this app restarts into once the others are done.
     pub app: Option<String>,
-    /// It waited until no agent worked: this app's restart does too.
+    /// "When they are done": no restart of it interrupts an agent, also not one that began since.
     pub waited: bool,
+    /// The person saw that this app's restart interrupts agents, and pressed "Update".
+    pub interrupts: bool,
 }
 
 impl Run {
@@ -502,6 +504,8 @@ impl App {
 
     /// "When they are done": the run starts once no agent works that it would interrupt.
     pub fn update_everything_when_done(&mut self) {
+        // What was agreed to for this app's restart before is not any more.
+        self.updater.versions.wait_no_more();
         self.everything.waits = Some(None);
         self.everything.open = false;
     }
@@ -512,14 +516,21 @@ impl App {
 
     /// "Update".
     pub fn update_everything(&mut self) {
+        self.begin(false);
+    }
+
+    fn begin(&mut self, waited: bool) {
         if self.everything.run.as_ref().is_some_and(Run::is_open) {
             return;
         }
         self.everything.waits = None;
         let plan = self.everything();
         let now = self.time();
+        let own = { plan.rows.iter() }.find(|row| row.what == Some(What::ThisApp));
         let mut run = Run {
             app: plan.app().map(str::to_owned),
+            waited,
+            interrupts: !waited && own.is_some_and(|row| row.running > 0),
             ..Run::default()
         };
         for row in plan.updating() {
@@ -578,10 +589,7 @@ impl App {
             let since = quiet.then(|| since.unwrap_or(now));
             self.everything.waits = Some(since);
             if since.is_some_and(|since| now >= since + QUIET) {
-                self.update_everything();
-                if let Some(run) = &mut self.everything.run {
-                    run.waited = true;
-                }
+                self.begin(true);
                 changed = true;
             }
         }
@@ -598,7 +606,7 @@ impl App {
         let before = run.clone();
         for step in run.steps.iter_mut().filter(|step| step.is_open()) {
             match self.server_mut(&step.server) {
-                Some(main) => main.go_on_with(step, now),
+                Some(main) => main.go_on_with(step, run.waited, now),
                 None => {
                     let gone = || Part::Failed("The machine was removed.".to_owned());
                     for part in [&mut step.programs, &mut step.itself] {
@@ -633,7 +641,7 @@ impl App {
         run.app = None;
         if ready {
             self.everything.open = false;
-            self.restart_when_free(!run.waited);
+            self.restart_when_free(run.interrupts);
         }
         true
     }
@@ -685,7 +693,7 @@ impl Main {
         true
     }
 
-    fn go_on_with(&mut self, step: &mut Step, now: Millis) {
+    fn go_on_with(&mut self, step: &mut Step, waited: bool, now: Millis) {
         self.note_time(now);
         if step.programs == Part::Runs && !self.updates.updating_all() {
             step.programs = match self.updates.all_failed.take() {
@@ -697,6 +705,10 @@ impl Main {
             return;
         }
         step.after = self.what_installs();
+        if waited && step.itself == Part::Waits && self.running_threads() > 0 {
+            step.after = Some("its agents".to_owned());
+            return;
+        }
         match step.itself {
             // The end of an installer is heard a moment after its answer.
             Part::Waits if !self.is_installing() => {

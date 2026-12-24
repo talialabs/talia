@@ -163,6 +163,7 @@ fn run(programs: &Part, itself: &Part) -> Run {
         ],
         app: Some("0.2.0".to_owned()),
         waited: false,
+        interrupts: false,
     }
 }
 

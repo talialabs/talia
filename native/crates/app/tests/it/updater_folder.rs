@@ -1,6 +1,7 @@
 //! Updates out of a folder on this computer: a version that is put there while the app runs is
 //! found, said, and installed with one press. The apps are scripts in a folder of the test.
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::LINUX;
@@ -16,7 +18,7 @@ use talia_native_client::updater::LINUX;
 use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
 use crate::window::{main_of, toast, toasted};
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 /// A program that talks to servers as this one does.
 const FITS: &str = "talia-needs protocol 2";
@@ -307,7 +309,7 @@ fn agents_work(folder: &mut Folder, work: bool) {
     settle(&mut folder.runtime);
 }
 
-fn set_to_work(app: &mut App, work: bool) {
+pub(crate) fn set_to_work(app: &mut App, work: bool) {
     use std::sync::Arc;
     let main = app.main_mut().expect("a window");
     let mut view = main.view.clone();
@@ -496,6 +498,41 @@ fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages() {
     kept(&folder, "message");
     folder.pass(60_000);
     folder.is_restarting("the message, whose words are kept");
+}
+
+/// Only this app is behind, and no agent works when the person presses `press` in its window, nor
+/// in the `then` milliseconds after it.
+fn pressed_while_quiet(press: fn(&mut App), then: i64) {
+    thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    PASSED.set(0);
+    let mut folder = Folder::new(scene_timed("light", || scenes::NOW + PASSED.get()));
+    folder.runtime.update(|app, _| app.show_as_own());
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    agents_work(&mut folder, false);
+    folder.runtime.update(move |app, _| press(app));
+    settle(&mut folder.runtime);
+    PASSED.set(then);
+    settle(&mut folder.runtime);
+    assert!(folder.runtime.state.updater.versions.waits());
+    // Nobody agreed to this one.
+    agents_work(&mut folder, true);
+    begins_not(&mut folder, "an agent that began since");
+    assert!(says(&folder.runtime, "when no agent is working"));
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    folder.pass(60_000);
+    folder.is_restarting("quiet again");
+}
+
+#[test]
+fn everything_when_they_are_done_interrupts_no_agent_that_began_since() {
+    pressed_while_quiet(App::update_everything_when_done, 6_000);
+}
+
+#[test]
+fn everything_now_agrees_only_to_what_the_window_said() {
+    pressed_while_quiet(App::update_everything, 1_000);
 }
 
 #[test]

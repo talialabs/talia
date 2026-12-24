@@ -1,18 +1,22 @@
 //! The arrow at the foot of the sidebar and its window, against a made-up server.
 
+use std::cell::Cell;
+
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::everything::What;
+use talia_native::scenes;
 use talia_native::updates_scenes::config;
 use talia_native_client::updates::{UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Event, News, Refusal};
 
+use crate::updater_folder::set_to_work;
 use crate::updates::{
     called, followed, hear, label, nothing_was_started, press, ready, says, says_to,
 };
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 fn has(runtime: &Runtime<App>, key: &str) -> bool {
     runtime.find(key).is_some()
@@ -116,6 +120,30 @@ fn a_run_goes_on_while_a_server_is_added() {
     assert!(runtime.state.main().is_none());
     let run = runtime.state.everything.run().expect("a run");
     assert!(run.is_open() && !run.has_failed(), "{run:?}");
+}
+
+#[test]
+fn when_they_are_done_no_server_restarts_under_an_agent_that_began_since() {
+    thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    let mut runtime = scene_timed("update-server", || scenes::NOW + PASSED.get());
+    press(&mut runtime, "release");
+    press(&mut runtime, "updates-when-done");
+    assert!(nothing_was_started(&runtime));
+    runtime.update(|app, _| set_to_work(app, false));
+    settle(&mut runtime);
+    PASSED.set(6_000);
+    settle(&mut runtime);
+    assert_eq!(called(&runtime, UPDATE_PROVIDER).len(), 1);
+
+    runtime.update(|app, _| set_to_work(app, true));
+    let done = json!({"status": "succeeded", "message": null});
+    program_ends(&mut runtime, &done);
+    assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_none());
+    press(&mut runtime, "release");
+    assert!(says(&runtime, "Waits for its agents…"));
+    runtime.update(|app, _| set_to_work(app, false));
+    settle(&mut runtime);
+    assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
 }
 
 #[test]
