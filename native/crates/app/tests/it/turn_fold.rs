@@ -120,7 +120,8 @@ fn keep(runtime: &mut Runtime<App>, key: &str, value: bool) {
 }
 
 fn says(runtime: &Runtime<App>, words: &str) -> usize {
-    { runtime.elements().iter() }
+    let elements = runtime.elements();
+    { elements.iter() }
         .filter(|one| {
             one.text
                 .as_deref()

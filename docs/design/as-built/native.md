@@ -4235,6 +4235,27 @@ is taken down by itself does not send a secret typed in it, which was not finish
 secret typed in "Add provider" is named by the question before a quit. A quit the system forces
 (`quit` in `app.rs` without the request) waits for nothing.
 
+## One line per finished turn
+
+`timeline::Folds` says how work is folded, from two switches of this device:
+
+- `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
+  has one line above its last answer, however often it was steered. The answers before each steer stay
+  in sight.
+- With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
+  app has it by default.
+- `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
+
+`rows_folded` cuts the items where the first turn begins that runs or is held. What is before goes
+through `turn_fold::rows`, what is after through today's segments, so a running turn has the same rows
+with the setting and without (a test compares them over the web app's recorded threads).
+
+What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
+every error, compaction and wake keeps its row, and so does a subagent that failed; a turn that a
+subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
+is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
+went on to its end; more than three subagents are cut to three with the rest behind a press.
+
 ## Fold each turn's work
 
 The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,

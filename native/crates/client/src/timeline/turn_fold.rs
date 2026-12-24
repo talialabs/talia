@@ -1319,8 +1319,10 @@ mod tests {
             let Some(last) = view.runs.last().map(|run| run.id.clone()) else {
                 continue;
             };
-            let run = view.runs.last_mut().unwrap();
+            let mut runs = view.runs.to_vec();
+            let run = runs.last_mut().unwrap();
             (run.status, run.completed) = (RunStatus::Running, None);
+            view.runs = runs.into();
             let before = view.runs.len() - 1;
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let groups: HashSet<String> = groups.collect();
