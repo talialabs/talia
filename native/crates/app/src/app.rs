@@ -1584,7 +1584,9 @@ impl Main {
                 changed = true;
             }
         });
-        self.each_pane(|main| changed |= main.answer_pictures_arrived());
+        // A file's page and a pull request's have pictures too.
+        self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
         changed |= self.registry_tick(now);

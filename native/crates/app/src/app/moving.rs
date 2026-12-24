@@ -9,14 +9,30 @@ use std::sync::Arc;
 use rune::image::ImageLimits;
 use rune::{Image, Pixels, Tx};
 
+use super::pages::Page;
 use super::{App, Main};
 
 /// Frames that take more than this together are read while they play, two at a time.
 const TOGETHER: u64 = 4 * 1024 * 1024;
 
-/// How pictures that may move are read.
-pub(super) fn limits() -> ImageLimits {
+/// The dots of the largest picture that plays, as on a pull request's page. Reading frames takes
+/// several times a picture's own size, however small the file is.
+const LARGEST_MOVING: u64 = 32_000_000;
+
+/// How a picture that may move is read: a very large one stands still.
+pub(super) fn limits(file: &[u8]) -> ImageLimits {
+    if may_move(file) && !moves_cheaply(file) {
+        return first_frame();
+    }
     ImageLimits::new().with_stream_animations_over(TOGETHER)
+}
+
+fn moves_cheaply(file: &[u8]) -> bool {
+    let info = rune::image::probe_raster(file, ImageLimits::new());
+    info.is_ok_and(|info| {
+        let [width, height] = info.encoded_size.map(u64::from);
+        width * height <= LARGEST_MOVING
+    })
 }
 
 /// What the clipboard takes is one picture.
@@ -78,23 +94,27 @@ pub(super) fn shown<'a>(moving: Option<&'a Image>, still: &'a Pixels) -> &'a Pix
 impl Main {
     /// The frames of a picture that moves, no larger than `most` across and down.
     pub(super) fn frames_of(&mut self, file: &Arc<[u8]>, most: u32) -> Option<Image> {
-        if !may_move(file) {
+        if !may_move(file) || !moves_cheaply(file) {
             return None;
         }
         #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
         let most = most as f32;
         let image =
             self.picture_cache()
-                .load_scaled_with_limits(Arc::clone(file), most, 1.0, limits());
+                .load_scaled_with_limits(Arc::clone(file), most, 1.0, limits(file));
         self.await_frames(image.clone());
         Some(image)
     }
 }
 
 impl App {
-    /// They stand still where the system asks for less motion, and while the window is not seen.
+    /// They stand still where the system asks for less motion, while the window is not seen, and
+    /// under the settings and the usage page, which lie over everything.
     pub(crate) fn hold_pictures(&mut self, tx: &mut Tx) {
-        let held = self.still.get() || self.unseen;
+        let covered = self
+            .main()
+            .is_some_and(|main| main.settings_page().is_some() || main.page() == Some(Page::Usage));
+        let held = self.still.get() || self.unseen || covered;
         if held != self.pictures_held {
             self.pictures_held = held;
             tx.set_animated_images_paused(held);
@@ -120,6 +140,16 @@ mod tests {
             file.extend(chunk(kind, *length));
         }
         file
+    }
+
+    #[test]
+    fn a_very_large_one_stands_still() {
+        let gif = |side: u16| {
+            let side = side.to_le_bytes();
+            [&b"GIF89a"[..], &side, &side, &[0, 0, 0, 0x3b]].concat()
+        };
+        assert!(moves_cheaply(&gif(5000)));
+        assert!(!moves_cheaply(&gif(8000)));
     }
 
     #[test]

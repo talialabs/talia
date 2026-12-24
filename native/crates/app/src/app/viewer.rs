@@ -1032,6 +1032,7 @@ impl Main {
         self.seen.answers.clear();
         self.seen.played.clear();
         self.seen.decoding.clear();
+        self.seen.moving.clear();
         self.seen.files.clear();
         self.seen.coming.clear();
     }

@@ -176,7 +176,7 @@ pub(super) fn whole(file: &[u8]) -> Option<Decoded> {
 }
 
 fn pictures(waker: Waker) -> ImageCache {
-    ImageCache::new(waker).with_default_limits(moving::limits())
+    ImageCache::new(waker)
 }
 
 fn drawing(file: &[u8]) -> Option<Decoded> {
@@ -429,7 +429,8 @@ impl Main {
 
     /// A picture that is decoded beside the window's thread.
     pub(super) fn cached_image(&mut self, bytes: Arc<[u8]>) -> Image {
-        self.picture_cache().load(bytes)
+        let limits = moving::limits(&bytes);
+        self.picture_cache().load_with_limits(bytes, limits)
     }
 
     pub(super) fn picture_cache(&mut self) -> &ImageCache {
