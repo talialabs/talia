@@ -42,11 +42,22 @@ going on with `cause: "provider_exit"`, if background work was lost. Killed for 
 - In the middle of a turn: the turn fails and nothing goes on, with or without a background command or a
   subagent; what is queued stays queued. Codex notes the lost work on the failed run, Claude does not
   (`finalizeActiveTurnAfterQueryExit` only ends the turn). `continueRestartedRun` takes no failed run.
-- After the turn, while a command or a subagent still runs: goes on once, with a note that lists the work.
+- After the turn, while background work still runs: the work is noted on the run. The thread goes on once,
+  with a note that lists the work, only if some of it was waited for (`isAwaitedWork`). A subagent or a
+  workflow always counts, and so does what Codex left running. Claude's command counts only if it is a
+  `sleep`, a Monitor or named with `t3_background_wait`; after a plain build nothing goes on.
 - Killed again after each such turn: Codex stops after three. With Claude the limit may not hold, in upstream
   too: the CLI that resumes closes the lost command with an empty turn of its own. If that comes before the
   prompt it is a run between two that went on, and the count starts again. Upstream, slower to send the
   prompt, had it every time; here it is chance.
+
+Two things are chance in both servers, and nothing visible was found to depend on them:
+
+- The node of the lost command. The session's release ends the command's item and node, the run's end only
+  the item. Whichever comes second finds the item closed, so after the run's end came first the node stays
+  `running` for good: nothing sets it later, not even recovery.
+- The token usage of Claude's empty turn: "complete" with zeros if its result is read before the prompt's
+  turn, "unavailable" if it is dropped (`empty_wake_*` in talia-claude-events).
 
 `parity/scenarios/88-claude-killed.mjs` and `88-codex-killed.mjs` keep this, with the scripted agents.
 

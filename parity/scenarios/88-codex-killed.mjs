@@ -11,6 +11,8 @@ export default {
     "provider-session.updated": "written by the session's own writer beside the events of a turn",
     "provider-thread.updated": "written by the adapter beside the events of the run's end",
   },
+  racingNodeEnds: "the release of the session ends the lost command's node, unless the run ended the command first",
+  uncounted: "the end of that node is an event of its own",
   racingRequests: {
     "thread/backgroundTerminals/list": "asked by the server itself as the turn ends",
     "thread/sample": "asked by the server itself as the turn ends",

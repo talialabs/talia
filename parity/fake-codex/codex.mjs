@@ -527,8 +527,10 @@ class Turn {
       this.completed({ type: "plan", id, text: plan });
     } else if (does("LEAVE")) {
       this.say("I'll leave a build running.", "commentary");
+      await apart();
       const item = this.command("make all");
       left.set(this.threadId, this.processes);
+      await apart();
       this.say("The build goes on in the background.", "final_answer");
       (async () => {
         while (!existsSync(`${LOG}.go`)) await delay(20);
@@ -536,6 +538,7 @@ class Turn {
       })();
     } else if (does("HOLD")) {
       this.say("Holding until interrupted.", "commentary");
+      await apart();
       this.command("sleep 600");
       await this.stopped;
     } else if (does("STEER")) {

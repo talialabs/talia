@@ -1,7 +1,7 @@
 // Only the agent's process ends, while the server runs on. In the middle of a
 // turn: the turn fails, nothing goes on, and what was queued stays queued.
-// After a turn that left a command running: the thread is told that the
-// command is lost, and Claude goes on by itself, once.
+// After a turn that left a command running: the run is noted to have lost it,
+// and only if it was waited for, as a `sleep` is, Claude goes on by itself, once.
 //
 // The end of the process is noticed in several places at once. So what is
 // compared is the thread as it stands after each step.
@@ -24,9 +24,16 @@ export default {
     await ends("completed", 1);
     await stands("the command runs");
     kill();
+    await thread.waitFor((item) => item.event?.type === "run.background-work-cancelled", "the lost build");
+    await stands("nothing goes on");
+
+    await sendMessage(t, threadId, "sleep", "PARITY BACKGROUND PARITY SLEEP");
     await ends("completed", 2);
+    await stands("the sleep runs");
+    kill();
+    await ends("completed", 3);
     await stands("went on by itself");
-    await t.claudeReceived((entry) => entry.prompt?.includes("the agent runtime process exited"), "word of the lost command");
+    await t.claudeReceived((entry) => entry.prompt?.includes("the agent runtime process exited"), "word of the lost sleep");
 
     await sendMessage(t, threadId, "hold", "PARITY HOLD please");
     await thread.waitFor((item) => JSON.stringify(item).includes("Holding until interrupted."), "the reply so far");
@@ -36,7 +43,7 @@ export default {
     });
     await t.settle();
     kill();
-    await ends("failed", 3);
+    await ends("failed", 4);
     await stands("the turn failed");
     await thread.close();
   },

@@ -1,7 +1,7 @@
 // For scenarios that kill the scripted agent's own process.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createProject, createThread, synchronized, threadPayload, turnEnds } from "./flows.mjs";
+import { createProject, createThread, eventOf, synchronized, threadPayload, turnEnds } from "./flows.mjs";
 
 /** Kills the process that wrote the last line `took` accepts into the agent's log. */
 export function killed(t, log, took) {
@@ -21,7 +21,12 @@ export async function settledThread(t) {
   return {
     threadId,
     thread,
-    ends: (status, ordinal) => turnEnds(thread, status, ordinal),
+    /** Until a run has ended and its checkpoint, which is taken after it, is stored. */
+    async ends(status, ordinal) {
+      await turnEnds(thread, status, ordinal);
+      const taken = (item) => eventOf("checkpoint.captured")(item) && item.event.runId?.endsWith(`:ordinal:${ordinal}`);
+      await thread.waitFor(taken, `the checkpoint of run ${ordinal}`);
+    },
     async stands(label) {
       await t.settle(2000);
       const now = await watch(label);

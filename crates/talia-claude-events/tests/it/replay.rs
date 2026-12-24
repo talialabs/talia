@@ -648,6 +648,8 @@ recordings! {
     lifecycle_results
     limits
     lost_command_closed_behind_the_prompt
+    empty_wake_around_the_prompt
+    empty_wake_before_the_prompt
     notices
     notified_in_the_turn
     only_a_result
