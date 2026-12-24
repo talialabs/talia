@@ -13,7 +13,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
-use crate::threads::{choose, right_click, row_of};
+use crate::threads::{choose, right_click, row_of, wait_out_a_double_click};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
@@ -907,6 +907,12 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     settle(&mut runtime);
     assert_eq!(asked(&runtime, "projects.mutate"), []);
     wait();
+    // A quick second press at that place removes nothing either.
+    crate::double_press::wait(&mut runtime, 0.3);
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    wait_out_a_double_click(&mut runtime);
     runtime.click("confirm-remove");
     settle(&mut runtime);
     let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");

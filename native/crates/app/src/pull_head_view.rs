@@ -15,6 +15,7 @@ use crate::app::pull_head::{Approval, Findings, Threads};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::git_actions::pull::{button, colour, quiet, web};
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::small_menu_view::pull_number;
 use crate::{glance_view, icons, pane_view};
@@ -207,10 +208,13 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let button = Button::new(words)
         .variant(ButtonVariant::Neutral)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            act(app, |main| main.approve_pull(&page, head.as_deref(), now));
-        })
+        .on_press(keys::confirms(
+            Main::approval_asked,
+            move |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                act(app, |main| main.approve_pull(&page, head.as_deref(), now));
+            },
+        ))
         .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(140.0)

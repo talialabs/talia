@@ -15,11 +15,9 @@ use talia_native_client::{Call, Refusal, pull_review};
 use super::commits::pulls::Shown;
 use super::notices::Notice;
 use super::{Main, PaneId};
+use crate::steady::SHOWN_FOR;
 
 pub const WAKE: WakeKey = WakeKey::new(100);
-/// "Save over it" takes no press this soon after it appears: a press meant for "Save", such as
-/// the second of a slow double click, has not read the newer text.
-const TOO_SOON: Millis = 400;
 /// How long the typing rests before the host is asked.
 const REST: Millis = 250;
 const WITHIN: Duration = Duration::from_secs(120);
@@ -426,10 +424,12 @@ impl Main {
         let Some(field) = self.pull_edit.fields.get(&at) else {
             return;
         };
+        // "Save over it" takes no press this soon after it appears: a press meant for "Save", such as
+        // the second of a slow double click, has not read the newer text.
         let too_soon = field
             .changed
             .as_ref()
-            .is_some_and(|(_, at)| now < at + TOO_SOON);
+            .is_some_and(|(_, at)| now < at + SHOWN_FOR);
         if self.pull_edit.saving.contains_key(&at) || too_soon {
             return;
         }
