@@ -166,6 +166,8 @@ fn moment(look: &Look, server: &Arc<str>, form: &Form) -> El {
         .build(&look.kit)
         .key("snooze-date")
         .press_on_return();
+    // Enter sends the dialog from the time as from any other field. The field
+    // would keep it for itself, so it is taken before the field sees it.
     let time = TimeField::new(&form.time)
         .label("Time")
         .hour_12(talia_native_client::time::hour12())
@@ -177,6 +179,13 @@ fn moment(look: &Look, server: &Arc<str>, form: &Form) -> El {
             }
         })
         .on_edit(move |app: &mut App| app.snooze_time_on(&edited))
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let enter = event.key == Key::Enter && event.mods == Mods::default();
+            if enter {
+                sent(app, tx);
+            }
+            enter
+        })
         .build(&look.kit);
     let named = |words: &'static str, control: El| {
         col()
@@ -187,16 +196,6 @@ fn moment(look: &Look, server: &Arc<str>, form: &Form) -> El {
             .child(text(words).font(TINY).color(look.muted))
             .child(control)
     };
-    // Enter sends the dialog from the time as from any other field.
-    let time = col()
-        .child(time)
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let enter = event.key == Key::Enter && event.mods == Mods::default();
-            if enter {
-                sent(app, tx);
-            }
-            enter
-        });
     row()
         .gap(8.0)
         .flex_wrap()

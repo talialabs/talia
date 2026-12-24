@@ -934,7 +934,8 @@ fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
         let entry = one.accessible_name.as_deref() == Some("Date and time");
         entry.then(|| one.path.clone())
     });
-    runtime.click(&by_date.expect("the other way"));
+    let by_date = by_date.expect("the other way");
+    runtime.click(&by_date);
     settle(&mut runtime);
     let (year, month, day) = snooze::today(scenes::NOW).expect("a day");
     assert!(said(&runtime, &snooze::day_words((year, month, day))));
@@ -951,6 +952,18 @@ fn the_dialog_of_a_time_steps_a_length_picks_a_day_and_closes_by_its_cross() {
     runtime.click("snooze-confirm");
     settle(&mut runtime);
     assert_eq!(until(&runtime, 1), Some(scenes::NOW + 49 * hour));
+    assert!(runtime.find("snooze-dialog").is_none());
+
+    // Enter in the time field sends too, with a digit that was just typed.
+    open(&mut runtime);
+    runtime.click(&by_date);
+    settle(&mut runtime);
+    runtime.click("snooze-time-minute");
+    for key in [Key::Text("3".into()), Key::Enter] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    assert_eq!(until(&runtime, 2).map(|at| at % hour), Some(3 * 60_000));
     assert!(runtime.find("snooze-dialog").is_none());
 }
 
