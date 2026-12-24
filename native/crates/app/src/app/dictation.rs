@@ -276,6 +276,14 @@ pub enum Phase {
     },
 }
 
+impl Phase {
+    /// Words are on their way.
+    #[must_use]
+    pub fn is_under_way(&self) -> bool {
+        matches!(self, Self::Preparing | Self::Recording | Self::Transcribing)
+    }
+}
+
 /// What a restart would lose of what was dictated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Spoken {
@@ -661,12 +669,14 @@ impl Main {
     /// (`backgroundVoiceInput`): one that runs. An error keeps what may be tried again.
     #[must_use]
     pub fn escape_drops_dictation(&self) -> bool {
-        self.dictating_away().is_some_and(|(_, shown)| {
-            matches!(
-                shown.phase,
-                Phase::Preparing | Phase::Recording | Phase::Transcribing
-            )
-        })
+        self.dictating_away()
+            .is_some_and(|(_, shown)| shown.phase.is_under_way())
+    }
+
+    /// Words are on their way into the open thread's message field (`voiceInputActive`).
+    #[must_use]
+    pub fn dictation_under_way(&self) -> bool {
+        { self.dictating() }.is_some_and(|shown| shown.phase.is_under_way())
     }
 
     /// The pill's name: back to the thread the recording is for.

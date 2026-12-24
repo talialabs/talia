@@ -349,21 +349,28 @@ const SUGGEST: &str = "orchestration.subscribePromptSuggestion";
 /// The open thread of "tools" with the suggestion setting on, and the number its stream speaks to.
 fn suggesting() -> (Runtime<App>, u64) {
     let mut runtime = scene("tools");
+    let number = follow_suggestions(&mut runtime, json!({"settings": {}}));
+    (runtime, number)
+}
+
+/// Turns the setting on in this configuration, and answers the number the stream speaks to.
+pub(crate) fn follow_suggestions(runtime: &mut Runtime<App>, mut config: Value) -> u64 {
+    config["settings"]["promptSuggestionsEnabled"] = json!(true);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.set_config(&json!({"settings": {"promptSuggestionsEnabled": true}}));
+        main.set_config(&config);
     });
-    settle(&mut runtime);
-    let mut followed = actions(&runtime).iter().filter_map(|action| match action {
+    settle(runtime);
+    let mut followed = actions(runtime).iter().filter_map(|action| match action {
         Action::Follow { number, follow } if follow.method == SUGGEST => Some(*number),
         _ => None,
     });
     let number = followed.next().expect("the suggestion is asked for");
     assert_eq!(followed.next(), None);
-    (runtime, number)
+    number
 }
 
-fn suggest(runtime: &mut Runtime<App>, number: u64, words: &str) {
+pub(crate) fn suggest(runtime: &mut Runtime<App>, number: u64, words: &str) {
     let thread = main_of(runtime).thread().expect("a loaded thread");
     let run = thread.runs.last().expect("a run").id.clone();
     let news = News::Values(vec![json!({"runId": run, "text": words})]);

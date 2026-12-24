@@ -1297,6 +1297,7 @@ ended.
 - The provider's suggested next prompt stands as the field's placeholder
   (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
   that run's away.
+  It is not offered while a dictation for that field runs, as in the web app.
 
 ## What is written in the message field
 

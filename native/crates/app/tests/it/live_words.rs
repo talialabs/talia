@@ -3,6 +3,7 @@
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::PALE;
+use talia_native::dictation_scenes::config;
 use talia_native::scenes::NOW;
 use talia_native_client::dictation::{Failure, Heard};
 
@@ -10,6 +11,7 @@ use crate::dictation::{
     button, click, draft, drawn, finished, heard, label, offers, ready, right_click_microphone,
     sent, written,
 };
+use crate::ways::{follow_suggestions, suggest};
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -189,4 +191,40 @@ fn the_microphone_keeps_its_size_so_that_send_stays_where_it_is() {
     heard(&mut runtime, Heard::Failed(failure));
     assert_eq!(button(&runtime).as_deref(), Some("Retry transcription"));
     assert_eq!(places(&runtime), before);
+}
+
+/// Words would be written that nobody sees (`offeredPromptSuggestion`, `!voiceInputActive`).
+#[test]
+fn a_suggested_prompt_is_not_to_be_had_while_a_dictation_runs() {
+    let (mut runtime, _mic) = ready();
+    let number = follow_suggestions(&mut runtime, config());
+    suggest(&mut runtime, number, "Run the tests");
+    let offered = |runtime: &Runtime<App>| runtime.find("use-suggestion").is_some();
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(offered(&runtime));
+
+    for words in ["", "Check the up"] {
+        click(&mut runtime, "dictate");
+        if !words.is_empty() {
+            partial(&mut runtime, words, "");
+            assert_eq!(in_field(&runtime).as_deref(), Some(words));
+        }
+        assert!(!offered(&runtime), "with {words:?}");
+        for key in [Key::Right, Key::Tab] {
+            runtime.click("message");
+            runtime.key(KeyEvent::from(key));
+            settle(&mut runtime);
+            assert_eq!(draft(&runtime), "", "with {words:?}");
+        }
+        // Escape gives up the recording, not the suggestion.
+        runtime.click("message");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert_eq!(in_field(&runtime), None);
+        assert!(offered(&runtime), "after {words:?}");
+    }
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), "Run the tests");
 }
