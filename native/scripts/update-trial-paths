@@ -9,6 +9,9 @@
 native/crates/client/src/updater.rs
 native/crates/client/src/updater
 native/crates/client/src/releases.rs
+# Its download, and the team whose signature it takes.
+native/crates/client/src/transport.rs
+native/crates/client/src/store.rs
 native/crates/client/src/first_run.rs
 native/crates/client/src/first_run
 native/crates/client/src/command_link.rs
