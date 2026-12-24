@@ -12,6 +12,7 @@ use crate::thread::{Item, Kind, RunStatus, Status, ThreadView};
 
 pub(super) const KEY: &str = "attempt-fold:";
 
+#[derive(Default)]
 pub(super) struct Folds {
     /// The line that stands before an item.
     pub lines: HashMap<usize, Row>,

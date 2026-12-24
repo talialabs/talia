@@ -219,6 +219,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.device("Follow-up behavior", "followUpBehavior");
     list.device("Open subagents and side chats in", "sideThreadOpenTarget");
     list.device("Tool calls in chat", "toolCallVisibility");
+    list.device("One line per finished turn", "oneFoldPerTurn");
     list.device(
         "Open threads at your last message",
         "openThreadsAtLastUserMessage",

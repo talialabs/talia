@@ -91,6 +91,7 @@ pub const BUILT: &[&str] = &[
     "resize-image-attachments",
     "open-threads-at-last-user-message",
     "tool-call-visibility",
+    ONE_FOLD_PER_TURN,
     "screen-reader-announcements",
     "screen-reader-window-title",
     // Threads
@@ -231,6 +232,9 @@ pub const BUILT: &[&str] = &[
     "open-source-licenses",
 ];
 
+/// "One line per finished turn", which the web app does not have.
+const ONE_FOLD_PER_TURN: &str = "one-fold-per-turn";
+
 /// A setting as the search knows it.
 #[derive(Debug, Deserialize)]
 pub struct Item {
@@ -265,7 +269,20 @@ fn items() -> &'static Items {
     static ITEMS: OnceLock<Items> = OnceLock::new();
     // The file is made from the web app's own code, and a test reads it.
     ITEMS.get_or_init(|| {
-        serde_json::from_str(include_str!("preferences/items.json")).unwrap_or_default()
+        let mut items: Items =
+            serde_json::from_str(include_str!("preferences/items.json")).unwrap_or_default();
+        items.items.push(Item {
+            id: ONE_FOLD_PER_TURN.to_owned(),
+            title: "One line per finished turn".to_owned(),
+            page: "chat".to_owned(),
+            terms: vec![
+                "worked for continued for steer collapse group activity work log".to_owned(),
+            ],
+            secondary: false,
+            mac: false,
+            windows: false,
+        });
+        items
     })
 }
 
@@ -895,6 +912,21 @@ pub const TABLE: &[Setting] = &[
             Val::Text("zen") => "Zen",
         ]),
         default: Val::Text("showAll"),
+        with: None,
+    },
+    Setting {
+        id: ONE_FOLD_PER_TURN,
+        page: "chat",
+        section: "Activity",
+        key: "oneFoldPerTurn",
+        held: Held::Device,
+        about: "Fold a turn's work into one Worked for line above its last answer, however many \
+                messages you sent into it. Turn off for a line after each of them. Fold each \
+                turn's work, in Labs, does this too.",
+        label: "One line per finished turn",
+        reset: "Reset one line per finished turn to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
         with: None,
     },
     Setting {
@@ -1821,8 +1853,8 @@ mod tests {
                 Held::Server => &web["server"],
                 Held::Device => &web["client"],
             };
-            // The redesigned web app has this one; the pin does not yet.
-            if one.key == "resizeImageAttachments" {
+            // The redesigned web app has the first, and only this app the second.
+            if ["resizeImageAttachments", "oneFoldPerTurn"].contains(&one.key) {
                 assert_eq!(held[one.key], Value::Null);
                 continue;
             }
@@ -1887,7 +1919,8 @@ mod tests {
             let all = items()
                 .items
                 .iter()
-                .filter(|item| !item.mac && !item.windows);
+                .filter(|item| !item.mac && !item.windows)
+                .filter(|item| item.id != ONE_FOLD_PER_TURN);
             let found: Vec<&str> = rank(&case.query, all)
                 .iter()
                 .map(|item| &*item.id)
