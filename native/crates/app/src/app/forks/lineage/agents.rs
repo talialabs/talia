@@ -518,6 +518,16 @@ impl Main {
         if self.details_hidden || !self.card_shows("lineage") {
             return None;
         }
+        // The rows are much to put together, and none counts without a run that is under way.
+        let live = |status: &str| panel::status(status).is_live();
+        let thread = self.thread()?;
+        let runs = thread.subagents.iter().any(|one| live(&one.status)) || {
+            self.view.shell.threads.iter()
+        }
+        .any(|row| row.kin.agent && live(&row.kin.status));
+        if !runs {
+            return None;
+        }
         let counts = self.lineage_rows(&|_| None);
         let counts = counts.iter().any(|one| one.active && one.times.is_some());
         counts.then(|| now - now % 1_000 + 1_000)
