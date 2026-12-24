@@ -1044,7 +1044,6 @@ fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
     !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
 }
 
-/// What a press does on a row, on the screen of its server.
 /// A press on a row is a press beside the card that floats over the window.
 fn close_details_card(app: &mut App) {
     if let Some(main) = app.main_mut()
@@ -1054,6 +1053,7 @@ fn close_details_card(app: &mut App) {
     }
 }
 
+/// What a press does on a row, on the screen of its server.
 fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
