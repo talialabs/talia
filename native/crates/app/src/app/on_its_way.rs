@@ -174,6 +174,7 @@ impl Main {
 
     /// What the view shows by now leaves.
     pub(super) fn settle_sent(&mut self, view: &ThreadView) {
+        self.settle_came_back(view);
         for (ours, theirs) in self.on_its_way.settle(view) {
             match theirs {
                 Some(theirs) => self.hand_picture_on(&ours, theirs),
@@ -219,7 +220,7 @@ impl Main {
         !threads.is_empty()
     }
 
-    fn refold_sent(&mut self, thread: &str) {
+    pub(super) fn refold_sent(&mut self, thread: &str) {
         match self.pane_of(thread) {
             Some(pane) => {
                 self.in_pane(pane, Self::refold);

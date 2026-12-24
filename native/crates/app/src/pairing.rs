@@ -63,6 +63,14 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .wrap(),
         )
         .child(code);
+    let wanted = pairing.expected.as_ref().map(|(_, name)| {
+        text(format!(
+            "Give the code of {name}. Another server is refused."
+        ))
+        .font(TINY)
+        .color(look.muted)
+        .wrap()
+    });
     // Not for a field that a link filled: a Return on its way would connect to where it leads.
     let field = if pairing.filled.is_none() {
         opened(field, FIELD)
@@ -176,6 +184,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(saved)
                 .children(said)
                 .children(unsaved)
+                .children(wanted)
                 .child(field)
                 .child(or_code)
                 .children(linked)

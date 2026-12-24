@@ -507,7 +507,9 @@ fn written(
         })
         .collect();
     let key = format!("sent:{}:{index}", item.id);
-    let written = Markdown::new(&*sent.markdown)
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
+    let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
+    let written = Markdown::new(marked)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
@@ -535,6 +537,10 @@ fn written(
     let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
     let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
+    let written = match lined {
+        Some(lined) => lined.written(written, &item.id, beside),
+        None => written,
+    };
     let written = code_blocks_view::frames(
         written,
         look,

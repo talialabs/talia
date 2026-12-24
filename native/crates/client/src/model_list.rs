@@ -9,9 +9,11 @@ use serde_json::{Value, json};
 
 use crate::{model_names, model_search, settings, usage};
 
+mod letters;
 mod mentions;
 mod setup;
 mod update;
+pub use letters::initials;
 pub use mentions::{Mention, written};
 pub use update::Notice;
 use update::Updates;
@@ -36,8 +38,13 @@ pub struct Entry {
     pub name: String,
     /// `#rrggbb`, where one is set.
     pub accent: Option<String>,
-    /// What tells it from others of its driver.
+    /// What tells it from others of its driver: two letters of its name.
     pub initials: Option<String>,
+    /// The same on the model button and in the list's rail, where two accounts with the same two
+    /// letters are given others (`resolveProviderInstanceInitials`).
+    pub letters: Option<String>,
+    /// The ACP registry's agent it runs, if it is one of those.
+    agent: Option<String>,
     /// Its models can be picked.
     pub ready: bool,
     /// Its name, and what is wrong with it.
@@ -122,35 +129,6 @@ fn accent(value: &str) -> Option<String> {
     let digits = value.strip_prefix('#')?;
     let good = digits.len() == 6 && digits.bytes().all(|one| one.is_ascii_hexdigit());
     good.then(|| value.to_owned())
-}
-
-/// Two letters for a name (`providerInstanceInitials`): of its two first words, or of its one.
-fn initials(name: &str) -> String {
-    let apart = |one: char| one.is_whitespace() || "!\"#%&()*,-./:;?@[\\]_{}".contains(one);
-    let words = name.split(apart).map(|word| word.trim_matches(['\'', '’']));
-    let mut words: Vec<String> = words
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect();
-    if let [only] = words.as_slice() {
-        // One word written as `workAccount` is two.
-        let mut spaced = String::new();
-        let mut before: Option<char> = None;
-        for letter in only.chars() {
-            if letter.is_uppercase() && before.is_some_and(char::is_lowercase) {
-                spaced.push(' ');
-            }
-            spaced.push(letter);
-            before = Some(letter);
-        }
-        words = spaced.split(' ').map(str::to_owned).collect();
-    }
-    let take = if words.len() == 1 { 2 } else { 1 };
-    let letters = words.iter().take(2);
-    letters
-        .flat_map(|word| word.chars().take(take))
-        .flat_map(char::to_uppercase)
-        .collect()
 }
 
 /// Whether its models are offered (`isProviderInstancePickerReady`).
@@ -249,7 +227,9 @@ fn entry(config: &Value, provider: &Value) -> Entry {
         setup: setup::offered(provider, ready, !models.is_empty()),
         enabled: provider["enabled"] == json!(true),
         accent: accent(&text(provider, "accentColor")),
-        initials: crate::catalog::told_apart(config, provider).then(|| initials(&name)),
+        initials: crate::catalog::told_apart(config, provider).then(|| letters::initials(&name)),
+        letters: None,
+        agent: provider["acpRegistryAgentId"].as_str().map(str::to_owned),
         backends: list(provider, "subProviders")
             .iter()
             .map(|one| {
@@ -285,6 +265,24 @@ impl ModelList {
             let driver = drivers.iter().position(|driver| *driver == one.driver);
             (driver, one.instance != one.driver)
         });
+        // Over all of them in this order, as the rail and the button read them.
+        let siblings: Vec<letters::Sibling> = entries
+            .iter()
+            .map(|one| letters::Sibling {
+                driver: &one.driver,
+                agent: one.agent.as_deref(),
+                enabled: one.enabled,
+                name: &one.name,
+            })
+            .collect();
+        let told: Vec<Option<String>> = entries
+            .iter()
+            .enumerate()
+            .map(|(at, one)| one.initials.as_ref().map(|_| letters::told(&siblings, at)))
+            .collect();
+        for (one, letters) in entries.iter_mut().zip(told) {
+            one.letters = letters;
+        }
         let favourites = list(&config["settings"], "favorites");
         Self {
             providers: entries,

@@ -83,14 +83,22 @@ impl Main {
             Ask::Question => pull_ask::question(detail, number),
             Ask::Explain => pull_ask::explain(detail, number),
         };
-        let thread = if self.hands_off() {
-            self.thread_id().map(str::to_owned)
-        } else {
-            self.asked_thread(&project)
-        };
-        let Some(thread) = thread else { return };
         let what = asked_words(term, &prompt);
-        self.write_for_thread(&thread, &prompt, vec![record], ADDED, &what);
+        if self.hands_off() {
+            let Some(thread) = self.thread_id().map(str::to_owned) else {
+                return;
+            };
+            self.write_for_thread(&thread, &prompt, vec![record], ADDED, &what);
+            return;
+        }
+        let run = move |main: &mut Main, project: &str| {
+            let Some(thread) = main.asked_thread(project) else {
+                return false;
+            };
+            main.write_for_thread(&thread, &prompt, vec![record], ADDED, &what);
+            true
+        };
+        self.on_pull_machine(page, &project, run, |_| {});
     }
 
     /// A question of a stop of the review guide, or the stop alone: into the thread beside the
@@ -103,7 +111,7 @@ impl Main {
             return;
         };
         let (prompt, records) = pull_ask::guide_stop(detail, shown.number, stop, index, question);
-        self.ask_from_guide(page, &prompt, records);
+        self.ask_from_guide(page, &prompt, records, |_| {});
     }
 
     /// What the review guide asks goes into the thread beside the page, else a new one in the
@@ -113,38 +121,49 @@ impl Main {
         page: &str,
         prompt: &str,
         records: [Record; 2],
-    ) -> bool {
+        done: impl FnOnce(&mut Main) + 'static,
+    ) {
         let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
-            return false;
+            return;
         };
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
-            return false;
+            return;
         };
         let (_, term) = pull_ask::terms(&detail.url);
         let what = asked_words(term, prompt);
         if self.hands_off() {
             let Some(thread) = self.thread_id().map(str::to_owned) else {
-                return false;
+                return;
             };
             self.write_for_thread(&thread, prompt, records.into(), ADDED, &what);
-            return true;
+            done(self);
+            return;
         }
         let words = |name: &str| shown.payload[name].as_str().map(str::to_owned);
         let (Some(project), Some(repository)) = (words("projectId"), words("repository")) else {
-            return false;
+            return;
         };
-        let Some(thread) = self.asked_thread(&project) else {
-            return false;
+        let (host, number) = (words("host"), shown.number);
+        let prompt = prompt.to_owned();
+        let shown_project = project.clone();
+        let run = move |main: &mut Main, project: &str| {
+            let Some(thread) = main.asked_thread(project) else {
+                return false;
+            };
+            main.write_for_thread(&thread, &prompt, records.into(), ADDED, &what);
+            main.open_surface(Surface::PullRequest {
+                project: Some(project.to_owned()),
+                host,
+                repository,
+                number,
+            });
+            // Another machine may have no guide of its own to show.
+            if project == shown_project {
+                main.choose_pull_tab(Tab::Guide);
+            }
+            true
         };
-        self.write_for_thread(&thread, prompt, records.into(), ADDED, &what);
-        self.open_surface(Surface::PullRequest {
-            project: Some(project),
-            host: words("host"),
-            repository,
-            number: shown.number,
-        });
-        self.choose_pull_tab(Tab::Guide);
-        true
+        self.on_pull_machine(page, &project, run, done);
     }
 
     /// "Add to chat" on a remark: the pull request's chip once, then the remark's.
@@ -186,20 +205,34 @@ impl Main {
         let prompt = pull_ask::request(words);
         let lines = pull_ask::selection(detail, number, path, excerpt);
         let reference = pull_ask::reference(detail, number);
-        let thread = if self.hands_off() {
-            self.thread_id().map(str::to_owned)
-        } else {
-            self.asked_thread(&project)
+        let hand = move |main: &mut Main, thread: &str| {
+            let there = main.own_draft_words_of(thread);
+            let mut records = vec![lines];
+            if !there.contains(&format!("]({})", reference.href())) {
+                records.insert(0, reference);
+            }
+            main.write_for_thread(thread, &prompt, records, ADDED, "Read it over, then send.");
+        };
+        if self.hands_off() {
+            let Some(thread) = self.thread_id().map(str::to_owned) else {
+                return;
+            };
+            self.end_pull_comment(page);
+            hand(self, &thread);
+            return;
+        }
+        let run = move |main: &mut Main, project: &str| {
+            let Some(thread) = main.asked_thread(project) else {
+                return false;
+            };
+            hand(main, &thread);
+            true
         };
         // Without a thread the words stay where they are.
-        let Some(thread) = thread else { return };
-        let there = self.own_draft_words_of(&thread);
-        let mut records = vec![lines];
-        if !there.contains(&format!("]({})", reference.href())) {
-            records.insert(0, reference);
-        }
-        self.end_pull_comment(page);
-        self.write_for_thread(&thread, &prompt, records, ADDED, "Read it over, then send.");
+        let written = page.to_owned();
+        self.on_pull_machine(page, &project, run, move |main| {
+            main.end_pull_comment(&written);
+        });
     }
 
     fn own_draft_words_of(&mut self, thread: &str) -> String {

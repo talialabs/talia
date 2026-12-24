@@ -14,6 +14,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
+use crate::dialogs;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
@@ -618,13 +619,13 @@ fn attach(look: &Look, thread: &str) -> El {
             let pane = app.main().map(Main::pane);
             let thread = thread.clone();
             let options = FileDialogOptions::default();
-            tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+            dialogs::open_several(tx, options, move |app, paths| {
                 let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
                     return;
                 };
                 // The files were chosen for the side chat the button was pressed on.
                 if app.place() == asked_from
-                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                    && let Some(main) = app.main_mut()
                 {
                     main.attach_files_to(&thread, &paths);
                 }

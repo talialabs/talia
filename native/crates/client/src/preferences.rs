@@ -214,6 +214,7 @@ pub const BUILT: &[&str] = &[
     "mcp-url",
     "preview-tunnel",
     // Environments
+    "remote-environments",
     "linked-environments",
     "load-balancing",
     "pull-request-routing",

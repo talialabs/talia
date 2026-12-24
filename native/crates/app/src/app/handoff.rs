@@ -540,7 +540,7 @@ impl App {
 
     /// Shows the moved thread where it went on.
     pub fn open_moved(&mut self, environment_id: &str, thread: &str, tx: &mut Tx) {
-        self.switch_machine(environment_id, tx);
+        self.go_to_machine(environment_id, tx);
         if self.machines.current.as_deref() == Some(environment_id)
             && let Some(main) = self.main_mut()
         {

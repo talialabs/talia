@@ -37,7 +37,9 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// lists of a page, such as a pull request's labels or people and those of the Diff tab. A control
 /// whose middle lies under such a list ("Comment on this line", "Copy file path") is not in reach
 /// while it is open: a press between its rows ends at the list. The scenes without a list press it.
-const OVER_THE_PAGE: [&str; 9] = [
+/// So do the tools of a device, which lie over the buttons beside its screen where the pane is
+/// narrow, as in the web app (`DeviceWorkspace.tsx`).
+const OVER_THE_PAGE: [&str; 10] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
@@ -47,6 +49,7 @@ const OVER_THE_PAGE: [&str; 9] = [
     "pull-menu",
     "pull-submenu",
     "views-menu",
+    "device-tools",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
@@ -465,17 +468,64 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
 ];
 
+/// The tools of a device lie over its button for a screenshot, which works once they are closed.
+#[test]
+fn a_screenshot_is_saved_when_the_tools_over_its_button_are_closed() {
+    let mut runtime = Screens {
+        screen: "device-tools",
+    }
+    .open();
+    let save = "button \"Save screenshot\"";
+    let drawn = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }.any(|one| name(&one) == save && !one.disabled)
+    };
+    let in_reach =
+        |runtime: &Runtime<App>| { controls(runtime).into_iter() }.find(|one| name(one) == save);
+    assert!(drawn(&runtime));
+    assert!(in_reach(&runtime).is_none(), "the tools lie over it");
+    runtime.click("device-tools-close");
+    settle(&mut runtime);
+    let here = in_reach(&runtime).expect("nothing lies over it");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
 /// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few
 /// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
 pub(crate) const STACK: usize = 8 << 20;
 
+// In parts, for the length: as one test it took half an hour at GitHub, where every fourth test in the
+// order of the names runs on a machine of its own. With names side by side each part gets one.
 #[test]
-fn every_control_does_something_or_says_that_it_cannot() {
+fn every_control_does_something_or_says_that_it_cannot_part_1() {
+    every_control_of(0);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_2() {
+    every_control_of(1);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_3() {
+    every_control_of(2);
+}
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot_part_4() {
+    every_control_of(3);
+}
+
+/// Parts of [`every_control_of`]. Every screen is in one, whatever their number.
+const PARTS: usize = 4;
+
+fn every_control_of(part: usize) {
     // One thread for each screen: a build without optimisations draws slowly.
     let screens = { scenes::ALL.iter() }
         .map(|(screen, _)| *screen)
         // The dark ones have the same controls, and the longest thread only takes long.
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long");
+        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .skip(part)
+        .step_by(PARTS);
     let taken = &Mutex::new(BTreeSet::new());
     let walked: Vec<_> = std::thread::scope(|scope| {
         let threads: Vec<_> = screens

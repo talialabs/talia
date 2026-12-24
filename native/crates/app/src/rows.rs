@@ -548,7 +548,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 small: Option<&MarkdownStyle>| {
         let (words, signs) = events_view::chipped(shown, words);
         let words = &*words;
-        let mut written = markdown(look, key.clone(), words, streaming && last);
+        // Those that stand in a line of the words, as in a table's cell.
+        let lined = media::lined::lined(look, words, main.seen(), beside);
+        let marked = lined.as_ref().map_or(words, |lined| &lined.words);
+        let mut written = markdown(look, key.clone(), marked, streaming && last);
         if let Some(small) = small {
             written = written.style(small.clone());
         }
@@ -585,6 +588,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             links_view::wire_with(look, main, words, written, chips, signs, open)
         };
         let text = media::inline(look, text, id, words, main.seen(), beside);
+        let text = match lined {
+            Some(lined) => lined.written(text, id, beside),
+            None => text,
+        };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
             .build(&look.kit)
             // It makes itself a group, and a selection would end with the message.
