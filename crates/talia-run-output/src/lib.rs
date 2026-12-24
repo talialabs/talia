@@ -89,7 +89,7 @@ fn is_space(ch: char) -> bool {
 /// appended instructions (`isProviderCommand`).
 #[must_use]
 pub fn is_provider_command(text: &str, has_attachments: bool) -> bool {
-    let text = text.trim();
+    let text = text.trim_matches(is_space);
     if has_attachments || !text.starts_with('/') {
         return false;
     }
