@@ -1,6 +1,7 @@
 //! The sidebar while its field is searched: the rows found, with the words that were found in them.
 //! After `SidebarSearchResultRow` and `ThreadSearchMatchExcerpt`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
@@ -8,6 +9,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_client::find::{self, Match};
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::groups::Member;
 use talia_native_client::time::age;
 
@@ -16,7 +18,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
-use crate::{composer, sidebar, tidy_view};
+use crate::{composer, glance_view, sidebar, tidy_view};
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -141,8 +143,9 @@ struct Line {
     /// The one its key and its settings are.
     stands: ProjectOf,
     members: Vec<ProjectOf>,
-    /// Whose they are, once there is more than one server.
-    servers: Option<String>,
+    /// Of those on other machines, once the list has the projects of more than one server: the
+    /// first one's sign, and what is said of them all.
+    away: Option<(Machine, String)>,
 }
 
 fn project_lines(app: &App, main: &Main) -> Vec<Line> {
@@ -155,28 +158,49 @@ fn project_lines(app: &App, main: &Main) -> Vec<Line> {
                 name: project.title.clone(),
                 stands: (Arc::clone(&server), project.id.clone()),
                 members: vec![(Arc::clone(&server), project.id.clone())],
-                servers: None,
+                away: None,
             })
             .collect();
     }
     let of = |one: Member| (Arc::from(one.server), one.project.id.clone());
-    app.project_groups(main)
+    let groups = app.project_groups(main);
+    // Signs are for a list of more than one server's projects (`projectGroupsSpanEnvironments`).
+    let mut all = groups.iter().flat_map(|group| &group.members);
+    let spans = all
+        .next()
+        .is_some_and(|first| all.any(|one| one.server != first.server));
+    // This machine's own, where the web app has the server that sent its page: asked once each.
+    let mut here = HashMap::new();
+    groups
         .into_iter()
         .map(|group| {
-            let mut servers: Vec<&str> = Vec::new();
-            for member in &group.members {
-                let screen = app.server_screen(member.server);
-                let name = screen.map(|screen| screen.environment.as_str());
-                if let Some(name) = name
-                    && !servers.contains(&name)
-                {
-                    servers.push(name);
+            let mut others: Vec<(&str, Machine)> = Vec::new();
+            let mut away = 0;
+            for member in group.members.iter().filter(|_| spans) {
+                let Some(screen) = app.server_screen(member.server) else {
+                    continue;
+                };
+                let mine = here.entry(member.server);
+                if *mine.or_insert_with(|| screen.has_these_files()) {
+                    continue;
                 }
+                away += 1;
+                let kind = screen.server_config().machine();
+                others.push((&screen.environment, kind));
             }
+            others.sort_by_key(|&(name, _)| name);
+            others.dedup_by_key(|&mut (name, _)| name);
+            let names: Vec<&str> = others.iter().map(|&(name, _)| name).collect();
+            let on = if away < group.members.len() {
+                "Also on"
+            } else {
+                "On"
+            };
+            let sign = others.first().map(|&(_, kind)| kind);
             Line {
                 stands: of(group.representative),
                 members: group.members.iter().map(|&one| of(one)).collect(),
-                servers: Some(servers.join(", ")),
+                away: sign.map(|kind| (kind, format!("{on} {}", names.join(", ")))),
                 name: group.label,
             }
         })
@@ -217,7 +241,7 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         name,
         stands: (server, id),
         members,
-        servers,
+        away,
     } = line;
     let on = members.iter().any(|(server, id)| {
         let screen = app.server_screen(server);
@@ -250,14 +274,11 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
             app.open_there(&server, tx, |main| main.set_up_project(&id));
         });
     let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
-    if let Some(servers) = servers {
-        choice = choice.label(format!("{name} on {servers}")).child(
-            text(servers)
-                .font(TINY)
-                .color(look.faint)
-                .max_w(96.0)
-                .truncate(),
-        );
+    // A sign and no words: the project's name needs the room.
+    if let Some((kind, words)) = away {
+        choice = choice
+            .label(format!("{name}, {words}"))
+            .child(glance_view::machine(look, kind).help(words));
     }
     let pin = tidy_view::project_pin(app, look, &name_of_pin, &pins);
     choice

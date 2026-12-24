@@ -548,7 +548,8 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         projects(runtime).len() == 1
     });
     let line = projects(&runtime).remove(0);
-    assert!(line.starts_with("Lighthouse on "), "{line}");
+    // Both have their data here, so no other machine is said.
+    assert_eq!(line, "Lighthouse");
     runtime.click(&format!("scope:{PROJECT}"));
     settle(&mut runtime);
     assert!(runtime.find("one/card").is_some() && runtime.find("two/card").is_some());
@@ -1102,4 +1103,83 @@ fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
     drop(runtime);
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
+}
+
+/// The filter by project, over the projects of two servers of which the first is taken for one of
+/// another machine: its label and its sign, and the second one's label. With `remote`, both
+/// projects are copies of one repository.
+fn filter_of_two(remote: Option<&str>) {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    for home in [&first, &second] {
+        if let Some(url) = remote {
+            git(&home.path().join("project"), &["init", "-q"]);
+            git(
+                &home.path().join("project"),
+                &["remote", "add", "origin", url],
+            );
+        }
+    }
+    let (_a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (_b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    // The servers of a test have their data on this machine. Without its own id beside it, the
+    // first one's is not taken for this machine's.
+    std::fs::remove_file(first.path().join("base/userdata/environment-id")).expect("the id");
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    runtime.click("project-list");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let rows: Vec<_> = elements
+        .iter()
+        .filter(|one| one.role == "menuitemcheckbox" && one.key.as_deref() != Some("scope-all"))
+        .filter_map(|one| Some((one.key.as_deref()?, one.label.as_deref()?, &one.path)))
+        .collect();
+    let signs = |of: &str| {
+        let inside = elements.iter().filter(|one| one.path.starts_with(of));
+        let found = inside.filter_map(|one| one.key.as_deref());
+        found.filter(|key| key.starts_with("machine-")).count()
+    };
+    let there = &runtime
+        .state
+        .machines
+        .parked(&id_a)
+        .expect("beside")
+        .environment;
+    if remote.is_some() {
+        let [(_, label, path)] = rows[..] else {
+            panic!("one line for the two copies: {rows:?}");
+        };
+        assert!(label.ends_with(&format!(", Also on {there}")), "{label:?}");
+        assert_eq!(signs(path), 1);
+    } else {
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        for (key, label, path) in rows {
+            if key.contains(&id_a) {
+                assert_eq!(label, format!("Lighthouse, On {there}"));
+                assert_eq!(signs(path), 1);
+            } else {
+                // The one that is here has its name and nothing else.
+                assert_eq!(label, "Lighthouse");
+                assert_eq!(signs(path), 0);
+            }
+        }
+    }
+}
+
+/// A sign says that a project is on another machine, and the name keeps its room
+/// (`ProjectEnvironmentBadge`).
+#[test]
+fn a_project_of_another_machine_has_its_sign_in_the_filter() {
+    filter_of_two(None);
+}
+
+#[test]
+fn a_repository_on_this_machine_and_another_says_also_on() {
+    filter_of_two(Some("git@example.invalid:keeper/lighthouse.git"));
 }
