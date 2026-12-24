@@ -476,6 +476,7 @@ impl Main {
         let of = group.as_ref().map(|group| group.id.as_str());
         let id = self.empty_draft(&project.id, of);
         let id = id.unwrap_or_else(|| self.new_id("thread"));
+        self.start_over(&project, &id);
         self.begin_thread(&project.id, id.clone(), |main, id| {
             let instead_of = main.gives_way(id);
             main.give_tab_to(id);
@@ -487,6 +488,27 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
         }
+    }
+
+    /// An empty new thread that is taken again starts with what the settings say now, not with the
+    /// model or access that was picked in it before it was left. One on the screen keeps its pick
+    /// (`useHandleNewThread`).
+    fn start_over(&mut self, project: &Project, id: &str) {
+        if self.threads.find(id).is_none() || self.pane_of(id).is_some() {
+            return;
+        }
+        self.field.forget(id);
+        let carried = self.thread_row().map(|row| row.selection.clone());
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) else {
+            return;
+        };
+        draft.several = None;
+        if let Some(carried) = carried.filter(|selection| !selection.model.is_empty()) {
+            draft.carried = Some(carried);
+        }
+        draft.aim(project, config, has_threads);
     }
 
     /// Opens the new thread of this id, with what is written where it is one already.

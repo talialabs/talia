@@ -562,6 +562,80 @@ fn the_model_button_and_the_rail_say_which_of_two_accounts_it_is() {
     assert_eq!(button, "Model: Opus 5.5");
 }
 
+/// The account and the access of the open thread's next message.
+fn starts_with(runtime: &Runtime<App>) -> (String, &'static str) {
+    let access = main_of(runtime).access().expect("an access");
+    (model(runtime).0, access)
+}
+
+/// Leaves the new thread for one of its project's, whose own account is `claude_1`, and presses
+/// "New thread" there.
+fn leave_and_begin_again(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let project = main.thread_row().expect("a thread").project_id.clone();
+        let shell = std::sync::Arc::make_mut(&mut main.view.shell);
+        let row = { shell.threads.iter_mut() }.find(|row| row.project_id == project);
+        let row = std::sync::Arc::make_mut(row.expect("a thread of the project"));
+        row.selection.instance_id = "claude_1".to_owned();
+        row.selection.model = "claude-opus-5-5".to_owned();
+        let id = row.id.clone();
+        main.act(Action::Open(Some(id)));
+    });
+    settle(runtime);
+    assert_eq!(model(runtime).0, "claude_1");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_thread());
+    settle(runtime);
+}
+
+/// The default account is chosen in the settings; an account picked in a new thread that was left
+/// empty is not in the way of it, nor is that of the thread "New thread" is pressed in.
+#[test]
+fn an_empty_new_thread_that_is_taken_again_starts_with_the_default_model() {
+    let mut runtime = scene("new-thread");
+    accounts(&mut runtime, &["Work", "Spare"]);
+    let settings = |runtime: &mut Runtime<App>, default: Value| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut config = main.server_config().value().clone();
+            config["settings"]["defaultModelSelection"] = default;
+            main.set_config(&config);
+        });
+        settle(runtime);
+    };
+    let default = json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"});
+    settings(&mut runtime, default);
+    let id = main_of(&runtime).thread_id().map(str::to_owned);
+    let (first, access) = starts_with(&runtime);
+    assert_eq!(first, "claudeAgent");
+    let other = if access == "approval-required" {
+        "full-access"
+    } else {
+        "approval-required"
+    };
+    let pick = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.choose_model("claude_0", "claude-opus-5-5");
+            main.choose_access(other);
+        });
+        settle(runtime);
+    };
+    pick(&mut runtime);
+    // Pressed while it is open, it stays as it is.
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_thread());
+    settle(&mut runtime);
+    assert_eq!(starts_with(&runtime), ("claude_0".to_owned(), other));
+    leave_and_begin_again(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), id.as_deref());
+    assert_eq!(starts_with(&runtime), ("claudeAgent".to_owned(), access));
+    // Without a default it is the account of the thread it is begun from.
+    pick(&mut runtime);
+    settings(&mut runtime, Value::Null);
+    leave_and_begin_again(&mut runtime);
+    assert_eq!(starts_with(&runtime), ("claude_1".to_owned(), access));
+}
+
 #[test]
 fn the_rail_of_many_accounts_shows_no_half_of_a_sign() {
     let mut runtime = scene("two-accounts");
