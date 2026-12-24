@@ -442,8 +442,7 @@ fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
     runtime.click(&format!("{second}/edit-queued"));
     runtime.frame(FRAME);
     assert_eq!(draft(&runtime), "second");
-    runtime.click("message");
-    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.click("cancel-edit");
     runtime.frame(FRAME);
     assert_eq!(draft(&runtime), "unsent");
     assert_eq!(texts(&runtime), ["second", "first"]);

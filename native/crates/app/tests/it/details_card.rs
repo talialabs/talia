@@ -1173,6 +1173,13 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
     // Added ones come first, and are kept with the thread.
     let listed = runtime.state.main().expect("a screen").repositories();
     assert_eq!(listed[0].name, "lantern");
+    // The keyboard goes on from the new row.
+    let held = { runtime.elements().into_iter() }.find(|one| one.focused);
+    let held = held.map(|one| one.path).unwrap_or_default();
+    assert!(
+        held.ends_with("repository:|work|lantern/repository-head"),
+        "{held}"
+    );
 
     // It has a list to remove it from, with or without the Git actions on the card.
     press(&mut runtime, "repository:|work|lantern/repository-head");
