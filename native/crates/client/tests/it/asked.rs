@@ -68,6 +68,7 @@ fn a_request_is_told_in_its_own_words() {
                     id: at.to_string(),
                     run: None,
                     status: Status::Running,
+                    ending: None,
                     started: None,
                     completed: None,
                     kind: kind(one),
