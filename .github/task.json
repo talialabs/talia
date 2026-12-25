@@ -1,0 +1,20 @@
+{
+ "commit": "a0a06d0f74f90218e0d3b7973bf5e3a905e3db07",
+ "base": "ebd54d5fa97659e1672c616160efe01da555ccc4",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "spread::",
+  "starts::",
+  "threads::",
+  "many::",
+  "on_its_way::",
+  "ways::",
+  "thread_groups::",
+  "glance::",
+  "snapshot::",
+  "tools::",
+  "conversation::"
+ ]
+}
