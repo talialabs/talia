@@ -455,7 +455,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(why) => {
             let (title, words) = match by_user(why) {
-                true => ("Stopped by you", ""),
+                true => (&**why, ""),
                 false => ("Run interrupted", &**why),
             };
             let row = notice(look, &icons::STOPPED, title, words, look.muted, None);

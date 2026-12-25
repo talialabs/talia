@@ -41,6 +41,16 @@ impl Folds {
             Self::Segments
         }
     }
+
+    /// The way of a thread beside the open one, which has no line that a running turn's work
+    /// stands under.
+    #[must_use]
+    pub fn beside(device: &Device) -> Self {
+        match Self::of(device) {
+            Self::TurnsAndRunning => Self::Turns,
+            folds => folds,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -502,7 +512,15 @@ pub fn rows_folded(
     calls: Calls,
     folds: Folds,
 ) -> Vec<Row> {
-    let shown = without_delegation_rows(shown_items(thread, calls, asking));
+    let elsewhere = turn_fold::elsewhere(thread);
+    let mut shown = without_delegation_rows(shown_items(thread, calls, asking));
+    for item in &mut shown {
+        if let Some(run) = elsewhere.get(item.id.as_str())
+            && item.run.as_deref() != *run
+        {
+            Arc::make_mut(item).run = run.map(str::to_owned);
+        }
+    }
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
@@ -511,7 +529,7 @@ pub fn rows_folded(
         .runs
         .iter()
         .rfind(|run| run.status != RunStatus::Held);
-    let turns = times::Turns::of(thread);
+    let turns = times::Turns::of(thread, &elsewhere);
     // A steer not read yet has begun no reply: it waits below the work (`pendingSteerPredicate`).
     let unsettled = latest.filter(|run| run.status == RunStatus::Running);
     let (unread, shown): (Vec<_>, Vec<_>) = shown.into_iter().partition(|item| {
@@ -538,24 +556,23 @@ pub fn rows_folded(
             items = &items[1..];
             continue;
         }
-        // Where a fork was made stands between what is inherited and what is its own.
-        if matches!(first.kind, Kind::Fork { .. }) {
+        // Where a fork was made stands between what is inherited and what is its own, and where
+        // another agent took over before the message it took over for.
+        if matches!(first.kind, Kind::Fork { .. } | Kind::ContextHandoff(_)) {
             rows.push(Row::Item(Arc::clone(first)));
             items = &items[1..];
             continue;
         }
-        let end = items
-            .iter()
-            .position(|item| item.run != first.run || matches!(item.kind, Kind::User { .. }));
+        let apart = |item: &Item| matches!(item.kind, Kind::User { .. } | Kind::ContextHandoff(_));
+        let end = { items.iter() }.position(|item| item.run != first.run || apart(item));
         let (segment, rest) = items.split_at(end.unwrap_or(items.len()));
         items = rest;
         let run = first.run.as_ref();
         let run = run.and_then(|id| thread.runs.iter().rfind(|run| run.id == *id));
         // The next segment of the same turn, if a word in between began it.
         let before = &shown[..shown.len() - rest.len() - segment.len()];
-        let continued = first.run.is_some()
-            && (before.iter().rev())
-                .any(|item| item.run == first.run && !matches!(item.kind, Kind::User { .. }));
+        let continued = first.run.is_some() && { before.iter().rev() }
+            .any(|item| item.run == first.run && !apart(item));
         // The turn's lines stand at its first fold.
         let diff = run.filter(|_| !continued).and_then(|run| {
             changes::lines(&thread.turns, &run.id).or_else(|| edited(thread, &run.id))
@@ -1590,6 +1607,68 @@ mod tests {
         runs.push(newer);
         thread.runs = runs.into();
         assert_eq!(by_turn(&thread, &[])[1], "You stopped after 2s");
+    }
+
+    /// Another agent took over with the second message, whose turn was stopped.
+    #[test]
+    fn a_handoff_before_a_message_is_not_of_its_turn() {
+        let end = || crate::context_handoff::End {
+            instance: "codex".into(),
+            model: None,
+        };
+        let line = crate::context_handoff::Line {
+            from: vec![end()],
+            to: end(),
+        };
+        let mut handoff = Item::clone(&item("handoff", "b", Kind::ContextHandoff(Box::new(line))));
+        // Made long before the message was.
+        (handoff.started, handoff.completed) = (Some(-300_000), Some(-300_000));
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("answer", "a"),
+            Arc::new(handoff),
+            user("again", "b"),
+            tool("more", "b"),
+            item("stop", "b", Kind::Stopped("Stopped by user".into())),
+            user("on", "c"),
+            answer("done", "c"),
+        ];
+        let runs = [
+            ("a", RunStatus::Completed),
+            ("b", RunStatus::Interrupted),
+            ("c", RunStatus::Completed),
+        ];
+        let thread = thread(items, &runs);
+        let expected = [
+            "ask",
+            "Worked for 2s",
+            "answer",
+            "handoff",
+            "again",
+            "You stopped after 2s",
+            "on",
+            "done",
+        ];
+        assert_eq!(by_turn(&thread, &[]), expected);
+        // With a line for each message what said that it was stopped stays under it.
+        assert_eq!(shown(&thread, &[])[..6], expected[..6]);
+    }
+
+    #[test]
+    fn a_step_a_later_turn_took_over_folds_where_it_stands() {
+        let items = vec![
+            user("ask", "a"),
+            tool("early", "b"),
+            answer("answer", "a"),
+            user("again", "b"),
+            answer("done", "b"),
+        ];
+        let runs = [("a", RunStatus::Completed), ("b", RunStatus::Completed)];
+        let thread = thread(items, &runs);
+        let expected = ["ask", "Worked for 2s", "answer", "again", "done"];
+        assert_eq!(by_turn(&thread, &[]), expected);
+        assert_eq!(shown(&thread, &[]), expected);
     }
 
     #[test]

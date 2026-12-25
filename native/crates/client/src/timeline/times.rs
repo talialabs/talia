@@ -137,9 +137,13 @@ pub(super) struct Turns<'a> {
 }
 
 impl<'a> Turns<'a> {
-    pub(super) fn of(thread: &'a ThreadView) -> Self {
+    /// `elsewhere` holds the items that are not of the turn whose run they name.
+    pub(super) fn of(thread: &'a ThreadView, elsewhere: &HashMap<&str, Option<&str>>) -> Self {
         let mut turns: HashMap<&str, Turn> = HashMap::new();
         for item in thread.items.iter() {
+            if elsewhere.contains_key(item.id.as_str()) {
+                continue;
+            }
             let Some(run) = item.run.as_deref() else {
                 continue;
             };

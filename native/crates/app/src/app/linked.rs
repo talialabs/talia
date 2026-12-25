@@ -12,7 +12,7 @@ use talia_native_client::linked::{self, Dialled, Failure, Offer, Renamed};
 use talia_native_client::output::Detail;
 use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
 use talia_native_client::time::Millis;
-use talia_native_client::timeline::{Row, meta_last, rows};
+use talia_native_client::timeline::{Calls, Folds, Row, meta_last, rows_folded};
 use talia_native_client::wire::{HistoryPage, ThreadItem};
 use talia_native_client::{News, Refusal, Session};
 
@@ -396,8 +396,10 @@ impl Main {
             return;
         };
         let view = read.view.as_ref();
+        let folds = Folds::beside(self.device());
         let rows = view.map_or_else(Vec::new, |view| {
-            let mut rows = rows(view, &self.open, false);
+            let asking = HashSet::new();
+            let mut rows = rows_folded(view, &self.open, false, &asking, Calls::All, folds);
             meta_last(&mut rows, view);
             rows
         });
@@ -549,6 +551,11 @@ impl Main {
     #[must_use]
     pub fn linked_aside(&self, read: &Read, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) = row
+            && let Kind::ContextHandoff(line) = &item.kind
+        {
+            aside.events.ends = self.handoff_ends(line);
+        }
         if let Row::Item(item) | Row::Member(item) = row
             && matches!(item.kind, Kind::Tool(_) | Kind::Reasoning { .. })
             && self.open.contains(&item.id)

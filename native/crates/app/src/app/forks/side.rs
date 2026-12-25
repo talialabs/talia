@@ -15,7 +15,7 @@ use talia_native_client::shell::is_subagent_id;
 use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
-use talia_native_client::timeline::{Row, meta_last, rows};
+use talia_native_client::timeline::{Calls, Folds, Row, meta_last, rows_folded};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
@@ -757,8 +757,10 @@ impl Main {
             self.settle_sent(&view);
         }
         let view = { self.forks.side.chats.get(thread) }.and_then(|chat| chat.view.as_ref());
+        let folds = Folds::beside(self.device());
         let mut rows = view.map_or_else(Vec::new, |view| {
-            let mut rows = rows(view, &self.open, asks);
+            let asking = HashSet::new();
+            let mut rows = rows_folded(view, &self.open, asks, &asking, Calls::All, folds);
             meta_last(&mut rows, view);
             rows
         });

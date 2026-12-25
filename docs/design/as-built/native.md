@@ -4827,9 +4827,17 @@ is only an answer has no line; a turn in which something was stopped says "You s
 went on to its end; more than three subagents are cut to three with the rest behind a press.
 
 `timeline::meta_last` then puts the buttons and the time of an answer (`Row::Meta`) under what followed
-its words in the turn: "Stopped by you", an error, steps, the threads it made. A step that failed or
+its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or
 runs after the last words of a turn has its own row instead of being inside a group. The web app's
 "Reply to this response" does not exist here.
+
+`turn_fold::elsewhere` finds the items that are not of the turn whose run they name. The server puts the
+line of a context handoff right before the message whose turn makes it, with that turn's run: it is of no
+turn, has a row of its own in every way of folding and adds no time. A step that a later turn took over
+(a subagent that was resumed) keeps its place and folds with the turn it stands in.
+
+Side chats and the panes of subagents and linked threads fold as the setting says (`Folds::beside`), with
+"Fold each turn's work" as one line per finished turn, for their "Working" line has no work under it.
 
 ## A step's row in the web app's words
 
@@ -5002,7 +5010,7 @@ both. The "Working" line keeps a rule only for a thread without a message field 
 another), as refurnish does.
 
 Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
-fork lines (`plain` and `signed`) and the line of a context handoff (`context_handoff_view`) keep
+fork lines (`plain` and `signed`) keep
 the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
 indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
 counts can go (refurnish wraps it), and its duration is not in its label.

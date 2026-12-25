@@ -427,7 +427,54 @@ fn member(item: &Item) -> bool {
             | Kind::SentMessage(_)
             | Kind::McpSignIn(_)
             | Kind::Wake(_)
+            | Kind::ContextHandoff(_)
     )
+}
+
+/// The items of another turn than the one whose run they name, by their ids, with the run of that
+/// turn. The report of a subagent that goes on later keeps its place and folds with the turn it
+/// stands in (`groupTimelineEntriesByTurn`). The line of a context handoff comes right before the
+/// message whose turn makes it and is of no turn.
+pub(super) fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
+    let mut begins: HashMap<&str, usize> = HashMap::new();
+    let mut boundaries: HashSet<usize> = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for (index, item) in thread.items.iter().enumerate() {
+        let again = { item.run.as_deref() }.is_some_and(|run| !seen.insert(run));
+        let boundary = match item.kind {
+            Kind::User { .. } => !steers(&thread.stamps, item, again),
+            Kind::Wake(_) => true,
+            _ => false,
+        };
+        if boundary {
+            boundaries.insert(index);
+            if let Some(run) = item.run.as_deref() {
+                begins.entry(run).or_insert(index);
+            }
+        }
+    }
+    let mut found = HashMap::new();
+    let mut response: Option<Option<&str>> = None;
+    for (index, item) in thread.items.iter().enumerate() {
+        let run = item.run.as_deref();
+        if boundaries.contains(&index) {
+            // A wake that arrives while its turn runs begins nothing.
+            if run.is_none_or(|run| begins.get(run) == Some(&index)) {
+                response = Some(run);
+            }
+            continue;
+        }
+        let early = { run.and_then(|run| begins.get(run)) }.is_some_and(|&at| at > index);
+        if matches!(item.kind, Kind::ContextHandoff(_)) {
+            found.insert(item.id.as_str(), response.flatten());
+        } else if early
+            && member(item)
+            && let Some(response) = response
+        {
+            found.insert(item.id.as_str(), response);
+        }
+    }
+    found
 }
 
 /// Which run launched each subagent, by its id and by its thread
