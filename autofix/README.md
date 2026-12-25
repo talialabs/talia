@@ -1,0 +1,36 @@
+# autofix
+
+Anybody's issue on GitHub becomes a merged repair without a person, or gets the label `autofix: needs a person`. After Hex (`anomalyco/hex`).
+
+| Step | File | Sees | Can |
+|---|---|---|---|
+| 1 form | `form.py` | the issue's text | hand on its fixed fields, without what a person does not see, links and tags. An issue without the form goes to a person |
+| 2 agent | `fixer.md` | the fields, the files of `main` | write files in a folder of its own. No shell, no web, no MCP server, no git |
+| 3 gate | `gate.py` | the patch | say `clean`, `strict` or `person`. No AI |
+| 4 reader | `reader.md`, `strict.md` | the fields, the patch, the files | say yes or no, or that a person decides. Reads only |
+| 5 pull request | `issues` | what passed | `ci.yml` runs with no secrets, `agent-policy.yml` runs the gate of `main` once more |
+| 6 merge | `issues` | what GitHub says of that very commit | squash. A test that is as red in the last complete run of `main` holds nothing up |
+
+A no of the reader goes back to the agent twice, red checks three times. Then a person has it.
+
+**Never without a person:** the checks and releases, these rules, signing, the updater and the installer; whatever the reader says weakens who may
+do what, can lose somebody's data, or changes what talia is. **Read strictly:** dependencies, build scripts, addresses, programs, the network,
+`unsafe`, access, secrets, stored data, a test taken away, over 600 lines or 25 files. The lists are in `gate.py`.
+
+**What keeps a stranger's text from the machine.** The agent's folder holds files and no git, and what it wrote is read as bytes and put into git
+by its hash: a `.git` made there would otherwise name a program for our git to start. Claude's file tools do not leave the folder, not over a
+link either (tried with 2.1.353 on Dec 25, 2026). Its process gets four variables of the environment. Nothing of a repair is compiled or run
+here, only at GitHub. What a run of an `agent/` branch leaves there is used by no other run (`scripts/ci-kept`).
+
+**Limits:** 20 issues a day, 3 of one person, 3 open at a time. An issue that has an assignee is left alone.
+
+## Running it
+
+`autofix/issues` every two minutes, on one machine, in a checkout of its own that is brought to `origin/main` before each start. It needs `gh`,
+`claude`, `rustfmt`, the hook before a push with its list of private words, and `~/.config/talia/autofix.json`:
+`{"accounts": ["~/.claude-…"], "model": "claude-opus-5-6"}`; the next account is asked when one has no room.
+
+- On: `gh variable set AUTOFIX --body on -R talialabs/talia`. Off: the same with `off`, or a file `OFF` in `~/.local/state/talia-autofix`.
+- What it did: `log` there, and `<issue>/state.json` with what the agent, the gate and the reader said.
+- One more try for an issue: take its label off and delete its folder there.
+- `autofix/issues --dry` shows what it would take. Tests: `python3 -m unittest discover -s autofix`.

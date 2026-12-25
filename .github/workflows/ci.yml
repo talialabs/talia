@@ -109,6 +109,7 @@ jobs:
           wait $server && wait $app
       - run: cargo test -q -p talia-source-rules --test it
       - run: native/scripts/part-values --check
+      - run: python3 -m unittest discover -q -s autofix
       # What signs and what numbers a version: required for a merge.
       - run: native/scripts/sign-mac-test && native/scripts/put-version-test
 
