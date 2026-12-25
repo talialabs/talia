@@ -359,6 +359,7 @@ impl Main {
 impl App {
     /// Shows another server because the user goes to something there.
     pub(crate) fn go_to_machine(&mut self, server: &str, tx: &mut Tx) {
+        self.leave_settings_for();
         self.leave_for(server);
         self.switch_machine(server, tx);
     }

@@ -306,6 +306,7 @@ mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
 mod server_themes_scenes;
+mod settings_list_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -904,7 +905,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Nor from a card that is answered, in whichever pane it is.
     let asked = main.is_asked();
     let just_asked = app.asked.replace(asked);
-    if pane_view::loses_focus(app) || app.answering.is_some() || asked || just_asked {
+    // Nor within the settings: a control of the next page would have it unasked.
+    if main.settings_page().is_some()
+        || pane_view::loses_focus(app)
+        || app.answering.is_some()
+        || asked
+        || just_asked
+    {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.
@@ -1037,6 +1044,17 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let removing = subject
         .and_then(|main| app.of_machine(about, || project_menu::dialog(look, app, main)))
         .map(of_page);
+    // The settings stand in the place of the thread: what they cover is drawn and does nothing.
+    let settings = settings_page::view(app, main, dark, cx.window_size());
+    let covered = settings.is_some();
+    let under = |drawn: El| if covered { drawn.inert() } else { drawn };
+    let threads = sidebar::view(app, main, app.chrome_dark(dark), width);
+    let threads =
+        if covered && main.writing_in_settings() || settings_page::covers_threads(main, width) {
+            threads.inert()
+        } else {
+            threads
+        };
     let window = drag_view::takes_rows(row());
     // News of the threads move their list, and nothing the pointer may be over.
     let window = app.news.places.window(window);
@@ -1068,12 +1086,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(app.look(app.chrome_dark(dark)).window)
-        .child(sidebar::view(app, main, app.chrome_dark(dark), width))
+        .child(threads)
         // The details' column is the right part of the thread's panel, and its margin.
-        .child(if details { thread.pr(0.0) } else { thread })
-        .children(beside.filter(|_| alone).and_then(card))
-        .children(floating.into_iter().flatten())
-        .children(talk.map(|_| panel::toggle(look, width, expanded)))
+        .child(under(if details { thread.pr(0.0) } else { thread }))
+        .children(beside.filter(|_| alone).and_then(card).map(under))
+        .children(floating.into_iter().flatten().map(under))
+        .children(talk.map(|_| under(panel::toggle(look, width, expanded))))
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())
@@ -1105,7 +1123,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
-        .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children((!covered).then(settings_page::away))
+        .children(settings.into_iter().flatten())
         .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))

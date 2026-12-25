@@ -841,7 +841,7 @@ impl Main {
         });
     }
 
-    pub(super) fn writing_in_settings(&self) -> bool {
+    pub(crate) fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.settings.about_written
                 || self.scheduled.written_there
@@ -885,6 +885,11 @@ impl Main {
             main.close_commit_dialog();
             go(main);
         });
+    }
+
+    /// Before the list of the threads is used while something in the settings is not saved.
+    pub(crate) fn ask_to_leave_settings(&mut self) {
+        self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
     }
 
     fn ask_to_leave(&mut self, to: &str, then: impl FnOnce(&mut Main, &mut Tx) + 'static) {

@@ -333,7 +333,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
         if main.settings_page().is_some() {
-            main.close_settings();
+            main.back_in_settings();
             return true;
         }
         let there = main.can_go(true);

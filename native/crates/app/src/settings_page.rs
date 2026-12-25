@@ -1,7 +1,8 @@
-//! The settings page: a sheet over the window, as the web app's, with the sections this app has, and
-//! the row at the sidebar's bottom that opens it.
+//! The settings in the main part of the window, as in the redesigned web app
+//! (`_chat.settings.tsx`), with the sections this app has, and the row at the sidebar's bottom that
+//! opens them.
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
@@ -11,13 +12,14 @@ use crate::access_view;
 use crate::agent_sign;
 use crate::app::appearance::Open;
 use crate::app::settings::{Choice, Page};
+use crate::app::settings_scope::has_picker;
 use crate::app::{App, Main};
 use crate::appearance_view;
 use crate::archive_view;
 use crate::browser_settings_view;
 use crate::device_settings_view;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pane_view::own_machine;
 use crate::preferences_view;
 use crate::project_setup_view;
@@ -26,8 +28,11 @@ use crate::restore_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
+use crate::settings_list_view;
 use crate::shortcuts_view;
+use crate::sidebar;
 use crate::sign_in_view;
+use crate::tabs_view;
 use crate::text_generators_view;
 use crate::theme_previews::{self, Frame};
 use crate::threads_page;
@@ -38,73 +43,48 @@ use crate::upkeep_view;
 use crate::upkeep_view::picker::machine_picker;
 use crate::usage_sources_view;
 
-const NAV: f32 = 230.0;
-/// The web app's `max-md`: in a window narrower than this the settings' sidebar is a strip of signs.
+/// The web app's `max-md`: in a window narrower than this the settings take all of it.
 pub(crate) const STRIPPED: f32 = 768.0;
-const STRIP: f32 = 56.0;
+/// From this width of the part beside the threads on the list stands next to the page; with the
+/// threads hidden a narrower one has room for both (`splitMinWidth` in `_chat.settings.tsx`).
+const SPLIT: f32 = 1280.0;
+const SPLIT_ALONE: f32 = 1024.0;
+/// How wide the list is there.
+const LIST: f32 = 240.0;
 /// The web app's widest page of providers (`max-w-[808px]`), and the narrowest on which the list
 /// and the detail of one stand side by side (`@min-[44rem]`).
 const PROVIDERS: f32 = 808.0;
 const BESIDE: f32 = 704.0;
-/// The widest the sections are.
+/// The widest the sections are, and beside the list.
 pub(crate) const CONTENT: f32 = 640.0;
+const WIDE: f32 = 992.0;
+const WIDEST: f32 = 1120.0;
+/// The room at both sides of the column.
+const SIDE: f32 = 16.0;
 
-/// The pages in the web app's order, under its headings (`settingsSearch.ts`). Where the web app
-/// hides the heading it is empty here.
-const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
-    (
-        "",
-        &[
-            (Page::General, &icons::SETTINGS),
-            (Page::Appearance, &icons::PALETTE),
-            (Page::Layout, &icons::LAYOUT),
-            (Page::Voice, &icons::MIC),
-            (Page::Chat, &icons::THREADS),
-            (Page::Diffs, &icons::FILE_CHANGED),
-            (Page::Keybindings, &icons::KEYBOARD),
-            (Page::SnapShots, &icons::SCAN),
-        ],
-    ),
-    (
-        "Agents",
-        &[
-            (Page::Providers, &icons::AGENT),
-            (Page::Tools, &icons::PLUG),
-            (Page::Threads, &icons::THREADS),
-            (Page::Browser, &icons::GLOBE),
-            (Page::Devices, &icons::PHONE),
-            (Page::Scheduled, &icons::TIMER),
-        ],
-    ),
-    (
-        "Code",
-        &[
-            (Page::Projects, &icons::FOLDER),
-            (Page::SourceControl, &icons::BRANCH),
-            (Page::Worktrees, &icons::FOLDER),
-        ],
-    ),
-    (
-        "Connections",
-        &[
-            (Page::Environments, &icons::SERVER),
-            (Page::Access, &icons::SHIELD),
-            (Page::Links, &icons::LINK),
-            (Page::Secrets, &icons::KEY),
-        ],
-    ),
-    (
-        "",
-        &[
-            (Page::Maintenance, &icons::HAMMER),
-            (Page::Diagnostics, &icons::CHART),
-            (Page::Reports, &icons::BUG),
-            (Page::Labs, &icons::FLASK),
-            (Page::About, &icons::INFO),
-            (Page::Archived, &icons::ARCHIVE),
-        ],
-    ),
-];
+/// The part of the window that the settings take: where it starts and how wide it is.
+fn room(main: &Main, window: f32) -> (f32, f32) {
+    if window < STRIPPED {
+        return (0.0, window);
+    }
+    let threads = sidebar::width(main, window);
+    (threads, (window - threads).max(0.0))
+}
+
+/// Whether the list of pages stands beside the page.
+fn is_wide(main: &Main, window: f32) -> bool {
+    let least = if main.sidebar_hidden {
+        SPLIT_ALONE
+    } else {
+        SPLIT
+    };
+    window >= STRIPPED && room(main, window).1 >= least
+}
+
+/// Whether the settings lie over the list of the threads too.
+pub(crate) fn covers_threads(main: &Main, window: f32) -> bool {
+    main.settings_page().is_some() && window < STRIPPED
+}
 
 /// The row of pages at the sidebar's bottom; `attention` when an MCP server needs some.
 pub fn footer(look: &Look, attention: bool) -> El {
@@ -134,14 +114,14 @@ pub fn footer(look: &Look, attention: bool) -> El {
             )
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::General);
+                    main.open_settings(Page::Home);
                 }
             }),
     )
 }
 
-/// `mod+f` and "/" go to the search (`SettingsSidebarNav.tsx`). Nothing happens over a list or a
-/// dialog that lies over the page, and a "/" in a field is a "/".
+/// `mod+f` and "/" go to the search (`_chat.settings.tsx`), from a page by way of the list. Nothing
+/// happens over a list or a dialog that lies over the page, and a "/" in a field is a "/".
 pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let held = event.mods;
     let command = held.cmd || held.ctrl;
@@ -150,7 +130,7 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !find && !slash {
         return false;
     }
-    let narrow = app.laid_out_width().is_some_and(|width| width < STRIPPED);
+    let wide = app.settings_wide();
     let records = app.recording(tx).is_some();
     let Some(main) = app.main_mut() else {
         return false;
@@ -161,81 +141,200 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || records
         || slash && tx.text_focused()
         || elsewhere
+        || main.writing_in_settings()
     {
         return false;
     }
-    // The strip of signs opens to the sidebar, which has the field.
-    main.preferences.search_wide |= narrow;
     let all = main.preferences.search.text.len();
     main.preferences.search.set_selection(0, all);
-    tx.focus("settings-search", false);
+    if wide || main.settings_page() == Some(Page::Home) {
+        tx.focus("settings-search", false);
+    } else {
+        main.open_settings(Page::Home);
+        main.settings.to_search = true;
+    }
     true
 }
 
-/// The page, if it is open, over everything.
-pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
+impl App {
+    /// Whether the settings have their list beside the page now.
+    fn settings_wide(&self) -> bool {
+        let window = self.laid_out_width();
+        let main = self.main().zip(window);
+        main.is_some_and(|(main, window)| is_wide(main, window))
+    }
+
+    /// One step back in the settings: out of what a page shows in its own place, then to where the
+    /// page was opened from, and from the list out of them (`goBack`). Beside the list a page is
+    /// left with the settings.
+    pub(crate) fn back_in_settings(&mut self) {
+        let wide = self.settings_wide();
+        let about = self.main().and_then(Main::settings_about);
+        let about = about.map(str::to_owned);
+        let subject = match &about {
+            Some(about) => self.screen_of_mut(about),
+            None => self.main_mut(),
+        };
+        // Escape leaves an action's form before it leaves the page.
+        if let Some(subject) = subject.filter(|page| page.page_form().is_some()) {
+            subject.action_form = None;
+            return;
+        }
+        if self.about.licenses {
+            self.close_licenses();
+            return;
+        }
+        let in_project = |main: &Main| {
+            main.settings_page() == Some(Page::Projects) && main.project_page().is_some()
+        };
+        let shown = match &about {
+            Some(about) => self.screen_of(about),
+            None => self.main(),
+        };
+        if shown.is_some_and(in_project) {
+            self.leave_project_page_on();
+            return;
+        }
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let first = |page: Page| page.parent() == Some(Page::Home);
+        if wide && main.settings_page().is_some_and(first) {
+            main.close_settings();
+        } else {
+            main.back_in_settings();
+        }
+    }
+}
+
+/// Escape clears a search, then goes a step back.
+fn escape(app: &mut App, tx: &mut Tx) {
+    // The list of the threads has the keyboard.
+    if tx.focus_within("sidebar") {
+        return;
+    }
+    if let Some(main) = app.main_mut()
+        && !main.preferences.search.text.is_empty()
+        && main.settings_page() == Some(Page::Home)
+    {
+        main.leave_search();
+        return;
+    }
+    app.back_in_settings();
+}
+
+/// Where the keyboard goes when a page has come: to the pane, as when it opened, or on the way
+/// back to the row the page was opened with. None of its controls gets it unasked.
+fn arrived(app: &mut App, page: Page, tx: &mut Tx) {
+    let wide = app.settings_wide();
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let before = main.settings.step.replace(page);
+    if std::mem::take(&mut main.settings.to_search) {
+        tx.focus("settings-search", false);
+        return;
+    }
+    let kept = |key: &str| key == "settings-search" || key.starts_with("nav-");
+    if wide && tx.focused().is_some_and(kept) {
+        return;
+    }
+    let row = before.filter(|before| page == Page::Home && before.parent() == Some(Page::Home));
+    match row {
+        Some(row) if main.preferences.searching() => {
+            tx.focus_when_shown(format!("found-page-{}", row.key()), false);
+        }
+        Some(row) => tx.focus_when_shown(format!("nav-{}", row.key()), false),
+        None => tx.focus("settings", false),
+    }
+}
+
+/// Stands in the window while the settings do not, and gives the keyboard back to what has it
+/// without them.
+pub(crate) fn away() -> El {
+    el().key("settings-away")
+        .on_mount(|app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            if main.settings.step.take().is_some()
+                && (tx.focused().is_none() || tx.focus_within("settings"))
+            {
+                tabs_view::focus(main, tx);
+            }
+        })
+}
+
+/// The settings in the main part of the window, beside the list of the threads, and what they open
+/// over the whole of it.
+pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[El; 2]> {
     let page = main.settings_page()?;
     let look = app.look(dark);
-    let (x, y) = if window.0 < 900.0 {
-        (16.0, 16.0)
+    let (left, across) = room(main, window.0);
+    let wide = is_wide(main, window.0);
+    let searching = page == Page::Home && main.preferences.searching();
+    // Beside the list its place shows the first page.
+    let shown = if wide && page == Page::Home && !searching {
+        Page::General
     } else {
-        (80.0, 40.0)
+        page
     };
-    let narrow = window.0 < STRIPPED;
-    // The search opens the strip to the whole sidebar.
-    let strip = narrow && !main.preferences.searching();
-    let most = if page == Page::Providers {
-        PROVIDERS
-    } else {
-        CONTENT
+    let most = match shown {
+        Page::Diagnostics if wide => WIDEST,
+        _ if wide => WIDE,
+        Page::Providers => PROVIDERS,
+        _ => CONTENT,
     };
-    // The sheet's border and the column's own room are beside the page.
-    let nav_width = if strip { STRIP } else { NAV };
-    let column = (window.0 - 2.0 * x - nav_width - 2.0 - 48.0).clamp(0.0, most);
-    // The lists of the selects, which lie over the sheet.
+    let beside = if wide { LIST } else { 0.0 };
+    let column = (across - beside - 2.0 * SIDE).clamp(0.0, most);
+    // The lists of the selects, which lie over the pane.
     let mut layer = Vec::new();
     // A page draws the machine it is about, which `main` is unless it says otherwise: what it
-    // draws is owned by that machine below, and the sheet round it stays this one's.
+    // draws is owned by that machine below, and the pane round it stays this one's.
     let about = main.settings_about();
     let subject = about
         .and_then(|machine| app.server_screen(machine))
         .unwrap_or(main);
-    let mut draw = |main: &Main| match page {
-        Page::General => preferences_view::general(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main, column, narrow, &mut layer),
-        Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
+    // Among what was found stand rows of several pages, some of them of this device.
+    let of_page = |page: Page| about.filter(|_| has_picker(page) || page == shown);
+    let draw = |page: Page, main: &Main, layer: &mut Vec<El>| match page {
+        // The list and what was found are drawn below.
+        Page::Home => col(),
+        Page::General => preferences_view::general(look, app, main, layer),
+        Page::Appearance => appearance(look, app, main, column, layer),
+        Page::Layout => crate::layout_page_view::page(look, main, layer),
         Page::Voice => col()
             .gap(24.0)
             .children(
                 main.has_microphone()
-                    .then(|| crate::voice_page_view::page(look, app, main, &mut layer)),
+                    .then(|| crate::voice_page_view::page(look, app, main, layer)),
             )
             .children(main.has_speaker().then(|| {
-                let part = crate::read_aloud_view::settings(look, app, main, &mut layer);
+                let part = crate::read_aloud_view::settings(look, app, main, layer);
                 preferences_view::around(look, main, "read-aloud", part)
             })),
-        Page::Providers => providers(look, main, column >= BESIDE, &mut layer),
-        Page::Threads => threads_page::threads(look, app, main, column, &mut layer),
-        Page::Scheduled => scheduled_view::page(look, app, main, &mut layer, app.now),
-        Page::Chat => preferences_view::chat(look, app, main, &mut layer),
-        Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
-        Page::Keybindings => shortcuts_view::page(look, main, column, &mut layer),
+        Page::Providers => providers(look, main, column >= BESIDE, layer),
+        Page::Threads => threads_page::threads(look, app, main, column, layer),
+        Page::Scheduled => scheduled_view::page(look, app, main, layer, app.now),
+        Page::Chat => preferences_view::chat(look, app, main, layer),
+        Page::Diffs => preferences_view::diffs(look, app, main, layer),
+        Page::Keybindings => shortcuts_view::page(look, main, column, layer),
         Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
-        Page::Browser => browser_settings_view::page(look, main, &mut layer),
-        Page::Tools => tools_view::tools(look, app, main, &mut layer),
-        Page::Projects => project_setup_view::page(look, app, main, &mut layer),
-        Page::SourceControl => trackers_view::page(look, main, &mut layer),
-        Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
+        Page::Browser => browser_settings_view::page(look, main, layer),
+        Page::Tools => tools_view::tools(look, app, main, layer),
+        Page::Projects => project_setup_view::page(look, app, main, layer),
+        Page::SourceControl => trackers_view::page(look, main, layer),
+        Page::Worktrees => upkeep_view::worktrees(look, app, main, layer),
         Page::Environments => crate::environments_page::page(look, app, main),
-        Page::Access => access_view::page(look, app, main, &mut layer),
+        Page::Access => access_view::page(look, app, main, layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Devices => device_settings_view::page(look, main),
-        Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
-        Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::Maintenance => upkeep_view::maintenance(look, app, main, layer),
+        Page::Diagnostics => upkeep_view::diagnostics(look, app, main, layer),
         Page::Reports => crate::fault_reports_view::page(look, main, app.now),
-        Page::Labs => crate::labs_view::page(look, main, &mut layer),
+        Page::Labs => crate::labs_view::page(look, main, layer),
         Page::About => updates_view::page(look, app, main),
-        Page::Archived => archive_view::page(look, app, main, &mut layer),
+        Page::Archived => archive_view::page(look, app, main, layer),
         Page::Links => col()
             .gap(12.0)
             .child(preferences_view::around(
@@ -245,19 +344,29 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 crate::linking_view::page(look, main, app.now),
             ))
             .children(
-                crate::spread_view::settings(app, look, &mut layer)
+                crate::spread_view::settings(app, look, layer)
                     .map(|part| preferences_view::around(look, main, "load-balancing", part)),
             )
             .children(
-                crate::pull_sharing_view::settings(app, look, main, &mut layer)
+                crate::pull_sharing_view::settings(app, look, main, layer)
                     .map(|part| preferences_view::around(look, main, "pull-request-routing", part)),
             ),
     };
-    let body = owned_by(about, app.of_machine(about, || draw(subject)));
-    let mut layer: Vec<El> = layer
-        .into_iter()
-        .map(|list| owned_by(about, list))
-        .collect();
+    let stand = |page: Page, layer: &mut Vec<El>| {
+        let about = of_page(page);
+        let from = if about.is_some() { subject } else { main };
+        let mut lists = Vec::new();
+        let drawn = app.of_machine(about, || draw(page, from, &mut lists));
+        layer.extend(lists.into_iter().map(|list| owned_by(about, list)));
+        owned_by(about, drawn)
+    };
+    let body = if searching {
+        settings_list_view::results(look, app, subject, |page| stand(page, &mut layer))
+    } else if shown == Page::Home {
+        settings_list_view::pages(look, app, main, None, dark)
+    } else {
+        stand(shown, &mut layer)
+    };
     let dialogs: Vec<El> = app.of_machine(about, || {
         let main = subject;
         (providers_view::dialogs(look, main, window).into_iter())
@@ -303,84 +412,179 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 .wrap(),
         )
     });
-    let sheet = row()
-        .key("settings")
-        .role("dialog")
-        .label("Settings")
+    let covers = window.0 < STRIPPED;
+    let search = || settings_list_view::search_field(look, main);
+    let slot = |inside: El| {
+        row()
+            .key("settings-slot")
+            .w_full()
+            .max_w(most + 2.0 * SIDE)
+            .px(SIDE)
+            .pt(8.0)
+            .h(44.0)
+            .child(inside.h(36.0).w_full().items_center())
+    };
+    let at_top = if page == Page::Home && !wide {
+        row().child(search())
+    } else {
+        // The search field's place on the list: what the page does as a whole.
+        let name = if searching { "Settings" } else { shown.name() };
+        let name = wide.then(|| text(name).role("heading").font(TITLE).color(look.text));
+        let restores = (shown == Page::General).then(|| {
+            let sign = column < CONTENT;
+            restore_view::button(look, app, main, sign)
+        });
+        let pickers = { machine_picker(look, app, main, shown, &mut layer) }
+            .into_iter()
+            .chain(preferences_view::scope_picker(
+                look, app, main, shown, &mut layer,
+            ));
+        row()
+            .gap(8.0)
+            .children(name)
+            .child(el().grow(1.0))
+            .children(pickers)
+            .children(restores)
+    };
+    // What is changed among the results is changed for whom the pages were about.
+    let for_whom = (page == Page::Home && !wide && searching).then(|| {
+        let pickers = { machine_picker(look, app, main, page, &mut layer) }
+            .into_iter()
+            .chain(preferences_view::scope_picker(
+                look, app, main, page, &mut layer,
+            ));
+        let pickers: Vec<El> = pickers.collect();
+        row()
+            .key("settings-for")
+            .w_full()
+            .max_w(most + 2.0 * SIDE)
+            .px(SIDE)
+            .pt(if pickers.is_empty() { 0.0 } else { 8.0 })
+            .gap(8.0)
+            .children(pickers)
+    });
+    let step = shown.key();
+    let content = col()
+        .key("settings-content")
+        .grow(1.0)
+        .min_h(0.0)
         .w_full()
-        .h_full()
-        .clip_rounded(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        // A press beside the window does not close it, as in the web app: what is written in it and
-        // not saved would go with it.
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                // Escape leaves an action's form before it leaves the page.
-                let about = main.settings_about().map(str::to_owned);
-                let page = match about {
-                    Some(about) => app.screen_of_mut(&about),
-                    None => Some(main),
-                };
-                if let Some(page) = page.filter(|page| page.page_form().is_some()) {
-                    page.action_form = None;
-                } else if let Some(main) = app.main_mut() {
-                    main.close_settings();
-                }
-            }
-        })
-        .child(if app.black_chrome() {
-            let chrome = app.look(true);
-            nav(chrome, app, main, page, chrome.window, strip)
-        } else {
-            nav(look, app, main, page, look.panel, strip)
+        .items_center()
+        .scroll(ScrollSpec {
+            stick_bottom: false,
         })
         .child(
             col()
+                // A page starts at its top.
+                .key(format!("settings-step-{step}"))
+                .w_full()
+                .max_w(most + 2.0 * SIDE)
+                .px(SIDE)
+                .pt(8.0)
+                .pb(48.0)
+                .gap(12.0)
+                .child(col().key("page-body").child(body)),
+        );
+    let list = wide.then(|| {
+        let current = match page {
+            Page::Home if searching => None,
+            Page::Home => Some(Page::General),
+            page => page.parent().filter(|up| *up != Page::Home).or(Some(page)),
+        };
+        let current = current.unwrap_or(Page::Home);
+        col()
+            .key("settings-list")
+            .w(LIST)
+            .h_full()
+            .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
+            .child(row().h(44.0).px(8.0).pt(8.0).child(search()))
+            .child(
+                col()
+                    .key("settings-list-pages")
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .px(8.0)
+                    .pt(8.0)
+                    .pb(24.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .child(settings_list_view::pages(
+                        look,
+                        app,
+                        main,
+                        Some(current),
+                        dark,
+                    )),
+            )
+    });
+    let pane = col()
+        .key("settings")
+        .role("region")
+        .label("Settings")
+        .absolute(left, 0.0)
+        .w(across)
+        .h_full()
+        .fill(look.panel)
+        .hit()
+        .focusable(true)
+        .tab_index(-1)
+        .on_escape(escape)
+        .escape_band(crate::keys::SETTINGS)
+        .child(
+            el().key(format!("settings-at-{}", page.key()))
+                .on_mount(move |app: &mut App, tx: &mut Tx| arrived(app, page, tx)),
+        )
+        .child(header(look, app, main, page, wide, covers))
+        .child(
+            row()
+                .key("settings-body")
                 .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .child(header(look, app, main, page, narrow, &mut layer))
-                .children(problem)
+                .min_h(0.0)
+                .w_full()
+                .children(list)
                 .child(
                     col()
-                        .key("settings-content")
+                        .key("settings-main")
                         .grow(1.0)
-                        .min_h(0.0)
+                        .min_w(0.0)
+                        .h_full()
                         .items_center()
-                        .scroll(ScrollSpec {
-                            stick_bottom: false,
-                        })
-                        .child(
-                            col()
-                                .w_full()
-                                .max_w(most + 48.0)
-                                .px(24.0)
-                                .pt(24.0)
-                                .pb(32.0)
-                                .gap(12.0)
-                                .child(col().key("page-body").child(body)),
-                        ),
+                        .child(slot(at_top))
+                        .children(for_whom)
+                        .children(problem)
+                        .child(content),
                 ),
         );
-    Some(
-        col()
-            // By key: what appears beside the thread behind the page would else remake the page,
-            // and a press made at that moment would be lost.
-            .key("settings-overlay")
+    // By key: what appears beside the thread behind the page would else remake the page, and a
+    // press made at that moment would be lost.
+    let over = col()
+        .key("settings-overlay")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .children(unsaved(main, left))
+        .children(layer)
+        .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
+        .children(linking.map(|dialog| owned_by(about, dialog)));
+    Some([pane, over])
+}
+
+/// Over the list of the threads while something on the page is written and not saved: a press
+/// there asks before it is lost.
+fn unsaved(main: &Main, wide: f32) -> Option<El> {
+    main.writing_in_settings().then(|| {
+        el().key("settings-unsaved")
             .absolute(0.0, 0.0)
-            .w_full()
+            .w(wide)
             .h_full()
-            .px(x)
-            .py(y)
-            .fill(Color::BLACK.alpha(if dark { 0.55 } else { 0.3 }))
             .hit()
-            .child(sheet)
-            .children(layer)
-            .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
-            .children(linking.map(|dialog| owned_by(about, dialog))),
-    )
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.ask_to_leave_settings();
+                }
+            })
+    })
 }
 
 /// A page that deletes for one machine, and has no picker to say which. (The pages of
@@ -411,35 +615,55 @@ fn owned_by(machine: Option<&str>, drawn: El) -> El {
     }
 }
 
-fn header(
-    look: &Look,
-    app: &App,
-    main: &Main,
-    page: Page,
-    narrow: bool,
-    layer: &mut Vec<El>,
-) -> El {
-    row()
-        .h(52.0)
-        .pl(20.0)
-        .pr(12.0)
-        .gap(8.0)
-        .items_center()
-        .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
-        .child(text("Settings").font(TITLE).color(look.muted))
-        .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
-        .child(
-            text(page.name())
+/// The row over the page: its name, which leads back, and the way out.
+fn header(look: &Look, app: &App, main: &Main, page: Page, wide: bool, covers: bool) -> El {
+    // A list of its own on the page, or one that was opened from another, leads back also where
+    // the list of pages stands beside it.
+    let back = page != Page::Home && (!wide || page.parent() != Some(Page::Home));
+    let up = page.parent().unwrap_or(Page::Home);
+    let title = if back {
+        let name = if wide { up.name() } else { page.name() };
+        row()
+            .key("settings-back")
+            .role("button")
+            .focusable(true)
+            .press_on_return()
+            .label(format!("Back to {}", up.name()))
+            .h(28.0)
+            .ml(-6.0)
+            .pl(4.0)
+            .pr(8.0)
+            .gap(4.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::CHEVRON_LEFT, 16.0).color(look.muted))
+            .child(text(name).role("heading").font(TITLE).color(look.text))
+            .on_press(|app: &mut App| app.back_in_settings())
+    } else {
+        row().child(
+            text("Settings")
                 .role("heading")
                 .font(TITLE)
                 .color(look.text),
         )
+    };
+    row()
+        .key("settings-head")
+        .h(52.0)
+        .w_full()
+        .pl(if covers {
+            sidebar::WINDOW_BUTTONS
+        } else {
+            24.0
+        })
+        .pr(12.0)
+        .gap(8.0)
+        .items_center()
+        .window_drag()
+        .child(title)
         .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
-        .children(machine_picker(look, app, main, page, layer))
-        .children(preferences_view::scope_picker(look, app, main, page, layer))
-        // Appearance has it beside its first heading.
-        .children((page == Page::General).then(|| restore_view::button(look, app, main, narrow)))
         .child(
             el().key("close-settings")
                 .size(28.0, 28.0)
@@ -447,8 +671,9 @@ fn header(
                 .center()
                 .role("button")
                 .focusable(true)
-                .autofocus()
+                .press_on_return()
                 .label("Close settings")
+                .help("Close (Esc)")
                 .hover_fill(look.hover)
                 .child(icon(&icons::CLOSE, 14.0).color(look.muted))
                 .on_press(|app: &mut App| {
@@ -457,146 +682,6 @@ fn header(
                     }
                 }),
         )
-}
-
-fn nav(look: &Look, app: &App, main: &Main, page: Page, ground: Color, strip: bool) -> El {
-    let item = |one: Page, sign: &'static Icon| {
-        let on = one == page;
-        let entry = row()
-            .key(format!("nav-{}", one.key()))
-            .role("button")
-            .focusable(true)
-            .label(one.name())
-            .checked(on)
-            .h(32.0)
-            .gap(9.0)
-            .radius(8.0)
-            .items_center()
-            .child(icon(sign, 15.0).color(if on { look.text } else { look.muted }));
-        let entry = if strip {
-            entry.justify_center().help(one.name())
-        } else {
-            entry
-                .px(10.0)
-                .child(
-                    text(one.name())
-                        .font(TITLE)
-                        .color(if on { look.text } else { look.muted }),
-                )
-        };
-        let entry = entry.on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_settings(one);
-            }
-        });
-        if on {
-            entry.fill(look.raised).border(1.0, look.line)
-        } else {
-            entry.hover_fill(look.hover)
-        }
-    };
-    // An own key for each, so that a page that comes later moves nobody.
-    let groups = GROUPS
-        .iter()
-        .enumerate()
-        .filter_map(|(at, (heading, pages))| {
-            // Without a microphone there is nothing to set, and secrets are listed only for a server
-            // that has secret providers turned on.
-            let offered = |one: Page| match one {
-                Page::Links => main.links_offered(),
-                Page::Voice => main.has_microphone() || main.has_speaker(),
-                Page::Secrets => one == page || main.offers_secrets(),
-                // A system that cannot take a picture has no row that leads nowhere.
-                Page::SnapShots => app.snapshots.is_some(),
-                _ => true,
-            };
-            let mut shown = pages
-                .iter()
-                .filter(|(one, _)| one.built() && offered(*one))
-                .peekable();
-            shown.peek()?;
-            let above = (!heading.is_empty() && !strip).then(|| {
-                row()
-                    .h(32.0)
-                    .pt(8.0)
-                    .px(10.0)
-                    .items_center()
-                    .child(text(*heading).font(TINY_MEDIUM).color(look.faint))
-            });
-            let group = col().key(format!("nav-group-{at}")).gap(2.0);
-            let group = if above.is_none() && at > 0 {
-                group.pt(8.0)
-            } else {
-                group
-            };
-            Some(
-                group
-                    .children(above)
-                    .children(shown.map(|(one, sign)| item(*one, sign))),
-            )
-        });
-    col()
-        .key("settings-nav")
-        .role("navigation")
-        .label("Settings sections")
-        .w(if strip { STRIP } else { NAV })
-        .h_full()
-        .padding(if strip { 8.0 } else { 12.0 })
-        .gap(2.0)
-        .fill(ground)
-        .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .child(if strip {
-            preferences_view::search_sign(look)
-        } else {
-            preferences_view::search_field(look, main)
-        })
-        .children(match preferences_view::results(look, main) {
-            Some(found) => vec![found],
-            // More than a low window has room for.
-            None => vec![
-                col()
-                    .key("settings-pages")
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .gap(2.0)
-                    .scroll(ScrollSpec {
-                        stick_bottom: false,
-                    })
-                    .children(failing(look, main, page, strip))
-                    .children(groups),
-            ],
-        })
-}
-
-/// Above the pages, when agents could not start an MCP server: to where that is seen to.
-fn failing(look: &Look, main: &Main, page: Page, strip: bool) -> Option<El> {
-    let said = match main.mcp_failing() {
-        0 => return None,
-        1 => "1 MCP server needs attention".to_owned(),
-        count => format!("{count} MCP servers need attention"),
-    };
-    let entry = row()
-        .key("nav-mcp-failing")
-        .role("button")
-        .focusable(true)
-        .label(said.clone())
-        .help(said.clone())
-        // At Tools a press leads nowhere else.
-        .checked(page == Page::Tools)
-        .px(10.0)
-        .py(7.0)
-        .gap(9.0)
-        .radius(8.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(el().size(8.0, 8.0).radius(4.0).fill(look.waiting))
-        .children((!strip).then(|| text(said).font(TINY).color(look.text).wrap().grow(1.0)))
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_settings(Page::Tools);
-            }
-        });
-    Some(entry)
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {
@@ -693,14 +778,7 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
         })
 }
 
-fn appearance(
-    look: &Look,
-    app: &App,
-    main: &Main,
-    column: f32,
-    narrow: bool,
-    layer: &mut Vec<El>,
-) -> El {
+fn appearance(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let black = app.black_chrome();
     let width = (column - 2.0 * 16.0) / 3.0;
@@ -733,13 +811,7 @@ fn appearance(
     };
     let modes = col()
         .gap(10.0)
-        .child(
-            row()
-                .items_center()
-                .child(heading(look, "Appearance mode"))
-                .child(el().grow(1.0))
-                .child(restore_view::button(look, app, main, narrow)),
-        )
+        .child(heading(look, "Appearance mode"))
         .child(
             row()
                 .role("radiogroup")

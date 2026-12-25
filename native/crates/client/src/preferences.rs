@@ -390,11 +390,21 @@ pub fn fits(item: &Item) -> bool {
         && (!item.windows || cfg!(target_os = "windows"))
 }
 
+/// What the ids of the shortcuts among the settings begin with, before the command.
+pub const KEYBINDING: &str = "keybinding-";
+
+fn is_built(id: &str) -> bool {
+    BUILT.contains(&id)
+        || id
+            .strip_prefix(KEYBINDING)
+            .is_some_and(crate::shortcuts::page::listed)
+}
+
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
     let built = { items().items.iter().chain(own()) }
-        .filter(|item| BUILT.contains(&item.id.as_str()))
+        .filter(|item| is_built(&item.id))
         .filter(|item| fits(item));
     rank(query, built)
 }
@@ -1979,7 +1989,7 @@ mod tests {
     fn only_built_settings_are_found() {
         let found: Vec<&str> = search("diff").iter().map(|item| &*item.id).collect();
         assert!(found.contains(&"diff-layout"));
-        assert!(found.iter().all(|id| BUILT.contains(id)));
+        assert!(found.iter().all(|id| is_built(id)));
         assert!(search("").is_empty());
         for words in ["one line per finished turn", "worked for", "continued"] {
             let found = search(words);
