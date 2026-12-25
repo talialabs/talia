@@ -10,12 +10,13 @@ use talia_native_client::doing::{Changed, Step};
 use talia_native_client::thread::agent::State;
 use talia_native_client::thread::panel::Line as Helper;
 use talia_native_client::time::Millis;
+use talia_native_client::work::seen_from;
 use talia_native_parts::values::NEW;
 
 use crate::app::pill::{About, Face};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM};
+use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM, mixed};
 use crate::{background_view, icons, navigate_view, task_line_view};
 
 /// What draws the window, for the parts of a pane that ask where they lie.
@@ -34,6 +35,9 @@ const WIDE: f32 = 352.0;
 const NARROW: f32 = 308.0;
 /// Something that the user has to do.
 const WIDEST: f32 = 460.0;
+
+/// A name longer than this is cut.
+const LONGEST: f32 = 280.0;
 
 /// More subagents than this are listed in their panel.
 const HELPERS: usize = 4;
@@ -68,7 +72,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             .child(closed(look, main, face, open, app.now));
         (name(face.about), content)
     });
-    let ground = look.panel.mix(look.text, 0.046);
+    let ground = mixed(look.panel, look.text, 0.046);
     let shadow = |y, blur, dense| Shadow {
         y,
         blur,
@@ -151,6 +155,7 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
                 .font(TINY_MEDIUM)
                 .color(look.text)
                 .min_w(0.0)
+                .max_w(LONGEST)
                 .truncate(),
         )
         .children(time.map(|time| counted(look, time)))
@@ -238,7 +243,9 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
         .help(command.words.as_str())
         .children(took(look, command, now))
     });
-    let changed = main.changed_now().map(|changed| files(look, &changed));
+    let changed = main
+        .changed_now()
+        .map(|changed| files(look, main, &changed));
     let count = helpers.len();
     let shown = if count > HELPERS { HELPERS - 1 } else { count };
     let agents = { helpers.iter().take(shown) }.map(|line| helper(look, line, now));
@@ -307,9 +314,10 @@ fn presses(entry: El) -> El {
 }
 
 /// The files the turn changed; pressed, it opens the diff.
-fn files(look: &Look, changed: &Changed) -> El {
+fn files(look: &Look, main: &Main, changed: &Changed) -> El {
+    let root = main.thread_row().map(|row| &*row.root);
     let words = match &changed.only {
-        Some(path) => format!("1 file \u{2192} {path}"),
+        Some(path) => format!("1 file \u{2192} {}", seen_from(path, root)),
         None => format!("{} files changed", changed.count),
     };
     let row = entry(look, "pill-files".to_owned(), &icons::DIFF, &words);

@@ -281,7 +281,7 @@ pub fn painted(colors: &Colors, role: &str) -> Color {
 }
 
 /// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.
-fn mixed(other: Color, color: Color, share: f32) -> Color {
+pub(crate) fn mixed(other: Color, color: Color, share: f32) -> Color {
     let (a, b) = (other.to_oklab(), color.to_oklab());
     Color::from_oklab_mapped(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share))
 }

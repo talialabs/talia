@@ -157,7 +157,8 @@ impl Main {
             return "Working".to_owned();
         }
         if let Some(step) = &doing.step {
-            return match step.lasts(now) {
+            // Open, the step has a line of its own.
+            return match step.lasts(now) && !self.pill_is_open(About::Work) {
                 true => step.words.clone(),
                 false => "Working".to_owned(),
             };
