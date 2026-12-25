@@ -21,7 +21,7 @@ index f676339965..f59c82d93a 100644
    /**
     * Rotates the tunnel secret so its connectors cannot reconnect, then drops the
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index 22f3c6a419..5b69835dc0 100644
+index 8a30617611..c3de06ec39 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -132,10 +132,23 @@ export const layer = Api.make(

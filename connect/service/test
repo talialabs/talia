@@ -19,7 +19,7 @@ check() {
     RELAY_API_ZONE_NAME=example.test RELAY_TUNNEL_ZONE_NAME=machines.test CONNECT_PAGE_ORIGIN=https://app.example.test \
     CONNECT_CLOSED=false CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 \
     CLOUDFLARE_API_TOKEN=made-up-for-the-deployment RELAY_CLOUDFLARE_API_TOKEN=made-up-for-the-service \
-    PLANETSCALE_ORGANIZATION=nobody PLANETSCALE_API_TOKEN_ID=made-up PLANETSCALE_API_TOKEN=made-up \
+    DATABASE_URL=postgresql://made-up:made-up@database.example.test:5432/postgres \
     ALCHEMY_STATE_PASSPHRASE=made-up-and-longer-than-24 CLERK_PUBLISHABLE_KEY=pk_live_made-up \
     CLERK_SECRET_KEY=sk_live_made-up CLERK_JWT_AUDIENCE=made-up CLERK_CLI_OAUTH_CLIENT_ID=made-up \
     CLERK_WEBHOOK_SIGNING_SECRET=whsec_made-up \
@@ -27,7 +27,8 @@ check() {
 }
 for wrong in RELAY_TUNNEL_ZONE_NAME= CONNECT_CLOSED= CONNECT_CLOSED=no CONNECT_PAGE_ORIGIN= CONNECT_PAGE_ORIGIN=https://app.example.test/ \
   CONNECT_PAGE_ORIGIN=http://app.example.test CLERK_SECRET_KEY=sk_test_made-up CLERK_CLI_OAUTH_CLIENT_ID= \
-  RELAY_DOMAIN=a.b.example.test; do
+  RELAY_DOMAIN=a.b.example.test DATABASE_URL= DATABASE_URL=postgresql://nobody@database.example.test:5432/postgres \
+  DATABASE_URL=postgresql://made-up:made-up@database.example.test:6543/postgres; do
   ! check "$wrong" >/dev/null || fail "deploy accepted $wrong"
 done
 said=$(check) || fail "deploy refused good settings: $said"
@@ -73,6 +74,35 @@ for wrong in RELAY_MAX_TUNNELS=901 RELAY_MAX_TUNNELS= CLERK_SECRET_KEY= CONNECT_
   ! "$here/run-in-copy" inspect.ts --made-up "$wrong" >/dev/null 2>&1 || fail "$wrong was accepted"
 done
 "$here/run-in-copy" rehearsal.ts
+
+# The tables, in a real Postgres of its own that is gone afterwards. GitHub's machines have one installed.
+postgres=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)
+postgres=${TALIA_POSTGRES_BIN:-$postgres}
+if [ -x "$postgres/initdb" ]; then
+  data="$stand_in/postgres"
+  port=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')
+  "$postgres/initdb" -D "$data" -U owner -A scram-sha-256 --pwfile=<(echo made-up) >/dev/null
+  "$postgres/pg_ctl" -D "$data" -o "-p $port -c listen_addresses=127.0.0.1 -c unix_socket_directories=" -l "$stand_in/postgres.log" -w start >/dev/null
+  trap '"$postgres/pg_ctl" -D "$data" -m immediate stop >/dev/null; rm -rf "$stand_in"' EXIT
+  ask() { PGPASSWORD=made-up "$postgres/psql" -h 127.0.0.1 -p "$port" -U owner -d postgres -v ON_ERROR_STOP=1 -Atqc "$1"; }
+  tables() { DATABASE_URL="postgresql://owner:made-up@127.0.0.1:$port/postgres" "$here/run-in-copy" tables.ts "$1" 2>&1; }
+  # As Supabase has it: these users get every right on each new table.
+  ask "create role anon; create role authenticated; create role service_role;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role"
+  [[ $(tables look) != *"missing: none"* ]] || fail "an empty database has all tables"
+  said=$(tables update) || fail "the tables were not made: $said"
+  [[ $(tables look) == *"missing: none"* ]] || fail "tables are missing after an update"
+  [[ $(tables update) == *" 0 of "* ]] || fail "a second update did something again"
+  open=$(ask "select count(*) from pg_tables, unnest(array['anon', 'authenticated', 'service_role']) who
+    where schemaname = 'public' and has_table_privilege(who, format('%I.%I', schemaname, tablename), 'select, insert, update, delete')")
+  [ "$open" = 0 ] || fail "$open tables are open to the users that Supabase serves over HTTP"
+  [ "$(ask "select count(*) > 5 from pg_tables where schemaname = 'public'")" = t ] || fail "there are hardly any tables"
+  echo "the tables were made, once, and are closed"
+elif [ -n "${CI:-}" ]; then
+  fail "there is no Postgres here to try the tables with"
+else
+  echo "test: no Postgres here (TALIA_POSTGRES_BIN), so the tables were not tried; GitHub does" >&2
+fi
 [ "${1:-}" != --orders ] || exit 0
 
 ours=$("$here/run-in-copy" --place)

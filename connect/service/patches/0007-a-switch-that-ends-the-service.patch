@@ -107,7 +107,7 @@ index 0000000000..d5ccf127fb
 +    );
 +  });
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index 9f82868648..4e2cefc54b 100644
+index 707f423a7a..3082d1b259 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -26,6 +26,7 @@ import * as HostRequests from "./environments/HostRequests.ts";
