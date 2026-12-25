@@ -296,9 +296,7 @@ fn scroll_to_end_names_the_error_that_is_out_of_sight() {
         let Kind::Assistant { text, .. } = &mut answer.kind else {
             panic!("the answer");
         };
-        *text = "I'll read the logs one after the other.\n\n"
-            .repeat(60)
-            .into();
+        *text = "I'll read the logs one after the other.\n\n".repeat(60);
         thread.items = items.into();
     });
     runtime.update(|app, tx| {

@@ -84,7 +84,8 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.entry().name, "art/lamp.png");
     // It stands over the page of pull requests as over a thread.
-    // It is decoded on its own thread, and only then it is there to press.
+    // The viewer has it decoded anew, in its whole size, and only then it is there to press.
+    answer(&mut runtime);
     until(&mut runtime, "art/lamp.png, zoomable image");
     right(&mut runtime, AREA);
     let offered = entries(&runtime);
