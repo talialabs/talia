@@ -3,9 +3,10 @@
 //! `app/link_several.rs`.
 
 use rune::{El, ScrollSpec, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::link_batch::{Blocked, Links};
 use talia_native_client::linking;
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::App;
 use crate::app::link_several::{Dialog, Failure, Outcome, Row};
@@ -34,7 +35,7 @@ fn machines(number: usize) -> String {
     }
 }
 
-pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
+pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
     let open = app.link_several.dialog.as_ref()?;
     let busy = open.busy();
     let known = app.machines.known.iter();
@@ -43,7 +44,11 @@ pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
     let from = there.or(own.map(|one| one.label.clone()))?;
     let rows = app.link_rows();
     let plan = app.link_plan();
-    let lines = rows.iter().map(|one| line(look, open, &from, one));
+    let lines = rows.iter().enumerate().map(|(at, one)| {
+        // The edge of the list is under the last.
+        let under = if at + 1 < rows.len() { 1.0 } else { 0.0 };
+        line(look, open, &from, one).border_sides([0.0, 0.0, under, 0.0], look.line)
+    });
     let list = match rows.is_empty() {
         true => said(
             if open.only.is_some() {
@@ -121,7 +126,10 @@ pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
         "dialog",
         &format!("Link several machines from {from}"),
     )
-    .w(520.0)
+    .w((window.0 - 48.0).min(520.0))
+    // All of it can be read in a low window too: "Link" is at its end.
+    .max_h(window.1 - 48.0)
+    .scroll(ScrollSpec::default())
     .modal(true, App::close_link_several)
     .child(said(
         format!(
@@ -135,11 +143,11 @@ pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
     .children((!rows.is_empty()).then_some(heading))
     .children(checking(look, app))
     .child(list)
-    .children(unlisted(look, open, rows.len()))
+    .children(unlisted(look, open))
     .child(access)
     .children(back(look, open, &from, &rows))
-    .children(came(look, open))
-    .child(buttons(look, app, open, plan));
+    .children(came(look, open, &rows))
+    .child(buttons(look, open, &rows, plan));
     Some(over("several-over", card))
 }
 
@@ -203,7 +211,13 @@ fn line(look: &Look, open: &Dialog, from: &str, one: &Row) -> El {
         .find(|(value, ..)| *value == open.access)
         .map_or("", |one| one.1);
     let goes = one.picked.then(|| {
-        let to = one.machine.urls.first().map_or("", String::as_str);
+        let mut to = one.machine.urls.first().cloned().unwrap_or_default();
+        // They are tried after it.
+        match one.machine.urls.len() {
+            0 | 1 => {}
+            2 => to.push_str(" and 1 more address"),
+            some => to.push_str(&format!(" and {} more addresses", some - 1)),
+        }
         let both = one.back && open.back;
         let direction = if both {
             format!("{from} to {label}, and {label} to {from}")
@@ -217,14 +231,13 @@ fn line(look: &Look, open: &Dialog, from: &str, one: &Row) -> El {
         .px(12.0)
         .py(8.0)
         .gap(4.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(
             Checkbox::new(one.picked || one.under_way)
                 .label(label.as_str())
                 .wrap()
                 .disabled(off)
                 .on_toggle(move |app: &mut App| app.pick_for_link(&pick))
-                .build(&look.kit)
+                .build(look.paint())
                 .key(format!("several-pick:{id}")),
         )
         .children(goes)
@@ -237,9 +250,21 @@ fn line(look: &Look, open: &Dialog, from: &str, one: &Row) -> El {
 
 /// The links there are, while they are not known.
 fn checking(look: &Look, app: &App) -> Option<El> {
+    let open = app.link_several.dialog.as_ref()?;
+    if !open.busy() && !app.may_link_from(&open.from) {
+        return Some(
+            said(
+                "The machine to link from is not connected, or your session there may not link \
+                 machines.",
+                look.failed,
+            )
+            .role("alert")
+            .key("several-source-away"),
+        );
+    }
     match app.link_several_links()? {
         Links::Loaded(_) => None,
-        Links::Loading if app.link_several.dialog.as_ref()?.busy() => None,
+        Links::Loading if open.busy() => None,
         Links::Loading => Some(
             said("Checking which machines are already linked…", look.muted)
                 .role("status")
@@ -274,9 +299,8 @@ fn checking(look: &Look, app: &App) -> Option<El> {
 }
 
 /// Picked on the map, and known only from another machine's link.
-fn unlisted(look: &Look, open: &Dialog, listed: usize) -> Option<El> {
-    let missing = open.only.as_ref()?.len().checked_sub(listed)?;
-    let words = match missing {
+fn unlisted(look: &Look, open: &Dialog) -> Option<El> {
+    let words = match open.need_codes {
         0 => return None,
         1 => "1 machine needs a pairing code, so it is not listed.".to_owned(),
         some => format!("{some} machines need a pairing code, so they are not listed."),
@@ -307,7 +331,7 @@ fn back(look: &Look, open: &Dialog, from: &str, rows: &[Row]) -> Option<El> {
                     .on_toggle(|app: &mut App| {
                         app.edit_link_several(|open| open.back = !open.back);
                     })
-                    .build(&look.kit)
+                    .build(look.paint())
                     .key("several-back"),
             )
             .child(said(
@@ -318,13 +342,19 @@ fn back(look: &Look, open: &Dialog, from: &str, rows: &[Row]) -> Option<El> {
 }
 
 /// How the run went as a whole.
-fn came(look: &Look, open: &Dialog) -> Option<El> {
+fn came(look: &Look, open: &Dialog, rows: &[Row]) -> Option<El> {
     if open.busy() || open.outcomes.is_empty() {
         return None;
     }
     let all = open.outcomes.len();
     let outcomes = || open.outcomes.values();
-    let failed = { outcomes() }.filter(|one| matches!(one, Outcome::Failed(_)));
+    // One without an answer can have been made: the links that were read since say so.
+    let made = |id: &String| {
+        let row = { rows.iter() }.find(|one| one.machine.environment_id == *id);
+        row.is_some_and(|one| one.blocked == Some(Blocked::Linked))
+    };
+    let failed =
+        { open.outcomes.iter() }.filter(|(id, one)| matches!(one, Outcome::Failed(_)) && !made(id));
     let one_way = { outcomes() }.filter(|one| matches!(one, Outcome::Linked(Some(Err(_)))));
     let (failed, one_way) = (failed.count(), one_way.count());
     let mut words = match failed {
@@ -349,8 +379,8 @@ fn came(look: &Look, open: &Dialog) -> Option<El> {
 
 fn buttons(
     look: &Look,
-    app: &App,
     open: &Dialog,
+    rows: &[Row],
     plan: Option<crate::app::link_several::Plan>,
 ) -> El {
     let busy = open.busy();
@@ -366,8 +396,8 @@ fn buttons(
         Some(plan) => format!("Link {}", machines(plan.to.len())),
         None => "Link".to_owned(),
     };
-    let left =
-        ended && !busy && plan.is_none() && app.link_rows().iter().all(|one| linked(open, one));
+    let done = |one: &Row| linked(open, one) || one.blocked == Some(Blocked::Linked);
+    let left = ended && !busy && rows.iter().all(done);
     let link = (!left).then(|| {
         let off = plan.is_none();
         Button::new(words)

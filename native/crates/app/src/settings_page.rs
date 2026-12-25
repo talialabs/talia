@@ -621,7 +621,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
         .children(linking.map(|dialog| owned_by(about, dialog)))
         .children(on_map)
-        .children(crate::link_several_view::dialog(look, app));
+        .children(crate::link_several_view::dialog(look, app, window));
     Some([pane, over])
 }
 

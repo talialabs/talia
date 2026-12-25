@@ -280,6 +280,7 @@ fn only_a_session_that_may_make_codes_there_links_a_machine() {
     });
     settle(&mut runtime);
     assert!(off(&runtime, "several-link"));
+    assert!(says(&runtime, "your session there may not link machines"));
     nothing_begun(&mut runtime);
 }
 

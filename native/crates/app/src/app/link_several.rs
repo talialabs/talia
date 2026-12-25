@@ -85,6 +85,8 @@ pub struct Dialog {
     /// The machines picked before: only they are listed.
     pub only: Option<BTreeSet<String>>,
     picked: HashSet<String>,
+    /// Machines picked before that this app knows only from links.
+    pub need_codes: usize,
     pub access: &'static str,
     pub back: bool,
     pub outcomes: HashMap<String, Outcome>,
@@ -155,6 +157,13 @@ pub struct Errands {
     /// The errands of requests for a code.
     codes: HashMap<u64, u64>,
     done: Vec<(u64, Done)>,
+}
+
+impl Errands {
+    /// What another screen of the same server heard before this one took its place.
+    pub(super) fn take_over(&mut self, old: &mut Self) {
+        self.done.append(&mut old.done);
+    }
 }
 
 enum Done {
@@ -229,11 +238,15 @@ impl Main {
                 why: link_batch::failure(&refusal),
             };
             main.errand_done(errand, Done::Link(answer.map(|_| ()).map_err(failed)));
-            // What the map and the page show of the links.
-            if main.handoff.links.is_some() {
-                main.ask_links();
-            }
         });
+    }
+
+    /// What the map and the page show of the links. Once for a run: a server that is asked tries
+    /// every machine it is linked with.
+    fn links_were_made(&mut self) {
+        if self.handoff.links.is_some() {
+            self.ask_links();
+        }
     }
 
     /// Ends a code that was not used. One that was is not there any more.
@@ -258,6 +271,7 @@ impl App {
             page,
             from: from.to_owned(),
             any_source: !only && page == Page::Environments,
+            need_codes: { picked.iter() }.filter(|id| !self.saved(id)).count(),
             picked: picked.iter().cloned().collect(),
             only: only.then_some(picked),
             access: DEFAULT_ACCESS,
@@ -267,6 +281,11 @@ impl App {
             lists: HashMap::new(),
         });
         self.tend_link_several();
+    }
+
+    fn saved(&self, server: &str) -> bool {
+        let mut known = self.machines.known.iter();
+        known.any(|one| one.environment_id == server)
     }
 
     /// Whether this session may make links on this machine.
@@ -635,8 +654,12 @@ impl App {
                     self.end_code(&maker, code);
                 }
                 if open {
-                    self.link_came_to(row, back, result);
-                } else if let Some(main) = self.main_mut() {
+                    return self.link_came_to(row, back, result);
+                }
+                if let Some(main) = self.server_mut(&errand.server) {
+                    main.links_were_made();
+                }
+                if let Some(main) = self.main_mut() {
                     main.notify(match result {
                         Ok(()) => Notice::success(format!("Linked {said}")),
                         Err(why) => Notice::error(format!("Could not link {said}"))
@@ -724,6 +747,9 @@ impl App {
                 dialog.lists.remove(&machine.environment_id);
             }
             dialog.lists.remove(&dialog.from);
+            let back = run.plan.to.iter().filter(|one| one.1);
+            let back = back.map(|one| one.0.environment_id.clone());
+            let asked_for: Vec<String> = back.chain([dialog.from.clone()]).collect();
             dialog.run = None;
             // What failed stays picked, so that "Link" tries only that again.
             let failed = dialog
@@ -733,6 +759,11 @@ impl App {
                 .map(|(id, _)| id.clone());
             dialog.picked = failed.collect();
             changed = true;
+            for server in asked_for {
+                if let Some(main) = self.server_mut(&server) {
+                    main.links_were_made();
+                }
+            }
         }
     }
 
@@ -754,7 +785,13 @@ impl App {
         wanted.extend(rows.filter(|id| self.may_link_from(id)));
         wanted.retain(|id| {
             let asked = { self.link_several.under_way.values() }.any(|one| {
-                one.dialog == number && one.server == *id && matches!(one.step, Step::List)
+                // While a link of an earlier dialog is under way, a list would be older than it.
+                one.server == *id
+                    && match one.step {
+                        Step::List => one.dialog == number,
+                        Step::Link { .. } => true,
+                        Step::Code { .. } => false,
+                    }
             });
             !asked && !dialog.lists.contains_key(id)
         });
