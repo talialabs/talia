@@ -1,0 +1,22 @@
+{
+ "commit": "12ded758ec7d3f7e83479f52e20907446f4c7b50",
+ "base": "3f107f778cfe7b71fe14f57751e4c1f7a165f011",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "tabs::",
+  "missing_folder::",
+  "two_servers::",
+  "one_list::",
+  "spread::",
+  "handoff",
+  "handoff_link::",
+  "machines::",
+  "offline::",
+  "archive::",
+  "drafts",
+  "thread_place::",
+  "outside::checkout::"
+ ]
+}
