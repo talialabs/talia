@@ -1,0 +1,12 @@
+{
+ "commit": "93239c3dd4b21f5ecf00297f59642c3e54aa9ec1",
+ "base": "522e57cc6bf7b60d734093ca41877590155f2712",
+ "all": false,
+ "walk": [],
+ "parity": [
+  "36-agent-import"
+ ],
+ "tests": [
+  "first_run::"
+ ]
+}
