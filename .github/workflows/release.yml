@@ -486,7 +486,7 @@ jobs:
           retention-days: 14
 
   # The only job that may write to the repository, in the environment `publish` (main only, without secrets;
-  # `release` has the key of the hourly versions and is closed to `main`: sign.yml). On a
+  # `release` has the key of the versions and is closed to `main`: sign.yml). On a
   # Mac, which can tell whether a signed zip that was put there is what it claims to be.
   publish:
     needs: [plan, web, server, mac-app, linux-app, checksums]

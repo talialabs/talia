@@ -3,22 +3,9 @@
 **Going out of use**: versions.md is the way after it. This one is taken away when the first version of that one is in the app.
 
 Every hour the newest merged commit of `next` becomes the next version, 0.1.0-rehearsal.N, in the folder a Mac takes its
-updates from. The whole suite (`task.yml`) runs every four hours only, so a version may have passed no more than the
-short trial of its package; while the last complete run is red there is none. A cut is never published; releases
+updates from. The whole suite (`task.yml`) runs every four hours beside it and stops no version (since December 25), so one may
+have passed no more than the short trial of its package. A cut is never published; releases
 (release.md) stay as they are. The clock itself, `cut`, is a tool of the coordinator's machine and not in this repository.
-
-**The last complete run** is that of the newest pushed commit that has an answer, not the one that was started last: a
-green one of an older commit, started again, does not cover a red one after it. Every push leaves an empty run
-(everything skipped) and the clock starts the newest one again, as its second attempt. Passed over are: skipped,
-cancelled, still at work. But from the third attempt on such a run stops everything, because it may hide a red one.
-So when the newest were only cancelled, the last finished one counts, until what was pushed first after it is ten hours
-old: then nothing is made or signed until there is an answer. A repair gets a version when its own complete run is green,
-or the red one is, tried again.
-
-**The line** is `rewrite` and becomes `main`. `cut`, `plan` and `good-cut` ask both as one list, by the time of the push:
-the last answer is that of `rewrite` until `main` has a complete run of its own that ended, and from then on that of `main`,
-green or red. The ten hours run on across the switch. A list that has all its hundred pushes may not be whole, so the other
-one counts only as far back.
 
 **"The app takes the next update"** is not in the short trial: a version takes only what is signed with the real key, so
 it needs an app of its own (`mac-update-trial`, 11 minutes and two builds). Instead `cut` compares the commit with the
@@ -31,10 +18,9 @@ mac-dmg, release.yml or the signer: a change there only makes it run once more.
   trial). Nothing is added to the commit and nothing is passed in, so the workflow and the scripts that made
   a version are the ones that were merged. `native/scripts/cut/plan` finds the last good cut on GitHub and
   takes from it what is new (the commits of the app and the server since), the build folder and
-  the server. It goes on only from a cut that the signer would have taken: its commit is in
-  its own history, was the head of the line once, and the first complete run of it or of what came after it is not
-  red. Else a commit with a changed workflow, pushed to `cut` and taken back before the merge, could leave a server in a
-  version that is signed, and what a red commit left would outlive its repair. A trial goes on
+  the server. It goes on only from a cut that could have been signed: its commit is in
+  its own history and was the head of `main` once. Else a commit with a changed workflow, pushed to `cut` and taken back
+  before the merge, could leave a server in a version that is signed. A trial goes on
   only from trials of its own branch, and nothing goes on from a trial. (`plan-test`.)
   The number is one more than the highest there was: of the cuts before, and of what lies in the person's folder, also
   when it was made by hand. GitHub cannot see that folder, so `cut` keeps the highest of it as `refs/published/<version>`.
@@ -54,20 +40,16 @@ mac-dmg, release.yml or the signer: a change there only makes it run once more.
 ## Signed by hand (`native/scripts/sign-mac`, `cut/good-cut`)
 
 Until the signer below is installed, the owner's agent on the Mac with the key signs a cut with `sign-mac <run id>`, as it
-does a Release run. `good-cut` first asks GitHub for everything the signer asks: a cut of our repository whose job `app` passed,
-its commit in `main` and once the head of the line, the last complete run green and not too old, the sum of the package. Higher
+does a Release run. `good-cut` first asks GitHub: a cut of our repository whose job `app` passed,
+its commit in `main` and once its head, the sum of the package. Higher
 than what was given out is asked of `refs/published`. No answer is a no.
-
-It asks one thing more. A test of something dangerous (approvals, sending, stopping, deleting, updates, signing, sign-in, stored
-data) that was red first and green later stops every version until a person has found out why. What was tried twice is known on
-the machine of `cut` only. So `cut` puts a mark on the green complete run, `refs/looked/<run>-<attempt>` on its commit, when there is no
-such test or a person's finding for each is written down; without it nothing is signed. The mark protects from forgetting, not
-from somebody who may push to the repository.
 
 This is weaker than the signer: the key is in the owner's keychain, and the script is that of the checkout. It has to be a
 commit of `main`.
 
 ## The signer (`native/scripts/cut/signer/`)
+
+Never installed, and it goes when the versions come out of GitHub. It still asks for a green complete run.
 
 A program of macOS on the Mac with the key, installed by the owner's own hand. It runs as a hidden user `_taliasign`
 whose keychain holds a copy of the key; its files belong to root, and it does not run when they do not. Whoever wants
