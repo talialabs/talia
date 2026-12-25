@@ -597,3 +597,32 @@ fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     press(&mut runtime, 4.0, y + h / 2.0);
     assert!(main_of(&runtime).viewer().is_none(), "beside the picture");
 }
+
+#[test]
+fn a_picture_of_a_thread_without_a_folder_does_not_load_for_good() {
+    let mut runtime = scene("gone-pictures");
+    let say = |main: &mut Main, folder: &str| {
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = folder.to_owned();
+        }
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        let said = items.iter_mut().find(|item| item.id == "said");
+        if let Kind::Assistant { text, streaming } =
+            &mut Arc::make_mut(said.expect("the answer")).kind
+        {
+            *text = "![The north lamp](charts/north.png)".to_owned();
+            *streaming = true;
+        }
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    };
+    main_mut(&mut runtime, |main| say(main, "/work/lighthouse"));
+    assert!(says(&runtime, "Loading image"));
+    main_mut(&mut runtime, |main| say(main, ""));
+    assert!(!says(&runtime, "Loading image"));
+    assert!(says(&runtime, "Image unavailable · The north lamp"));
+}

@@ -146,16 +146,16 @@ fn is_windows_drive(path: &str) -> bool {
         && matches!(chars.next(), None | Some('/' | '\\'))
 }
 
-fn is_windows_absolute(path: &str) -> bool {
+pub(crate) fn is_windows_absolute(path: &str) -> bool {
     path.starts_with("\\\\") || is_windows_drive(path)
 }
 
-fn is_network(path: &str) -> bool {
+pub(crate) fn is_network(path: &str) -> bool {
     let mut chars = path.chars();
     matches!(chars.next(), Some('/' | '\\')) && matches!(chars.next(), Some('/' | '\\'))
 }
 
-fn is_absolute(path: &str) -> bool {
+pub(crate) fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || is_windows_absolute(path)
 }
 
@@ -164,7 +164,7 @@ fn is_host_path(path: &str) -> bool {
     is_absolute(path) || path.starts_with("~/") || path.starts_with("~\\")
 }
 
-fn separator(c: char) -> bool {
+pub(crate) fn separator(c: char) -> bool {
     c == '/' || c == '\\'
 }
 

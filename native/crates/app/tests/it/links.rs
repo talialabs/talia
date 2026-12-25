@@ -710,3 +710,95 @@ fn a_linear_link_is_read_when_the_configuration_comes_after_the_answer() {
     issues(&mut runtime, true);
     assert_eq!(trackers(&runtime), 1);
 }
+
+/// What the server answers a search, or a question whether something is there.
+fn entries(paths: &[&str]) -> Value {
+    let entries: Vec<Value> = { paths.iter() }
+        .map(|path| json!({"path": path, "kind": "file"}))
+        .collect();
+    json!({ "entries": entries, "truncated": false })
+}
+
+/// The answer to the last request of this method.
+fn answer_last(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let (number, _) = asked(runtime, method).pop().expect(method);
+    answer(runtime, number, value);
+}
+
+/// The answer that names `src/signal.rs`, without the panel.
+fn naming() -> Runtime<App> {
+    let mut runtime = scene("file-open");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_surface("file:src/signal.rs");
+    assert!(main.surface().is_none());
+    settle(&mut runtime);
+    runtime
+}
+
+fn follow(runtime: &mut Runtime<App>, url: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(
+        main.follow_link_of(Some("said"), url, false),
+        Followed::Done
+    );
+    settle(runtime);
+}
+
+#[test]
+fn a_link_with_a_files_name_alone_opens_the_file_where_it_is() {
+    let mut runtime = naming();
+    follow(&mut runtime, "signal.rs:7");
+    let (_, search) = asked(&runtime, "projects.searchEntries")
+        .pop()
+        .expect("a search");
+    assert_eq!(
+        search,
+        json!({"cwd": "/home/keeper/lighthouse", "query": "signal.rs", "limit": 25, "kind": "file"})
+    );
+    assert!(main_of(&runtime).surface().is_none());
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        entries(&["old/signal.rs.md", "src/signal.rs"]),
+    );
+    let main = main_of(&runtime);
+    assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(7));
+}
+
+#[test]
+fn a_link_to_a_file_that_is_there_is_not_searched_for() {
+    let mut runtime = naming();
+    click(&mut runtime, "src/signal.rs:3");
+    let (_, is_there) = asked(&runtime, "filesystem.getMetadata")
+        .pop()
+        .expect("whether it is there");
+    assert_eq!(
+        is_there,
+        json!({"paths": ["/home/keeper/lighthouse/src/signal.rs"]})
+    );
+    answer_last(
+        &mut runtime,
+        "filesystem.getMetadata",
+        entries(&["/home/keeper/lighthouse/src/signal.rs"]),
+    );
+    assert!(asked(&runtime, "projects.searchEntries").is_empty());
+    let main = main_of(&runtime);
+    assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(3));
+}
+
+#[test]
+fn what_is_opened_while_a_file_is_looked_for_stays() {
+    let mut runtime = naming();
+    follow(&mut runtime, "signal.rs");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_surface(Surface::Diff);
+    settle(&mut runtime);
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        entries(&["src/signal.rs"]),
+    );
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+}

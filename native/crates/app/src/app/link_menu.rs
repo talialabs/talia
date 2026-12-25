@@ -32,6 +32,9 @@ pub struct Open {
     /// None on a page, whose links are of no thread.
     thread: Option<String>,
     pub linked: Linked,
+    /// Where the file turned out to be, and which search tells it.
+    pub(super) found: Option<String>,
+    pub(super) seek: u64,
     pub at: PointerPress,
 }
 
@@ -63,6 +66,16 @@ fn page(path: &str) -> bool {
 impl Main {
     /// A right press on a link. True when it has a menu.
     pub fn open_link_menu(&mut self, address: &str, at: PointerPress) -> bool {
+        self.open_link_menu_of(None, address, at)
+    }
+
+    /// [`Main::open_link_menu`] for a link of the answer `item`.
+    pub(crate) fn open_link_menu_of(
+        &mut self,
+        item: Option<&str>,
+        address: &str,
+        at: PointerPress,
+    ) -> bool {
         self.links.menu = None;
         let thread = self.thread_id().map(str::to_owned);
         if thread.is_none() && self.page().is_none() {
@@ -83,12 +96,19 @@ impl Main {
             Linked::File(target)
         };
         self.close_link_card();
+        let is_file = matches!(linked, Linked::File(_));
+        self.links.seeks += 1;
         self.links.menu = Some(Open {
             pane: self.pane(),
             thread,
             linked,
+            found: None,
+            seek: self.links.seeks,
             at,
         });
+        if is_file {
+            self.seek_for_menu(item, address);
+        }
         true
     }
 
@@ -205,7 +225,7 @@ impl Main {
         }
         match open.linked {
             Linked::Web(address) => self.take_web(entry, &address, tx),
-            Linked::File(target) => self.take_file(entry, &target, downloads, tx),
+            Linked::File(target) => self.take_file(entry, &target, open.found, downloads, tx),
         }
     }
 
@@ -231,10 +251,15 @@ impl Main {
     fn take_file(
         &mut self,
         entry: Entry,
-        target: &Target,
+        written: &Target,
+        found: Option<String>,
         downloads: Option<std::path::PathBuf>,
         tx: &mut Tx,
     ) {
+        let target = &Target {
+            path: found.unwrap_or_else(|| written.path.clone()),
+            line: written.line,
+        };
         let Some(full) = self.full(target) else {
             return;
         };
@@ -244,7 +269,7 @@ impl Main {
         };
         match entry {
             Entry::OpenDiff => {
-                if let Some((ordinal, path)) = self.changed_in(target) {
+                if let Some((ordinal, path)) = self.changed_in(written) {
                     self.choose_scope(Scope::Turn(Some(ordinal)));
                     self.open_surface(Surface::Diff);
                     self.show_in_diff(path, tx);
@@ -271,7 +296,11 @@ impl Main {
                     self.download_file(folder, &full);
                 }
             }
-            Entry::CopyRelative => tx.copy(place(&target.path)),
+            Entry::CopyRelative => {
+                let outside = target.path.starts_with('/');
+                let path = if outside { written } else { target };
+                tx.copy(place(&path.path));
+            }
             Entry::CopyFull => tx.copy(place(&full)),
             _ => {}
         }

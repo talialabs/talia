@@ -302,11 +302,19 @@ the message's `context` a record for every attachment, named in the words or not
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
 app's rules, its answers recorded by `tests/upstream/code_path.mjs`). Unlike the web app: it is
-the code in the colour of a link, not a chip with an icon and the file's name alone; a press does
-not search the folder for a bare name that is not there; a folder stays plain code, since the file
-pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
+the code in the colour of a link, not a chip with an icon and the file's name alone; a folder stays
+plain code, since the file pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
 where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
 `notes.md:12` or a name with its folder.
+
+## A file that is not where its link says
+
+An answer often names a file by its name alone, or from a folder inside the project. A press looks
+for it before it opens anything, in the web app's order: the thread's folder, the server's other
+projects, where the agent's commands went, its subagents' worktrees (`client/src/file_by_name.rs`,
+answers recorded by `tests/upstream/file_by_name.mjs`; `app/src/app/link_seek.rs` asks). What the
+user opens meanwhile stays. The link's menu searches when it opens, and an entry taken before the
+answer is here is of the path as it is written. A chip in a message of the user opens as written.
 
 ## A sent message's words
 
