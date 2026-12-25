@@ -16,7 +16,9 @@ const tries = async (what, does) => {
 };
 
 say(words, true);
-await tries("reads data beside it", async () => (await (await fetch("data.json")).json()).lights === 12);
+await tries("reads a file beside it", async () => (await (await fetch("words.js")).text()).includes("words"));
+// The server gives a page only the kinds of files that pages are made of.
+await tries("is given no data files", async () => (await fetch("data.json")).status === 404);
 await tries("keeps something while it is open", () => (localStorage.setItem("a", "b"), localStorage.getItem("a") === "b"));
 await tries("draws in three dimensions", () => {
   const gl = document.getElementById("sea").getContext("webgl");

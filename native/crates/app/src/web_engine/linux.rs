@@ -256,7 +256,7 @@ impl Web for Page {
                     .h_full()
                     .pixels_fit(&self.0.picture, SurfaceFit::Fit),
             );
-        let cursor = lock(&self.0.told).cursor.clone();
+        let cursor = lock(&self.0.told).cursor;
         takes_input(place, &self.0).cursor(cursor)
     }
 }
