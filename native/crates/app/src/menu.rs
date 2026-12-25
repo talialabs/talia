@@ -55,7 +55,8 @@ pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>>
 }
 
 /// The About page says what the look found.
-fn check_updates(app: &mut App, _: &mut Tx) {
+fn check_updates(app: &mut App, tx: &mut Tx) {
+    reopen(app, tx);
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::About);
         app.check_releases();
@@ -63,19 +64,34 @@ fn check_updates(app: &mut App, _: &mut Tx) {
 }
 
 fn actual_size(app: &mut App, _: &mut Tx) {
-    app.zoom_reset();
+    if !app.is_window_closed() {
+        app.zoom_reset();
+    }
 }
 
 fn zoom_in(app: &mut App, _: &mut Tx) {
-    app.zoom_in();
+    if !app.is_window_closed() {
+        app.zoom_in();
+    }
 }
 
 fn zoom_out(app: &mut App, _: &mut Tx) {
-    app.zoom_out();
+    if !app.is_window_closed() {
+        app.zoom_out();
+    }
 }
 
-fn full_screen(_: &mut App, tx: &mut Tx) {
-    tx.toggle_full_screen();
+fn full_screen(app: &mut App, tx: &mut Tx) {
+    if !app.is_window_closed() {
+        tx.toggle_full_screen();
+    }
+}
+
+/// These three bring a closed window back. The others change what is in it, and do nothing then.
+fn reopen(app: &mut App, tx: &mut Tx) {
+    if app.is_window_going() {
+        app.come_forward(tx);
+    }
 }
 
 fn item(title: &str, key: Option<String>, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {
@@ -89,6 +105,9 @@ fn item(title: &str, key: Option<String>, run: fn(&mut App, &mut Tx)) -> MenuIte
 /// The shown server, unless the welcome is in front of what these entries change, or a dialog
 /// that is more than `under`. A key that a dialog holds back comes here next.
 fn behind(app: &mut App, under: Front) -> Option<&mut Main> {
+    if app.is_window_closed() {
+        return None;
+    }
     app.main_mut()
         .filter(|main| main.first_run.welcome.is_none() && main.front.get() <= under)
 }
@@ -98,13 +117,15 @@ fn uncovered(app: &mut App) -> Option<&mut Main> {
     behind(app, Front::Nothing).filter(|main| !main.is_listed_over())
 }
 
-fn settings(app: &mut App, _: &mut Tx) {
+fn settings(app: &mut App, tx: &mut Tx) {
+    reopen(app, tx);
     if let Some(main) = behind(app, Front::Dialog) {
         main.open_settings(Page::Home);
     }
 }
 
 fn new_thread(app: &mut App, tx: &mut Tx) {
+    reopen(app, tx);
     if behind(app, Front::Nothing).is_some() {
         app.new_thread_asked(tx);
     }

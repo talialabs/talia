@@ -1,10 +1,11 @@
 //! "Models" of the shown provider instance: what is drawn. Words and order are those of the web
 //! app's `ProviderModelsSection`.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::provider_models::{self as rules, Group, Preferences, Row};
 use talia_native_client::settings::Provider;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::providers::{Scope, Text};
 use crate::app::{App, Main};
@@ -36,23 +37,16 @@ fn act(
     hint: &str,
     run: Option<Run>,
 ) -> El {
-    let act = el()
+    let act = IconButton::new(sign, name)
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .disabled(run.is_none())
+        .build(look.paint())
         .key(key)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .label(name)
         .help(hint.to_owned());
     match run {
-        Some(run) => act
-            .focusable(true)
-            .hover_fill(look.hover)
-            .child(icon(sign, 13.0).color(look.muted))
-            .on_press(move |app: &mut App| press(app, &run)),
-        None => act
-            .disabled(true)
-            .child(icon(sign, 13.0).color(look.muted.alpha(0.35))),
+        Some(run) => act.on_press(move |app: &mut App| press(app, &run)),
+        None => act,
     }
 }
 

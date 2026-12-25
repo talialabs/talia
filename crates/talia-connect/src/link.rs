@@ -292,8 +292,28 @@ impl Linker {
         }
     }
 
-    /// `link` with a tunnel that leads here, and its token.
-    pub(crate) async fn recover(&self, link: &Link) -> Result<(Link, String), LinkError> {
+    /// `link` with a tunnel that leads here, and its token if that is another
+    /// one. `drifted`: its settings at Cloudflare lead elsewhere. The service
+    /// looks at those, and puts them right, only for a tunnel that registers. Who
+    /// asks for a tunnel gets the one in its records, as it is.
+    pub(crate) async fn mend(
+        &self,
+        link: &Link,
+        drifted: bool,
+    ) -> Result<(Link, Option<String>), LinkError> {
+        if drifted && self.register(link).await?.0 == Registered::Ready {
+            let link = Link {
+                tunnel: self.tunnel(link.tunnel.id.clone()),
+                revoked: false,
+                ..link.clone()
+            };
+            return Ok((link, None));
+        }
+        let (link, token) = self.recover(link).await?;
+        Ok((link, Some(token)))
+    }
+
+    async fn recover(&self, link: &Link) -> Result<(Link, String), LinkError> {
         let service = Service {
             web: &self.web,
             address: &link.service,

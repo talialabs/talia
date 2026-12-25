@@ -43,6 +43,16 @@ impl State {
         self.quit.hint()
     }
 
+    #[must_use]
+    pub(super) fn is_full_screen(&self) -> bool {
+        self.kept.frame.is_some_and(|frame| frame.full_screen)
+    }
+
+    /// A press that was waiting for its second, or for the keys to be let go, comes to nothing.
+    pub(super) fn forget_quit(&mut self) {
+        self.quit = Quit::default();
+    }
+
     /// How ⌘Q is confirmed.
     #[must_use]
     pub fn confirm_quit(&self) -> Confirm {
@@ -103,6 +113,10 @@ pub fn quitting(app: &mut App, _: &mut Tx) {
 
 /// ⌘Q and the keys that follow it, before the menu hears of them. "Quit" in a menu stays immediate.
 pub fn quit_key(app: &mut App, event: QuitKeyEvent, tx: &mut Tx) -> QuitKeyResponse {
+    // Without a window there is nothing to say "hold" in, and upstream too asks only there.
+    if app.is_window_closed() {
+        return QuitKeyResponse::PassThrough;
+    }
     let now = (app.clock)();
     let confirm = app.window_frame.kept.confirm;
     let quit = &mut app.window_frame.quit;
@@ -174,7 +188,7 @@ impl App {
         if self.window_frame.kept.confirm != confirm {
             self.window_frame.kept.confirm = confirm;
             // A press that was waiting for its second is forgotten with the old way.
-            self.window_frame.quit = Quit::default();
+            self.window_frame.forget_quit();
             self.keep_window();
         }
     }

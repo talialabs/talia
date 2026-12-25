@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Lowers the numbers in crates/app/tests/it/buttons_by_hand.txt to what the sources have now.
+
+Never raises one and adds no file: that is done by hand, with a reason.
+"""
+
+from pathlib import Path
+
+APP = Path(__file__).resolve().parent.parent / "crates/app"
+LIST = APP / "tests/it/buttons_by_hand.txt"
+
+lines = []
+for line in LIST.read_text().splitlines():
+    name, most = line.rsplit(" ", 1)
+    file = APP / "src" / name
+    text = "".join(file.read_text().split()) if file.exists() else ""
+    now = min(int(most), text.count('.role("button")'))
+    if now:
+        lines.append(f"{name} {now}\n")
+LIST.write_text("".join(lines))

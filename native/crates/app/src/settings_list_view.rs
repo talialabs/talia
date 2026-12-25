@@ -7,6 +7,7 @@ use rune_kit::TextInput;
 use talia_native_client::alerts;
 use talia_native_client::preferences::{Item, TABLE};
 use talia_native_client::settings::{self, Appearance};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::preferences::page_with;
 use crate::app::settings::Page;
@@ -282,16 +283,12 @@ pub(crate) fn search_field(look: &Look, main: &Main) -> El {
             .border(1.0, look.line)
             .child(text("/").font(TINY).color(look.muted))
     } else {
-        el().key("settings-search-clear")
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .role("button")
-            .focusable(true)
+        IconButton::new(&icons::CLOSE, "Clear settings search")
+            .size(Square::Xs)
+            .icon_size(12.0)
+            .build(look.paint())
+            .key("settings-search-clear")
             .press_on_return()
-            .label("Clear settings search")
-            .hover_fill(look.hover)
-            .child(icon(&icons::CLOSE, 12.0).color(look.muted))
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.leave_search();
