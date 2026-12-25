@@ -600,7 +600,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .py(8.0)
         .gap(8.0)
         .items_end()
-        .radius(18.0)
+        .corners(mentions::corners(
+            main.suggestions_in(Some(thread)).is_some(),
+        ))
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
