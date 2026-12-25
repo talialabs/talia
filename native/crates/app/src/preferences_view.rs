@@ -124,7 +124,7 @@ pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
             }
         }
         Some(_) => return None,
-        None => match preferences::overriding(&settings, key) {
+        None => match preferences::overriders(&settings, key).len() {
             0 => match everywhere::default_said(&settings, key) {
                 Some(usual) => format!("Default: {}", shortened(&usual)),
                 None => return differs(look, main, key),
@@ -404,7 +404,10 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
         None => control(look, main, layer, one, &value),
     };
     let about = preferences::about_value(one, &value, main.device());
-    let note = server.then(|| source(look, main, one.key)).flatten();
+    // A row that hangs on its own key says it once, on the row above.
+    let note = (server && one.with != Some(one.key))
+        .then(|| source(look, main, one.key))
+        .flatten();
     // Several lines stand under the row's words, over its whole width.
     let long = matches!(one.control, Control::Text { long: true, .. });
     let (control, under) = if long

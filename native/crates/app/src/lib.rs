@@ -945,16 +945,18 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // of the server with the keyboard, and its button is in the window's corner.
     let talk = main.card_pane();
     let inline = columns.len() == 1 && width >= panel::FITS;
+    let hidden = talk.and_then(|pane| main.with_pane(pane, Main::details_hidden));
+    let hidden = hidden.unwrap_or_else(|| main.details_hidden());
     for (server, each) in app.on_screen(main) {
         each.drawn_still(cx.is_reduced_motion());
         each.card_inline.set(inline);
         // Where the card has no column of its own, its button lies over the last strip's end.
-        let column = inline && !main.details_hidden;
+        let column = inline && !hidden;
         let has_corner = matches!(&corner, Some(Shown::Open(of, ..)) if *of == server);
         each.card_corner
             .set(!column && talk.is_some() && has_corner);
     }
-    let beside = talk.filter(|_| inline && !main.details_hidden);
+    let beside = talk.filter(|_| inline && !hidden);
     let details = beside.is_some();
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };

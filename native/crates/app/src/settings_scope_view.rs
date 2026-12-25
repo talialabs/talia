@@ -78,6 +78,7 @@ enum Sign {
 #[derive(Clone)]
 enum Goes {
     Projects(Option<Of>),
+    Checkout(Of),
     Everywhere,
     Machine(String),
 }
@@ -188,7 +189,7 @@ fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
                     &one.of.project.clone(),
                     &one.name,
                     Sign::Drawn(&icons::FOLDER),
-                    Goes::Projects(Some(one.of)),
+                    Goes::Checkout(one.of),
                 )
             })
             .collect(),
@@ -236,6 +237,7 @@ fn take(app: &mut App, page: Page, part: Part, line: Line, tx: &mut Tx) {
     close(app);
     match line.goes {
         Goes::Projects(of) => app.choose_settings_project(of),
+        Goes::Checkout(of) => app.choose_settings_checkout(of, page),
         Goes::Everywhere => app.open_settings_everywhere(page),
         Goes::Machine(id) => app.open_settings_of(&id, page),
     }
@@ -575,7 +577,8 @@ pub(crate) fn away(look: &Look, app: &App, main: &Main, page: Page) -> Option<El
     }
     let id = main.settings_about().or(app.machines.current.as_deref())?;
     // What is being written stays in sight until the machine is back.
-    if !app.is_away(id) || subject(app, main).writing_in_settings() {
+    let about = subject(app, main);
+    if !app.is_away(id) || about.writing_in_settings() || about.has_typed_settings() {
         return None;
     }
     let machine = app

@@ -344,6 +344,7 @@ const PLAIN: &[&str] = &[
     "browser-default-viewport",
     "source-control-writer-model",
     "review-guide-model",
+    "voice-live-preview",
 ];
 
 fn stands_alone(page: Page, id: &str) -> bool {
@@ -403,13 +404,14 @@ fn grouped(app: &App, main: &Main, subject: &Main) -> Vec<Found> {
 }
 
 /// What was found, under the names of its pages. The words are typed in `main`, and the pages are
-/// those of `subject`, which may be another machine. `draw` draws a page as it stands on its own.
+/// those of `subject`, which may be another machine. `draw` draws a page as it stands on its own,
+/// if it can be changed now.
 pub(crate) fn results(
     look: &Look,
     app: &App,
     main: &Main,
     subject: &Main,
-    mut draw: impl FnMut(Page) -> El,
+    mut draw: impl FnMut(Page) -> Option<El>,
 ) -> El {
     let groups = grouped(app, main, subject);
     let count: usize = groups.iter().map(|one| one.items.len()).sum();
@@ -431,7 +433,8 @@ pub(crate) fn results(
     let drawn = groups.into_iter().map(|Found { page, items }| {
         let mut whole = (items.iter())
             .any(|item| stands_alone(page, &item.id))
-            .then(|| draw(page));
+            .then(|| draw(page))
+            .flatten();
         let rows = items.iter().map(|item| {
             let own = whole
                 .as_mut()

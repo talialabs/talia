@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
-use talia_native_client::everywhere::Change;
 use talia_native_client::limits::{self, Details, Reading};
 use talia_native_client::preferences;
 use talia_native_client::settings::{self, Appearance, Config};
@@ -477,16 +476,13 @@ impl Main {
         self.settings.overriders = open.then(|| key.to_owned());
     }
 
-    /// Every project takes over a setting again that some had for themselves.
+    /// Every project listed takes over a setting again that it had for itself. Only on this server,
+    /// whose projects were listed.
     pub(crate) fn clear_overriders(&mut self, key: &str) {
         let settings = self.held_settings().into_owned();
         self.settings.overriders = None;
         for project in preferences::overriders(&settings, key) {
-            let change = Change::Inherit {
-                key: key.to_owned(),
-            };
-            self.share(change.clone(), project);
-            let payload = change.payload(&self.machine_settings(), Some(project));
+            let payload = preferences::take_over(&self.machine_settings(), project, key);
             self.send_project_entry(project, payload);
         }
     }

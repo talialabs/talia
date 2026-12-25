@@ -362,7 +362,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         owned_by(about, drawn)
     };
     let body = if searching {
-        settings_list_view::results(look, app, main, subject, |page| stand(page, &mut layer))
+        settings_list_view::results(look, app, main, subject, |page| {
+            // Of a machine that is away nothing is changed: what was found leads to its page.
+            let away = settings_scope_view::away(look, app, main, page);
+            away.is_none().then(|| stand(page, &mut layer))
+        })
     } else if shown == Page::Home {
         settings_list_view::pages(look, app, main, None, dark)
     } else {

@@ -466,6 +466,7 @@ fn usual(key: &str) -> Value {
         "autoUpdateProviders" | "enableDeviceSupport" | "enableAgentDeviceAccess" => false.into(),
         "branchNamingMode" => Naming::default().word().into(),
         "branchNamePrefix" => upkeep::PREFIX.into(),
+        "speechProjectCustomWords" => json!([]),
         "branchNameInstructions" | "worktreesDirectory" => "".into(),
         "defaultRuntimeMode" => settings::DEFAULT_ACCESS.into(),
         "textGenerationModelSelection" => settings::text_generation_default(),

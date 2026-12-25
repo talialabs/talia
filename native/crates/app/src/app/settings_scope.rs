@@ -391,10 +391,18 @@ impl App {
     pub(crate) fn show_settings_of_project(&mut self, project: &str) {
         let Some(main) = self.main() else { return };
         let server = main.settings_about().unwrap_or(self.fronted()).to_owned();
+        // A page about another machine is of that one: what is chosen here is of the shown one's.
+        self.stop_lending();
         self.choose_settings_project(Some(Of {
             server,
             project: project.to_owned(),
         }));
+    }
+
+    /// One folder of the shown project: the settings are about its machine alone from here on.
+    pub(crate) fn choose_settings_checkout(&mut self, of: Of, page: Page) {
+        self.open_settings_of(&of.server, page);
+        self.choose_settings_project(Some(of));
     }
 
     /// The machines that "All environments" leaves out now, because they are away.

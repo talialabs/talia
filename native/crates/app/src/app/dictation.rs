@@ -1593,6 +1593,9 @@ impl Main {
                 committed,
                 tentative,
             } => {
+                if !self.dictation.device.live_words {
+                    return;
+                }
                 run.words.hear(&committed, &tentative, now);
                 run.partial = Some((committed, tentative));
             }

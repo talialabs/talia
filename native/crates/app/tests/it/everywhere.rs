@@ -1218,3 +1218,40 @@ fn the_arrows_pick_a_machine() {
     assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
     assert!(runtime.find("settings-machine-option-all").is_none());
 }
+
+/// The list under a row is of the picked machine: a project in it opens there, and a reset changes
+/// nothing on another one.
+#[test]
+fn who_overrides_a_setting_is_shown_and_reset_on_the_picked_machine_alone() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let there = format!("tower-{project}");
+    let own = |id: &str| json!({id: {"defaultRuntimeMode": "auto"}});
+    let (here, tower_s) = (own(&project), own(&there));
+    change(&mut runtime, |main| {
+        set(main, "projectSettingsOverrides", here);
+    });
+    tower(&mut runtime, |main| {
+        set(main, "projectSettingsOverrides", tower_s);
+    });
+    // Of all machines the list is that of the shown one, and so is its reset.
+    click(&mut runtime, "overriders-defaultRuntimeMode");
+    click(&mut runtime, "reset-overriders-defaultRuntimeMode");
+    assert_eq!(
+        to_desk(&runtime),
+        [json!({"projectSettingsOverrides": {project.as_str(): null}})]
+    );
+    assert!(to_tower(&mut runtime).is_empty());
+
+    pick(&mut runtime, TOWER);
+    click(&mut runtime, "overriders-defaultRuntimeMode");
+    click(&mut runtime, &format!("overrider-{there}/open"));
+    let main = main_of(&runtime);
+    assert_eq!(main.settings_page(), Some(Page::Threads));
+    assert_eq!(main.settings_about(), Some(TOWER));
+    let scope = tower(&mut runtime, |main| {
+        main.settings_scope().map(str::to_owned)
+    });
+    assert_eq!(scope, Some(there));
+}

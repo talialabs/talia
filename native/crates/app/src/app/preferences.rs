@@ -217,7 +217,7 @@ impl Main {
     }
 
     /// Whether a field of the pages holds what is not sent.
-    pub(super) fn has_typed_settings(&self) -> bool {
+    pub(crate) fn has_typed_settings(&self) -> bool {
         self.preferences.fields.values().any(|draft| draft.dirty)
             || self.has_typed_upkeep()
             || self.has_typed_browser()
@@ -511,6 +511,9 @@ impl Main {
             }
         }
         self.apply_preferences();
+        if key == preferences::DETAILS_OPEN {
+            self.sync_card();
+        }
         if widths {
             self.arrange_companions(|companions, layout, _| companions.take_widths(layout));
         }

@@ -58,6 +58,7 @@ pub const BUILT: &[&str] = &[
     "chat-width",
     "html-preview-width",
     "thread-details-items",
+    DETAILS_OPEN_ID,
     "interface-font",
     "prompt-font",
     "code-font",
@@ -189,6 +190,7 @@ pub const BUILT: &[&str] = &[
     "sidebar-row-layout",
     // Voice
     "voice-transcription-destination",
+    LIVE_WORDS,
     "voice-raw-audio",
     "speech-models",
     "speech-hardware",
@@ -284,9 +286,13 @@ fn items() -> &'static Items {
 /// Which list of threads the sidebar shows, a setting of this app alone.
 pub const THREAD_LIST: &str = "thread-list";
 
+/// "Open thread details by default" and "Show words while dictating": settings of refurnish.
+const DETAILS_OPEN_ID: &str = "thread-details-start-open";
+pub const LIVE_WORDS: &str = "voice-live-preview";
+
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 2]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 4]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -305,6 +311,24 @@ fn own() -> &'static [Item] {
                 title: "Thread list".to_owned(),
                 page: "general".to_owned(),
                 terms: vec!["sidebar cards short compact rows sections needs you idle".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: DETAILS_OPEN_ID.to_owned(),
+                title: "Open thread details by default".to_owned(),
+                page: "appearance".to_owned(),
+                terms: vec!["hide hidden closed collapsed panel card start".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: LIVE_WORDS.to_owned(),
+                title: "Show words while dictating".to_owned(),
+                page: "voice".to_owned(),
+                terms: vec!["composer speak streaming model live transcript preview".to_owned()],
                 secondary: false,
                 mac: false,
                 windows: false,
@@ -514,8 +538,24 @@ pub fn effort_bars(device: &Device) -> bool {
 /// "Hide window controls when the sidebar is collapsed": the Mac's three buttons.
 pub const HIDE_WINDOW_CONTROLS: &str = "hideWindowControlsWhenSidebarCollapsed";
 
+/// Whether a thread's details card is there until the person puts it away.
+pub const DETAILS_OPEN: &str = "threadDetailsStartOpen";
+
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: DETAILS_OPEN_ID,
+        page: "appearance",
+        section: "Interface",
+        key: DETAILS_OPEN,
+        held: Held::Device,
+        about: "When off, the card stays hidden until you open it in a thread.",
+        label: "Open thread details by default",
+        reset: "Reset thread details to open by default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
     Setting {
         id: "effort-display",
         page: "appearance",
@@ -1672,25 +1712,33 @@ pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
     entry_of(settings, project).is_some_and(|entry| entry.contains_key(head(key)))
 }
 
-/// How many projects have their own value of `key`.
-#[must_use]
-pub fn overriding(settings: &Value, key: &str) -> usize {
-    let entries = settings["projectSettingsOverrides"].as_object();
-    entries.map_or(0, |entries| {
-        let has = |entry: &&Value| entry.get(head(key)).is_some();
-        entries.values().filter(has).count()
-    })
-}
-
-/// The projects that have their own value of `key`.
+/// The projects that have their own value of `key`. Of a key that is one field of a setting, those
+/// where this field differs (`overrideChangesField`).
 #[must_use]
 pub fn overriders<'a>(settings: &'a Value, key: &str) -> Vec<&'a str> {
     let entries = settings["projectSettingsOverrides"].as_object();
     let entries = entries.into_iter().flatten();
+    let is_field = head(key) != key;
     entries
         .filter(|(_, entry)| entry.get(head(key)).is_some())
+        .filter(|(_, entry)| !is_field || read(entry, key) != read(settings, key))
         .map(|(project, _)| project.as_str())
         .collect()
+}
+
+/// The payload that has a project take over `key` again. Of a setting of several fields the
+/// others stay the project's own (`clearProjectOverrideField`).
+#[must_use]
+pub fn take_over(settings: &Value, project: &str, key: &str) -> Value {
+    let of = head(key);
+    let kept = key.split_once('.').and_then(|(_, field)| {
+        let mut own = entry_of(settings, project)?.get(of)?.clone();
+        let all = settings.get(of)?;
+        own.as_object_mut()?
+            .insert(field.to_owned(), all.get(field)?.clone());
+        (own != *all).then_some(own)
+    });
+    project_patch(settings, project, of, kept)
 }
 
 /// The settings as they hold for a project; for none, as they are.
@@ -1917,7 +1965,7 @@ mod tests {
                 Held::Device => &web["client"],
             };
             // This app's own.
-            if [short_list::CHOICE, "oneFoldPerTurn"].contains(&one.key) {
+            if [short_list::CHOICE, "oneFoldPerTurn", DETAILS_OPEN].contains(&one.key) {
                 assert_eq!(read(held, one.key), None);
                 continue;
             }
@@ -1937,13 +1985,34 @@ mod tests {
     }
 
     #[test]
+    fn a_field_is_taken_over_again_without_the_others() {
+        let mode = "sourceControlWritingStyle.mode";
+        let follow = "sourceControlWritingStyle.followChangeRequestTemplates";
+        let style = |mode: &str, follow: bool| {
+            json!({"sourceControlWritingStyle":
+                {"mode": mode, "followChangeRequestTemplates": follow}})
+        };
+        let mut settings = style("auto", true);
+        settings["projectSettingsOverrides"] =
+            json!({"a": style("custom", false), "b": style("custom", true)});
+        assert_eq!(overriders(&settings, mode), ["a", "b"]);
+        assert_eq!(overriders(&settings, follow), ["a"]);
+        let sent = |project: &str, key: &str| {
+            take_over(&settings, project, key)["patch"]["projectSettingsOverrides"][project].clone()
+        };
+        assert_eq!(sent("a", follow), style("custom", true));
+        // Nothing else is its own.
+        assert_eq!(sent("b", mode), Value::Null);
+    }
+
+    #[test]
     fn a_project_has_its_own_value_and_takes_over_again() {
         let settings = json!({"defaultRuntimeMode": "auto", "autoResumeLimitedThreads": false,
             "projectSettingsOverrides": {"a": {"defaultRuntimeMode": "full-access",
                 "autoResumeLimitedThreads": true}}});
         assert!(overridden(&settings, "a", "defaultRuntimeMode"));
         assert!(!overridden(&settings, "b", "defaultRuntimeMode"));
-        assert_eq!(overriding(&settings, "defaultRuntimeMode"), 1);
+        assert_eq!(overriders(&settings, "defaultRuntimeMode"), ["a"]);
         let held = effective(&settings, Some("a"));
         assert_eq!(held["defaultRuntimeMode"], "full-access");
         // Not a key of a project.

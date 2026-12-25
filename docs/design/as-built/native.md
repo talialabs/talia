@@ -3097,7 +3097,12 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
 - A machine that is away says "Offline" in the menu, "All environments" names those it leaves out, and a page about one
   that is away says "Reconnect ... to change its settings." in place of its rows (`away`).
 - Under a value that is not the default stands "Default: ...". "2 project overrides" opens to the projects, what each
-  has, the way to its settings, and "Reset all" (`preferences_view::overriders`).
+  has, the way to its settings, and "Reset all" (`preferences_view::overriders`). They are those of the machine the page
+  is drawn from, also under "All environments", and only they are reset. Of a setting of several fields only the row's
+  field is compared and put back (`preferences::take_over`).
+- "Open thread details by default" is the start for each thread; what the button does holds for that thread until the
+  app is closed (`details_put`). "Show words while dictating" is of the device. Two rows of refurnish are left out:
+  "Glass opacity", since nothing here is see-through, and "Composer context", which nothing in refurnish reads.
 - Ours alone: the pages Layout, Reports and Linked machines.
 
 ## Settings: defaults, theme, accounts

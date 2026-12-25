@@ -154,7 +154,7 @@ fn the_page_says_when_there_is_nothing_or_no_list() {
 fn the_page_is_not_remade_when_the_window_behind_it_changes() {
     let mut runtime = shown();
     let main = runtime.state.main_mut().expect("the main screen");
-    main.details_hidden = true;
+    main.hide_details(true);
     settle(&mut runtime);
     assert!(runtime.find("details").is_none());
     // Where the runtime has the switch: a control that moves to another place in its tree is a
@@ -166,7 +166,7 @@ fn the_page_is_not_remade_when_the_window_behind_it_changes() {
     };
     let before = path(&runtime);
     let main = runtime.state.main_mut().expect("the main screen");
-    main.details_hidden = false;
+    main.hide_details(false);
     settle(&mut runtime);
     assert!(runtime.find("details").is_some());
     assert_eq!(path(&runtime), before);

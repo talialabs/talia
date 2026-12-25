@@ -1431,7 +1431,7 @@ fn the_checked_out_branch_is_named_where_the_thread_last_ran_on_another() {
     // On the details card, and under the field once the card is put away.
     for card in [true, false] {
         runtime.update(|app, _| {
-            app.main_mut().expect("the main screen").details_hidden = !card;
+            app.main_mut().expect("the main screen").hide_details(!card);
         });
         settle(&mut runtime);
         assert!(named(&runtime, "otherside"), "card: {card}");
