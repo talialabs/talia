@@ -1883,6 +1883,13 @@ counted from its lines, not measured (scene `usage-pointed`).
   drivers and their fields are a table in `client/src/providers.rs`). A test
   adds a second Claude account with a secret variable to a real server and runs
   a turn on it.
+- The page is one list, and a press opens an instance in its place, as a step
+  (`State::provider`; None is the list). Every opening of the page clears it, so
+  what leads to one instance calls `show_provider` after `open_settings`. The way
+  back is `App::leave_provider_on`, also for the page about another machine. The
+  switch stands in the list only, as in refurnish. The sign of a version is not a
+  button there (refurnish opens a small window): the update is on the
+  instance's page.
 - A typed secret is in its secure field, then in one `Call` marked `private()`
   (not printed). The app keeps the redacted entry until the answer, and shows
   its own words when a refusal repeats a secret. A secret is saved by Return,

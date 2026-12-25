@@ -879,12 +879,14 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
 #[test]
 fn a_switch_stays_off_when_the_name_is_changed_before_the_answer() {
     let mut runtime = tall("providers-second");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "enable-claude_work");
     let (_, payload) = asked(&runtime);
     assert_eq!(
         payload["providerInstanceMutation"]["instance"]["enabled"],
         false
     );
+    press(&mut runtime, "provider-claude_work");
     rename(&mut runtime, "Night");
     let (_, payload) = asked(&runtime);
     let instance = &payload["providerInstanceMutation"]["instance"];
@@ -913,7 +915,9 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     for gone in ["provider-name", "provider-var-add", "provider-delete"] {
         assert!(runtime.find(gone).is_none(), "{gone}");
     }
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "enable-claude_work");
+    press(&mut runtime, "provider-claude_work");
     let settings = as_it_is(&runtime);
     answer(&mut runtime, key, Ok(settings));
     assert_eq!(calls_made(&runtime), sent);
@@ -1499,6 +1503,7 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     press(&mut runtime, "open-settings");
     press(&mut runtime, "nav-providers");
+    press(&mut runtime, "provider-claudeAgent_work");
     press(&mut runtime, &format!("model-shown-{SONNET}"));
     until(&mut runtime, "the model shown again", |_| {
         !work_of("hiddenModels").contains(SONNET)
@@ -1532,15 +1537,18 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     press(&mut runtime, "open-settings");
     press(&mut runtime, "nav-providers");
+    press(&mut runtime, "provider-claudeAgent_work");
     press(&mut runtime, &format!("model-remove-{OWN}"));
     until(&mut runtime, "the own model gone", |_| {
         !read(&settings).contains(OWN)
     });
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "enable-claudeAgent_work");
     until(&mut runtime, "the switch off", |_| {
         let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();
         stored["providerInstances"]["claudeAgent_work"]["enabled"] == false
     });
+    press(&mut runtime, "provider-claudeAgent_work");
     assert!(runtime.find("provider-delete").is_some());
     press(&mut runtime, "provider-delete");
     for _ in 0..8 {
@@ -1573,8 +1581,7 @@ fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
 #[test]
 fn a_session_without_the_right_is_shown_the_providers_and_may_press_none_of_them() {
     let mut runtime = scene("settings-providers");
-    let picked = main_of(&runtime).picked_provider().expect("a provider");
-    let enable = format!("enable-{picked}");
+    let enable = "enable-codex".to_owned();
     let off = |runtime: &Runtime<App>, key: &str| {
         let mut all = runtime.elements().into_iter();
         let one = all.find(|one| one.key.as_deref() == Some(key));
@@ -1596,14 +1603,93 @@ fn a_session_without_the_right_is_shown_the_providers_and_may_press_none_of_them
     );
     assert_eq!(off(&runtime, "add-provider"), None);
     assert_eq!(off(&runtime, &enable), Some(true));
-    assert_eq!(off(&runtime, "provider-name"), Some(true));
-    assert_eq!(off(&runtime, "account-sign-in"), None);
     let before = main_of(&runtime).server_config().settings().clone();
     let count = actions(&runtime).len();
     runtime.click(&enable);
     settle(&mut runtime);
     assert_eq!(actions(&runtime).len(), count, "nothing was asked");
     assert_eq!(main_of(&runtime).server_config().settings(), &before);
+    press(&mut runtime, "provider-codex");
+    assert!(off(&runtime, "providers-read-only").is_some());
+    assert_eq!(off(&runtime, "provider-name"), Some(true));
+    assert_eq!(off(&runtime, "account-sign-in"), None);
+}
+
+/// What the line of a provider says: its version, what its version wants, its state and why.
+#[test]
+fn a_providers_line_says_its_state_with_the_reason_and_warns_of_its_version() {
+    let runtime = tall("settings-providers-states");
+    let said = |instance: &str| {
+        let line = format!("/provider-line-{instance}/");
+        let all = runtime.elements().into_iter();
+        let words = all.filter(|one| one.path.contains(&line));
+        words.filter_map(|one| one.text).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        said("codex"),
+        ["Codex", "Authenticated · ChatGPT Plus Subscription"]
+    );
+    let work = said("claude_work");
+    assert_eq!(work[..2], ["Work", "v2.1.0"]);
+    assert!(work[2].starts_with("Not authenticated · Claude is not signed in. Sign in"));
+    assert_eq!(
+        said("opencode")[1..],
+        ["v0.9.2", "Needs attention · The program answered late."]
+    );
+    // Off is no fault: nothing is said of why.
+    assert_eq!(said("antigravity").last().expect("a state"), "Disabled");
+    let signs: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|one| one.key.as_deref() == Some("provider-advisory"))
+        .filter_map(|one| one.label)
+        .collect();
+    assert_eq!(signs, ["Unsupported version", "Update available"]);
+}
+
+/// A provider is a step of its own: the list is away while it is open, and the way back leads
+/// there and to its line.
+#[test]
+fn a_provider_opens_as_its_own_page_and_leads_back_to_the_list() {
+    for size in [(1360.0, 860.0), (760.0, 700.0)] {
+        let mut runtime = sized("settings-providers", size);
+        assert_eq!(main_of(&runtime).picked_provider(), None);
+        assert!(runtime.find("provider-detail").is_none());
+        press(&mut runtime, "provider-claudeAgent");
+        assert!(runtime.find("provider-detail").is_some());
+        assert!(runtime.find("providers").is_none());
+        assert!(runtime.find("usage-sources-empty").is_none());
+
+        // Escape and the button are the same way.
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+        assert!(runtime.find("providers").is_some());
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        let main = main_of(&runtime);
+        assert_eq!(
+            main.shown_provider(),
+            Some("claudeAgent"),
+            "its line had the keyboard"
+        );
+        press(&mut runtime, "settings-back");
+        assert_eq!(main_of(&runtime).shown_provider(), None);
+
+        // One that the server has no longer says so, and is not another one.
+        press(&mut runtime, "provider-claudeAgent");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        let listed = config["providers"].as_array_mut().expect("a list");
+        listed.retain(|one| one["instanceId"] != "claudeAgent");
+        main.set_config(&config);
+        settle(&mut runtime);
+        assert!(runtime.find("provider-gone").is_some());
+        assert!(runtime.find("provider-detail").is_none());
+        // Opened anew the page starts at its list.
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::Providers);
+        settle(&mut runtime);
+        assert!(runtime.find("providers").is_some());
+    }
 }
 
 #[test]
@@ -1757,7 +1843,7 @@ fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
 
 #[test]
 fn favourites_need_only_the_right_to_write_settings() {
-    let mut runtime = sized("settings-providers", WHOLE);
+    let mut runtime = sized("settings-provider", WHOLE);
     let stars = |runtime: &Runtime<App>| {
         let all = runtime.elements().into_iter();
         let stars = all.filter(|one| {

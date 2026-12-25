@@ -408,7 +408,7 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
 
 #[test]
 fn a_cards_switch_changes_what_was_answered() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let press = |runtime: &mut rune::Runtime<talia_native::app::App>| {
         let switch = card_switch(runtime);
         runtime.click(&switch);
@@ -600,7 +600,7 @@ fn two_logins_without_a_name_do_not_read_alike_in_the_settings() {
 
 #[test]
 fn a_cards_address_is_shown_when_asked_for() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     logins(&mut runtime, |all| {
         for one in all.iter_mut() {
@@ -622,7 +622,7 @@ fn a_cards_address_is_shown_when_asked_for() {
 
 #[test]
 fn a_switch_held_while_its_login_goes_switches_no_other() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     let (x, y) = runtime.find(&card_switch(&runtime)).expect("the switch");
     runtime.pointer_down(x, y);
@@ -667,7 +667,7 @@ fn card_problem(runtime: &rune::Runtime<talia_native::app::App>) -> Option<Strin
 
 #[test]
 fn a_server_that_drops_the_setting_is_said() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     let switch = card_switch(&runtime);
     runtime.click(&switch);
@@ -683,7 +683,7 @@ fn a_server_that_drops_the_setting_is_said() {
 
 #[test]
 fn a_cards_failure_goes_when_the_value_arrives_or_the_settings_open() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     let switch = card_switch(&runtime);
     let fail = |runtime: &mut rune::Runtime<talia_native::app::App>, at: usize| {

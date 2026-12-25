@@ -453,23 +453,12 @@ fn a_narrow_settings_page_keeps_its_close_button_and_its_words() {
 }
 
 #[test]
-fn the_providers_stand_under_each_other_on_a_narrow_page() {
+fn a_narrow_list_of_providers_and_the_page_of_one_keep_their_words() {
     for width in NARROW {
-        let runtime = narrow("settings-providers", width);
-        let all = runtime.elements();
-        let list = all
-            .iter()
-            .find(|one| one.path.ends_with("/providers-body/providers"))
-            .expect("the list");
-        let (body, _) = list.path.rsplit_once('/').expect("its body");
-        let body = all.iter().find(|one| one.path == body).expect("its body");
-        assert!(
-            list.rect[2] >= body.rect[2] - 1.0,
-            "{width}: the list {:?} has its detail beside it in {:?}",
-            list.rect,
-            body.rect
-        );
-        fits(&runtime, width, "settings-providers");
+        for scene in ["settings-providers-states", "settings-provider"] {
+            let runtime = narrow(scene, width);
+            fits(&runtime, width, scene);
+        }
     }
 }
 
