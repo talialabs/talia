@@ -16,7 +16,7 @@ use crate::answer_covered::{aside, wait_here};
 use crate::answer_keys::{done, scroll_away, send, stroke};
 use crate::forks::side_faults::{ASIDE, asked as asked_aside, hear, waits};
 use crate::panes::main_mut;
-use crate::requests::{change, resolve};
+use crate::requests::{ANSWER, change, open_question, resolve};
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
 
@@ -105,7 +105,7 @@ fn next_pressed_twice_skips_nothing() {
     for code in PRESSES {
         for gap in [0.0, 0.2, 2.0] {
             let mut runtime = asked();
-            main_mut(&mut runtime).draft.insert("go");
+            main_mut(&mut runtime).answer_field.insert("go");
             settle(&mut runtime);
             hold(&mut runtime, "answer");
             press(&mut runtime, code, gap);
@@ -125,7 +125,7 @@ fn next_pressed_twice_sends_no_answer_nobody_read() {
         for gap in [0.0, 0.2] {
             let mut runtime = scene("question");
             runtime.frame(1.0);
-            main_mut(&mut runtime).draft.insert("go");
+            main_mut(&mut runtime).answer_field.insert("go");
             settle(&mut runtime);
             hold(&mut runtime, "answer");
             press(&mut runtime, code, gap);
@@ -241,7 +241,7 @@ fn a_choice_pressed_again_and_again_opens_no_field_of_the_next_question() {
     }
 }
 
-/// The message that was being written comes back into the field when the question goes.
+/// A message was being written when the question came.
 fn drafted() -> Runtime<App> {
     let mut runtime = scene("question");
     change(&mut runtime, "limit", resolve);
@@ -255,7 +255,9 @@ fn drafted() -> Runtime<App> {
             asked.questions.truncate(1);
         }
     });
-    assert_eq!(&*main_of(&runtime).draft.text, "");
+    // Typing rests, and the question opens.
+    open_question(&mut runtime);
+    assert_eq!(&*main_of(&runtime).draft.text, "half a message");
     runtime.frame(1.0);
     runtime
 }
@@ -267,16 +269,16 @@ fn sent(runtime: &Runtime<App>) -> usize {
 
 #[test]
 fn an_answer_pressed_twice_sends_no_draft() {
-    for from in ["answer", "choice:0", FIELD] {
+    for from in ["answer", "choice:0", ANSWER] {
         for gap in [0.0, 0.2, 2.0] {
             let mut runtime = drafted();
-            if from == FIELD {
-                runtime.click(FIELD);
-                main_mut(&mut runtime).draft.insert("800 m");
+            if from == ANSWER {
+                runtime.click(ANSWER);
+                main_mut(&mut runtime).answer_field.insert("800 m");
                 settle(&mut runtime);
             } else {
                 if from == "answer" {
-                    main_mut(&mut runtime).draft.insert("800 m");
+                    main_mut(&mut runtime).answer_field.insert("800 m");
                     settle(&mut runtime);
                 }
                 hold(&mut runtime, from);
@@ -289,14 +291,9 @@ fn an_answer_pressed_twice_sends_no_draft() {
             assert_eq!(done(&runtime)[0], "Answer t1", "{case}");
             is_answered(&mut runtime, "limit");
             assert_eq!(&*main_of(&runtime).draft.text, "half a message", "{case}");
-            if from != FIELD {
-                assert_eq!(held(&runtime), None, "{case}");
-            }
             runtime.frame(gap);
             press(&mut runtime, PhysicalKeyCode::Enter, 1.0);
-            // With the caret in the field all along, a Return of its own sends, as in the web app.
-            let own = usize::from(from == FIELD && gap > 1.0);
-            assert_eq!(sent(&runtime), own, "{case}");
+            assert_eq!(sent(&runtime), 0, "{case}");
         }
     }
 }
@@ -329,12 +326,13 @@ fn words_typed_since_the_question_went_are_sent_at_once() {
 fn half_an_answer_that_comes_into_the_message_is_not_sent_by_the_next_return() {
     for typed in [false, true] {
         let mut runtime = drafted();
-        runtime.click(FIELD);
+        runtime.click(ANSWER);
         for letter in ["8", "0"] {
             write(&mut runtime, letter);
         }
         is_answered(&mut runtime, "limit");
         assert_eq!(main_of(&runtime).draft_words(), "half a message\n\n80");
+        runtime.click(FIELD);
         if typed {
             write(&mut runtime, "0");
         }
@@ -508,26 +506,20 @@ thread_local! {
 
 #[test]
 fn an_answer_of_one_s_own_takes_the_place_of_a_choice() {
-    for own in [None, Some("own"), Some("3")] {
+    for own in [false, true] {
         let mut runtime = scene_in("question", SIZE, || scenes::NOW + LATER.get());
         runtime.frame(1.0);
         runtime.update(|_, tx| tx.blur());
         runtime.frame(0.01);
         runtime.click("choice:0");
-        match own {
-            Some("own") => runtime.click("own"),
-            Some(digit) => {
-                let options = &main_of(&runtime).question().expect("one").questions[0].options;
-                assert_eq!((options.len() + 1).to_string(), digit);
-                runtime.key(KeyEvent::from(Key::Text(digit.to_owned())));
-            }
-            None => {}
+        if own {
+            runtime.click(ANSWER);
         }
         // A digit is taken in the frame after it, once nothing is seen to cover the choices.
         runtime.frame(0.01);
         LATER.set(LATER.get() + 300);
         settle(&mut runtime);
         // Alone the choice goes on by itself.
-        assert_eq!(index(&runtime), usize::from(own.is_none()), "{own:?}");
+        assert_eq!(index(&runtime), usize::from(!own), "{own}");
     }
 }

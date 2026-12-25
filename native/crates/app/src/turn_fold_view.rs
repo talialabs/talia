@@ -194,7 +194,7 @@ pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
         Trouble::Question(_) => {
             let chip = chip.on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.show_question();
+                    main.show_waiting();
                     pane_view::focus(main, tx, ask::ANSWER);
                 }
             });

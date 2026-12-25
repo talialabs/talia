@@ -337,6 +337,12 @@ impl Main {
         Some((asked, ask, asked.questions.get(ask.index)?))
     }
 
+    /// How far the question in the pill is.
+    #[must_use]
+    pub fn ask(&self) -> Option<&Ask> {
+        self.asks().map(|(_, ask, _)| ask)
+    }
+
     /// The answer to the current question, with what is in its field.
     #[must_use]
     pub fn answer(&self) -> Option<Answer> {

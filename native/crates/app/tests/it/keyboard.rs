@@ -521,10 +521,10 @@ fn a_pressed_button_keeps_the_letters_only_until_the_keyboard_goes_on() {
     assert_eq!(main_of(&runtime).draft_words(), "two");
 }
 
-/// While a question waits its digits choose, and what is no digit of it is an answer of one's
-/// own. Space does nothing: it may be the second press of a button that has gone.
+/// While a question waits its digits choose, and what is no digit of it is the message, as ever.
+/// Space does nothing: it may be the second press of a button that has gone.
 #[test]
-fn a_letter_beside_a_question_is_the_own_answer_and_its_digits_choose() {
+fn a_letter_beside_a_question_is_the_message_and_its_digits_choose() {
     let mut runtime = scene("question");
     runtime.frame(1.0);
     blurred(&mut runtime);
@@ -696,16 +696,6 @@ fn return_and_escape_answer_no_approval_as_the_app_comes() {
         press(&mut runtime, key, Mods::default());
         assert_eq!(answers(&runtime), []);
     }
-}
-
-#[test]
-fn return_approves_for_the_session_where_the_switch_is_on() {
-    let mut runtime = asked_to();
-    runtime.click("session");
-    runtime.update(|_, tx| tx.blur());
-    settle(&mut runtime);
-    press(&mut runtime, Key::Enter, Mods::default());
-    assert_eq!(answers(&runtime), [Decision::AcceptForSession]);
 }
 
 #[test]

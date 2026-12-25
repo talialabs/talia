@@ -1,6 +1,7 @@
 //! "Fold each turn's work": a finished turn is one line, which opens.
 
 use talia_native::app::App;
+use talia_native::app::pill::About;
 
 use crate::window::main_of;
 use crate::{scene_with, settle};
@@ -286,16 +287,16 @@ fn the_chip_of_a_question_opens_it_and_gives_the_field_the_keyboard() {
         scenes::NOW
     });
     runtime.update(|app, tx| {
-        app.main_mut().expect("main").collapse();
+        app.main_mut().expect("main").turn_pill(About::Asked);
         tx.blur();
     });
     settle(&mut runtime);
-    assert!(main_of(&runtime).ask().is_some_and(|ask| ask.collapsed));
+    assert!(!main_of(&runtime).pill_is_open(About::Asked));
     let (path, name) = chip(&runtime);
-    assert!(name.ends_with(". Answer in the message field"), "{name}");
+    assert!(name.ends_with(". Answer over the message field"), "{name}");
     runtime.click(&path);
     settle(&mut runtime);
-    assert!(main_of(&runtime).ask().is_some_and(|ask| !ask.collapsed));
+    assert!(main_of(&runtime).pill_is_open(About::Asked));
     let elements = runtime.elements();
     let focused = elements
         .iter()

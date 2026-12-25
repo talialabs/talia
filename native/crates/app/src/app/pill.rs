@@ -327,8 +327,8 @@ impl Main {
         self.pill.turned.take_if(|(_, about)| about.asks());
     }
 
-    /// Opens the question.
-    pub(crate) fn show_question(&mut self) {
+    /// Opens the question of the open thread, or what else waits.
+    pub fn show_waiting(&mut self) {
         let own = self.question().map(|asked| asked.request.clone());
         match own {
             Some(request) => self.show_ask(&request),
