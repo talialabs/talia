@@ -7,6 +7,7 @@ use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native_client::shell::Section;
 
+use crate::drag::order;
 use crate::list_motion::{pin, put, told};
 use crate::short_drag::{names, rect, short};
 use crate::tidy::{full_list, list_rect};
@@ -214,15 +215,20 @@ fn heading(runtime: &Runtime<App>) -> ([f32; 4], Vec<[f32; 4]>) {
     (at, words)
 }
 
-/// Another list of the sidebar begins there, and is painted after the one the row is from.
-#[track_caller]
-fn passes_over_the_shelf(runtime: &mut Runtime<App>, row: fn(&Runtime<App>) -> [f32; 4]) {
+/// Leaves six threads outside the shelf.
+fn snooze(runtime: &mut Runtime<App>) {
     told(runtime, |shell| {
         for at in 1..=24 {
             put(shell, &format!("t{at}"), Section::Snoozed);
         }
     });
     settle(runtime);
+}
+
+/// Another list of the sidebar begins there, and is painted after the one the row is from.
+#[track_caller]
+fn passes_over_the_shelf(runtime: &mut Runtime<App>, row: fn(&Runtime<App>) -> [f32; 4]) {
+    snooze(runtime);
     let ([_, shelf, ..], words) = heading(runtime);
     assert!(words.len() > 4, "{words:?}");
     let first = row(runtime);
@@ -258,6 +264,24 @@ fn what_goes_back_lies_over_the_shelves_too() {
     let (mut runtime, _folder) = pinned();
     passes_over_the_shelf(&mut runtime, |runtime| rect(runtime, "t30"));
     passes_over_the_shelf(&mut cards(), |runtime| card(runtime, "t30").0);
+}
+
+/// The panes take what is let go a little left of them too, and the list lies there.
+#[test]
+fn a_card_let_go_at_the_right_edge_of_a_shelf_opens_nothing() {
+    let mut runtime = cards();
+    snooze(&mut runtime);
+    let before = order(&runtime);
+    let ([_, shelf, ..], _) = heading(&runtime);
+    let ([left, top, ..], _) = card(&runtime, "t30");
+    let [x, _, wide, _] = list_rect(&runtime);
+    let by = [x + wide - 10.0 - left - 40.0, shelf + 8.0 - top - 30.0];
+    let at = take(&mut runtime, [left, top, 0.0, 0.0], 30.0, by);
+    settle(&mut runtime);
+    runtime.pointer_up(at[0], at[1]);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime), before);
+    near(card(&runtime, "t30").0[1], top);
 }
 
 #[test]

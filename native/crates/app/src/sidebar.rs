@@ -262,6 +262,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
                     app.carry_over(hover.point().is_some(), tx);
                 })
+                // Else the window would take it, and open the thread beside the others.
+                .on_payload_drop_as(|_: &mut App, _: &ThreadDrag, _, _: &mut Tx| {})
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
