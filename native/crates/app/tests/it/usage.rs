@@ -895,7 +895,7 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
 fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
     use crate::held_keys::{SPACE, stroke, tab_to};
     let mut runtime = scene("usage-limits");
-    let open = |runtime: &Runtime<App>| {
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
         let segment = main_of(runtime).usage_segment();
         segment.map(|(part, pressed)| (part.to_owned(), pressed))
     };
