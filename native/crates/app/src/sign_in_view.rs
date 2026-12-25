@@ -84,7 +84,9 @@ fn framed(look: &Look) -> El {
 }
 
 /// The "Account" card of one provider, with what can be done about its sign-in.
-pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
+///
+/// Where there are several ways to sign in, one is chosen here (`ProviderAuthenticationSection`).
+pub fn account(look: &Look, main: &Main, id: &str, layer: &mut Vec<El>) -> Option<El> {
     let subject = main.sign_in_subject(id)?;
     let managed = codex_setup::is_chatgpt(main, &subject);
     if !subject.has_account() {
@@ -112,14 +114,16 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         buttons.extend(under_way(look, id, off));
     } else if account.offers_sign_in() {
         let instance = id.to_owned();
-        buttons.push(button(
-            look,
-            "account-sign-in",
-            account.start_label(),
-            ButtonVariant::Neutral,
-            off || !account.can_start(),
-            move |main| main.open_sign_in(&instance, false),
-        ));
+        buttons.push(
+            Button::new(account.start_label())
+                .variant(ButtonVariant::Neutral)
+                .disabled(off || !account.can_start())
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    sign_in_terminal_view::start(app, tx, |main| main.sign_in_from_page(&instance));
+                })
+                .build(&look.kit)
+                .key("account-sign-in"),
+        );
     }
     if account.can_sign_out() {
         let instance = id.to_owned();
@@ -136,7 +140,12 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         .then(|| signed_in_as(look, main, id, "account-email", ""))
         .flatten()
         .unwrap_or_else(|| words(look, account.description(&main.environment)));
-    Some(card(look, main, "Account", line, buttons, false))
+    // The dialog over the page has the same choice, for those who did not come from here.
+    let chooses = account.offers_sign_in() && main.sign_in_dialog().is_none();
+    let ways = chooses
+        .then(|| method_picker(look, main, layer, account.auth, off))
+        .flatten();
+    Some(card(look, main, "Account", line, buttons, false).children(ways))
 }
 
 /// The card: its title and the line under it, the buttons, and what went wrong. Buttons with long
@@ -969,7 +978,9 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
                 Button::new(account.start_label())
                     .variant(ButtonVariant::Contrast)
                     .disabled(off || !account.can_start())
-                    .on_press(sign_in_terminal_view::start)
+                    .on_press(|app: &mut App, tx: &mut Tx| {
+                        sign_in_terminal_view::start(app, tx, Main::start_sign_in);
+                    })
                     .build(&look.kit)
                     .key("sign-in-start"),
             );

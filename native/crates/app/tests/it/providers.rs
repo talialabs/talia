@@ -245,7 +245,7 @@ fn escape_after_the_name_of_a_typed_variable_sends_its_value() {
 }
 
 /// Picks an entry of the select that is open.
-fn pick(runtime: &mut Runtime<App>, select: &str, words: &str) {
+pub(crate) fn pick(runtime: &mut Runtime<App>, select: &str, words: &str) {
     press(runtime, &format!("{select}-trigger"));
     let found = runtime
         .elements()

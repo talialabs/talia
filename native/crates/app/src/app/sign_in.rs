@@ -121,10 +121,12 @@ impl State {
     }
 
     fn heard(&mut self, auth: Auth) {
-        if auth.active()
-            && let Some(dialog) = &mut self.dialog
-        {
-            dialog.saw_active = true;
+        if auth.active() {
+            // There is nothing to choose while it runs, and the list does not come back after it.
+            self.methods_open = false;
+            if let Some(dialog) = &mut self.dialog {
+                dialog.saw_active = true;
+            }
         }
         self.auth = Some(auth);
         self.retype();
@@ -356,6 +358,16 @@ impl Main {
             auth.methods.as_ref().is_none_or(|ways| ways.len() <= 1) && !auth.active()
         });
         if !resume && one_way {
+            self.start_sign_in();
+        }
+    }
+
+    /// "Sign in" of the provider's page, where the way stands beside it: starts at once, with the
+    /// one that was chosen there.
+    pub fn sign_in_from_page(&mut self, id: &str) {
+        self.open_sign_in(id, false);
+        // Another app may have begun one since the button was drawn: the dialog shows that.
+        if !self.auth(id).is_some_and(Auth::active) {
             self.start_sign_in();
         }
     }
