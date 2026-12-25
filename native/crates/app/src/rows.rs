@@ -1065,7 +1065,7 @@ fn opens(head: El, key: &str, open: bool) -> El {
 #[derive(Default)]
 struct End {
     /// The lines a step added and removed.
-    lines: Option<(u64, u64)>,
+    lines: Option<(i64, i64)>,
     /// When it began (`TimelineRowTimestamp`).
     at: Option<String>,
     /// Whether the line is open, if it can be.
@@ -1140,7 +1140,7 @@ fn opening(
     shown: &Shown,
     head: El,
     label: String,
-    lines: Option<(u64, u64)>,
+    lines: Option<(i64, i64)>,
     detail: Option<El>,
 ) -> El {
     let at = item.started.or(item.completed);
@@ -1196,7 +1196,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
         .map(|body| body.unwrap_or_else(el));
     let lines = tool.lines.filter(|lines| *lines != (0, 0));
     let head = head(look, &line);
-    opening(item, shown, head, words.clone(), lines, detail)
+    opening(item, shown, head, words, lines, detail)
 }
 
 pub(crate) fn prose(look: &Look, words: &str) -> El {
