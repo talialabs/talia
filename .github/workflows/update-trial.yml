@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # A round that changes only a script has its programs already. All three are built out of this commit,
-      # never taken from another run: whether an hourly version is made hangs on what this says of its code.
+      # never taken from another run: whether a version is made hangs on what this says of its code.
       - id: programs
         uses: actions/cache/restore@v4
         with:

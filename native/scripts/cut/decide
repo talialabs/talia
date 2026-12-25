@@ -11,7 +11,7 @@ There is a version when
      Its commit comes after that version's, and was the head of `main`;
   2. "the app takes the next update" (update-trial.yml) was green within 36 hours for a commit of the line that is the same in all of
      native/scripts/update-trial-paths, on the same build image of the Mac. One that is due is made beside the package. A package
-     whose trial was red is never signed, whatever a second try says: the next commit is built;
+     whose trial was red is never signed, whatever a second try says: the next commit that changes the app is built;
   3. the package was made by version.yml on `main`, whose job `app` passed: it opened, connected and showed a thread. It is the file
      that run made (GitHub's own sum of it), of that commit, and higher than what was given out (refs/published).
 It does not ask what the complete run of all tests says (task.yml, every four hours). That one goes on beside the versions, and what is
@@ -300,8 +300,10 @@ def may_be_signed_again(run):
 def ask(commit):
     """What is to be done now: {build, trial, sign}."""
     top, given = highest()
-    if commit not in heads() or not within(given, commit):
-        raise No(f"{commit[:10]} was never the head of main, or does not come after {given[:10]}, of which {top} was made", tell=True)
+    if commit not in heads():  # GitHub's list may be some moments behind a merge
+        raise No(f"{commit[:10]} was never the head of main, as far as GitHub says")
+    if not within(given, commit):
+        raise No(f"{commit[:10]} does not come after {given[:10]}, of which {top} was made", tell=True)
     if same(given, commit):
         raise No(f"nothing new for the app since {top}")
     # A commit that was built is not built again, red or not: the next one is.
@@ -325,6 +327,9 @@ def ask(commit):
             update_tried(commit)
     except Due:
         todo["trial"] = True
+        # The trial is of this commit and says nothing of a package of an earlier one: so that one is built anew, too.
+        if todo["sign"] and run["id"] == tried[0]["id"] and run["head_sha"] != commit:
+            todo.update(build=True, sign="")
     except Going as no:
         print(f"{commit[:10]} goes on meanwhile: {no}")
     return todo

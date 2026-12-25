@@ -3,8 +3,8 @@
 #
 #   native/scripts/cut/good-cut <run id> <empty folder>
 #
-# It puts talia-mac-app-arm64.zip into the folder and says the cut's commit. The conditions are those of the program
-# that signs by itself (signer/sign), and like it this asks GitHub for each of them, every time; no answer is a no:
+# It puts talia-mac-app-arm64.zip into the folder and says the cut's commit. It asks GitHub
+# for each of these, every time; no answer is a no:
 #   - the run is of cut.yml, started by a push to the branch `cut` of our repository, and its job `app` passed: it was
 #     built, opened, connected and showed a thread. The job `long` is not waited for and holds nothing back;
 #   - its commit is in `main` now, and was its head once, by GitHub's own list of pushes;

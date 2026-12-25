@@ -13,7 +13,7 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
 - **Something went wrong**: a red run, and GitHub writes to whoever changed the clock last. No version because of something that a person
   has to do is red too, once a day for the same words; every other no is green with one line why.
 - **A version that is no good**: delete the release (`gh release delete v<version>`); leave `refs/published/<version>`, else its number
-  comes again. The next commit makes the next one.
+  comes again. The next commit that changes the app makes the next one.
 - A package that was not signed (Apple was away, a trial was due) is asked for again each time, three signings at most.
 
 ## The key
@@ -28,6 +28,10 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
   (`native/scripts/cut/signing key` and `notarize`). The keychain is deleted before Apple is asked. The app is started for the first time in
   another job without the key.
 - `native/scripts/cut/release-key` puts them there, run by the owner on their Mac. The signing key is made by it and never lies in a file.
+
+**The order when the questions change**: land it on `main`, move `signing`, and only then switch the versions on. Else the old questions on
+`signing` refuse, and each refusal is one of a package's three signings. The older way (`cut.yml`, `bin/cut`) has to rest by then: it does not
+see a number of `version.yml` that is not published yet.
 
 **Moving `signing` along** is needed when something changed that counts there: `sign.yml`, `native/scripts/cut/{decide,signing,apple}`,
 `native/scripts/{check-version,mac-app.entitlements}`, `scripts/release/{mac-dmg,check-private}`, TEAM in `store.rs`, and

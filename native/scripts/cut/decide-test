@@ -168,7 +168,7 @@ class Decide(unittest.TestCase):
             self.assertTrue(decide.ask(self.new)["build"])
 
     def test_a_commit_that_was_never_the_head_is_none(self):
-        self.no("was never the head", self.w.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other"), tell=True)
+        self.no("was never the head", self.w.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other"), tell=False)
 
     def test_a_commit_before_the_last_version_is_none(self):
         self.w.ref("published/0.1.0-rehearsal.21", self.new)
@@ -222,6 +222,16 @@ class Decide(unittest.TestCase):
         run["updated_at"] = run["run_started_at"]
         run["its"] = None
         self.assertTrue(decide.ask(self.new)["build"])
+
+    def test_a_package_without_a_trial_is_built_anew_when_only_words_came_after_it(self):
+        self.built()
+        self.trial.update(run_started_at=stamp(37))
+        self.assertEqual(decide.ask(self.new), {"build": False, "trial": True, "sign": "70"})
+        words = self.w.commit("docs/x", "words", 0.1)
+        self.assertEqual(decide.ask(words), {"build": True, "trial": True, "sign": ""})
+        self.w.run("update-trial", 61, words, 0.1, jobs=[job("mac", log=MAC)], branch="ci-update/x")
+        self.built(71, words, 0.1)
+        self.assertEqual(decide.ask(words), {"build": False, "trial": False, "sign": "71"})
 
     def test_a_good_package_waits_also_when_the_next_one_cannot_be_built(self):
         self.built()

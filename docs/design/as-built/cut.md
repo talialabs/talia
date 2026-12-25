@@ -18,7 +18,7 @@ mac-dmg, release.yml or the signer: a change there only makes it run once more.
   trial). Nothing is added to the commit and nothing is passed in, so the workflow and the scripts that made
   a version are the ones that were merged. `native/scripts/cut/plan` finds the last good cut on GitHub and
   takes from it what is new (the commits of the app and the server since), the build folder and
-  the server. It goes on only from a cut that the signer would have taken: its commit is in
+  the server. It goes on only from a cut that could have been signed: its commit is in
   its own history and was the head of `main` once. Else a commit with a changed workflow, pushed to `cut` and taken back
   before the merge, could leave a server in a version that is signed. A trial goes on
   only from trials of its own branch, and nothing goes on from a trial. (`plan-test`.)
