@@ -758,7 +758,10 @@ pub fn said(
         let (words, signs) = events_view::chipped(shown, words);
         let words = &*words;
         // Those that stand in a line of the words, as in a table's cell.
-        let lined = media::lined::lined(look, words, main.seen(), beside);
+        let lined = {
+            let room = main.seen().room(beside, id);
+            media::lined::lined(look, words, main.seen(), beside, room)
+        };
         let marked = lined.as_ref().map_or(words, |lined| &lined.words);
         let labelled = part.table.is_some();
         let mut written = markdown(look, key.clone(), marked, streaming && last, labelled);
@@ -795,7 +798,7 @@ pub fn said(
         };
         let text = media::inline(look, text, id, words, main.seen(), beside);
         let text = match lined {
-            Some(lined) => lined.written(text, id, beside),
+            Some(lined) => lined.written(look, text, main.seen(), id, beside),
             None => text,
         };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
@@ -882,24 +885,27 @@ pub fn said(
     let (item, shown_beside) = (id.to_owned(), of.clone());
     // Its players are there as they are said, so where they play from is asked at once.
     if streaming {
-        return answer.on_layout(move |app: &mut App, _| {
+        return answer.on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
             if let Some(main) = app.main_mut() {
+                let seen = main.seen_mut();
+                seen.set_room(shown_beside.as_deref(), &item, wide);
                 main.want_players_of(shown_beside.as_deref(), &item);
             }
         });
     }
-    let answer = answer
+    answer
         .on_mount(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.retry_answer_media(of.as_deref(), &again);
             }
         })
-        .on_layout(move |app: &mut App, _| {
+        .on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
             if let Some(main) = app.main_mut() {
+                let seen = main.seen_mut();
+                seen.set_room(shown_beside.as_deref(), &item, wide);
                 main.want_answer_media_of(shown_beside.as_deref(), &item);
             }
-        });
-    answer.children(media::unavailable(look, words, main.seen(), beside))
+        })
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the

@@ -1,7 +1,7 @@
 //! Pictures in a line of an answer: in a table's cell, a heading, a link, bold words, and small
 //! ones between words. The toolkit draws the alternative words of those; once such a picture is
 //! here it stands in the place of its words, which stay what is copied and searched. One that is
-//! not here, or cannot be had, shows its words.
+//! not here yet shows its words; one that cannot be had is a small box that says so.
 
 use std::hash::Hash;
 
@@ -16,6 +16,9 @@ use crate::{broadcast_view, links_view};
 const SIGN: (f32, f32) = (240.0, 48.0);
 /// How wide one in a cell is at least and at most, where the picture itself is that wide.
 const CELL: (f32, f32) = (96.0, 360.0);
+/// What the box of one that cannot be had takes beside its words (its sign, a gap, its room and
+/// edges) and above and below them.
+const BOX: (f32, f32) = (40.0, 10.0);
 /// What a cell keeps beside it.
 const CELL_PADDING: f32 = 24.0;
 
@@ -25,31 +28,53 @@ pub(crate) struct Lined {
     shown: Vec<(Held, Image, (f32, f32))>,
 }
 
-/// None where the text has none that is here.
+/// None where the text has none that is here. `room` is how wide the words may be.
 pub(crate) fn lined(
     look: &Look,
     words: &str,
     seen: &viewer::Seen,
     beside: Option<&str>,
+    room: f32,
 ) -> Option<Lined> {
     of(words, |one| {
         if one.place == Place::Alone || played_as(&one.source).is_some() {
             return None;
         }
-        let image = seen.picture(&viewer::kept(beside, &one.source))?.clone();
+        #[expect(clippy::cast_precision_loss, reason = "a count of columns")]
+        let most = one.table.map_or(INLINE.min(room), |table| {
+            (look.column / table.columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
+        });
+        if gone(&one.source, seen, beside) {
+            return Some((stand(), told(&one.alt, most)));
+        }
+        let Some(image) = seen.picture(&viewer::kept(beside, &one.source)) else {
+            // Of several without words it takes no room before its size is known.
+            let coming = one.place == Place::Together && viewer::pictured(&one.source, Some("/"));
+            return coming.then(|| (stand(), (0.0, 0.0)));
+        };
+        let image = image.clone();
         let [width, height] = image.size()?;
         #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
         let (width, height) = (width.max(1) as f32, height.max(1) as f32);
         if one.place == Place::Beside && (width > SIGN.0 || height > SIGN.1) {
             return None;
         }
-        #[expect(clippy::cast_precision_loss, reason = "a count of columns")]
-        let most = one.table.map_or(INLINE, |table| {
-            (look.column / table.columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
-        });
         let wide = width.min(most).min(INLINE * width / height);
         Some((image, (wide, wide * height / width)))
     })
+}
+
+/// How large the box is of one that cannot be had, where it may be this wide: its words go on in
+/// another line where they must.
+fn told(alt: &str, most: f32) -> (f32, f32) {
+    let words = gone_words(alt);
+    let (wide, high) = rune::text::measure(&words, &[], TINY, None);
+    let wide = wide.ceil() + BOX.0;
+    if wide <= most {
+        return (wide, high.ceil() + BOX.1);
+    }
+    let (_, high) = rune::text::measure(&words, &[], TINY, Some(most - BOX.0));
+    (most, high.ceil() + BOX.1)
 }
 
 /// Those of the pictures of `words` that `place` gives a size, in points.
@@ -74,11 +99,42 @@ pub(crate) fn of(
 
 impl Lined {
     /// Draws them in `markdown`, which is made of [`Self::words`].
-    pub(crate) fn written(self, markdown: Markdown, item: &str, beside: Option<&str>) -> Markdown {
+    pub(crate) fn written(
+        self,
+        look: &Look,
+        markdown: Markdown,
+        seen: &viewer::Seen,
+        item: &str,
+        beside: Option<&str>,
+    ) -> Markdown {
+        let lost: Vec<String> = { self.shown.iter() }
+            .map(|(one, ..)| &one.source)
+            .filter(|source| gone(source, seen, beside))
+            .cloned()
+            .collect();
+        let bare = Bare::of(look);
         let (item, beside) = (item.to_owned(), beside.map(str::to_owned));
-        let of = (item.clone(), beside.clone());
+        let inks = (!lost.is_empty()).then(|| format!("{:?}", (bare.ink, bare.fill, bare.line)));
+        let of = (item.clone(), beside.clone(), lost.clone(), inks);
         self.drawn(markdown, of, move |one, image, size| {
-            picture(one, image, size, &item, beside.as_deref())
+            if size.0 <= 0.0 {
+                return el().role("status").label("Loading image");
+            }
+            if !lost.contains(&one.source) {
+                return picture(one, image, size, &item, beside.as_deref());
+            }
+            let room = row()
+                .size(size.0, size.1)
+                .px(8.0)
+                .items_center()
+                .radius(6.0);
+            let shown = bare.told(room, &one.source, &one.alt, &item, beside.as_deref());
+            match one.link.clone() {
+                Some(link) => shown
+                    .role("link")
+                    .on_press(move |app: &mut App, tx: &mut Tx| links_view::press(app, &link, tx)),
+                None => shown,
+            }
         })
     }
 

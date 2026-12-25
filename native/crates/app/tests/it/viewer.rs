@@ -382,6 +382,28 @@ fn a_video_of_an_answer_is_a_player_and_no_broken_picture() {
     assert!(!says(&runtime, "run"), "no picture stands for it");
 }
 
+#[test]
+fn pictures_of_one_paragraph_stand_side_by_side_and_one_that_is_gone_is_a_box() {
+    let runtime = scene("gone-pictures");
+    let rect = |name: &str| {
+        let elements = runtime.elements().into_iter();
+        let mut found = elements.filter(|one| one.accessible_name.as_deref() == Some(name));
+        found.next().unwrap_or_else(|| panic!("no {name}")).rect
+    };
+    let [left, top, wide, _] = rect("Preview The old curves");
+    let [right, beside, ..] = rect("Preview The new curves");
+    assert!((top - beside).abs() < 1.0, "{top} and {beside}");
+    assert!(right >= left + wide, "one covers the other");
+    // One alone has the room a picture has; one among words, and one of several, a small box.
+    let [_, _, wide, high] = rect("Image unavailable · The harbour from the quay");
+    assert!((wide / high - 16.0 / 9.0).abs() < 0.1, "{wide} x {high}");
+    for name in ["Left", "a lamp", "The old page"] {
+        let [_, _, _, high] = rect(&format!("Image unavailable · {name}"));
+        assert!(high < 48.0, "{name}: {high}");
+    }
+    assert!(says(&runtime, "Image unavailable · the first"));
+}
+
 /// The rectangle of an element of the large view, not of one like it in the thread behind.
 fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     let elements = runtime.elements();
