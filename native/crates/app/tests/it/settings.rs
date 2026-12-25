@@ -680,3 +680,66 @@ fn back_leaves_the_page_under_a_dialog() {
     assert!(main_of(&runtime).adding_provider().is_some());
     assert_eq!(page_of(&runtime), Some(Page::Providers));
 }
+
+fn has_keyboard(runtime: &Runtime<App>) -> String {
+    let shown = runtime.elements();
+    let held = shown.iter().find(|one| one.focused && !one.exiting);
+    held.map_or_else(String::new, |one| one.path.clone())
+}
+
+#[test]
+fn the_message_field_has_the_keyboard_after_the_settings() {
+    for size in [(1200.0, 800.0), (1720.0, 900.0)] {
+        for way in ["escape", "the cross", "escape from a page"] {
+            let mut runtime = crate::scene_in("tools", size, || scenes::NOW);
+            runtime.click("open-settings");
+            settle(&mut runtime);
+            assert!(has_keyboard(&runtime).ends_with("/settings"));
+            if way == "escape from a page" {
+                runtime.click("nav-threads");
+                settle(&mut runtime);
+            }
+            if way == "the cross" {
+                runtime.click("close-settings");
+                settle(&mut runtime);
+            }
+            // From a page of a narrow window the first leads to the list.
+            for _ in 0..2 {
+                if page_of(&runtime).is_some() {
+                    runtime.key(KeyEvent::from(Key::Escape));
+                    settle(&mut runtime);
+                }
+            }
+            assert!(page_of(&runtime).is_none(), "{way}");
+            let held = has_keyboard(&runtime);
+            assert!(held.contains("/composer/"), "{way} at {size:?}: {held}");
+        }
+    }
+}
+
+/// The list of the projects is wider than the list of the threads, and the settings lie beside that.
+#[test]
+fn the_list_of_projects_lies_over_the_settings() {
+    let mut runtime = scene("several");
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    runtime.click("project-list");
+    settle(&mut runtime);
+    let shown = runtime.elements();
+    let at = |key: &str| {
+        let one = shown.iter().find(|one| one.path.ends_with(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [left, ..] = at("/settings");
+    let [x, y, wide, high] = at("/scope:p1");
+    let end = x + wide - 2.0;
+    assert!(end > left, "{end} is beside the settings at {left}");
+    runtime.pointer_down(end, y + high / 2.0);
+    runtime.pointer_up(end, y + high / 2.0);
+    settle(&mut runtime);
+    assert!(page_of(&runtime).is_some());
+    assert!(
+        !main_of(&runtime).scoped_projects().is_empty(),
+        "the press reached it"
+    );
+}

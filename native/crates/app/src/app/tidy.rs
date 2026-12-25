@@ -117,6 +117,8 @@ pub struct State {
     /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
     over_row: Option<String>,
+    /// They are held over this pane.
+    over_pane: Option<super::PaneId>,
     /// The pointer is on the list's edge, and a press of it holds the edge.
     edge_pointed: bool,
     edge_held: bool,
@@ -1004,10 +1006,25 @@ impl Main {
         }
     }
 
+    #[must_use]
+    pub(crate) fn files_over_pane(&self) -> bool {
+        self.tidy.over_pane == Some(self.pane())
+    }
+
+    pub(crate) fn hold_files_over_pane(&mut self, over: bool) {
+        // Without a thread there is no message they could go to.
+        if over && self.thread_id().is_some() {
+            self.tidy.over_pane = Some(self.pane());
+        } else if self.files_over_pane() {
+            self.tidy.over_pane = None;
+        }
+    }
+
     /// No files are held here any more. True where some were.
     fn let_files_go(&mut self) -> bool {
         let row = self.tidy.over_row.take().is_some();
-        std::mem::take(&mut self.tidy.over) || row
+        let pane = self.tidy.over_pane.take().is_some();
+        std::mem::take(&mut self.tidy.over) || row || pane
     }
 
     pub fn show_more_settled(&mut self) {
