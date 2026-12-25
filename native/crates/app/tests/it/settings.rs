@@ -182,6 +182,7 @@ fn the_command_is_in_the_list_and_a_button_puts_the_limits_away() {
     assert_eq!(main_of(&runtime).draft_words(), "");
     let (dismiss, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
     assert_eq!(label, "Dismiss usage limits");
+    crate::stands(&mut runtime);
     runtime.click(&dismiss);
     settle(&mut runtime);
     assert!(of_pane(&runtime, "limits-panel").is_none());

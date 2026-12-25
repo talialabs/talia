@@ -546,6 +546,7 @@ fn clear_arms_a_fresh_session_for_the_next_message() {
     settle(&mut runtime);
     assert_eq!(words(&runtime), "");
     assert!(runtime.find("fresh-session").is_some());
+    crate::stands(&mut runtime);
     runtime.click("fresh-keep");
     settle(&mut runtime);
     assert!(runtime.find("fresh-session").is_none());
