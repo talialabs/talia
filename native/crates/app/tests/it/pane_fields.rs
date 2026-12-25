@@ -139,7 +139,7 @@ fn written_on_the_page_in_turn(
             first(main);
         }
         settle(&mut runtime);
-        let main = main_of(&runtime);
+        let main = runtime.state.screen_of_mut(server).expect("the server");
         assert_eq!(main.page(), Some(page), "of {server}");
         let pane = main.pane();
         press(&mut runtime, pane, key, true);
