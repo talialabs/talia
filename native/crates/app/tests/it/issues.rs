@@ -235,6 +235,7 @@ fn a_key_while_a_note_is_sent_leaves_it_internal() {
     let mut runtime = scene("issue");
     let mut detail = issues_scenes::detail();
     detail["commentAudiences"] = true.into();
+    detail["capabilities"]["reactions"] = false.into();
     let main = runtime.state.main_mut().expect("the main screen");
     main.load_issue(id, true);
     answer(&mut runtime, "issues.detail", Ok(detail));
@@ -243,8 +244,8 @@ fn a_key_while_a_note_is_sent_leaves_it_internal() {
     settle(&mut runtime);
     assert_eq!(asked(&runtime, "issues.comment")["audience"], "internal");
     runtime.key(KeyEvent::from(Key::Text(" ".to_owned())));
-    runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
+    assert!(!main_of(&runtime).issues.goes_public(id));
     crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "issue-audience");
     let refused = Refusal {

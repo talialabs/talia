@@ -1487,7 +1487,8 @@ fn header(
             .label(named)
             .border(1.0, look.line)
             .hover_fill(look.hover)
-            .disabled(opened.moving)
+            // Off, and it keeps the keyboard: else the next key presses what comes after it.
+            .aria_disabled(opened.moving)
             .child(chevron(look));
         dropper(main, "issue-state", button, Dropdown::State)
     };
@@ -2293,7 +2294,8 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             .radius(7.0)
             .items_center()
             .hover_fill(look.hover)
-            .disabled(locked)
+            // Off, and it keeps the keyboard: else the next key presses what comes after it.
+            .aria_disabled(locked)
             // It stands where the box was pressed that the field came for.
             .on_press(keys::meant_for(move |main| {
                 main.set_comment_public(&of, !public);
