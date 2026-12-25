@@ -328,7 +328,9 @@ def ask(commit):
     except Due:
         todo["trial"] = True
         # The trial is of this commit and says nothing of a package of an earlier one: so that one is built anew, too.
-        if todo["sign"] and run["id"] == tried[0]["id"] and run["head_sha"] != commit:
+        if todo["sign"] and run["head_sha"] != commit:
+            if run["id"] != tried[0]["id"]:
+                raise No(f"nothing new for the app since {tried[0]['head_sha'][:10]}, which could not be built, and run {run['id']} lacks its trial")
             todo.update(build=True, sign="")
     except Going as no:
         print(f"{commit[:10]} goes on meanwhile: {no}")

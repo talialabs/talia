@@ -232,6 +232,9 @@ class Decide(unittest.TestCase):
         self.w.run("update-trial", 61, words, 0.1, jobs=[job("mac", log=MAC)], branch="ci-update/x")
         self.built(71, words, 0.1)
         self.assertEqual(decide.ask(words), {"build": False, "trial": False, "sign": "71"})
+        self.w.runs["version"][-1]["its"] = [job("app", "failure")]
+        self.w.runs["version"][-1]["conclusion"] = "failure"
+        self.no("lacks its trial", words)
 
     def test_a_good_package_waits_also_when_the_next_one_cannot_be_built(self):
         self.built()
