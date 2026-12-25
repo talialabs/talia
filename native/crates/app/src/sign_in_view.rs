@@ -114,14 +114,16 @@ pub fn account(look: &Look, main: &Main, id: &str, layer: &mut Vec<El>) -> Optio
         buttons.extend(under_way(look, id, off));
     } else if account.offers_sign_in() {
         let instance = id.to_owned();
-        buttons.push(button(
-            look,
-            "account-sign-in",
-            account.start_label(),
-            ButtonVariant::Neutral,
-            off || !account.can_start(),
-            move |main| main.sign_in_from_page(&instance),
-        ));
+        buttons.push(
+            Button::new(account.start_label())
+                .variant(ButtonVariant::Neutral)
+                .disabled(off || !account.can_start())
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    sign_in_terminal_view::start(app, tx, |main| main.sign_in_from_page(&instance));
+                })
+                .build(&look.kit)
+                .key("account-sign-in"),
+        );
     }
     if account.can_sign_out() {
         let instance = id.to_owned();
@@ -976,7 +978,9 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
                 Button::new(account.start_label())
                     .variant(ButtonVariant::Contrast)
                     .disabled(off || !account.can_start())
-                    .on_press(sign_in_terminal_view::start)
+                    .on_press(|app: &mut App, tx: &mut Tx| {
+                        sign_in_terminal_view::start(app, tx, Main::start_sign_in);
+                    })
                     .build(&look.kit)
                     .key("sign-in-start"),
             );

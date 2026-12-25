@@ -558,6 +558,16 @@ fn the_way_to_sign_in_is_chosen_on_the_page_of_the_account() {
         started(false),
         json!({"instanceId": "claudeAgent", "callbackMode": "client"})
     );
+    // An attempt that began elsewhere closes the list, and it stays closed after it.
+    let mut runtime = scene("account");
+    configured(&mut runtime, false);
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, state("idle"));
+    click(&mut runtime, "sign-in-method-trigger");
+    assert!(main_of(&runtime).methods_open());
+    told(&mut runtime, stream, state("starting"));
+    told(&mut runtime, stream, state("idle"));
+    assert!(!main_of(&runtime).methods_open());
     // With one way there is nothing to choose.
     let mut runtime = scene("account");
     configured(&mut runtime, false);

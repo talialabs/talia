@@ -1226,7 +1226,12 @@ fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut 
         .min_w(0.0)
         .gap(12.0)
         .child(detail(look, main, one))
-        .children(sign_in_view::account(look, main, &one.instance, layer).filter(|_| !locked))
+        // Not even asked for where it is not shown: its open list would be drawn without it.
+        .children(
+            (!locked)
+                .then(|| sign_in_view::account(look, main, &one.instance, layer))
+                .flatten(),
+        )
         .children(updates_view::provider(look, main, &one.instance))
         .children(held(
             providers_view::sections(look, main, layer, one),
