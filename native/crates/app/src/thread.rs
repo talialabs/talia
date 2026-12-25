@@ -33,6 +33,24 @@ pub(crate) fn view(
     narrow: bool,
 ) -> El {
     let look = app.look(dark);
+    let not_synced = { main.thread() }
+        .filter(|thread| thread.loaded && thread.problem.is_some())
+        .map(|_| not_synced(look));
+    let syncing = main.sync_words().map(|words| syncing(look, words));
+    // An approval is answered on its card in this conversation.
+    let asking = { main.thread_row() }
+        .and_then(|row| row.asking.as_ref())
+        .filter(|asking| !asking.approval)
+        .map(|asking| subagent::asks(look, asking));
+    // The pill stands over the end of the conversation, or over the last of these lines.
+    let room = match main.pill_face(app.now) {
+        Some(_) => pill_view::ROOM,
+        None => 0.0,
+    };
+    let (room, under_lines) = match (&not_synced, &syncing, &asking) {
+        (None, None, None) => (room, 0.0),
+        _ => (0.0, room),
+    };
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -51,22 +69,13 @@ pub(crate) fn view(
                 .clip_rounded(12.0)
                 .child(pane_view::room(main))
                 .child(navigate_view::edge(main, navigate_view::TOP))
-                .child(conversation(app, main, dark))
-                .children(
-                    { main.thread() }
-                        .filter(|thread| thread.loaded && thread.problem.is_some())
-                        .map(|_| not_synced(app.look(dark))),
-                )
-                .children({ main.sync_words() }.map(|words| syncing(app.look(dark), words)))
+                .child(conversation(app, main, dark, room))
+                .children(not_synced)
+                .children(syncing)
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
-                .children(
-                    { main.thread_row() }
-                        .and_then(|row| row.asking.as_ref())
-                        // An approval is answered on its card in this conversation.
-                        .filter(|asking| !asking.approval)
-                        .map(|asking| subagent::asks(app.look(dark), asking)),
-                )
+                .children(asking)
+                .child(el().w_full().h(under_lines).min_h(under_lines))
                 .child(browser_float_view::under(under(
                     app, cx, main, dark, details, narrow,
                 )))
@@ -125,7 +134,8 @@ fn takes_files(panel: El, main: &Main) -> El {
     })
 }
 
-fn conversation(app: &App, main: &Main, dark: bool) -> El {
+/// `room`: what stays free at its end.
+fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
     let look = app.look(dark);
     let thread = main.thread();
     // A message on its way is shown in a thread that is still loading.
@@ -150,11 +160,6 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
     );
     let pane = main.pane();
-    // The pill stands over the end of the conversation.
-    let room = match main.pill_face(app.now) {
-        Some(_) => pill_view::ROOM,
-        None => 0.0,
-    };
     let rows = col()
         .key("rows")
         .role("log")

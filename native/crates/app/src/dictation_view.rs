@@ -378,10 +378,11 @@ pub fn level(look: &Look, main: &Main, now: Millis) -> Option<El> {
         return None;
     }
     let away = main.navigate.away && main.navigate.find.is_none();
-    let up = if pill_there.is_some() || away {
-        52.0
-    } else {
-        8.0
+    let up = match (pill_there.is_some(), away) {
+        // Both are there where the way to the end is not the pill's.
+        (true, true) if !main.pill_leads_to_end() => 92.0,
+        (false, false) => 8.0,
+        _ => 52.0,
     };
     // No height of its own: what is under it stays where it is.
     Some(
