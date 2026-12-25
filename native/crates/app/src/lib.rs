@@ -191,6 +191,7 @@ pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
 pub mod new_thread;
+mod notices_over_view;
 mod notices_scenes;
 mod notices_view;
 mod offline_scenes;
@@ -752,7 +753,7 @@ impl Columns {
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
                     } else if let Some(draft) = main.new_draft() {
-                        new_thread::view(app, main, draft, dark, narrow)
+                        new_thread::view(app, cx, main, draft, dark, narrow)
                     } else {
                         let beside = beside == Some(id);
                         let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;

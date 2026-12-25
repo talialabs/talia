@@ -16,7 +16,14 @@ use crate::{choose, composer, icons, pane_view, project_setup_view, starts_view,
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
 
-pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> El {
+pub(crate) fn view(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    draft: &Draft,
+    dark: bool,
+    narrow: bool,
+) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, message(app, main, dark, words), "Starting…"),
@@ -27,6 +34,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
         ),
         _ => projects(look, main, draft),
     };
+    let pill = main.pill_face(app.now).is_some();
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -52,6 +60,9 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
                         .justify_end()
                         .child(above),
                 )
+                // The pill has its own room here: the projects are not behind it.
+                .child(el().h(if pill { pill_view::ROOM } else { 0.0 }))
+                .child(pill_view::view(app, cx, main, dark))
                 .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0)),

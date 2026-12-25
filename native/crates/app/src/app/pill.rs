@@ -17,6 +17,7 @@ use talia_native_parts::surface::Surface;
 
 use talia_native_client::wire::Question;
 
+use super::pill_notices::Over;
 use super::{App, Ask, Main, Screen, pill_asks};
 
 /// What a turn changed is said for this long after it, and after one has looked at it.
@@ -61,6 +62,8 @@ pub enum About {
     Answered,
     /// Something runs that only the user can finish.
     ForUser,
+    /// Something about the thread or its machine that the user should know.
+    Notice(Over),
     /// A turn runs, or something it left running.
     Work,
     /// What the turn that has just ended changed.
@@ -69,7 +72,11 @@ pub enum About {
 
 impl About {
     fn opens_itself(self) -> bool {
-        self.asks() || self == Self::ForUser
+        self.asks()
+            || matches!(
+                self,
+                Self::ForUser | Self::Notice(Over::Accounts | Over::Switch)
+            )
     }
 
     /// The turn and what it changed are one thing to look at: open, it stays so when it ends.
@@ -162,6 +169,14 @@ impl Main {
         if let Some(face) = self.pill_ask_face() {
             return Some(face);
         }
+        { self.notice_face(now, false) }
+            .or_else(|| self.work_face(now))
+            .or_else(|| self.notice_face(now, true))
+    }
+
+    /// What the pill says of the turn, where nothing goes before that.
+    #[must_use]
+    pub fn work_face(&self, now: Millis) -> Option<Face> {
         // Without one nobody knows what still runs.
         if !self.has_pill() || !self.is_connected() {
             return None;
@@ -320,10 +335,9 @@ impl Main {
 
     #[must_use]
     pub fn pill_is_open(&self, about: About) -> bool {
-        let turned =
-            self.pill.turned.as_ref().is_some_and(|(thread, of)| {
-                Some(thread.as_str()) == self.thread_id() && of.is_as(about)
-            });
+        let turned = self.pill.turned.as_ref().is_some_and(|(thread, of)| {
+            Some(thread.as_str()) == self.thread_id() && of.is_as(about)
+        });
         turned != self.pill_opens(about)
     }
 

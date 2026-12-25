@@ -202,13 +202,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let written = col().key(over.clone()).corners(corners);
     let written = look
         .composer_face(written)
-        .children(crate::offline_view::banner(look, main))
-        .children(failed::strip(look, main))
-        .children(crate::clone_banner::view(look, main))
-        .children(crate::handoff_view::banner(app, look, main))
-        .children(crate::sign_in_view::notice(look, main))
-        .children(crate::limits_panel_view::view(app, look, main))
-        .children(crate::banners_view::lines(look, main, app.now))
+        .children(crate::banners_view::lines(look, main))
         .children(queue_view::view(look, main))
         .children(attachments::kept(look, main))
         .children(

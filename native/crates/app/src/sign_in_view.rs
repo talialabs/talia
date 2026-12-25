@@ -12,6 +12,8 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::notices_over_view::Said;
+use crate::pill_view::once_still;
 use crate::{sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
@@ -1045,9 +1047,9 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     all
 }
 
-/// "Claude is not signed in on devbox", and what else keeps a provider from being used, above the
-/// message field with the way on.
-pub fn notice(look: &Look, main: &Main) -> Option<El> {
+/// "Claude is not signed in on devbox", and what else keeps a provider from being used, in the pill
+/// over the message field with the way on.
+pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
     let notice = main.provider_notice()?;
     let instance = notice.instance.clone();
     let page = move |main: &mut Main| {
@@ -1069,7 +1071,7 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
                 match way {
                     Way::Terminal => Button::new("Open terminal")
                         .variant(ButtonVariant::Ghost)
-                        .on_press(|app: &mut App, tx: &mut Tx| {
+                        .on_press(once_still(|app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut()
                                 && let Some(tab) = main.open_terminal()
                             {
@@ -1078,7 +1080,7 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
                                 // Its tab can have come up in a pane of its own.
                                 tx.focus_when_shown_in(main.keyboard_key(), screen, false);
                             }
-                        })
+                        }))
                         .build(&look.kit)
                         .key("provider-terminal"),
                     _ => button(
@@ -1118,35 +1120,20 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
+        .on_press(once_still(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_signed_out(&key);
             }
-        });
-    Some(
-        row()
-            .key("signed-out")
-            .role("status")
-            .label(notice.title.clone())
-            .px(14.0)
-            .py(8.0)
-            .gap(10.0)
-            .items_center()
-            .child(icon(mark, 14.0).color(ink))
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(
-                        text(notice.title)
-                            .font(TINY_MEDIUM)
-                            .color(look.title)
-                            .wrap(),
-                    )
-                    .child(text(notice.words).font(TINY).color(look.muted).wrap()),
-            )
-            .children(actions)
-            .child(dismiss),
-    )
+        }));
+    actions.push(dismiss);
+    Some(Said {
+        key: "signed-out",
+        sign: mark,
+        ink,
+        title: notice.title,
+        more: Some(notice.words).filter(|words| !words.is_empty()),
+        body: None,
+        ends: actions,
+        alert: matches!(notice.sign, Sign::Error),
+    })
 }

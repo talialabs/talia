@@ -117,6 +117,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod pill;
 pub mod pill_asks;
+pub mod pill_notices;
 pub mod pins;
 pub mod places;
 pub(crate) mod pointer;

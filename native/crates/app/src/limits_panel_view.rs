@@ -1,4 +1,4 @@
-//! The limits of the thread's provider, account by account: over the message field after
+//! The limits of the thread's provider, account by account: in the pill over the message field after
 //! `/usage-limits` (`ComposerUsageLimits.tsx`).
 
 use rune::{El, Tx, col, el, hex, icon, row, text};
@@ -10,7 +10,9 @@ use talia_native_client::usage::pools::panel::{Account, Report};
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::notices_over_view::Said;
 use crate::pane_view::way_back;
+use crate::pill_view::once_still;
 use crate::sign_in_view::redacted;
 use crate::usage_limits_view::{layer, manage, pace_icon, pace_words, provider, share};
 use crate::{icons, usage_chart};
@@ -249,8 +251,8 @@ impl<'a> Shown<'a> {
     }
 }
 
-/// The open panel over the message field.
-pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
+/// The panel in the pill over the message field.
+pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<Said> {
     let now = app.now;
     let report = main.limits_panel(now)?;
     let shown = Shown::new(look, main, now);
@@ -280,39 +282,35 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(|app: &mut App, tx: &mut Tx| {
+        .on_press(once_still(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_limits_panel();
                 // The button that had the keyboard is gone.
                 crate::pane_view::focus_now(main, tx, crate::composer::FIELD, false);
             }
-        });
-    let head = row()
+        }));
+    let head = row().key("limits-panel-summary").child(more);
+    let body = col()
+        .key(way_back(main, "limits-panel"))
+        .role("group")
+        .label("Usage limits")
         .gap(8.0)
-        .items_center()
-        .child(icon(&icons::GAUGE, 14.0).color(ink))
-        .child(text("Usage limits").font(TINY_MEDIUM).color(if low {
-            look.waiting
-        } else {
-            look.title
-        }))
-        .child(row().grow(1.0).min_w(0.0).child(more))
-        .child(dismiss);
-    Some(
-        col()
-            .key(way_back(main, "limits-panel"))
-            .role("group")
-            .label("Usage limits")
-            .px(14.0)
-            .py(8.0)
-            .gap(8.0)
-            .child(head)
-            .child(
-                col()
-                    .key(way_back(main, "limits-panel-body"))
-                    .max_h(280.0)
-                    .scroll(crate::issues_view::scrolls())
-                    .child(col().pr(8.0).gap(12.0).children(shown.accounts(&report))),
-            ),
-    )
+        .child(head)
+        .child(
+            col()
+                .key(way_back(main, "limits-panel-body"))
+                .max_h(280.0)
+                .scroll(crate::issues_view::scrolls())
+                .child(col().pr(8.0).gap(12.0).children(shown.accounts(&report))),
+        );
+    Some(Said {
+        key: "limits-line",
+        sign: &icons::GAUGE,
+        ink,
+        title: "Usage limits".to_owned(),
+        more: None,
+        body: Some(body),
+        ends: vec![dismiss],
+        alert: false,
+    })
 }

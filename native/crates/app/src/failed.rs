@@ -8,7 +8,9 @@ use talia_native_client::readable_error;
 use crate::app::PaneId;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::notices_over_view::Said;
+use crate::pill_view::once_still;
 use crate::{actions, keys, pane_view};
 
 /// A "Retry" starts a run and comes up by itself, under a resting pointer too: the pointer's press
@@ -80,7 +82,8 @@ pub(crate) fn heard(row: El, pane: PaneId) -> El {
     })
 }
 
-pub fn strip(look: &Look, main: &Main) -> Option<El> {
+/// "Run failed", in the pill over the message field.
+pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
     let failure = main.failure()?;
     let retry = failure.retry.as_ref().map(|failed| {
         let words = if failure.retrying {
@@ -113,39 +116,22 @@ pub fn strip(look: &Look, main: &Main) -> Option<El> {
         .focusable(true)
         .label("Dismiss error")
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .on_press(once_still(|app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_failure();
             }
-        })
+        }))
         .child(icon(&icons::CLOSE, 14.0).color(look.muted));
-    let (more, all) = details(look, main, &failure.words, &failure.whole);
-    let words = text(failure.words)
-        .font(SMALL)
-        .color(look.text)
-        .min_w(0.0)
-        .truncate()
-        .selectable(true);
-    let line = row()
-        .h(34.0)
-        .pt(2.0)
-        .pl(13.0)
-        .pr(8.0)
-        .gap(6.0)
-        .items_center()
-        .child(icon(&icons::ERROR, 14.0).color(look.failed))
-        .child(text("Run failed").font(SMALL_MEDIUM).color(look.failed))
-        .child(col().grow(1.0).min_w(0.0).child(words))
-        .children(more)
-        .children(retry)
-        .child(dismiss);
-    Some(
-        col()
-            .key("failed-run")
-            .role("alert")
-            .child(line)
-            .children(all.map(|all| all.pl(33.0))),
-    )
+    Some(Said {
+        key: "failed-run",
+        sign: &icons::ERROR,
+        ink: look.failed,
+        title: "Run failed".to_owned(),
+        more: Some(failure.whole),
+        body: None,
+        ends: retry.into_iter().chain([dismiss]).collect(),
+        alert: true,
+    })
 }
 
 /// What the field says of the last thing that did not work, on one line.

@@ -2,25 +2,20 @@
 //! notices at the end of its timeline): a usage limit, a changed branch, the goal, and a Stop.
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
-use talia_native_client::background::elapsed;
 use talia_native_client::time::Millis;
 use talia_native_client::turns::banners::{CLEAR_GOAL, RESUME_GOAL};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
+use crate::notices_over_view::Said;
 use crate::opened::opened_in_pane;
+use crate::pill_view::once_still;
 
-pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
-    let lines = [
-        limit(look, main, now),
-        branch(look, main),
-        goal(look, main),
-        stop(look, main, now),
-        fresh(look, main),
-    ];
-    lines.into_iter().flatten().collect()
+/// The goal, which stands over the message field for as long as there is one.
+pub fn lines(look: &Look, main: &Main) -> Option<El> {
+    goal(look, main)
 }
 
 /// One line: what it is about, more of it, and what can be done.
@@ -60,6 +55,28 @@ fn line(look: &Look, key: &str, sign: &'static Icon, title: &str, more: &str, en
 }
 
 fn button(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Main, Millis)) -> El {
+    let button = shaped(look, key, words, on);
+    match on {
+        true => button.on_press(once_still(acts(press))),
+        false => button,
+    }
+}
+
+/// The same in the message field, which does not move.
+fn in_field(look: &Look, key: &str, words: &str, press: fn(&mut Main, Millis)) -> El {
+    shaped(look, key, words, true).on_press(acts(press))
+}
+
+fn acts(press: fn(&mut Main, Millis)) -> impl Fn(&mut App, &mut Tx) + 'static {
+    crate::keys::meant(move |app, _| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            press(main, now);
+        }
+    })
+}
+
+fn shaped(look: &Look, key: &str, words: &str, on: bool) -> El {
     let button = row()
         .key(key)
         .h(24.0)
@@ -70,17 +87,9 @@ fn button(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Main, Mi
         .focusable(true)
         .label(words)
         .child(text(words).font(TINY_MEDIUM).color(look.muted));
-    if on {
-        button
-            .hover_fill(look.hover)
-            .on_press(crate::keys::meant(move |app, _| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    press(main, now);
-                }
-            }))
-    } else {
-        button.aria_disabled(true).opacity(0.5)
+    match on {
+        true => button.hover_fill(look.hover),
+        false => button.aria_disabled(true).opacity(0.5),
     }
 }
 
@@ -117,33 +126,35 @@ fn dismiss(look: &Look, key: &str, name: &str, press: fn(&mut Main, Millis)) -> 
         .label(name)
         .hover_fill(look.hover)
         .child(icon(&icons::CLOSE, 13.0).color(look.muted))
-        .on_press(move |app: &mut App| {
+        .on_press(once_still(move |app: &mut App, _| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 press(main, now);
             }
-        })
+        }))
 }
 
 /// What `/clear` has armed, and the way back.
-fn fresh(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn fresh(look: &Look, main: &Main) -> Option<Said> {
     if !main.fresh_armed() {
         return None;
     }
     let keep = dismiss(look, "fresh-keep", "Keep the current session", |main, _| {
         main.disarm_fresh();
     });
-    Some(line(
-        look,
-        "fresh-session",
-        &icons::ERASER,
-        "Your next message starts a fresh session",
-        "The agent won't see earlier messages in this thread.",
-        vec![keep],
-    ))
+    Some(Said {
+        key: "fresh-session",
+        sign: &icons::ERASER,
+        ink: look.muted,
+        title: "Your next message starts a fresh session".to_owned(),
+        more: Some("The agent won't see earlier messages in this thread.".to_owned()),
+        body: None,
+        ends: vec![keep],
+        alert: false,
+    })
 }
 
-fn limit(look: &Look, main: &Main, now: Millis) -> Option<El> {
+pub(crate) fn limit(look: &Look, main: &Main, now: Millis) -> Option<Said> {
     let limit = main.limit_line(now)?;
     let saving = main.limit_saving();
     let snooze = limit.snooze.as_ref().map(|choice| {
@@ -174,50 +185,19 @@ fn limit(look: &Look, main: &Main, now: Millis) -> Option<El> {
     } else {
         &icons::GAUGE
     };
-    Some(limit_strip(look, sign, &limit.title, &limit.detail, ends))
+    Some(Said {
+        key: "limit-line",
+        sign,
+        ink: look.waiting,
+        title: limit.title,
+        more: Some(limit.detail).filter(|detail| !detail.is_empty()),
+        body: None,
+        ends,
+        alert: true,
+    })
 }
 
-/// The one place that says a usage limit, in the colour of a warning. Where it is too narrow for
-/// the reset time and the buttons, the buttons take a line of their own, as in the web app.
-fn limit_strip(look: &Look, sign: &'static Icon, title: &str, more: &str, ends: Vec<El>) -> El {
-    let words = row()
-        // It takes what is free but for a sliver, so that the buttons stand at the end.
-        .grow(1000.0)
-        .min_w(240.0)
-        .gap(8.0)
-        .items_center()
-        .child(icon(sign, 14.0).color(look.waiting))
-        .child(text(title).font(SMALL_MEDIUM).color(look.waiting))
-        .child(
-            text(more)
-                .font(SMALL)
-                .color(look.muted)
-                .min_w(0.0)
-                .truncate()
-                .help(more),
-        );
-    let ends = row()
-        .grow(1.0)
-        .justify_end()
-        .gap(8.0)
-        .items_center()
-        .children(ends);
-    col().key("limit-line").role("group").label(title).child(
-        row()
-            .min_h(32.0)
-            // Room above the words once the buttons stand under them.
-            .py(4.0)
-            .pl(13.0)
-            .pr(8.0)
-            .gap(8.0)
-            .items_center()
-            .flex_wrap()
-            .child(words)
-            .child(ends),
-    )
-}
-
-fn branch(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn branch(look: &Look, main: &Main) -> Option<Said> {
     let branches = main.branch_changed()?;
     if branches.confirm {
         let title = format!("Switch to {}?", branches.thread);
@@ -234,7 +214,7 @@ fn branch(look: &Look, main: &Main) -> Option<El> {
                     main.switch_question_shown(tx.clock());
                 }
             })
-            .on_press(|app: &mut App, tx: &mut Tx| {
+            .on_press(once_still(|app: &mut App, tx: &mut Tx| {
                 let (clock, double) = (tx.clock(), tx.double_click_interval());
                 let keys = tx.by_keys();
                 if let Some(main) = app.main_mut()
@@ -242,20 +222,22 @@ fn branch(look: &Look, main: &Main) -> Option<El> {
                 {
                     main.restore_branch(true);
                 }
-            })
+            }))
             .press_on_return();
         let ends = vec![
             opened_in_pane(cancel.press_on_return(), "cancel-switch"),
             switch,
         ];
-        return Some(line(
-            look,
-            "branch-line",
-            &icons::BRANCH,
-            &title,
-            more,
+        return Some(Said {
+            key: "branch-line",
+            sign: &icons::BRANCH,
+            ink: look.waiting,
+            title,
+            more: Some(more.to_owned()),
+            body: None,
             ends,
-        ));
+            alert: true,
+        });
     }
     let more = format!(
         "This thread last ran on {}. Sending will continue on {}.",
@@ -272,14 +254,16 @@ fn branch(look: &Look, main: &Main) -> Option<El> {
             |main, _| main.dismiss_branch(),
         ),
     ];
-    Some(line(
-        look,
-        "branch-line",
-        &icons::BRANCH,
-        "Branch changed",
-        &more,
+    Some(Said {
+        key: "branch-line",
+        sign: &icons::BRANCH,
+        ink: look.waiting,
+        title: "Branch changed".to_owned(),
+        more: Some(more),
+        body: None,
         ends,
-    ))
+        alert: true,
+    })
 }
 
 fn goal(look: &Look, main: &Main) -> Option<El> {
@@ -289,12 +273,12 @@ fn goal(look: &Look, main: &Main) -> Option<El> {
         None => said.title.clone(),
     };
     let resume = said.resume.then(|| {
-        button(look, "goal-resume", "Resume", true, |main, _| {
+        in_field(look, "goal-resume", "Resume", |main, _| {
             main.goal_command(RESUME_GOAL);
         })
     });
     let clear = said.clear.then(|| {
-        button(look, "goal-clear", "Clear", true, |main, _| {
+        in_field(look, "goal-clear", "Clear", |main, _| {
             main.goal_command(CLEAR_GOAL);
         })
     });
@@ -310,15 +294,9 @@ fn goal(look: &Look, main: &Main) -> Option<El> {
     ))
 }
 
-fn stop(look: &Look, main: &Main, now: Millis) -> Option<El> {
+pub(crate) fn stop(look: &Look, main: &Main) -> Option<Said> {
     let stop = main.pending_stop()?;
-    let time = stop.requested.map(|since| {
-        text(elapsed(now - since))
-            .font(TINY)
-            .color(look.muted)
-            .font_features([(*b"tnum", 1)])
-    });
-    let mut ends: Vec<El> = time.into_iter().collect();
+    let mut ends = Vec::new();
     let (sign, title, more) = if stop.unresponsive {
         (
             &icons::WARNING,
@@ -339,5 +317,18 @@ fn stop(look: &Look, main: &Main, now: Millis) -> Option<El> {
             main.force_stop();
         }));
     }
-    Some(line(look, "stop-line", sign, title, more, ends))
+    Some(Said {
+        key: "stop-line",
+        sign,
+        ink: if stop.unresponsive {
+            look.waiting
+        } else {
+            look.muted
+        },
+        title: title.to_owned(),
+        more: Some(more.to_owned()).filter(|more| !more.is_empty()),
+        body: None,
+        ends,
+        alert: stop.unresponsive,
+    })
 }
