@@ -121,6 +121,9 @@ impl Main {
             aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
             aside.events = self.told_events(item, None);
         }
+        if let Row::Item(item) | Row::Member(item) | Row::Live { item, .. } = row {
+            aside.reads = self.reads(item);
+        }
         let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
         };
@@ -166,6 +169,17 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// "Read thread “Lanterns”", for a thread this server has (`threadReadLabel`).
+    pub(super) fn reads(&self, item: &Item) -> Option<String> {
+        let Kind::Tool(tool) = &item.kind else {
+            return None;
+        };
+        let call = tool.own.as_deref()?;
+        let (thread, _) = call.thread_read()?;
+        let row = self.view.shell.thread(&thread)?;
+        (!row.title.trim().is_empty()).then(|| call.thread_sentence(&row.title))
     }
 
     /// What a message changed about how the thread runs, as it is named now.

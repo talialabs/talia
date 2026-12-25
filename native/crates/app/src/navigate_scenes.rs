@@ -76,6 +76,7 @@ fn folded(app: &mut App) {
         questions: Vec::new(),
         message: false,
         given: vec![("Which lantern?".to_owned(), "The brass lantern".to_owned())],
+        files: Vec::new(),
         waiting: Waiting::default(),
     };
     let items = vec![

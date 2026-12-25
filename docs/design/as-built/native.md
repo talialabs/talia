@@ -5163,7 +5163,7 @@ another), as refurnish does.
 Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
 fork lines (`plain` and `signed`) keep
 the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
-indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+indented 24, its words start at 30. In a narrow pane a compaction line that worked is cut off, so the token
 counts can go (refurnish wraps it), and its duration is not in its label.
 
 A message not read yet, or still on its way, has three dots beside its bubble and no words
@@ -5247,3 +5247,22 @@ drawn over another thread or a page.
 
 The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
 history was not imported", as a warning, with the words below. Only its time is changed.
+
+## What the rows of the work say
+
+As in refurnish: a command of several lines stands on one, its lines one after the other
+(`titles::heading`); a thought's title is without its `**` (`work::plain`); a call that read a
+thread says "Read thread “its title”", with the title this server's list has now or else the
+answer's (`Call::thread_read`, `Aside::reads`). An answered question is one line, the question in
+the quiet ink and the answer in the ink of the words (`ask::told`); the lines that tell the agent
+where a file of the answer is kept are left out (`requests::files`), and the open row shows the
+files. In a linked machine's thread only their names are said.
+
+Any `/compact` is the compaction itself, typed or not (`ThreadFold::compaction_runs`): its message is
+not shown, a typed one has its own live line, and one that failed says why on the same line.
+
+The bar of a subagent that its provider's program runs says the effort and how it does, "Completed in
+12s", from the latest `root_turn` node without a run (`agent::Alone`).
+
+What did not work is one line over the field with "Show details" for all of it (`failed::details`);
+the words are measured by their number, not by their width.

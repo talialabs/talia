@@ -203,7 +203,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
         (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread, app.now)),
-        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
+        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
         (Some(_), Above::Nothing) => None,
     };
     frame

@@ -544,6 +544,14 @@ fn a_compaction_nobody_typed_is_named_for_why_it_was_made() {
         ),
         [format!("Auto-compacted before cache expiry{counts}")]
     );
+    assert_eq!(
+        idle_turn("typed", "completed", Some(("completed", sizes()))),
+        [format!("Context compacted{counts}")]
+    );
+    assert_eq!(
+        idle_turn("typed", "running", None),
+        ["Compacting context (ahead)"]
+    );
     // Before the server has a row of its own, the request itself stands for it.
     assert_eq!(
         idle_turn("onReturn", "running", None),

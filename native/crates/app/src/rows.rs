@@ -12,9 +12,11 @@ use crate::callouts;
 use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::quotes;
+use talia_native_client::requests::Asked;
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Ending, Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
@@ -39,8 +41,8 @@ use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
     events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
-    navigate_view, plan, printed, quotes_view, readable_error_view, secret_card, subagent, tables,
-    warnings_view,
+    navigate_view, plan, printed, quotes_view, readable_error_view, recording_view, secret_card,
+    subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -146,7 +148,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 .is_some_and(|(thought, _)| Arc::ptr_eq(thought, item));
             let words = match itself {
                 true => thought_word(item).to_owned(),
-                false => work::line(item, shown.root),
+                false => line_of(item, shown),
             };
             let line = Line {
                 icon: sign_icon(work::sign(item)),
@@ -450,22 +452,24 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
         }
         Kind::Question(asked) => {
-            let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
-            let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");
-            let title = ask::title(asked);
-            let words = match said.is_empty() {
-                true => title.to_owned(),
-                false => format!("{title} {said}"),
-            };
-            let line = Line {
-                icon: &icons::QUESTION,
-                words: &words,
-                failed: false,
+            let (question, answer) = ask::told(asked);
+            let words = |words: &str, ink| text(words).font(WORK).color(ink).min_w(0.0).truncate();
+            let head = work_line(&icons::QUESTION, look.muted)
+                .key("work")
+                .child(words(&question, look.muted));
+            // While it is open its answer is said below.
+            let ink = if shown.open { look.muted } else { look.text };
+            let (head, label) = match answer.is_empty() {
+                true => (head, question),
+                false => (
+                    head.child(words(&answer, ink)),
+                    format!("{question}: {answer}"),
+                ),
             };
             let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
-                .then(|| ask::history(look, asked))
+                .then(|| ask::history(look, asked, Some(answer_files(item, asked, shown))))
                 .map(|history| navigate_view::found(look, history, &item.id, shown));
-            worked(item, shown, &line, detail)
+            opening(item, shown, head.label(label), detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(why) => {
@@ -984,11 +988,33 @@ fn head(look: &Look, line: &Line) -> El {
     )
 }
 
+/// The pictures and files somebody answered a question with.
+fn answer_files(item: &Item, asked: &Asked, shown: &Shown) -> Vec<El> {
+    if !shown.open || asked.files.is_empty() {
+        return Vec::new();
+    }
+    let look = shown.look;
+    let thread = shown.beside.or_else(|| shown.links.thread_id());
+    let thread = thread.unwrap_or_default();
+    media::above(
+        look,
+        &attached::attached(&asked.files),
+        shown.pictures,
+        &item.id,
+        shown.aside.events.files,
+        shown.seen,
+        |file, total| recording_view::sent(look, shown.links, thread, file, total),
+    )
+}
+
 /// A line that opens what is under it.
 fn step(look: &Look, line: &Line, key: &str, open: bool) -> El {
+    opens(head(look, line), key, open)
+}
+
+fn opens(head: El, key: &str, open: bool) -> El {
     let key = key.to_owned();
-    head(look, line)
-        .role("button")
+    head.role("button")
         .focusable(true)
         .expanded(open)
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
@@ -996,8 +1022,13 @@ fn step(look: &Look, line: &Line, key: &str, open: bool) -> El {
 
 /// One thing the agent did: a line, and under it on request what came of it.
 fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
+    opening(item, shown, head(shown.look, line), detail)
+}
+
+/// [`worked`], with a line that says it in another way.
+fn opening(item: &Item, shown: &Shown, head: El, detail: Option<El>) -> El {
     let Some(detail) = detail else {
-        return col().child(head(shown.look, line));
+        return col().child(head);
     };
     let detail = shown
         .open
@@ -1014,15 +1045,21 @@ fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
     } else {
         way.group_opacity(0.0, 1.0)
     };
-    let head = step(shown.look, line, &item.id, shown.open)
+    let head = opens(head, &item.id, shown.open)
         .hover_group()
         .child(row().grow(1.0).justify_end().child(way));
     col().child(head).children(detail)
 }
 
+/// What the line of a step says.
+fn line_of(item: &Item, shown: &Shown) -> String {
+    let named = shown.aside.reads.clone();
+    named.unwrap_or_else(|| work::line(item, shown.root))
+}
+
 fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     let look = shown.look;
-    let words = work::line(item, shown.root);
+    let words = line_of(item, shown);
     let line = Line {
         icon: sign_icon(work::sign(item)),
         words: &words,

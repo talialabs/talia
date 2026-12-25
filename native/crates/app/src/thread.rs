@@ -15,8 +15,8 @@ use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::rows::{self, Shown};
 use crate::{
-    agent_sign, browser_float_view, composer, find_view, icons, missing_folder_view, navigate_view,
-    pane_view, pill_view, setup_card, subagent, tabs_view,
+    browser_float_view, composer, find_view, icons, missing_folder_view, navigate_view, pane_view,
+    pill_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -111,11 +111,8 @@ fn under(
             .child(pill_view::view(app, cx, main, dark))
             .child(composer::view(app, main, dark, details, narrow));
     };
-    let listed = main.catalog().model(&row.selection);
-    let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
     let look = app.look(dark);
-    let sign = agent_sign::in_line(look, main, &row.provider, 16.0, look.window);
-    subagent::bar(look, model, sign, Some(parent))
+    subagent::bar(look, main, row, main.thread(), app.now, Some(parent))
 }
 
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the

@@ -757,7 +757,11 @@ impl Main {
         let row = { self.view.shell.thread(id) }.map(|row| &**row);
         let written = self.threads.row(id);
         Name {
-            title: row.map_or("New thread", |row| &row.title).into(),
+            title: match row {
+                Some(row) if row.kin.agent => agent::title(&row.title).into(),
+                Some(row) => row.title.as_str().into(),
+                None => "New thread".into(),
+            },
             project: { row.or(written) }.map(|row| &*row.project),
             project_id: { row.or(written) }.map(|row| &*row.project_id),
             draft: row.is_none(),

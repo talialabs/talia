@@ -1263,6 +1263,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            alone: None,
             id: "t".into(),
             items: items.into(),
             runs: runs

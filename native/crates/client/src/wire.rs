@@ -694,6 +694,11 @@ pub struct Node {
     pub id: String,
     pub parent_node_id: Option<String>,
     pub root_node_id: String,
+    pub kind: String,
+    pub run_id: Option<String>,
+    pub status: String,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
 }
 
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to
