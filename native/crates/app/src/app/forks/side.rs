@@ -648,6 +648,12 @@ impl Main {
             .flat_map(|view| view.items.iter().map(|item| &item.kind))
     }
 
+    /// What is in all of them.
+    pub(crate) fn every_side_item(&self) -> impl Iterator<Item = &Kind> {
+        let chats = self.forks.side.chats.keys();
+        chats.flat_map(|thread| self.side_items(thread))
+    }
+
     /// The approvals that wait in side chats.
     pub(crate) fn side_approvals(&self) -> impl Iterator<Item = String> {
         let chats = self.forks.side.chats.keys();

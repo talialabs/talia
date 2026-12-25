@@ -26,13 +26,23 @@ impl Main {
             .child_approvals()
             .into_iter()
             .map(|(_, item)| &item.kind);
-        let chats = self.forks.side.chats.keys();
-        let beside = chats.flat_map(|thread| self.side_items(thread));
-        let others = below.chain(beside).filter_map(|kind| match kind {
-            Kind::Approval(approval) if approval.waiting.pending => Some(approval),
-            _ => None,
-        });
-        self.approvals().chain(others).filter(|approval| {
+        let others = below
+            .chain(self.every_side_item())
+            .filter_map(|kind| match kind {
+                Kind::Approval(approval) if approval.waiting.pending => Some(approval),
+                _ => None,
+            });
+        let open = self.pill_is_open(About::Approval);
+        let shown = self.pill_ask().filter(|_| open);
+        let shown = shown.map(|shown| shown.waits.request);
+        let in_sight = move |approval: &&Approval| {
+            // One that waits for its turn in the pill has no button that the menu hangs on.
+            shown.as_ref() == Some(&approval.request)
+                || !self.has_pill()
+                || self.side_asking(&approval.request).is_some()
+        };
+        let all = self.approvals().chain(others).filter(in_sight);
+        all.filter(|approval| {
             { self.cards.get(&approval.request) }.is_some_and(|card| {
                 card.more && !card.responding && approval.waiting.reply != Reply::Lost
             })

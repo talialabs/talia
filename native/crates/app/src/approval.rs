@@ -21,7 +21,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Aside, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
 use crate::rows::{self, Shown};
 use crate::{ask, icons, keys, pane_view, pill_view};
 
@@ -128,7 +128,7 @@ pub(crate) fn waits(approval: &Approval, shown: &Shown) -> El {
         None => "Waits for your approval".to_owned(),
     };
     let request = approval.request.clone();
-    let said = |words: &str, ink| text(words.to_owned()).font(rows::WORK).color(ink);
+    let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
     let line = rows::work_line(&icons::GUARDED, look.waiting)
         .key("approval-waits")
         .role("button")

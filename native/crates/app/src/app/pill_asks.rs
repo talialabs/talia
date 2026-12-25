@@ -218,9 +218,8 @@ impl Main {
 
     /// The next one, once the answer was said for long enough. True where that changed something.
     pub(super) fn say_no_more(&mut self, now: Millis) -> bool {
-        let over = { self.pill.asks.said }
-            .take_if(|said| said.until <= now)
-            .is_some();
+        let said = &mut self.pill.asks.said;
+        let over = said.take_if(|said| said.until <= now).is_some();
         if over {
             self.settle_requests();
         }
