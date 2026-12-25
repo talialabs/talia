@@ -216,23 +216,43 @@ fn difference(before: &str, after: &str) -> String {
     }
 }
 
-/// What is shown once nothing changes it any more. Rows above a scrolled conversation are built one
-/// drawing after they come near, and the first keys after a scene has come up can still take away a
-/// row that is out of sight: so a key that no command has is pressed, unless a list takes every key.
-fn at_rest(runtime: &mut Runtime<App>, takes_all: bool) -> String {
+/// What is shown once this changes nothing any more.
+fn unchanged_by(runtime: &mut Runtime<App>, step: impl Fn(&mut Runtime<App>)) -> String {
     let mut before = shown(runtime);
     for _ in 0..20 {
-        if takes_all {
-            settle(runtime);
-        } else {
-            press(runtime, with(Key::Function(20), false, false, true));
-        }
+        step(runtime);
         let now = shown(runtime);
         if std::mem::replace(&mut before, now) == before {
             return before;
         }
     }
     panic!("the screen changes each time, without a command");
+}
+
+/// What is shown before the first command. Rows above a scrolled conversation are built one drawing
+/// after they come near, and the first keys after a scene has come up can still take away a row that
+/// is out of sight: so a key that no command has is pressed, unless a list takes every key. Nothing
+/// but such rows may change with it.
+fn at_rest(runtime: &mut Runtime<App>, takes_all: bool) -> String {
+    let settled = unchanged_by(runtime, settle);
+    if takes_all {
+        return settled;
+    }
+    let kept = |runtime: &Runtime<App>| {
+        let focused = { runtime.elements().into_iter() }.find(|one| one.focused);
+        (
+            actions(runtime).len(),
+            main_of(runtime).thread_id().map(str::to_owned),
+            dialogs(runtime),
+            focused.map(|one| one.path),
+        )
+    };
+    let before = kept(runtime);
+    let still = unchanged_by(runtime, |runtime| {
+        press(runtime, with(Key::Function(20), false, false, true));
+    });
+    assert_eq!(kept(runtime), before, "a key without a command did that");
+    still
 }
 
 fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
@@ -280,6 +300,18 @@ struct Found {
     dialogs: BTreeSet<String>,
     /// The screens without threads: nothing was tried on them.
     passed_over: BTreeSet<String>,
+    /// The kinds of dialogs that are open in a scene from its start.
+    stood: BTreeSet<String>,
+    /// What this part has to press there.
+    presses: Option<Presses>,
+}
+
+/// Controls of a scene, each by its path and its name.
+struct Presses {
+    screen: &'static str,
+    controls: Vec<(String, String)>,
+    /// The dialogs that are open before a press.
+    stands: BTreeSet<String>,
 }
 
 /// Whether the app knows of a dialog wherever the screen has one, and of none where it has none.
@@ -298,67 +330,141 @@ fn agrees(runtime: &Runtime<App>, whence: &str, found: &mut Found) {
     }
 }
 
-/// Every dialog that the scene has open or that one of its controls opens.
-fn sweep(
-    screen: &str,
-    commands: &[(String, KeyEvent, Value)],
-    [pressed, tried]: [&Mutex<BTreeSet<String>>; 2],
-) -> Found {
-    let mut found = Found::default();
-    let settled = |runtime: &mut Runtime<App>| {
-        still::forget();
-        settle(runtime);
-        still::forget();
-    };
-    let open = || {
-        still::forget();
-        let mut runtime = scene_in(screen, ROOMY, || scenes::NOW);
-        run_a_turn(&mut runtime);
-        still::forget();
-        runtime
-    };
-    let new = |set: &Mutex<BTreeSet<String>>, one: String| {
-        set.lock().expect("no sweep fails with it").insert(one)
-    };
-    let mut first = open();
-    if first.state.main().is_none_or(Main::welcome_shown) {
-        found.passed_over.insert(screen.to_owned());
-        return found;
+/// What a control or some dialogs are, whatever numbers they have.
+fn kind(name: &str) -> String {
+    name.replace(|one: char| one.is_ascii_digit(), "")
+}
+
+fn kind_of(open: &BTreeSet<String>) -> String {
+    let all: Vec<String> = open.iter().cloned().collect();
+    kind(&all.join(" + "))
+}
+
+fn opened(screen: &str) -> Runtime<App> {
+    still::forget();
+    let mut runtime = scene_in(screen, ROOMY, || scenes::NOW);
+    run_a_turn(&mut runtime);
+    still::forget();
+    runtime
+}
+
+/// What one of the tests does. Each opens every scene, and so all of them know the same controls and
+/// the same dialogs that stand in a scene: each kind of those belongs to one test.
+struct Part<'a> {
+    part: usize,
+    commands: &'a [(String, KeyEvent, Value)],
+    pressed: Mutex<BTreeSet<String>>,
+    tried: Mutex<BTreeSet<String>>,
+}
+
+impl Part<'_> {
+    fn has(&self, kind: &str) -> bool {
+        kind.bytes().map(usize::from).sum::<usize>() % PARTS.len() == self.part
     }
-    agrees(&first, screen, &mut found);
-    let all = controls(&first);
-    let stands = dialogs(&first);
-    let mut look = |runtime: &mut Runtime<App>, whence: String| {
-        agrees(runtime, &whence, &mut found);
+
+    /// Tries every command behind the dialogs that are open, once for each kind of them.
+    fn tries(&self, runtime: &mut Runtime<App>, whence: &str, found: &mut Found) {
         let name = dialogs(runtime).into_iter().collect::<Vec<_>>().join(" + ");
-        let kind = name.replace(|one: char| one.is_ascii_digit(), "");
-        if name.is_empty() || !new(tried, kind.clone()) {
+        let kind = kind(&name);
+        let mut tried = self.tried.lock().expect("no sweep fails with it");
+        if name.is_empty() || !tried.insert(kind.clone()) {
             return;
         }
+        drop(tried);
         found.dialogs.insert(kind);
-        for command in done_behind(runtime, commands) {
+        for command in done_behind(runtime, self.commands) {
             found.wrong.insert(format!("{whence}: {name}: {command}"));
         }
         still::forget();
-    };
-    if !stands.is_empty() {
-        look(&mut first, screen.to_owned());
     }
-    for control in all.iter().filter(|one| !one.disabled) {
-        let kind = name(control).replace(|one: char| one.is_ascii_digit(), "");
-        if !new(pressed, kind) {
-            continue;
+
+    /// The dialogs that the scene has open, and the controls in it.
+    fn looks_at(&self, screen: &'static str) -> Found {
+        let mut found = Found::default();
+        let mut runtime = opened(screen);
+        if runtime.state.main().is_none_or(Main::welcome_shown) {
+            found.passed_over.insert(screen.to_owned());
+            return found;
         }
-        let mut runtime = open();
-        if runtime.try_click(&control.path).is_err() {
-            continue;
+        agrees(&runtime, screen, &mut found);
+        let stands = dialogs(&runtime);
+        let mut mine = controls(&runtime);
+        mine.retain(|one| {
+            let kind = kind(&name(one));
+            let mut pressed = self.pressed.lock().expect("no sweep fails with it");
+            !one.disabled && self.has(&kind) && pressed.insert(kind)
+        });
+        if !stands.is_empty() {
+            let all = kind_of(&stands);
+            if self.has(&all) {
+                self.tries(&mut runtime, screen, &mut found);
+            }
+            found.stood.insert(all);
         }
-        settled(&mut runtime);
-        if dialogs(&runtime) != stands && runtime.state.main().is_some() {
-            look(&mut runtime, format!("{screen}: {}", name(control)));
-        }
+        let controls = { mine.into_iter() }.map(|one| {
+            let name = name(&one);
+            (one.path, name)
+        });
+        found.presses = Some(Presses {
+            screen,
+            controls: controls.collect(),
+            stands,
+        });
+        found
     }
-    found
+
+    /// The dialogs that these controls open. One that stands in a scene is tried there.
+    fn presses(&self, presses: &Presses, stood: &BTreeSet<String>) -> Found {
+        let mut found = Found::default();
+        for (path, name) in &presses.controls {
+            let mut runtime = opened(presses.screen);
+            if runtime.try_click(path).is_err() {
+                continue;
+            }
+            still::forget();
+            settle(&mut runtime);
+            still::forget();
+            let open = dialogs(&runtime);
+            if open == presses.stands || runtime.state.main().is_none() {
+                continue;
+            }
+            let whence = format!("{}: {name}", presses.screen);
+            agrees(&runtime, &whence, &mut found);
+            if !stood.contains(&kind_of(&open)) {
+                self.tries(&mut runtime, &whence, &mut found);
+            }
+        }
+        found
+    }
+}
+
+/// Runs this for each of them, on a few threads. The thread has the name of its screen, which a panic
+/// then says.
+fn on_threads<T: Sync>(
+    all: &[T],
+    screen: impl Fn(&T) -> &'static str + Sync,
+    run: impl Fn(&T) -> Found + Sync,
+) -> Vec<Found> {
+    let next = &AtomicUsize::new(0);
+    let (screen, run) = (&screen, &run);
+    let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
+    std::thread::scope(|scope| {
+        let work = move || {
+            let mut found = Vec::new();
+            while let Some(one) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                let thread = std::thread::Builder::new().name(screen(one).to_owned());
+                let thread = thread
+                    .stack_size(STACK)
+                    .spawn_scoped(scope, move || run(one));
+                found.push(thread.expect("a thread").join().expect("a sweep"));
+            }
+            found
+        };
+        let threads: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
+        { threads.into_iter() }
+            .flat_map(|thread| thread.join().expect("a sweep"))
+            .collect()
+    })
 }
 
 /// Every scene, so that a new one cannot be forgotten. A dark one has the dialogs of its light one,
@@ -386,12 +492,11 @@ const NO_THREADS: &[&str] = &[
     "welcome-projects",
 ];
 
-/// Each part finds at least so many dialogs; it was about a hundred when this was written. Fewer:
-/// the controls are no longer found or pressed.
-const DIALOGS: usize = 80;
+/// Each part tries at least so many dialogs. Fewer: the controls are no longer found or pressed.
+const DIALOGS: usize = 20;
 
-/// One test for each name. Together they go over every screen, whatever their number: each takes
-/// the screens whose place in the list, divided by the number of names, leaves its own place.
+/// One test for each name. Together they press every control and try every dialog, whatever their
+/// number ([`Part::has`]).
 macro_rules! in_parts {
     ($($name:ident)*) => {
         const PARTS: &[&str] = &[$(stringify!($name)),*];
@@ -410,40 +515,31 @@ in_parts! {
     whatever_dialog_is_open_no_command_acts_behind_it_part_4
 }
 
-/// Every scene of this part, every control in it, and every command behind each dialog.
+/// Every scene, this part's controls in it, and every command behind each dialog of this part.
 fn no_command_acts_behind_a_dialog_of(part: &str) {
-    let part = { PARTS.iter() }.position(|name| *name == part);
-    let commands = &every_command();
-    let [pressed, tried] = &[(); 2].map(|()| Mutex::new(BTreeSet::new()));
-    let next = &AtomicUsize::new(0);
-    let screens: Vec<_> = { screens().into_iter() }
-        .skip(part.expect("one of the parts"))
-        .step_by(PARTS.len())
-        .collect();
-    let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
-    let found: Vec<Found> = std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..workers)
-            .map(|_| {
-                let work = || {
-                    let mut all = Vec::new();
-                    while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        // Named after its screen, which a panic then says.
-                        let thread = std::thread::Builder::new().name((*screen).to_owned());
-                        let sweep = move || sweep(screen, commands, [pressed, tried]);
-                        let thread = thread.stack_size(STACK).spawn_scoped(scope, sweep);
-                        all.push(thread.expect("a thread").join().expect("a sweep"));
-                    }
-                    all
-                };
-                scope.spawn(work)
-            })
-            .collect();
-        { threads.into_iter() }
-            .flat_map(|thread| thread.join().expect("a sweep"))
-            .collect()
-    });
+    let place = { PARTS.iter() }.position(|name| *name == part);
+    let part = Part {
+        part: place.expect("one of the parts"),
+        commands: &every_command(),
+        pressed: Mutex::default(),
+        tried: Mutex::default(),
+    };
+    let screens = screens();
+    let mut found = on_threads(&screens, |&screen| screen, |&screen| part.looks_at(screen));
     // Each screen was looked at, or is known to have nothing to look at.
     assert_eq!(found.len(), screens.len());
+    let stood: BTreeSet<_> = { found.iter() }
+        .flat_map(|one| one.stood.iter().cloned())
+        .collect();
+    let presses: Vec<_> = { found.iter_mut() }
+        .filter_map(|one| one.presses.take())
+        .collect();
+    let pressed: usize = presses.iter().map(|one| one.controls.len()).sum();
+    found.extend(on_threads(
+        &presses,
+        |one| one.screen,
+        |one| part.presses(one, &stood),
+    ));
     let mut all = Found::default();
     for one in found {
         all.wrong.extend(one.wrong);
@@ -451,9 +547,10 @@ fn no_command_acts_behind_a_dialog_of(part: &str) {
         all.passed_over.extend(one.passed_over);
     }
     println!(
-        "{} screens, {} commands, {} dialogs: {:#?}",
+        "{} screens, {} commands, {pressed} controls, {} dialogs in the scenes, {} tried: {:#?}",
         screens.len(),
-        commands.len(),
+        part.commands.len(),
+        stood.len(),
         all.dialogs.len(),
         all.dialogs
     );
