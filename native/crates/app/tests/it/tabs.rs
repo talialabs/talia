@@ -9,7 +9,7 @@ use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::tabs::{Content, Target};
+use talia_native_client::tabs::Where;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
@@ -32,7 +32,12 @@ fn press(runtime: &mut Runtime<App>, letter: char, shift: bool) {
     settle(runtime);
 }
 
-/// The tabs' titles, the shown one in brackets, a ghost with a star.
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The tabs' titles, the shown one in brackets.
 fn tabs(runtime: &Runtime<App>) -> Vec<String> {
     let main = main_of(runtime);
     let Some(pane) = main.tab_pane() else {
@@ -41,7 +46,6 @@ fn tabs(runtime: &Runtime<App>) -> Vec<String> {
     { pane.tabs.iter() }
         .map(|tab| {
             let title = main.tab_name(tab).title.into_owned();
-            let title = if tab.is_ghost() { title + "*" } else { title };
             if pane.active.as_ref() == Some(&tab.id) {
                 format!("[{title}]")
             } else {
@@ -86,35 +90,29 @@ pub(crate) fn answer_last(runtime: &mut Runtime<App>) {
 }
 
 #[test]
-fn a_thread_is_looked_at_in_one_tab_until_it_is_kept() {
-    let mut runtime = scene("tools");
-    let [one, three, four] = ["t1", "t3", "t4"].map(|id| title(&runtime, id));
-    assert_eq!(tabs(&runtime), [format!("[{one}*]")]);
-    runtime.click("t4/card");
-    settle(&mut runtime);
-    assert_eq!(tabs(&runtime), [format!("[{four}*]")]);
-    // A second click on the open thread keeps it, and the next one gets a tab of its own.
-    runtime.click("t4/card");
-    settle(&mut runtime);
-    runtime.click("t3/card");
-    settle(&mut runtime);
-    assert_eq!(tabs(&runtime), [four.clone(), format!("[{three}*]")]);
-    // Its tab is gone to, not opened twice.
-    runtime.click("t4/card");
-    settle(&mut runtime);
-    assert_eq!(tabs(&runtime), [format!("[{four}]"), format!("{three}*")]);
-    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+fn another_thread_comes_in_the_place_of_the_open_one_whose_tabs_come_back_with_it() {
+    let mut runtime = scene("tabs");
+    let four = title(&runtime, "t4");
+    let last = tab(&runtime, 2);
+    click(&mut runtime, &last);
+    let before = tabs(&runtime);
+    assert!(before[2].starts_with('['), "{before:?}");
+    click(&mut runtime, "t4/card");
+    assert_eq!(tabs(&runtime), [format!("[{four}]")]);
+    // A second click changes nothing.
+    click(&mut runtime, "t4/card");
+    assert_eq!(tabs(&runtime), [format!("[{four}]")]);
+    click(&mut runtime, "t1/card");
+    assert_eq!(tabs(&runtime), before);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
 }
 
 #[test]
-fn what_is_written_stays_in_its_tab() {
+fn what_is_written_stays_with_its_thread() {
     let mut runtime = scene("tabs");
-    assert_eq!(tabs(&runtime).len(), 3);
     runtime.click("message");
     runtime.key(KeyEvent::from(Key::Text("for the first".to_owned())));
-    let second = tab(&runtime, 1);
-    runtime.click(&second);
-    settle(&mut runtime);
+    click(&mut runtime, "t4/card");
     assert_eq!(&*main_of(&runtime).draft.text, "");
     // The message field has the keyboard at once.
     assert!(
@@ -123,13 +121,19 @@ fn what_is_written_stays_in_its_tab() {
         focused(&runtime)
     );
     runtime.key(KeyEvent::from(Key::Text("for the second".to_owned())));
-    let first = tab(&runtime, 0);
-    runtime.click(&first);
-    settle(&mut runtime);
+    click(&mut runtime, "t1/card");
     assert_eq!(&*main_of(&runtime).draft.text, "for the first");
-    runtime.click(&second);
-    settle(&mut runtime);
+    // Also past another tab of the thread, and with the conversation closed.
+    let file = tab(&runtime, 2);
+    click(&mut runtime, &file);
+    let talk = tab(&runtime, 0);
+    click(&mut runtime, &talk);
+    assert_eq!(&*main_of(&runtime).draft.text, "for the first");
+    press(&mut runtime, 'w', false);
+    click(&mut runtime, "t4/card");
     assert_eq!(&*main_of(&runtime).draft.text, "for the second");
+    click(&mut runtime, "t1/card");
+    assert_eq!(&*main_of(&runtime).draft.text, "for the first");
 }
 
 #[test]
@@ -144,18 +148,19 @@ fn the_keys_open_close_and_bring_back() {
     press(&mut runtime, 'w', false);
     assert_eq!(main_of(&runtime).page(), None);
     assert_eq!(tabs(&runtime).len(), 3);
-    let first = tab(&runtime, 0);
-    runtime.click(&first);
-    settle(&mut runtime);
-    assert_eq!(tabs(&runtime), before);
+    let last = tab(&runtime, 2);
+    click(&mut runtime, &last);
+    let with_file = tabs(&runtime);
     press(&mut runtime, 'w', false);
     assert_eq!(tabs(&runtime).len(), 2);
-    assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
-    // Its thread goes on: nothing was asked of the server but the next thread.
-    assert!(matches!(
-        actions(&runtime).last(),
-        Some(Action::Open(Some(_)))
-    ));
+    press(&mut runtime, 't', true);
+    assert_eq!(tabs(&runtime), with_file);
+    // With the conversation all goes, and comes back.
+    let first = tab(&runtime, 0);
+    click(&mut runtime, &first);
+    assert_eq!(tabs(&runtime), before);
+    press(&mut runtime, 'w', false);
+    assert_eq!(tabs(&runtime), ["[New tab]"]);
     press(&mut runtime, 't', true);
     assert_eq!(tabs(&runtime), before);
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
@@ -175,9 +180,9 @@ fn the_last_tab_leaves_a_new_one_which_stays() {
     settle(&mut runtime);
     assert_eq!(tabs(&runtime), ["[New thread]"]);
     assert!(main_of(&runtime).new_draft().is_some());
-    runtime.click("t1/card");
-    settle(&mut runtime);
-    assert_eq!(tabs(&runtime).len(), 2);
+    let first = title(&runtime, "t1");
+    click(&mut runtime, "t1/card");
+    assert_eq!(tabs(&runtime), [format!("[{first}]")]);
 }
 
 #[test]
@@ -192,15 +197,15 @@ fn escape_closes_a_new_tab() {
 }
 
 #[test]
-fn the_tab_beside_a_settled_thread_takes_its_place() {
-    let mut runtime = scene("tabs");
-    let two = tabs(&runtime)[1].clone();
+fn the_thread_beside_a_settled_one_stays_alone() {
+    let mut runtime = scene("beside-approval");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
     runtime.update(|app, _| {
         app.main_mut().unwrap().thread_key("s");
     });
     answer_last(&mut runtime);
-    assert_eq!(tabs(&runtime).len(), 2);
-    assert_eq!(tabs(&runtime)[0], format!("[{two}]"));
+    assert_eq!(main_of(&runtime).panes().len(), 1);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
 }
 
 #[test]
@@ -218,15 +223,16 @@ fn a_new_thread_takes_the_place_of_the_only_tab_when_its_thread_is_settled() {
         main.row_action("t1", RowAction::Settle);
     });
     answer_last(&mut runtime);
-    assert_eq!(tabs(&runtime), ["[New thread*]"]);
+    assert_eq!(tabs(&runtime), ["[New thread]"]);
     let main = main_of(&runtime);
     assert!(main.new_draft().is_some());
     assert_eq!(main.thread_row().unwrap().project_id, project);
 }
 
 #[test]
-fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
-    let mut runtime = scene("tabs");
+fn a_thread_that_is_gone_from_the_list_takes_its_side_along() {
+    let mut runtime = scene("beside-two");
+    let sides = |runtime: &Runtime<App>| main_of(runtime).panes().len();
     let without = |runtime: &mut Runtime<App>, gone: &str| {
         runtime.update(|app, _| {
             let main = app.main_mut().unwrap();
@@ -239,14 +245,14 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
         settle(runtime);
     };
     without(&mut runtime, "t4");
-    assert_eq!(tabs(&runtime).len(), 2);
+    assert_eq!(sides(&runtime), 2);
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
     without(&mut runtime, "t1");
-    assert_eq!(tabs(&runtime).len(), 1);
+    assert_eq!(sides(&runtime), 1);
     assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
     // The last one leaves a new thread, not a tab whose thread cannot be read.
     without(&mut runtime, "t3");
-    assert_eq!(tabs(&runtime), ["[New thread*]"]);
+    assert_eq!(tabs(&runtime), ["[New thread]"]);
     assert!(main_of(&runtime).new_draft().is_some());
 }
 
@@ -301,31 +307,24 @@ fn an_open_thread_that_an_older_list_lacks_stays_readable_with_what_was_typed() 
         main.show_at_once(view);
     });
     settle(&mut runtime);
-    assert_eq!(tabs(&runtime).len(), before.len() - 1);
+    assert_eq!(tabs(&runtime).len(), 1);
     assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
 }
 
 #[test]
-fn a_tab_behind_another_stays_only_while_something_is_written_there() {
-    for written in [true, false] {
-        let mut runtime = scene("tabs");
-        if written {
-            runtime.click("message");
-            crate::enter_text(&mut runtime, "Light the lamp");
-        }
-        runtime.update(|app, _| app.main_mut().unwrap().open_row("t3"));
-        settle(&mut runtime);
-        let before = tabs(&runtime).len();
-        older_list(&mut runtime);
-        assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
-        assert_eq!(tabs(&runtime).len(), before - usize::from(!written));
-        if written {
-            runtime.update(|app, _| app.main_mut().unwrap().open_row("t1"));
-            settle(&mut runtime);
-            assert_eq!(main_of(&runtime).draft.text, "Light the lamp");
-            assert!(runtime.find("message").is_some());
-        }
-    }
+fn words_for_a_thread_that_an_older_list_lacks_can_be_gone_back_to() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "Light the lamp");
+    runtime.update(|app, _| app.main_mut().unwrap().open_row("t3"));
+    settle(&mut runtime);
+    older_list(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    runtime.update(|app, _| app.main_mut().unwrap().open_row("t1"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert_eq!(main_of(&runtime).draft.text, "Light the lamp");
+    assert!(runtime.find("message").is_some());
 }
 
 #[test]
@@ -360,9 +359,9 @@ fn a_side_chat_opens_beside_its_thread_and_never_as_a_thread_of_its_own() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
-        // It had a tab of its own before the list said whose it is.
-        main.open_in_tab("t4");
-        main.open_in_tab("t3");
+        // It was a thread of its own before the list said whose it is.
+        main.open_row("t4");
+        main.open_row("t3");
         let mut view = main.view.clone();
         let mut shell = (*view.shell).clone();
         for row in &mut shell.threads {
@@ -376,11 +375,8 @@ fn a_side_chat_opens_beside_its_thread_and_never_as_a_thread_of_its_own() {
     });
     settle(&mut runtime);
     let titles = ["t1", "t3"].map(|id| title(&runtime, id));
-    assert_eq!(
-        tabs(&runtime),
-        [format!("{}*", titles[0]), format!("[{}]", titles[1])]
-    );
-    runtime.update(|app, _| app.main_mut().unwrap().open_in_tab("t4"));
+    assert_eq!(tabs(&runtime), [format!("[{}]", titles[1])]);
+    runtime.update(|app, _| app.main_mut().unwrap().open_row("t4"));
     settle(&mut runtime);
     assert_eq!(tabs(&runtime), [format!("[{}]", title(&runtime, "t4"))]);
     let side = Surface::Side("t4".to_owned());
@@ -388,12 +384,8 @@ fn a_side_chat_opens_beside_its_thread_and_never_as_a_thread_of_its_own() {
     // It closes first, then the thread's tab.
     press(&mut runtime, 'w', false);
     assert_eq!(main_of(&runtime).surface(), None);
-    assert_eq!(
-        tabs(&runtime),
-        [format!("[{}]", titles[0]), titles[1].clone()]
-    );
-    press(&mut runtime, 'w', false);
-    assert_eq!(tabs(&runtime), [format!("[{}]", titles[1])]);
+    assert_eq!(tabs(&runtime), [format!("[{}]", titles[0])]);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
 }
 
 #[test]
@@ -438,29 +430,39 @@ fn the_tabs_are_there_after_a_restart() {
     let home = Home::new();
     let (server, store) = three_threads(&tokio, &home);
     let mut runtime = start(&store);
-    runtime.update(|app, _| {
-        let main = app.main_mut().unwrap();
-        for thread in ["one", "two", "three"] {
-            main.open_in_tab(thread);
+    let act = |runtime: &mut Runtime<App>, act: &dyn Fn(&mut talia_native::app::Main)| {
+        runtime.update(|app, _| act(app.main_mut().unwrap()));
+        runtime.frame(FRAME);
+    };
+    act(&mut runtime, &|main| {
+        main.open_row("two");
+        for path in ["a.rs", "b.rs"] {
+            main.open_surface(Surface::File(path.to_owned()));
         }
-        let pane = main.tab_pane().unwrap();
-        let first = { pane.tabs.iter() }.find(|tab| main.tab_name(tab).title == "First");
-        let first = first.unwrap().id.clone();
-        main.close_tab(&first);
-        main.open_thread("two");
+        // One becomes a tab, the other stays in the panel.
+        let tab = main.tab_pane().and_then(|pane| pane.active.clone());
+        main.move_windows(&[tab.unwrap()], Where::Tabs);
     });
-    runtime.frame(FRAME);
-    let before = tabs(&runtime);
-    assert!(before.contains(&"[Second]".to_owned()), "{before:?}");
+    let two = crate::drag::order(&runtime);
+    assert_eq!(two, "two file:b.rs*! | file:a.rs*");
+    act(&mut runtime, &|main| main.open_row("one"));
+    assert_eq!(crate::drag::order(&runtime), "one*!");
     drop(runtime);
 
     let mut runtime = start(&store);
-    assert_eq!(tabs(&runtime), before);
-    assert_eq!(main_of(&runtime).thread_id(), Some("two"));
-    // Also the one that was closed.
+    assert_eq!(crate::drag::order(&runtime), "one*!");
+    act(&mut runtime, &|main| main.open_row("two"));
+    assert_eq!(crate::drag::order(&runtime), two);
+    // Also one that was closed.
+    act(&mut runtime, &|main| {
+        main.close_shown_tab();
+    });
+    assert_eq!(crate::drag::order(&runtime), "two*! | file:a.rs*");
+    drop(runtime);
+    let mut runtime = start(&store);
     press(&mut runtime, 't', true);
-    assert_eq!(tabs(&runtime).len(), before.len() + 1);
-    assert_eq!(main_of(&runtime).thread_id(), Some("one"));
+    let back = crate::drag::order(&runtime);
+    assert!(back.contains("file:b.rs*!"), "{back}");
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -507,10 +509,21 @@ fn terminals_are_there_after_a_restart_also_those_put_away() {
     tokio.block_on(server.kill());
 }
 
-/// A thread that goes elsewhere takes its tab along, and the page in front goes on as it was.
+/// A thread that goes elsewhere takes its side along, and the page in front goes on as it was.
 #[test]
-fn a_page_is_still_followed_after_the_tab_of_a_thread_that_went() {
+fn a_page_is_still_followed_after_the_side_of_a_thread_that_went() {
     let mut runtime = scene("workflows");
+    let page = main_of(&runtime).pane();
+    let own = main_of(&runtime).tab_pane().and_then(|pane| pane.talk());
+    let own = own.expect("its thread").thread.clone();
+    let other = if own == "t3" { "t4" } else { "t3" };
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        main.open_to_side(other);
+        main.focus_pane(page);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
     let follows = |runtime: &Runtime<App>| {
         let mut open = BTreeSet::new();
         for action in actions(runtime) {
@@ -531,13 +544,7 @@ fn a_page_is_still_followed_after_the_tab_of_a_thread_that_went() {
     let mut shell = (*main.view.shell).clone();
     // The page has none itself.
     assert_eq!(main.thread_id(), None);
-    let pane = main.tab_pane().expect("tabs");
-    let mut threads = { pane.tabs.iter() }.filter_map(|tab| match &tab.content {
-        Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
-        _ => None,
-    });
-    let open = threads.next().expect("a thread's tab");
-    shell.threads.retain(|row| row.id != open);
+    shell.threads.retain(|row| row.id != other);
     let mut view = main.view.clone();
     view.shell = Arc::new(shell);
     runtime.update(|app, tx| app.main_mut().expect("main").show(view, tx));
@@ -579,9 +586,8 @@ fn the_menu_of_a_files_tab_copies_its_path() {
     let order = [
         "Keep open",
         "Copy path",
-        "Split right",
-        "Split down",
-        "Move to a new column",
+        "Move to tab",
+        "Move below the chat",
         "Fill the window",
         "Close",
         "Close others",
@@ -600,6 +606,17 @@ fn a_side_chats_tab_opens_it_in_the_main_view() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == "t4") {
+            let row = Arc::make_mut(row);
+            (row.kin.parent, row.kin.side_chat) = (Some("t1".to_owned()), true);
+        }
+        view.shell = shell.into();
+        main.show_at_once(view);
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
         main.open_surface(Surface::Side("t4".to_owned()));
     });
     settle(&mut runtime);
@@ -614,6 +631,57 @@ fn a_side_chats_tab_opens_it_in_the_main_view() {
     assert_eq!(main_of(&runtime).surface(), None);
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert_eq!(tabs(&runtime).len(), count);
+    // The next list of threads leaves it there.
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        view.shell = (*view.shell).clone().into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+
+    // With a window of its own, which is there after the next list too, and gone back to.
+    let again = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().unwrap();
+            let mut view = main.view.clone();
+            view.shell = (*view.shell).clone().into();
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    let has = |runtime: &Runtime<App>, key: &str| {
+        let layout = main_of(runtime).layout().unwrap();
+        let there = layout.tabs().find(|tab| tab.content.key().contains(key));
+        there.map(|tab| tab.id.clone())
+    };
+    runtime.update(|app, _| app.main_mut().unwrap().new_terminal());
+    settle(&mut runtime);
+    again(&mut runtime);
+    assert!(has(&runtime, "terminal:").is_some());
+    let chat = |runtime: &Runtime<App>| {
+        let layout = main_of(runtime).layout().unwrap();
+        let mut tabs = layout.tabs();
+        let chat = tabs.find(|tab| {
+            matches!(tab.content, talia_native_client::tabs::Content::Chat(_))
+                && tab.content.thread().is_some_and(|one| one.thread == "t4")
+        });
+        chat.map(|tab| tab.id.clone())
+    };
+    let own = chat(&runtime).expect("its conversation");
+    runtime.update({
+        let own = own.clone();
+        move |app, _| app.main_mut().unwrap().show_tab(&own)
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    // The person works on the other side.
+    runtime.update(|app, _| app.main_mut().unwrap().open_to_side("t2"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
+    again(&mut runtime);
+    assert_eq!(chat(&runtime), Some(own));
 }
 
 #[test]

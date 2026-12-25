@@ -27,7 +27,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main, PaneId};
 use crate::dialogs;
 use crate::field::Menu;
-use crate::look::{COLUMN_PAD, Look, TINY};
+use crate::look::{Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
@@ -297,8 +297,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     col()
         .key("under")
         .items_center()
-        .pl(COLUMN_PAD)
-        .pr(COLUMN_PAD + 8.0)
+        .pl(main.lane_pad())
+        .pr(main.lane_pad() + 8.0)
         .pb(18.0)
         .pt(6.0)
         .children(dictation_view::level(look, main, app.now).map(|line| line.max_w(look.column)))

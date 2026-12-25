@@ -18,6 +18,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server, call};
 
+use crate::beside::panel_to_tabs;
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
@@ -334,9 +335,12 @@ fn a_linked_tab_beside_the_shown_server_shows_its_rows() {
     });
     let mut two = two.put_side_by_side();
     let first = two.ids[A].clone();
+    two.click(B, "message");
     two.change(B, |main| {
         main.open_linked_thread(&first, "far", "Tower", None);
+        panel_to_tabs(main);
     });
+    two.click(A, "message");
     two.until("the rows of the linked thread", |two| {
         let mut elements = two.runtime.elements().into_iter();
         elements.any(|one| {
@@ -399,6 +403,8 @@ fn a_file_and_a_shell_are_those_of_the_panes_server() {
         two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::File("notes.txt".to_owned()));
+            // The side panel is of one thread alone.
+            panel_to_tabs(main);
         });
     }
     two.until("both editors", |two| {
@@ -833,6 +839,33 @@ fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
     assert!(read(&runtime), "its rows are gone");
 }
 
+/// What fills the window hides the other server's conversation; shown again, it is where it was.
+#[test]
+fn a_conversation_beside_one_that_fills_the_window_keeps_its_place() {
+    let mut runtime = crate::scene("two-servers-turns");
+    keyboard_to(&mut runtime, "env-tower");
+    let end = runtime.state.main().expect("one").current_turn();
+    // Up over the conversation at the right.
+    runtime.wheel(1000.0, 400.0, 6_000.0);
+    settle(&mut runtime);
+    let left = runtime.state.main().expect("one").current_turn();
+    assert!(left.is_some() && left < end, "{left:?} {end:?}");
+    keyboard_to(&mut runtime, "env-desk");
+    // Not `click`, which first ends every movement and so goes to the end of what streams.
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        let (x, y) = runtime.find(key).expect("a button");
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    press(&mut runtime, "panel-toggle");
+    for _ in 0..2 {
+        press(&mut runtime, "panel-fill");
+    }
+    keyboard_to(&mut runtime, "env-tower");
+    assert_eq!(runtime.state.main().expect("one").current_turn(), left);
+}
+
 /// A menu that is open when the keyboard goes to the other server is not there again when it
 /// comes back.
 #[test]
@@ -1159,9 +1192,9 @@ fn a_commit_and_a_push_are_of_the_checkout_of_the_server_with_the_keyboard() {
     two.end();
 }
 
-/// A page has one tab on the window: opened on another server it shows that one's.
+/// A page is a tab of the thread it was opened for: each side has its own server's.
 #[test]
-fn a_page_is_one_tab_of_the_server_it_was_opened_on_last() {
+fn a_page_of_each_side_is_its_own_servers() {
     let mut two = Two::side_by_side();
     for at in [A, B] {
         two.click(at, "message");
@@ -1172,7 +1205,7 @@ fn a_page_is_one_tab_of_the_server_it_was_opened_on_last() {
     }
     let layout = two.of(B).and_then(Main::layout).expect("tabs");
     let pages = { layout.tabs() }.filter(|tab| matches!(tab.content, Content::Page { .. }));
-    assert_eq!(pages.count(), 1);
+    assert_eq!(pages.count(), 2);
     two.click(B, "pull-search");
     two.types("lamp");
     assert_eq!(two.of(B).expect("a server").pulls.search.text, "lamp");
@@ -1180,7 +1213,7 @@ fn a_page_is_one_tab_of_the_server_it_was_opened_on_last() {
 }
 
 /// The row of tabs, its panes and what stands beside a thread are the window's: a thread of
-/// another server is opened among them, and its tab leads back to where it was.
+/// another server is opened beside them, and its tab leads back to where it was.
 #[test]
 fn one_row_has_the_threads_of_both() {
     let mut two = Two::new();
@@ -1199,8 +1232,8 @@ fn one_row_has_the_threads_of_both() {
             .expect("a tab")
             .id
             .clone();
-        main.keep_tab(&tab);
-        main.split_tab(&tab, Direction::Right);
+        // A side with nothing in it yet, which has the keyboard.
+        main.new_pane(Direction::Right);
         tab
     });
     settle(&mut two.runtime);
@@ -1236,25 +1269,6 @@ fn one_row_has_the_threads_of_both() {
     two.end();
 }
 
-/// The first server's thread in a tab beside that of the second, and both threads kept.
-fn in_one_pane() -> Two {
-    let mut two = Two::new();
-    let keep = |main: &mut Main| {
-        let tab = { main.layout().and_then(Layout::tab) }.map(|tab| tab.id.clone());
-        main.keep_tab(&tab.expect("a tab"));
-    };
-    two.change(B, keep);
-    until(&mut two.runtime, "the row", |runtime| {
-        runtime.find("one/card").is_some()
-    });
-    two.runtime.click("one/card");
-    two.until("the thread of the first", |two| {
-        two.front() == A && two.find(A, "message").is_some()
-    });
-    two.change(A, keep);
-    two
-}
-
 /// The tab of the other server's thread is pressed, or comes forward when the one before it is
 /// closed: it is gone to, and no tab is made for its thread on the server that was left.
 #[test]
@@ -1266,7 +1280,7 @@ fn going_to_a_tab_of_the_other_server_makes_none_on_the_one_that_is_left() {
             .collect()
     };
     for closes in [false, true] {
-        let mut two = in_one_pane();
+        let mut two = Two::side_by_side();
         let before = tabs(&two);
         let of = |at: usize| {
             let mut of_server = before
@@ -1338,7 +1352,7 @@ fn a_press_takes_the_keyboard_from_the_tab_of_a_server_that_is_not_there() {
 /// a person is typing in, not in its place.
 #[test]
 fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
-    let mut two = in_one_pane();
+    let mut two = Two::side_by_side();
     two.click(A, "message");
     two.types("on");
     let there = two.ids[B].clone();
@@ -1356,7 +1370,7 @@ fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
     two.types("e");
     assert_eq!((two.front(), &*two.draft(A)), (A, "one"));
     assert_eq!(two.of(A).and_then(Main::thread_id), Some("one"));
-    assert_eq!(tabs(&two), before + 1);
+    assert_eq!(tabs(&two), before);
     two.end();
 }
 
@@ -1364,7 +1378,7 @@ fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
 /// thread of the other server that comes in its place.
 #[test]
 fn a_thread_that_goes_gives_its_keys_to_no_thread_of_another_server() {
-    let mut two = in_one_pane();
+    let mut two = Two::side_by_side();
     two.click(A, "message");
     two.types("for one");
     let server_session = &two.sessions[A];
@@ -1890,7 +1904,7 @@ fn chats(runtime: &Runtime<App>) -> Vec<(String, String)> {
     layout.tabs().filter_map(chat).collect()
 }
 
-/// "Desk", with a thread in a tab that stays and "Tower" beside it. The thread moved to "Tower".
+/// A thread of "Desk" moved to "Tower".
 fn moved_away(runtime: &mut Runtime<App>) {
     let desk = runtime.state.screen_of_mut("env-desk").expect("Desk");
     let shell = Arc::make_mut(&mut desk.view.shell);
@@ -1925,14 +1939,19 @@ fn a_moved_thread_stays_closed_and_the_copy_that_was_left_shows() {
             let mut runtime = crate::scene("two-servers");
             runtime.update(|app, _| {
                 let desk = app.screen_of_mut("env-desk").expect("Desk");
-                desk.open_in_tab("t1");
+                desk.open_thread("t1");
             });
             settle(&mut runtime);
             if followed {
                 moved_away(&mut runtime);
             } else {
                 // As after a restart: both are open, and nobody knows that one was followed.
-                runtime.update(|app, tx| app.open_moved("env-tower", "t4", tx));
+                runtime.update(|app, tx| {
+                    let tower = app.screen_of_mut("env-tower").expect("Tower");
+                    tower.open_thread("t4");
+                    app.open_moved("env-tower", "t4", tx);
+                });
+                assert_eq!(chats(&runtime).len(), 2);
                 settle(&mut runtime);
                 moved_away(&mut runtime);
             }
@@ -1964,16 +1983,19 @@ fn a_moved_thread_stays_closed_and_the_copy_that_was_left_shows() {
             }
             turns(&mut runtime);
             assert!(!chats(&runtime).contains(&there("t4")), "{what}");
-            assert_eq!(front(&runtime).as_deref(), Some("env-desk"), "{what}");
-            let shown = runtime.state.main().and_then(Main::thread_id);
-            assert_eq!(shown, Some("t1"), "{what}");
+            // One that was followed came in the place of the copy, not beside it.
+            if !followed {
+                assert_eq!(front(&runtime).as_deref(), Some("env-desk"), "{what}");
+                let shown = runtime.state.main().and_then(Main::thread_id);
+                assert_eq!(shown, Some("t1"), "{what}");
+            }
 
             // Chosen again, it takes the person after it again.
-            runtime.update(|app, _| {
-                let main = app.main_mut().expect("main");
+            runtime.update(|app, tx| {
                 if followed {
-                    main.open_thread("t1");
+                    app.open_moved("env-desk", "t1", tx);
                 } else {
+                    let main = app.main_mut().expect("main");
                     main.open_beside("t1", Direction::Right);
                 }
             });

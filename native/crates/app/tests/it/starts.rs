@@ -1620,7 +1620,13 @@ fn a_new_threads_diff_lists_the_changes_on_the_real_server() {
 #[test]
 fn the_new_tab_page_offers_a_thread_without_a_project() {
     let mut runtime = scene("tools");
-    crate::beside::new_tab(&mut runtime);
+    // A side with no thread in it yet: a new tab of a thread offers that thread's own.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.new_pane(talia_native_client::tabs::Direction::Right);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("new-tab-list").is_some());
     assert!(runtime.find("start-none").is_none());
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {

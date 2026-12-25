@@ -40,6 +40,10 @@ struct Inner {
     read: Cell<bool>,
     filled: RefCell<HashSet<String>>,
     picked: RefCell<Picked>,
+    /// A press goes to another pane just now ([`Row::press`]), and the side panel is still to
+    /// follow it.
+    pressed: Cell<bool>,
+    follows: Cell<bool>,
     came: RefCell<Came>,
     drawn: Drawn,
 }
@@ -78,8 +82,23 @@ impl Row {
                 let there = |server: &str| known.iter().any(|one| one == server);
                 opened.forget(|server| server != current && !there(server), ids);
             }
+            // As a version that let threads be tabs of one pane left it.
+            opened.settle(ids);
             self.put(opened);
         }
+    }
+
+    /// While `run` gives the keyboard to the pane that is pressed the side panel stays as it is:
+    /// what is under the pointer does not move away before the button is let go.
+    pub(super) fn press<T>(&self, run: impl FnOnce() -> T) -> T {
+        let count = self.0.count.get();
+        self.0.pressed.set(true);
+        let result = run();
+        self.0.pressed.set(false);
+        if self.0.count.get() != count {
+            self.0.follows.set(true);
+        }
+        result
     }
 
     fn put(&self, opened: Opened) {
@@ -188,12 +207,25 @@ impl Main {
         self.tabs.row.0.filled.borrow().contains(key)
     }
 
-    pub(super) fn set_fills(&self, key: String, filled: bool) {
-        let mut all = self.tabs.row.0.filled.borrow_mut();
-        if filled {
-            all.insert(key);
+    /// What that hides or shows again of another server is followed there
+    /// ([`Main::follow_row`]), as every change of the row is: its conversation is to come back
+    /// where it was read.
+    pub(super) fn set_fills(&mut self, key: String, filled: bool) {
+        self.take_row();
+        let row = self.tabs.row.clone();
+        let mut all = row.0.filled.borrow_mut();
+        let changed = if filled {
+            all.insert(key)
         } else {
-            all.remove(&key);
+            all.remove(&key)
+        };
+        if changed {
+            let before = row.0.count.get();
+            row.0.count.set(before + 1);
+            self.tabs.seen = before + 1;
+            if self.tabs.synced == before {
+                self.tabs.synced = before + 1;
+            }
         }
     }
 
@@ -203,6 +235,21 @@ impl Main {
 }
 
 impl Main {
+    pub(super) fn holds_panel(&self) -> bool {
+        self.tabs.row.0.pressed.get()
+    }
+
+    /// The press is over: the side panel follows to the thread that was gone to.
+    fn follow_press(&mut self) -> bool {
+        if !self.tabs.row.0.follows.replace(false) {
+            return false;
+        }
+        self.arrange_with(|_, _, _| ());
+        self.follow_turned();
+        self.follow_drawn_pages();
+        true
+    }
+
     /// The server of a tab, where that is known.
     #[must_use]
     pub fn server_of<'a>(&'a self, tab: &'a Tab) -> Option<&'a str> {
@@ -406,7 +453,8 @@ impl Main {
             return;
         }
         match self.first_to_open() {
-            Some(first) => self.open_thread(&first),
+            // Nobody chose this one either.
+            Some(first) => self.choosing_nothing(|main| main.open_thread(&first)),
             None => self.new_tab(),
         }
     }
@@ -649,10 +697,20 @@ impl Main {
     }
 }
 
+/// The end of a press is looked for ([`Main::follow_press`]).
+pub(super) const PRESSED: rune::WakeKey = rune::WakeKey::new(271);
+
 /// The keyboard goes to what is in front now, after a server without it was given it by something
 /// that a person did on another one.
 pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
-    let went = app.settle_tabs();
+    let waits = app.main().is_some_and(|main| main.tabs.row.0.follows.get());
+    let followed = if waits && tx.pressing() {
+        tx.wake_at_unix_key(PRESSED, app.time() + 40);
+        false
+    } else {
+        waits && app.main_mut().is_some_and(Main::follow_press)
+    };
+    let went = app.settle_tabs() | followed;
     let mut passes = false;
     let shown = match &app.screen {
         Screen::Main(main) => Some(&**main),

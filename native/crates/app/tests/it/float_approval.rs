@@ -10,8 +10,9 @@ use talia_native::scenes;
 
 use crate::{FRAME, scene_in, settle};
 
-const SIZES: [(f32, f32); 4] = [
+const SIZES: [(f32, f32); 5] = [
     (1000.0, 700.0),
+    (1120.0, 800.0),
     (1280.0, 800.0),
     (1440.0, 900.0),
     (1920.0, 1080.0),
@@ -346,11 +347,24 @@ fn a_link_s_card_keeps_a_press_from_approve() {
     });
 }
 
+/// It hangs beside the conversation, whose buttons end before it: no press on it can reach one.
 #[test]
-fn an_issue_s_card_keeps_a_press_from_approve() {
-    over_approve("issue-card-card", |size| {
-        card_of("issue-hover", "issue-card-card", size)
-    });
+fn an_issue_s_card_hangs_clear_of_approve() {
+    let mut made = 0;
+    for size in SIZES {
+        let Some(runtime) = card_of("issue-hover", "issue-card-card", size) else {
+            continue;
+        };
+        let [left, ..] = found(&runtime, "issue-card-card").expect("the card").rect;
+        let buttons = runtime.elements().into_iter();
+        for one in buttons.filter(|one| one.key.as_deref() == Some("approve")) {
+            let [x, _, wide, _] = one.rect;
+            let at = places(&runtime, "issue-card-card", "approve");
+            assert!(x + wide <= left, "{size:?}: {at}");
+            made += 1;
+        }
+    }
+    assert!(made > 0, "no card beside an Approve");
 }
 
 /// This card lies over its own list, where a press asks for another pull request.

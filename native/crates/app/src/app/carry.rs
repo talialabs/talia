@@ -313,18 +313,19 @@ impl Main {
 
     /// The "+" of the pane.
     pub fn carry_new_tab(&mut self) {
-        let context = self.thread_id().map(|id| self.target(id));
-        let content = self.with_ids(|_, ids| Content::launcher(context, ids));
+        // It is of the thread it is let go at, or of none.
+        let content = self.with_ids(|_, ids| Content::launcher(None, ids));
         self.carry(Load::New(content, self.place.clone()));
     }
 
-    /// A page from the foot of the list. Its tab is moved, if it has one.
+    /// A page from the foot of the list, for the thread it is let go at.
     pub fn carry_page(&mut self, page: Page) {
-        let there = self.page_tab(page).map(|(_, content)| content);
-        let Some(content) = there.or_else(|| Some(Content::page(page.kind()?, &[]))) else {
-            return;
-        };
-        self.carry(Load::New(content, self.place.clone()));
+        if let Some(kind) = page.kind() {
+            self.carry(Load::New(
+                super::pages::every_project(kind),
+                self.place.clone(),
+            ));
+        }
     }
 
     pub fn carry_thread(&mut self, thread: &str) {
@@ -403,7 +404,7 @@ impl Main {
         let dragged = carried.load.dragged();
         let over = { self.panes_frame() }
             .and_then(|all| under(x, y, &self.pane_frames(), all, dragged))
-            .filter(|over| { self.layout() }.is_some_and(|layout| layout.is_useful(dragged, over)));
+            .and_then(|over| self.layout()?.rests(dragged, &over));
         if let Some(carried) = &mut self.drag.carried {
             carried.at = [x, y];
             carried.field = None;
@@ -441,7 +442,9 @@ impl Main {
         let Some(over) = carried.over else {
             return false;
         };
-        self.rearrange(|layout, ids| layout.drop(carried.load.dragged(), &over, ids));
+        self.rearrange_with(|companions, layout, ids| {
+            layout.let_go(carried.load.dragged(), &over, companions.below_share(), ids);
+        });
         if carried.load.is_row() {
             self.front_chosen();
         }
@@ -482,6 +485,22 @@ impl Main {
         drag.carried = drag.carried.take_if(stays);
         drag.scrolled
             .retain(|pane, _| now.find_pane(pane).is_some());
+    }
+
+    /// A thread, or an empty side, is on its way, and no window of a thread.
+    pub(crate) fn carries_side(&self) -> bool {
+        let tab = self.carried_tab();
+        tab.is_some_and(
+            |tab| match (&tab.content, self.carried().map(|one| &one.load)) {
+                (Content::Chat(_), _) => true,
+                (content, Some(Load::New(..))) => content.is_launcher(),
+                _ => false,
+            },
+        )
+    }
+
+    pub(crate) fn is_panel_place(&self, pane: &str) -> bool {
+        self.layout().is_some_and(|layout| layout.is_panel(pane))
     }
 
     /// The tab that is drawn at the pointer.

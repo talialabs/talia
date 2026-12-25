@@ -80,6 +80,7 @@ mod comment_help_view;
 pub mod compaction;
 pub mod composer;
 mod context_handoff_view;
+mod corner_view;
 mod delete_dialog;
 mod deliveries_view;
 mod details_card_scenes;
@@ -768,10 +769,14 @@ impl Columns {
                         let beside = beside == Some(id);
                         let taken = if beside && split { panel::WIDTH } else { 0.0 };
                         let narrow = narrow || beside && split && wide - taken < NARROW;
+                        // All of it stands as near to the sides as in a narrow pane.
+                        main.conversation_is(0.0);
                         new_thread::view(app, cx, main, draft, dark, narrow, wide - taken)
                     } else {
                         let beside = beside == Some(id);
-                        let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
+                        let details = if beside && split { panel::WIDTH } else { 0.0 };
+                        let narrow = wide - details < NARROW;
+                        main.conversation_is(wide - details);
                         thread::view(app, cx, main, dark, beside, narrow)
                     };
                     let shown = pane_view::own(id, shown.pr(0.0).pb(0.0));
@@ -963,11 +968,15 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     for (server, each) in app.on_screen(main) {
         each.drawn_still(cx.is_reduced_motion());
         each.card_inline.set(inline);
-        // Where the card has no column of its own, its button lies over the last strip's end.
-        let column = inline && !hidden;
+        // Where the card has no column of its own, the buttons lie over the last strip's end.
+        let column = inline && !hidden && talk.is_some();
         let has_corner = matches!(&corner, Some(Shown::Open(of, ..)) if *of == server);
-        each.card_corner
-            .set(!column && talk.is_some() && has_corner);
+        let room = if has_corner && !column {
+            corner_view::room(main)
+        } else {
+            0.0
+        };
+        each.corner_room.set(room);
     }
     let beside = talk.filter(|_| inline && !hidden);
     let details = beside.is_some();
@@ -1108,7 +1117,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .child(under(if details { thread.pr(0.0) } else { thread }))
         .children(beside.filter(|_| alone).and_then(card).map(under))
         .children(floating.into_iter().flatten().map(under))
-        .children(talk.map(|_| under(panel::toggle(look, width, expanded))))
+        .children(corner_view::buttons(look, main, width, expanded).map(under))
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())

@@ -160,12 +160,9 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     });
     settle(&mut runtime);
     assert_eq!(beside::tabs(&runtime), ["file:src/lamp.rs"]);
-    // Too narrow for both: the tree comes in place of the file.
-    assert!(runtime.find("src/lamp.rs").is_none());
-    click(&mut runtime, "file-back");
+    // The side panel is wide enough for both: the tree stays beside the file.
     assert!(runtime.find("src/lamp.rs").is_some());
-    click(&mut runtime, "file-back");
-    assert!(runtime.find("src/lamp.rs").is_none());
+    assert!(runtime.find("file-back").is_none());
 }
 
 #[test]
@@ -180,7 +177,6 @@ fn refresh_reads_the_picture_that_is_open_again_and_waits_for_the_answer() {
     });
     settle(&mut runtime);
     assert_eq!(pictures(&runtime), before + 1);
-    click(&mut runtime, "file-back");
     // The folders are read again since the scene's change; all of it is here now.
     let folders = asked(&runtime, "projects.listEntries");
     runtime.update(move |app, _| {
@@ -774,4 +770,27 @@ fn a_file_follows_the_setting_word_wrap() {
     });
     settle(&mut runtime);
     assert!(shows(&runtime, "Enable word wrap"));
+}
+
+/// In a side pane as it opens the tree stands beside the file, and its edge moves by the keys.
+#[test]
+fn the_tree_stands_beside_the_file_and_is_made_wider() {
+    let mut runtime = reading();
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [file, tree] = ["file-preview", "file-explorer-pane"].map(|key| rect(&runtime, key));
+    assert!(
+        file[2] >= 250.0 && file[0] + file[2] <= tree[0] + 1.0,
+        "{file:?} {tree:?}"
+    );
+    assert!((file[1] - tree[1]).abs() < 1.0, "{file:?} {tree:?}");
+    runtime.update(|_, tx| tx.focus("file-explorer-edge", true));
+    settle(&mut runtime);
+    press(&mut runtime, Key::Home);
+    assert!((rect(&runtime, "file-explorer-pane")[2] - 160.0).abs() < 1.0);
+    press(&mut runtime, Key::Left);
+    assert!((rect(&runtime, "file-explorer-pane")[2] - 176.0).abs() < 1.0);
 }

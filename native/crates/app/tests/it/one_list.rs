@@ -855,7 +855,7 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
 
     let shown_tab = |runtime: &Runtime<App>| {
         let main = runtime.state.main()?;
-        main.tab_pane()?.active.clone()
+        Some(main.tab_pane()?.shown()?.content.key())
     };
     draft_with(&mut runtime, "Written on the second");
     let tab = shown_tab(&runtime);
@@ -1266,7 +1266,8 @@ fn back_and_forward_go_through_the_places_of_every_server() {
     assert!(!runtime.state.main().expect("shown").can_go(false));
 
     // A server that is removed takes its places with it.
-    goes(&mut runtime, "one/card", "first", "one");
+    goes(&mut runtime, "one/card", "first", "Pulls");
+    crate::beside::open_conversation(&mut runtime);
     assert!(runtime.state.main().expect("shown").can_go(true));
     crate::machines::forget(&mut runtime, &id_b);
     assert!(runtime.state.machines.parked(&id_b).is_none());

@@ -16,7 +16,6 @@ use talia_native_client::timeline::Row;
 use talia_native_client::workflows::tool;
 use talia_native_testing::{Home, Server};
 
-use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene};
 
@@ -291,7 +290,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let child = child.expect("the thread of the subagent");
 
     // From the panel "Subagents" it opens beside the thread, and leads back there.
-    beside::new_tab(&mut runtime);
+    runtime.click("panel-toggle");
+    runtime.frame(FRAME);
     runtime.click("open:a");
     runtime.frame(FRAME);
     let line = format!("subagent-open:thread:{child}");

@@ -93,7 +93,9 @@ impl Place {
     fn is(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Thread(one), Self::Thread(other)) => one == other,
-            (Self::Page(one, _), Self::Page(other, _)) => one == other,
+            (Self::Page(one, of), Self::Page(other, by)) => {
+                one == other && of.thread() == by.thread()
+            }
             _ => false,
         }
     }
@@ -160,9 +162,20 @@ impl Main {
         });
     }
 
-    /// In a terminal's pane: that of its thread's conversation, where another thread is opened.
+    /// In a pane with a window of a thread, such as the side panel: the one with its conversation,
+    /// where another thread is opened.
     pub(super) fn other_talk(&self) -> Option<PaneId> {
-        self.pane_of(&self.held()?.thread)
+        let thread = self.panel_thread()?;
+        let own = |pane: &PaneId| *pane != self.pane();
+        let side = || {
+            let side = self.layout()?.side_of(&thread)?;
+            self.pane_at(&side.id)
+        };
+        let held = self.held().is_some() || self.is_side_pane();
+        self.pane_of(&thread.thread)
+            .filter(|_| held)
+            .or_else(side)
+            .filter(own)
     }
 
     /// Runs what takes the user somewhere else: the way back leads to where they were.

@@ -734,9 +734,10 @@ fn what_stands_beside_fills_the_window_by_key_and_goes_back_as_it_was() {
     // Nothing stands beside: it is opened and fills, and goes away with the next press.
     f(&mut runtime, 8);
     assert!(filled(&runtime));
-    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert!(runtime.find("open:t").is_some(), "it offers what to open");
     f(&mut runtime, 8);
     assert!(!filled(&runtime));
+    assert!(runtime.find("open:t").is_none());
     assert_eq!(columns(&runtime), 1);
     assert_eq!(main_of(&runtime).surface(), None);
     // What the user had open stays open, and the keyboard is where it was.

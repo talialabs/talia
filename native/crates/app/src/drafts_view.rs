@@ -145,8 +145,7 @@ fn one(
             composer::focus_shown(app, tx);
         })
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
-            app.open_there(&of_tab, tx, |main| main.open_in_tab(&tab));
-            composer::focus_shown(app, tx);
+            app.open_row_aside(&of_tab, &tab, tx);
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app.row_menu_on(&of_menu, |main, _| main.open_draft_row_menu(&menu, at));

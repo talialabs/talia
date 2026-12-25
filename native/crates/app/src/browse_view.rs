@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, PointerPress, ScrollSpec, Span,
-    TextEdit, Tx, col, el, icon, row, text,
+    Color, Cursor, Drag, El, GrowthSpec, Icon, Key, KeyEvent, Phase, PointerEvent, PointerPress,
+    ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Line, Switches};
@@ -34,11 +34,12 @@ const SEARCH_FIELD: &str = "content-search-input";
 
 const ROW: f32 = 26.0;
 const INDENT: f32 = 12.0;
-/// The width of a pane from which the tree stands beside the open file
-/// (`FILE_EXPLORER_SIDE_WIDTH_PX`).
-const SIDE: f32 = 760.0;
-/// How wide the tree beside a file is.
-const BESIDE: f32 = 256.0;
+/// The width of a pane from which the tree stands beside the open file: the least the side pane
+/// has (`FileExplorerPane.tsx`, `usePreviewPanelInlineSize.ts`).
+const SIDE: f32 = 360.0;
+/// How narrow and how wide the tree beside a file can be made, and what the file keeps.
+const TREE: (f32, f32) = (160.0, 560.0);
+const FILE: f32 = 256.0;
 const PICKER_ROW: f32 = 32.0;
 /// How wide the path after a file's name may be: 45% of a row.
 const PICKER_PATH: f32 = 252.0;
@@ -46,6 +47,8 @@ const HIT_ROW: f32 = 28.0;
 
 /// The web app's key of whether the file explorer is beside an open file.
 pub(crate) const EXPLORER_OPEN: &str = "t3code.fileExplorerOpen";
+/// And that of how wide it is.
+pub(crate) const EXPLORER_WIDTH: &str = "t3code.fileExplorerWidth";
 
 fn filter_edit<'a>(app: &'a mut App, folder: &str) -> &'a mut TextEdit {
     let filter = match &mut app.screen {
@@ -547,7 +550,8 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
             .child(head)
             .child(tree(app, main, dark));
     }
-    let file = file_view::view(look, app, main, path, dark, stacked);
+    let head = file_view::head(look, app, main, path, dark, stacked);
+    let file = file_view::view(look, app, main, path, dark);
     // Named alike wherever it stands: what scrolls to a line in it goes by the names.
     let file = col()
         .key("file-preview")
@@ -555,20 +559,68 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
         .min_w(0.0)
         .min_h(0.0)
         .child(file);
-    if stacked || main.browse.explorer_hidden {
-        // In a row as beside the tree, so what it holds is not moved when the tree comes or goes.
-        return row().grow(1.0).min_h(0.0).child(file);
-    }
-    row().grow(1.0).min_h(0.0).child(file).child(
+    let explorer = (!stacked && !main.browse.explorer_hidden).then(|| {
+        // The pane ends short of its column.
+        let most = (wide - 8.0 - FILE).clamp(TREE.0, TREE.1);
+        let width = main.explorer_width().clamp(TREE.0, most);
         col()
             .key("file-explorer-pane")
             .role("complementary")
             .label("File explorer")
-            .w(BESIDE)
+            .w(width)
             .min_h(0.0)
             .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
-            .child(tree(app, main, dark)),
-    )
+            .child(tree(app, main, dark))
+            .child(explorer_edge(look, width, most))
+    });
+    // In a row also without the tree, so what it holds is not moved when the tree comes or goes.
+    let body = row()
+        .key("file-body")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(file)
+        .children(explorer);
+    col().grow(1.0).min_h(0.0).child(head).child(body)
+}
+
+/// The tree's left edge, which is dragged, and moved by the arrow keys while it has the keyboard.
+fn explorer_edge(look: &Look, width: f32, most: f32) -> El {
+    el().key("file-explorer-edge")
+        .role("separator")
+        .label("Resize file explorer")
+        .focusable(true)
+        .absolute(-3.0, 0.0)
+        .w(6.0)
+        .h_full()
+        .paint_order(1)
+        .cursor(Cursor::ResizeColumn)
+        .hover_fill(look.hover)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            let to = |drag: &Drag| (drag.data - drag.dx).clamp(TREE.0, most);
+            match drag.phase {
+                Phase::Down => drag.data = width,
+                Phase::Move => main.size_explorer(to(drag), false),
+                // A press without a drag changes nothing.
+                Phase::Up if drag.dx != 0.0 => main.size_explorer(to(drag), true),
+                Phase::Up => {}
+            }
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let mods = event.mods;
+            let to = match event.key {
+                _ if mods.cmd || mods.ctrl || mods.alt => return false,
+                Key::Left => width + 16.0,
+                Key::Right => width - 16.0,
+                Key::Home => TREE.0,
+                Key::End => most,
+                _ => return false,
+            };
+            if let Some(main) = app.main_mut() {
+                main.size_explorer(to.clamp(TREE.0, most), true);
+            }
+            true
+        })
 }
 
 /// What an entry of a menu does.

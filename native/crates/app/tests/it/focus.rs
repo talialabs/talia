@@ -16,7 +16,7 @@ use talia_native::workflows_scenes;
 use talia_native_client::Action;
 use talia_native_client::events::Author;
 use talia_native_client::shell::ThreadState;
-use talia_native_client::tabs::Direction;
+use talia_native_client::tabs::{Direction, Where};
 use talia_native_client::thread::{Kind, RunStatus};
 
 use crate::panes::{both, main_mut, path_in, press};
@@ -527,9 +527,11 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     let mut runtime = scene("issue-beside");
     let main = main_mut(&mut runtime);
     let link = main.linked_issues().first().cloned().expect("a link");
+    crate::beside::panel_to_tabs(main);
     main.open_beside("t3", Direction::Right);
     let right = main.pane_of("t3").expect("a pane");
     main.in_pane(right, |main| main.open_linked_issue(&link));
+    crate::beside::panel_to_tabs(main);
     let threads = serde_json::json!({"threads": []});
     issues_scenes::answer(main, "issues.linkedThreads", Ok(threads));
     issues_scenes::answer(main, "issues.detail", Ok(issues_scenes::detail()));
@@ -553,7 +555,7 @@ fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
     let left = main.pane();
     main.open_page(Page::Issues);
     let shown = main.tab_pane().and_then(|pane| pane.active.clone());
-    main.split_tab(&shown.expect("the page's tab"), Direction::Right);
+    main.move_windows(&[shown.expect("the page's tab")], Where::Panel);
     let right = main.pane();
     assert_ne!(left, right);
     main.focus_pane(left);
@@ -1095,20 +1097,13 @@ enum Gone {
     Dialog,
     /// The approval is answered in another client.
     Card,
-    /// Another client deletes the thread: its tab goes, and another of the pane is shown.
-    Tab,
-    /// The same, and the pane goes with it.
+    /// Another client deletes the thread: its side goes.
     Pane,
 }
 
 /// Gives the focus to something in the left pane and takes that away.
 fn take_away(runtime: &mut Runtime<App>, gone: Gone) {
     let (left, right) = both(runtime);
-    if matches!(gone, Gone::Tab) {
-        main_mut(runtime).open_in_tab("t4");
-        main_mut(runtime).open_row("t1");
-        settle(runtime);
-    }
     if matches!(gone, Gone::Card) {
         // As a person comes to it without a pointer.
         let mut ways = Vec::new();
@@ -1161,7 +1156,7 @@ fn take_away(runtime: &mut Runtime<App>, gone: Gone) {
             thread.items = items.into();
             main.show_at_once(view);
         }
-        Gone::Tab | Gone::Pane => delete(main_mut(runtime)),
+        Gone::Pane => delete(main_mut(runtime)),
     }
     settle(runtime);
     assert!(!has_caret(runtime, right), "{gone:?}");
@@ -1174,14 +1169,7 @@ fn take_away(runtime: &mut Runtime<App>, gone: Gone) {
 /// Finding 224. Rune gives the focus of what goes away to what comes next in the window.
 #[test]
 fn what_goes_away_in_a_pane_leaves_the_keyboard_to_nothing_in_the_one_beside() {
-    let ways = [
-        Gone::Page,
-        Gone::Menu,
-        Gone::Dialog,
-        Gone::Card,
-        Gone::Tab,
-        Gone::Pane,
-    ];
+    let ways = [Gone::Page, Gone::Menu, Gone::Dialog, Gone::Card, Gone::Pane];
     for gone in ways {
         let mut runtime = scene("beside-streaming");
         if matches!(gone, Gone::Card) {

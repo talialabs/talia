@@ -378,6 +378,17 @@ impl App {
         }
     }
 
+    /// The middle button on a row of the list: beside the open thread, or as a click where there is
+    /// none to stand beside.
+    pub(crate) fn open_row_aside(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        if self.opens_to_the_side(server, thread) {
+            self.open_to_the_side(server, thread, tx);
+        } else {
+            self.open_there(server, tx, |main| main.open_row(thread));
+            crate::composer::focus_shown(self, tx);
+        }
+    }
+
     /// Does something on a server that is connected and shows what came of it, or else what the
     /// server had open last.
     pub(crate) fn show_there(
@@ -475,7 +486,11 @@ impl App {
             .main_with(pane)
             .is_some_and(|main| main.is_hovered(pane))
         {
-            self.keyboard_in(pane, tx);
+            match self.main().map(Main::window_row) {
+                Some(row) => row.press(|| self.keyboard_in(pane, tx)),
+                None => self.keyboard_in(pane, tx),
+            }
+            tx.wake_at_unix_key(super::one_row::PRESSED, self.time() + 40);
             // Who presses in a thread has seen it: the next key is meant for it.
             if let Some(main) = self.main_mut() {
                 main.found_keyboard();

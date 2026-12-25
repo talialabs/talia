@@ -499,7 +499,7 @@ fn a_page_ends_with_its_pane() {
         let tab = main.tab_pane().and_then(|pane| pane.shown());
         let tab = tab.expect("a tab").id.clone();
         // It has the keyboard then, and nothing of the page.
-        main.split_tab(&tab, Direction::Right);
+        main.open_beside("t3", Direction::Right);
         main.close_tab(&tab);
     });
     settle(&mut runtime);

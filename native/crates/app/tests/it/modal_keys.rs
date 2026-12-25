@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native::app::shortcuts::{WAITS_FOR_LISTS, behind_a_dialog};
 use talia_native::app::{App, Main};
 use talia_native::front::Front;
-use talia_native::{SIZE, keys, menu, scenes};
+use talia_native::{keys, menu, scenes};
 use talia_native_client::shortcuts;
 
 use crate::escape::run_a_turn;
@@ -222,6 +222,14 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
     let own = open.contains("file-picker") || open.contains("content-search");
     let takes_all = open.contains(TAKES_ALL);
     let mut before = shown(runtime);
+    // Rows above a scrolled conversation are built one drawing after they come near.
+    for _ in 0..4 {
+        settle(runtime);
+        let now = shown(runtime);
+        if std::mem::replace(&mut before, now) == before {
+            break;
+        }
+    }
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
         if takes_all && (!event.mods.ctrl || command.starts_with("thread.recent.")) {
@@ -249,6 +257,11 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
     }
     wrong
 }
+
+/// Large enough for the whole conversation of a scene beside its panel. Where its first message is
+/// out of sight and a turn begins, Rune stops in a debug build at a quarter of a pixel
+/// (`SnapPhase spun`); it does so at smaller sizes for any conversation.
+const ROOMY: (f32, f32) = (1600.0, 1100.0);
 
 #[derive(Default)]
 struct Found {
@@ -286,7 +299,7 @@ fn sweep(
     };
     let open = || {
         still::forget();
-        let mut runtime = scene_in(screen, SIZE, || scenes::NOW);
+        let mut runtime = scene_in(screen, ROOMY, || scenes::NOW);
         run_a_turn(&mut runtime);
         still::forget();
         runtime

@@ -600,7 +600,7 @@ impl Main {
     }
 
     /// What is opened while this runs does not take the keyboard to its pane.
-    fn behind<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+    pub(super) fn behind<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
         let before = std::mem::replace(&mut self.panes.behind, true);
         let result = run(self);
         self.panes.behind = before;

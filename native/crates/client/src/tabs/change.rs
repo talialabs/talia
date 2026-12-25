@@ -39,6 +39,13 @@ impl Layout {
                 let first = workspace.panes().next().map(|pane| pane.id.clone());
                 workspace.focused = first;
             }
+            let there = |id: &String| {
+                workspace
+                    .columns
+                    .iter()
+                    .any(|column| column.panes.iter().any(|pane| pane.id == *id))
+            };
+            workspace.panel = workspace.panel.take().filter(there);
         }
         let last = self.workspaces.len().saturating_sub(1);
         let focused = self.focused.clone();

@@ -2,13 +2,14 @@
 //! and the rows of a new tab that open them (`SurfaceHost`, `SurfaceLauncher`). Another kind needs
 //! an arm in [`body`] and [`sign`] and, to be opened from a new tab, an [`Opens`] in [`offers`].
 
-use rune::{El, Icon, Key, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use talia_native_client::browser_settings::profiles::{self, Profile};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::{browser_view, diff_panel, icons, keys, tabs_view, terminal_view};
+use crate::palette_view::keycap;
+use crate::{browser_view, composer, diff_panel, icons, keys, tabs_view, terminal_view};
 
 /// What such a pane draws on, which has the keyboard where nothing in it asks for it.
 pub const PANEL: &str = "panel";
@@ -137,10 +138,10 @@ fn offers(main: &Main) -> Vec<Opens> {
             none(),
         );
     }
-    offer(side, 's', &icons::MESSAGES, "Side chat", none());
     offer(true, 'm', &icons::PHONE, "Device", none());
     let subagents = main.has_subagents();
     offer(subagents, 'a', &icons::AGENT, "Subagents", none());
+    offer(side, 's', &icons::MESSAGES, "Side chat", none());
     offers
 }
 
@@ -186,10 +187,57 @@ fn give_keyboard(main: &Main, made: Option<String>, tx: &mut Tx) {
     }
 }
 
-/// Opens it in the place of the new tab.
-fn choose(main: &mut Main, letter: char, tx: &mut Tx) {
-    let made = main.from_launcher(|main| open(main, letter)).flatten();
-    give_keyboard(main, made, tx);
+/// Opens something in the place of the new tab, or with `turned` in the other place: from the tabs
+/// in the side panel, and from there in a tab.
+pub(crate) fn in_launcher(main: &mut Main, turned: bool, open: impl FnOnce(&mut Main)) {
+    match turned.then(|| main.turn_launcher()).flatten() {
+        Some(pane) => {
+            main.in_pane(pane, open);
+        }
+        None => open(main),
+    }
+}
+
+fn choose(main: &mut Main, letter: char, turned: bool, tx: &mut Tx) {
+    in_launcher(main, turned, |main| {
+        let made = main.from_launcher(|main| open(main, letter)).flatten();
+        give_keyboard(main, made, tx);
+    });
+}
+
+/// A row of a new tab: a press opens what it stands for there, and with Shift, or on the button
+/// that comes under the pointer, in the other place. `keys`: what stands at the end otherwise.
+pub(crate) fn opens(
+    look: &Look,
+    main: &Main,
+    row: El,
+    keys: Option<El>,
+    open: impl Fn(&mut App, bool, &mut Tx) + Clone + 'static,
+) -> El {
+    let (plain, turned, button) = (open.clone(), open.clone(), open);
+    let row = row
+        .on_press(move |app: &mut App, tx: &mut Tx| plain(app, false, tx))
+        .on_press_with(Mods::SHIFT, move |app: &mut App, tx: &mut Tx| {
+            turned(app, true, tx);
+        });
+    let (sign, words) = if main.is_side_pane() {
+        (&icons::APP_WINDOW, "Open in a tab (Shift)")
+    } else {
+        (&icons::PANEL_RIGHT, "Open in the side panel (Shift)")
+    };
+    let button = el()
+        .key("other-place")
+        .role("button")
+        .label(words)
+        .help(words)
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .group_opacity(0.0, 1.0)
+        .hover_fill(look.card)
+        .on_press(move |app: &mut App, tx: &mut Tx| button(app, true, tx))
+        .child(icon(sign, 14.0).color(look.muted));
+    row.hover_group().child(button).children(keys)
 }
 
 /// The least room for two columns (`SurfaceLauncherGrid`).
@@ -266,39 +314,12 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
         .map(|line| line.iter().map(|one| one.letter).collect())
         .collect();
     let mut cells = offers.into_iter().map(|one| {
-        let letter = one.letter;
-        let label = format!("{} {}", one.title, one.detail);
-        row()
-            .key(format!("open:{letter}"))
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .label(label.trim_end().to_owned())
+        let letter = one.letter.to_ascii_uppercase().to_string();
+        let letter = text(letter).font(TINY).color(look.muted);
+        cell(look, main, one, letter)
             .h(34.0)
             .grow(1.0)
             .flex_basis(0.0)
-            .min_w(0.0)
-            .px(10.0)
-            .gap(10.0)
-            .radius(8.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    choose(main, letter, tx);
-                }
-            })
-            .child(icon(one.sign, 16.0).color(look.muted))
-            .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
-            .child(el().grow(1.0))
-            .children(
-                (!one.detail.is_empty()).then(|| text(one.detail).font(TINY).color(look.muted)),
-            )
-            .child(
-                text(letter.to_ascii_uppercase().to_string())
-                    .font(TINY)
-                    .color(look.muted),
-            )
     });
     let (mut rows, mut keys) = (Vec::new(), Vec::new());
     for letters in lines {
@@ -313,7 +334,7 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
         keys.push(letters.iter().map(|one| format!("open:{one}")).collect());
         // Under the line of "Browser", over the whole width.
         if letters.contains(&'b') {
-            for (key, line) in in_profile(look, &profiles, listed) {
+            for (key, line) in in_profile(look, main, &profiles, listed) {
                 rows.push(line);
                 keys.push(vec![key]);
             }
@@ -341,8 +362,65 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
     Some((view, keys))
 }
 
+/// One line of what can be opened, without its height and width. `letter`: its key, as drawn.
+fn cell(look: &Look, main: &Main, one: Opens, letter: El) -> El {
+    let key = one.letter;
+    let label = format!("{} {}", one.title, one.detail);
+    let detail = (!one.detail.is_empty()).then(|| text(one.detail).font(TINY).color(look.muted));
+    let line = row()
+        .key(format!("open:{key}"))
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(label.trim_end().to_owned())
+        .min_w(0.0)
+        .px(10.0)
+        .gap(10.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(one.sign, 16.0).color(look.muted))
+        .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
+        .child(el().grow(1.0))
+        .children(detail);
+    opens(look, main, line, Some(letter), move |app, turned, tx| {
+        if let Some(main) = app.main_mut() {
+            choose(main, key, turned, tx);
+        }
+    })
+}
+
+/// What the empty side pane offers for its thread, one under the other (`RightPanelEmptyState`),
+/// with the keys of its lines.
+pub fn empty_panel(look: &Look, main: &Main) -> Option<(Vec<El>, Vec<Vec<String>>)> {
+    let pane = main.launcher_pane()?;
+    let offers = main.with_pane(pane, |main| {
+        let mut offers = offers(main);
+        // Without any the thread's card is where the first is linked.
+        let linked = !main.linked_pulls().is_empty() || !main.linked_issues().is_empty();
+        offers.retain(|one| one.letter != 'l' || linked);
+        offers
+    })?;
+    let profiles = profiles::all(main.device());
+    let listed = main.browser_settings.profiles.listed;
+    let (mut rows, mut keys) = (Vec::new(), Vec::new());
+    for one in offers {
+        let browser = one.letter == 'b';
+        let letter = keycap(look, &one.letter.to_ascii_uppercase().to_string());
+        keys.push(vec![format!("open:{}", one.letter)]);
+        rows.push(cell(look, main, one, letter).h(32.0).w_full());
+        if browser && profiles.len() > 1 {
+            for (key, line) in in_profile(look, main, &profiles, listed) {
+                rows.push(line);
+                keys.push(vec![key]);
+            }
+        }
+    }
+    Some((rows, keys))
+}
+
 /// Under "Browser": a tab in another profile than the default one.
-fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<(String, El)> {
+fn in_profile(look: &Look, main: &Main, all: &[Profile], listed: bool) -> Vec<(String, El)> {
     let line = |key: &str, label: String| {
         row()
             .key(key.to_owned())
@@ -368,12 +446,14 @@ fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<(String, El)> {
     let each = all.iter().filter(|_| listed).map(|one| {
         let id = one.id.clone();
         let key = format!("open-profile:{id}");
-        let shown = line(&key, one.name.clone()).on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.browser_settings.profiles.listed = false;
+        let drawn = line(&key, one.name.clone()).child(el().grow(1.0));
+        let shown = opens(look, main, drawn, None, move |app, turned, tx| {
+            let Some(main) = app.main_mut() else { return };
+            main.browser_settings.profiles.listed = false;
+            in_launcher(main, turned, |main| {
                 main.from_launcher(|main| main.new_browser_tab_in_profile(&id));
                 give_keyboard(main, None, tx);
-            }
+            });
         });
         (key, shown)
     });
@@ -381,7 +461,8 @@ fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<(String, El)> {
     std::iter::once(toggle).chain(each).collect()
 }
 
-/// A letter while the new tab has the keyboard (`useSurfaceLauncherKeys`).
+/// A letter while the new tab has the keyboard (`useSurfaceLauncherKeys`), with Shift for the other
+/// place.
 fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     let there = tx.focused().is_some_and(|key| {
@@ -395,7 +476,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let known = opens_with(main, event);
     if known {
-        choose(main, letter, tx);
+        choose(main, letter, mods.shift, tx);
     }
     known
 }
@@ -410,7 +491,7 @@ pub(crate) fn opens_with(main: &Main, event: &KeyEvent) -> bool {
 }
 
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing
-/// ever was, the tab of "Side pane opens on" is opened (`toggleThreadSidePane`).
+/// ever was, it is what can be opened, or the tab of "Side pane opens on".
 pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_side_tabs() {
         main.open_side_pane();
@@ -428,9 +509,26 @@ pub(crate) fn toggle_fill(main: &mut Main, tx: &mut Tx) -> bool {
     done
 }
 
+/// `terminal.toggle`, also from the empty side pane, for its thread.
+pub(crate) fn toggle_terminal(main: &mut Main, tx: &mut Tx) {
+    let pane = main.panel_pane().unwrap_or_else(|| main.pane());
+    if main.in_pane(pane, Main::toggle_terminal) == Some(true) {
+        composer::focus(main, tx);
+    }
+}
+
+/// Opens something in the empty side pane that has the keyboard, or else for the pane's thread.
+fn open_here(main: &mut Main, open: impl FnOnce(&mut Main)) {
+    if main.empty_panel_of().is_some() {
+        main.from_launcher(open);
+    } else {
+        open(main);
+    }
+}
+
 pub(crate) fn toggle_diff(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_tab_of(&Surface::Diff) {
-        main.open_diff();
+        open_here(main, Main::open_diff);
     }
     tabs_view::focus(main, tx);
 }

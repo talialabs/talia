@@ -698,6 +698,7 @@ impl Main {
         }
         self.pulls.filter = filter;
         self.keep_pulls();
+        self.note_projects(Page::Pulls);
         self.sync_pulls();
     }
 

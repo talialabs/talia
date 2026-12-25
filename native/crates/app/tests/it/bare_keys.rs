@@ -79,7 +79,7 @@ fn over(runtime: &Runtime<App>) -> Vec<String> {
         let part = path.split('/').nth(1);
         !matches!(
             part,
-            Some("main-column" | "sidebar" | "details-column" | "details-toggle")
+            Some("main-column" | "sidebar" | "details-column" | "corner-buttons")
         )
     };
     let beside = [

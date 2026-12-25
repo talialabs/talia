@@ -121,12 +121,17 @@ impl Main {
         others.next().is_none().then_some(one)
     }
 
-    /// Side by side, the card's button lies over the end of this pane's row of tabs: that of the
-    /// upper pane of the last column of the window, whichever server has it.
-    pub(crate) fn under_card_button(&self) -> bool {
+    /// The buttons of the window's corner lie over the end of this pane's row of tabs, which
+    /// leaves them so much room: that of the upper pane of the last column of the window,
+    /// whichever server has it.
+    pub(crate) fn under_corner(&self) -> f32 {
         let columns = self.columns(|pane| Some(pane.id == self.place()));
         let corner = columns.last().and_then(|column| column.panes.first());
-        self.card_corner.get() && corner.is_none_or(|(own, _)| *own)
+        if corner.is_none_or(|(own, _)| *own) {
+            self.corner_room.get()
+        } else {
+            0.0
+        }
     }
 
     /// The card is open over the window, for the thread that is worked for.

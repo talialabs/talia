@@ -210,18 +210,18 @@ const WAYS: &[Way] = &[
     (
         "tab",
         |runtime, place| {
-            for thread in [place.thread, place.other] {
-                let main = runtime.state.main_mut().expect("the main screen");
-                main.open_in_tab(thread);
-                settle(runtime);
-            }
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.open_row(place.thread);
+            main.open_to_side(place.other);
+            settle(runtime);
         },
         |runtime, place| {
             let main = runtime.state.main_mut().expect("the main screen");
             let title = &main.view.shell.thread(place.thread).expect("it").title;
-            let pane = main.tab_pane().expect("tabs");
-            let tab = { pane.tabs.iter() }.find(|tab| main.tab_name(tab).title == *title);
-            let tab = tab.expect("its tab").id.clone();
+            let layout = main.layout().expect("tabs");
+            let named = |tab: &&_| main.tab_name(tab).title == *title;
+            let tab = layout.tabs().find(named).map(|tab| tab.id.clone());
+            let tab = tab.expect("its tab");
             main.show_tab(&tab);
         },
     ),

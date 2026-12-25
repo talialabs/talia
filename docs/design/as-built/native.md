@@ -1778,8 +1778,11 @@ scrolls with the wheel and the trackpad; the "+" stands after it, always in sigh
 
 `app/src/app/pages.rs` and `pages_view.rs`. Usage lies over the window, the settings take
 the place of the panes ("Settings beside the threads").
-Issues, pull requests and workflows are tabs (`Content::Page`), one of each for a server's
-whole layout: the foot of the sidebar, the palette and a new tab go to the one that is there.
+Issues, pull requests and workflows are tabs of a thread (`Content::Page`), one of each for a
+thread; a server shows one of a kind at a time, whose state `Main::pages` has. A thread's own
+starts with its project: no word in the `href` means that; `allProjects`, `onlyProject` and
+`hiddenProjects` are what the user chose instead (`take_projects`, `projects_chosen`). The foot of
+the sidebar and the palette show all projects.
 
 - `Main::tab_page()` is the page of the pane that is worked for, `shows_page(..)` whether any
   pane shows it. What runs by itself (lists that are followed, answers that come late) asks
@@ -1793,7 +1796,7 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
 - Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
   row of places (`Trail`) is the window's and each place has its server: one of another server
   shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
-- Each server has its own tabs. Picking another server on the workflows page closes that tab
+- Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
 
@@ -2279,10 +2282,26 @@ whose pages were never open.
 ## Tabs and panes
 
 `client/src/tabs.rs` and `tabs/` are the web app's `layoutModel.ts`: columns of
-panes of tabs, sizes, ghosts (a tab that is only looked at), launchers. Its
-answers are recorded by `tests/upstream/tabs.mjs`. `tabs/kept.rs` keeps the
-layout and the last 20 closed tabs in `tabs.json`, by server. `app/src/app/tabs.rs`
-is the state, `tabs_view.rs` the strip, the new tab and the menu.
+panes of tabs, sizes, launchers. Its answers are recorded by `tests/upstream/tabs.mjs`.
+`tabs/kept.rs` keeps the layout and the last 20 closed tabs in `tabs.json`.
+`app/src/app/tabs.rs` is the state, `tabs_view.rs` the strip, the new tab and the menu.
+
+**What talia does otherwise, on purpose** (`client/src/tabs/sides.rs`): tabs are those of one
+thread. `Layout::settle` makes it so after every change, whoever made it and also for a row that an
+older version saved, so no caller has to keep the rules itself:
+
+- A side is a pane with one conversation and windows of that thread. A second thread gets a side
+  of its own. A thread that is chosen takes the place of the one in the front side.
+- What leaves the screen with its thread is kept in `PutAway::sides` (its tabs, those below, its
+  panel, which one was in front) and comes back with it. A new tab is not kept.
+- The side panel (`Workspace::panel`) is one for the window, the last column, of the thread one
+  works in. It follows only once a press has ended (`hold`): nothing moves under the pointer.
+- Closing the conversation closes the side: its windows are put away with it, none is ended.
+- There are no slanted tabs of threads; `Hold::Ghost` is only read from old rows.
+- Moving (`move_windows`, `let_go`) changes only the tab. What a window holds is kept by its
+  thread or id, never by its pane.
+
+What else holds:
 
 - The open thread and the tab with the keyboard always go
   together: whoever opens a thread ends in `Main::switch`, which gives it a tab
@@ -2294,7 +2313,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - A thread that is gone from the list loses its tab, also one that went along with a
   deleted one or was deleted elsewhere. A new thread in its project takes the place
   of the last tab; the web app shows an empty new tab there.
-- A side chat has no tab as a thread: it opens its thread, with itself beside it.
+- A side chat has no side as a thread: it opens its thread, with itself in the panel.
 - `mod+w` closes the shown tab of the pane with the keyboard.
 - The client follows several threads: `Action::OnScreen(threads)` (sent only while
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
@@ -2315,10 +2334,9 @@ Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with thei
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
 is drawn for each pane, `top` says which of them has the window's corner.
 
-- "Split right", "Split down" and "Move to a new column" in a tab's menu, and the keys
-  `layout.splitRight`, `layout.splitDown` and `layout.focusLeft` and so on. The keys open
-  a new tab in a pane of its own; the menu's entries move the tab there, or do as the keys
-  if it is the only one of its pane.
+- "Split right" and "Split down" in the menu of a conversation's tab, and the keys
+  `layout.splitRight`, `layout.splitDown`, open a side with nothing in it, for a thread to be
+  chosen. A window's tab has "Move to side panel", "Move to tab" and "Move below the chat" there.
 - A pane gets the keyboard from any press in it (`claims`), before the press does its
   work. An answer or a stream in a pane never takes the keyboard.
 - The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
@@ -2337,7 +2355,7 @@ is drawn for each pane, `top` says which of them has the window's corner.
   nothing while a page covers them.
 
 Surfaces as tabs (`app/src/app/companions.rs`, `app/src/app/right.rs`, `app/src/surfaces.rs`).
-There is no right panel. A pane whose shown tab is a terminal, diff, file, tree, pull
+The side panel is a pane as the others. A pane whose shown tab is a terminal, diff, file, tree, pull
 request, issue, page, device, side chat or the linked items is a pane on that thread that
 draws this instead of the conversation: `Main::held()` and `surface()` say which,
 `thread_id()` is its thread, `pane_of(thread)` stays the pane with the conversation.
@@ -2351,31 +2369,29 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
 - `Pane::held` changing is what starts and ends things: `follow_turned` calls
   `follow_surface` in each pane that shows something else than before. What asks the server
   for a tab belongs there.
-- Where one opens (the web's `openThreadSurfaceTab`): a tab that is there is gone to; else
-  after the shown tab of those of its thread; else right of the conversation (terminals:
-  below), 45% or what the user left; all that was put away comes back with it. Chosen in a
-  new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
-  later hands it to `surface_made`). The surfaces of a new tab stand in two columns, in
-  one where the rows have less than 428 points; the arrow keys go through all rows of the
-  tab (`surfaces::neighbour`).
+- Where one opens: a tab that is there is gone to; else where Settings › Layout says
+  (`State::usual`: things in the panel, terminals below). Chosen in a new tab it takes that tab's
+  place (`from_launcher`, `right.launcher`; whoever answers later hands it to `surface_made`). With
+  Shift, or by the button of the row, the new tab goes to the other place first
+  (`turn_launcher`). The surfaces of a new tab stand in two columns, in one where the rows have
+  less than 428 points; the arrow keys go through all rows (`surfaces::neighbour`).
 - `open_surface` is the user's. What an agent or the server opens goes through
   `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
   keyboard and never open what the user put away.
 - A file opened from the tree is a preview: the next one takes its tab, and a double click
   keeps it. The Files tab gives a file its place.
-- ⌥⌘B hides and shows all that stands beside the conversation, or opens the diff, the files
-  or a new tab where nothing ever was; ⌘D and ⌘L do so for the diff and the linked items.
+- `corner_view.rs`: the window's top right corner has the buttons of the thread's details, its
+  terminals (⌘J) and its side pane, and beside an open one the button that makes it fill the window.
+  The window places them, not a pane, so they stay where they are; `room` is what the last strip of tabs
+  leaves them. They act for the thread with the keyboard, else for the only conversation there is.
+- Empty, the panel is a tab like any other (`Content::panel_launcher`, `Main::empty_panel_of`) that
+  offers what can be opened there, each with its letter. What is chosen takes its place. A terminal
+  in the panel is hidden and shown with it, not with ⌘J.
+- ⌥⌘B hides and shows the panel, or opens it empty where nothing ever
+  was (Settings, Layout, can say diff, files or browser instead); ⌘D and ⌘L do so for the diff and the linked items.
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
-- When another thread takes the conversation's place, all of it goes away with it and comes
-  back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
-  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say). So too where
-  a page or a new tab was in front of the conversation (`Layout::arrivals`): the web app only
-  looks from conversation to conversation and leaves the first one's panel beside the second.
-  While the page is in front, what stands beside it is still its own thread's.
 - A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
   conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
-- Closing the thread's tab leaves the others where they are, as in the web app. Settling,
-  archiving and deleting take them along.
 - What is opened from such a pane (a click in the list, a page's link) goes to the pane with
   a conversation (`other_talk`). Thread commands are those of its thread there (`talk_pane`);
   `terminal.*` and `chat.find` are the pane's own.
@@ -2864,8 +2880,11 @@ thread and the width of the list stay.
   new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
 - The details card is one for the window: that of the server with the keyboard. It stands beside only
   while the whole window has one column (`card_inline`, set for every server in `lib.rs` `view`); else it
-  floats, and `leave_front` closes it. The last server's upper right pane keeps room for its button
-  (`card_corner`).
+  floats, and `leave_front` closes it. The last server's upper right pane keeps room for the buttons of the
+  corner (`corner_room`).
+- What fills the window is one for all servers (`one_row::set_fills`), and the others are told of it at once
+  (`App::settle_tabs` after a key or a press): a conversation of another server goes out of sight and comes
+  back where it was read.
 - `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
   when no pane is worked for.
 - A server that is away has its panes from the local copy, with the banner over the field; one
@@ -3270,6 +3289,9 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
+- The tree stands beside the file from 360 points on (`browse_view::SIDE`), under one head for both; its
+  edge is dragged or moved with the arrow keys, and its width is kept on this device
+  (`t3code.fileExplorerWidth`). In a narrower pane it covers the file.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff
@@ -4457,6 +4479,8 @@ are picked in the page's header. Details are in
   `navigate_view.rs` over `app/navigate.rs`, one state for each pane. What the web
   app computes for them is `client/src/navigate.rs`, compared with its code under
   Node (`client/tests/upstream/navigate.mjs`).
+- The conversation and its field keep 48 points on each side in a pane of 360 and more, 24 in a narrower one
+  (`Main::lane_pad`, set as the pane is drawn), so the overview's marks are seen beside a side pane too.
 - An overlay finds its anchor by one exact key, which must be the pane's own:
   they are placed by a line above and one below the conversation.
 - `scroll_key_to` reaches a row that is not mounted. `Runtime::click` first lands

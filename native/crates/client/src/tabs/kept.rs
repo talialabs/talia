@@ -6,7 +6,7 @@ use std::io;
 
 use serde_json::{Map, Value, json};
 
-use super::{Content, Ids, Layout, Tab};
+use super::{Content, Ids, Layout, Tab, ThreadRef, Where};
 use crate::Store;
 
 const FILE: &str = "tabs.json";
@@ -79,21 +79,116 @@ impl ClosedTabs {
     }
 }
 
-/// What stood beside threads that are not shown now (`hiddenCompanionsByThreadKey`), and what is
-/// known of the surfaces besides their ids.
+/// Windows of a thread that is not on the screen, which stood together.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Group {
+    /// Without the conversation itself.
+    pub all: Vec<Content>,
+    /// The key of the one that was shown ([`Content::key`]), or of the conversation.
+    pub front: Option<String>,
+    /// How many of them stood before the conversation.
+    pub chat: usize,
+}
+
+impl Group {
+    fn json(&self) -> Value {
+        let all: Vec<Value> = self.all.iter().map(Content::json).collect();
+        json!({"all": all, "front": self.front, "chat": self.chat})
+    }
+
+    fn read(value: &Value, ids: Ids) -> Self {
+        let all = value["all"].as_array().into_iter().flatten();
+        Self {
+            all: { all.filter_map(|one| Content::read(one, &mut *ids)) }
+                .filter(|one| one.thread().is_some())
+                .collect(),
+            front: value["front"].as_str().map(str::to_owned),
+            chat: value["chat"]
+                .as_u64()
+                .map_or(0, |at| at.try_into().unwrap_or(0)),
+        }
+    }
+
+    /// New tabs with them, and the id of the one to show.
+    pub(super) fn tabs(self, ids: Ids) -> (Vec<Tab>, Option<String>) {
+        let front = self.front;
+        let tabs = self.all.into_iter().map(|one| Tab::new(one, &mut *ids));
+        let tabs: Vec<Tab> = tabs.collect();
+        let shown = |tab: &&Tab| Some(tab.content.key()) == front;
+        let shown = tabs.iter().find(shown).or(tabs.last());
+        let shown = shown.map(|tab| tab.id.clone());
+        (tabs, shown)
+    }
+}
+
+/// What a thread had open when it left the screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Side {
+    /// The tabs beside its conversation's own.
+    pub tabs: Group,
+    /// The pane under its conversation.
+    pub below: Group,
+    pub panel: Group,
+}
+
+impl Side {
+    pub(super) fn is_empty(&self) -> bool {
+        self.contents().next().is_none()
+    }
+
+    pub fn contents(&self) -> impl Iterator<Item = &Content> {
+        let all = [&self.tabs, &self.below, &self.panel];
+        all.into_iter().flat_map(|group| &group.all)
+    }
+
+    pub fn groups_mut(&mut self) -> [&mut Group; 3] {
+        [&mut self.tabs, &mut self.below, &mut self.panel]
+    }
+
+    #[must_use]
+    pub fn group(&self, of: Where) -> &Group {
+        match of {
+            Where::Tabs => &self.tabs,
+            Where::Panel => &self.panel,
+            Where::Below => &self.below,
+        }
+    }
+
+    pub fn group_mut(&mut self, of: Where) -> &mut Group {
+        match of {
+            Where::Tabs => &mut self.tabs,
+            Where::Panel => &mut self.panel,
+            Where::Below => &mut self.below,
+        }
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "tabs": self.tabs.json(), "below": self.below.json(), "panel": self.panel.json(),
+        })
+    }
+
+    fn read(value: &Value, ids: Ids) -> Self {
+        Self {
+            tabs: Group::read(&value["tabs"], ids),
+            below: Group::read(&value["below"], ids),
+            panel: Group::read(&value["panel"], ids),
+        }
+    }
+}
+
+/// What the threads that are not on the screen had open, and what is known of the surfaces besides
+/// their ids. A thread goes by [`ThreadRef::key`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PutAway {
-    /// The surfaces of each thread, by their ids. A thread goes by [`super::ThreadRef::key`].
-    pub hidden: BTreeMap<String, Vec<String>>,
-    /// Those of them that were in front.
-    pub fronts: BTreeMap<String, Vec<String>>,
-    /// The threads whose side pane the user has closed: it does not come back with the thread.
+    /// Of a thread that is on the screen, only what stands in its panel while that is another's or
+    /// folded.
+    pub sides: BTreeMap<String, Side>,
+    /// The threads whose side panel the user has closed: it does not come back with the thread.
     pub folded: BTreeSet<String>,
-    /// The threads whose terminals stood behind the conversation: they come back there.
-    pub behind: BTreeSet<String>,
-    /// The share of a terminal under its conversation, as the user left it (`companionShares`).
+    /// The share of what is below a conversation, as the user left it (`companionShares`).
     pub share: Option<f64>,
-    /// And that of what stands beside it, where all threads share one.
+    /// And that of the side panel, where all threads share one.
     pub panel_share: Option<f64>,
     /// The same of each thread, where each keeps its own.
     pub panel_shares: BTreeMap<String, f64>,
@@ -101,6 +196,53 @@ pub struct PutAway {
     pub previews: BTreeMap<String, String>,
     /// What a surface's id does not say, such as a device's name.
     pub names: BTreeMap<String, Value>,
+}
+
+/// What was put away until December 2026, when surfaces stood in columns beside their thread:
+/// the ids of the surfaces of each thread, those in front, and the threads whose terminals stood
+/// behind the conversation.
+fn put_away_before(value: &Value) -> BTreeMap<String, Side> {
+    let of = |field: &str, thread: &str| -> Vec<String> {
+        let list = value[field][thread].as_array().into_iter().flatten();
+        { list.filter_map(Value::as_str) }
+            .map(str::to_owned)
+            .collect()
+    };
+    let behind = value["behind"].as_array().into_iter().flatten();
+    let behind: Vec<&str> = behind.filter_map(Value::as_str).collect();
+    let mut sides = BTreeMap::new();
+    for key in value["hidden"].as_object().into_iter().flat_map(Map::keys) {
+        let thread = key.split_once(':').map_or_else(
+            // The entry of one server, which gets its name in `Opened::in_one_row`.
+            || (String::new(), key.clone()),
+            |(server, thread)| (server.to_owned(), thread.to_owned()),
+        );
+        let thread = ThreadRef {
+            environment: thread.0,
+            thread: thread.1,
+        };
+        let fronts = of("fronts", key);
+        let mut side = Side::default();
+        for surface in of("hidden", key) {
+            let group = side.group_mut(match surface.starts_with("terminal:") {
+                true if behind.contains(&key.as_str()) => Where::Tabs,
+                true => Where::Below,
+                false => Where::Panel,
+            });
+            let front = fronts.contains(&surface);
+            let content = Content::Surface {
+                thread: thread.clone(),
+                surface,
+            };
+            if front {
+                group.front = Some(content.key());
+            }
+            group.all.push(content);
+        }
+        side.tabs.front = None;
+        sides.insert(key.clone(), side);
+    }
+    sides
 }
 
 /// A page of an Incognito tab: what is known of it stays in memory, as the web app keeps it
@@ -111,26 +253,23 @@ fn private(known: &Value) -> bool {
 
 impl PutAway {
     fn json(&self) -> Value {
-        let lists = |of: &BTreeMap<String, Vec<String>>| -> Value {
-            let lists = of.iter().map(|(id, all)| (id.clone(), json!(all)));
-            Value::Object(lists.collect())
-        };
+        let sides = self.sides.iter();
+        let sides: Map<_, _> = sides.map(|(id, side)| (id.clone(), side.json())).collect();
         let names: BTreeMap<_, _> = { self.names.iter() }
             .filter(|(_, known)| !private(known))
             .collect();
         json!({
-            "hidden": lists(&self.hidden), "fronts": lists(&self.fronts), "folded": self.folded,
-            "behind": self.behind,
+            "threads": sides, "folded": self.folded,
             "terminalShare": self.share, "panelShare": self.panel_share,
             "panelShares": self.panel_shares,
             "previews": self.previews, "names": names,
         })
     }
 
-    fn read(value: &Value) -> Self {
+    fn read(value: &Value, ids: Ids) -> Self {
         fn by_name<T: FromIterator<(String, V)>, V>(
             value: &Value,
-            read: impl Fn(&Value) -> Option<V>,
+            mut read: impl FnMut(&Value) -> Option<V>,
         ) -> T {
             let all = value.as_object().into_iter().flatten();
             all.filter_map(|(id, one)| Some((id.clone(), read(one)?)))
@@ -147,10 +286,11 @@ impl PutAway {
             share.filter(|share| (0.0..1.0).contains(share))
         };
         Self {
-            hidden: by_name(&value["hidden"], |list| Some(words(list))),
-            fronts: by_name(&value["fronts"], |list| Some(words(list))),
+            sides: match value.get("threads") {
+                Some(sides) => by_name(sides, |side| Some(Side::read(side, ids))),
+                None => put_away_before(value),
+            },
             folded: words(&value["folded"]),
-            behind: words(&value["behind"]),
             share: share("terminalShare"),
             panel_share: share("panelShare"),
             panel_shares: by_name(&value["panelShares"], Value::as_f64),
@@ -249,14 +389,14 @@ fn read(kept: &Value, ids: Ids) -> Option<Opened> {
     Some(Opened {
         layout: Some(Layout::read(kept.get("layout")?, ids)),
         closed: ClosedTabs::read(&kept["closed"], ids),
-        beside: PutAway::read(&kept["beside"]),
+        beside: PutAway::read(&kept["beside"], ids),
         owners: BTreeMap::new(),
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{NewTabAt, Open, Target, ThreadRef};
+    use super::super::{NewTabAt, Open, PageKind, Target};
     use super::*;
 
     fn chat(thread: &str) -> Content {
@@ -289,11 +429,28 @@ mod tests {
         layout.open(chat("b"), Open::NewColumn, NewTabAt::AfterCurrent, &mut ids);
         let mut gone = ClosedTabs::default();
         gone.remember(closed("c"));
+        let thread = ThreadRef {
+            environment: "here".into(),
+            thread: "a".into(),
+        };
+        let window = |surface: &str| Content::Surface {
+            thread: thread.clone(),
+            surface: surface.into(),
+        };
+        let page = Content::page(PageKind::Issues, &[]).of_thread(Some(thread.clone()));
+        let group = |all: Vec<Content>, chat| Group {
+            front: all.first().map(Content::key),
+            all,
+            chat,
+        };
+        let side = Side {
+            tabs: group(vec![window("diff"), page], 1),
+            below: group(vec![window("terminal:term-1")], 0),
+            panel: group(vec![window("files")], 0),
+        };
         let beside = PutAway {
-            hidden: BTreeMap::from([("a".to_owned(), vec!["terminal:term-1".to_owned()])]),
-            fronts: BTreeMap::from([("a".to_owned(), vec!["diff".to_owned()])]),
+            sides: BTreeMap::from([("here:a".to_owned(), side)]),
             folded: BTreeSet::from(["a".to_owned()]),
-            behind: BTreeSet::from(["b".to_owned()]),
             share: Some(0.4),
             panel_share: Some(0.3),
             panel_shares: BTreeMap::from([("a".to_owned(), 0.6)]),

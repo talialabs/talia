@@ -8,7 +8,7 @@ use talia_native::app::{App, Main, PaneId};
 use talia_native::{diff_scenes, host_with, issues_scenes, pull_head_scenes};
 use talia_native::{scenes, workflows_scenes};
 use talia_native_client::Store;
-use talia_native_client::tabs::{Content, Direction};
+use talia_native_client::tabs::{Content, Where};
 
 use crate::panes::{both, with_pages};
 use crate::window::main_of;
@@ -60,15 +60,15 @@ fn folders_known(app: &mut App) {
     main.show_at_once(view);
 }
 
-/// The tab just opened stays, in a pane of its own: the next one neither takes its place nor
-/// covers it. A tab that is alone in its pane has one already.
+/// The tab just opened goes below its conversation: the next one neither takes its place nor
+/// covers it, and the panel is of one thread alone.
 fn beside(app: &mut App) {
     let main = app.main_mut().expect("main");
     let pane = main.tab_pane().expect("the new tab's pane");
-    let (tab, shared) = (pane.active.clone().expect("it"), pane.tabs.len() > 1);
+    let tab = pane.active.clone().expect("it");
     main.keep_tab(&tab);
-    if shared {
-        main.split_tab(&tab, Direction::Down);
+    if main.window_stands(&tab) != Some(Where::Below) {
+        main.move_windows(&[tab], Where::Below);
     }
 }
 
@@ -121,8 +121,7 @@ fn written_in_turn(panes: &mut Panes, key: &str, text: fn(&Main) -> String) {
     assert_eq!(texts, [[0, 2, 0], [2, 0, 2]], "{key}");
 }
 
-/// A page has one tab on the window, which goes to the server it was opened on last. What is written
-/// on it stays with the server: in the second, then in the first, then in the second again.
+/// Each server's thread has its own tab of a page. What is written on it stays with the server: in the second, then in the first, then in the second again.
 /// `then` is done where a server has just opened it, with whether that is for the first time.
 fn written_on_the_page_in_turn(
     page: Page,
@@ -144,7 +143,8 @@ fn written_on_the_page_in_turn(
         types(&mut runtime, words);
         let layout = main_of(&runtime).layout().expect("the tabs");
         let pages = { layout.tabs() }.filter(|tab| matches!(tab.content, Content::Page { .. }));
-        assert_eq!(pages.count(), 1, "{key}");
+        let expected = if words == "77" { 1 } else { 2 };
+        assert_eq!(pages.count(), expected, "{key}");
     }
     let texts = servers.map(|server| {
         let main = runtime.state.screen_of_mut(server).expect("the server");

@@ -714,14 +714,20 @@ fn a_field_and_a_button_keep_return_and_escape_from_the_approval() {
     assert_eq!(answers(&runtime), [Decision::Decline]);
 }
 
-/// The scene "approval" with a tab of another thread behind that of the one that asks.
+/// The scene "approval" with another thread in a side beside the one that asks.
 fn asked_to_beside_another() -> Runtime<App> {
     let mut runtime = asked_to();
     // Gone to one after the other, so that the card comes to the screen anew with its thread.
     for thread in ["t3", "t1"] {
-        runtime.update(|app, _| app.main_mut().expect("the main screen").open_in_tab(thread));
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_row(thread));
         settle(&mut runtime);
     }
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_to_side("t3");
+        main.open_row("t1");
+    });
+    settle(&mut runtime);
     runtime.update(|_, tx| tx.blur());
     settle(&mut runtime);
     runtime.frame(1.0);

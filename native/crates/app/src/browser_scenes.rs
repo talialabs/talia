@@ -40,13 +40,17 @@ fn tab(app: &mut App, dark: bool, status: Value) {
         }]}));
         main.heard(Event::Answered { number, answer });
     }
-    // The room the window gives it, said here so that the socket is opened at once.
+    main.open_surface(Surface::Browser("tab-1".to_owned()));
+    laid_out(main);
+}
+
+/// The room the window gives the page, said here so that the socket is opened at once.
+fn laid_out(main: &mut Main) {
     let area = Area {
         width: 500.0,
         height: 600.0,
         scale: 1.0,
     };
-    main.open_surface(Surface::Browser("tab-1".to_owned()));
     main.browser_area(area, scenes::NOW);
 }
 
@@ -107,7 +111,12 @@ pub fn page(app: &mut App, dark: bool) {
 
 /// The same page on "Desk", which has the keyboard, and on "Tower" beside it.
 pub fn on_two_servers(app: &mut App) {
-    crate::beside_scenes::both(app, |app| page(app, false), |_| {});
+    // It has moved to the tabs, where it has another room.
+    let again = |main: &mut Main| {
+        laid_out(main);
+        painted(main);
+    };
+    crate::beside_scenes::both(app, |app| page(app, false), again);
 }
 
 /// The watched socket is open, the page is the user's, and a picture of it has come.

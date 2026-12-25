@@ -389,7 +389,7 @@ fn both_threads_and_what_is_written_in_each_are_there_after_a_restart() {
         shows(runtime, "one") || shows(runtime, "two")
     });
     let main = main_mut(&mut runtime);
-    main.open_in_tab("one");
+    main.open_row("one");
     main.open_beside("two", Direction::Right);
     main.draft.insert("for the second");
     let left = main.pane_of("one").expect("a pane");
@@ -586,6 +586,8 @@ pub(crate) fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
             main.browser_area(area, 0);
             main.open_surface(Surface::Browser("tab-1".to_owned()));
         });
+        // The side panel is of one thread alone.
+        crate::beside::panel_to_tabs(main);
         settle(runtime);
         let watched = actions(runtime)
             .iter()

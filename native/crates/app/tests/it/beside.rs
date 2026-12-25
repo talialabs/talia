@@ -2,6 +2,7 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::{App, Main};
+use talia_native_client::tabs::Where;
 
 use crate::settle;
 use crate::window::main_of;
@@ -118,6 +119,24 @@ pub fn command(runtime: &mut Runtime<App>, key: Key, alt: bool) {
 pub fn new_tab(runtime: &mut Runtime<App>) {
     command(runtime, Key::Command('t'), false);
     assert!(runtime.find("new-tab-list").is_some(), "a new tab");
+}
+
+/// A new tab in the side panel that has the keyboard, by its "+".
+pub fn new_tab_in_panel(runtime: &mut Runtime<App>) {
+    let plus = crate::split::inside(runtime, main_of(runtime).pane(), "new-tab");
+    runtime.click(&plus);
+    settle(runtime);
+    assert!(runtime.find("new-tab-list").is_some(), "a new tab");
+}
+
+/// What is in the side panel, which is of one thread alone, stands among the tabs instead.
+pub fn panel_to_tabs(main: &mut Main) {
+    let panel = main.layout().and_then(|layout| layout.panel());
+    let tabs = panel.into_iter().flat_map(|panel| &panel.tabs);
+    let tabs: Vec<String> = tabs.map(|tab| tab.id.clone()).collect();
+    if !tabs.is_empty() {
+        main.move_windows(&tabs, Where::Tabs);
+    }
 }
 
 /// The key that hides and shows what is beside the conversation.

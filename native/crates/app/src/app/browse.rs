@@ -20,6 +20,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, places::link};
 use super::Main;
 use super::notices::Notice;
 use super::right::Surface;
+use crate::browse_view::EXPLORER_WIDTH;
 
 /// The wake of the wait before what is typed is searched for.
 pub const WAKE: WakeKey = WakeKey::new(70);
@@ -43,6 +44,8 @@ pub struct State {
     trees: trees::Trees,
     /// The tree beside an open file is put away.
     pub explorer_hidden: bool,
+    /// How wide the user has made it.
+    pub(super) explorer_width: Option<f32>,
     picker: Option<Picker>,
     search: Option<Search>,
     menu: Option<EntryMenu>,
@@ -354,6 +357,20 @@ impl Main {
                 !self.browse.explorer_hidden || self.browsing.as_ref() == Some(path)
             }
             _ => false,
+        }
+    }
+
+    /// How wide the tree beside a file is to be, where there is room.
+    #[must_use]
+    pub fn explorer_width(&self) -> f32 {
+        self.browse.explorer_width.unwrap_or(256.0)
+    }
+
+    /// The tree's edge is moved; `done`: it is let go there.
+    pub(crate) fn size_explorer(&mut self, to: f32, done: bool) {
+        self.browse.explorer_width = Some(to);
+        if done {
+            self.keep_preference(EXPLORER_WIDTH, f64::from(to.round()).into());
         }
     }
 

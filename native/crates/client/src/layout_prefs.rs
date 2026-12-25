@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::layout_template::Template;
 use crate::preferences::Device;
-use crate::tabs::{At, Companion, Destination, Direction, Layout, NewTabAt};
+use crate::tabs::{Companion, NewTabAt};
 
 /// Where it is kept.
 pub const KEY: &str = "layout";
@@ -16,7 +16,7 @@ pub const KEY: &str = "layout";
 /// wide in every thread. Off, each thread keeps the width it was given.
 pub const SHARED_WIDTH: &str = "sharedPanelWidth";
 
-/// Where ⌘J opens the terminal.
+/// Where ⌘J opens the terminal. `NewColumn` is the side panel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TerminalPlacement {
@@ -26,7 +26,8 @@ pub enum TerminalPlacement {
     NewColumn,
 }
 
-/// Where the side pane opens: diffs, files, the browser, pull requests.
+/// Where diffs, files, the browser and pull requests open. `NewColumn`, which the web app has,
+/// is the same as beside the chat: there is one side panel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SidePanePlacement {
@@ -70,13 +71,6 @@ pub struct LayoutPrefs {
     pub shared_width: bool,
 }
 
-/// How a kind of companion is placed, from either of the two settings.
-enum Place {
-    Attached,
-    NewTab,
-    NewColumn,
-}
-
 impl LayoutPrefs {
     /// What this device has chosen; what cannot be read is as if nothing was.
     #[must_use]
@@ -117,81 +111,6 @@ impl LayoutPrefs {
         match kind {
             Companion::Panel => panel,
             Companion::Terminal => terminal,
-        }
-    }
-
-    fn place(&self, kind: Companion) -> Place {
-        match kind {
-            Companion::Terminal => match self.terminal_placement {
-                TerminalPlacement::AttachedBelow => Place::Attached,
-                TerminalPlacement::NewTab => Place::NewTab,
-                TerminalPlacement::NewColumn => Place::NewColumn,
-            },
-            Companion::Panel => match self.side_pane_placement {
-                SidePanePlacement::BesideChat => Place::Attached,
-                SidePanePlacement::NewTab => Place::NewTab,
-                SidePanePlacement::NewColumn => Place::NewColumn,
-            },
-        }
-    }
-
-    /// Whether it gets a pane of its own below or beside its chat, which is then given its share.
-    #[must_use]
-    pub fn is_attached(&self, kind: Companion) -> bool {
-        matches!(self.place(kind), Place::Attached)
-    }
-
-    /// Where a thread's first companion of a kind goes, with its chat at `chat`
-    /// (`layoutSurfaceDestination`).
-    #[must_use]
-    pub fn destination(&self, layout: &Layout, chat: At, kind: Companion) -> Destination {
-        let pane = layout.pane_at(chat);
-        let workspace = &layout.workspaces[chat.workspace];
-        match self.place(kind) {
-            Place::NewTab => Destination::Pane {
-                pane: pane.id.clone(),
-                index: Some(match self.new_tab_position {
-                    NewTabPosition::End => pane.tabs.len(),
-                    NewTabPosition::AfterCurrent => chat.tab + 1,
-                }),
-            },
-            Place::NewColumn => Destination::Column {
-                workspace: workspace.id.clone(),
-                index: match kind {
-                    Companion::Terminal => chat.column + 1,
-                    Companion::Panel => workspace.columns.len(),
-                },
-            },
-            Place::Attached => Destination::split(
-                &pane.id,
-                match kind {
-                    Companion::Terminal => Direction::Down,
-                    Companion::Panel => Direction::Right,
-                },
-            ),
-        }
-    }
-
-    /// Whether the tab at `tab` is where [`Self::destination`] would put it (`atDestination`).
-    #[must_use]
-    pub fn holds(&self, layout: &Layout, tab: At, chat: At, kind: Companion) -> bool {
-        if tab.workspace != chat.workspace {
-            return false;
-        }
-        let same_column = tab.column == chat.column;
-        match self.place(kind) {
-            Place::NewTab => same_column && tab.pane == chat.pane,
-            Place::NewColumn => match kind {
-                Companion::Terminal => tab.column == chat.column + 1,
-                Companion::Panel => {
-                    let columns = layout.workspaces[chat.workspace].columns.len();
-                    !same_column && tab.column + 1 == columns
-                }
-            },
-            Place::Attached => match kind {
-                Companion::Terminal => same_column && tab.pane == chat.pane + 1,
-                Companion::Panel => tab.column == chat.column + 1,
-            },
         }
     }
 }

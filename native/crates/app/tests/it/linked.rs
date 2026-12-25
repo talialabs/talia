@@ -867,8 +867,8 @@ fn a_moved_thread_in_front_for_a_closed_tab_is_followed_once_it_is_chosen() {
     // Its move is not heard of before another thread is in front.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.open_in_tab(&away);
-        main.open_in_tab("t4");
+        main.open_thread(&away);
+        main.open_to_side("t4");
         let shell = Arc::make_mut(&mut main.view.shell);
         for one in &mut shell.threads {
             if one.id == away {

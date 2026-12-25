@@ -179,3 +179,35 @@ fn a_linked_pull_request_and_a_subagent_open_their_panels() {
     });
     assert_eq!(beside(&runtime), [Surface::Subagents]);
 }
+
+/// What a thread on the other side has to show waits there: the panel and the keyboard stay with
+/// the one that is worked in.
+#[test]
+fn what_opens_unasked_beside_another_thread_leaves_the_panel_and_the_keyboard() {
+    let home = Home::new();
+    let mut runtime = kept(home.path());
+    flip(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_to_side("t2");
+        main.open_surface(Surface::Files);
+    });
+    settle(&mut runtime);
+    assert_eq!(beside(&runtime), [Surface::Files]);
+    link(&mut runtime, &[41]);
+    assert_eq!(beside(&runtime), [Surface::Files]);
+    let front = main_of(&runtime).layout().and_then(|all| all.pane());
+    let front = front.and_then(|pane| pane.thread()).expect("a thread");
+    assert_eq!(front.thread, "t2");
+    // There it is in front.
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t1"));
+    settle(&mut runtime);
+    assert!(
+        matches!(
+            beside(&runtime)[..],
+            [Surface::PullRequest { number: 41, .. }]
+        ),
+        "{:?}",
+        beside(&runtime)
+    );
+}

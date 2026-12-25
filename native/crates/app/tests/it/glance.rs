@@ -3,6 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::send::Picture;
@@ -514,13 +515,33 @@ fn open_draft_of_a_discarded_draft_opens_nothing() {
     assert_ne!(main(&runtime).thread_id(), Some(id.as_str()));
 }
 
+/// The only thread on the screen: its tab goes with it.
+#[test]
+fn the_tab_of_the_open_draft_goes_when_it_is_discarded() {
+    for page in [false, true] {
+        let mut runtime = drafted();
+        open(&mut runtime, PAINT);
+        let id = main(&runtime).thread_id().expect("a draft").to_owned();
+        if page {
+            change(&mut runtime, Main::new_tab);
+            change(&mut runtime, |main| {
+                main.open_page_from_launcher(Page::Issues);
+            });
+        }
+        change(&mut runtime, |main| main.discard_draft(&id));
+        let layout = main(&runtime).layout().expect("tabs");
+        let of = layout.tabs().filter_map(|tab| tab.content.thread());
+        assert_eq!(of.filter(|of| of.thread == id).count(), 0, "{page}");
+    }
+}
+
 /// Behind a new tab the discarded thread is not kept as the open one.
 #[test]
 fn a_draft_behind_a_new_tab_is_left_when_discarded() {
     let mut runtime = drafted();
     open(&mut runtime, PAINT);
     let id = main(&runtime).thread_id().expect("a draft").to_owned();
-    change(&mut runtime, |main| main.open_in_tab(&id));
+    change(&mut runtime, |main| main.open_row(&id));
     change(&mut runtime, Main::new_tab);
     let of = main(&runtime).thread_id().map(str::to_owned);
     change(&mut runtime, |main| main.discard_draft(&id));

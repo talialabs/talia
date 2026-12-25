@@ -14,7 +14,7 @@ use talia_native_client::timeline::Row;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
 use crate::{composer, group_box, icons, keys, panel};
 
@@ -57,6 +57,8 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
         }
         Scroll::Top(row) => {
             let (row, _) = place_of(main, &row);
+            // Two servers beside each other can have rows of one name.
+            let row = format!("{timeline}/rows/{row}");
             tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
@@ -108,7 +110,8 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
 }
 
 fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {
-    let done = app.main_mut().and_then(|main| main.in_pane(pane, run));
+    let main = app.main_with_mut(pane);
+    let done = main.and_then(|main| main.in_pane(pane, run));
     done.unwrap_or(false)
 }
 
@@ -264,7 +267,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     if items < navigate::OVERVIEW_MIN || height <= 0.0 {
         return None;
     }
-    let column = (width - 2.0 * COLUMN_PAD).min(look.column);
+    let column = (width - 2.0 * main.lane_pad()).min(look.column);
     let gutter = ((width - column) / 2.0).max(0.0).floor();
     // In a narrow gutter only a thin strip is left, unseen until the pointer is over it.
     let narrow = gutter < 48.0;

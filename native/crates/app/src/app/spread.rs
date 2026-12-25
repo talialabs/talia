@@ -1011,7 +1011,6 @@ impl Main {
         // The other machine is sent each file anew: this one's copy goes.
         self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
-        self.hide_companions(id);
         self.leave_thread();
         self.drafts.remove(id);
         self.forget_unsent(id);
