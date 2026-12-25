@@ -338,12 +338,10 @@ impl Main {
             { layout.find_tab(&tab.id) }.is_some_and(|at| layout.pane_at(at).id == front)
         });
         let seen = seen.or_else(|| layout.visible().find(own));
-        let last = || {
-            layout
-                .tabs()
-                .find(|tab| Some(&tab.id) == self.tabs.last.as_ref())
-        };
-        let any = || layout.tabs().filter(own).last();
+        // Not the spare workspace below, which nothing shows.
+        let tabs = || layout.workspace().tabs();
+        let last = || tabs().find(|tab| Some(&tab.id) == self.tabs.last.as_ref());
+        let any = || tabs().filter(own).last();
         let tab = seen.or_else(|| last().filter(own)).or_else(any);
         let tab = tab.map(|tab| tab.id.clone());
         if let Some(tab) = tab {
@@ -364,8 +362,8 @@ impl Main {
     pub(super) fn take_focus(&mut self) {
         self.take_row();
         if !self.has_focus() && self.is_shown() {
-            // Where it is changed is where the keyboard goes.
-            self.arrange_with(|_, _, _| ());
+            let place = self.place.clone();
+            self.arrange_with(|_, layout, ids| layout.focus_pane(&place, ids));
         }
     }
 }

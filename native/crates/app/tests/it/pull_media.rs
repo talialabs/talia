@@ -408,8 +408,8 @@ fn a_picture_scrolled_into_view_beside_is_got_by_its_own_server() {
         (below_of(desk), desk.pull_media.watched())
     };
     assert_eq!(tower(&runtime), (Vec::new(), 0));
-    // The wheel over the right half of the window, which is Tower's, to the end.
-    runtime.wheel(1300.0, 500.0, -100_000.0);
+    // The wheel over the last column of the window, which is Tower's pull request, to the end.
+    runtime.wheel(1450.0, 500.0, -100_000.0);
     settle(&mut runtime);
     let (asked, watched) = tower(&runtime);
     assert_eq!((asked.len(), watched), (1, 1));
@@ -426,7 +426,7 @@ fn a_picture_scrolled_into_view_beside_is_got_by_its_own_server() {
     until(&mut runtime, "Preview The cut");
     assert_eq!(desk(&runtime), (Vec::new(), 0));
     assert_eq!(main_of(&runtime).pull_media.held(), 0);
-    runtime.wheel(1300.0, 500.0, 100_000.0);
+    runtime.wheel(1450.0, 500.0, 100_000.0);
     settle(&mut runtime);
     assert_eq!(tower(&runtime).1, 0, "let go where it was seen");
     assert_eq!(desk(&runtime), (Vec::new(), 0));
