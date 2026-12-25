@@ -738,5 +738,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         )
         .key("default-submodules"),
     ]);
-    card(look, rows)
+    // Keyed: the line "Also changed on ..." comes and goes before the card, and the card's
+    // controls must not move in the tree with it.
+    card(look, rows).key("project-defaults")
 }

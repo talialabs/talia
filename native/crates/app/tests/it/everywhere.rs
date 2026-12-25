@@ -121,6 +121,13 @@ fn a_row_says_where_it_differs_and_one_press_makes_it_the_same() {
     };
     assert_eq!(words(&runtime), 1);
     click(&mut runtime, "everywhere-defaultModelSelection");
+    // Until the other server answers the row says that it saves, and cannot be pressed again.
+    let saving = |runtime: &Runtime<App>| {
+        let texts = runtime.elements().into_iter().filter_map(|one| one.text);
+        texts.filter(|text| text.starts_with("Saving on")).count()
+    };
+    assert_eq!((words(&runtime), saving(&runtime)), (0, 1));
+    assert!(runtime.find("everywhere-defaultModelSelection").is_none());
     // This server has it, so only the other is told.
     assert!(to_desk(&runtime).is_empty());
     let there = tower(&mut runtime, |main| sent(main));
@@ -138,7 +145,7 @@ fn a_row_says_where_it_differs_and_one_press_makes_it_the_same() {
     settle(&mut runtime);
     runtime.update(|_, _| ());
     settle(&mut runtime);
-    assert_eq!(words(&runtime), 0);
+    assert_eq!((words(&runtime), saving(&runtime)), (0, 0));
     assert!(notices(&runtime).is_empty());
 }
 
