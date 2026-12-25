@@ -81,6 +81,38 @@ pub fn inline_scripts(command: &str) -> Vec<Script> {
     found.scripts
 }
 
+/// The script of a command that only hands it to a shell, as Codex writes all of its own:
+/// `/bin/zsh -lc '…'`. None where the script is given arguments, which it may depend on
+/// (`withoutShellWrapper`).
+#[must_use]
+pub fn wrapped(command: &str) -> Option<String> {
+    let program = |word: &str| word.rsplit(['/', '\\']).next().unwrap_or(word).to_owned();
+    // Most commands are not that, and are not read whole to learn it.
+    let start = program(command.split_whitespace().next()?);
+    if command.len() > COMMAND
+        || !matches!(&*start, "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish")
+    {
+        return None;
+    }
+    let commands = words::commands(command)?;
+    let only = commands.first()?;
+    let (first, args) = only.words.split_first()?;
+    let last = args.last()?;
+    // Another command would stand after its last word.
+    let whole = command[last.written.end..].trim().is_empty();
+    if !whole || !only.redirects.is_empty() || only.written.is_some() {
+        return None;
+    }
+    let name = program(first.value());
+    let shell = programs::for_arguments(&name, args)?;
+    let (given, _) = programs::arguments(&shell, &name, args);
+    let [(word, start)] = given.as_slice() else {
+        return None;
+    };
+    let script = word.value()[*start..].trim();
+    (word.written == last.written && !script.is_empty()).then(|| script.to_owned())
+}
+
 struct Found {
     scripts: Vec<Script>,
     /// See [`FOUND`].

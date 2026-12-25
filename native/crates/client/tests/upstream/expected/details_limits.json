@@ -107,6 +107,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 60,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -191,6 +197,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 88,
+    "resetsAt": 1797865200000
    }
   },
   {
@@ -299,6 +311,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 20,
+    "resetsAt": 1797865200000
    }
   },
   {
@@ -407,6 +425,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 10,
+    "resetsAt": 1797865200000
    }
   },
   {
@@ -515,6 +539,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 0,
+    "resetsAt": 1797856800000
    }
   },
   {
@@ -623,6 +653,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 25,
+    "resetsAt": 1797868800000
    }
   },
   {
@@ -731,6 +767,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 40,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -829,6 +871,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 15,
+    "resetsAt": null
    }
   },
   {
@@ -961,6 +1009,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly · Fable",
+    "kind": "weekly",
+    "left": 45,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -1117,6 +1171,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly · Opus",
+    "kind": "weekly",
+    "left": 4,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -1259,6 +1319,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly · Fable",
+    "kind": "weekly",
+    "left": 45,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -1396,6 +1462,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Extra",
+    "kind": "other",
+    "left": 0,
+    "resetsAt": null
    }
   },
   {
@@ -1547,6 +1619,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "API",
+    "kind": "other",
+    "left": 60,
+    "resetsAt": null
    }
   },
   {
@@ -1576,7 +1654,8 @@
    "instance": "claudeAgent",
    "model": null,
    "showUsed": false,
-   "card": null
+   "card": null,
+   "tightest": null
   },
   {
    "name": "unknown_instance",
@@ -1618,7 +1697,8 @@
    "instance": "gone",
    "model": null,
    "showUsed": false,
-   "card": null
+   "card": null,
+   "tightest": null
   },
   {
    "name": "custom_endpoint",
@@ -1647,7 +1727,8 @@
    "instance": "claudeAgent",
    "model": null,
    "showUsed": false,
-   "card": null
+   "card": null,
+   "tightest": null
   },
   {
    "name": "unsupported",
@@ -1688,7 +1769,8 @@
     "unavailable": "This account has no subscription limits.",
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "failed",
@@ -1730,7 +1812,8 @@
     "unavailable": "The read timed out.",
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "nothing_reported",
@@ -1768,7 +1851,8 @@
     "unavailable": "No limits reported.",
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "needs_access",
@@ -1807,7 +1891,8 @@
     "unavailable": null,
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "needs_access_with_quota",
@@ -1908,6 +1993,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 35,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -2011,6 +2102,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 35,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -2180,6 +2277,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 35,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -2276,6 +2379,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 35,
+    "resetsAt": 1798094400000
    }
   },
   {
@@ -2361,6 +2470,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 80,
+    "resetsAt": 1797865200000
    }
   },
   {
@@ -2507,6 +2622,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 95,
+    "resetsAt": 1797865200000
    }
   },
   {
@@ -2574,7 +2695,8 @@
    "instance": "second",
    "model": null,
    "showUsed": false,
-   "card": null
+   "card": null,
+   "tightest": null
   },
   {
    "name": "second_unsupported",
@@ -2653,7 +2775,8 @@
     "unavailable": "This account has no subscription limits.",
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "antigravity",
@@ -2809,6 +2932,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 60,
+    "resetsAt": 1797866400000
    }
   },
   {
@@ -2912,6 +3041,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Total",
+    "kind": "other",
+    "left": 80,
+    "resetsAt": null
    }
   },
   {
@@ -3020,6 +3155,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 20,
+    "resetsAt": 1797865200000
    }
   },
   {
@@ -3194,6 +3335,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 40,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -3326,6 +3473,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 70,
+    "resetsAt": 1798034400000
    }
   },
   {
@@ -3500,6 +3653,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 40,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -3695,6 +3854,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 7,
+    "resetsAt": 1797855600000
    }
   },
   {
@@ -3908,6 +4073,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 53,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -4121,6 +4292,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 53,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -4285,6 +4462,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 40,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -4498,6 +4681,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 70,
+    "resetsAt": 1798034400000
    }
   },
   {
@@ -4753,6 +4942,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 40,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -4815,7 +5010,8 @@
     "unavailable": "This account has no subscription limits.",
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "hub_of_another",
@@ -4920,7 +5116,8 @@
     "unavailable": "This account has no subscription limits.",
     "oneProvider": false,
     "groups": []
-   }
+   },
+   "tightest": null
   },
   {
    "name": "hub_beside_another",
@@ -5129,6 +5326,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Weekly",
+    "kind": "weekly",
+    "left": 40,
+    "resetsAt": 1797974400000
    }
   },
   {
@@ -5277,6 +5480,12 @@
       ]
      }
     ]
+   },
+   "tightest": {
+    "label": "Session",
+    "kind": "session",
+    "left": 70,
+    "resetsAt": 1797865200000
    }
   }
  ]

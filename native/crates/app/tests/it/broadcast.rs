@@ -8,8 +8,9 @@ use talia_native::scenes;
 use std::fs;
 use std::path::Path;
 
+use crate::sign_in::click;
 use crate::wake_keys::sources;
-use crate::{scene, scene_in, settle};
+use crate::{enter_text, scene, scene_in, settle};
 
 /// The words of the message of the scene, as they were sent.
 const ASKED: &str = "Mail name@example.com when the server at 192.0.2.7 is up. Its key is \
@@ -57,6 +58,29 @@ fn what_looks_secret_is_painted_over_while_the_switch_is_on() {
     under("composer", "name@example.com");
     // The web app draws its terminal on a canvas, which is not masked.
     assert!(!marks.iter().any(|(path, _)| path.contains("screen:term-1")));
+}
+
+#[test]
+fn a_comment_between_the_lines_of_a_file_is_painted_over() {
+    // One comment is there, and the box of the next is open.
+    let mut runtime = scene("file-comments");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.keep_preference("broadcastMode", json!(true));
+    });
+    settle(&mut runtime);
+    let is_masked = |runtime: &Runtime<App>, words: &str| {
+        let marks = painted(runtime);
+        let beside = |path: &str| !path.contains("composer");
+        marks
+            .iter()
+            .any(|(path, said)| beside(path) && said.contains(words))
+    };
+    click(&mut runtime, "diff-comment");
+    enter_text(&mut runtime, "Ask new@example.com");
+    assert!(is_masked(&runtime, "new@example.com"), "in the field");
+    click(&mut runtime, "comment-done");
+    assert!(is_masked(&runtime, "new@example.com"), "on the card");
 }
 
 #[test]

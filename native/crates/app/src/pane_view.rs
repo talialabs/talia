@@ -164,9 +164,8 @@ fn edited_in(of: Of, access: EditFn) -> EditFn {
             Of::Machine(id) => app.is_front_machine(id),
         };
         ROUTED.set(false);
-        if let Of::Machine(id) = &of
-            && !here
-        {
+        // Also where that is the one with the keyboard: its part may stand on a page about another.
+        if let Of::Machine(id) = &of {
             TYPED_ON.set(Some(Rc::clone(id)));
         }
         let text = EditLens(Rc::clone(&access)).try_call(state);

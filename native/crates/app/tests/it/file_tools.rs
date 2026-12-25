@@ -15,8 +15,9 @@ use talia_native_client::file_tools::Views;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
+use crate::sign_in::click;
 use crate::workflows::{answered, calls, editing, write_more};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, enter_text, scene, settle};
 
 fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
@@ -674,4 +675,14 @@ fn a_file_is_only_read_by_a_session_that_may_not_write_files() {
         &runtime,
         "Read-only connection. Unsaved edits are kept until write access returns."
     ));
+    // A comment on its lines is not the file, and is written as ever.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.start_file_comment("src/signal.rs", 4, 5);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "diff-comment");
+    enter_text(&mut runtime, "Why?");
+    let writing = main_of(&runtime).writing_line_comment().expect("a comment");
+    assert_eq!(&*writing.text.text, "Why?");
 }

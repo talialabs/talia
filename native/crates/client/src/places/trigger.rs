@@ -9,7 +9,7 @@ use regex::Regex;
 pub enum Kind {
     /// `@`: files and folders.
     Path,
-    /// `#`: pull requests and threads.
+    /// `#`: pull requests.
     Pull,
     /// `/`: commands.
     Slash,
@@ -148,7 +148,10 @@ fn has_mention_after_punctuation(rest: &str) -> bool {
 /// Sending trims the message, so a trigger after only spaces still starts it.
 #[must_use]
 pub fn at_prompt_start(text: &str, trigger: &Trigger) -> bool {
-    text[..trigger.start.min(text.len())].chars().all(is_space)
+    { text.get(..trigger.start) }
+        .unwrap_or_default()
+        .chars()
+        .all(is_space)
 }
 
 /// Puts `replacement` where the trigger is. A replacement that ends in a space takes one that

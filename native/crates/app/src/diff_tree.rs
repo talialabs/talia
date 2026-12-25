@@ -64,12 +64,6 @@ fn wide_of(main: &Main, of: &Of, wide: f32) -> f32 {
         .clamp(NARROWEST, most)
 }
 
-/// The Diff tab's list's width, in a tab `wide` points across.
-#[must_use]
-pub fn width(main: &Main, wide: f32) -> f32 {
-    wide_of(main, &CHANGES, wide)
-}
-
 /// The bar at its left edge, which is dragged to size it.
 fn handle(look: &Look, of: &'static Of, at: f32) -> El {
     el().key("diff-tree-resize")

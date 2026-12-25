@@ -66,6 +66,29 @@ pub fn switch_agent(name: &str, on: bool) -> Call {
     update(json!({ "setAgentMcpServerOff": { "name": name, "off": !on } }))
 }
 
+/// Whether `name` is a server an agent configures itself that can be turned off for the agents
+/// here (`McpSignInAction.tsx`): Codex splits the keys of its overrides at every dot.
+#[must_use]
+pub fn can_turn_off(settings: &Value, name: &str) -> bool {
+    settings.is_object() && !name.contains('.') && !is_ours(settings, name)
+}
+
+/// Whether the notice that `server` needs a sign-in can be asked not to come again. The setting
+/// is missing on older servers.
+#[must_use]
+pub fn can_dismiss_sign_in(settings: &Value, server: &str) -> bool {
+    let dismissed = settings["dismissedMcpSignIns"].as_array();
+    dismissed.is_some_and(|all| all.iter().all(|one| one != server))
+}
+
+/// "Don't ask again": the server stays in use and its notice stays away until it is signed in.
+#[must_use]
+pub fn dismiss_sign_in(settings: &Value, server: &str) -> Call {
+    let mut dismissed = list(&settings["dismissedMcpSignIns"]).to_vec();
+    dismissed.push(server.into());
+    update(json!({ "dismissedMcpSignIns": dismissed }))
+}
+
 /// The gateway, which signs HTTP servers in and passes agents' calls on.
 #[must_use]
 pub fn turn_gateway_on() -> Call {
@@ -653,13 +676,17 @@ pub fn agent_server_off(settings: &Value, name: &str) -> bool {
     let off = list(&settings["disabledAgentMcpServers"])
         .iter()
         .any(|one| one == name);
-    let own = settings["mcpServers"].get(name).is_some()
+    off && !is_ours(settings, name)
+}
+
+/// Whether `name` is a server talia gives the agents (`isT3McpServer`).
+fn is_ours(settings: &Value, name: &str) -> bool {
+    settings["mcpServers"].get(name).is_some()
         || settings["projectSettingsOverrides"]
             .as_object()
             .into_iter()
             .flatten()
-            .any(|(_, project)| project["mcpServers"][name]["transport"].is_object());
-    off && !own
+            .any(|(_, project)| project["mcpServers"][name]["transport"].is_object())
 }
 
 /// Those talia can take first, then those it has, then those it cannot run.

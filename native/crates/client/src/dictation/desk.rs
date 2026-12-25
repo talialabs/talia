@@ -266,7 +266,8 @@ async fn offer(wires: &Wires, capabilities: Capabilities) -> Result<Offer, Strin
         let status = status.ok().flatten().ok_or_else(unreachable)?;
         offer.engine = ready(&status).then(|| engine(&status));
         offer.no_model = status["supported"] == true && status["state"] == "missing-model";
-        offer.spoken = ready(&status).then(|| spoken(&status));
+        // Also before there is a model: the languages of the one that is to be fetched.
+        offer.spoken = (status["supported"] == true).then(|| spoken(&status));
     }
     if capabilities.cloud {
         let keys = wires.get("/api/voice/cloud/keys").await;

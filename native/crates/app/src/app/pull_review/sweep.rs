@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_list_stack::Item;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
 
@@ -91,16 +92,27 @@ impl Main {
             && !self.pull_stack_holds_one(&entry.host, &entry.repository, entry.number)
     }
 
-    /// The keys of the rows under the heading that has `origin`, as they stand.
+    /// The keys of the rows that stand one under the other around `origin`: to the ends of its
+    /// group, or to a stack that is drawn as one. A layer of such a stack stands alone.
     fn group_of(&self, origin: &str) -> Vec<String> {
         let groups = self.pulls.groups();
-        let mut held = groups
-            .iter()
-            .filter(|group| group.entries.iter().any(|one| one.key() == origin));
-        let found = held.next();
-        found.map_or_else(Vec::new, |group| {
-            group.entries.iter().map(Entry::key).collect()
-        })
+        let mut held =
+            { groups.iter() }.filter(|group| group.entries.iter().any(|one| one.key() == origin));
+        let Some(group) = held.next() else {
+            return Vec::new();
+        };
+        let items = group.items();
+        let mut runs = items.split(|item| matches!(item, Item::Stack { .. }));
+        let keys = |run: &[Item<'_>]| -> Vec<String> {
+            let rows = run.iter().filter_map(|item| match item {
+                Item::Row(one) => Some(one.key()),
+                Item::Stack { .. } => None,
+            });
+            rows.collect()
+        };
+        { runs.by_ref().map(keys) }
+            .find(|run| run.iter().any(|one| one == origin))
+            .unwrap_or_else(|| vec![origin.to_owned()])
     }
 
     /// The pointer of a drag that began on the "Close" of `origin` is `below` rows under it (above
@@ -184,6 +196,7 @@ impl Main {
                 action: "close",
                 number: batch,
                 at: now,
+                claimed: false,
             };
             let mut payload = press.payload();
             payload["action"] = press.action.into();

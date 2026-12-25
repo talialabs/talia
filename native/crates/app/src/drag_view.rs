@@ -185,7 +185,7 @@ pub fn field(look: &Look, main: &Main, drawn: El) -> El {
     drawn.children(lit.then(|| {
         el().key("takes")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .radius(18.0)
+            .corners(crate::mentions::corners(main.suggestions().is_some()))
             .border(2.0, look.link)
             .inert()
     }))

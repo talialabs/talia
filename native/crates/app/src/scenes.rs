@@ -86,6 +86,7 @@ use crate::usage_many_scenes;
 use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_on_scenes;
 use crate::ways_scenes;
 use crate::workflows_scenes;
 use crate::writing_scenes;
@@ -493,6 +494,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-ready", |app| pulls_scenes::ready(app, false)),
+    ("pulls-ready-dark", |app| pulls_scenes::ready(app, true)),
     ("pulls-stack", |app| pulls_scenes::stack(app, false, false)),
     ("pulls-stack-open", |app| {
         pulls_scenes::stack(app, true, false)
@@ -585,7 +588,6 @@ const FIRST: &[(&str, Scene)] = &[
         trackers_scenes::sign_in_failed(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
-    ("limits-low-open", |app| settings_scenes::shares(app, false)),
     ("limits-panel", |app| {
         settings_scenes::limits_panel(app, false)
     }),
@@ -730,6 +732,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("ways-on", |app| ways_on_scenes::wrong(app, false)),
+    ("ways-on-dark", |app| ways_on_scenes::wrong(app, true)),
     ("events-answer", |app| events_scenes::answered(app, false)),
     ("events-answer-dark", |app| {
         events_scenes::answered(app, true)
@@ -894,6 +898,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-word", |app| diff(app, false, diff_scenes::word)),
+    ("diff-word-dark", |app| diff(app, true, diff_scenes::word)),
     ("diff-long", |app| diff(app, false, diff_scenes::long)),
     ("diff-long-dark", |app| diff(app, true, diff_scenes::long)),
     ("diff-long-split", |app| {
@@ -940,8 +946,6 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-tests-dark", |app| {
         diff(app, true, diff_scenes::tests_hidden)
     }),
-    ("diff-more", |app| diff(app, false, diff_scenes::more)),
-    ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
@@ -1173,6 +1177,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
     ("file-open", |app| file_open(app, false)),
     ("file-open-dark", |app| file_open(app, true)),
+    ("file-comments", |app| file_comments(app, false)),
+    ("file-comments-dark", |app| file_comments(app, true)),
     ("output", |app| output(app, false)),
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
@@ -1554,6 +1560,7 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        found: Vec::new(),
         own: None,
         other: None,
     }
@@ -1756,7 +1763,7 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     }
 }
 
-/// `#` in the message field: the project's pull requests, then the threads.
+/// `#` in the message field: the project's pull requests.
 fn references(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {
@@ -2172,6 +2179,19 @@ fn file_open(app: &mut App, dark: bool) {
     }
 }
 
+/// The same file with a comment under its first line, and one being written under its fifth.
+fn file_comments(app: &mut App, dark: bool) {
+    file_open(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.start_file_comment("src/signal.rs", 1, 1);
+    let place = main.writing_key().unwrap_or_default();
+    if let Some(field) = main.line_comment_field(&place) {
+        field.insert("Why 1000 metres? Make it a setting.");
+    }
+    main.add_line_comment(false);
+    main.start_file_comment("src/signal.rs", 4, 5);
+}
+
 /// A run that could not go on, with what says so over the message field.
 fn run_failed(app: &mut App, dark: bool) {
     failed_run(
@@ -2257,8 +2277,14 @@ fn folder_missing(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
-        Arc::make_mut(row).cwd = "/home/keeper/code/lighthouse".to_owned();
+        let row = Arc::make_mut(row);
+        row.cwd = "/home/keeper/code/lighthouse".to_owned();
+        row.menu.movable = true;
+        row.menu.refolds = true;
     }
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["threadWorkspaceMoves"] = serde_json::json!(true);
+    main.set_config(&config);
     let view = main.view.clone();
     main.show_at_once(view);
     let gone = serde_json::json!({"entries": [null]});

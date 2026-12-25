@@ -2,7 +2,9 @@
 //! in a row (`summarizeToolGroup` and the labels beside it in the web app's `work-log`).
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+use regex::Regex;
 
 use crate::other_tools::{self, Source};
 use crate::thread::{Item, Kind, Status, Tool, ToolKind};
@@ -71,7 +73,8 @@ fn argument<'a>(tool: &'a Tool, names: &[&str]) -> Option<&'a str> {
 }
 
 /// The path as seen from the project: `project/src/file.rs`.
-fn seen_from(path: &str, root: Option<&str>) -> String {
+#[must_use]
+pub fn seen_from(path: &str, root: Option<&str>) -> String {
     let root = root.map(|root| root.trim_end_matches('/'));
     let Some(root) = root.filter(|root| !root.is_empty()) else {
         return path.to_owned();
@@ -117,6 +120,51 @@ fn searched(tool: &Tool) -> Option<String> {
         (None, None, Some(target)) => format!("Searched in {target}"),
         (None, None, None) => return None,
     })
+}
+
+static LINK: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"!?\[([^\]]*)\]\((?:\\.|[^\\()]|\((?:\\.|[^\\()])*\))*\)").ok());
+/// What makes a line a heading or an entry of a list.
+static MARK: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(?:#{1,6}|[-*+]|[0-9]+\.)[ \t]+").ok());
+
+/// The line of what is being thought, over the step under way: the heading the thought begins with,
+/// or its first sentence (`liveThoughtLine`).
+#[must_use]
+pub fn thought_line(thought: &str) -> String {
+    let thought = thought.trim_start();
+    let first = thought.lines().next().unwrap_or_default().trim();
+    let heading = { first.strip_prefix("**") }
+        .and_then(|rest| rest.strip_suffix("**"))
+        .filter(|words| !words.is_empty() && !words.contains('*'));
+    let plain = |words: &str| {
+        let swap = |pattern: &LazyLock<Option<Regex>>, words: &str, with: &str| {
+            let pattern = pattern.as_ref();
+            pattern.map_or_else(
+                || words.to_owned(),
+                |pattern| pattern.replace_all(words, with).into_owned(),
+            )
+        };
+        let words = swap(&MARK, &swap(&LINK, words, "$1"), "");
+        let words = words.replace("**", "").replace("~~", "").replace('`', "");
+        words.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    if let Some(heading) = heading {
+        return plain(heading);
+    }
+    let words = plain(thought);
+    // As far as a mark that ends a sentence, with what closes behind it, before a space.
+    let mut ended = false;
+    for (at, letter) in words.char_indices() {
+        match letter {
+            '。' | '！' | '？' => return words[..at + letter.len_utf8()].to_owned(),
+            '.' | '?' | '!' => ended = true,
+            _ if letter.is_whitespace() && ended => return words[..at].to_owned(),
+            _ if letter.is_alphanumeric() || letter.is_whitespace() => ended = false,
+            _ => {}
+        }
+    }
+    words
 }
 
 /// One step's line. `root` is the directory of the project, from which paths are told.
@@ -406,6 +454,17 @@ pub fn summary(items: &[Arc<Item>]) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_line_of_a_thought_has_no_marks_of_a_list_a_heading_or_a_link() {
+        for (thought, line) in [
+            ("1. Read the config first. Then", "Read the config first."),
+            ("## Plan\nLook", "Plan Look"),
+            ("See [docs](https://a.example/b.html) now", "See docs now"),
+        ] {
+            assert_eq!(thought_line(thought), line);
+        }
+    }
+
     fn step(title: &str, kind: ToolKind, subject: &str, args: &[(&str, &str)]) -> Arc<Item> {
         let tool = Tool {
             kind,
@@ -423,6 +482,7 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            found: Vec::new(),
             own: None,
             other: None,
         };
@@ -500,6 +560,7 @@ mod tests {
                 description: String::new(),
                 declined: false,
                 pictures: 0,
+                found: Vec::new(),
                 viewed: None,
                 changes: serde_json::from_value(case["changes"].clone()).unwrap(),
                 own: None,

@@ -183,12 +183,17 @@ pub const BUILT: &[&str] = &[
     "scheduled-tasks",
     "source-control",
     "issue-trackers",
-    "voice-transcription-destination",
     "app-version",
     "archive",
     // Appearance
     "sidebar-row-layout",
     // Voice
+    "voice-transcription-destination",
+    "voice-raw-audio",
+    "speech-models",
+    "speech-hardware",
+    "speech-streaming",
+    "transcription-test",
     "read-aloud",
     "voice-microphone",
     "microphone-test",
@@ -957,7 +962,7 @@ pub const TABLE: &[Setting] = &[
         section: "Activity",
         key: "oneFoldPerTurn",
         held: Held::Device,
-        about: "Fold a turn's work into one Worked for line above its last answer, however many \
+        about: "Fold a turn's work into one Worked for line at its beginning, however many \
                 messages you sent into it. Turn off for a line after each of them. Fold each \
                 turn's work, in Labs, does this too.",
         label: "One line per finished turn",
