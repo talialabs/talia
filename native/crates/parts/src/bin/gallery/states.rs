@@ -9,11 +9,13 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
 use rune::{El, Tx, col, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
+use talia_native_parts::button::{Button, IconButton, Variant};
 use talia_native_parts::checkbox;
 use talia_native_parts::switch::{Size, Switch};
 
 use super::{
-    Gallery, MESSAGES, RATE, SCALE, SMALL, SWITCH, Shown, THREADS, asked, host, line_of, offer_line,
+    Gallery, MESSAGES, RATE, SCALE, SMALL, SWITCH, Shown, THREADS, VARIANTS, asked, host, line_of,
+    offer_line,
 };
 
 /// The name of what the pointer and the keyboard go to.
@@ -34,6 +36,15 @@ pub enum Piece {
         on: bool,
         mixed: bool,
         disabled: bool,
+    },
+    Button {
+        variant: Variant,
+        words: &'static str,
+        on: bool,
+        disabled: bool,
+    },
+    Icon {
+        variant: Variant,
     },
     /// The box of a row that is itself the checkbox.
     Mark {
@@ -91,6 +102,21 @@ pub fn view(page: &Gallery) -> El {
                 }
             })
             .build(&page.kit),
+        Piece::Button {
+            variant,
+            words,
+            on,
+            disabled,
+        } => Button::new(words)
+            .variant(variant)
+            .icon(&super::CHEVRON)
+            .on(on)
+            .disabled(disabled)
+            .build(paint)
+            .label(PIECE),
+        Piece::Icon { variant } => IconButton::new(&super::CHEVRON, PIECE)
+            .variant(variant)
+            .build(paint),
         Piece::Mark { on } => row()
             .role("button")
             .label(PIECE)
@@ -260,6 +286,70 @@ fn switches(stories: &mut Vec<Story>) {
                 moves(turn(to), 50.0),
             ));
         }
+    }
+}
+
+fn buttons(stories: &mut Vec<Story>) {
+    const BOX: (f32, f32) = (104.0, 44.0);
+    let of = |variant, on, disabled| Piece::Button {
+        variant,
+        words: "Send it",
+        on,
+        disabled,
+    };
+    for (name, variant) in VARIANTS {
+        for (look_name, look) in LOOKS {
+            stories.push(story(
+                format!("button-{name}-{look_name}"),
+                BOX,
+                piece(of(variant, false, false)),
+                Then::Still(look),
+            ));
+        }
+        for (look_name, on, disabled) in [("on", true, false), ("disabled", false, true)] {
+            stories.push(story(
+                format!("button-{name}-{look_name}"),
+                BOX,
+                piece(of(variant, on, disabled)),
+                Then::Still(Look::Rest),
+            ));
+        }
+    }
+    for (name, variant) in [
+        ("ghost", Variant::Ghost),
+        ("ghost-muted", Variant::GhostMuted),
+    ] {
+        for (look_name, look) in LOOKS {
+            stories.push(story(
+                format!("icon-button-{name}-{look_name}"),
+                (44.0, 44.0),
+                piece(Piece::Icon { variant }),
+                Then::Still(look),
+            ));
+        }
+    }
+    let long = Piece::Button {
+        variant: Variant::Secondary,
+        words: "What it does takes more words than there is room for",
+        on: false,
+        disabled: false,
+    };
+    for (name, size) in [("", (420.0, 44.0)), ("-narrow", (160.0, 44.0))] {
+        stories.push(story(
+            format!("button-long{name}-rest"),
+            size,
+            piece(long),
+            Then::Still(Look::Rest),
+        ));
+    }
+    let muted = of(Variant::GhostMuted, false, false);
+    for (name, act) in [
+        ("button-pointer-comes", Act::PointerComes),
+        ("button-pointer-goes", Act::PointerGoes),
+        ("button-press", Act::Press),
+        ("button-release", Act::Release),
+    ] {
+        stories.push(story(name, BOX, piece(muted), moves(act, 50.0)));
     }
 }
 
@@ -645,6 +735,7 @@ fn draw(story: &Story, dark: bool, out: &Path) -> Result<Vec<Value>, Box<dyn Err
 pub fn record(out: &Path, only: &str) -> Result<(), Box<dyn Error>> {
     let mut stories = Vec::new();
     switches(&mut stories);
+    buttons(&mut stories);
     boxes(&mut stories);
     lines(&mut stories);
     surfaces(&mut stories);

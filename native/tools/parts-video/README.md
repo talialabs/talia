@@ -51,6 +51,11 @@ drew is in the `--out` directory. Who changed a look on purpose takes those into
 same from a run here), and the commit with them is what gets approved: the lead who merges opens the
 pictures that changed and says so.
 
+The button's boxes and colours are not looked at but measured, on refurnish's own button in a browser.
+`crates/parts/tests/button.rs` holds ours against the answers, which are written again by
+
+    node web-buttons.mjs --repo <web app checkout> --refurnish <refurnish checkout>
+
 For the eye, the states of the switch and the checkbox beside the web app's own:
 
     node web-states.mjs --repo <web app checkout> --out <directory>

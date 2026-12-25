@@ -16,6 +16,10 @@ pub struct Paint<'a> {
     pub hover: Color,
     /// The track of a switch that is off, and the edge of a box (`--input`).
     pub input: Color,
+    /// The ground of a button that destroys (`--destructive`).
+    pub red: Color,
+    /// The setting "Style" dresses the kit's ready-made buttons: they keep that look.
+    pub styled: bool,
 }
 
 impl Paint<'_> {

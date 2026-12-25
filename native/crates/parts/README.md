@@ -38,6 +38,29 @@ each value stands the file and the line it is from. The colours are the app's (`
 - What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
   row, the list or the window it is in.
 
+## Buttons
+
+The app had 484 buttons made by hand (`.role("button")`) and 310 of the kit's on 25 December 2026.
+Those made by hand come down to five forms:
+
+| form | how many | the part |
+|---|---|---|
+| an icon alone, a square of 16 to 32 | 174 | `IconButton`, `Ghost` |
+| words, often with an icon or an arrow; a ground under the pointer | 98 | `Button`, `Ghost` or `GhostMuted` |
+| words with a line around them, or on a ground | 34 | `Button`, `Outline` or `Secondary` |
+| words alone, without room around them | 39 | none yet |
+| a whole row, a card, a heading or a picture that is pressed | 139 | no button: a later part |
+
+The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
+and `Destructive` or `DestructiveOutline` (`Danger`).
+
+- No place of the app uses the part yet. They are moved area by area.
+- The boxes and colours are measured on refurnish's button in a browser, not read:
+  `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
+  seen only there: at desktop width an icon is 16 also where its size names another.
+- The web app gives many an icon a size of its own at the place; `icon_size` is for those.
+- `Outline` is the app's own and not refurnish's, which fills it.
+
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
