@@ -5,6 +5,13 @@ set -euo pipefail
 # Inside another one, or on GitHub (ci.yml sets it): nothing to take turns with. A Mac has no way to hold it to some cores.
 if [ -n "${TALIA_HEAVY:-}" ]; then exec "$@"; fi
 command -v taskset >/dev/null || exec nice -n 10 "$@"
+# A build of the app takes 7 GB and three run at once. A full disk stops everybody here, a refused build only this one.
+room=$(df --output=avail -BG . | tail -1 | tr -dc 0-9)
+if [ "$1 ${2:-}" != "cargo fmt" ] && [ "${room:-0}" -lt "${TALIA_ROOM:-15}" ]; then
+  echo "[heavy] not started: only $room GB are free here, and it needs ${TALIA_ROOM:-15}. Delete the target/ folders of your own finished work, or push:" \
+    "GitHub lints and tests every pull request." >&2
+  exit 75
+fi
 state=${TALIA_STATE:-$HOME/.local/state/talia}/slots
 mkdir -p "$state" "$HOME/.cache/sccache-tmp"
 # The compile cache's server outlives this command and serves other projects: it gets all cores and a folder that stays.
