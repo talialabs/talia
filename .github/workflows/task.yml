@@ -11,8 +11,7 @@ name: Task
 
 on:
   push:
-    # `main` is where every commit lands. bin/cut and native/scripts/cut/plan read in this list, as it is on `main`, that it is the line.
-    # `rewrite` was the line until Dec 24, 2026 and takes nothing more; its last answers count until `main` has its first.
+    # `main` is where every commit lands. `rewrite` was the line until Dec 24, 2026 and takes nothing more.
     branches: [main, "ci-task/**"]
 
 concurrency:

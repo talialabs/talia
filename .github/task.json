@@ -1,0 +1,15 @@
+{
+ "commit": "33588a8c27a8712d787c346914e4752808cd4789",
+ "base": "f1029ca0529ec2f9dc262e9aa408466179be5645",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "spread::",
+  "commits::",
+  "starts::",
+  "details_card::",
+  "access::",
+  "many::"
+ ]
+}
