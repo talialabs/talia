@@ -3,6 +3,7 @@
 //! One that cannot be shown says so in words. Cancelled, it says nothing and nothing is called.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use rune::{FileDialogOptions, FileDialogResult, Tx};
 
@@ -12,6 +13,16 @@ use crate::app::notices::Notice;
 /// Rune compiles without its feature `native-file-dialog` too, and then shows no dialog at all. This
 /// name exists only with it.
 const _: fn() -> rune::FileDialogs = rune::FileDialogs::native;
+
+thread_local! {
+    /// Each dialog that is open holds one more of it, until it is answered or dropped.
+    static OPEN: Rc<()> = Rc::new(());
+}
+
+/// A dialog is open. On a Mac it hangs on the window, whose red button does nothing meanwhile.
+pub(crate) fn any_open() -> bool {
+    OPEN.with(|open| Rc::strong_count(open) > 1)
+}
 
 fn refused(app: &mut App, why: String) {
     if let Some(main) = app.main_mut() {
@@ -33,7 +44,9 @@ pub(crate) fn open_one(
     options: FileDialogOptions,
     take: impl FnOnce(&mut App, PathBuf) + 'static,
 ) {
-    tx.open_file(options, |app: &mut App, chosen, _: &mut Tx| {
+    let open = OPEN.with(Rc::clone);
+    tx.open_file(options, move |app: &mut App, chosen, _: &mut Tx| {
+        drop(open);
         answered(app, chosen, take);
     });
 }
@@ -44,10 +57,14 @@ pub(crate) fn open_several(
     options: FileDialogOptions,
     take: impl FnOnce(&mut App, Vec<PathBuf>) + 'static,
 ) {
-    tx.open_files(options, |app: &mut App, chosen, _: &mut Tx| match chosen {
-        Ok(Some(paths)) if !paths.is_empty() => take(app, paths),
-        Ok(_) => {}
-        Err(error) => refused(app, error.0),
+    let open = OPEN.with(Rc::clone);
+    tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+        drop(open);
+        match chosen {
+            Ok(Some(paths)) if !paths.is_empty() => take(app, paths),
+            Ok(_) => {}
+            Err(error) => refused(app, error.0),
+        }
     });
 }
 
@@ -57,7 +74,9 @@ pub(crate) fn save(
     options: FileDialogOptions,
     take: impl FnOnce(&mut App, PathBuf) + 'static,
 ) {
-    tx.save_file(options, |app: &mut App, chosen, _: &mut Tx| {
+    let open = OPEN.with(Rc::clone);
+    tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
+        drop(open);
         answered(app, chosen, take);
     });
 }

@@ -258,8 +258,8 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
     for item in menu::items(true, false, shortcuts::defaults()) {
-        // Backspace alone cannot be a menu's key: every field would lose it.
-        let keyless = item.title() == "Delete";
+        // Backspace alone cannot be a menu's key: every field would lose it. ⌘W closes a tab.
+        let keyless = ["Delete", "Close Window"].contains(&item.title());
         let keys = item.key_equivalent_shortcut();
         assert_eq!(keys.is_none(), keyless, "{}", item.title());
     }
@@ -389,6 +389,7 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
         "Toggle Full Screen",
         "Paste as Text",
         "Delete",
+        "Close Window",
     ];
     for item in menu::items(false, false, shortcuts::defaults()) {
         let title = item.title();

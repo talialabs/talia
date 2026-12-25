@@ -175,8 +175,9 @@ What `native/` does with a thread. The layout of the workspace is in
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. "Paste as Text" and "Delete" send a key, as Rune has no
   command for them. A field without a ⇧⌘V of its own gets ⌘V. "Delete" is for fields only, and with
-  nothing chosen it takes the letter before the caret. Missing: Speech, AutoFill and Services, which Rune does not
-  give to a view of its own, and File > "Close Window".
+  nothing chosen it takes the letter before the caret. File > "Close Window" is the red button
+  (`close_requested`), without a key: ⌘W closes a tab. Missing: Speech, AutoFill and Services, which Rune does not
+  give to a view of its own.
 - "Select All" of a right press is `select_all.rs`: in a field on a Mac by `Prose`, in the texts of a
   conversation or a file by `one_selection`, which also makes them one selection.
 - A Mac app may copy words as RTF only. Rune then gives HTML and no text; `writing_view::words_of`
