@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 use talia_native_client::issues::Reference;
-use talia_native_client::tabs::{Content, Layout, PageKind, Tab, ThreadRef};
+use talia_native_client::tabs::{Content, PageKind, Tab, ThreadRef};
 use talia_native_client::workflows::Pull;
 
 use super::workflows::Scope;
