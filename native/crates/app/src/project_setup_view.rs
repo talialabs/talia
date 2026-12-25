@@ -272,9 +272,12 @@ fn also_on(about: &str, app: &App, copies: &[Copied]) -> String {
     if there.is_empty() {
         return about.to_owned();
     }
-    let away: Vec<String> = { copies.iter().filter(|one| one.away) }
-        .map(|one| one.machine.clone())
-        .collect();
+    let mut away: Vec<String> = Vec::new();
+    for one in copies.iter().filter(|one| one.away) {
+        if !away.contains(&one.machine) {
+            away.push(one.machine.clone());
+        }
+    }
     let there = listed(&there);
     match &away[..] {
         [] => format!("{about} Also changed on {there}."),

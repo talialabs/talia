@@ -202,12 +202,19 @@ impl Main {
         stands.then_some(refused)
     }
 
-    /// The name the open project has here goes to every machine that has it.
+    /// The name in the field goes to every machine that has the project, also where it is the one
+    /// that is saved here.
     pub fn use_title_everywhere(&mut self) {
-        let Some((_, project)) = self.project_page() else {
+        let Some(open) = &mut self.project_setup.open else {
             return;
         };
-        let (project, title) = (project.id.clone(), project.title.clone());
+        let title = open.name.text.trim().to_owned();
+        if title != open.saved {
+            self.save_project_title();
+            return;
+        }
+        open.refused = None;
+        let project = open.project.clone();
         self.rename_project_to(&project, &title);
     }
 

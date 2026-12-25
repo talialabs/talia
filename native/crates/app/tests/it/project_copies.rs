@@ -232,3 +232,48 @@ fn another_folder_of_the_repository_keeps_its_name() {
     settle(&mut runtime);
     assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
 }
+
+/// Of two at that folder the one that was put away does not stand for the machine.
+#[test]
+fn a_name_goes_to_the_copy_that_was_not_put_away() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    tower(&mut runtime, |main| {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let mut old = (*shell.projects[0]).clone();
+        old.id = "old".to_owned();
+        old.workspace_root = "/home/keeper/old".to_owned();
+        old.archived = true;
+        shell.projects.insert(0, Arc::new(old));
+    });
+    settle(&mut runtime);
+    rename(&mut runtime, "Harbour");
+    let there = tower(&mut runtime, |main| sent(main));
+    assert_eq!(there.len(), 1);
+    assert_eq!(there[0].1["projectId"], format!("tower-{id}"));
+}
+
+/// The shown machine refused and the other took the name: the button sends what is in the field.
+#[test]
+fn the_button_sends_the_name_that_is_written() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    rename(&mut runtime, "Harbour");
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer(main, Err(refusal("The list is read only.")));
+    tower(&mut runtime, |main| {
+        answer(main, Ok(json!({})));
+        change_project(main, &format!("tower-{id}"), |one| {
+            one.title = "Harbour".to_owned();
+        });
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "“Harbour” is not saved."));
+    runtime.click("name-everywhere");
+    settle(&mut runtime);
+    let here = sent(main_of(&runtime));
+    assert_eq!(here.len(), 2);
+    assert_eq!(here[1].1["title"], "Harbour");
+    let there = tower(&mut runtime, |main| sent(main));
+    assert_eq!(there.last().expect("a name").1["title"], "Harbour");
+}

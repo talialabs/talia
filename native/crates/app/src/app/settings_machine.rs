@@ -172,6 +172,7 @@ impl App {
             && let Some(server) = self.machines.parked_main(machine)
         {
             server.commit_typed();
+            server.save_project_title();
             server.commit_upkeep();
         }
     }

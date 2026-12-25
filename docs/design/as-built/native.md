@@ -3797,8 +3797,8 @@ Missing or not tried:
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
 - **The name and the pin of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`) go to every machine that
-  has it, from its page, the palette, the folders and the filter alike, and to none while one of them is away, may not be
-  changed or keeps no pins: that one is named. One that refuses is named and the others keep the change (upstream stops at
+  has it, from its page, the palette, the folders and the filter alike, and to none while one of them is away or keeps no
+  pins: that one is named. One that refuses is named and the others keep the change (upstream stops at
   the first). The page says before where a change goes, and afterwards where the name or the pin is not the same. Unlike
   upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
   name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine

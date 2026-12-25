@@ -7,13 +7,11 @@ use std::sync::Arc;
 
 use talia_native_client::Call;
 use talia_native_client::places::projects;
-use talia_native_client::shell::groups::{groups, same_folder};
+use talia_native_client::shell::groups::{Member, groups, same_folder};
 
 use super::notices::Notice;
 use super::palette_rest::why;
 use super::{App, Main};
-
-const OPERATE: &str = "orchestration:operate";
 
 /// What is changed of a project wherever it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,7 +63,8 @@ pub(crate) struct Copied {
 
 impl App {
     /// The copies of a project that are called as it is: on each machine that has one the same
-    /// folder of the repository, itself first. Of several there the one that stands for them.
+    /// folder of the repository, itself first. Of several there
+    /// the newest that was not put away.
     pub(crate) fn named_with(&self, main: &Main, project: &str) -> Vec<Copied> {
         let screens: Vec<_> = self.every_screen(main).collect();
         self.copies(&screens, self.shown_server(), project, true)
@@ -100,14 +99,20 @@ impl App {
         let mut members = group.members.clone();
         members.sort_by_key(|one| !is_it(one.server, &one.project.id));
         if named && let Some(first) = members.first().copied() {
-            let mut seen: Vec<&str> = Vec::new();
-            members.retain(|one| {
-                let takes = same_folder(first.project, one.project) && !seen.contains(&one.server);
-                if takes {
-                    seen.push(one.server);
+            members.retain(|one| same_folder(first.project, one.project));
+            let mut chosen = vec![first];
+            for one in &members {
+                let newer = |held: &Member<'_>| {
+                    let rank = |one: &Member<'_>| (!one.project.archived, &one.project.updated_at);
+                    rank(one) > rank(held)
+                };
+                match chosen.iter_mut().find(|held| held.server == one.server) {
+                    Some(held) if held.server != server && newer(held) => *held = *one,
+                    Some(_) => {}
+                    None => chosen.push(*one),
                 }
-                takes
-            });
+            }
+            members = chosen;
         }
         { members.into_iter() }
             .filter_map(|one| {
@@ -177,7 +182,8 @@ impl App {
             let Some(main) = self.server_mut(&server) else {
                 continue;
             };
-            let refused = std::mem::take(&mut main.project_setup.copies.refused);
+            let mut refused = std::mem::take(&mut main.project_setup.copies.refused);
+            refused.dedup();
             if refused.is_empty() {
                 continue;
             }
@@ -223,8 +229,6 @@ impl App {
             let screen = self.server_screen(&one.server)?;
             if one.away {
                 Some(format!("Connect {name} and try again."))
-            } else if screen.may(OPERATE) == Some(false) {
-                Some(format!("This connection cannot change projects on {name}."))
             } else if matches!(change, Change::Pinned(_)) && !screen.organizes_projects() {
                 Some(format!(
                     "{name} does not keep pins. Update it and try again."

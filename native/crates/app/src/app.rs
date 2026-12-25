@@ -1504,6 +1504,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
             // A recording under way is not lost: it goes into its draft, which is written below.
             main.keep_recording();
             main.commit_typed();
+            main.save_project_title();
             main.flush_unsent();
             main.keep_pull_talk();
             // Else the page of a file runs on at the server. Sent before the copy below is written.
