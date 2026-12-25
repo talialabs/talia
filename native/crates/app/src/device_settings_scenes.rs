@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 use talia_native_client::device_settings_clouds::Kind;
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::scenes::Scene;
 use crate::{devices_scenes, settings_scenes};
 
@@ -90,6 +90,17 @@ fn show(app: &mut App, dark: bool, on: bool) {
         main.sync_devices();
         devices_scenes::says(main, state());
     }
+}
+
+/// The same for one of several servers, with these hosts reached over SSH.
+pub(crate) fn give(main: &mut Main, name: &str, hosts: Value) {
+    let mut config = config(true);
+    config["environment"]["label"] = name.into();
+    config["settings"]["deviceHosts"] = hosts;
+    main.set_config(&config);
+    main.sync_devices();
+    devices_scenes::says(main, state());
+    main.may_change_devices(Some(true));
 }
 
 /// The settings at Devices, for a session that may change them.

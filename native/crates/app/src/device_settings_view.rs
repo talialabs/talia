@@ -6,18 +6,19 @@ use rune_kit::{ButtonVariant, TextInput};
 use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::device_settings::{
-    self as hosts, SshHost, Standing, Tested, Tone, outdated, shown_version,
+    self as hosts, Standing, Tested, Tone, outdated, shown_version,
 };
 use talia_native_client::device_settings_clouds::{self as clouds, Kind};
 use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
 
-use crate::app::device_settings::{Check, Editor, Tool, Working};
-use crate::app::{App, Main, Screen};
+use crate::app::device_settings::{Editor, Tool, Working};
+use crate::app::device_settings_machines::{Check, Listed, Outcome};
+use crate::app::{App, Main};
 use crate::device_settings_clouds_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::{around, marked};
-use crate::settings_page::{card, heading, switch};
+use crate::preferences_view::{around, differs, listed, marked, only_here, switch_of};
+use crate::settings_page::{card, heading};
 use crate::sign_in_view::{alert, button, over_window, words};
 use crate::tools_view::{about, managed};
 
@@ -71,8 +72,8 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
         .child(add)
         .children(device_settings_clouds_view::adds(look, main));
     let mut sources = vec![local_row(look, main)];
-    let listed = main.device_hosts();
-    sources.extend(listed.iter().map(|host| ssh_row(look, main, host)));
+    let hosts = main.listed_device_hosts();
+    sources.extend(hosts.iter().map(|one| ssh_row(look, main, one)));
     sources.extend(device_settings_clouds_view::rows(look, main));
     section
         .child(heading(look, "Devices"))
@@ -80,6 +81,11 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
         .children(service.and_then(|service| setting_up(look, main, service)))
         .children(refusing(main).map(|words_| small(look, words_).key("devices-read-only")))
         .child(marked(look, main, "device-sources", head))
+        .children(only_here(
+            look,
+            main,
+            "Local simulators, tool versions and hosts of Expo and Simlock are those of",
+        ))
         .child(card(look, sources).key("devices-source-list"))
 }
 
@@ -95,8 +101,8 @@ pub(crate) fn editable_of(main: &Main, key: &str) -> bool {
 /// Why the page offers no change.
 fn refusing(main: &Main) -> Option<String> {
     let locks = [
-        "enableDeviceSupport",
-        "enableAgentDeviceAccess",
+        Tool::Hub.setting(),
+        Tool::Agent.setting(),
         hosts::HOSTS,
         Kind::Eas.setting(),
         Kind::Simlock.setting(),
@@ -123,16 +129,15 @@ fn local_tools(main: &Main, tool: Tool) -> Option<&Value> {
 
 /// One of the two switches, with the versions of its tool.
 fn switched(look: &Look, main: &Main, tool: Tool) -> El {
-    let (id, key, fallback, said) = match tool {
+    let key = tool.setting();
+    let (id, fallback, said) = match tool {
         Tool::Hub => (
             "device-hub",
-            "enableDeviceSupport",
             "Use devices",
             "Open simulators and emulators in the Device panel.",
         ),
         Tool::Agent => (
             "agent-device-access",
-            "enableAgentDeviceAccess",
             "Agents can use devices",
             "New agent sessions can open and drive these devices.",
         ),
@@ -149,9 +154,10 @@ fn switched(look: &Look, main: &Main, tool: Tool) -> El {
         || service.is_none()
         || busy
         || waiting.is_some()
-        || (tool == Tool::Agent && !main.device_hub_on());
+        || (tool == Tool::Agent && !main.device_hub_on() && !main.is_mixed(Tool::Hub.setting()));
     let lock = main.device_lock(key);
-    let mut control = switch(look, on).key(format!("{id}-switch")).label(name);
+    let (control, on) = switch_of(look, main, key, on);
+    let mut control = control.key(format!("{id}-switch")).label(name);
     if off || lock.is_some() {
         control = control.aria_disabled(true).opacity(0.5);
     } else {
@@ -196,6 +202,7 @@ fn switched(look: &Look, main: &Main, tool: Tool) -> El {
         .child(text(name).font(TITLE).color(look.text))
         .child(about(look, said))
         .child(toggle)
+        .children(differs(look, main, key))
         .children(open.then(|| details(look, main, tool, versions)));
     let waiting = (waiting == Some(tool)).then(|| small(look, "Saving…"));
     row()
@@ -489,9 +496,24 @@ fn local_row(look: &Look, main: &Main) -> El {
     around(look, main, "device-platform-support", part)
 }
 
-fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
-    let (mut standing, platforms) = seen(main, &host.id);
-    let testing = main.device_settings.testing.contains(&host.id);
+/// Its destination, and where it is if that is not everywhere.
+fn under(one: &Listed) -> String {
+    let target = &one.host.target;
+    match &one.on[..] {
+        [] => target.clone(),
+        on => format!("{target} · only on {}", listed(on)),
+    }
+}
+
+fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
+    let host = &one.host;
+    // How it stands is known of the page's own server.
+    let (mut standing, platforms) = if one.here {
+        seen(main, &host.id)
+    } else {
+        (None, None)
+    };
+    let testing = main.testing_device_host(&one.key);
     let retrying = main.device_settings.retrying.contains(&host.id);
     let offers_retry = main
         .devices
@@ -508,7 +530,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
         let (id, label) = (host.id.clone(), host.label.clone());
         button(
             look,
-            &format!("device-retry-{}", host.id),
+            &format!("device-retry-{}", one.key),
             if retrying { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
             retrying || !main.changes_devices(),
@@ -524,28 +546,28 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
     }
     let off = !editable(main);
     let lock = main.device_lock(hosts::HOSTS);
-    let id = host.id.clone();
+    let id = one.key.clone();
     let edit = button(
         look,
-        &format!("device-edit-{}", host.id),
+        &format!("device-edit-{}", one.key),
         "Edit",
         ButtonVariant::Neutral,
         off,
         move |main| main.edit_device_host(Some(&id)),
     );
-    let id = host.id.clone();
+    let id = one.key.clone();
     let test = button(
         look,
-        &format!("device-test-{}", host.id),
+        &format!("device-test-{}", one.key),
         "Test connection",
         ButtonVariant::Neutral,
         !main.changes_devices() || testing,
         move |main| main.check_device_host(&id),
     );
-    let id = host.id.clone();
+    let id = one.key.clone();
     let remove = button(
         look,
-        &format!("device-remove-{}", host.id),
+        &format!("device-remove-{}", one.key),
         "Remove",
         ButtonVariant::Neutral,
         off,
@@ -555,11 +577,12 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
     controls.push(managed(edit, lock.as_deref()));
     controls.push(test);
     controls.push(managed(remove, lock.as_deref()));
+    let under = under(one);
     let one = Source {
-        key: format!("device-source-{}", host.id),
+        key: format!("device-source-{}", one.key),
         name: &host.label,
         kind: Some("SSH"),
-        under: &host.target,
+        under: &under,
         platforms,
         standing,
     };
@@ -576,17 +599,16 @@ enum Of {
 }
 
 fn edited(of: Of) -> impl Fn(&mut App) -> &mut TextEdit + 'static {
-    move |app: &mut App| match &mut app.screen {
-        Screen::Main(main) => match main.device_editor_mut() {
-            Some(editor) => match of {
+    move |app: &mut App| {
+        app.field(move |main| {
+            let editor = main.device_editor_mut()?;
+            Some(match of {
                 Of::Name => &mut editor.name,
                 Of::Target => &mut editor.target,
                 Of::Identity => &mut editor.identity,
                 Of::Port => &mut editor.port,
-            },
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
+            })
+        })
     }
 }
 
@@ -655,6 +677,35 @@ fn checked(look: &Look, check: &Check) -> El {
     }
 }
 
+/// What the check found on each of several servers.
+fn checked_on(look: &Look, all: &[Outcome]) -> El {
+    let rows = all.iter().map(|one| {
+        let (state, under) = match &one.check {
+            Check::Pending => ("Checking…", None),
+            Check::Done(Tested::Local) => ("Already available locally", None),
+            Check::Done(Tested::Connected(found)) => ("Connected", Some(platforms(look, found))),
+            Check::Failed(why) => ("Failed", Some(alert(look, why))),
+        };
+        let failed = matches!(one.check, Check::Failed(_));
+        let head = row()
+            .gap(10.0)
+            .child(
+                text(one.name.clone())
+                    .font(SMALL_MEDIUM)
+                    .color(look.text)
+                    .wrap()
+                    .grow(1.0),
+            )
+            .child(
+                text(state)
+                    .font(TINY)
+                    .color(if failed { look.failed } else { look.muted }),
+            );
+        col().gap(4.0).child(head).children(under)
+    });
+    col().key("device-check-results").gap(8.0).children(rows)
+}
+
 fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let editor = main.device_editor()?;
     let title = if editor.edited.is_some() {
@@ -662,13 +713,28 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     } else {
         "Add device host"
     };
-    let check = editor.check();
-    let pending = check == Some(&Check::Pending);
-    let summary = match check {
-        None => "Check access before saving",
-        Some(Check::Pending) => "Checking environments…",
-        Some(Check::Done(_)) => "Connection checks passed",
-        Some(Check::Failed(_)) => "The connection check failed",
+    let checks = main.device_form_checks().unwrap_or_default();
+    let pending = main.device_form_pending();
+    let several = main.device_machines() > 1;
+    let failed = checks
+        .iter()
+        .filter(|one| matches!(one.check, Check::Failed(_)));
+    let summary = match failed.count() {
+        _ if checks.is_empty() => "Check access before saving".to_owned(),
+        _ if pending => "Checking environments…".to_owned(),
+        0 => "Connection checks passed".to_owned(),
+        _ if checks.len() == 1 => "The connection check failed".to_owned(),
+        failed => format!("{failed} of {} failed", checks.len()),
+    };
+    let found = match checks {
+        [] => None,
+        [one] => Some(checked(look, &one.check)),
+        all => Some(checked_on(look, all)),
+    };
+    let from = if several {
+        format!("{} selected environments", main.device_machines())
+    } else {
+        environment(main)
     };
     let test = button(
         look,
@@ -725,10 +791,7 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .child(text(title).role("heading").font(TITLE).color(look.title))
         .child(words(
             look,
-            format!(
-                "Connect from {}. Hosts on the same machine are skipped.",
-                environment(main)
-            ),
+            format!("Connect from {from}. Hosts on the same machine are skipped."),
         ))
         .child(field(look, editor, Of::Name))
         .child(field(look, editor, Of::Target))
@@ -742,7 +805,7 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 .child(small(look, summary).grow(1.0))
                 .child(test),
         )
-        .children(check.map(|check| checked(look, check)))
+        .children(found)
         .children(gone)
         .child(
             row()
@@ -814,12 +877,13 @@ fn question(
 }
 
 fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    if let Some(host) = main.removing_device_host() {
+    if let Some(row) = main.removing_device_host() {
+        let host = &row.host;
         let off = !editable(main);
         return Some(question(
             look,
             window,
-            (&host.label, host.target.clone()),
+            (&host.label, under(&row)),
             off,
             Main::keep_device_host,
             Main::remove_device_host,
