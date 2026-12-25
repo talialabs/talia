@@ -371,6 +371,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-providers-dark", |app| {
         settings_scenes::page(app, true, Page::Providers)
     }),
+    ("settings-provider", |app| {
+        settings_scenes::providers(app, false, true)
+    }),
+    ("settings-provider-dark", |app| {
+        settings_scenes::providers(app, true, true)
+    }),
+    ("settings-providers-states", |app| {
+        settings_scenes::providers(app, false, false)
+    }),
+    ("settings-providers-states-dark", |app| {
+        settings_scenes::providers(app, true, false)
+    }),
     ("settings-threads", |app| {
         settings_scenes::page(app, false, Page::Threads)
     }),

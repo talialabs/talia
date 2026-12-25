@@ -193,8 +193,10 @@ pub struct State {
     /// server, with the page about this one, goes there.
     pub(super) to_thread: bool,
     choosing: Option<Choice>,
-    /// The provider whose state the page shows.
+    /// The provider that is open in place of the list of them, a step of its own.
     provider: Option<String>,
+    /// The way back from it leads the keyboard to its row in the list.
+    pub(crate) to_row: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
     /// Why the SnapShot chord last recorded was not taken, while the one before it stands. It
@@ -364,6 +366,8 @@ impl Main {
     pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
+        // The page of providers is met at its list; what leads to one opens it after this.
+        self.settings.provider = None;
         self.unmark_setting();
         if page != Page::Keybindings || about.is_some() {
             self.cancel_binding();
@@ -526,14 +530,28 @@ impl Main {
         self.sync_codex_setup();
     }
 
-    /// The provider whose state the page shows: the chosen one, else the first.
+    /// Back from a provider to the list of them.
+    pub fn leave_provider(&mut self) {
+        if self.settings.provider.is_none() {
+            return;
+        }
+        self.commit_typed();
+        self.settings.provider = None;
+        self.settings.problem = None;
+        // A sign-in that was to follow an account just added does not come up over another one.
+        self.providers.sign_in_next = None;
+        self.sync_sign_in();
+        self.sync_providers();
+        self.sync_codex_setup();
+    }
+
+    /// The provider that is open, while the server has it.
     #[must_use]
     pub fn picked_provider(&self) -> Option<String> {
-        let all = settings::providers(&self.settings.config);
-        all.iter()
-            .find(|one| Some(one.instance.as_str()) == self.shown_provider())
-            .or_else(|| all.first())
-            .map(|one| one.instance.clone())
+        let shown = self.shown_provider()?;
+        let mut all = settings::providers(&self.settings.config).into_iter();
+        all.find(|one| one.instance == shown)
+            .map(|one| one.instance)
     }
 
     /// Takes the settings a change answered with.

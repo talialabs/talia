@@ -480,8 +480,10 @@ fn another_provider_does_not_get_what_was_typed() {
     let (mut runtime, _) = waiting_scene();
     type_in(&mut runtime, "sign-in-code", CODE);
     click(&mut runtime, "sign-in-close");
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-codex");
     assert!(typed(&runtime).is_empty());
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-claudeAgent");
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, waiting());
@@ -496,8 +498,10 @@ fn another_provider_does_not_get_what_was_typed() {
 fn a_provider_without_a_way_to_sign_in_has_no_account() {
     let mut runtime = scene("account");
     // The scene's Codex says nothing about its setup, as talia sends an enabled Cursor.
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-codex");
     assert!(runtime.find("account").is_none());
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-claudeAgent");
     assert!(runtime.find("account").is_some());
 }
@@ -520,7 +524,6 @@ fn a_provider_that_goes_takes_its_dialog_with_it() {
     assert!(unfollowed(&runtime, stream));
     // It comes back and can be signed in.
     configured(&mut runtime, false);
-    click(&mut runtime, "provider-claudeAgent");
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, state("idle"));
     click(&mut runtime, "account-sign-in");

@@ -682,6 +682,10 @@ impl Main {
             }
             return;
         }
+        // What is found there stands on the list, which another machine's page may have left.
+        if page == Page::Providers {
+            self.leave_provider();
+        }
         // Its row is in a dialog of the one that stands on the page, or not there now.
         let row = match id {
             "git-fetch-interval" => "background-activity",

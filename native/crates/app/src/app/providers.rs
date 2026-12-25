@@ -658,7 +658,7 @@ pub struct State {
     removing: HashSet<String>,
     wizards: u64,
     /// A new instance whose sign-in opens as soon as the server lists it.
-    sign_in_next: Option<String>,
+    pub(super) sign_in_next: Option<String>,
     rows: u64,
     open_select: Option<(Scope, &'static str)>,
     open_source: Option<SourceAt>,
