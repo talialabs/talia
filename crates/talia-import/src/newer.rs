@@ -276,6 +276,14 @@ pub(crate) fn fit(conn: &mut Connection) -> Result<Newer> {
             tx.execute_batch(&sql.0)?;
         }
     }
+    // The newest keep the time a thread moved last only in its column.
+    tx.execute(
+        "UPDATE orchestration_v2_projection_threads
+         SET payload_json = json_set(payload_json, '$.updatedAt', updated_at)
+         WHERE CASE WHEN json_valid(payload_json)
+           THEN payload_json ->> '$.updatedAt' < updated_at ELSE 0 END",
+        [],
+    )?;
     tx.execute(
         "DELETE FROM effect_sql_migrations WHERE migration_id > ?1",
         [HEAD],

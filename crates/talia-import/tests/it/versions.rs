@@ -19,7 +19,7 @@ fn homes() -> PathBuf {
 }
 
 /// What each release said, by its version.
-fn versions() -> Vec<Value> {
+pub fn versions() -> Vec<Value> {
     let files = std::fs::read_dir(homes()).unwrap();
     let mut versions: Vec<Value> = { files.flatten() }
         .filter(|file| file.path().extension().is_some_and(|kind| kind == "json"))
@@ -29,7 +29,7 @@ fn versions() -> Vec<Value> {
     versions
 }
 
-fn unpacked(version: &str) -> Home {
+pub fn unpacked(version: &str) -> Home {
     let home = Home::bare();
     let packed = std::fs::File::open(homes().join(format!("{version}.tar.zst"))).unwrap();
     let plain = zstd::Decoder::new(packed).unwrap();
@@ -38,7 +38,7 @@ fn unpacked(version: &str) -> Home {
 }
 
 /// Threads of the first format are converted by the server that starts next.
-async fn convert(home: &Home) {
+pub async fn convert(home: &Home) {
     let state = StateDir::new(home.to().join("userdata"));
     let store = Store::open(Options::new(state)).await.unwrap();
     let sink: Arc<dyn EventSink> = Arc::new(Log::new(store.clone(), env()));
@@ -52,7 +52,7 @@ async fn convert(home: &Home) {
     store.close().await;
 }
 
-fn projects(db: &Connection) -> Value {
+pub fn projects(db: &Connection) -> Value {
     let mut statement = db
         .prepare(
             "SELECT project_id, title, workspace_root FROM projection_projects
@@ -92,7 +92,7 @@ fn messages(db: &Connection, thread: &str) -> Vec<Value> {
     .collect()
 }
 
-fn threads(db: &Connection) -> Value {
+pub fn threads(db: &Connection) -> Value {
     let mut statement = db
         .prepare(
             "SELECT payload_json FROM orchestration_v2_projection_threads

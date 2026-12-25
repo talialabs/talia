@@ -367,7 +367,7 @@ fn before_imports(directory: &Path, database: &str) -> std::io::Result<Vec<PathB
 
 /// Copies what `conn` reads to `<database>.before-import-<stamp>` beside the
 /// database of `state`, and removes the older ones of these copies but the
-/// newest of them and `keep`.
+/// newest of them and `keep`. A copy that has this stamp already stays.
 pub(crate) fn before_import(
     conn: &Connection,
     state: &StateDir,
@@ -380,7 +380,12 @@ pub(crate) fn before_import(
         "Could not copy the database before the import, in {}",
         directory.display()
     ));
-    let target = beside(database, &format!("{IMPORT_MARK}{stamp}"));
+    let mut target = beside(database, &format!("{IMPORT_MARK}{stamp}"));
+    let mut again = 1;
+    while target.exists() {
+        again += 1;
+        target = beside(database, &format!("{IMPORT_MARK}{stamp}x{again}"));
+    }
     let partial = beside(&target, PARTIAL);
     let made = (|| -> std::io::Result<()> {
         let name = database.file_name().unwrap_or_default().to_string_lossy();

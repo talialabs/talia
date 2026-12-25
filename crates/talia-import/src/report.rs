@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::access::Access;
 use crate::antigravity::Antigravity;
 use crate::newer::Newer;
 use crate::park::{MovedThread, Stopped, SwitchedOff};
@@ -32,6 +33,8 @@ pub struct Report {
     pub older_unread: bool,
     /// Issue trackers whose key has to be entered again.
     pub sign_ins: Vec<SignIn>,
+    /// Machines, devices and other sign-ins of the source, by name.
+    pub access: Access,
     /// Threads that have a record that cannot be read: those at work, and those
     /// that the thread list cannot show.
     pub unreadable: Vec<Unreadable>,
@@ -59,7 +62,7 @@ pub struct Report {
 }
 
 /// A name on one line: a terminal obeys what a title may hold.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     name.replace(char::is_control, " ")
 }
 
@@ -137,6 +140,64 @@ impl Antigravity {
                  what was said so far:"
             )?;
             tell_files(f, &self.not_copied)?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Display for SignIn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let tracker = match self.tracker.as_str() {
+            "linear" => "Linear",
+            "jira" => "Jira",
+            other => other,
+        };
+        write!(f, "{tracker}")?;
+        if let Some(place) = self.added {
+            write!(f, ", added account {place}")?;
+        }
+        if !self.projects.is_empty() {
+            write!(f, " (read by {})", plain(&self.projects.join(", ")))?;
+        }
+        Ok(())
+    }
+}
+
+impl Access {
+    fn tell(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut tell = |what: &str, names: &[String]| {
+            if names.is_empty() {
+                return Ok(());
+            }
+            writeln!(f, "\n{what}")?;
+            { names.iter() }.try_for_each(|name| writeln!(f, "  {}", plain(name)))
+        };
+        tell(
+            "Sign in to these accounts of Cursor again, in Settings > Providers:",
+            &self.cursor_accounts,
+        )?;
+        tell(
+            "Sign in to these MCP servers again, in Settings > Tools:",
+            &self.mcp_servers,
+        )?;
+        let machines: Vec<String> = { self.machines.iter() }
+            .map(|machine| format!("{} ({})", machine.name, machine.addresses.join(", ")))
+            .collect();
+        tell(
+            "Link these machines again, in Settings > Connections. Each needs a pairing code that \
+             it makes itself:",
+            &machines,
+        )?;
+        tell(
+            "Pair these browsers and devices again, where you want talia on them (`talia pair`):",
+            &self.devices,
+        )?;
+        if self.is_connected {
+            writeln!(
+                f,
+                "\nThe other app could be reached through T3 Connect. talia cannot: `talia up` \
+                 opens it to your own devices."
+            )?;
         }
         Ok(())
     }
@@ -306,21 +367,10 @@ impl fmt::Display for Report {
                  trackers. Added accounts and which project reads what are kept:"
             )?;
             for sign_in in &self.sign_ins {
-                let tracker = match sign_in.tracker.as_str() {
-                    "linear" => "Linear",
-                    "jira" => "Jira",
-                    other => other,
-                };
-                write!(f, "  {tracker}")?;
-                if let Some(place) = sign_in.added {
-                    write!(f, ", added account {place}")?;
-                }
-                if !sign_in.projects.is_empty() {
-                    write!(f, " (read by {})", plain(&sign_in.projects.join(", ")))?;
-                }
-                writeln!(f)?;
+                writeln!(f, "  {sign_in}")?;
             }
         }
+        self.access.tell(f)?;
         if !self.reset_settings.is_empty() {
             writeln!(f, "\nSettings that have their default in the copy:")?;
             for (setting, why) in &self.reset_settings {
@@ -330,7 +380,8 @@ impl fmt::Display for Report {
         writeln!(
             f,
             "\nLeft out: signed-in browsers and devices, links to other machines, sign-ins of MCP \
-             servers, keys of issue trackers, logs, caches."
+             servers, keys of issue trackers, logs, caches. What you typed and did not send stays \
+             in the browser or app you typed it in."
         )?;
         for (name, what) in &self.left_out {
             writeln!(f, "  {name}: {what}")?;

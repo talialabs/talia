@@ -3658,6 +3658,37 @@ pub trait ProjectActions: Send + Sync {
     }
 }
 
+/// What an import from the other app would bring, in words for the agent that
+/// does it together with a person.
+#[derive(Clone, Debug)]
+pub struct AppImportLook {
+    pub report: String,
+    /// What the person is asked before it.
+    pub question: String,
+    /// Why it cannot be done now.
+    pub refused: Option<String>,
+}
+
+/// What came of it.
+#[derive(Clone, Debug)]
+pub struct AppImported {
+    pub report: String,
+    /// Whether all of what came was found here afterwards.
+    pub is_complete: bool,
+}
+
+/// The import of another app of this kind on this computer into this server,
+/// which upstream does not have. It only adds, and only reads the other app's
+/// data. Whether a person wants it is for the caller to ask.
+#[async_trait]
+pub trait AppImport: Send + Sync {
+    /// The home of the other app, where one is at its usual place.
+    fn usual(&self) -> Option<PathBuf>;
+    async fn look(&self, home: &Path) -> Result<AppImportLook, Cause>;
+    /// Goes on when the caller leaves.
+    async fn bring(&self, home: &Path) -> Result<AppImported, Cause>;
+}
+
 /// The repositories being cloned (`ProjectCloneTracker.get`).
 /// Implemented by `talia-projects`.
 pub trait ProjectClones: Send + Sync {

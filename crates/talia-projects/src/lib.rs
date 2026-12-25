@@ -5,6 +5,7 @@
 //! the server asks about them.
 
 mod actions;
+mod arrived;
 mod clones;
 mod delete;
 mod discovery;

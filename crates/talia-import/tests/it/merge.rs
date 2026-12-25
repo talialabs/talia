@@ -1,0 +1,597 @@
+//! An import into a talia in use: what comes is as in an import into an empty
+//! one, and what was there stays as it was. The other homes are those that
+//! released versions of T3 Code made (`versions`).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use talia_app::{Need, ServerOptions, Want};
+use talia_import::{Error, Merged, Merger, Parts, Progress};
+use talia_kernel::EventSink;
+use talia_log::Log;
+use talia_store::rusqlite::{Connection, types::ValueRef};
+use talia_store::{Options, StateDir, Store};
+
+use crate::home::{Home, changed, contents, env};
+use crate::versions::{convert, projects, threads, unpacked, versions};
+
+/// The tables of threads and what belongs to them, which an import brings whole.
+const OF_THREADS: &[&str] = &[
+    "orchestration_v2_projection_threads",
+    "orchestration_v2_projection_runs",
+    "orchestration_v2_projection_run_attempts",
+    "orchestration_v2_projection_nodes",
+    "orchestration_v2_projection_subagents",
+    "orchestration_v2_projection_provider_threads",
+    "orchestration_v2_projection_provider_turns",
+    "orchestration_v2_projection_provider_sessions",
+    "orchestration_v2_projection_provider_session_bindings",
+    "orchestration_v2_projection_runtime_requests",
+    "orchestration_v2_projection_messages",
+    "orchestration_v2_projection_plans",
+    "orchestration_v2_projection_turn_items",
+    "orchestration_v2_turn_item_positions",
+    "orchestration_v2_projection_checkpoint_scopes",
+    "orchestration_v2_projection_checkpoints",
+    "orchestration_v2_projection_context_handoffs",
+    "orchestration_v2_projection_context_transfers",
+    "orchestration_v2_projection_thread_item_counts",
+    "orchestration_v2_projection_turn_item_counts",
+    "orchestration_v2_projection_turn_item_ordinal_buckets",
+];
+const OTHERS: &[&str] = &["projection_projects", "scheduled_tasks", "home_widgets"];
+
+/// The rows of a table as text, each with its columns by name. JSON is read, so
+/// that the order of its fields does not count.
+fn rows(db: &Connection, table: &str) -> Vec<String> {
+    let mut statement = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
+    let names: Vec<String> = { statement.column_names() }.map(str::to_owned).collect();
+    let read = statement.query_map([], |row| {
+        let mut fields = BTreeMap::new();
+        for (at, name) in names.iter().enumerate() {
+            let value = match row.get_ref(at)? {
+                ValueRef::Null => Value::Null,
+                ValueRef::Integer(number) => number.into(),
+                ValueRef::Real(number) => number.into(),
+                ValueRef::Text(text) | ValueRef::Blob(text) => {
+                    let text = String::from_utf8_lossy(text);
+                    match name.ends_with("_json") {
+                        true => sorted(serde_json::from_str(&text).unwrap()),
+                        false => text.into(),
+                    }
+                }
+            };
+            fields.insert(name.clone(), value);
+        }
+        Ok(json!(fields).to_string())
+    });
+    let mut rows: Vec<String> = read.unwrap().map(Result::unwrap).collect();
+    rows.sort();
+    rows
+}
+
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(fields) => {
+            let fields: BTreeMap<String, Value> = { fields.into_iter() }
+                .map(|(name, value)| (name, sorted(value)))
+                .collect();
+            json!(fields)
+        }
+        Value::Array(all) => all.into_iter().map(sorted).collect(),
+        other => other,
+    }
+}
+
+/// Every table that an import brings something to, and what the search finds.
+fn all(db: &Connection) -> BTreeMap<String, Vec<String>> {
+    let mut found: BTreeMap<String, Vec<String>> = { OF_THREADS.iter().chain(OTHERS) }
+        .map(|table| ((*table).to_owned(), rows(db, table)))
+        .collect();
+    let mut search = db
+        .prepare(
+            "SELECT message.message_id FROM orchestration_v2_message_search AS search
+             JOIN orchestration_v2_projection_messages AS message ON message.rowid = search.rowid
+             WHERE orchestration_v2_message_search MATCH 'tax OR mine' ORDER BY 1",
+        )
+        .unwrap();
+    let ids = search.query_map([], |row| row.get(0)).unwrap();
+    found.insert("search".to_owned(), ids.map(Result::unwrap).collect());
+    found
+}
+
+/// A talia in use, in the folder `to` of a home, with a project and a thread of
+/// its own.
+struct Talia {
+    home: PathBuf,
+    store: Store,
+    merger: Arc<Merger>,
+}
+
+const OWN: &str = "
+INSERT INTO projection_projects
+  (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+VALUES ('own', 'Own', '/nowhere/own', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+INSERT INTO orchestration_v2_projection_threads
+  (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at,
+   updated_at, payload_json)
+VALUES ('own-thread', 'own', 'Mine', 'claudeAgent', 'full-access', 'default',
+  '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+  json_object('id', 'own-thread', 'projectId', 'own', 'title', 'Mine'));
+INSERT INTO orchestration_v2_projection_messages
+  (message_id, thread_id, role, streaming, created_at, updated_at, payload_json, search_text)
+VALUES ('own-message', 'own-thread', 'user', 0, '2026-12-01T00:00:00.000Z',
+  '2026-12-01T00:00:00.000Z', json_object('id', 'own-message', 'text', 'all of this is mine'),
+  'all of this is mine');";
+
+impl Talia {
+    async fn on(home: PathBuf) -> Self {
+        let state = home.join("userdata");
+        std::fs::create_dir_all(&state).unwrap();
+        let store = Store::open(Options::new(StateDir::new(&state))).await;
+        let store = store.unwrap();
+        let env = Arc::new(env());
+        if std::env::var_os(DIE_IN).is_some() {
+            // Another process has other ids.
+            for _ in 0..10_000 {
+                let _ = env.uuids.v4();
+            }
+        }
+        let sink: Arc<dyn EventSink> = Arc::new(Log::new(store.clone(), (*env).clone()));
+        let options = ServerOptions {
+            host: None,
+            port: 0,
+            base_dir: home.clone(),
+            state_dir: state,
+            cwd: home.clone(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        };
+        let merger = Merger::new(Parts {
+            options: Need::ready(Arc::new(options)),
+            store: Need::ready(Arc::new(store.clone())),
+            env: Need::ready(env),
+            sink: Need::ready(sink),
+            settings: Want::absent(),
+            projects: Want::absent(),
+            tasks: Want::absent(),
+        });
+        Self {
+            home,
+            store,
+            merger: Arc::new(merger),
+        }
+    }
+
+    async fn of(home: &Home) -> Self {
+        let talia = Self::on(home.to()).await;
+        talia.sql(OWN).await;
+        talia
+    }
+
+    async fn sql(&self, sql: &'static str) {
+        let done = self.store.write(move |tx| {
+            tx.execute_batch(sql)?;
+            Ok::<_, talia_store::Error>(())
+        });
+        done.await.unwrap();
+    }
+
+    fn db(&self) -> Connection {
+        Connection::open(self.home.join("userdata/statev2.sqlite")).unwrap()
+    }
+
+    async fn merge(&self, home: &Home) -> Merged {
+        self.hearing(home, Box::new(|_| {})).await
+    }
+
+    async fn hearing(&self, home: &Home, progress: Progress) -> Merged {
+        self.merger.merge(home.from(), progress).await.unwrap()
+    }
+
+    /// Nothing of the work is left beside or in the state folder.
+    fn assert_tidy(&self) {
+        let beside = std::fs::read_dir(&self.home).unwrap().flatten();
+        let names: Vec<String> = beside
+            .map(|entry| entry.file_name().into_string().unwrap())
+            .filter(|name| name.contains("merging"))
+            .collect();
+        assert_eq!(names, [] as [&str; 0]);
+        assert!(!self.home.join("userdata/importing.json").exists());
+    }
+}
+
+/// `whole` with the rows of `more`, and nothing else.
+fn assert_sum(
+    found: &BTreeMap<String, Vec<String>>,
+    parts: [&BTreeMap<String, Vec<String>>; 2],
+    what: &str,
+) {
+    for (table, found) in found {
+        let mut both: Vec<&String> = parts.iter().flat_map(|part| &part[table]).collect();
+        both.sort();
+        let found: Vec<&String> = found.iter().collect();
+        assert_eq!(found, both, "{what}: {table}");
+    }
+}
+
+/// What an import of `home` into an empty folder makes.
+async fn plain(version: &str, is_old: bool) -> BTreeMap<String, Vec<String>> {
+    let home = unpacked(version);
+    home.import().await.unwrap();
+    if is_old {
+        convert(&home).await;
+    }
+    all(&home.imported())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_release_goes_into_a_talia_in_use() {
+    for made in &versions() {
+        let version = made["version"].as_str().unwrap();
+        let home = unpacked(version);
+        let talia = Talia::of(&home).await;
+        let (own, there) = (all(&talia.db()), contents(&home.from()));
+
+        let looked = talia.merger.look(&home.from()).await.unwrap();
+        assert_eq!(
+            all(&talia.db()),
+            own,
+            "{version}: looking changed something"
+        );
+        let made_threads = made["threads"].as_array().unwrap().len();
+        assert_eq!(looked.new_threads(), made_threads, "{version}");
+        assert_eq!(looked.refused, None, "{version}");
+
+        let merged = talia.merge(&home).await;
+        let after = contents(&home.from());
+        assert!(changed(&there, &after).is_empty(), "{version}: the source");
+        assert_eq!(merged.threads, made_threads, "{version}");
+        assert_eq!(merged.left_out, [], "{version}");
+        assert!(merged.is_complete(), "{version}: {merged}");
+        assert_eq!(merged.there.messages, looked.messages, "{version}");
+        talia.assert_tidy();
+
+        let db = talia.db();
+        assert_eq!(all(&connect(&merged.backup)), own, "{version}: the backup");
+        let expected = plain(version, made["generation"] == 1).await;
+        let found = all(&db);
+        assert_sum(&found, [&own, &expected], version);
+
+        // What the release said itself, in the words of the other test.
+        let without_own = |all: Value| -> Vec<Value> {
+            let all = all.as_array().unwrap().iter().cloned();
+            { all.filter(|one| !one["id"].as_str().unwrap().starts_with("own")) }.collect()
+        };
+        assert_eq!(
+            json!(without_own(projects(&db))),
+            made["projects"],
+            "{version}"
+        );
+        assert_eq!(
+            json!(without_own(threads(&db))),
+            made["threads"],
+            "{version}"
+        );
+
+        // Once more: all of it is here.
+        let again = talia.merge(&home).await;
+        assert_eq!(
+            (again.threads, again.threads_here),
+            (0, made_threads),
+            "{version}"
+        );
+        assert_eq!(
+            (again.attachments, again.schedules.len()),
+            (0, 0),
+            "{version}"
+        );
+        assert_eq!(all(&talia.db()), found, "{version}: a second import");
+        let looked = talia.merger.look(&home.from()).await.unwrap();
+        assert_eq!(looked.new_threads(), 0, "{version}");
+        talia.store.close().await;
+    }
+}
+
+fn connect(database: &Path) -> Connection {
+    Connection::open(database).unwrap()
+}
+
+const NEWEST: &str = "0.1.17";
+
+/// A project here on the same folder takes the threads, under its own id.
+#[tokio::test(flavor = "multi_thread")]
+async fn projects_of_one_folder_are_joined() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let folder: String = { home.database() }
+        .query_row(
+            "SELECT workspace_root FROM projection_projects WHERE project_id = 'made-shop'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let set = "UPDATE projection_projects SET workspace_root = ?1 WHERE project_id = 'own'";
+    talia.db().execute(set, [folder]).unwrap();
+    home.database()
+        .execute_batch(
+            "UPDATE projection_projects SET project_icon_json = '\"theirs\"',
+                    tracked_folders_json = '[{\"path\": \"/more\", \"name\": \"more\"}]'
+             WHERE project_id = 'made-shop'",
+        )
+        .unwrap();
+
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    let becomes: Vec<(&str, &str)> = { looked.projects.iter() }
+        .map(|project| (project.title.as_str(), project.becomes))
+        .collect();
+    assert_eq!(becomes, [("Notes", "new"), ("Shop", "joins")]);
+    let merged = talia.merge(&home).await;
+    assert_eq!(
+        (merged.projects, merged.joined_projects),
+        (vec!["Notes".to_owned()], vec!["Shop".to_owned()])
+    );
+    let db = talia.db();
+    let count = |sql: &str| db.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap();
+    let of_shop = "SELECT count(*) FROM orchestration_v2_projection_threads
+         WHERE project_id = 'made-shop' OR payload_json ->> '$.projectId' = 'made-shop'";
+    assert_eq!(count(of_shop), 0);
+    assert!(
+        count("SELECT count(*) FROM orchestration_v2_projection_threads WHERE project_id = 'own'")
+            > 1
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM scheduled_tasks WHERE project_id = 'made-shop'"),
+        0
+    );
+    let (title, icon, folders): (String, String, String) = db
+        .query_row(
+            "SELECT title, project_icon_json, tracked_folders_json FROM projection_projects
+             WHERE project_id = 'own'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!((title.as_str(), icon.as_str()), ("Own", "\"theirs\""));
+    assert!(folders.contains("/more"), "{folders}");
+
+    // Once joined, what a person does to the project here stays.
+    talia
+        .sql("UPDATE projection_projects SET tracked_folders_json = '[]' WHERE project_id = 'own'")
+        .await;
+    talia.merge(&home).await;
+    let folders: String = { talia.db() }
+        .query_row(
+            "SELECT tracked_folders_json FROM projection_projects WHERE project_id = 'own'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(folders, "[]");
+}
+
+/// After an import somebody works on here, and there too.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_done_here_since_stays() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    talia.merge(&home).await;
+    talia
+        .sql(
+            "UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-12-24T00:00:00.000Z',
+                    title = 'Deleted thread'
+             WHERE thread_id = 'made-pinned';
+             UPDATE orchestration_v2_projection_threads SET title = 'My own name'
+             WHERE thread_id = 'made-long';",
+        )
+        .await;
+    home.database()
+        .execute_batch(
+            "INSERT INTO orchestration_v2_projection_messages
+               (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+             SELECT 'later', thread_id, role, streaming, '2027-01-01T00:00:00.000Z', updated_at,
+                    json_set(payload_json, '$.id', 'later')
+             FROM orchestration_v2_projection_messages WHERE thread_id = 'made-settled' LIMIT 1;
+             INSERT INTO orchestration_v2_projection_threads
+             SELECT 'made-new', project_id, 'New there', default_provider, runtime_mode,
+                    interaction_mode, NULL, created_at, updated_at, NULL, NULL,
+                    json_set(payload_json, '$.id', 'made-new', '$.title', 'New there',
+                             '$.activeProviderThreadId', NULL),
+                    provider_instance_id, NULL
+             FROM orchestration_v2_projection_threads WHERE thread_id = 'made-settled';",
+        )
+        .unwrap();
+    let before = all(&talia.db());
+
+    let merged = talia.merge(&home).await;
+    assert_eq!(merged.threads, 1);
+    assert_eq!(merged.went_on, ["Done with"]);
+    let why: Vec<&str> = merged.left_out.iter().map(|one| one.why.as_str()).collect();
+    assert_eq!(why, ["it was deleted here"]);
+    let after = all(&talia.db());
+    for table in OF_THREADS.iter().chain(OTHERS) {
+        let (before, after) = (&before[*table], &after[*table]);
+        let gone: Vec<&String> = before.iter().filter(|row| !after.contains(row)).collect();
+        assert_eq!(gone, [] as [&String; 0], "{table} lost or changed a row");
+        let new: Vec<&String> = after.iter().filter(|row| !before.contains(row)).collect();
+        assert!(
+            new.iter().all(|row| row.contains("made-new")),
+            "{table}: {new:?}"
+        );
+    }
+}
+
+/// A thread that does not read would take the list of all threads along.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_cannot_be_read_stays_out() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    home.database()
+        .execute_batch(
+            "UPDATE orchestration_v2_projection_messages SET payload_json = '{\"id\": 1}'
+             WHERE thread_id = 'made-long'",
+        )
+        .unwrap();
+    let merged = talia.merge(&home).await;
+    let left: Vec<(&str, &str)> = { merged.left_out.iter() }
+        .map(|one| (one.title.as_str(), one.why.as_str()))
+        .collect();
+    let why = "one of its messages cannot be read. The other app still has it";
+    assert_eq!(left, [("Prices with tax", why)]);
+    for table in OF_THREADS {
+        let rows = rows(&talia.db(), table);
+        assert!(!rows.iter().any(|row| row.contains("made-long")), "{table}");
+    }
+}
+
+/// Two imports at once would take each other's copy for one that was left.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_import_at_a_time() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let (merger, from) = (Arc::clone(&talia.merger), home.from());
+    let second = Arc::new(Mutex::new(None));
+    let told = Arc::clone(&second);
+    let progress = move |step: &str| {
+        if step.starts_with("Bringing projects") {
+            let (merger, from) = (Arc::clone(&merger), from.clone());
+            let result = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(merger.merge(from, Box::new(|_| {})))
+            });
+            *told.lock().unwrap() = Some(result);
+        }
+    };
+    let merged = talia.hearing(&home, Box::new(progress)).await;
+    assert!(merged.threads > 0);
+    let refused = second.lock().unwrap().take().unwrap();
+    assert!(matches!(refused, Err(Error::Importing(_))), "{refused:?}");
+}
+
+const DIE_AT: &str = "TALIA_TEST_DIE_AT";
+const DIE_IN: &str = "TALIA_TEST_DIE_IN";
+
+/// The process that [`an_import_that_is_killed_goes_on`] starts: an import that
+/// is cut off at a step, without anything being closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn child_that_is_killed() {
+    let (Ok(at), Some(home)) = (std::env::var(DIE_AT), std::env::var_os(DIE_IN)) else {
+        return;
+    };
+    let home = PathBuf::from(home);
+    let talia = Talia::on(home.join("to")).await;
+    let progress = move |step: &str| {
+        if step == at {
+            std::process::abort();
+        }
+    };
+    let merged = talia.merger.merge(home.join("from"), Box::new(progress));
+    panic!("it lived: {:?}", merged.await);
+}
+
+/// Kills a process with an import at every step of it, and imports again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_that_is_killed_goes_on() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let own = all(&talia.db());
+    let steps = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&steps);
+    let progress = move |step: &str| heard.lock().unwrap().push(step.to_owned());
+    talia.hearing(&home, Box::new(progress)).await;
+    let whole = all(&talia.db());
+    talia.store.close().await;
+    let steps = std::mem::take(&mut *steps.lock().unwrap());
+    let threads = steps
+        .iter()
+        .filter(|step| step.starts_with("Bringing thread"));
+    assert!(threads.count() > 4, "{steps:?}");
+
+    for (nth, step) in steps.iter().enumerate() {
+        let home = unpacked(NEWEST);
+        let talia = Talia::of(&home).await;
+        talia.store.close().await;
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "merge::child_that_is_killed", "--nocapture"])
+            .env(DIE_AT, step)
+            .env(DIE_IN, home.path(""))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&child.stderr);
+        assert!(
+            !child.status.success() && !said.contains("it lived"),
+            "{step}: {said}"
+        );
+
+        // Only whole threads, and nothing else is touched.
+        let talia = Talia::on(home.to()).await;
+        let cut = all(&talia.db());
+        for (table, rows) in &cut {
+            for row in rows {
+                assert!(whole[table].contains(row), "{step}: {table} has {row}");
+            }
+            for row in &own[table] {
+                assert!(rows.contains(row), "{step}: {table} lost {row}");
+            }
+        }
+        let ids = |all: &BTreeMap<String, Vec<String>>| -> Vec<String> {
+            { all["orchestration_v2_projection_threads"].iter() }
+                .map(|row| {
+                    let row: Value = serde_json::from_str(row).unwrap();
+                    row["thread_id"].as_str().unwrap().to_owned()
+                })
+                .collect()
+        };
+        let came = ids(&cut);
+        for table in OF_THREADS
+            .iter()
+            .filter(|table| !table.contains("provider_session"))
+        {
+            let of_those = |rows: &Vec<String>| -> Vec<String> {
+                let has = |row: &&String| {
+                    let row: Value = serde_json::from_str(row).unwrap();
+                    let id = row.get("thread_id").or(row.get("target_thread_id"));
+                    came.contains(&id.unwrap().as_str().unwrap().to_owned())
+                };
+                rows.iter().filter(has).cloned().collect()
+            };
+            assert_eq!(
+                of_those(&cut[*table]),
+                of_those(&whole[*table]),
+                "{step}: {table}"
+            );
+        }
+
+        let journal = home.to().join("userdata/importing.json");
+        let first: Option<Value> =
+            { std::fs::read(&journal).ok() }.map(|bytes| serde_json::from_slice(&bytes).unwrap());
+        assert_eq!(
+            cut != own,
+            first.is_some() && cut != own,
+            "{step}: rows before the journal"
+        );
+        let merged = talia.merge(&home).await;
+        assert_eq!(merged.went_on_after.is_some(), first.is_some(), "{step}");
+        assert!(merged.is_complete(), "{step}: {merged}");
+        assert_eq!(
+            merged.threads + merged.threads_here,
+            ids(&whole).len() - 1,
+            "{step}"
+        );
+        assert_eq!(all(&talia.db()), whole, "{step}");
+        talia.assert_tidy();
+        // The database from before the one that was cut off is still there.
+        let backup = first.map_or(merged.backup, |first| {
+            PathBuf::from(first["backup"].as_str().unwrap())
+        });
+        assert_eq!(
+            all(&connect(&backup)),
+            own,
+            "{step}: the backup of step {nth}"
+        );
+        talia.store.close().await;
+    }
+}

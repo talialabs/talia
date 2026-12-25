@@ -14,6 +14,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - The client's redacted form and `settingsUpdated` events.
 - The compact forms, for a client whose digest of the defaults is upstream's: `sparseSettings` and `settingsPatched` in the config stream, `SparseServerSettings` as the answer of an update, and only the keybindings that differ from the defaults. `talia-config` runs them through `ConfigPart::compactor`.
 - `keybindings.json`: written with the defaults on a first start, given the defaults it lacks on later ones (`keybindings-migrations` records the late ones), read with comments and trailing commas, served as `keybindings` and `issues` of the config item with `keybindingsUpdated` events, and changed by `server.upsertKeybinding` and `server.removeKeybinding`, whose answers hold only what differs from the defaults when the client asks and its digest of them matches. A failure at start is only logged. While the file cannot be read, `server.getConfig` and `subscribeServerConfig` fail with `KeybindingsConfigParseError` (`ConfigPart::refusal`).
+- `SettingsWriter::take_in` (`take_in.rs`): the settings and keybindings of an imported home beside one's own. An object is merged entry by entry; what is set here stays. It answers with the paths of what came and of what stayed. Projects are named by their ids here.
 
 ## What is missing
 

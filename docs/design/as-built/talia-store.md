@@ -57,6 +57,9 @@ a tenth of the size free is enough, and at least 1 GiB. Not looked at: btrfs can
 run out of room for metadata first (upstream reads that from sysfs); then the full
 copy is tried.
 
+`Store::copy_before_import` makes the same copy of a running talia's database before an import writes into it,
+`statev2.sqlite.before-import-<time>`. It never writes over one that is there, and keeps the two newest and the one an import that was cut off names.
+
 Two copies are kept, from before the last two updates. A version that fails after one
 of several migrations is started again by systemd and copies again, so nothing is
 removed before all migrations are through, and then the first copy of that run stays

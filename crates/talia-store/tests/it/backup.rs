@@ -318,3 +318,47 @@ async fn an_update_after_one_that_ended_half_way_keeps_its_own_copy() {
     put_back(&state, &made, HEAD - 2).unwrap().unwrap();
     assert_eq!(last_migration(&state).unwrap(), Some(HEAD - 2));
 }
+
+/// The copy from before an import into a database in use: whole, private, and
+/// only the newest are kept, but for the one an unfinished import names.
+#[tokio::test]
+async fn a_database_in_use_is_copied_before_an_import() {
+    let directory = TempDir::new().unwrap();
+    upgrade(&directory, HEAD).await;
+    mark(&directory.path().join("statev2.sqlite"));
+    let store = Store::open(options(&directory)).await.unwrap();
+    let state = StateDir::new(directory.path());
+    let copy = |stamp: &'static str, keep: Option<PathBuf>| {
+        let (store, state) = (store.clone(), state.clone());
+        async move { store.copy_before_import(&state, stamp, keep).await.unwrap() }
+    };
+    let first = copy("20261224T010203", None).await;
+    assert_eq!(
+        first,
+        resolved(&directory).join("statev2.sqlite.before-import-20261224T010203")
+    );
+    let rights = std::fs::metadata(&first).unwrap().permissions().mode();
+    assert_eq!(rights & 0o777, 0o600);
+    let marks: i64 = { Connection::open(&first).unwrap() }
+        .query_row("SELECT count(*) FROM left_by_the_test", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(marks, 1);
+
+    for stamp in ["20261224T020203", "20261224T030203", "20261224T040203"] {
+        copy(stamp, Some(first.clone())).await;
+    }
+    let of = |stamp: &str| format!("statev2.sqlite.before-import-20261224T{stamp}");
+    assert_eq!(
+        copies(&directory),
+        [of("010203"), of("030203"), of("040203")]
+    );
+    copy("20261224T050203", None).await;
+    assert_eq!(copies(&directory), [of("040203"), of("050203")]);
+    // Two within one second: the first is the one from before both.
+    let second = copy("20261224T050203", None).await;
+    assert_eq!(copies(&directory), [of("050203"), of("050203x2")]);
+    assert!(second.ends_with(of("050203x2")));
+    store.close().await;
+}

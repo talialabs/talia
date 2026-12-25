@@ -116,11 +116,7 @@ impl Merge<'_> {
             if default == Some(their) || own == Some(their) {
                 continue;
             }
-            if own == default || own.is_none() {
-                mine.insert(key.clone(), their.clone());
-                self.taken.push(at);
-                continue;
-            }
+            let is_free = own == default || own.is_none();
             // Of a project that is on both sides, each setting for itself.
             let is_project = place == PROJECTS;
             let of_defaults = default.and_then(Value::as_object);
@@ -128,6 +124,10 @@ impl Merge<'_> {
             match (mine.get_mut(key), their) {
                 (Some(Value::Object(mine)), Value::Object(theirs)) if within => {
                     self.fields(mine, theirs, of_defaults, &at);
+                }
+                _ if is_free => {
+                    mine.insert(key.clone(), their.clone());
+                    self.taken.push(at);
                 }
                 _ => self.kept.push(at),
             }

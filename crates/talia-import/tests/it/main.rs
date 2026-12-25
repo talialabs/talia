@@ -7,6 +7,7 @@ mod busy;
 mod dump;
 mod home;
 mod legacy;
+mod merge;
 mod moves;
 mod named;
 mod newer;
