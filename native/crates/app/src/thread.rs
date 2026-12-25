@@ -5,7 +5,7 @@ use rune::{
 };
 use talia_native_client::glance;
 use talia_native_client::issues::ago;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
@@ -76,6 +76,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
 /// the line that says so.
 fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
+    // There is nobody to write to in a thread the server no longer has.
+    if main.thread_row().is_none() && main.thread().is_some_and(ThreadView::is_gone) {
+        return el();
+    }
     let alone = main
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));

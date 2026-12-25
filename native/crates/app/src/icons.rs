@@ -29,6 +29,7 @@ icons! {
     ZAP_ON r#"<path fill="currentColor" d="M9 1.75L3.25 9h4L7 14.25 12.75 7h-4z"/>"#
     ULTRAFAST r#"<path fill="currentColor" opacity="0.4" d="M11.33 1.33L4.67 9.33h4.66l-.66 5.34 6.66-8h-4.66z"/><path fill="currentColor" d="M7.33 1.33L.67 9.33h4.66l-.66 5.34 6.66-8H6.67z"/>"#
     MIC r#"<rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.25"/>"#
+    MIC_OFF r#"<path d="M5.75 5.75v1.75a2.25 2.25 0 0 0 3.7 1.7M10.25 7.25V4a2.25 2.25 0 0 0-4.35-.8M3.5 7.5a4.5 4.5 0 0 0 7.4 3.45M12.5 7.5c0 .65-.14 1.27-.38 1.82M8 12v2.25M2.25 2.25l11.5 11.5"/>"#
     ARCHIVE_RESTORE r#"<rect x="2" y="2.750" width="12" height="3" rx=".75"/><path d="M3 5.750v6.250A1.25 1.25 0 0 0 4.250 13.250h1M13 5.750v6.250a1.25 1.25 0 0 1-1.25 1.250h-1M8 13.5V8.5M6 10.5l2-2 2 2"/>"#
     TRASH r#"<path d="M2.750 4.250h10.500M6 4.250v-1.5h4v1.5M4 4.250l.5 8.750a1 1 0 0 0 1 .95h5a1 1 0 0 0 1-.95l.5-8.750M6.5 7v4.25M9.5 7v4.25"/>"#
     KEYBOARD r#"<rect x="1.75" y="4" width="12.5" height="8" rx="1.5"/><path d="M4.5 6.75h.01M7 6.75h.01M9.5 6.75h.01M12 6.75h.01M5.5 9.5h5"/>"#
@@ -155,6 +156,7 @@ icons! {
     CHECK r#"<path d="M3.5 8.5l3 3 6-7"/>"#
     MINUS r#"<path d="M4 8h8"/>"#
     PAUSE r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/>"#
+    VOLUME_OFF r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10.25 6.25l3.5 3.5M13.75 6.25l-3.5 3.5"/>"#
     VOLUME r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10 5.75a3.25 3.25 0 0 1 0 4.5M11.75 3.75a5.75 5.75 0 0 1 0 8.5"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
     RESUME r#"<path d="M5 3.5v9l7.25-4.5z" fill="currentColor"/>"#

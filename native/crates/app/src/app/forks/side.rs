@@ -158,14 +158,15 @@ impl Main {
     pub fn side_aside(&self, thread: &str, row: &Row) -> Aside {
         let mut aside = Aside::default();
         if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
-            aside.events = self.told_events(item);
+            aside.events = self.told_events(item, Some(thread));
         }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
         match &item.kind {
             Kind::User { switch, .. } => aside.switch = self.switched(switch.as_deref()),
-            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
+            Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
                 aside.whole = { self.open.iter() }
@@ -233,6 +234,21 @@ impl Main {
             self.chose_thread();
             self.open_alone(thread);
         }
+    }
+
+    /// Opens a subagent that a row or a card names. One the list no longer has opens beside too,
+    /// where its tab says whether it is gone: the open thread stays.
+    pub fn open_subagent(&mut self, thread: &str) {
+        let open = self.thread_id();
+        let known = self.view.shell.thread(thread).is_some() || is_subagent_id(thread);
+        if known || open.is_none_or(|open| open == thread) {
+            return self.open_related(thread);
+        }
+        self.side_made(thread);
+        if let Some(chat) = self.forks.side.chats.get_mut(thread) {
+            chat.agent = true;
+        }
+        self.open_surface(Surface::Side(thread.to_owned()));
     }
 
     /// The threads that stand beside others on the screen.
@@ -751,14 +767,19 @@ impl Main {
         self.ask_side_steps(thread);
     }
 
+    /// There is something to hold what the pane of `thread` shows and what is typed in it.
+    fn side_made(&mut self, thread: &str) {
+        if !self.forks.side.chats.contains_key(thread) {
+            let chat = Chat::new(thread);
+            self.forks.side.chats.insert(thread.to_owned(), chat);
+            self.side_take_draft(thread);
+        }
+    }
+
     fn follow_side(&mut self, thread: String) {
         // Closing its tab goes by what the session may do, so that has to be known by then.
         self.ask_what_is_allowed();
-        if !self.forks.side.chats.contains_key(&thread) {
-            let chat = Chat::new(&thread);
-            self.forks.side.chats.insert(thread.clone(), chat);
-            self.side_take_draft(&thread);
-        }
+        self.side_made(&thread);
         let chats = &mut self.forks.side.chats;
         let chat = chats
             .entry(thread.clone())
