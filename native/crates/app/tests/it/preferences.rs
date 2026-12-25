@@ -164,6 +164,8 @@ fn found_and_gone_to(name: &str, id: &str) -> Result<(), String> {
         });
         settle(&mut runtime);
     }
+    // What a page asks for only when it is opened is not answered here a second time.
+    let stood = runtime.find(&format!("setting-{id}")).is_some();
     let item = talia_native_client::preferences::item(id).ok_or("is not known")?;
     runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Home));
     settle(&mut runtime);
@@ -184,6 +186,7 @@ fn found_and_gone_to(name: &str, id: &str) -> Result<(), String> {
     let row = format!("setting-{marked}");
     match runtime.find(&row) {
         Some(_) => Ok(()),
+        None if stood && marked == id => Ok(()),
         None => Err(format!("has no {row}")),
     }
 }

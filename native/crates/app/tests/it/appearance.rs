@@ -55,6 +55,13 @@ pub fn click(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Opens this page of the settings. What puts the device's settings back stands on General alone.
+fn to_page(runtime: &mut Runtime<App>, page: Page) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(page);
+    settle(runtime);
+}
+
 /// Takes the first or last of an open list with the keyboard, as a long one scrolls.
 fn take(runtime: &mut Runtime<App>, end: Key) {
     runtime.key(KeyEvent::from(end));
@@ -708,6 +715,7 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     assert!(black_chrome(main_of(&runtime).device()));
 
     // It is one of the lines that "Restore device defaults" names and takes back.
+    to_page(&mut runtime, Page::General);
     click(&mut runtime, "restore-defaults");
     let said = format!("{:?}", runtime.elements());
     let listed = said
@@ -721,6 +729,7 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     settle(&mut runtime);
 
     // Every other choice takes it back.
+    to_page(&mut runtime, Page::Appearance);
     click(&mut runtime, "theme-dark");
     assert!(!runtime.state.black_chrome());
     assert!(!black_chrome(main_of(&runtime).device()));
@@ -772,6 +781,7 @@ fn a_style_is_chosen_by_its_picture_and_restored_with_the_rest() {
     click(&mut runtime, "style-flat");
     assert_eq!(style(main_of(&runtime).device()), Style::Flat);
     assert_ne!(runtime.state.look(false).raised, standard);
+    to_page(&mut runtime, Page::General);
     click(&mut runtime, "restore-defaults");
     let said = format!("{:?}", runtime.elements());
     let listed = said

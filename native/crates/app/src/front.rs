@@ -28,8 +28,8 @@ pub enum Front {
 const ASKED_ELSEWHERE: [&str; 3] = ["palette", "usage", "theme-editor"];
 
 /// Dialogs that are drawn in their page, under the row or in the place they are about. In the web
-/// app they lie over the window (`SnapShotSetupDialog.tsx`).
-const IN_THE_PAGE: [&str; 1] = ["snap-shot-setup"];
+/// app they lie over the window (`SnapShotSetupDialog.tsx`) or over the page (`LabsWarning`).
+const IN_THE_PAGE: [&str; 2] = ["snap-shot-setup", "labs-warning"];
 
 /// The list of a choice in the page of the browser. As what the page asks (`BESIDE`), it lies in
 /// the page and not over the window (`ServerBrowserSurface.tsx`: none of them is modal).
