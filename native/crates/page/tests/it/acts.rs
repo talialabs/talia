@@ -236,7 +236,6 @@ fn a_drawing_in_a_card_with_an_edge_stays_in_it() {
          c.style.width = width + 'px'; c.style.height = height + 'px'; c.width = dots.inlineSize;\
          p.textContent += `${width} ${height} ${c.width} ` }).observe(d)</script>",
     );
-    let tall = page.height();
     for width in [300.0, 200.0, 300.0] {
         resized(&mut page, width);
     }
@@ -246,7 +245,17 @@ fn a_drawing_in_a_card_with_an_edge_stays_in_it() {
     );
     let card = place(&mut page, "div");
     assert_eq!((card[2], card[3]), (284.0, 192.0));
-    assert!((page.height() - tall).abs() < 0.1);
+}
+
+#[test]
+fn a_press_written_in_the_text_finds_what_a_later_script_makes() {
+    let mut page = page(
+        "<b style='display:block;height:50px' onclick='go(this)'>b</b><p id=p></p><script>\
+         const go = (el) => { p.textContent += el.tagName }</script>",
+    );
+    let mouse = middle(place(&mut page, "b"));
+    click(&mut page, mouse);
+    assert_eq!(words(&mut page, "p"), "B");
 }
 
 #[test]

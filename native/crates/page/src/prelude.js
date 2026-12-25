@@ -167,10 +167,19 @@
     "pointerup", "wheel", "scroll", "toggle", "resize",
   ];
   const wired = wires.map((name) => `[on${name}]`).join();
+  // Read when it is first heard, as in a browser: a `const` that a later script makes is not known
+  // to a function from before.
+  const written = (code) => {
+    let made = null;
+    return function (event) {
+      made ??= new Function("event", code);
+      return made.call(this, event);
+    };
+  };
   const wire = (el) => {
     for (const name of wires) {
       const code = el.getAttribute(`on${name}`);
-      if (code !== null) el[`on${name}`] = new Function("event", code);
+      if (code !== null) el[`on${name}`] = written(code);
     }
   };
   const wireAll = (root) => {

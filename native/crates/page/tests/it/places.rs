@@ -103,7 +103,8 @@ fn act(page: &mut Page, html: &str) {
     // What the page then does by itself.
     let end = now + Duration::from_millis(50);
     while let Some(due) = page.wakes_at().filter(|due| *due <= end) {
-        page.tick(due);
+        now = due.max(now);
+        page.tick(now);
     }
 }
 
