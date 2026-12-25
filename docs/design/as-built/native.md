@@ -3215,8 +3215,8 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - A level that works by a word in the prompt (Ultrathink) is in no list, and one that was
   saved counts as the default (`Choice::typed`).
 - The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
-  hint says all of it. A model without any of these shows its first option there, which the web
-  app has in the model list.
+  hint says all of it. Its words are refurnish's: "Normal" for a model at its usual speed that has
+  no level, "Options" for one that has only options of other kinds.
 - A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
 - Under a message that went to another model, account or effort stands from what to what
   (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
