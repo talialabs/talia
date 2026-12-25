@@ -102,14 +102,14 @@ impl App {
             members.retain(|one| same_folder(first.project, one.project));
             let mut chosen = vec![first];
             for one in &members {
-                let newer = |held: &Member<'_>| {
-                    let rank = |one: &Member<'_>| (!one.project.archived, &one.project.updated_at);
-                    rank(one) > rank(held)
+                let Some(held) = chosen.iter_mut().find(|held| held.server == one.server) else {
+                    chosen.push(*one);
+                    continue;
                 };
-                match chosen.iter_mut().find(|held| held.server == one.server) {
-                    Some(held) if held.server != server && newer(held) => *held = *one,
-                    Some(_) => {}
-                    None => chosen.push(*one),
+                let (now, next) = (held.project, one.project);
+                let newer = (!next.archived, &next.updated_at) > (!now.archived, &now.updated_at);
+                if held.server != server && newer {
+                    *held = *one;
                 }
             }
             members = chosen;
