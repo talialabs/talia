@@ -3,10 +3,11 @@
 //! short line that stays once the header is scrolled away.
 
 use rune::{Align, El, Icon, ScrollPos, Side, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
+use rune_kit::{Button as KitButton, ButtonVariant, Menu, MenuItem};
 use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_head, pull_review, pullwork};
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -178,18 +179,13 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
                 .map(|threads| linked(look, main, threads)),
         )
         .child(
-            row()
+            IconButton::new(&icons::RESET, "Refresh")
+                .icon_size(14.0)
+                .build(look.paint())
                 .key("pull-refresh")
-                .role("button")
-                .focusable(true)
-                .label("Refresh")
-                .size(26.0, 26.0)
-                .radius(7.0)
-                .center()
-                .hover_fill(look.hover)
                 // What the Code tab shows is read again with it.
                 .on_press(does(Main::refresh_pull_code))
-                .child(icon(&icons::RESET, 14.0).color(look.muted)),
+                .press_on_return(),
         )
         .children(check_out(app, look, main))
         .child(more_button(look, main, detail));
@@ -269,21 +265,15 @@ fn check_out(app: &App, look: &Look, main: &Main) -> Option<El> {
         .pull_acting(main, &page, &app.pull_machines(main))
         .pull_preparing();
     let words = if busy { "Checking out..." } else { "Check out" };
-    let button = row()
-        .key("pull-checkout")
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .h(26.0)
-        .px(8.0)
-        .gap(5.0)
-        .radius(7.0)
-        .border(1.0, look.line)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::BRANCH, 13.0).color(look.text))
-        .child(text(words).font(TINY_MEDIUM).color(look.text))
-        .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted));
+    let button = Button::new(words)
+        .variant(Variant::Outline)
+        .size(Size::Compact)
+        .icon(&icons::BRANCH)
+        .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(13.0)
+        .on(main.pull_checkout_open())
+        .build(look.paint())
+        .key("pull-checkout");
     Some(
         Menu::new(pane_view::way_back(main, CHECKOUT))
             .trigger(button)
@@ -468,7 +458,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
         return Some(helped(badge));
     }
     if offered == Approval::Finish {
-        let finish = Button::new("Finish review")
+        let finish = KitButton::new("Finish review")
             .variant(variant)
             .on_press(|app: &mut App| act(app, Main::open_pull_review))
             .build(&look.kit)
@@ -486,7 +476,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     // The question is that of one page of one server: the same button of a page beside it is
     // elsewhere too, and leaves that page's own question.
     let (pane, own) = (main.keyboard_pane(), page.clone());
-    let button = Button::new(words)
+    let button = KitButton::new(words)
         .variant(variant)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
         .on_press(keys::confirms(
@@ -513,16 +503,11 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
 
 fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
     let name = format!("More {} actions", pull_review::term(&detail.provider));
-    let button = row()
-        .key("pull-more-actions")
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::DOTS, 15.0).color(look.muted));
+    let button = IconButton::new(&icons::DOTS, name)
+        .icon_size(15.0)
+        .on(main.pull_more_open())
+        .build(look.paint())
+        .key("pull-more-actions");
     Menu::new(pane_view::way_back(main, MORE))
         .trigger(button)
         .open(main.pull_more_open())
