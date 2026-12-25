@@ -913,6 +913,140 @@ fn a_chosen_model_goes_along_to_a_machine_chosen_by_hand() {
     assert!(!said(&runtime).iter().any(|one| one.contains("model")));
 }
 
+/// Each machine starts new threads with a model and an access of its own.
+fn defaults_of_their_own(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        for (machine, model, access) in [
+            ("env-desk", "claude-sonnet-5-5", "auto-accept-edits"),
+            ("env-tower", "claude-opus-5-5", "approval-required"),
+        ] {
+            let main = main_of(app, machine);
+            let mut config = main.server_config().value().clone();
+            let model = json!({"instanceId": "claudeAgent", "model": model});
+            config["settings"]["defaultModelSelection"] = model;
+            config["settings"]["defaultRuntimeMode"] = json!(access);
+            main.set_config(&config);
+        }
+    });
+    settle(runtime);
+}
+
+fn access(runtime: &Runtime<App>) -> &'static str {
+    let main = runtime.state.main().expect("the main screen");
+    main.access().expect("an access")
+}
+
+/// Nobody chose the machine, so nothing that was shown changes with it.
+#[test]
+fn a_thread_that_load_moves_runs_with_the_model_and_the_access_that_were_shown() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    defaults_of_their_own(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    assert_eq!(access(&runtime), "auto-accept-edits");
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    refs(&mut runtime, "env-tower");
+    no_commands(&mut runtime, "env-tower");
+    let started = asked(&mut runtime, "env-tower", LAUNCH);
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    let started = &started[0].1;
+    assert_eq!(started["modelSelection"]["model"], "claude-sonnet-5-5");
+    assert_eq!(started["runtimeMode"], "auto-accept-edits");
+}
+
+/// As the web app, where that machine then says its own model and the access stays.
+#[test]
+fn a_machine_chosen_by_hand_says_its_own_model() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    defaults_of_their_own(&mut runtime);
+    run_on_tower(&mut runtime);
+    assert_eq!(model(&runtime), "claude-opus-5-5");
+    assert_eq!(access(&runtime), "auto-accept-edits");
+}
+
+/// A new thread goes on with the account of the thread it was begun from, which only the first
+/// machine has.
+#[test]
+fn a_machine_chosen_by_hand_says_its_own_account() {
+    let mut runtime = scene("spread");
+    let account = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.selection().expect("a model").instance_id.clone()
+    };
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let mut config = main.server_config().value().clone();
+        let mut work = config["providers"][0].clone();
+        work["instanceId"] = json!("claude_work");
+        let providers = config["providers"].as_array_mut().expect("providers");
+        providers.push(work);
+        config["settings"]["providerInstances"]["claude_work"] =
+            json!({"driver": "claudeAgent", "enabled": true});
+        main.set_config(&config);
+        // Left for a thread of that account, and begun again there.
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let row = Arc::make_mut(&mut shell.threads[0]);
+        row.selection.instance_id = "claude_work".into();
+        let id = row.id.clone();
+        main.open_thread(&id);
+    });
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "claude_work");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_thread());
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "claude_work");
+    run_on_tower(&mut runtime);
+    assert_eq!(account(&runtime), "claudeAgent");
+}
+
+/// Codex finds its models while it runs, so one that is not listed is not said to be gone. It is
+/// no reason to take the thread there.
+#[test]
+fn load_moves_no_thread_to_a_codex_that_does_not_list_its_model() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let mut config = main.server_config().value().clone();
+        let providers = config["providers"].as_array_mut().expect("providers");
+        let codex = providers.iter_mut().find(|one| one["driver"] == "codex");
+        let models = codex.expect("Codex")["models"].as_array_mut();
+        let mut own = models.as_ref().expect("models")[0].clone();
+        own["slug"] = json!("gpt-of-desk");
+        models.expect("models").push(own);
+        let model = json!({"instanceId": "codex", "model": "gpt-of-desk"});
+        config["settings"]["defaultModelSelection"] = model;
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert_eq!(model(&runtime), "gpt-of-desk");
+    poll(&mut runtime);
+    answer(&mut runtime, "env-desk", RESOURCES, load(0.9));
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(model(&runtime), "gpt-of-desk");
+}
+
+#[test]
+fn load_moves_no_thread_to_a_machine_without_its_model() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, Some("claude-sonnet-5-5"));
+    defaults_of_their_own(&mut runtime);
+    poll(&mut runtime);
+    answer(&mut runtime, "env-desk", RESOURCES, load(0.9));
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    assert_eq!(label(&runtime), "Auto balance");
+}
+
 #[test]
 fn several_chosen_models_go_along_to_the_other_machine() {
     let mut runtime = scene("spread");

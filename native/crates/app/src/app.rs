@@ -151,6 +151,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
@@ -241,6 +242,7 @@ use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
+use talia_native_client::model_switch;
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
@@ -641,6 +643,7 @@ pub struct Main {
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
     pub ways: ways::State,
+    recall: recall::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
@@ -778,6 +781,8 @@ pub struct Aside {
     pub child: Option<ChildAsk>,
     /// In place of the script of a workflow's own thread.
     pub opening: Option<workflows::Opening>,
+    /// Under a message that went to another model or effort than the one before it.
+    pub switch: Option<model_switch::Note>,
 }
 
 impl PartialEq for Aside {
@@ -802,6 +807,7 @@ impl PartialEq for Aside {
             && self.events == other.events
             && self.child == other.child
             && self.opening == other.opening
+            && self.switch == other.switch
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -1958,6 +1964,7 @@ impl Main {
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
+            recall: recall::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),

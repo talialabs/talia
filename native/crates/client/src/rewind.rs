@@ -554,10 +554,10 @@ pub fn carried_context(context: &Value) -> Vec<Value> {
         .collect()
 }
 
-const ULTRATHINK: &str = "Ultrathink:\n";
-const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additional text. \
+pub(crate) const ULTRATHINK: &str = "Ultrathink:\n";
+pub(crate) const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additional text. \
     Respond using the conversation context and the attached files.]";
-const PLAN_IMPLEMENTATION: &str = "PLEASE IMPLEMENT THIS PLAN:\n";
+pub(crate) const PLAN_IMPLEMENTATION: &str = "PLEASE IMPLEMENT THIS PLAN:\n";
 const CHIP: &str = "](t3-context://v1/";
 
 /// A line's chips, `[label](t3-context://v1/…)`, as their labels, except those of `kept`.

@@ -1117,6 +1117,7 @@ impl Main {
         self.browser_mark.take_over(&mut old.browser_mark);
         // With what is still being read or made ready, which goes on.
         self.field = old.field;
+        self.field.unanswered();
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
         self.many.take_over(old.many);

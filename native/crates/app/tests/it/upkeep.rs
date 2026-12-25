@@ -249,15 +249,8 @@ fn the_prefix_example_does_not_name_the_other_app() {
 }
 
 #[test]
-fn a_typed_prefix_is_taken_back_by_escape_and_saved_by_return() {
+fn a_typed_prefix_is_saved_by_return_and_by_escape_which_closes_the_settings() {
     let mut runtime = scene("settings-worktrees");
-    click(&mut runtime, "branch-prefix");
-    type_in(&mut runtime, "x");
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Worktrees));
-    assert!(asked(&runtime).is_empty());
-
     click(&mut runtime, "branch-prefix");
     runtime.key(KeyEvent::from(Key::End));
     type_in(&mut runtime, "x");
@@ -268,6 +261,18 @@ fn a_typed_prefix_is_taken_back_by_escape_and_saved_by_return() {
     let prefix = calls[0].2["patch"]["branchNamePrefix"].as_str();
     assert!(
         prefix.is_some_and(|prefix| prefix.contains('x')),
+        "{calls:?}"
+    );
+
+    type_in(&mut runtime, "y");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    let calls = asked(&runtime);
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let prefix = calls[1].2["patch"]["branchNamePrefix"].as_str();
+    assert!(
+        prefix.is_some_and(|prefix| prefix.contains("xy")),
         "{calls:?}"
     );
 }

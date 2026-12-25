@@ -75,6 +75,18 @@ pub fn access(command: &str, thread: &str, mode: &str) -> Value {
     })
 }
 
+/// Gives a thread another model of its account, or another effort. `selection` is
+/// [`crate::catalog::selection`]'s.
+#[must_use]
+pub fn model(command: &str, thread: &str, selection: Value) -> Value {
+    json!({
+        "type": "thread.model-selection.set",
+        "commandId": command,
+        "threadId": thread,
+        "modelSelection": selection,
+    })
+}
+
 /// Records the branch a thread's folder now has checked out.
 #[must_use]
 pub fn branch(command: &str, thread: &str, branch: &str) -> Value {

@@ -1,6 +1,6 @@
 //! Archived threads: seeing, searching, unarchiving and deleting them: what is drawn. The web app's
-//! "Archive" page (`ArchivedThreadsPanel.tsx`). A row does not open its thread: the web app shows an
-//! archived thread nowhere, until it is unarchived.
+//! "Archive" page (`ArchivedThreadsPanel.tsx`). A row does not open its thread, as in the web app; a
+//! link to it does.
 
 use rune::{El, Icon, Key, KeyEvent, PointerPress, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, TextInput};

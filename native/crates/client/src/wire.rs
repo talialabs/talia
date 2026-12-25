@@ -836,6 +836,8 @@ pub struct TurnItem {
     pub idle_compaction: Option<String>,
     /// The message is the script of a workflow, or is said not to be.
     pub workflow_script: Option<bool>,
+    /// The message went to another model or effort than the one before it.
+    pub model_switch: Option<ModelSwitch>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -847,6 +849,14 @@ pub struct TurnItem {
     pub from_model_selections: Option<Vec<ModelSelection>>,
     pub to_provider_instance_id: Option<String>,
     pub to_model: Option<String>,
+}
+
+/// What a message's run went over from, and to.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ModelSwitch {
+    pub from: ModelSelection,
+    pub to: ModelSelection,
 }
 
 /// The other end of a fork: a turn of a thread, or the agent's own conversation.
