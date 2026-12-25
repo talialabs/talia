@@ -192,6 +192,10 @@ fn walk(drawn: &mut El, above: Option<Mask>) {
             let taken = std::mem::replace(drawn, el());
             *drawn = taken.text_highlights(over);
         }
+        // What stands between its lines, such as the comments on a file, is not the field's.
+        for child in &mut drawn.children {
+            walk(child, None);
+        }
         return;
     }
     if drawn.text.is_some() {

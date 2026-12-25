@@ -5,6 +5,7 @@
 use rune::{Color, El, Tx, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Placement};
 use talia_native_client::browse::{self as calls, Entry};
+use talia_native_client::remote_open::Reach;
 
 use super::{button, clear_filter, file_sign, list_key};
 use crate::app::browse::head::{self, Contents, Head, Shows};
@@ -157,22 +158,27 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
         .children(drawn)
 }
 
-/// "Open in …" and, beside it, the list of the editors.
+/// "Open in …" and, beside it, the list of the editors. Those of this computer for a file of
+/// another one, where the list also says why there are none.
 pub(super) fn open_in(look: &Look, main: &Main, path: &str) -> Option<El> {
-    let (editor, name) = main.preferred_editor()?;
-    let file = path.to_owned();
-    let first = button(
-        look,
-        "file-open",
-        "Open file in preferred editor",
-        &icons::EXTERNAL,
-    )
-    .label(format!("Open in {name}"))
-    .help(format!("Open in {name}"))
-    .on_press(move |app: &mut App| {
-        let failed = format!("Could not open in {name}");
-        with(app, |main| main.open_outside(&file, editor, false, failed));
-    });
+    let preferred = main.folder_preferred();
+    if preferred.is_none() && main.folder_reach() == Reach::Here {
+        return None;
+    }
+    let words = "Open file in preferred editor";
+    let first = button(look, "file-open", words, &icons::EXTERNAL);
+    let first = match preferred {
+        Some((editor, name)) => {
+            let file = path.to_owned();
+            first
+                .label(format!("Open in {name}"))
+                .help(format!("Open in {name}"))
+                .on_press(move |app: &mut App| {
+                    with(app, |main| main.open_file_in(&file, editor, name));
+                })
+        }
+        None => first.aria_disabled(true).focusable(false).opacity(0.4),
+    };
     let open =
         { main.file_head() }.is_some_and(|head| head.file == path && head.shows == Shows::Editors);
     let file = path.to_owned();
@@ -230,8 +236,8 @@ fn editors(main: &Main, head: &Head) -> Menu {
         .label("Choose editor")
         .placement(Placement::BottomEnd)
         .group_label("Open in…");
-    let preferred = main.preferred_editor().map(|(id, _)| id);
-    for (id, name) in main.editors() {
+    let preferred = main.folder_preferred().map(|(id, _)| id);
+    for (id, name) in main.folder_editors() {
         let file = head.file.clone();
         menu = menu.item(
             MenuItem::new(name)
@@ -243,6 +249,10 @@ fn editors(main: &Main, head: &Head) -> Menu {
                     });
                 }),
         );
+    }
+    let said = { main.folder_unreachable().into_iter() }.chain(main.folder_hint());
+    for words in said {
+        menu = menu.item(MenuItem::new(words).disabled(true));
     }
     menu
 }

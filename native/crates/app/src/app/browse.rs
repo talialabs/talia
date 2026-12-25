@@ -14,6 +14,7 @@ use talia_native_client::browse::{self as calls, Entry, Line, MOST_IN_A_ROW, Mat
 use talia_native_client::commits::editors;
 use talia_native_client::thread::{Kind, Status as ItemStatus, ToolKind};
 use talia_native_client::time::Millis;
+use talia_native_client::work;
 use talia_native_client::{Call, NOT_REACHED, Refusal, places::link};
 
 use super::Main;
@@ -730,10 +731,11 @@ impl Main {
         }
     }
 
-    /// The path on the server's machine.
+    /// The path on the server's machine. One outside the folder is whole already.
     #[must_use]
     pub fn absolute(&self, path: &str) -> Option<String> {
-        Some(editors::join(&self.project_folder()?, path))
+        let folder = self.project_folder()?;
+        Some(work::whole_path(path, Some(&folder)))
     }
 
     /// Opens a file or folder in a program of the server's machine; `reveal` shows it in the file
