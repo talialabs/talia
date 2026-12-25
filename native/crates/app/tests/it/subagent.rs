@@ -486,6 +486,19 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
     tokio.block_on(server.kill());
 }
 
+#[test]
+fn a_subagents_row_says_that_it_is_the_one_shown_beside_the_conversation() {
+    let selected = |name: &str| {
+        let nodes = scene(name).accessibility_tree().nodes;
+        let mut rows = nodes.iter().map(|(_, node)| node);
+        let row = rows.find(|node| node.label() == Some("Open Measure the oil"));
+        row.expect("its row").is_selected()
+    };
+    assert_eq!(selected("subagent-beside"), Some(true));
+    // The same thread without the tab.
+    assert_ne!(selected("subagent-approvals"), Some(true));
+}
+
 fn words(runtime: &Runtime<App>, key: &str) -> String {
     let all = runtime.elements();
     let line = all.iter().find(|one| one.path.ends_with(key));
