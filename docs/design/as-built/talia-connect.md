@@ -6,12 +6,12 @@ machines of an account appear. The account service is upstream's own, under our
 name (`connect/service`). This crate is the machine's side. Upstream:
 `apps/server/src/cloud/`, `cli/connect.ts`.
 
-**Which service.** `place.rs` has the four built-in values: the service, the
-page, Clerk's public key and the id of Clerk's OAuth client. While they are
-empty, `talia connect` says that this build has none. `TALIA_CONNECT_URL`,
-`TALIA_CONNECT_PAGE_URL`, `TALIA_CONNECT_CLERK_KEY` and
-`TALIA_CONNECT_CLI_CLIENT_ID` take their place. A link keeps the values that it
-was made with, so a server never needs the variables.
+**Which service.** `place.rs` has the four values of talia's own: the service,
+the page, Clerk's public key and the id of Clerk's OAuth client. For another
+service, `TALIA_CONNECT_URL`, `TALIA_CONNECT_PAGE_URL`, `TALIA_CONNECT_CLERK_KEY`
+and `TALIA_CONNECT_CLI_CLIENT_ID` take their place, all four or none: a sign-in
+at one service must not go to another. A link keeps the values that it was made
+with, so a server never needs the variables.
 
 **The commands** (`command.rs`): `talia connect`, `login`, `status [--json]`,
 `unlink`, `logout`. They write what the user wants; the server does it, at once

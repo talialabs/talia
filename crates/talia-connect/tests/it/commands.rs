@@ -646,7 +646,7 @@ async fn the_users_own_tunnel_is_not_pushed_aside() {
 }
 
 #[tokio::test]
-async fn a_build_without_a_service_says_so() {
+async fn another_service_that_is_set_by_half_is_refused() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(ManualClock::at(START));
     let mut around = Around {
@@ -656,7 +656,9 @@ async fn a_build_without_a_service_says_so() {
             clock,
         },
         random: Arc::new(SystemRandom),
-        variable: &|_| None,
+        variable: &|name| {
+            (name == "TALIA_CONNECT_URL").then(|| "https://relay.example.org".to_owned())
+        },
         browser: Browser::Elsewhere,
         callback_port: 0,
         screen: Screen {
@@ -666,7 +668,11 @@ async fn a_build_without_a_service_says_so() {
         },
     };
     let refused = run(Command::Link(None), &mut around).await.unwrap_err();
-    assert!(refused.to_string().contains("not set up in this build"));
+    assert!(
+        refused
+            .to_string()
+            .contains("TALIA_CONNECT_PAGE_URL is not set")
+    );
     let status = run(Command::Status { json: false }, &mut around).await;
     assert!(status.unwrap().contains("not linked"));
     let left = run(Command::Logout, &mut around).await;

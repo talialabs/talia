@@ -11,24 +11,22 @@ pub(crate) const PAGE: &str = "TALIA_CONNECT_PAGE_URL";
 pub(crate) const SIGN_IN: &str = "TALIA_CONNECT_CLERK_KEY";
 pub(crate) const CLIENT: &str = "TALIA_CONNECT_CLI_CLIENT_ID";
 
-/// Used when no variable says otherwise. Upstream puts its own in when it
-/// builds; talia's stand here once its service runs.
-const BUILT_IN: [(&str, Option<&str>); 4] = [
-    (SERVICE, None),
-    (PAGE, None),
-    (SIGN_IN, None),
-    (CLIENT, None),
+/// Talia's own service, used when none of the variables is set. The page
+/// (`connect/page/README.md`) is built with the same values.
+const BUILT_IN: [(&str, &str); 4] = [
+    (SERVICE, "https://relay.talialabs.dev"),
+    (PAGE, "https://app.talialabs.dev"),
+    (
+        SIGN_IN,
+        "pk_test_Y29oZXJlbnQtaW5zZWN0LTMxNDQuY2xlcmsuYWNjb3VudHMuZGV2JA",
+    ),
+    (CLIENT, "aSdimmnruTIIkiJ6"),
 ];
-
-fn built_in(name: &str) -> Option<&'static str> {
-    let found = BUILT_IN.iter().find(|(known, _)| *known == name);
-    found.and_then(|(_, value)| *value)
-}
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NoPlace {
-    #[error("Talia Connect is not set up in this build of talia ({0} is not set).")]
-    NotSetUp(&'static str),
+    #[error("{0} is not set. Another account service needs all four TALIA_CONNECT_ variables.")]
+    Missing(&'static str),
     #[error("{0} has to be an address such as https://example.org, without a path.")]
     Address(&'static str),
     #[error("{SIGN_IN} is not a publishable key of Clerk.")]
@@ -49,17 +47,24 @@ pub struct Place {
 }
 
 impl Place {
-    /// From the environment, or else as talia was built.
+    /// Talia's own, or all of it from the environment: a sign-in at one service
+    /// is never used at another.
     ///
     /// # Errors
-    /// When talia was built without one, or an address is not one.
+    /// When only some of the variables are set, or an address is not one.
     pub fn read(variable: impl Fn(&str) -> Option<String>) -> Result<Self, NoPlace> {
-        let value = |name: &'static str| {
+        let given = |name: &str| {
             variable(name)
                 .map(|value| value.trim().to_owned())
                 .filter(|value| !value.is_empty())
-                .or_else(|| built_in(name).map(str::to_owned))
-                .ok_or(NoPlace::NotSetUp(name))
+        };
+        let is_own = BUILT_IN.iter().all(|(name, _)| given(name).is_none());
+        let value = |name: &'static str| {
+            let built_in = BUILT_IN.iter().find(|(known, _)| is_own && *known == name);
+            built_in
+                .map(|(_, value)| (*value).to_owned())
+                .or_else(|| given(name))
+                .ok_or(NoPlace::Missing(name))
         };
         let at = |name| origin(&value(name)?).ok_or(NoPlace::Address(name));
         Ok(Self {
@@ -118,6 +123,20 @@ mod tests {
     }
 
     #[test]
+    fn talias_own_place_is_used_whole_or_not_at_all() {
+        let own = read(&[(SERVICE, " ")]).unwrap();
+        assert_eq!(own.service, "https://relay.talialabs.dev");
+        assert_eq!(own.page, "https://app.talialabs.dev");
+        assert_eq!(
+            own.sign_in,
+            "https://coherent-insect-3144.clerk.accounts.dev"
+        );
+        let other = (SERVICE, "https://relay.example.org");
+        assert_eq!(read(&[other]), Err(NoPlace::Missing(PAGE)));
+        assert_eq!(read(&[(CLIENT, "x")]), Err(NoPlace::Missing(SERVICE)));
+    }
+
+    #[test]
     fn a_place_is_secure_origins_and_a_key_that_names_clerk() {
         let key = format!("pk_test_{}", STANDARD.encode("clerk.example.org$"));
         let good = [
@@ -164,7 +183,7 @@ mod tests {
         ] {
             let found = with(SIGN_IN, key);
             assert!(
-                matches!(found, Err(NoPlace::Key | NoPlace::NotSetUp(_))),
+                matches!(found, Err(NoPlace::Key | NoPlace::Missing(_))),
                 "{key}"
             );
         }
