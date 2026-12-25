@@ -1150,6 +1150,10 @@ impl App {
             Ok(main) => Screen::Main(main),
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        // The window need not be laid out anew for it.
+        if let (Screen::Main(main), Some(width)) = (&mut self.screen, self.window.width) {
+            main.list_gives_way(width);
+        }
         if let Screen::Main(main) = &mut self.screen
             && let Some(words) = self.machines.damaged.take()
         {

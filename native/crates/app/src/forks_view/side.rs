@@ -32,6 +32,9 @@ use crate::{
 mod agent;
 mod ask;
 
+/// The key of a side chat's field, before its thread.
+pub(crate) const SIDE_FIELD: &str = "side-field-";
+
 /// How far the web app keeps the side chat's words and field from the panel's sides.
 const INSET: f32 = 2.0 * COLUMN_PAD;
 
@@ -594,6 +597,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             app.main_mut()
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
                 || composer::paste(app, event, &pasted)
+                || crate::writing_view::side_key(app, &pasted, event, tx)
         })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -652,7 +656,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         })
         .build(&look.field)
         .prose()
-        .key(format!("side-field-{thread}"));
+        .key(format!("{SIDE_FIELD}{thread}"));
     let button = action(look, main, chat, thread);
     let line = row().key(composer_key(main));
     let line = if chat.field.focused {

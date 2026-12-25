@@ -9,6 +9,8 @@ use talia_native_client::shortcuts::page::menu_keys;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::composer::FIELD;
+use crate::forks_view::SIDE_FIELD;
 use crate::front::Front;
 use crate::{surfaces, terminal_view};
 
@@ -72,20 +74,19 @@ fn check_updates(app: &mut App, _: &mut Tx) {
     }
 }
 
-/// What its key does, wherever the keyboard is.
+/// What its key does in a message field, in a terminal and beside them. Any other field takes plain
+/// words only and knows no such key, so it gets the one of "Paste".
 fn paste_as_text(_: &mut App, tx: &mut Tx) {
-    // A key that came here because nothing took it is not sent again.
-    if tx.text_focused() {
-        let mods = Mods {
-            cmd: true,
-            shift: true,
-            ..Mods::default()
-        };
-        tx.send_key(KeyEvent {
-            key: Key::Command('v'),
-            mods,
-        });
-    }
+    let own = { tx.focused() }.is_some_and(|key| key == FIELD || key.starts_with(SIDE_FIELD));
+    let mods = Mods {
+        cmd: true,
+        shift: own || !tx.text_focused(),
+        ..Mods::default()
+    };
+    tx.send_key(KeyEvent {
+        key: Key::Command('v'),
+        mods,
+    });
 }
 
 /// Takes out what is chosen in the field that has the keyboard, as its Backspace does. Outside of

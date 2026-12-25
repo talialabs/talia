@@ -322,6 +322,22 @@ fn paste_as_text_in_the_menu_bar_leaves_the_links_out() {
     runtime.click("message");
     pick(&mut runtime, "Paste as Text");
     assert_eq!(main_of(&runtime).draft.text, "see the manual");
+
+    // A field that has no such key of its own, and a side chat's.
+    runtime.click("search");
+    pick(&mut runtime, "Paste as Text");
+    assert_eq!(main_of(&runtime).search.text, "see the manual");
+
+    let mut runtime = scene("side-pictures");
+    runtime.use_clipboard(&board);
+    runtime.click("side-field-aside");
+    pick(&mut runtime, "Paste as Text");
+    let side = main_of(&runtime).side_chat("aside").expect("a side chat");
+    assert!(
+        side.field.text.ends_with("see the manual"),
+        "{}",
+        side.field.text
+    );
 }
 
 /// The keys an entry of the menu bar shows under these rules.

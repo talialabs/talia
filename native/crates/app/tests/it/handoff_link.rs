@@ -186,6 +186,13 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     settle(&mut runtime);
     assert!(runtime.find(&line).is_some(), "the projects there");
     assert!(on_screen(&runtime, &words), "each with its folder");
+    // Nothing is chosen, so nothing is marked: Down comes to the first.
+    let marked = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let one = all.into_iter().find(|one| one.focused);
+        one.is_some_and(|one| one.path.contains("handoff-project-option-"))
+    };
+    assert!(!marked(&runtime));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find(&line).is_none());

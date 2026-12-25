@@ -386,6 +386,7 @@ impl App {
         };
         if let Some(width) = self.window.width {
             main.drawn_in(width);
+            main.list_gives_way(width);
         }
         main.beside.behind = false;
         main.take_up(!self.away, self.time());

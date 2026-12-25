@@ -172,9 +172,9 @@ What `native/` does with a thread. The layout of the workspace is in
   keyboard sends (`app/tests/it/keys.rs`).
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
-  first, so a key is handled once. "Paste as Text" and "Delete" send their key on, and only
-  while a field has the keyboard: Rune has no command for them, so "Delete" with nothing chosen
-  takes the letter before the caret. Missing: Speech, AutoFill and Services, which Rune does not
+  first, so a key is handled once. "Paste as Text" and "Delete" send a key, as Rune has no
+  command for them. A field without a ⇧⌘V of its own gets ⌘V. "Delete" is for fields only, and with
+  nothing chosen it takes the letter before the caret. Missing: Speech, AutoFill and Services, which Rune does not
   give to a view of its own, and File > "Close Window".
 - "Select All" of a right press is `select_all.rs`: in a field on a Mac by `Prose`, in the texts of a
   conversation or a file by `one_selection`, which also makes them one selection.

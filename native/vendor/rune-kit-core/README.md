@@ -28,8 +28,8 @@ moves, copy the crate again.
   With one, a read-only editor does not say so to what stands in its rooms: a field there takes
   words. `line_button` shows an element at a line's number, and `on_line_hover` says which line the
   pointer is over.
-- `src/overlays/select.rs`: an open list has the keyboard on its current option from the start, as
-  Base UI's has. Rune gave it to the list, and the first Down only came to the current option.
+- `src/overlays/select.rs`: an open list begins at its current option and shows it, as Base UI's
+  does, also when the pointer opened it. In Rune's the first arrow only showed the option.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.

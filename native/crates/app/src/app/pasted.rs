@@ -264,6 +264,18 @@ impl Main {
         }
     }
 
+    /// "Paste as plain text" in the side field.
+    pub(crate) fn paste_side_plain(&mut self, thread: &str, content: &str) {
+        let shown = super::quotes::foreign(content);
+        let text = writing::plain(shown.as_deref().unwrap_or(content));
+        if let Some(field) = self.side_field(thread)
+            && !text.is_empty()
+        {
+            field.insert(&text);
+            links_to_chips(field);
+        }
+    }
+
     /// The keys of a paste wait at `place`; what else was pasted is returned.
     fn take_keys(&mut self, place: &Place, text: &str) -> Option<String> {
         if !self.holds_keys() {

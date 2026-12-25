@@ -124,6 +124,7 @@ pub struct Select {
     surface: PopupSurface,
     focus_highlight: bool,
     focus_highlight_color: Option<Color>,
+    by_index: bool,
 }
 
 impl Select {
@@ -134,15 +135,14 @@ impl Select {
                 .gap(2.0)
                 .key_options_by_index(!keyed_options)
                 .match_current_by_id(keyed_options)
-                .emit_active_descendant(false)
-                // talia: an open list begins at its current option, so that the first Down goes on.
-                .popup_autofocus(true),
+                .emit_active_descendant(false),
             width: None, fill: false, menu_width: MenuWidth::default(),
             max_height: None, help: None,
             icon: None, leading: None, trailing: None, option_leading: None, invalid: false,
             state: State::Rest, appearance: SelectAppearance::Inline,
             size: None, surface: PopupSurface::default(),
             focus_highlight: false, focus_highlight_color: None,
+            by_index: !keyed_options,
         }
     }
 
@@ -445,6 +445,8 @@ impl Select {
         if disabled || !self.headless.is_open() {
             return self.headless.disabled(disabled);
         }
+        let (list_key, by_index) = (headless::content_key(self.headless.key()), self.by_index);
+        let select_key = self.headless.key().to_owned();
         let c = &k.c;
         let row_m = k.popup_row_metrics();
         let anchor_key = trigger_key(self.headless.key());
@@ -537,6 +539,20 @@ impl Select {
                     };
                 } else {
                     item = item.layer_opacity(0.5);
+                }
+                // talia: an open list begins at its current option, marked, also when the pointer
+                // opened it. Else the first arrow only shows where it is.
+                if opt.selected && !opt.disabled {
+                    let list = list_key.clone();
+                    let key = if by_index {
+                        format!("option{}", opt.index)
+                    } else {
+                        headless::select_option_key(&select_key, opt.id)
+                    };
+                    item = item.on_mount_any(move |tx| {
+                        tx.focus_in(list.clone(), key.clone(), true);
+                        tx.live_only();
+                    });
                 }
                 item
             })

@@ -273,6 +273,30 @@ pub(crate) fn with_links(content: &ClipboardContent, field: &TextEdit) -> Option
     (!in_code(&field.text, field.range().0)).then_some(linked)
 }
 
+fn pastes_plain(event: &KeyEvent) -> bool {
+    event.mods.cmd && event.mods.shift && keys::letter(event) == Some('v')
+}
+
+/// Ctrl or ⌘ with Shift and V in the field of a side chat.
+pub(crate) fn side_key(app: &mut App, thread: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(pane) = { app.main() }
+        .filter(|_| pastes_plain(event))
+        .map(Main::pane)
+    else {
+        return false;
+    };
+    let thread = thread.to_owned();
+    tx.read_clipboard(move |app: &mut App, content, _| {
+        if let Some(main) = app.main_with_mut(pane) {
+            let formatted = words_of(content);
+            let words = formatted.as_ref().unwrap_or(content).text();
+            main.in_pane(pane, |main| main.paste_side_plain(&thread, words));
+        }
+        composer::follow_lists(app, Some(&thread));
+    });
+    true
+}
+
 /// The keys of the message field that are about its text: Escape closes the list of languages, and
 /// Ctrl or ⌘ with Shift and V pastes as plain text, where a long text stays in the message.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -282,7 +306,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.close_languages();
         return true;
     }
-    if !(event.mods.cmd && event.mods.shift && keys::letter(event) == Some('v')) {
+    if !pastes_plain(event) {
         return false;
     }
     let Some(main) = app.main() else {
