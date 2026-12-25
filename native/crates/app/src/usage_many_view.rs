@@ -74,6 +74,18 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
         }
         menu = menu.item(item.on_select(move |app: &mut App| app.toggle_usage_machine(&id)));
     }
+    // The prices are those of the chosen environments.
+    let menu = menu.separator_keyed("usage-machines-prices").item(
+        MenuItem::new("Edit prices")
+            .key("usage-prices-open")
+            .icon(&icons::SLIDERS)
+            .on_select(|app: &mut App| {
+                app.open_usage_machines(false);
+                if let Some(main) = app.main_mut() {
+                    main.open_prices(None);
+                }
+            }),
+    );
     let trigger = menu
         .on_toggle(|app: &mut App| {
             let open = app.main().is_some_and(|main| !main.usage.many().open());

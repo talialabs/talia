@@ -1,8 +1,7 @@
-//! The provider's limits: their rows in the details card ("Usage limits" of the web app) and the
-//! notice above the message field while a session is nearly spent.
+//! The provider's limits: their rows in the details card ("Usage limits" of the web app).
 
-use rune::{Color, El, Icon, col, el, icon, row, text};
-use talia_native_client::limits::{self, Group, Low, Row, Tone};
+use rune::{Color, El, Icon, col, icon, row, text};
+use talia_native_client::limits::{self, Group, Row, Tone};
 use talia_native_client::time::Millis;
 
 use crate::app::settings::Page;
@@ -275,105 +274,4 @@ fn ink(look: &Look, tone: Tone) -> Color {
         Tone::Warning => look.waiting,
         Tone::Error => look.failed,
     }
-}
-
-/// The share in the low-usage notice, which opens the limits of every account.
-pub(crate) const SHARE: &str = "low-share";
-
-/// "Claude usage low", above the message field, with a way over to another provider.
-pub fn notice(look: &Look, main: &Main, now: Millis) -> Option<El> {
-    let low: Low = main.low_limit(now)?;
-    let provider = limits::driver_name(&low.driver).to_owned();
-    let share = format!("{}% left", limits::left(&low.window));
-    let detail = [
-        Some(format!("{} window", low.window.label)),
-        limits::resets_in(&low.window, now),
-        limits::runs_out_in(&low.window, now),
-    ];
-    let detail: Vec<String> = detail.into_iter().flatten().collect();
-    let badge = row()
-        .px(8.0)
-        .py(2.0)
-        .radius(6.0)
-        .fill(look.waiting.alpha(0.12))
-        .help(detail.join("\n"))
-        .child(text(share.as_str()).font(TINY_MEDIUM).color(look.waiting));
-    // A press on the share shows the limits of every account.
-    let badge = if main.limits_known() {
-        badge
-            .key(crate::pane_view::way_back(main, SHARE))
-            .role("button")
-            .focusable(true)
-            .label(format!("{share}, show usage limits"))
-            .expanded(main.low_open())
-            .hover_fill(look.waiting.alpha(0.2))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.toggle_low();
-                }
-            })
-    } else {
-        badge
-    };
-    let other = main.switch_target().map(|account| {
-        let name = if account.name.is_empty() {
-            limits::driver_name(&account.driver).to_owned()
-        } else {
-            account.name.clone()
-        };
-        let instance = account.instance.clone();
-        text(format!("Switch to {name}"))
-            .key("low-switch")
-            .role("button")
-            .focusable(true)
-            .font(TINY_MEDIUM)
-            .color(look.muted)
-            .px(8.0)
-            .py(4.0)
-            .radius(6.0)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.switch_provider(&instance);
-                }
-            })
-    });
-    let resets = low.window.resets_at;
-    let key = low.key.clone();
-    let dismiss = el()
-        .key("low-dismiss")
-        .role("button")
-        .focusable(true)
-        .label("Dismiss low usage notice")
-        .size(22.0, 22.0)
-        .radius(6.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.dismiss_low(&key, resets);
-            }
-        });
-    Some(
-        row()
-            .key("low-limit")
-            .role("status")
-            .label(format!("{provider} usage low, {share}"))
-            .px(14.0)
-            .py(8.0)
-            .gap(8.0)
-            .items_center()
-            .child(icon(&icons::GAUGE, 14.0).color(look.waiting))
-            .child(
-                text(format!("{provider} usage low"))
-                    .font(TINY_MEDIUM)
-                    .color(look.waiting)
-                    .truncate(),
-            )
-            .child(badge)
-            .child(el().grow(1.0))
-            .children(other)
-            .child(dismiss),
-    )
 }

@@ -122,15 +122,16 @@ fn a_reset_credit_is_used_once_on_a_real_server() {
     });
     runtime.click("usage-grant");
     until(&mut runtime, "the credit offered", |runtime| {
-        runtime.find("use-credit:0").is_some()
+        !runtime.state.credit_offers().is_empty()
     });
-    runtime.click("use-credit:0");
+    crate::usage_credit::press_credit(&mut runtime, 0);
     until(&mut runtime, "the question of the credit", |runtime| {
         main_of(runtime).credit_asked().is_some()
     });
     assert!(asked("account/rateLimitResetCredit/consume").is_empty());
     let question = main_of(&runtime).credit_asked().expect("a question");
     let confirm = format!("confirm-credit:{}:{}", question.machine, question.input);
+    crate::double_press::wait(&mut runtime, 1.1);
     runtime.click(&confirm);
     until(&mut runtime, "the outcome", |runtime| {
         main_of(runtime).credit_said().is_some()
