@@ -267,17 +267,19 @@ fn everything_stands_where_the_web_app_puts_it() {
 }
 
 #[test]
-fn names_are_in_the_order_of_a_person() {
-    let mut names = [
-        "vm-10", "VM-9", "vm-1", "Ärger", "azur", "vm-010b", "10", "9",
-    ];
+fn names_are_in_the_order_of_the_web_app() {
+    let told: Value = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/machines_map_names.json"
+    ))
+    .expect("the recording");
+    let words = |part: &str| -> Vec<String> {
+        { told[part].as_array().expect("names").iter() }
+            .map(text)
+            .collect()
+    };
+    let mut names = words("given");
     names.sort_by(|left, right| by_name(left, right));
-    assert_eq!(
-        names,
-        [
-            "9", "10", "Ärger", "azur", "vm-1", "VM-9", "vm-10", "vm-010b"
-        ]
-    );
+    assert_eq!(names, words("sorted"));
 }
 
 #[test]

@@ -266,7 +266,7 @@ impl Graph {
             }
         }
         Summary {
-            machines: self.nodes.len() - 1,
+            machines: self.nodes.len().saturating_sub(1),
             links: (loaded && !loading && !failed).then_some(self.links.len()),
             loading,
         }
@@ -357,40 +357,37 @@ impl Stack {
     }
 }
 
-/// `Intl.Collator("en", { numeric: true, sensitivity: "base" })`: numbers by what they are worth,
-/// without accents and capitals. Exact for ASCII.
-fn by_name(left: &str, right: &str) -> Ordering {
-    fn key(name: &str) -> Vec<(u8, u32, String)> {
-        let plain = DecomposingNormalizerBorrowed::new_nfd().normalize(name);
-        let mut parts: Vec<(u8, u32, String)> = Vec::new();
-        let mut number: Option<String> = None;
-        let close = |parts: &mut Vec<_>, number: &mut Option<String>| {
-            if let Some(digits) = number.take() {
-                let worth = digits.trim_start_matches('0');
-                let length = u32::try_from(worth.len()).unwrap_or(u32::MAX);
-                parts.push((1, length, worth.to_owned()));
-            }
-        };
-        for one in plain.chars() {
-            if ('\u{300}'..='\u{36f}').contains(&one) {
-                continue;
-            }
-            if one.is_ascii_digit() {
-                number.get_or_insert_default().push(one);
-                continue;
-            }
-            close(&mut parts, &mut number);
-            let (group, at) = primary(one);
-            parts.push((group, at, String::new()));
+/// What a name is sorted by, as `Intl.Collator("en", { numeric: true, sensitivity: "base" })` does:
+/// numbers by what they are worth, without accents and capitals. Exact for ASCII.
+fn name_key(name: &str) -> Vec<(u8, u32, String)> {
+    let plain = DecomposingNormalizerBorrowed::new_nfd().normalize(name);
+    let mut parts: Vec<(u8, u32, String)> = Vec::new();
+    let mut number: Option<String> = None;
+    let close = |parts: &mut Vec<_>, number: &mut Option<String>| {
+        if let Some(digits) = number.take() {
+            let worth = digits.trim_start_matches('0');
+            let length = u32::try_from(worth.len()).unwrap_or(u32::MAX);
+            parts.push((1, length, worth.to_owned()));
+        }
+    };
+    for one in plain.chars() {
+        if ('\u{300}'..='\u{36f}').contains(&one) {
+            continue;
+        }
+        if one.is_ascii_digit() {
+            number.get_or_insert_default().push(one);
+            continue;
         }
         close(&mut parts, &mut number);
-        parts
+        let (group, at) = primary(one);
+        parts.push((group, at, String::new()));
     }
-    key(left).cmp(&key(right))
+    close(&mut parts, &mut number);
+    parts
 }
 
-fn by_label(left: &Node, right: &Node) -> Ordering {
-    by_name(&left.label, &right.label).then_with(|| left.id.cmp(&right.id))
+fn by_name(left: &str, right: &str) -> Ordering {
+    name_key(left).cmp(&name_key(right))
 }
 
 /// A machine of a stack to be, and the links into it.
@@ -431,7 +428,7 @@ pub fn stacks(graph: &Graph, open: &BTreeSet<String>) -> Vec<Stack> {
         if members.len() < STACK_MIN {
             continue;
         }
-        members.sort_by(|left, right| by_label(left.0, right.0));
+        members.sort_by_cached_key(|one| (name_key(&one.0.label), one.0.id.as_str()));
         let sources = (members[0].1.iter())
             .map(|one| Source {
                 id: one.from.clone(),
@@ -475,7 +472,7 @@ fn offline(graph: &Graph, open: &BTreeSet<String>) -> Option<Stack> {
     if members.len() < FOLD_MIN {
         return None;
     }
-    members.sort_by(|left, right| by_label(left, right));
+    members.sort_by_cached_key(|one| (name_key(&one.label), one.id.as_str()));
     let edges = (members.iter())
         .flat_map(|one| graph.routes.iter().filter(|route| route.to == one.id))
         .map(|route| route.id.clone())

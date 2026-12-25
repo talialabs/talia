@@ -301,7 +301,7 @@ fn curve(from: Place, to: Place, fan: f64) -> String {
     format!("M{x0} {y0}{lead}C{one} {y0} {other} {y1} {x1} {y1}")
 }
 
-/// As the web app's engine sorts a short list. The order it is used with is no order in the strict
+/// As the web app's engine sorts a list of fewer than 64. The order it is used with is no order in the strict
 /// sense, and Rust's own sort may give up on such a one.
 fn sorted_by<T>(items: &mut [T], order: impl Fn(&T, &T) -> Ordering) {
     if items.len() < 2 {

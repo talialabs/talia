@@ -1,4 +1,4 @@
-// Writes expected/machines_map.json: what the map of machines of the settings page "Environments"
+// Writes expected/machines_map.json, and expected/machines_map_names.json with the order of names: what the map of machines of the settings page "Environments"
 // draws and where, from the `refurnish` fork's own code (`environmentsMap.logic.ts`). talia has
 // neither machines of a T3 Connect account nor switched-off ones, so no case has them.
 // Needs what refurnish.mjs needs; then `node machines_map.mjs`.
@@ -124,6 +124,12 @@ const cases = [
   ...Array.from({ length: 40 }, (_, at) => [`made ${at}`, made()]),
 ];
 
+// The collator of the same file, which it does not export: `labelOrder`.
+const NAMES = [
+  "vm-10", "VM-9", "vm-1", "Ärger", "azur", "vm-010b", "10", "9", "vm_2", "vm 2", "vm.2", "vm2", "vm-2",
+  "a(1)", "a[1]", "a/1", "a@1", "a:1", "a+1", "~a", "$a", "#a", "0x", "00y", "B", "ab", "a", "é", "e-1", "Ez",
+];
+
 const entries = (map) => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
 
 await withPackages(async (dir) => {
@@ -133,6 +139,15 @@ await withPackages(async (dir) => {
   );
   if (source.includes("~/")) throw new Error("an import that is not known");
   writeFileSync(join(dir, "logic.ts"), source);
+  if (!source.includes('new Intl.Collator("en", { numeric: true, sensitivity: "base" })')) {
+    throw new Error("another order of names");
+  }
+  const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  const names = NAMES.toSorted(order.compare);
+  writeFileSync(
+    new URL("expected/machines_map_names.json", import.meta.url),
+    `${JSON.stringify({ given: NAMES, sorted: names }, null, 1)}\n`,
+  );
   const map = await import(pathToFileURL(join(dir, "logic.ts")).href);
   const require = createRequire(join(dir, "packages/contracts/package.json"));
   const DateTime = await import(pathToFileURL(require.resolve("effect/DateTime")).href);
