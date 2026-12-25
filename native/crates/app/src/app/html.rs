@@ -38,6 +38,8 @@ pub enum Place {
     Conversation,
     Side,
     Dialog,
+    /// A file of the project in its tab.
+    File,
 }
 
 /// One place on the screen that shows pages.

@@ -34,6 +34,8 @@ server_licences() {
   "$tools/third-party" "$folder/THIRD-PARTY-server.txt" --workspace "$source" --package talia-server --target "$target" \
     --also "$source/crates/talia-preview/data/playwright/LICENSE" \
     --also "$source/crates/talia-preview/data/playwright/NOTICE" \
+    --also "$source/crates/talia-pages/data/fonts/Inter-LICENSE.txt" \
+    --also "$source/crates/talia-pages/data/fonts/IBMPlexMono-LICENSE.txt" \
     --also "$source/crates/talia-workflows/host/LICENSE-vendor"
 }
 case $kind in
@@ -47,6 +49,8 @@ case $kind in
     "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source" --package talia-server --target "$target" \
       --also "$source/crates/talia-preview/data/playwright/LICENSE" \
       --also "$source/crates/talia-preview/data/playwright/NOTICE" \
+      --also "$source/crates/talia-pages/data/fonts/Inter-LICENSE.txt" \
+      --also "$source/crates/talia-pages/data/fonts/IBMPlexMono-LICENSE.txt" \
       --also "$source/crates/talia-workflows/host/LICENSE-vendor" \
       --web "$folder/web/third-party-licenses.json"
     ;;

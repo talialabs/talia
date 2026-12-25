@@ -2,8 +2,8 @@
 //! of by a browser on the server. Blitz does the work; this crate fits it to the app: the app's
 //! look and fonts, what a person does with mouse and keys, and what the page wants of the app.
 //!
-//! A page this cannot show as a browser would is refused ([`Unsupported`]), and the app shows
-//! the server's picture of it. Nothing is ever fetched for a page.
+//! What this cannot show as a browser would is left out, and [`Page::lacks`] says so. Nothing is
+//! ever fetched for a page: one that is a file gets those beside it from the app ([`Beside`]).
 
 mod canvas;
 mod damage;
@@ -31,9 +31,11 @@ use kurbo::{Affine, Rect};
 use peniko::{Color, Fill};
 use serde::{Deserialize, Serialize};
 
+pub use blitz_traits::net::Bytes;
+pub use blitz_vibey_script::ConsoleMessages;
 pub use engine::Engine;
 pub use fonts::Fonts;
-pub use host::{Keys, Told};
+pub use host::{BESIDE, Beside, Keys, Told};
 pub use input::{Held, Input, Mouse};
 pub use source::Look;
 
@@ -156,7 +158,26 @@ impl Page {
         size: Size,
         now: Duration,
     ) -> Result<Self, Unsupported> {
-        let host = Arc::new(Host::default());
+        Self::open_file(html, None, look, fonts, engine, size, now)
+    }
+
+    /// [`Page::open`] of a page that is a file, with what lies beside it. [`Page::wants`] says what
+    /// it asked for that was not given.
+    ///
+    /// # Errors
+    ///
+    /// When there is nothing in it.
+    pub fn open_file(
+        html: &str,
+        beside: Option<Beside>,
+        look: &Look,
+        fonts: &Fonts,
+        engine: &mut Engine,
+        size: Size,
+        now: Duration,
+    ) -> Result<Self, Unsupported> {
+        let base_url = beside.is_some().then(|| BESIDE.to_owned());
+        let host = Arc::new(Host::new(beside));
         let scheme = if look.dark {
             ColorScheme::Dark
         } else {
@@ -169,6 +190,7 @@ impl Page {
                 size.scale,
                 scheme,
             )),
+            base_url,
             net_provider: Some(host.clone()),
             navigation_provider: Some(host.clone()),
             shell_provider: Some(host.clone()),
@@ -257,10 +279,25 @@ impl Page {
         Ok(())
     }
 
+    /// The files beside it that it asked for and was not given ([`Beside::is_all`]).
+    #[must_use]
+    pub fn wants(&self) -> Vec<String> {
+        self.host.wanted()
+    }
+
     /// What of it is not shown as in a browser.
     #[must_use]
     pub fn lacks(&self) -> Option<&Unsupported> {
         self.lacks.as_ref()
+    }
+
+    /// What its scripts wrote to the console and the errors nothing caught, since the last
+    /// question: the first of them, and how many more there were.
+    pub fn said(&mut self) -> ConsoleMessages {
+        match &mut self.kind {
+            Kind::Still(_) => ConsoleMessages::default(),
+            Kind::Run(doc) => doc.take_console(),
+        }
     }
 
     fn document(&mut self) -> blitz_dom::DocGuardMut<'_> {

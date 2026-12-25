@@ -28,6 +28,8 @@ curl -sSfL --retry 3 -o "$to/LICENSE-upstream" "https://raw.githubusercontent.co
 "$top/scripts/release/third-party" "$to/THIRD-PARTY-server.txt" --workspace "$top" --package talia-server --target aarch64-apple-darwin \
   --also "$top/crates/talia-preview/data/playwright/LICENSE" \
   --also "$top/crates/talia-preview/data/playwright/NOTICE" \
+  --also "$top/crates/talia-pages/data/fonts/Inter-LICENSE.txt" \
+  --also "$top/crates/talia-pages/data/fonts/IBMPlexMono-LICENSE.txt" \
   --also "$top/crates/talia-workflows/host/LICENSE-vendor"
 git -C "$top" rev-parse HEAD >"$to/commit"
 echo "$key" >"$to/key"

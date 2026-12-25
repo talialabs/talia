@@ -1872,7 +1872,6 @@ impl Main {
             changed |= drawn;
             wakes.at(crate::terminal_view::WAKE, due);
         });
-        self.close_loose_file_pages();
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
         changed | synced | turned
@@ -2344,6 +2343,9 @@ impl Main {
         self.reveal_thread();
         self.take_in_terminals();
         self.every_pane(|main| {
+            if !was {
+                main.file_page_reconnected();
+            }
             main.load_shown_file();
             main.start_drawn_terminals();
             main.follow_diff();

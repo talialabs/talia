@@ -29,7 +29,7 @@ The pieces of upstream and where they are here:
 | Playwright | `cdp.rs`: our own client over `--remote-debugging-pipe` |
 | `preview/ServerBrowser.ts`, `ServerBrowserPage.ts`, `SessionControl.ts` | `browser/` |
 | `preview/ServerBrowserStream.ts` | `stream.rs` |
-| `htmlRender/headlessChrome.ts`, `publicProxy.ts` | `render/` |
+| `publicProxy.ts`, and how `htmlRender/headlessChrome.ts` starts a browser | `render/`; the drawing is in talia-pages |
 | `mcp/toolkits/preview*`, `PreviewAutomationBroker.ts` | `tools/` |
 
 The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_status`,
@@ -113,24 +113,13 @@ pieces over the protocol, also when large, and a crashed encoder is noticed only
 
 ## Drawing an agent's page
 
-`render/` is upstream's `htmlRender/headlessChrome.ts` and `publicProxy.ts`, behind
-`talia_kernel::PageRenderer` for `html_preview` and `html_render`. It shares the install and the
-environment with the tabs and nothing else. Each render starts a browser with upstream's arguments
-and an empty profile in a temporary folder of its own, hands it the page from memory under
-`http://t3-page.localhost`, and keeps the main frame there. Everything the browser asks of the
-network goes to a SOCKS5 proxy on loopback that refuses loopback, private, link-local and
-multicast addresses and every address this machine holds, resolving names itself. A picture is
-given up after 20 s, measuring after 6 s, and the browser's process group is killed. Two browsers
-draw at once at most. The browser is closed after the limit, in 2 s of its own, so a finished
-result is not lost to a slow close. Renders end when the server stops. `tests/upstream/proxy.record.ts`
-records upstream's verdicts on addresses and SOCKS requests; `it::render` runs a real browser
-against a listener on this machine, `render/tests.rs` a redirect to it.
-
-What a page can make the server hold is bounded more tightly than upstream does: a browser whose
-message is over 64 MiB is given up ("exited unexpectedly"), of a console argument 8 KiB are
-looked at, a tab is given the page 32 times, and the page's bytes are shared by those answers.
-
-Unlike upstream, a browser that dies is reported without its exit code.
+Not here: `html_preview` and `html_render` are drawn without a browser (talia-pages). `render/` keeps what
+runs an MCP app for the native app: a browser started with the arguments of upstream's
+`htmlRender/headlessChrome.ts` and an empty profile in a temporary folder of its own, which gets the page from
+memory under `http://t3-page.localhost` and keeps the main frame there. Everything the browser asks of the
+network goes to a SOCKS5 proxy on loopback (`publicProxy.ts`) that refuses loopback, private, link-local and
+multicast addresses and every address this machine holds, resolving names itself. `tests/upstream/proxy.record.ts`
+has upstream's answers for the addresses. The browser's process group is killed at the end.
 
 ## Files pages download
 
@@ -260,27 +249,10 @@ Less than upstream:
 - One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
   close, a large directory), a tab of another profile waits to open.
 
-## Talia only: the picture of a shown page
+## Talia only: a page that runs for a viewer
 
-`GET /api/talia/page-picture?thread=&page=&width=&scale=&appearance=&background=&from=`
-(`render/picture_route.rs`). Upstream has no such route: its clients draw an `html_render` page in
-a frame or a web view. The native app has neither and shows this PNG.
-
-- Needs `orchestration:read`. The page is named by its thread and attachment id; the id must be of
-  that thread's segment. The caller never gives HTML, a path or an address.
-- Drawn by the same throwaway browser as `html_preview`: empty profile, no file, no address of
-  this machine or its networks (`render/proxy.rs`). It **may** load from the public internet, as
-  the web app's frame may; the frame can also reach the viewer's own network, this cannot.
-- One answer is a strip of 1600 CSS pixels at most, from `from` (up to 20,000) down. Each names
-  the whole page's height, in `x-talia-content-height` and in a `taHt` chunk of the PNG.
-- Limits: width 240–1144, scale 1–2, page 26 MiB, 45 s, 8 calls at most drawing or waiting.
-  Readers hold one of the two browsers, so `html_preview` and `html_render` always have the other.
-  A caller's place is held until its picture is sent. A caller that leaves ends its browser.
-- Reading downloads no browser: with none installed it is 503 at once.
-- 410: no such page. 413: too large. 416: `from` is past the end. 503: not drawn, or too many
-  wait, with the reason in words.
-- Images and frames marked `loading="lazy"` are fetched before a strip is taken. A page whose
-  first strip is not the same 300 ms later has an empty `taMv` chunk: it moves.
+`GET /api/talia/page-picture` is gone since December 25, 2026: the native app draws pages itself. An app from before
+says that a page with video, a frame or the like could not be drawn, until it has updated itself.
 
 `GET /api/talia/page-live?thread=&page=&width=&height=&scale=&appearance=&background=`
 (`render/live.rs`, a WebSocket) runs such a page for somebody who looks at it, in the same kind of

@@ -1,13 +1,14 @@
 // What upstream's `headlessChrome.ts` makes of some pages: their heights, what
-// is cut off and what the console says. `tests/it/render.rs` draws the same
+// is cut off and what the console says. `tests/it/main.rs` draws the same
 // pages with talia. The pages hold boxes of fixed sizes, so that no font of the
 // machine counts.
 //
-// Draws with the newest headless shell of Playwright's cache.
+// Draws with the newest headless shell of Playwright's cache. crates/talia-preview/tests/upstream/record.sh
+// runs it with the others.
 import { readdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 
-import { load } from "./resolve.ts";
+import { load } from "../../../talia-preview/tests/upstream/resolve.ts";
 
 const cache = process.env.PLAYWRIGHT_BROWSERS_PATH!;
 const prefix = "chromium_headless_shell-";

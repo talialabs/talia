@@ -16,3 +16,5 @@ its `[patch]` and its `Cargo.toml` holds here as well.
 - `value` of a slider is the slider's, not its attribute.
 - A script beside a page that is at no place (`<script src="js/a.js">`) is left out, as in a
   browser that can't find it.
+- `ScriptDocument::take_console` (`runtime.rs`, `state.rs`): the first messages a page wrote to its
+  console, each cut short, with its uncaught errors in between.

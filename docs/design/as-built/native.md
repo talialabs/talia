@@ -2950,48 +2950,33 @@ thread and the width of the list stay.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: PDF (the decoder's name, licence and size go to the lead
   before it is added).
-- An HTML file has Preview and Source (kept on the device, Preview first). The
-  app has no web engine, so Preview is a tab of the server's browser that the
-  panel does not list (`app/file_tools/page.rs`, `file_tools_view/page.rs`):
-  asked with `reveal: false` in the `incognito` profile, at the asset URL the web
-  app puts in its `<iframe>` (`workspace-file`; a draft's and a file outside the
-  project as the web app has them). What is typed is written first. The page is
-  drawn again when the file is read with another text; when, after a change in
-  the workspace, the server gives the page another `fileRevision` (the page and
-  the files it loaded, as in the web app); a minute before its address ends (it
-  is served for an hour); and on the refresh key. It is closed as soon as it is
-  not on the screen, also when another server is shown or removed and on quit.
-  Ids are kept in `file-pages.json` so that the next run closes what a lost
-  connection left, and the server closes such a tab after 5 minutes with nobody
-  watching. A server without a browser shows the source and says so.
+- An HTML file has Preview and Source (kept on the device, Preview first). The app draws it itself,
+  as it does the pages agents show (`native-html.md`; `app/file_tools/page.rs`,
+  `file_tools_view/page.rs`); until December 25, 2026 a hidden tab of the server's browser did. The
+  text and what lies beside it (style sheets, scripts, pictures, fonts) come over the asset URL the
+  web app puts in its `<iframe>`: the worker says which files the page asked for (`Said::Wants`), the
+  app gets them, and the page is opened anew with them, up to 6 times, 300 files and 32 MB. What is
+  typed is written first. The page is drawn again, over the old picture, when the file is read with
+  another text; when, after a change in the workspace, the server gives the page another
+  `fileRevision` (the page and the files it loaded, as in the web app); and on the refresh key. It
+  is closed as soon as it is not on the screen. A link to a file beside it opens that file.
+- Not there in such a page: anything from the internet (a script or a font of a CDN; the page says
+  what it lacks), a file that a script asks for only after the page is
+  there, zoom, and links to a place within the page (`#parts`), which do nothing.
 - Not carried over from the web viewer: "Open in preview browser", keeping the
   scroll position when the page is drawn again, and following the app's light or
   dark.
 
 ### What a page of the project can reach
 
-It runs scripts, on the SERVER's machine (the web app's frame runs them on the
-viewer's). `tests/it/file_page.rs` proves the "cannot" list on the real server
-and browser.
+It runs scripts on this computer, in the process that draws pages, which has no network, no files
+and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the real server.
 
-- Cannot: the app's session or token (it is in no browser); cookies or storage of
-  its own (the server's `sandbox` policy gives it the origin `null`); the cookies
-  of the person's browser tabs (another profile), also after it navigates away;
-  the server's API and `/ws` (401, refused; `/api/auth/session` says nobody);
-  files above its folder, hidden ones, what a link in the folder leads to
-  outside, and `file:` addresses.
-- Can: read every page, script, style, picture, sound, video, font and PDF under
-  its own folder (the whole project for a page at the root), and send what it
-  reads anywhere; use the network from the server's machine, its `localhost` and
-  local network included (requests without CORS go out, answers to them cannot
-  be read); navigate its tab; submit forms; start downloads as the server's
-  browser allows.
-- Popups: the server closes a window the page opens. A page the person opens in
-  the browser themself keeps its popups.
-- Agents are not told of the hidden tab and cannot act on it.
-- The server asks itself for the page, so it is drawn also where this app
-  reaches the server through a forwarded port or a proxy (`talia-preview.md`,
-  "a person's tab out of sight").
+- Gets: the files of its own folder and below (the whole project for a page at the root), by the
+  server's rules for the asset URL: none that is hidden, none above, nothing a link leads to
+  outside. The app asks only for addresses under that URL (`file_tools::beside`), whatever the
+  worker says.
+- Cannot: send what it reads anywhere. A link that the person presses is opened as one in a chat.
 
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.

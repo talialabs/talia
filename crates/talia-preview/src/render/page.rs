@@ -2,10 +2,7 @@
 //! (`headlessChrome.ts`). Security-relevant: the request interception here
 //! keeps the picture on the agent's page.
 
-use std::borrow::Cow;
-
 use serde_json::{Value, json};
-use talia_kernel::PageMessage;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::cdp::{BROWSER, CdpError, Connection, Encoded, Event};
@@ -14,15 +11,7 @@ use crate::cdp::{BROWSER, CdpError, Connection, Encoded, Event};
 /// browser is ever asked for it.
 const ORIGIN: &str = "http://t3-page.localhost";
 const URL: &str = "http://t3-page.localhost/page.html";
-const NAME: &str = "page.html";
 const VIEWPORT_HEIGHT: u32 = 800;
-const CONSOLE_MESSAGES: usize = 20;
-/// In UTF-16 units.
-const MESSAGE_LENGTH: usize = 500;
-/// How much of what a page logs is looked at. A page can log hundreds of
-/// megabytes; this is more than [`MESSAGE_LENGTH`] needs, even where the
-/// page's address is in it and gets shorter.
-const LOOKED_AT: usize = 8 * 1024;
 /// How often a tab is given the page. A script can ask for it without end, and
 /// each answer waits in this process until the browser has read it.
 const ANSWERS: usize = 32;
@@ -32,9 +21,6 @@ const SETTLE: &str = "document.fonts.ready.then(() => new Promise((resolve) => r
 /// measured by its root box.
 const MEASURE: &str = "(() => { const root = document.documentElement; return root.scrollHeight > root.clientHeight ? root.scrollHeight : root.getBoundingClientRect().height; })()";
 /// WebRTC can make the browser resolve names past the proxy.
-/// Images and frames marked lazy far down a tall page are never scrolled to in a picture, so they
-/// are fetched at once. One that does not come holds the picture back no longer than this.
-const WAKE_LAZY: &str = "(() => { const lazy = [...document.querySelectorAll('img[loading=lazy],iframe[loading=lazy]')]; for (const one of lazy) one.loading = 'eager'; const images = lazy.filter((one) => one.tagName === 'IMG'); return Promise.race([Promise.all(images.map((one) => one.decode().catch(() => {}))), new Promise((done) => setTimeout(done, 5000))]).then(() => true); })()";
 const NO_WEBRTC: &str = "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;";
 
 /// Why the browser did not do its part.
@@ -80,144 +66,6 @@ pub(super) async fn context(connection: &Connection) -> Result<String, PageError
     Ok(context)
 }
 
-/// At most 500 UTF-16 units, without halving a character.
-fn clip(text: String) -> String {
-    let mut units = 0;
-    let end = text.char_indices().find(|(_, character)| {
-        units += character.len_utf16();
-        units > MESSAGE_LENGTH
-    });
-    match end {
-        Some((at, _)) => format!("{}…", &text[..at]),
-        None => text,
-    }
-}
-
-pub(super) fn warning(text: String) -> PageMessage {
-    PageMessage {
-        level: "warning",
-        text: clip(text),
-    }
-}
-
-/// The first [`LOOKED_AT`] bytes, without halving a character.
-fn start_of(text: &str) -> &str {
-    let mut end = LOOKED_AT.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
-/// How a value a page logged reads.
-fn logged(value: &Value) -> Cow<'_, str> {
-    let text = value["value"].as_str();
-    if let Some(text) = text.or_else(|| value["description"].as_str()) {
-        return Cow::Borrowed(start_of(text));
-    }
-    match value.get("value") {
-        Some(other) => Cow::Owned(other.to_string()),
-        None => Cow::Borrowed(start_of(value["type"].as_str().unwrap_or_default())),
-    }
-}
-
-/// What a page said, not yet put together.
-enum Words<'a> {
-    /// The arguments of one call of the console.
-    Logged(&'a [Value]),
-    Thrown(&'a str),
-    /// An entry of the browser's log, and the address it is about.
-    Entry(&'a str, &'a str),
-}
-
-impl Words<'_> {
-    /// Put together as far as [`LOOKED_AT`] reaches, or a little further.
-    fn put_together(&self) -> String {
-        match *self {
-            Self::Logged(values) => {
-                let mut text = String::new();
-                for (at, value) in values.iter().enumerate() {
-                    if text.len() >= LOOKED_AT {
-                        break;
-                    }
-                    if at > 0 {
-                        text.push(' ');
-                    }
-                    text.push_str(&logged(value));
-                }
-                text
-            }
-            Self::Thrown(text) => start_of(text).to_owned(),
-            Self::Entry(text, "") => start_of(text).to_owned(),
-            Self::Entry(text, url) => format!("{} {}", start_of(text), start_of(url)),
-        }
-    }
-}
-
-/// What an event of the console, the runtime or the browser's log says.
-fn said<'a>(method: &str, params: &'a Value) -> Option<(&'static str, Words<'a>)> {
-    match method {
-        "Runtime.consoleAPICalled" => {
-            let level = match params["type"].as_str()? {
-                "log" | "debug" | "dir" | "dirxml" | "table" | "trace" => "log",
-                "info" => "info",
-                "warning" => "warning",
-                "error" | "assert" => "error",
-                _ => return None,
-            };
-            Some((level, Words::Logged(params["args"].as_array()?)))
-        }
-        "Runtime.exceptionThrown" => {
-            let details = &params["exceptionDetails"];
-            let thrown = details["exception"]["description"].as_str();
-            let text = thrown.or(details["text"].as_str())?;
-            Some(("error", Words::Thrown(text)))
-        }
-        "Log.entryAdded" => {
-            let entry = &params["entry"];
-            let level = match entry["level"].as_str()? {
-                "error" => "error",
-                "warning" => "warning",
-                _ => return None,
-            };
-            let text = entry["text"].as_str()?;
-            let url = entry["url"].as_str().unwrap_or_default();
-            Some((level, Words::Entry(text, url)))
-        }
-        _ => None,
-    }
-}
-
-#[derive(Default)]
-struct Console {
-    messages: Vec<PageMessage>,
-    omitted: usize,
-}
-
-impl Console {
-    fn hear(&mut self, method: &str, params: &Value) {
-        let Some((level, words)) = said(method, params) else {
-            return;
-        };
-        if self.messages.len() >= CONSOLE_MESSAGES {
-            self.omitted += 1;
-            return;
-        }
-        let text = clip(words.put_together().replace(URL, NAME));
-        self.messages.push(PageMessage { level, text });
-    }
-
-    fn into_messages(mut self) -> Vec<PageMessage> {
-        if self.omitted > 0 {
-            let omitted = self.omitted;
-            self.messages.push(warning(format!(
-                "{omitted} more console messages were omitted."
-            )));
-        }
-        self.messages
-    }
-}
-
 /// How many messages of a page's wait for a viewer, and how large together.
 const MOST_WAITING: usize = 64;
 const MOST_WAITING_BYTES: usize = 8 << 20;
@@ -233,7 +81,6 @@ pub(super) struct Page {
     loaded: bool,
     /// The tab's renderer died: no load and no answer of the page is coming.
     crashed: bool,
-    console: Console,
     /// Somebody looks at this page as it runs: what it says to them is kept here.
     live: Option<Vec<Event>>,
     dropped: Option<String>,
@@ -268,7 +115,6 @@ impl Page {
             answered: 0,
             loaded: false,
             crashed: false,
-            console: Console::default(),
             live: None,
             dropped: None,
             app: false,
@@ -278,7 +124,6 @@ impl Page {
         page.call("Inspector.enable", json!({})).await?;
         page.call("Page.enable", json!({})).await?;
         page.call("Runtime.enable", json!({})).await?;
-        page.call("Log.enable", json!({})).await?;
         let scheme = json!({ "name": "prefers-color-scheme", "value": appearance });
         page.call(
             "Emulation.setEmulatedMedia",
@@ -385,7 +230,6 @@ impl Page {
                 );
             }
             "Page.screencastFrame" | "Runtime.bindingCalled" => self.keep_for_viewer(event),
-            method if self.live.is_none() => self.console.hear(method, &event.params),
             _ => {}
         }
     }
@@ -438,9 +282,6 @@ impl Page {
     pub async fn watched(&mut self, script: &str, tell: &str) -> Result<(), PageError> {
         const WORLD: &str = "talia-live";
         self.live = Some(Vec::new());
-        // The console is read for agents; here a page that writes much to it would only fill
-        // memory. A function of the page's is heard without.
-        self.call("Log.disable", json!({})).await?;
         self.call(
             "Runtime.addBinding",
             json!({ "name": tell, "executionContextName": WORLD }),
@@ -533,14 +374,6 @@ impl Page {
         self.measure().await
     }
 
-    /// Fetches what a picture of the whole page would otherwise miss, and gives the height then.
-    pub async fn wake_lazy(&mut self) -> Result<u32, PageError> {
-        let wake = json!({ "expression": WAKE_LAZY, "awaitPromise": true });
-        self.call("Runtime.evaluate", wake).await?;
-        self.settle().await?;
-        self.measure().await
-    }
-
     async fn settle(&mut self) -> Result<(), PageError> {
         let settle = json!({ "expression": SETTLE, "awaitPromise": true });
         self.call("Runtime.evaluate", settle).await?;
@@ -559,108 +392,11 @@ impl Page {
         )]
         Ok(height.max(0.0).ceil() as u32)
     }
-
-    /// A third of a second of the page's own time.
-    pub async fn later(&mut self) -> Result<(), PageError> {
-        let wait = "new Promise((done) => setTimeout(() => done(true), 300))";
-        let wait = json!({ "expression": wait, "awaitPromise": true });
-        self.call("Runtime.evaluate", wait).await?;
-        Ok(())
-    }
-
-    /// `height` pixels of the page from `y` down, as PNG in base64.
-    pub async fn screenshot(
-        &mut self,
-        width: u32,
-        y: u32,
-        height: u32,
-    ) -> Result<String, PageError> {
-        let method = "Page.captureScreenshot";
-        let clip = json!({ "x": 0, "y": y, "width": width, "height": height, "scale": 1 });
-        let asked = json!({ "format": "png", "captureBeyondViewport": true, "clip": clip });
-        let taken = self.call(method, asked).await?;
-        text(&taken, "data", method)
-    }
-
-    pub fn console(self) -> Vec<PageMessage> {
-        self.connection.forget(&self.session);
-        self.console.into_messages()
-    }
-
-    pub async fn close(self) {
-        self.connection.forget(&self.session);
-        let asked = json!({ "targetId": self.target });
-        let _ = self
-            .connection
-            .send(BROWSER, "Target.closeTarget", asked)
-            .await;
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_long_message_is_cut_without_halving_a_character() {
-        let long = "a".repeat(501);
-        assert_eq!(clip(long), format!("{}…", "a".repeat(500)));
-        let fits = "a".repeat(500);
-        assert_eq!(clip(fits.clone()), fits);
-        let straddling = format!("{}😀", "a".repeat(499));
-        assert_eq!(clip(straddling), format!("{}…", "a".repeat(499)));
-    }
-
-    #[test]
-    fn a_console_reads_as_upstream_has_it() {
-        let mut console = Console::default();
-        let called = |kind: &str, args: Value| json!({ "type": kind, "args": args });
-        console.hear(
-            "Runtime.consoleAPICalled",
-            &called(
-                "assert",
-                json!([
-                    { "type": "string", "value": "at" },
-                    { "type": "object", "description": "Object" },
-                    { "type": "boolean", "value": true },
-                    { "type": "object", "subtype": "null", "value": null },
-                    { "type": "undefined" },
-                ]),
-            ),
-        );
-        console.hear("Runtime.consoleAPICalled", &called("startGroup", json!([])));
-        console.hear(
-            "Runtime.exceptionThrown",
-            &json!({ "exceptionDetails": { "text": "Uncaught", "exception": { "type": "object" } } }),
-        );
-        console.hear(
-            "Log.entryAdded",
-            &json!({ "entry": { "level": "info", "text": "quiet" } }),
-        );
-        console.hear(
-            "Log.entryAdded",
-            &json!({ "entry": { "level": "error", "text": "no", "url": format!("{URL}#x") } }),
-        );
-        for _ in 0..20 {
-            console.hear(
-                "Runtime.consoleAPICalled",
-                &called("log", json!([{ "type": "string", "value": "more" }])),
-            );
-        }
-        let messages = console.into_messages();
-        let read: Vec<(&str, &str)> = messages
-            .iter()
-            .map(|message| (message.level, message.text.as_str()))
-            .collect();
-        assert_eq!(read[0], ("error", "at Object true null undefined"));
-        assert_eq!(read[1], ("error", "Uncaught"));
-        assert_eq!(read[2], ("error", "no page.html#x"));
-        assert_eq!(read.len(), 21);
-        assert_eq!(
-            read[20],
-            ("warning", "3 more console messages were omitted.")
-        );
-    }
 
     /// A browser that answers every call, and whose tab crashes once it is sent to the page.
     async fn crashing_browser(theirs: tokio::io::DuplexStream) -> std::io::Result<()> {
@@ -727,27 +463,5 @@ mod tests {
             .call("Runtime.evaluate", json!({ "expression": "1" }))
             .await;
         assert!(matches!(called, Err(PageError::Crashed)));
-    }
-
-    #[test]
-    fn little_of_a_huge_argument_is_looked_at() {
-        let huge = "é".repeat(1 << 20);
-        let many = vec![json!({ "type": "string", "value": "" }); 100_000];
-        for args in [
-            json!([{ "type": "string", "value": huge }]),
-            Value::from(many),
-        ] {
-            let params = json!({ "type": "log", "args": args });
-            let (_, words) = said("Runtime.consoleAPICalled", &params).unwrap();
-            assert!(words.put_together().len() <= 2 * LOOKED_AT);
-        }
-        // What shows is as if all of it had been looked at.
-        let addresses = URL.repeat(1000);
-        let mut console = Console::default();
-        console.hear(
-            "Runtime.consoleAPICalled",
-            &json!({ "type": "log", "args": [{ "type": "string", "value": addresses }] }),
-        );
-        assert_eq!(console.into_messages()[0].text, clip(NAME.repeat(1000)));
     }
 }
