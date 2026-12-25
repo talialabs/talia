@@ -360,7 +360,19 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     until(&mut runtime, "the other server's project", |runtime| {
         runtime.find(&theirs).is_some()
     });
-    assert!(runtime.find(&format!("open-project-{PROJECT}")).is_some());
+    // Two of one name: the shown machine's first, and each says its machine and its folder.
+    let own = format!("open-project-{PROJECT}");
+    let place = |key: &str| {
+        let row = runtime.find(key).expect("a project");
+        let all = runtime.elements();
+        let said = all.iter().filter(|one| one.path.contains(key));
+        let said = said.filter_map(|one| one.text.clone());
+        let place = said.filter(|words| words.contains(" · ")).last();
+        (row.rect[1], place.expect("its machine and folder"))
+    };
+    let ((at, said), (below, theirs_said)) = (place(&own), place(&theirs));
+    assert!(at < below);
+    assert_ne!(said, theirs_said);
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
     runtime.click(&theirs);
     until(&mut runtime, "its page", |runtime| {
