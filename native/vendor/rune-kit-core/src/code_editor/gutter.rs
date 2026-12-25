@@ -433,6 +433,9 @@ pub(super) fn build_gutter(
     let active_vis = active_bg.is_some().then_some(plan.active_vis).flatten();
     let number_colors = resolve_gutter_number_colors(&plan, active_vis, k.c.text_base, gutter_fills);
     let number_spans = if has_aligned { Vec::new() } else { build_gutter_number_spans(&plan, &number_colors) };
+    // Where the numbers after each room begin, asked while the plan still has their text.
+    let after = |&(vis, _): &(usize, f32)| plan.visible_num_range(vis + 1).map_or(plan.gutter_text.len(), |(start, _)| start);
+    let part_ends: Vec<usize> = plan.rooms.iter().map(after).collect();
     let gutter_text = std::mem::take(&mut plan.gutter_text);
     let column = |words: El| {
         words
@@ -463,7 +466,7 @@ pub(super) fn build_gutter(
         let ends = plan.rooms.iter().map(|&(vis, room)| (Some(vis), room)).chain([(None, 0.0)]);
         for (part, (under, room)) in ends.enumerate() {
             let next = under.map_or(plan.vis_count, |vis| vis + 1);
-            let end = plan.visible_num_range(next).map_or(gutter_text.len(), |(start, _)| start);
+            let end = part_ends.get(part).copied().unwrap_or(gutter_text.len());
             let bottom = under.and_then(|vis| plan.visible_line_bounds(vis)).map_or(plan.total_height, |(y, h, _)| y + h);
             if from < end {
                 // Without the break that led to the next part.
