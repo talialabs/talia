@@ -582,6 +582,11 @@ impl Main {
         let hidden = self.field_recording_hidden();
         if hidden {
             self.cancel_dictation();
+        } else if let Some(aimed) =
+            { self.dictation.run.as_mut() }.and_then(|run| run.aimed.as_mut())
+        {
+            // It is on the screen again: from here on it goes with its field like any other.
+            aimed.lost = false;
         }
         if unsent {
             self.notify(Notice::error(format!(

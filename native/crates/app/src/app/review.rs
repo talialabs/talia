@@ -70,6 +70,17 @@ fn hunks(patch: &FileDiff) -> Vec<Hunk> {
         .collect()
 }
 
+/// Whether the patch has the line.
+fn shows(patch: &FileDiff, at: Spot) -> bool {
+    patch.hunks.iter().any(|hunk| {
+        let (line, start, count) = match at {
+            Spot::Old(line) => (line, hunk.old_start, hunk.old_count),
+            Spot::New(line) => (line, hunk.new_start, hunk.new_count),
+        };
+        line >= start && line - start < count
+    })
+}
+
 fn spot(at: LineRef) -> Spot {
     match at.side {
         Side::Old => Spot::Old(at.line),
@@ -150,7 +161,7 @@ impl Main {
                 }
                 .find(|file| file.entry.path == *path && file.open)
                 .and_then(File::patch)
-                .is_some_and(|patch| review::excerpt(&hunks(patch), end, end).is_some())
+                .is_some_and(|patch| shows(patch, end))
             }
             _ => false,
         };
