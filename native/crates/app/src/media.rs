@@ -193,11 +193,15 @@ const INLINE: f32 = 480.0;
 
 /// Whether a picture cannot be had: it was asked for in vain, or nothing is asked for it.
 fn gone(source: &str, seen: &viewer::Seen, beside: Option<&str>) -> bool {
+    let key = viewer::kept(beside, source);
+    if seen.gone(&key) {
+        return true;
+    }
     // The folder only decides where a path begins. A chip of a sent message is no picture.
-    let blocked = !source.is_empty()
+    seen.picture(&key).is_none()
+        && !source.is_empty()
         && !source.starts_with("t3-context:")
-        && pictures::named(source, Some("/")) == Named::Blocked;
-    blocked || seen.gone(&viewer::kept(beside, source))
+        && pictures::named(source, Some("/")) == Named::Blocked
 }
 
 /// What stands for a picture that cannot be had (`ChatMarkdownMediaUnavailableLabel`).

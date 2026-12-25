@@ -28,7 +28,11 @@ pub(crate) struct Lined {
     shown: Vec<(Held, Image, (f32, f32))>,
 }
 
-/// None where the text has none that is here. `room` is how wide the words may be.
+/// A picture's source, its link, which picture it is, and its size.
+type Drawn = (String, Option<String>, [u8; 32], (u32, u32));
+
+/// None where the text has none that is here. `room` is how wide the message is; what a list or
+/// a quote moves in is not taken off.
 pub(crate) fn lined(
     look: &Look,
     words: &str,
@@ -133,10 +137,20 @@ impl Lined {
             match one.link.clone() {
                 Some(link) => shown
                     .role("link")
+                    .focusable(true)
                     .on_press(move |app: &mut App, tx: &mut Tx| links_view::press(app, &link, tx)),
                 None => shown,
             }
         })
+    }
+
+    /// What is drawn: a file that was written again is another picture under the same name.
+    fn key(&self) -> Vec<Drawn> {
+        let one = |(one, image, (wide, high)): &(Held, Image, (f32, f32))| {
+            let size = (wide.to_bits(), high.to_bits());
+            (one.source.clone(), one.link.clone(), image.id(), size)
+        };
+        self.shown.iter().map(one).collect()
     }
 
     /// The same, each drawn by `draw`, which gives another picture only where `of` is another.
@@ -146,13 +160,7 @@ impl Lined {
         of: impl Hash,
         draw: impl Fn(&Held, &Image, (f32, f32)) -> El + 'static,
     ) -> Markdown {
-        let key: Vec<_> = { self.shown.iter() }
-            .map(|(one, _, (wide, high))| {
-                let size = (wide.to_bits(), high.to_bits());
-                (one.source.clone(), one.link.clone(), size)
-            })
-            .collect();
-        let key = (key, of);
+        let key = (self.key(), of);
         let shown = self.shown;
         let markdown = markdown.on_inline_text(move |_, text| {
             let mut out = InlineDecorations::new();
@@ -214,5 +222,24 @@ fn picture(one: &Held, image: &Image, size: (f32, f32), item: &str, beside: Opti
             .label(if one.alt.is_empty() { &link } else { &one.alt }.clone())
             .on_press(move |app: &mut App, tx: &mut Tx| links_view::press(app, &link, tx)),
         None => shown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_written_again_at_the_same_size_is_drawn_anew() {
+        let key = |shade: u8| {
+            let image = ImageCache::new(Arc::new(|| {})).rgba(1, 1, vec![shade; 4]);
+            let lined = of("![before](a.png) ![after](b.png)", |_| {
+                Some((image.clone(), (1.0, 1.0)))
+            });
+            lined.expect("two pictures").key()
+        };
+        assert_eq!(key(1).len(), 2);
+        assert_eq!(key(1), key(1));
+        assert_ne!(key(1), key(2));
     }
 }
