@@ -1,0 +1,14 @@
+{
+ "commit": "8f4aff2f3175db395e95b75507a61f7dd8ef0fa5",
+ "base": "96a3e47b195094cb5187849c2b535d9d14ffd9da",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "open_remote::",
+  "file_tools::",
+  "browse::",
+  "tabs::",
+  "small_menus::"
+ ]
+}
