@@ -1,0 +1,21 @@
+wait 2500
+run taliaSays("{\"data\":{\"hello\":\"\\u0436  \\\"quoted\\\"\"}}")
+wait 300
+at 60 30
+press
+wait 300
+run taliaSays("{\"copied\":1,\"ok\":true}")
+wait 200
+at 60 80
+press
+wait 200
+at 60 130
+press
+wait 200
+wheel 30
+wait 200
+key Escape
+wait 200
+at 60 180
+press
+wait 1500

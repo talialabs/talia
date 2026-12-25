@@ -177,6 +177,7 @@ look() {
     media-video) want="the video plays on from another place" ;;
     media-sound) want="the sound plays and the video has stopped" ;;
     web-page) want="the web engine has the page" ;;
+    mcp-app) want="the app has done all it can" ;;
   esac
   if ! said "$log" "talia: connected" || ! said "$log" "talia: $want"; then
     picture "$name"
@@ -356,6 +357,8 @@ if [ -z "$only" ]; then
   look media-sound Light media-sound
   # An HTML file of the project in the side panel: the page itself says what works there.
   look web-page Light web-page
+  # An app of an MCP server in the answer: it says itself what it can do.
+  look mcp-app Light mcp-app
 fi
 
 # What macOS wrote down if the app crashed.

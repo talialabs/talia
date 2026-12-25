@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Harbour board</title>
+<style>:root{color-scheme:light dark}body{margin:0;font:15px system-ui;padding:16px;height:300px;box-sizing:border-box}h3{margin:0 0 8px}li{line-height:1.7}</style>
+<h3>The harbour board</h3>
+<p>What this app can do here:</p>
+<ul id="can"></ul>
+<script>
+// An app of a made-up MCP server. It says hello, calls a tool that only reads, and writes down what
+// it was told; at the end it asks for its height, by which the trial (trial.rs) knows that all came.
+const can = document.getElementById('can');
+const note = (words) => can.append(Object.assign(document.createElement('li'), { textContent: words }));
+const waits = {};
+let next = 1;
+const tell = (message) => parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+const ask = (method, params) => new Promise((done) => { const id = next++; waits[id] = done; tell({ id, method, params }); });
+addEventListener('message', ({ data }) => {
+  if (waits[data?.id]) { waits[data.id](data); delete waits[data.id]; }
+});
+(async () => {
+  const hello = await ask('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'board', version: '1' }, appCapabilities: {} });
+  const place = hello.result.hostContext;
+  note(`hears its host: ${place.theme}, ${place.containerDimensions.width} wide`);
+  tell({ method: 'ui/notifications/initialized' });
+  const tide = await ask('tools/call', { name: 'tide', arguments: { port: 'north' } });
+  note(`calls a tool: ${tide.result ? tide.result.content[0].text : tide.error.message}`);
+  try { localStorage.getItem('x'); note('READS WHAT PAGES KEPT'); } catch { note('keeps nothing here'); }
+  try { await fetch('https://example.com/', { mode: 'no-cors' }); note('REACHES A SITE IT DID NOT NAME'); } catch { note('reaches no site it did not name'); }
+  webkit.messageHandlers.ipc.postMessage('\ud800');
+  webkit.messageHandlers.ipc.postMessage({});
+  note(window.open('about:blank') ? 'OPENS A WINDOW' : 'opens no window by itself');
+  tell({ method: 'ui/notifications/size-changed', params: { height: 300 } });
+})();
+</script>

@@ -9,9 +9,9 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::os::unix::net::UnixStream;
 use std::process::Child;
 use std::rc::Rc;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -21,6 +21,7 @@ use rune::{
 };
 use talia_native_display::{Button, Heard, Held, Press, Screen, Size, Tell, program};
 
+use super::mcp::{Heard as Words, Opened, Said, script};
 use super::{Engine, KEY, LEAVES, Lost, Web, folder, is_web};
 use crate::app::App;
 
@@ -40,7 +41,24 @@ impl Engine for System {
             runs: RefCell::new(None),
             picture: Pixels::new(),
             told: Arc::default(),
+            app: None,
             waker,
+        })))
+    }
+
+    fn run(&self, app: Opened) -> Rc<dyn Web> {
+        Rc::new(Page(Rc::new(Inner {
+            address: RefCell::new(app.address),
+            size: Cell::new(None),
+            runs: RefCell::new(None),
+            picture: Pixels::new(),
+            told: Arc::default(),
+            app: Some(McpApp {
+                copies: app.copies,
+                ground: Cell::new(app.ground),
+                key: app.key,
+            }),
+            waker: app.waker,
         })))
     }
 }
@@ -50,6 +68,8 @@ impl Engine for System {
 struct Told {
     links: Vec<String>,
     copied: Option<String>,
+    /// Of an MCP app.
+    words: Words,
     cursor: Cursor,
     turned: bool,
     /// There was a picture.
@@ -60,14 +80,15 @@ struct Told {
 #[derive(Debug)]
 struct Runs {
     screen: Screen,
-    line: UnixStream,
+    /// To the thread that writes: a program that is stuck does not hold up the window.
+    lines: Sender<String>,
     child: Option<Child>,
 }
 
 impl Runs {
-    fn say(&self, line: &str) {
+    fn say(&self, line: String) {
         // One that is gone is told of by its display.
-        let _ = writeln!(&self.line, "{line}");
+        let _ = self.lines.send(line);
     }
 }
 
@@ -80,6 +101,17 @@ impl Drop for Runs {
     }
 }
 
+struct McpApp {
+    copies: bool,
+    ground: Cell<[u8; 3]>,
+    /// The element that holds it.
+    key: String,
+}
+
+fn ground([red, green, blue]: [u8; 3]) -> String {
+    format!("ground #{red:02x}{green:02x}{blue:02x}")
+}
+
 struct Inner {
     address: RefCell<String>,
     /// Of the place for it, once that is laid out.
@@ -87,6 +119,7 @@ struct Inner {
     runs: RefCell<Option<Runs>>,
     picture: Pixels,
     told: Arc<Mutex<Told>>,
+    app: Option<McpApp>,
     waker: Option<Waker>,
 }
 
@@ -135,13 +168,30 @@ impl Inner {
             drop(told);
             wake(waker.as_ref());
         })?;
-        let (child, line) = program::start(theirs, LEAVES)?;
+        let app = self.app.as_ref().map(|app| {
+            let (script, secret) = script(app.copies);
+            lock(&self.told).words = Words::new(secret);
+            script
+        });
+        let script = app.as_deref().unwrap_or(LEAVES);
+        let (child, line) = program::start(theirs, script, app.is_some())?;
+        let (lines, told) = channel::<String>();
+        let mut writes = line.try_clone()?;
         let runs = Runs {
             screen,
-            line,
+            lines,
             child: Some(child),
         };
-        let lines = BufReader::new(runs.line.try_clone()?);
+        thread::Builder::new()
+            .name("web-tells".to_owned())
+            .spawn(move || {
+                for line in told {
+                    if writeln!(writes, "{line}").is_err() {
+                        break;
+                    }
+                }
+            })?;
+        let lines = BufReader::new(line);
         let (told, waker) = (Arc::clone(&self.told), self.waker.clone());
         thread::Builder::new()
             .name("web-lines".to_owned())
@@ -151,7 +201,10 @@ impl Inner {
                     wake(waker.as_ref());
                 }
             })?;
-        runs.say(&format!("show {}", self.address.borrow()));
+        if let Some(app) = &self.app {
+            runs.say(ground(app.ground.get()));
+        }
+        runs.say(format!("show {}", self.address.borrow()));
         Ok(runs)
     }
 
@@ -184,6 +237,8 @@ impl Told {
     fn hear(&mut self, line: &str) {
         match line.split_once(' ') {
             Some(("link", address)) if is_web(address) => self.links.push(address.to_owned()),
+            Some(("said", words)) => self.words.hear(words),
+            Some(("left", _)) => self.words.left(),
             Some(("cursor", name)) => {
                 self.cursor = cursor(name);
                 self.turned = true;
@@ -197,14 +252,14 @@ impl Web for Page {
     fn show(&self, address: &str) {
         address.clone_into(&mut self.0.address.borrow_mut());
         if let Some(runs) = &*self.0.runs.borrow() {
-            runs.say(&format!("show {address}"));
+            runs.say(format!("show {address}"));
         }
     }
 
     fn reload(&self) {
         if let Some(runs) = &*self.0.runs.borrow() {
             let address = self.0.address.borrow();
-            runs.say(&format!("reload {} {address}", folder(&address)));
+            runs.say(format!("reload {} {address}", folder(&address)));
         }
     }
 
@@ -218,6 +273,9 @@ impl Web for Page {
             *self.0.runs.borrow_mut() = Some(runs);
         }
         let told = lock(&self.0.told);
+        if told.words.is_flooded() {
+            return Err(Lost::Page("The app said too much at once.".to_owned()));
+        }
         match (told.is_gone, told.is_seen) {
             (false, _) => Ok(true),
             (true, true) => Err(Lost::Page("The page ended unexpectedly.".to_owned())),
@@ -231,6 +289,25 @@ impl Web for Page {
 
     fn turned(&self) -> bool {
         std::mem::take(&mut lock(&self.0.told).turned)
+    }
+
+    fn said(&self) -> Vec<Said> {
+        lock(&self.0.told).words.take()
+    }
+
+    fn hears(&self, script: String) {
+        if let Some(runs) = &*self.0.runs.borrow() {
+            runs.say(format!("run {script}"));
+        }
+    }
+
+    fn ground(&self, colour: [u8; 3]) {
+        let Some(app) = &self.0.app else { return };
+        if app.ground.replace(colour) != colour
+            && let Some(runs) = &*self.0.runs.borrow()
+        {
+            runs.say(ground(colour));
+        }
     }
 
     fn copied(&self) -> Option<String> {
@@ -287,7 +364,9 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
             };
             match event.phase {
                 Phase::Down => {
-                    if let Some(main) = app.main_mut() {
+                    if let Some(shown) = &drag.app {
+                        tx.focus(shown.key.clone(), false);
+                    } else if let Some(main) = app.main_mut() {
                         tx.focus_in(main.pane_key(), KEY, false);
                     }
                     if button == Button::Right {

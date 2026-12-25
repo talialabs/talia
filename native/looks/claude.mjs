@@ -2,11 +2,11 @@
 // prompt. It speaks the stream-JSON protocol as parity/fake-claude does. `{ wait: seconds }` moves
 // the server's clock forward, so that a turn takes as long as it says.
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { MEDIA, THREADS } from "./turns.mjs";
+import { BOARD, MEDIA, THREADS } from "./turns.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -29,7 +29,7 @@ const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 if (flag("--output-format") === "json" && flag("--json-schema")) {
   let asked = "";
   for await (const chunk of process.stdin) asked += chunk;
-  const thread = [MEDIA, ...THREADS].find(({ prompt }) => asked.includes(prompt));
+  const thread = [BOARD, MEDIA, ...THREADS].find(({ prompt }) => asked.includes(prompt));
   const schema = JSON.parse(flag("--json-schema"));
   const output = {};
   for (const name of Object.keys(schema.properties ?? {})) output[name] = thread?.title ?? "Harbour work";
@@ -51,6 +51,18 @@ const stream = (event) => envelope({ type: "stream_event", event, parent_tool_us
 const nextId = (prefix) => `${prefix}_${session.slice(0, 8)}_${(count += 1)}`;
 // The server records the parts of a turn side by side: a pause keeps their order.
 const beat = () => delay(120);
+
+// What a CLI says that hands on the apps of the person's MCP servers.
+const APPS = ["mcp_tool_ui_meta_v1", "mcp_read_resource_v1", "mcp_call_result_not_for_model_v1"];
+const BOARD_SERVER = {
+  name: "board",
+  status: "connected",
+  tools: [
+    { name: "show", annotations: { readOnly: true }, _meta: { ui: { resourceUri: "ui://board/page" } } },
+    { name: "tide", annotations: { readOnly: true } },
+  ],
+};
+let board = false;
 
 /** Moves the server's clock (clock.c reads the same file). */
 function advance(seconds) {
@@ -112,11 +124,12 @@ function finish(result, error) {
 }
 
 async function turn(prompt) {
-  const script = [MEDIA, ...THREADS].find((thread) => thread.prompt === prompt);
+  const script = [BOARD, MEDIA, ...THREADS].find((thread) => thread.prompt === prompt);
+  board ||= script === BOARD;
   await beat();
   system("session_state_changed", { state: "running" });
   if (!initialized) {
-    system("init", { cwd: process.cwd(), tools: ["Bash", "Read", "Edit"], mcp_servers: [], model, permissionMode, slash_commands: [], apiKeySource: "none", claude_code_version: "2.1.300", output_style: "default", agents: [], skills: [], plugins: [] });
+    system("init", { cwd: process.cwd(), tools: ["Bash", "Read", "Edit"], mcp_servers: [], model, permissionMode, slash_commands: [], apiKeySource: "none", claude_code_version: "2.1.300", ...(script === BOARD ? { capabilities: APPS } : {}), output_style: "default", agents: [], skills: [], plugins: [] });
     initialized = true;
   }
   await beat();
@@ -171,7 +184,14 @@ function control(frame) {
   } else if (subtype === "mcp_set_servers") {
     response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
   } else if (subtype === "mcp_status") {
-    response = { mcpServers: [] };
+    response = { mcpServers: board ? [BOARD_SERVER] : [] };
+  } else if (subtype === "mcp_read_resource" && board) {
+    const text = readFileSync(new URL("board.html", import.meta.url), "utf8");
+    response = { contents: [{ uri: frame.request.uri, mimeType: "text/html;profile=mcp-app", text }] };
+  } else if (subtype === "mcp_call" && board) {
+    response = { content: [{ type: "text", text: "high water at noon" }] };
+  } else if (subtype === "list_permission_rules" && board) {
+    response = { state: { rules: [] } };
   } else if (subtype === "interrupt") {
     response = { still_queued: [] };
   }

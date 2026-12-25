@@ -184,6 +184,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         2,
         "a page in the place of the panes",
     ),
+    (
+        "web_engine/linux.rs",
+        1,
+        "the key of a running app is a number of its own",
+    ),
 ];
 
 /// The shared closing layer hangs on what its caller names, so each caller counts as one that hangs.

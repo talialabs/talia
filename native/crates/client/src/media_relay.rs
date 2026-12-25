@@ -10,6 +10,8 @@
 //! The system's web engine gets an HTML file the same way, and with it what lies beside the file and
 //! below ([`Relay::page`]): the server's token names that folder, and nothing else of the server can
 //! be asked for through such an address. The page is given no session either.
+//!
+//! The document of an MCP app comes the same way, alone: nothing lies beside it.
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -56,6 +58,12 @@ const TOLD_OF_PAGE: [HeaderName; 4] = [
     header::VARY,
 ];
 
+/// What the document of an MCP app is called.
+const APP: &str = "app.html";
+/// What the frame of the web app allows one (`McpAppFrame`): so it has an origin of its own here
+/// too, and is no one to this address or to another app.
+const APP_POLICY: &str = "sandbox allow-scripts allow-forms";
+
 type Body = BoxBody<Bytes, hyper::Error>;
 
 /// Where a file is played from, and how many bytes it has where the server says.
@@ -86,6 +94,8 @@ enum Kind {
     File(&'static str),
     /// A page, with what lies in its folder.
     Page,
+    /// The document of an MCP app.
+    App,
 }
 
 #[derive(Default)]
@@ -132,6 +142,11 @@ impl Relay {
         let name = path.split(['?', '#']).next().unwrap_or_default();
         let name = name.rsplit('/').next().unwrap_or_default();
         self.put(keys, path, name, Kind::Page, at).await
+    }
+
+    /// An address for the document of an MCP app at the server's `path`.
+    pub(crate) async fn app(&self, keys: &Keys, path: &str) -> Result<Played, HttpError> {
+        self.put(keys, path, APP, Kind::App, None).await
     }
 
     async fn put(
@@ -307,6 +322,7 @@ async fn answer(
     };
     let found = found.and_then(|(path, kind)| match kind {
         Kind::File(_) => Some((path, kind)),
+        Kind::App => (inside == APP).then_some((path, kind)),
         Kind::Page if climbs(inside) => None,
         Kind::Page => Some((file_tools::beside(&path, inside)?, kind)),
     });
@@ -339,6 +355,17 @@ async fn answer(
     match kind {
         Kind::File(kind) => {
             told.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+        }
+        Kind::App => {
+            for (name, value) in [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CONTENT_SECURITY_POLICY, APP_POLICY),
+                (header::CACHE_CONTROL, "no-store"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (header::REFERRER_POLICY, "no-referrer"),
+            ] {
+                told.insert(name, HeaderValue::from_static(value));
+            }
         }
         Kind::Page => {
             for (name, value) in passed(&parts.headers, &TOLD_OF_PAGE) {

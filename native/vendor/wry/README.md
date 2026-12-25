@@ -13,6 +13,9 @@ version moves, copy the crate again and put these changes on it.
   page opens tabs in the person's browser as it likes, with no press.
 - `src/wkwebview/class/wry_web_view_ui_delegate.rs`: a page that asks for a window while its own is
   not on a screen gets none, where the program ended before.
+- `src/wkwebview/class/wry_web_view_delegate.rs`: every message is handed on. One that is
+  no text, or has half a sign in it (`"\ud800"`), is an empty one, and a frame without an address has `/`.
+  The program ended before at the last two, and said nothing of others: a page could send them without end.
 - What is for Android, Windows and Linux is gone from `src`, and from `Cargo.toml` the examples and
   what only tests need.
 - `Cargo.toml` allows all warnings, as cargo does for a crate from the registry; `rustfmt.toml` keeps

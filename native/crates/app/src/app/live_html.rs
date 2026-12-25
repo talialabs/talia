@@ -1,29 +1,36 @@
-//! An app of an MCP server that runs (`super::mcp_frame`): the server runs it in a browser it throws
-//! away, and the socket of the preview browser's kind brings its pictures and takes the pointer
-//! and the keys.
+//! An app of an MCP server that runs (`super::mcp_frame`): this computer's web engine has its page
+//! ([`crate::web_engine`]), and tells what the app says.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
-use rune::{KeyEvent, Pixels};
-use talia_native_client::Action;
-use talia_native_client::browser::stream::{NOT_SERVED, Seen};
-use talia_native_client::browser::{self, Act, Button, Input, Mouse, Said, SelectMenu};
-use talia_native_client::html::{self, Page, Told};
+use talia_native_client::attached::{self, Source};
+use talia_native_client::client::random_uuid;
+use talia_native_client::html::Page;
+use talia_native_client::media_relay::Played;
 
-use super::browser::{Pressed, page_key};
 use super::html::{Place, Size, Spot};
 use super::mcp_frame;
 use super::notices::Notice;
 use super::{Main, Millis, links::Followed};
+use crate::web_engine::mcp::{Opened, Said, tells};
+use crate::web_engine::{Lost, Web};
 
-/// How many pages run at once here; the server has a limit of its own.
-pub const MOST: usize = 2;
-/// How long after a press a link may open, the way there and back included (the server holds a
-/// stricter time of its own).
+/// Where no app can run.
+pub const NO_ENGINE: &str = if cfg!(target_os = "linux") {
+    "Apps need WebKitGTK on this computer: the package libwebkit2gtk-4.1-0 (webkit2gtk4.1)."
+} else {
+    "Apps cannot run on this computer."
+};
+/// How many apps run at once.
+pub const MOST: usize = 6;
+/// When to look again for a page that waits for its place in the window: soon, and after some
+/// looks later.
+const SOON: Millis = 50;
+const LATER: Millis = 1_000;
+const SOON_LOOKS: u32 = 40;
+/// How long after a press a link may open.
 pub const PRESSED: Millis = 5_000;
-/// The server takes no more of one paste.
-const MOST_TYPED: usize = 10_000;
-
 /// One page that runs.
 pub struct Live {
     pub spot: Spot,
@@ -32,18 +39,11 @@ pub struct Live {
     /// Its height in CSS pixels.
     pub height: u32,
     pub number: u64,
-    /// Another for every socket, so that a late picture of the one before lands nowhere.
-    pub picture: Pixels,
-    /// A picture has come.
+    /// Its page, once the server has said where the document is.
+    pub web: Option<Rc<dyn Web>>,
+    /// The document has started.
     pub ready: bool,
-    pub connected: bool,
-    pub cursor: String,
-    pub select: Option<SelectMenu>,
-    /// How wide the element that takes the input is, in points.
-    width: f32,
-    held: u8,
-    at: (f64, f64),
-    keys: Vec<(String, String, u32)>,
+    looks: u32,
     used: u64,
     /// When a press went to the page, until a link was opened for it.
     pub(super) armed: Option<Millis>,
@@ -66,15 +66,9 @@ impl Live {
             size,
             height,
             number,
-            picture: Pixels::new(),
+            web: None,
             ready: false,
-            connected: false,
-            cursor: String::new(),
-            select: None,
-            width: 0.0,
-            held: 0,
-            at: (0.0, 0.0),
-            keys: Vec::new(),
+            looks: 0,
             used: 0,
             armed: None,
             app,
@@ -121,6 +115,11 @@ impl State {
     pub fn refused(&self, spot: Spot, attachment: &str) -> Option<&str> {
         let key = (spot, attachment.to_owned());
         self.refused.get(&key).map(String::as_str)
+    }
+
+    pub(super) fn refuse(&mut self, spot: Spot, attachment: &str, why: &str) {
+        let key = (spot, attachment.to_owned());
+        self.refused.insert(key, why.to_owned());
     }
 
     pub(super) fn push(&mut self, mut live: Live) {
@@ -185,7 +184,6 @@ impl Main {
         pages.remove(at);
         self.mcp_frame.closed(number);
         self.html.version += 1;
-        self.act(Action::Unwatch { number });
     }
 
     /// Closes the apps whose pane is gone. Else one stays for as long as its row is there.
@@ -207,281 +205,159 @@ impl Main {
         self.html.live.scrolls.clear();
     }
 
-    /// What a watched socket says, if it is a page's. False for another's.
-    pub fn page_socket(&mut self, number: u64, seen: &Seen) -> bool {
+    /// Asks for the document of an app that was just put among those that run, and runs it.
+    pub(super) fn open_live(&mut self, number: u64, dark: bool, copies: bool) {
         let Some(live) = self.html.live.number(number) else {
-            return false;
+            return;
         };
-        match seen {
-            Seen::Open => {
-                live.connected = true;
-                self.app_opened(number);
-            }
-            Seen::Size(..) => {
-                live.ready = true;
-                self.html.version += 1;
-            }
-            // What it had is gone with the connection.
-            Seen::Lost => self.close_live(number),
-            Seen::Over { code, reason } => {
-                let key = (live.spot, live.page.attachment.clone());
-                let app = live.app.as_ref().filter(|_| *code == NOT_SERVED);
-                let why = if let Some(run) = app {
-                    let server = &run.app.app.server;
+        let call = attached::ask_app(&live.page.attachment, &random_uuid());
+        self.call(call, move |main, answer| {
+            if answer.as_ref().is_ok_and(|answer| !attached::proof(answer)) {
+                main.end_live(number, |server| {
                     format!(
                         "The {server} app needs a newer talia server on this environment. Update \
                          the server to use it."
                     )
-                } else if reason.is_empty() {
-                    "This page cannot be run.".to_owned()
-                } else {
-                    reason.clone()
-                };
-                self.close_live(number);
-                self.html.live.refused.insert(key, why);
+                });
+                return;
             }
-            Seen::Said(value) if value["type"] == "app" => {
-                if live.app.is_some() {
-                    self.app_said(number, &value["data"]);
-                }
-            }
-            Seen::Said(value) => match (html::told(value), browser::said(value)) {
-                (Some(Told::Link { url, held }), _) => {
-                    // Only what the person just pressed, and once.
-                    // An app asks its host for a link.
-                    let (spot, page) = (live.spot, live.app.is_none());
-                    if page && self.html.live.pressed(number) {
-                        self.html.live.links.push((spot, url, held));
+            let path = answer.ok().and_then(|answer| {
+                let own = |path: &&str| path.starts_with('/') && !path.starts_with("//");
+                attached::address(&answer).filter(own).map(str::to_owned)
+            });
+            let Some(path) = path else {
+                main.live_unloaded(number);
+                return;
+            };
+            main.get_file(
+                Source::App(path),
+                |_| None,
+                move |main, file| match file.ok().and_then(|file| Played::read(&file.bytes)) {
+                    Some(played) => main.run_live(number, &played.address, dark, copies),
+                    None => main.live_unloaded(number),
+                },
+            );
+        });
+    }
+
+    pub(crate) fn run_live(&mut self, number: u64, address: &str, dark: bool, copies: bool) {
+        let (engine, waker) = self.web_engine();
+        let (Some(engine), Some(live)) = (engine, self.html.live.number(number)) else {
+            return;
+        };
+        let scheme = if dark { "dark" } else { "light" };
+        live.web = Some(engine.run(Opened {
+            // It is drawn before it hears from its host, so it reads the first theme there.
+            address: format!("{address}?t3-color-scheme={scheme}"),
+            copies,
+            ground: live.size.ground(),
+            key: crate::live_html_view::key_of(number),
+            waker,
+        }));
+        self.html.version += 1;
+    }
+
+    fn live_unloaded(&mut self, number: u64) {
+        self.end_live(number, |server| format!("Unable to load the {server} app"));
+    }
+
+    /// Closes an app and says why, where it stood.
+    fn end_live(&mut self, number: u64, why: impl FnOnce(&str) -> String) {
+        let Some(live) = self.html.live.number(number) else {
+            return;
+        };
+        let key = (live.spot, live.page.attachment.clone());
+        let why = why(&live.page.title);
+        self.close_live(number);
+        self.html.live.refused.insert(key, why);
+    }
+
+    pub(super) fn tell_live(&mut self, number: u64, script: String) {
+        let live = self.html.live.number(number);
+        if let Some(web) = live.and_then(|live| live.web.as_ref()) {
+            web.hears(script);
+        }
+    }
+
+    /// Has an app hear what its host says.
+    pub(super) fn post_live(&mut self, number: u64, data: &serde_json::Value) {
+        self.tell_live(number, tells(data));
+    }
+
+    /// Hears the apps that run. Whether something is to be drawn anew, and when to look again.
+    pub fn tick_live(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let before = self.html.version;
+        let mut due = None;
+        let pages = self.html.live.pages.iter();
+        let pages: Vec<_> = pages
+            .filter_map(|live| Some((live.number, Rc::clone(live.web.as_ref()?))))
+            .collect();
+        let mut turned = false;
+        for (number, web) in pages {
+            match web.tend() {
+                Ok(true) => {}
+                Ok(false) => {
+                    if let Some(live) = self.html.live.number(number) {
+                        live.looks = live.looks.saturating_add(1);
+                        let next = if live.looks > SOON_LOOKS { LATER } else { SOON };
+                        let next = now + next;
+                        due = Some(due.map_or(next, |due: Millis| due.min(next)));
                     }
                 }
-                (Some(Told::Chain(by)), _) => {
-                    let spot = live.spot;
-                    self.html.live.scrolls.push((spot, by));
+                Err(Lost::Engine(why)) => {
+                    eprintln!("talia: no web engine for MCP apps: {why}");
+                    self.end_live(number, |_| NO_ENGINE.to_owned());
+                    continue;
                 }
-                (Some(Told::Cursor(cursor)), _) => {
-                    live.cursor = cursor;
-                    self.html.version += 1;
+                Err(Lost::Page(why)) => {
+                    self.end_live(number, |_| why);
+                    continue;
                 }
-                (None, Some(Said::Select(menu))) => {
-                    live.select = Some(menu);
-                    self.html.version += 1;
-                }
-                (None, Some(Said::SelectClosed)) => {
-                    live.select = None;
-                    self.html.version += 1;
-                }
-                (None, Some(Said::Clipboard(text))) => self.html.live.copied = Some(text),
-                _ => {}
-            },
+            }
+            for said in web.said() {
+                self.live_said(number, said, now);
+            }
+            if let Some(text) = web.copied() {
+                self.html.live.copied = Some(text);
+            }
+            turned |= web.turned();
         }
-        true
+        // A cursor is of the row, which is drawn anew only with another version.
+        self.html.version += u64::from(turned);
+        (self.html.version != before, due)
     }
 
-    fn tell_page(&mut self, number: u64, input: &Input) {
-        let connected = self
-            .html
-            .live
-            .number(number)
-            .is_some_and(|one| one.connected);
-        if connected {
-            self.act(Action::Tell {
-                number,
-                message: input.message().into(),
-            });
-        }
-    }
-
-    /// The element that takes a page's input was laid out this wide.
-    pub fn page_laid_out(&mut self, number: u64, width: f32) {
-        if let Some(live) = self.html.live.number(number) {
-            live.width = width;
-        }
-    }
-
-    /// A point of the element in the page's own points.
-    fn page_point(live: &Live, (x, y): (f32, f32)) -> (f64, f64) {
-        let scale = if live.width > 0.0 {
-            f64::from(live.size.width) / f64::from(live.width)
-        } else {
-            1.0
-        };
-        let within = |value: f32, most: u32| {
-            (f64::from(value) * scale).clamp(0.0, f64::from(most.saturating_sub(1)))
-        };
-        (within(x, live.size.width), within(y, live.height))
-    }
-
-    /// A mouse button went down or up, or the pointer moved.
-    #[expect(clippy::too_many_arguments, reason = "what a pointer event holds")]
-    pub fn page_mouse(
-        &mut self,
-        number: u64,
-        act: Act,
-        point: (f32, f32),
-        button: Button,
-        clicks: u32,
-        modifiers: u8,
-        now: Millis,
-    ) {
+    fn live_said(&mut self, number: u64, said: Said, now: Millis) {
         self.html.live.now = now;
         self.html.live.clock += 1;
         let used = self.html.live.clock;
         let Some(live) = self.html.live.number(number) else {
             return;
         };
-        let at = Self::page_point(live, point);
-        match act {
-            Act::Down => {
-                live.held |= button.bit();
+        let left = |server: &str| format!("The {server} app left its page and was stopped");
+        match said {
+            Said::Born if live.ready => self.end_live(number, left),
+            Said::Born => {
+                live.ready = true;
+                self.html.version += 1;
+            }
+            Said::Closed => self.end_live(number, left),
+            Said::Pressed => {
+                live.armed = Some(now);
                 live.used = used;
             }
-            Act::Up => {
-                live.held &= !button.bit();
-                live.armed = Some(now);
+            Said::Escape => {
+                if self.mcp_frame.is_full(number) {
+                    self.leave_full();
+                }
             }
-            Act::Move => {}
-        }
-        live.at = at;
-        let held = live.held;
-        let button = match act {
-            Act::Move if held & 1 != 0 => Button::Left,
-            Act::Move if held & 2 != 0 => Button::Right,
-            Act::Move if held & 4 != 0 => Button::Middle,
-            Act::Move => Button::None,
-            _ => button,
-        };
-        self.tell_page(
-            number,
-            &Input::Mouse(Mouse {
-                act,
-                at,
-                button,
-                held,
-                clicks,
-                modifiers,
-                picking: false,
-            }),
-        );
-    }
-
-    /// The wheel or two fingers moved over a page, down and right for positive numbers.
-    pub fn page_wheel(&mut self, number: u64, point: (f32, f32), by: (f32, f32), modifiers: u8) {
-        let Some(live) = self.html.live.number(number) else {
-            return;
-        };
-        let at = Self::page_point(live, point);
-        let by = (f64::from(by.0), f64::from(by.1));
-        self.tell_page(number, &Input::Wheel { at, by, modifiers });
-    }
-
-    /// A key on a page.
-    pub fn page_key(&mut self, number: u64, down: bool, event: &KeyEvent, now: Millis) -> Pressed {
-        // Escape is the person's way out of a full screen, whatever runs in it.
-        if matches!(event.key, rune::Key::Escape) && self.mcp_frame.is_full(number) {
-            if down {
-                self.leave_full();
+            Said::Chain(by) => {
+                let spot = live.spot;
+                self.html.live.scrolls.push((spot, by));
             }
-            return Pressed::Done;
+            Said::Copy { id, text } => self.app_copy(number, id, &text),
+            Said::App(data) => self.app_said(number, &data),
         }
-        // Escape and Tab close the open list of a `<select>`, and the page gets nothing of them.
-        if matches!(event.key, rune::Key::Escape | rune::Key::Tab)
-            && let Ok((_, (name, ..))) = page_key(true, event)
-        {
-            let live = self.html.live.number(number);
-            let held = live.is_some_and(|live| live.keys.iter().any(|(one, ..)| *one == name));
-            if (down && self.page_unlist(number)) || (!down && !held) {
-                return Pressed::Done;
-            }
-        }
-        let (input, (key, code, key_code)) = match page_key(down, event) {
-            Ok(sent) => sent,
-            Err(pressed) => return pressed,
-        };
-        self.html.live.now = now;
-        let Some(live) = self.html.live.number(number) else {
-            return Pressed::No;
-        };
-        live.keys
-            .retain(|(name, at, _)| *name != key || *at != code);
-        if down {
-            live.keys.push((key, code, key_code));
-            // Return on a focused link presses it, Return or Space a focused button.
-            if matches!(event.key, rune::Key::Enter) || live.keys.last().is_some_and(|k| k.2 == 32)
-            {
-                live.armed = Some(now);
-            }
-        }
-        self.tell_page(number, &input);
-        Pressed::Done
-    }
-
-    pub fn page_type(&mut self, number: u64, text: String) {
-        let text: String = text.chars().take(MOST_TYPED).collect();
-        if !text.is_empty() {
-            self.tell_page(number, &Input::Text(text));
-        }
-    }
-
-    /// A page lost the keyboard: what is still held down is let go.
-    pub fn leave_page(&mut self, number: u64) {
-        let Some(live) = self.html.live.number(number) else {
-            return;
-        };
-        live.armed = None;
-        let held = std::mem::take(&mut live.held);
-        let keys = std::mem::take(&mut live.keys);
-        let at = live.at;
-        for (key, code, key_code) in keys {
-            self.tell_page(
-                number,
-                &Input::Key {
-                    down: false,
-                    key,
-                    code,
-                    key_code,
-                    text: None,
-                    modifiers: 0,
-                },
-            );
-        }
-        for button in [Button::Left, Button::Right, Button::Middle] {
-            if held & button.bit() != 0 {
-                self.tell_page(
-                    number,
-                    &Input::Mouse(Mouse {
-                        act: Act::Up,
-                        at,
-                        button,
-                        held: 0,
-                        clicks: 1,
-                        modifiers: 0,
-                        picking: false,
-                    }),
-                );
-            }
-        }
-    }
-
-    /// Closes a page's list with nothing chosen. Whether one was open.
-    pub fn page_unlist(&mut self, number: u64) -> bool {
-        let live = self.html.live.number(number);
-        let open = live.is_some_and(|live| live.select.take().is_some());
-        self.html.version += u64::from(open);
-        open
-    }
-
-    /// Chooses an entry of a page's list.
-    pub fn page_choose(&mut self, number: u64, index: usize) {
-        let Some(menu) = self
-            .html
-            .live
-            .number(number)
-            .and_then(|one| one.select.take())
-        else {
-            return;
-        };
-        self.html.version += 1;
-        self.tell_page(number, &Input::Select { id: menu.id, index });
     }
 
     /// The links a person pressed in a page, opened as a link of a message is. What is given back
