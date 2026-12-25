@@ -91,11 +91,11 @@ fn a_code_for_something_else_is_not_taken() {
     let ask = Ask::PeerCode {
         access: "auto".into(),
     };
-    let answer = json!({"credential": "SECRET-CODE", "purpose": "peer-link", "access": "auto"});
-    let Some(Reply::Code(code)) = ask.read(&answer) else {
+    let answer = json!({"id": "made-1", "credential": "SECRET-CODE", "purpose": "peer-link", "access": "auto"});
+    let Some(Reply::PeerCode { id, code }) = ask.read(&answer) else {
         panic!("a code")
     };
-    assert_eq!(code.reveal(), "SECRET-CODE");
+    assert_eq!((id.as_str(), code.reveal()), ("made-1", "SECRET-CODE"));
     for (name, other) in [("purpose", Value::Null), ("access", json!("full-access"))] {
         let mut answer = answer.clone();
         answer[name] = other;

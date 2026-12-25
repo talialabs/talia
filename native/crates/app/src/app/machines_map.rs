@@ -13,7 +13,7 @@ use talia_native_client::machines_map::{
     layout, layout_width, node_id, stacks, way,
 };
 
-use super::map_links::Pull;
+use super::map_links::{Boxed, Pull};
 use super::{App, Main};
 use crate::environments::connection_of;
 
@@ -38,6 +38,14 @@ pub struct State {
     grabbed: Option<Grabbed>,
     /// The plus of a machine that is being drawn to another one.
     pub(crate) pull: Option<Pull>,
+    /// The machines picked to be linked together, by their nodes.
+    pub(crate) picked: BTreeSet<String>,
+    /// The box that is drawn around machines to pick them.
+    pub(crate) boxed: Option<Boxed>,
+    /// A machine was to be linked to several that each need a code: its node and theirs.
+    pub(crate) need_codes: Option<(String, Vec<String>)>,
+    /// "How to use the map" is open.
+    pub(crate) help: bool,
     /// Where everything stood in the last picture, for as long as nothing on the map changes.
     kept: RefCell<Option<Kept>>,
 }
@@ -310,6 +318,8 @@ impl App {
         *map.held.get_mut() = None;
         map.grabbed = None;
         map.find = TextEdit::new("");
+        map.picked.clear();
+        map.help = false;
         self.drop_map_links();
     }
 

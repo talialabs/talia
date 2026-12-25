@@ -1,6 +1,8 @@
 //! The settings page "Linked machines" (`LinkedEnvironmentsSettings`): the list, linking another
 //! machine and forgetting one.
 
+use std::collections::BTreeSet;
+
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::handoff::{Health, Link};
@@ -26,13 +28,27 @@ pub fn page(look: &Look, main: &Main, now: i64) -> El {
     let note = |words: &str| text(words.to_owned()).font(SMALL).color(look.muted).wrap();
     let may = main.may_link();
     let add = || {
-        row().key("link-head").child(el().grow(1.0)).child(
-            Button::new("Link a machine")
-                .variant(ButtonVariant::Contrast)
-                .on_press(|app: &mut App| act(app, Main::ask_link))
-                .build(&look.kit)
-                .key("link-add"),
-        )
+        row()
+            .key("link-head")
+            .gap(8.0)
+            .child(el().grow(1.0))
+            .children(several.then(|| {
+                let from = server.to_owned();
+                Button::new("Link several…")
+                    .variant(ButtonVariant::Neutral)
+                    .on_press(move |app: &mut App| {
+                        app.link_several(&from, BTreeSet::new(), false);
+                    })
+                    .build(&look.kit)
+                    .key("link-several")
+            }))
+            .child(
+                Button::new("Link a machine")
+                    .variant(ButtonVariant::Contrast)
+                    .on_press(|app: &mut App| act(app, Main::ask_link))
+                    .build(&look.kit)
+                    .key("link-add"),
+            )
     };
     match &main.handoff.links {
         None => note("Loading linked machines…").role("status"),
@@ -111,7 +127,7 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
 }
 
 /// A card over the window that darkens what is under it.
-fn over(key: &str, card: El) -> El {
+pub(crate) fn over(key: &str, card: El) -> El {
     col()
         .key(key.to_owned())
         .absolute(0.0, 0.0)
@@ -124,7 +140,7 @@ fn over(key: &str, card: El) -> El {
         .child(card)
 }
 
-fn card(look: &Look, key: &str, role: &'static str, title: &str) -> El {
+pub(crate) fn card(look: &Look, key: &str, role: &'static str, title: &str) -> El {
     col()
         .key(key.to_owned())
         .role(role)
@@ -310,7 +326,7 @@ fn form(look: &Look, form: &Form) -> El {
 fn question(look: &Look, main: &Main, question: &Question) -> El {
     let label = &question.label;
     let under_way = main
-        .moving_to(&question.environment_id, label)
+        .moving_to(&question.environment_id, &question.listed)
         .map(|title| {
             said(
                 format!("The thread “{title}” is on its way to {label}."),

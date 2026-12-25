@@ -167,6 +167,7 @@ mod link_menu_view;
 mod link_scenes;
 mod linked_scenes;
 mod linked_view;
+mod link_several_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;

@@ -85,6 +85,7 @@ pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
 pub mod linked;
+pub mod link_several;
 pub mod linking;
 pub mod links;
 pub mod live_html;
@@ -398,6 +399,7 @@ pub struct App {
     pub(crate) web_engine: Option<Rc<dyn crate::web_engine::Engine>>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    pub link_several: link_several::State,
     renaming: Option<rename::Renaming>,
     /// The folder of threads without a project that another server makes.
     scratch: Vec<scratch::Asked>,
@@ -652,6 +654,8 @@ pub struct Main {
     families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
+    /// What the dialog that links several machines asked of this server.
+    link_errands: link_several::Errands,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_mark: browser_mark::State,
@@ -939,6 +943,7 @@ impl App {
             pages_here: false,
             web_engine: None,
             machines: machines::State::default(),
+            link_several: link_several::State::default(),
             renaming: None,
             scratch: Vec::new(),
             window: beside::Window::default(),
@@ -1623,6 +1628,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
     changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
+    changed |= app.tend_link_several();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);
@@ -2006,6 +2012,7 @@ impl Main {
             handoff: handoff::State::default(),
             families: families::State::default(),
             handoff_link: handoff_link::State::default(),
+            link_errands: link_several::Errands::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_mark: browser_mark::State::default(),

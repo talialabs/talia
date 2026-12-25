@@ -124,8 +124,8 @@ fn pull(app: &mut App, dark: bool) {
         return;
     };
     let at = Place {
-        x: to.x + to.width / 2.0,
-        y: to.y + to.height / 2.0,
+        x: (to.x + to.width / 2.0) * frame.view.scale + frame.view.x,
+        y: (to.y + to.height / 2.0) * frame.view.scale + frame.view.y,
     };
     app.grab_plus(&frame, &tower);
     if let Some(pull) = &mut app.machines.map.pull {

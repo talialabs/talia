@@ -317,6 +317,30 @@ await withPackages(async (dir) => {
     new URL("expected/machines_map_moves.json", import.meta.url),
     `[\n${moves.map((one) => JSON.stringify(one)).join(",\n")}\n]\n`,
   );
+  // What letting go of a plus, or "Link", starts, with nothing picked and with some.
+  const actionsOf = (graph, sources) => {
+    const stacks = map.fleetStacks(graph, new Set());
+    const machines = graph.nodes.slice(1).map((node) => node.id);
+    const known = graph.nodes.filter((node) => node.kind === "target").map((node) => node.id);
+    const picks = [[], machines.slice(0, 1), machines.slice(0, 3), known.slice(0, 2), known.slice(0, 1), ["env:gone"]];
+    const targets = [null, "client", ...stacks.map((one) => one.id), ...machines.slice(0, 2), ...known.slice(0, 1)];
+    return sources.flatMap((source) =>
+      picks.flatMap((selected) =>
+        targets.map((target) => {
+          const action = map.fleetLinkAction(graph, stacks, new Set(selected), source.id, target);
+          const told =
+            action === null
+              ? null
+              : action.kind === "batch"
+                ? ["several", [...action.environmentIds].map((id) => `env:${id}`).sort()]
+                : action.kind === "code-only"
+                  ? ["codes", [...action.machineIds].sort()]
+                  : ["one", action.offer === null ? null : action.offer.renews];
+          return [source.id, selected, target, told];
+        }),
+      ),
+    );
+  };
   // Which links the map offers to make. Every machine that is connected may link.
   const offers = [
     ...cases,
@@ -361,6 +385,7 @@ await withPackages(async (dir) => {
           ];
         }),
       ),
+      actions: actionsOf(graph, from.slice(0, 2)),
       back: graph.edges.filter(map.isLinkEdge).filter((edge) => map.fleetLinkBackOffered(graph, edge)).map((edge) => edge.id),
     };
   });
