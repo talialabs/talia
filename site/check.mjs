@@ -85,17 +85,23 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
 await browser.close();
 server.close();
 
-// Where /download/mac leads: to the disk image of the newest version, or to the page of all releases
+// Where /download/mac and /download/linux lead: to the file of the newest version that has it, or to the page of all releases
 const { default: worker } = await import("./worker.js");
 const releases = "https://github.com/talialabs/talia/releases";
 const image = (tag) => `${releases}/download/${tag}/talia-mac-app-arm64.dmg`;
+const packed = (tag) => `${releases}/download/${tag}/talia-desktop-linux-x64.tar.gz`;
 const feed = (...tags) => `<feed>${tags.map((tag) => `<entry><link rel="alternate" href="${releases}/tag/${tag}"/></entry>`).join("")}</feed>`;
 const r = "v0.1.0-rehearsal.";
-for (const [what, answer, without, to] of [
+for (const [what, answer, without, to, system = "mac", noLinux = []] of [
   ["the newest", feed(`${r}9`, `${r}21`, `${r}22`), [], image(`${r}22`)],
   ["the first real one", feed(`${r}30`, "v0.1.0"), [], image("v0.1.0")],
   ["a trial is passed over", feed("v0.1.0-nightly.20261224.92", `${r}21`), [], image(`${r}21`)],
   ["one without an image", feed(`${r}22`, `${r}21`), [`${r}22`], image(`${r}21`)],
+  ["Linux, the newest", feed(`${r}22`, `${r}21`), [], packed(`${r}22`), "linux"],
+  ["Linux, four versions wait for it", feed(...[26, 25, 24, 23, 22].map((n) => r + n)), [26, 25, 24, 23].map((n) => r + n), packed(`${r}22`), "linux"],
+  ["the Mac has it, Linux waits", feed(`${r}22`, `${r}21`), [], image(`${r}22`), "mac", [`${r}22`]],
+  ["Linux waits, the Mac has it", feed(`${r}22`, `${r}21`), [], packed(`${r}21`), "linux", [`${r}22`]],
+  ["Linux nowhere", feed(`${r}22`, `${r}21`), [], releases, "linux", [`${r}22`, `${r}21`]],
   ["no version", feed(), [], releases],
   ["elsewhere", '<link href="https://github.com/x/y/releases/tag/v9.0.0"/>', [], releases],
   ["an error", null, [], releases],
@@ -104,9 +110,9 @@ for (const [what, answer, without, to] of [
   globalThis.fetch = async (address) => {
     if (answer instanceof Error) throw answer;
     if (address === `${releases}.atom`) return new Response(answer ?? "", { status: answer === null ? 500 : 200 });
-    return new Response(null, { status: without.some((tag) => address === image(tag)) ? 404 : 302 });
+    return new Response(null, { status: without.some((tag) => address === image(tag) || address === packed(tag)) || noLinux.some((tag) => address === packed(tag)) ? 404 : 302 });
   };
-  const got = await worker.fetch(new Request("https://talialabs.dev/download/mac"), {});
+  const got = await worker.fetch(new Request(`https://talialabs.dev/download/${system}`), {});
   if (got.status !== 302 || got.headers.get("location") !== to) complain(`download, ${what}: ${got.status} ${got.headers.get("location")}`);
 }
 // The app's pictures: of the newest version, or those that came with the page
