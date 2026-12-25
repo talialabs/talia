@@ -72,7 +72,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         // What it says beside this one.
         let many = main.over_notices(app.now).len() > 1 || main.work_face(app.now).is_some();
         // Asked before its body goes into the opened pill, which can be closed again too.
-        let turns = many || front.as_ref().is_some_and(Said::has_more);
+        let turns = open || many || front.as_ref().is_some_and(Said::has_more);
         let more = open.then(|| {
             let whole = front.as_mut().and_then(|said| said.whole(look));
             more(app, look, main, face, whole, room(look, main))
