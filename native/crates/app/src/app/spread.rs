@@ -869,14 +869,8 @@ impl Main {
         self.finish_recording_of(id);
         let instead_of = self.new_draft().and_then(|draft| draft.instead_of.clone());
         let shown = self.selection().map(std::borrow::Cow::into_owned);
-        // Before the server has told its settings nobody has said the access.
-        let told = self.server_config().value()["settings"].is_object();
-        let row_access = self.thread_row().map(|row| crate::field::mode(row.access));
         // First of all that goes: without it nothing is taken from here.
         let mut placed = self.remove_draft(id)?;
-        if told {
-            placed.brought.access = row_access;
-        }
         // What the words link to goes with them, and is read before anything here is forgotten.
         let text = self.draft_words();
         let mut records = self.context_records(&text);
@@ -900,8 +894,9 @@ impl Main {
         });
         self.drafts.remove(id);
         self.forget_unsent(id);
+        // Only an access that was picked goes along; else it is the other machine's own.
         let (mut model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
-        placed.brought.model = None;
+        placed.brought = None;
         // Nobody chose that machine, and a send that waits starts there at once: it runs with what
         // was shown here, also with the options that went without saying.
         if by_load && let Some(mut shown) = shown.filter(|one| !one.model.is_empty()) {
@@ -910,7 +905,7 @@ impl Main {
             if model.is_some() {
                 model = Some(shown);
             } else {
-                placed.brought.model = Some(shown);
+                placed.brought = Some(shown);
             }
         }
         Some(Carried {

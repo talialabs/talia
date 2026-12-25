@@ -10,7 +10,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
-use crate::app::{App, Main, quotes};
+use crate::app::{App, Main, quotes, reading_place};
 use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::rows::{self, Shown};
@@ -214,6 +214,16 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
             let now = app.time();
+            let reads = { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
+            if let Some((rows, thread)) = reads.flatten() {
+                tx.read_anchors(rows, reading_place::ROWS, move |app: &mut App, rows, tx| {
+                    if let Some(main) = app.main_with_mut(pane) {
+                        main.readings.keep(thread, rows);
+                    }
+                    tx.live_only();
+                });
+            }
             let quote = { app.main_with_mut(pane) }
                 .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
             if quote {
@@ -424,6 +434,7 @@ pub(crate) fn row_at(
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
+        pill: main.pill_tells(),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -462,7 +473,7 @@ pub(crate) fn row_at(
         entry.version,
         (dark, shown.look.math, shown.look.stamp, written),
         now,
-        tight,
+        (tight, shown.pill),
         (
             drawn,
             around.clone(),

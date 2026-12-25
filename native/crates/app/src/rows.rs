@@ -53,6 +53,8 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
+    /// The pill over the message field says what the turn does.
+    pub pill: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
     /// What answers name and show.
@@ -128,6 +130,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         Row::Live {
             key, item, thought, ..
         } => {
+            // The pill over the message field says which step it is; here the steps open.
+            if shown.pill && !work::failed(item) {
+                let button = disclosure(look, key, "Activity", shown.open);
+                return apart(rune::row().child(button), shown.tight);
+            }
             let over = thought.as_ref().filter(|_| !shown.open);
             let over = over.and_then(|thought| match &thought.kind {
                 Kind::Reasoning { text, .. } => Some((thought, work::thought_line(text))),
@@ -312,10 +319,11 @@ fn earlier(look: &Look, older: Older) -> El {
     row().h(44.0).center().child(button)
 }
 
-fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
+/// Words that open and close what stands under them (`WorkDisclosure`).
+fn disclosure(look: &Look, key: &str, label: &str, open: bool) -> El {
     let toggles = key.to_owned();
     let quiet = look.muted.alpha(0.85);
-    let button = row()
+    row()
         .key("fold")
         .h(24.0)
         .px(4.0)
@@ -338,7 +346,11 @@ fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)
                 .group_color(look.text)
                 .font_features([(*b"tnum", 1)]),
         )
-        .child(chevron(look, open).color(quiet).group_color(look.text));
+        .child(chevron(look, open).color(quiet).group_color(look.text))
+}
+
+fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
+    let button = disclosure(look, key, label, open);
     col()
         .pt(16.0)
         .pb(4.0)

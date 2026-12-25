@@ -106,7 +106,7 @@ impl Searcher {
 pub struct State {
     pub(super) list: Searcher,
     /// The message of a thread that a result led to and that is not on the screen yet.
-    target: Option<Target>,
+    pub(super) target: Option<Target>,
     /// Thread and item that a result led to.
     marked: Option<(String, String)>,
     /// The row to bring into sight.
@@ -123,7 +123,7 @@ pub struct State {
     revealed: Option<String>,
 }
 
-struct Target {
+pub(super) struct Target {
     thread: String,
     message: String,
 }
@@ -384,6 +384,7 @@ impl Main {
         self.open_to(at);
         self.find.marked = Some((thread, id.clone()));
         self.find.jump = Some(id);
+        self.led_elsewhere();
     }
 
     /// Opens the fold the item at `at` of the open thread is in, so that its row is there.

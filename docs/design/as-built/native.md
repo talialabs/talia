@@ -45,6 +45,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - A conversation within 40 points of its end counts as at its end when its size changes
   (`Main::lost_end`): Rune holds the end only within half a point, and lets the rows glide to it.
   A lower message field of a line or so keeps that glide.
+- A thread opens again where the reader left it (`app/reading_place.rs`, the web app's
+  `useTimelinePositionRestore.ts`), else at your last message or its end, as the settings say. Kept, while
+  the app runs: the first six rows in sight, for a row may be gone meanwhile; one that is folded away
+  leads to the line it is under. So it is behind a new tab or a surface of its own. Pages that were
+  loaded then are asked for again before it goes there; a scroll by hand, a search or a sent message ends
+  that. Rune finds a row that is not mounted only by the whole path of its list (`…/timeline/rows/<row>`).
 - "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
   "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
   web folds it under that line. While the user is waited for there is none; the web shows it
@@ -1793,12 +1799,15 @@ counted from its lines, not measured (scene `usage-pointed`).
   elsewhere it starts on the machine it was written for, if that one may be
   taken: to move it would take the keyboard from whoever works beside it. One
   whose new thread is in no pane any more is let go, and says so.
-- A new thread that load moves runs with what was shown before the move: its
-  model with every option, and its access (`threads::Brought`). A machine is
+- A new thread that load moves keeps the model that was shown, with every option
+  (`Draft::brought`). Its access is that of the machine it goes to, by load and
+  by hand; only one the person picked for it goes along, as in refurnish
+  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). It
+  is not sent before that machine has told its settings. A machine is
   taken for it only if it has the account and the model; the web app looks at the
   account alone and starts with another model where that one is missing. After
-  "Run on" by hand the other machine says its own model, unless one was picked,
-  and the access stays, as in the web app (`seedDraftModelSelection`).
+  "Run on" by hand the other machine says its own model, unless one was picked
+  (`seedDraftModelSelection`).
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -4907,7 +4916,9 @@ at its end while a pill stands there.
   web app's rule, but the list is there only while the pill is: it goes when the turn is over or stopped.
 - The conversation leaves out what the pill says (`Main::leave_to_pill`): "Thinking" and the running
   turn's subagents, but for those that failed or need the user. While find is open they are there. The line
-  "Working for" stays, by the decision on turns, which refurnish does not have.
+  "Working for" stays, by the decision on turns, which refurnish does not have. What the turn does right
+  now is the line "Activity" (`Row::Live`, also for its first step), which opens the steps since its last
+  words; without a pill, as in a side chat, that line names the step.
 - Scrolled up, the pill has a round arrow to the end. "Provider error" keeps its own
   button, above it.
 - **What waits for an answer** (`app/pill_asks.rs`, refurnish's `TimelinePendingApprovalRow`,
@@ -4923,7 +4934,8 @@ at its end while a pill stands there.
   reads the server's `fullAccessOverride`.
 - The answer to a question has a field of its own, so the message stays a message and is sent while
   the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
-  is picked instead. No files in an answer yet (refurnish has them). Side chats and subagents that take
+  is picked instead. A key pasted into it waits beside
+  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats and subagents that take
   no messages have no pill: a question over the field, an approval on a card.
 
 ## A quit with a secret on its way (251)
@@ -4967,6 +4979,19 @@ went on to its end; more than three subagents are cut to three with the rest beh
 its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or
 runs after the last words of a turn has its own row instead of being inside a group. The web app's
 "Reply to this response" does not exist here.
+
+A line of several steps holds the steps of one attempt, as the web app's does (`Stamp::made_in`,
+`ThreadFold::attempt_of`, `timeline::push_steps`). The attempt is found by the nodes above an item. The
+snapshot has those of its own items; a page of older rows, also the steps of a finished turn that are read
+later, comes without. Most providers hang a thought on the turn's own node and each call on one of its own:
+of the calls of such a page no attempt is known, so a thought ends the line of the calls before it, and a
+call alone between two thoughts has its own words. Codex gives its thoughts nodes too: there they stay in
+the line of the calls. Upstream does the same, so a long turn looks different from a short one in both.
+
+Who stopped a turn its items say (`turn_fold::stopped_by_user`); without a word it was the user. One whose
+server went away has "Worked for" and its own row "Run interrupted Server restarted" (refurnish); with
+"Fold each turn's work" the reason stands under the line in place of "Stopped by you.", which upstream says
+of every one.
 
 `turn_fold::elsewhere` finds the items that are not of the turn whose run they name. The server puts the
 line of a context handoff right before the message whose turn makes it, with that turn's run: it is of no
