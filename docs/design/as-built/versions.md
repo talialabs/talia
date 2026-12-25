@@ -16,6 +16,15 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
   comes again. The next commit that changes the app makes the next one.
 - A package that was not signed (Apple was away, a trial was due) is asked for again each time, three signings at most.
 
+## The Linux app of a version
+
+`linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, an hour after the Mac's files: `version.yml` starts it when a version
+is out and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`), opens it under
+Xvfb, and `native/scripts/cut/linux` puts it into the release: the Mac's files and their lines in SHA256SUMS stay as they are. It is not
+signed, and has no part in `signing`. When the next version is out before a build began, that one gets it and the older one stays without.
+So the newest release has no Linux file for an hour: a page looks for the newest one that has it. Red: nothing for Linux this time, the
+next version tries again; by hand `gh workflow run linux.yml --ref main`. `linux-test` tries it with a stand-in for GitHub.
+
 ## The key
 
 `sign.yml` signs. Its key is a lent Developer ID, so a leak would hurt somebody else.
@@ -49,5 +58,5 @@ tag of a version stands on a later commit of `main` when a workflow changed mean
 
 ## Not tried
 
-The real key and Apple's answer to it, until the first version. `signing-trial` (a push to `signing-try/**`) tries the rest with a certificate
-made for it.
+The Linux app on a real desktop: it was opened on a screen that is none. `signing-trial` (a push to `signing-try/**`) tries the signing with
+a certificate made for it; with the real key and Apple's answer 0.1.0-rehearsal.24 went out first, on December 25.

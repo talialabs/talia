@@ -10,7 +10,7 @@ for a try: a release holds all six. Afterwards `scripts/release-links <version>`
 the public page. Nothing is built on a developer's machine: a program built there holds its paths and
 user name.
 
-**Publishing goes by `--ref main`.** The publishing job runs in the environment `release`, which is
+**Publishing goes by `--ref main`.** The publishing job runs in the environment `publish`, which is
 for `main` only, and the run refuses at its start: a commit that is not in `main` (also for a run on
 `main` that does not publish: GitHub finds a fork's commit by its SHA, and the build would run it), or
 one whose `.github/workflows` are not `main`'s, which the run's token may not tag.
@@ -41,6 +41,8 @@ build attestation.
 The Linux app's download holds `talia` beside `talia-desktop` (without `web/`, by which the app's update tells it from a server's own
 download), and the licences of what that compiles in as `THIRD-PARTY-server.txt`. The two are updated together (native.md, "The app
 updates itself"): an archive without `talia` is refused by an app that has one, so `assemble linux-app` asks for the server.
+
+The Linux app is built by `linux-app.yml`, which `linux.yml` calls too, for each version of the app (versions.md).
 
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
 as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened
