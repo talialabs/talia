@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Tries `linux` with a stand-in for `gh`: which version still wants its Linux app, and that the Mac's files and lines are never lost.
+#
+#   native/scripts/cut/linux-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
+mkdir "$top/bin" "$top/talia-desktop-linux-x64"
+export STATE=$top/state PATH=$top/bin:$PATH GITHUB_REPOSITORY=talialabs/talia GITHUB_OUTPUT=$top/out
+# $STATE/<tag>/<asset>; an asset's number is its inode. $STATE/fail: the step that GitHub refuses. $STATE/log: what was changed.
+cat >"$top/bin/gh" <<'P'
+#!/usr/bin/env python3
+import base64, json, os, subprocess, sys
+S = os.environ["STATE"]; g = sys.argv[1:]
+C = "c" * 40
+tags = sorted(d for d in os.listdir(S) if d.startswith("v"))
+def assets(tag): return [{"name": n, "id": os.stat(f"{S}/{tag}/{n}").st_ino, "state": "uploaded"} for n in sorted(os.listdir(f"{S}/{tag}"))]
+def refuse(step):
+    if os.path.exists(f"{S}/fail") and open(f"{S}/fail").read().strip() == step: sys.exit("HTTP 502")
+    open(f"{S}/log", "a").write(step + "\n")
+if g[0] == "release":
+    tag, files = g[2], [a for a in g[3:] if a.startswith("/")]
+    if g[1] == "upload":
+        for f in files:
+            refuse("upload " + os.path.basename(f))
+            to = f"{S}/{tag}/{os.path.basename(f)}"
+            open(to, "wb").write(open(f, "rb").read())
+    sys.exit()
+path = next(a for a in g if a.startswith("repos/")).split("talia/", 1)[1]
+how = g[g.index("-X") + 1] if "-X" in g else "GET"
+if path.startswith("releases/assets/"):
+    at = next(f"{S}/{t}/{a['name']}" for t in tags for a in assets(t) if a["id"] == int(path.split("/")[2]))
+    if how == "DELETE": refuse("delete " + os.path.basename(at)); os.remove(at)
+    elif how == "PATCH":
+        name = g[g.index("-f") + 1].removeprefix("name="); refuse("name " + name); os.rename(at, os.path.dirname(at) + "/" + name)
+    else: sys.stdout.write(open(at).read())
+    sys.exit()
+if path.startswith("releases?"): a = [{"tag_name": t, "id": i, "draft": os.path.exists(f"{S}/draft-{t}"), "assets": assets(t)} for i, t in enumerate(tags)]
+elif path.startswith("releases/tags/"): t = path.split("/")[2]; a = {"id": tags.index(t), "draft": False}
+elif path.startswith("releases/"): a = assets(tags[int(path.split("/")[1])])
+elif path.startswith("git/ref/published/"): a = {"object": {"type": "blob", "sha": "b" * 40}}
+elif path.startswith("git/blobs/"): a = {"content": base64.b64encode(C.encode()).decode()}
+elif path.startswith("compare/"): a = {"status": open(f"{S}/status").read().strip()}
+sys.exit(subprocess.run(["jq", "-r", g[g.index("--jq") + 1]], input=json.dumps(a), text=True).returncode)
+P
+chmod +x "$top/bin/gh"
+file=$top/talia-desktop-linux-x64.tar.gz
+echo "release 0.1.0-rehearsal.10" >"$top/talia-desktop-linux-x64/VERSION"
+tar -czf "$file" -C "$top" talia-desktop-linux-x64
+sum=$(sha256sum "$file" | cut -d' ' -f1)
+fresh() {
+  rm -rf "$STATE"; mkdir "$STATE"; echo behind >"$STATE/status"; : >"$top/out"
+  for v in 9 10; do
+    mkdir "$STATE/v0.1.0-rehearsal.$v"; cd "$STATE/v0.1.0-rehearsal.$v"
+    echo zip >talia-mac-app-arm64.zip; echo dmg >talia-mac-app-arm64.dmg; sha256sum talia-* >SHA256SUMS
+  done
+  cp SHA256SUMS "$top/mac"; cd "$top"
+}
+at=$STATE/v0.1.0-rehearsal.10 n=0
+ok() { n=$((n + 1)); echo "ok $1"; }
+no() { echo "NOT OK $1" >&2; exit 1; }
+which_() { "$here/linux" which >"$top/said" 2>&1; }
+add() { "$here/linux" add 0.1.0-rehearsal.10 "$file" "${1:-$sum}" >"$top/said" 2>&1; }
+whole() { (cd "$at" && sha256sum --quiet -c SHA256SUMS) && [ "$(grep mac-app "$at/SHA256SUMS")" = "$(cat "$top/mac")" ] && [ "$(wc -l <"$at/SHA256SUMS")" = 3 ] && [ ! -e "$at/SHA256SUMS.new" ]; }
+
+fresh; which_ && grep -qx version=0.1.0-rehearsal.10 "$top/out" && grep -qx "commit=$(printf 'c%.0s' {1..40})" "$top/out" && ok "10 comes after 9, and its commit is read from the file" || no "which"
+touch "$at/talia-desktop-linux-x64.tar.gz"; : >"$top/out"; which_ && [ ! -s "$top/out" ] && ok "the newest has one: nothing, also when an older one has none" || no "which, there"
+fresh; touch "$STATE/draft-v0.1.0-rehearsal.10"; which_ && grep -qx version=0.1.0-rehearsal.9 "$top/out" && ok "a draft is not out" || no "draft"
+fresh; echo diverged >"$STATE/status"; ! which_ && [ ! -s "$top/out" ] && ok "a commit that is not of main is not built" || no "not of main"
+fresh; add && whole && ok "added, and every line fits its file" || { cat "$top/said"; no "add"; }
+[ "$(cat "$STATE/log")" = "upload SHA256SUMS.new
+delete SHA256SUMS
+name SHA256SUMS
+upload talia-desktop-linux-x64.tar.gz" ] && ok "the sums before the file" || no "order"
+add && whole && ok "a second time changes nothing" || no "twice"
+fresh; ! add "$(printf '0%.0s' {1..64})" && [ ! -e "$STATE/log" ] && ok "another file than the build's is refused" || no "sum"
+fresh; ! "$here/linux" add 0.1.0-rehearsal.9 "$file" "$sum" >"$top/said" 2>&1 && [ ! -e "$STATE/log" ] && ok "a file of another version is refused" || no "version"
+for step in "upload SHA256SUMS.new" "delete SHA256SUMS" "upload talia-desktop-linux-x64.tar.gz"; do
+  fresh; echo "$step" >"$STATE/fail"; ! add || no "$step was refused and nobody said so"
+  grep -qxF "$(head -1 "$top/mac")" "$at/SHA256SUMS" || no "$step refused, and the Mac's sums are gone"
+  rm "$STATE/fail"; add && whole && ok "$step refused: the Mac's sums are there, and the next time it is whole" || { cat "$top/said"; no "after $step"; }
+done
+# Between the two steps nothing has the name, until the next attempt.
+fresh; mv "$at/SHA256SUMS" "$at/SHA256SUMS.new"; add && whole && ok "stopped before the new name: the next time it is whole" || { cat "$top/said"; no "stopped"; }
+echo "PASS: $n"

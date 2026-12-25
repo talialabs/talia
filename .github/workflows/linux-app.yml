@@ -1,0 +1,127 @@
+# The native app for a Linux desktop (x64) with its server, built, packed and tried: the artifact talia-desktop-linux-x64 of the
+# run that calls it. For release.yml, which makes all downloads by hand, and linux.yml, which adds this one to each version.
+name: Linux app
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      commit:
+        description: The full name of a commit of main. The caller has checked that it is one
+        required: true
+        type: string
+    outputs:
+      sum:
+        description: SHA-256 of talia-desktop-linux-x64.tar.gz
+        value: ${{ jobs.build.outputs.sum }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    # It builds the server as well.
+    timeout-minutes: 90
+    outputs:
+      sum: ${{ steps.sum.outputs.sum }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.commit }}
+          path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: scripts
+      - run: rustup show
+        working-directory: src
+      - run: cargo build --release --locked -p talia-native
+        working-directory: src/native
+        env: # the version the app can know itself by; a build from source has none
+          TALIA_RELEASE_VERSION: ${{ inputs.version }}
+      # It lies beside the app, which starts it on a computer that has no server.
+      - run: cargo build --release --locked -p talia-server --bin talia
+        working-directory: src
+      - name: Upstream's licence
+        run: |
+          set -euo pipefail
+          . src/scripts/upstream-pin.sh
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      - run: >-
+          tools/scripts/release/assemble linux-app desktop-linux-x64 "${{ inputs.version }}"
+          src src/native/target/release/talia-native "$RUNNER_TEMP/LICENSE-upstream" out
+          src/target/release/talia
+      - run: tools/scripts/release/check-private out/staging
+      - name: The oldest glibc it runs with
+        run: |
+          set -euo pipefail
+          need=$(readelf -V out/staging/*/talia-desktop out/staging/*/talia | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+          echo "needs $need"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ] ||
+            { echo "::error::needs $need, newer than the 2.35 the README promises"; exit 1; }
+      - name: What a desktop has, and a screen that is none
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y xvfb x11-utils imagemagick libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0
+      - name: Unpack it, start it, see its window and the server it starts
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/home"
+          tar -xzf out/talia-desktop-linux-x64.tar.gz -C "$RUNNER_TEMP/unpacked"
+          export HOME="$RUNNER_TEMP/home"
+          cat > "$RUNNER_TEMP/try" <<'TRY'
+          set -u
+          "$1" > "$2/app.log" 2>&1 & pid=$!
+          seen=
+          for _ in $(seq 60); do
+            sleep 1
+            kill -0 "$pid" 2>/dev/null || break
+            if xwininfo -root -tree | grep -iE '"talia[^"]*"'; then seen=1; break; fi
+          done
+          # A home without anything: the app starts the server beside it.
+          record=$HOME/.talia/userdata/server-runtime.json answers=
+          for _ in $(seq 60); do
+            sleep 1
+            origin=$(jq -r .origin "$record" 2>/dev/null) && server=$(jq -r .pid "$record") || continue
+            [ "$(readlink "/proc/$server/exe")" = "$(dirname "$1")/talia" ] || continue
+            curl -fsS "$origin/.well-known/t3/environment" >/dev/null && { answers=1; break; }
+          done
+          kill -0 "$pid" 2>/dev/null || seen=
+          import -window root "$2/window.png" || true
+          kill "$pid" 2>/dev/null
+          wait "$pid" 2>/dev/null
+          # Killed like this the app leaves its server.
+          [ -z "$answers" ] || kill "$server" 2>/dev/null
+          cat "$2/app.log"
+          [ -n "$seen" ] || { echo "::error::no window of talia"; exit 1; }
+          [ -n "$answers" ] || { echo "::error::the server beside the app was not started or does not answer"; exit 1; }
+          echo "PASS"
+          TRY
+          xvfb-run -a -s "-screen 0 1400x900x24" bash "$RUNNER_TEMP/try" \
+            "$RUNNER_TEMP/unpacked/talia-desktop-linux-x64/talia-desktop" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: window-desktop-linux-x64
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - id: sum
+        run: echo "sum=$(sha256sum out/talia-desktop-linux-x64.tar.gz | cut -d' ' -f1)" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talia-desktop-linux-x64
+          path: out/talia-desktop-linux-x64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# The Linux app of a version that is out already. For linux.yml.
+#
+#   native/scripts/cut/linux which                       the newest version, if it has no Linux app yet: version= and commit= into $GITHUB_OUTPUT
+#   native/scripts/cut/linux add <version> <file> <sum>  puts the file into the release, and its line into SHA256SUMS
+#
+# What is out for the Mac stays byte for byte as it is, and so do its lines. The text stays too: the app shows it as what is new.
+set -euo pipefail
+name=talia-desktop-linux-x64.tar.gz
+repo=$GITHUB_REPOSITORY
+out=${GITHUB_OUTPUT:-/dev/null}
+fail() { echo "::error::$*"; exit 1; }
+# number of an asset by its name, or nothing
+asset() { gh api "repos/$repo/releases/$1/assets?per_page=100" --jq ".[] | select(.name == \"$2\" and .state == \"uploaded\") | .id"; }
+
+case "${1:-}" in
+which)
+  # A version made here has its Mac app and its sums. Numbers, not dates: 9 comes before 10.
+  newest=$(gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft | not) | select([.assets[].name] | contains(["SHA256SUMS", "talia-mac-app-arm64.zip"]))
+    | [.tag_name, .id] | @tsv' | grep -P '^v0\.1\.0-rehearsal\.[1-9][0-9]*\t' | sort -t. -k4,4n | tail -1) || true
+  [ -n "$newest" ] || fail "no version is out, or GitHub did not say"
+  tag=${newest%%$'\t'*} id=${newest##*$'\t'} version=${newest%%$'\t'*}; version=${version#v}
+  there=$(asset "$id" "$name")
+  if [ -n "$there" ]; then echo "$tag has its Linux app"; exit; fi
+  # The commit itself, or a file with its name (docs/design/as-built/versions.md).
+  read -r type commit < <(gh api "repos/$repo/git/ref/published/$version" --jq '.object | [.type, .sha] | @tsv') || fail "of which commit $version was made is not known"
+  [ "$type" != blob ] || commit=$(gh api "repos/$repo/git/blobs/$commit" --jq .content | base64 -d)
+  [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "of which commit $version was made is not known"
+  status=$(gh api "repos/$repo/compare/main...$commit" --jq .status)
+  [ "$status" = identical ] || [ "$status" = behind ] || fail "$commit is not a commit of main ($status)"
+  printf 'version=%s\ncommit=%s\n' "$version" "$commit" | tee -a "$out"
+  ;;
+add)
+  version=$2 file=$3 sum=$4
+  [ "$(basename "$file")" = "$name" ] || fail "not $name: $file"
+  [[ $sum =~ ^[0-9a-f]{64}$ ]] || fail "no sum of the build"
+  echo "$sum  $file" | sha256sum -c - || fail "not the file that was built"
+  # Unpacked nowhere: the file beside the program says which version it is.
+  tar -xzOf "$file" "${name%.tar.gz}/VERSION" | grep -xF "release $version" || fail "the file is not of version $version"
+  id=$(gh api "repos/$repo/releases/tags/v$version" --jq 'select(.draft | not) | .id')
+  [ -n "$id" ] || fail "v$version is not out"
+  there=$(asset "$id" "$name")
+  if [ -n "$there" ]; then echo "v$version has its Linux app"; exit; fi
+
+  work=$(mktemp -d); trap 'rm -r "${work:?}"' EXIT
+  old=$(asset "$id" SHA256SUMS)
+  new=$(asset "$id" SHA256SUMS.new)
+  if [ -z "$old" ] && [ -n "$new" ]; then
+    # An attempt before this one ended between the two steps below.
+    gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=SHA256SUMS --silent
+    old=$new new=
+  fi
+  [ -n "$old" ] || fail "v$version has no SHA256SUMS"
+  gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$old" > "$work/before"
+  # A line of an earlier attempt is not of this build.
+  { awk -v name="$name" '$2 != name' "$work/before"; echo "$sum  $name"; } > "$work/SHA256SUMS.new"
+  [ "$(awk '{print $2}' "$work/SHA256SUMS.new" | LC_ALL=C sort | xargs)" = "$name talia-mac-app-arm64.dmg talia-mac-app-arm64.zip" ] ||
+    fail "SHA256SUMS of v$version lists something else than the Mac's two files"
+  [ -z "$new" ] || gh api -X DELETE "repos/$repo/releases/assets/$new"
+  # The sums first: an app for Linux takes a version by its file, and then looks for the line. The new list goes up whole under another
+  # name, so that a failed upload leaves the old one where the Mac app looks for it.
+  gh release upload "v$version" -R "$repo" --clobber "$work/SHA256SUMS.new"
+  new=$(asset "$id" SHA256SUMS.new)
+  [ -n "$new" ] || fail "the new sums did not arrive"
+  gh api -X DELETE "repos/$repo/releases/assets/$old"
+  for _ in 1 2 3 4 5; do
+    gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=SHA256SUMS --silent && break
+    sleep 5
+  done
+  [ "$(asset "$id" SHA256SUMS)" = "$new" ] || fail "v$version has SHA256SUMS.new and no SHA256SUMS: no app can update to it. Run the job add of this run again"
+  # --clobber: GitHub keeps the name of an upload that broke off.
+  gh release upload "v$version" -R "$repo" --clobber "$file"
+  gh release view "v$version" -R "$repo" --json url,assets --jq '[.url, (.assets | map(.name) | join(" "))] | @tsv'
+  ;;
+*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,7p; exit 2 ;;
+esac
