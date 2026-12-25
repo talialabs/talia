@@ -107,10 +107,9 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
 
 static void said(WebKitUserContentManager *of, WebKitJavascriptResult *result, gpointer data) {
   JSCValue *value = webkit_javascript_result_get_js_value(result);
-  if (!jsc_value_is_string(value)) return;
-  char *words = jsc_value_to_string(value);
-  /* Of what is too long only that it came. */
-  if (strlen(words) > LONGEST) words[0] = 0;
+  char *words = jsc_value_is_string(value) ? jsc_value_to_string(value) : g_strdup("");
+  /* Of what the script never says only that it came: the app counts it. */
+  if (strlen(words) > LONGEST || strpbrk(words, "\r\n")) words[0] = 0;
   say("said", words);
   g_free(words);
 }

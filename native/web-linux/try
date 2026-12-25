@@ -47,6 +47,7 @@ for wanted in 'said secret born null' "$(app '{"hello":"from \n the app"}')" "$(
   'said secret chain 30' 'said secret escape null' 'said from a frame' 'left ' "$(app '{"storage":0}')" "$(app '{"t":"pressed"}')"; do
   grep -qxF -- "$wanted" "$work/heard" || { cat "$work/errors"; echo "try: not heard of the app: $wanted" >&2; exit 1; }
 done
+[ "$(grep -cx 'said ' "$work/heard")" = 2 ] || { echo "try: what is no word is not counted" >&2; exit 1; }
 [ "$(awk 'length > 200000' "$work/heard" | wc -l)" = 1 ] || { echo "try: a long message did not arrive whole" >&2; exit 1; }
 [ "$(grep -c 'secret born' "$work/heard")" = 2 ] || { echo "try: it is not said that the app left" >&2; exit 1; }
 ! grep '^link\|frame":1' "$work/heard" || { echo "try: the app opened something, or a frame spoke for it" >&2; exit 1; }

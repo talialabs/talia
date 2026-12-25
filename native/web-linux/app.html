@@ -18,7 +18,7 @@ delete Object.prototype.toJSON;
 <a style="top:60px" href="https://example.com/away">Away</a>
 <button style="top:110px" onclick="window.open('https://example.com/window') || parent.postMessage({window:0})">Window</button>
 <button style="top:160px" onclick="location.href='try.html'">Leave</button>
-<iframe style="top:210px" srcdoc="<script>parent.parent.postMessage({frame:1});webkit.messageHandlers.ipc.postMessage('from a frame')</script>"></iframe>
+<iframe style="top:210px" srcdoc="<script>parent.parent.postMessage({frame:1});webkit.messageHandlers.ipc.postMessage('from a frame');webkit.messageHandlers.ipc.postMessage({});webkit.messageHandlers.ipc.postMessage('a\nb')</script>"></iframe>
 <script>
 addEventListener("message", ({ data, source }) => {
   if (data?.hello) window.parent.postMessage({ heard: data.hello, same: source === window.parent || source === null, long: "x".repeat(300000).length });
