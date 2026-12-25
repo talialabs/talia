@@ -9,13 +9,13 @@ use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming, Report};
 
 use crate::app::settings::{Choice, Page};
-use crate::app::upkeep::Field;
+use crate::app::upkeep::{Field, age_key};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::preferences_view::{differs, listed, marked, shared, source, way_back};
+use crate::preferences_view::{differs, listed, marked, shared, source, switch_of, way_back};
 use crate::prose::Prose as _;
-use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
+use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted};
 use crate::tools_view::managed;
 
 mod background;
@@ -149,7 +149,8 @@ fn updates(look: &Look, main: &Main) -> El {
             |main| main.set_checks_providers(true),
         )
     });
-    let control = switch(look, checks)
+    let (control, checks) = switch_of(look, main, "enableProviderUpdateChecks", checks);
+    let control = control
         .key("provider-checks")
         .label("Check provider versions")
         .on_press(move |app: &mut App| {
@@ -183,7 +184,8 @@ fn updates(look: &Look, main: &Main) -> El {
         (!goes_on, why.is_some()),
         |main| main.set_continues_threads(true),
     );
-    let control = switch(look, goes_on)
+    let (control, goes_on) = switch_of(look, main, "continueThreadsAfterServerUpdate", goes_on);
+    let control = control
         .key("continue-threads")
         .label("Continue threads after restarts")
         .on_press(move |app: &mut App| {
@@ -259,7 +261,8 @@ fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
         (!remote, why.is_some()),
         |main| main.set_start_from_remote(true),
     );
-    let control = switch(look, remote)
+    let (control, remote) = switch_of(look, main, "newWorktreesStartFromOrigin", remote);
+    let control = control
         .key("start-from-remote")
         .label("Start new worktrees from remote by default")
         .on_press(move |app: &mut App| {
@@ -649,7 +652,8 @@ fn fold(look: &Look, key: &str, name: &str, open: bool, summary: String) -> El {
 
 fn flag_row(look: &Look, main: &Main, flag: Flag) -> El {
     let on = main.cleanup_rules().flag(flag);
-    let control = switch(look, on)
+    let (control, on) = switch_of(look, main, flag.key(), on);
+    let control = control
         .key(format!("upkeep-{}", flag.key()))
         .label(flag.title())
         .on_press(move |app: &mut App| {
@@ -741,10 +745,7 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
         .into_iter()
         .map(|control| locked(control, why.as_deref()))
         .collect();
-    let note = match age {
-        Age::Inactive | Age::Settled => differs(look, main, age.key()),
-        Age::Artifacts | Age::Logs => differs(look, main, &format!("storageCleanup.{}", age.key())),
-    };
+    let note = differs(look, main, &age_key(age));
     setting_noted(look, age.title(), age.about(), note, None, controls)
         .key(format!("row-{}", age.key()))
         .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {

@@ -6,10 +6,12 @@ use serde_json::Value;
 use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Held, Item, Setting, TABLE};
 use talia_native_client::shell::groups::Mode;
+use talia_native_parts::switch::Switch;
 
 use crate::alerts_view;
 use crate::app::preferences::{SCOPED_PAGES, page_with};
 use crate::app::settings::{Choice, Page};
+use crate::app::settings_scope::{Of, Offered};
 use crate::app::{App, Main, Screen};
 use crate::browser_settings_view;
 use crate::icons;
@@ -110,9 +112,11 @@ fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-/// The picker of a project in the head of the pages that have one.
+/// The picker of a project in the head of the pages that have one. For all servers it has the
+/// projects of all of them; it is the sheet's own, for the page may go to another server with it.
 pub(crate) fn scope_picker(
     look: &Look,
+    app: &App,
     main: &Main,
     page: Page,
     layer: &mut Vec<El>,
@@ -120,22 +124,37 @@ pub(crate) fn scope_picker(
     if !SCOPED_PAGES.contains(&page) {
         return None;
     }
-    let projects = &main.view.shell.projects;
+    let projects = app.settings_projects();
     let named = |title: &str| projects.iter().filter(|one| one.title == title).count();
+    // By its own id, which only another server's copy could have too.
+    let same = |id: &str| projects.iter().filter(|one| one.of.project == id).count();
+    let id = |one: &Offered| {
+        if same(&one.of.project) > 1 {
+            format!("{}/{}", one.of.server, one.of.project)
+        } else {
+            one.of.project.clone()
+        }
+    };
     let all = std::iter::once(SelectOption::new("", "All projects"));
     let each = projects.iter().map(|one| {
-        let option = SelectOption::new(one.id.clone(), one.title.clone());
+        let option = SelectOption::new(id(one), one.title.clone());
         if named(&one.title) > 1 {
-            option.detail(one.workspace_root.clone())
+            option.detail(one.detail.clone())
         } else {
             option
         }
     });
-    let current = main.settings_scope().unwrap_or_default();
-    let gone = !current.is_empty() && !projects.iter().any(|one| one.id == current);
-    let mut select = Select::options("settings-scope", all.chain(each).collect::<Vec<_>>())
+    let options: Vec<_> = all.chain(each).collect();
+    let current = projects.iter().find(|one| one.current).map(id);
+    let subject = { main.settings_about() }.and_then(|machine| app.server_screen(machine));
+    let gone = current.is_none() && subject.unwrap_or(main).settings_scope().is_some();
+    let chosen: Vec<(String, Of)> = projects
+        .iter()
+        .map(|one| (id(one), one.of.clone()))
+        .collect();
+    let mut select = Select::options("settings-scope", options)
         .label("Settings for")
-        .current(Some(current))
+        .current(Some(current.as_deref().unwrap_or_default()))
         .open(main.choosing() == Some(Choice::Scope))
         .on_toggle(|app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -147,11 +166,12 @@ pub(crate) fn scope_picker(
                 main.close_choice();
             }
         })
-        .on_choose(|app: &mut App, id, _| {
+        .on_choose(move |app: &mut App, id, _| {
             if let Some(main) = app.main_mut() {
                 main.close_choice();
-                main.set_settings_scope((!id.is_empty()).then(|| id.to_owned()));
             }
+            let of = chosen.iter().find(|(one, _)| one == id);
+            app.choose_settings_project(of.map(|(_, of)| of.clone()));
         });
     if gone {
         select = select.current_label(Some("Unavailable selection".to_owned()));
@@ -196,11 +216,11 @@ fn noted(from: Option<El>, differs: Option<El>) -> El {
 }
 
 fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
-    let names = main.differs_on(key);
-    if names.is_empty() {
-        return None;
-    }
-    let said = format!("Different on {}", listed(names));
+    let varied = main.differs_on(key)?;
+    let there: Vec<String> = { varied.on.iter() }
+        .map(|one| format!("{} ({})", one.name, shortened(&one.value)))
+        .collect();
+    let said = format!("Different on {}", listed(&there));
     let key = key.to_owned();
     let button = Button::new("Use this everywhere")
         .variant(ButtonVariant::Ghost)
@@ -211,15 +231,36 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
             main.use_everywhere(&key);
         }
     });
+    let button = varied.aligns.then(|| button.build(&look.kit).key(id));
     Some(
         row()
             .key("differs")
             .gap(6.0)
             .items_center()
             .flex_wrap()
-            .child(text(said).font(TINY).color(look.muted))
-            .child(button.build(&look.kit).key(id)),
+            .child(text(said).font(TINY).color(look.muted).wrap())
+            .children(button),
     )
+}
+
+/// The first line of a value, which may be instructions of any length.
+fn shortened(value: &str) -> String {
+    const MOST: usize = 40;
+    let line = value.lines().next().unwrap_or_default();
+    let mut short: String = line.chars().take(MOST).collect();
+    if short.len() < value.len() {
+        short.push('…');
+    }
+    short
+}
+
+/// A switch of the servers', and whether it counts as on. Where it is not the same on all that the
+/// page is about its knob stands in the middle, and the first press turns it on everywhere
+/// (`ScopedSwitch.tsx`).
+pub(crate) fn switch_of(look: &Look, main: &Main, key: &str, on: bool) -> (El, bool) {
+    let mixed = main.is_mixed(key);
+    let on = on && !mixed;
+    (Switch::new(on).mixed(mixed).build(look.paint()), on)
 }
 
 /// On a page about all servers, a part that is of the shown one alone says so.
@@ -363,8 +404,8 @@ pub(crate) fn control(
     let key = format!("set-{}", one.id);
     Some(match one.control {
         Control::Switch => {
-            let on = *value == true;
-            switch(look, on)
+            let (switch, on) = switch_of(look, main, one.key, *value == true);
+            switch
                 .key(key)
                 .label(one.label)
                 .on_press(move |app: &mut App| app.set_setting(one, (!on).into()))
@@ -381,8 +422,8 @@ pub(crate) fn control(
                 })
         }
         Control::Nullable { on: given } => {
-            let on = !value.is_null();
-            switch(look, on)
+            let (switch, on) = switch_of(look, main, one.key, !value.is_null());
+            switch
                 .key(key)
                 .label(one.label)
                 .on_press(move |app: &mut App| {
@@ -438,8 +479,9 @@ pub(crate) fn control(
                 })
                 .build(&look.kit)
                 .key(key)
-                .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                    if !focused {
+                // The editor inside takes the focus, not the field's box.
+                .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+                    if !within {
                         commit(app, one);
                     }
                 });
@@ -462,8 +504,8 @@ pub(crate) fn control(
             .on_submit(move |app: &mut App, _: &mut Tx| commit(app, one))
             .build(&look.kit)
             .key(key)
-            .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                if !focused {
+            .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+                if !within {
                     commit(app, one);
                 }
             }),
@@ -480,7 +522,6 @@ pub(crate) fn control(
             .build(&look.kit)
             .prose()
             .key(key)
-            // The editor inside takes the focus, not the field's box.
             .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
                 if !within {
                     commit(app, one);

@@ -266,6 +266,10 @@ impl Main {
         self.snooze_options.row(key).map(|row| &mut row.time)
     }
 
+    pub(super) fn has_typed_snoozes(&self) -> bool {
+        self.snooze_options.rows.iter().any(|row| row.typed)
+    }
+
     pub fn snooze_typed(&mut self, key: u64) {
         if let Some(row) = self.snooze_options.row(key) {
             row.typed = true;

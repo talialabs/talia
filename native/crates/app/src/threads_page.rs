@@ -14,10 +14,9 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL};
-use crate::preferences_view::{marked, section, shared, source, way_back};
+use crate::preferences_view::{marked, section, shared, source, switch_of, way_back};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, setting_noted,
-    switch,
 };
 use crate::snooze_options_view;
 
@@ -389,16 +388,16 @@ fn workspace_row(look: &Look, main: &Main, layer: &mut Vec<El>, defaults: &Defau
 /// "Creation" (`WorktreesSettings.tsx`); it can move there with that page.
 fn start_from_remote_row(look: &Look, main: &Main, defaults: &Defaults) -> El {
     const KEY: &str = "newWorktreesStartFromOrigin";
-    let on = defaults.from_origin;
+    let (switch, on) = switch_of(look, main, KEY, defaults.from_origin);
     let back = way_back(
         look,
         main,
         "start-from-origin",
         (KEY, "Reset new worktrees start from remote to default"),
-        !on,
+        !defaults.from_origin,
         |main| main.change_scoped(KEY, json!(true)),
     );
-    let control = switch(look, on)
+    let control = switch
         .key("start-from-origin")
         .label("Start new worktrees from remote by default")
         .on_press(move |app: &mut App| {

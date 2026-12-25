@@ -3,15 +3,19 @@
 //! not the same on all of them. A server's payload is made from its own settings: a project's
 //! entry is replaced as a whole, and what else is in it there stays.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::preferences::{self, Held};
+use crate::catalog::MODES;
+use crate::preferences::{self, Control, Held};
+use crate::project_setup::{MERGE_METHODS, SUBMODULE_MODES};
 use crate::settings;
+use crate::threads::Mode as Workspace;
 use crate::turns::resume;
 use crate::upkeep::background::{self, Activity};
-use crate::upkeep::{self, Age, Flag, Rules};
+use crate::upkeep::{self, Age, Flag, Keep, Naming, Rules};
 use crate::wire::ModelSelection;
 
 /// `backgroundActivity`, which is one with the settings from before there was one.
@@ -42,6 +46,8 @@ const ROWS: &[&str] = &[
     "continueThreadsAfterServerUpdate",
     "autoUpdateProviders",
     "keepAwakeWhileAgentsWork",
+    "enableDeviceSupport",
+    "enableAgentDeviceAccess",
     "storageCleanup.browserArtifactsAfterDays",
     "storageCleanup.logsAfterDays",
     BACKGROUND,
@@ -201,35 +207,102 @@ pub struct Other<'a> {
     pub project: Option<&'a str>,
 }
 
-/// The settings that are not the same on all servers, by the key of their row, with the names of
-/// the servers that differ from `mine`. For a project it is what the project has of its own.
+/// A server where a setting is not what it is on the one that is looked at, and what it is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Elsewhere {
+    pub name: String,
+    pub value: String,
+}
+
+/// A setting that is not the same on all servers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Varied {
+    pub on: Vec<Elsewhere>,
+    /// What holds differs. Not so for a project that has of its own on one server what it takes
+    /// over from all projects on another.
+    pub mixed: bool,
+    /// [`align`] brings the others in line. It cannot where a project has nothing of its own and
+    /// the servers' settings for all projects differ.
+    pub aligns: bool,
+}
+
+/// One server's settings, with those that hold for the project where one is looked at.
+struct Side<'a> {
+    settings: &'a Value,
+    project: Option<&'a str>,
+    effective: Cow<'a, Value>,
+}
+
+impl<'a> Side<'a> {
+    fn of(settings: &'a Value, project: Option<&'a str>) -> Self {
+        let effective = match project {
+            Some(_) => Cow::Owned(preferences::effective(settings, project)),
+            None => Cow::Borrowed(settings),
+        };
+        Self {
+            settings,
+            project,
+            effective,
+        }
+    }
+
+    fn own(&self, key: &str) -> Option<&Value> {
+        self.project
+            .and_then(|project| own(self.settings, project, key))
+    }
+
+    /// What holds under the key, and what a row calls it.
+    fn said(&self, key: &str) -> String {
+        let words = words(key, &self.effective);
+        match self.project {
+            Some(_) if !upkeep::rule_of_worktrees(key) && self.own(key).is_none() => {
+                format!("{words}, as all projects")
+            }
+            _ => words,
+        }
+    }
+}
+
+/// The settings that are not the same on all servers, by the key of their row, with the servers
+/// that differ from `mine` and what they have.
 #[must_use]
 pub fn varied(
     mine: &Value,
     project: Option<&str>,
     others: &[Other<'_>],
-) -> BTreeMap<&'static str, Vec<String>> {
+) -> BTreeMap<&'static str, Varied> {
+    let mine = Side::of(mine, project);
+    let others: Vec<(&str, Side<'_>)> = { others.iter() }
+        .map(|other| (other.name, Side::of(other.settings, other.project)))
+        .collect();
     let table = preferences::all().filter(|one| one.held == Held::Server);
     let keys = table.map(|one| one.key).chain(ROWS.iter().copied());
-    let rules = upkeep::RULE_KEYS.into_iter().filter(|_| project.is_none());
-    keys.chain(rules)
-        .filter(|key| project.is_none() || preferences::scoped(key))
+    keys.filter(|key| project.is_none() || preferences::scoped(key))
+        .chain(upkeep::RULE_KEYS)
         .filter_map(|key| {
-            let names: Vec<String> = others
-                .iter()
-                .filter(|other| !same(key, (mine, project), (other.settings, other.project)))
-                .map(|other| other.name.to_owned())
-                .collect();
-            (!names.is_empty()).then_some((key, names))
+            let mut found = Varied::default();
+            for (name, other) in &others {
+                let mixed = !same(key, &mine.effective, &other.effective);
+                let aligns = match project {
+                    Some(_) => mine.own(key) != other.own(key),
+                    None => mixed,
+                };
+                if mixed || aligns {
+                    found.on.push(Elsewhere {
+                        name: (*name).to_owned(),
+                        value: other.said(key),
+                    });
+                }
+                found.mixed |= mixed;
+                found.aligns |= aligns;
+            }
+            (!found.on.is_empty()).then_some((key, found))
         })
         .collect()
 }
 
-fn same(key: &str, one: (&Value, Option<&str>), two: (&Value, Option<&str>)) -> bool {
-    if let (Some(a), Some(b)) = (one.1, two.1) {
-        return own(one.0, a, key) == own(two.0, b, key);
-    }
-    let (one, two) = (one.0, two.0);
+/// Whether the same holds under a key.
+fn same(key: &str, one: &Value, two: &Value) -> bool {
     match key {
         BACKGROUND => Activity::read(one) == Activity::read(two),
         COMPACTION => resume::global_mode(one) == resume::global_mode(two),
@@ -237,6 +310,105 @@ fn same(key: &str, one: (&Value, Option<&str>), two: (&Value, Option<&str>)) -> 
         "worktreeCleanup" => true,
         _ if upkeep::rule_of_worktrees(key) => rule_held(one, key) == rule_held(two, key),
         _ => held(one, key) == held(two, key),
+    }
+}
+
+/// What a row calls the value that holds under its key (`formatValue`).
+fn words(key: &str, settings: &Value) -> String {
+    match key {
+        BACKGROUND => {
+            let now = Activity::read(settings);
+            let own = now.custom().then_some("Advanced");
+            return own.unwrap_or(now.profile.label()).to_owned();
+        }
+        COMPACTION => return resume::global_mode(settings).label().to_owned(),
+        "worktreeCleanup" => {
+            return match settings[key]["mode"].as_str() {
+                Some("off") => "Off",
+                Some(_) => "Custom",
+                None => "Not set",
+            }
+            .to_owned();
+        }
+        _ => {}
+    }
+    let value = if upkeep::rule_of_worktrees(key) {
+        rule_held(settings, key)
+    } else {
+        held(settings, key)
+    };
+    if in_days(key) {
+        return match value.as_u64() {
+            Some(1) => "1 day".to_owned(),
+            Some(days) => format!("{days} days"),
+            None => "Never".to_owned(),
+        };
+    }
+    let control = preferences::all().find(|one| one.key == key);
+    match control.map(|one| &one.control) {
+        Some(Control::Select(choices)) => {
+            let chosen = { choices.iter() }.find(|choice| choice.value.json() == value);
+            if let Some(chosen) = chosen {
+                return chosen.label.to_owned();
+            }
+        }
+        Some(Control::Nullable { .. }) => return on_or_off(!value.is_null()),
+        Some(Control::Number { unit, .. }) if value.is_number() => {
+            return format!("{value} {unit}").trim_end().to_owned();
+        }
+        _ => {}
+    }
+    match &value {
+        Value::Null => unset(key).to_owned(),
+        Value::Bool(on) => on_or_off(*on),
+        Value::String(word) if word.is_empty() => "Empty".to_owned(),
+        Value::String(word) => named(key, word).unwrap_or(word).to_owned(),
+        Value::Number(number) => number.to_string(),
+        Value::Array(all) if all.len() == 1 => "1 item".to_owned(),
+        Value::Array(all) => format!("{} items", all.len()),
+        Value::Object(one) => match one.get("model").and_then(Value::as_str) {
+            Some(model) => model.to_owned(),
+            None => "Custom".to_owned(),
+        },
+    }
+}
+
+fn on_or_off(on: bool) -> String {
+    if on { "On" } else { "Off" }.to_owned()
+}
+
+fn in_days(key: &str) -> bool {
+    key.ends_with("AfterDays")
+}
+
+/// What a value that is none means.
+fn unset(key: &str) -> &'static str {
+    match key {
+        "defaultModelSelection" => "Automatic",
+        "sourceControlWriterModelSelection" => "Text generation model",
+        "reviewGuideModelSelection" => "Source control writer model",
+        "pullRequestMergeMethod" => "Last selected",
+        _ => "Not set",
+    }
+}
+
+/// What the lists call one of their words.
+fn named(key: &str, word: &str) -> Option<&'static str> {
+    let of = |list: &[(&'static str, &'static str)]| {
+        let found = list.iter().find(|(id, _)| *id == word);
+        found.map(|(_, label)| *label)
+    };
+    match key {
+        "defaultRuntimeMode" => of(&MODES),
+        "defaultThreadEnvMode" => of(&[
+            ("local", Workspace::Checkout.words()),
+            ("worktree", Workspace::Worktree.words()),
+        ]),
+        "worktreeSubmodules" => of(&SUBMODULE_MODES),
+        "pullRequestMergeMethod" => of(&MERGE_METHODS),
+        "branchNamingMode" => Naming::read(word).map(Naming::label),
+        "worktreeKeepWhen" => Keep::read(word).map(Keep::label),
+        _ => None,
     }
 }
 
@@ -252,7 +424,24 @@ fn held(settings: &Value, key: &str) -> Value {
         let one = preferences::all().find(|one| one.key == key);
         one.map(|one| one.default.json())
     })
-    .unwrap_or_default()
+    .unwrap_or_else(|| usual(key))
+}
+
+/// What a setting is that is not in the table, on a server that does not name it.
+fn usual(key: &str) -> Value {
+    match key {
+        "enableProviderUpdateChecks"
+        | "continueThreadsAfterServerUpdate"
+        | "newWorktreesStartFromOrigin"
+        | "keepAwakeWhileAgentsWork" => true.into(),
+        "autoUpdateProviders" | "enableDeviceSupport" | "enableAgentDeviceAccess" => false.into(),
+        "branchNamingMode" => Naming::default().word().into(),
+        "branchNamePrefix" => upkeep::PREFIX.into(),
+        "branchNameInstructions" | "worktreesDirectory" => "".into(),
+        "defaultRuntimeMode" => settings::DEFAULT_ACCESS.into(),
+        "textGenerationModelSelection" => settings::text_generation_default(),
+        _ => Value::Null,
+    }
 }
 
 /// A rule of the cleanup as it holds for all projects, also where a server does not name it.

@@ -1,10 +1,13 @@
 //! The settings of every connected server at once, on two of them: "Desk" is shown.
 
+use std::sync::Arc;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::connection::State;
+use talia_native_client::{Action, Call, Event, Refusal};
 
 use crate::window::main_of;
 use crate::{scene, settle};
@@ -442,4 +445,376 @@ fn what_differs_for_all_projects_is_not_that_of_a_project_gone_back_to() {
     });
     assert_eq!(main_of(&runtime).settings_scope(), Some(project.as_str()));
     assert!(runtime.find(button.as_str()).is_none());
+}
+
+/// What a server was asked for with this method, each with its number.
+fn asked(main: &Main, method: &str) -> Vec<(u64, Value)> {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scene has no server");
+    };
+    let asked = actions.iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            let Call { payload, .. } = call;
+            Some((*number, payload.clone()))
+        }
+        _ => None,
+    });
+    asked.collect()
+}
+
+fn desk<T>(runtime: &mut Runtime<App>, act: impl FnOnce(&mut Main) -> T) -> T {
+    act(runtime.state.main_mut().expect("the desk"))
+}
+
+/// Answers the last question with this method.
+fn answer(main: &mut Main, method: &str, answer: Result<Value, Refusal>) {
+    let number = asked(main, method).last().expect("a call").0;
+    main.heard(Event::Answered { number, answer });
+}
+
+fn refusal(text: &str) -> Refusal {
+    Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+fn words(runtime: &Runtime<App>) -> String {
+    let texts = runtime.elements().into_iter().filter_map(|one| one.text);
+    texts.collect::<Vec<_>>().join("\n")
+}
+
+fn set(main: &mut Main, key: &str, value: Value) {
+    let mut config = main.server_config().value().clone();
+    config["settings"][key] = value;
+    main.set_config(&config);
+}
+
+fn again(runtime: &mut Runtime<App>) {
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+fn away(main: &mut Main) {
+    main.view.connection = State::Waiting {
+        failures: 1,
+        reason: "The network is gone.".to_owned(),
+    };
+}
+
+/// One press on a switch that is on here and off there turned it off here, where it was on.
+#[test]
+fn the_first_press_on_a_mixed_switch_turns_it_on_everywhere() {
+    let mut runtime = scene("settings-everywhere-threads");
+    change(&mut runtime, |main| main.open_settings(Page::Browser));
+    let key = "enableAgentBrowserAccess";
+    desk(&mut runtime, |main| set(main, key, json!(true)));
+    tower(&mut runtime, |main| set(main, key, json!(false)));
+    again(&mut runtime);
+    assert!(words(&runtime).contains("Different on Tower (Off)"));
+    click(&mut runtime, "set-agent-browser-access");
+    assert_eq!(to_desk(&runtime), [json!({key: true})]);
+    assert_eq!(to_tower(&mut runtime), [json!({key: true})]);
+}
+
+/// Only Return saved a text on the page of a picked server, though it went on showing.
+#[test]
+fn a_text_for_a_picked_server_is_saved_when_its_field_is_left() {
+    let mut runtime = scene("settings-everywhere-worktrees");
+    settle(&mut runtime);
+    pick(&mut runtime, TOWER);
+    runtime.update(|_, tx| tx.scroll_into_view("worktree-location"));
+    settle(&mut runtime);
+    click(&mut runtime, "worktree-location");
+    for letter in ["/", "w"] {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    assert!(to_tower(&mut runtime).is_empty());
+    runtime.key(rune::KeyEvent::from(rune::Key::Tab));
+    settle(&mut runtime);
+    assert_eq!(
+        to_tower(&mut runtime),
+        [json!({"worktreesDirectory": "/w"})]
+    );
+    assert!(to_desk(&runtime).is_empty());
+}
+
+#[test]
+fn a_binding_is_changed_on_every_server_and_the_one_that_refuses_is_named() {
+    let mut runtime = scene("settings-everywhere-threads");
+    let rules = json!([{"command": "thread.new", "shortcut": {"key": "9", "metaKey": false,
+        "ctrlKey": false, "shiftKey": true, "altKey": false, "modKey": true}}]);
+    let give = |main: &mut Main| {
+        let mut config = main.server_config().value().clone();
+        config["keybindings"] = rules.clone();
+        main.set_config(&config);
+    };
+    desk(&mut runtime, give);
+    tower(&mut runtime, give);
+    change(&mut runtime, |main| main.open_settings(Page::Keybindings));
+    let id = main_of(&runtime).binding_rows()[0].id().clone();
+    change(&mut runtime, |main| main.remove_binding(&id));
+    let method = "server.removeKeybinding";
+    let here = desk(&mut runtime, |main| asked(main, method));
+    let there = tower(&mut runtime, |main| asked(main, method));
+    assert_eq!((here.len(), there.len()), (1, 1));
+    assert_eq!(here[0].1, there[0].1);
+    desk(&mut runtime, |main| {
+        answer(main, method, Ok(json!({"keybindings": []})));
+    });
+    tower(&mut runtime, |main| {
+        answer(main, method, Err(refusal("Not allowed here.")));
+    });
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].0.ends_with("on Tower"), "{said:?}");
+    assert_eq!(said[0].1.as_deref(), Some("Not allowed here."));
+}
+
+/// It could be turned on for the others while the shown server was away, and never off again.
+#[test]
+fn while_the_shown_server_is_away_the_page_is_that_of_one_that_is_there() {
+    let mut runtime = scene("settings-everywhere-threads");
+    change(&mut runtime, |main| main.open_settings(Page::Browser));
+    let key = "enableAgentBrowserAccess";
+    desk(&mut runtime, |main| {
+        set(main, key, json!(false));
+        away(main);
+    });
+    tower(&mut runtime, |main| set(main, key, json!(true)));
+    again(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
+    click(&mut runtime, "set-agent-browser-access");
+    assert_eq!(to_tower(&mut runtime), [json!({key: false})]);
+    assert!(to_desk(&runtime).is_empty());
+    assert!(!words(&runtime).contains("Not connected"));
+    // It is about all of them still, and again that of the shown one once that is back.
+    desk(&mut runtime, |main| {
+        main.view.connection = State::Connected { failures: 0 };
+    });
+    again(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_about(), None);
+    click(&mut runtime, "set-agent-browser-access");
+    assert_eq!(to_desk(&runtime).len(), 1);
+    assert_eq!(to_tower(&mut runtime).len(), 2);
+}
+
+#[test]
+fn a_picked_server_stays_picked_past_the_pages_of_one_server() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    pick(&mut runtime, TOWER);
+    for page in [Page::Providers, Page::Tools, Page::General, Page::Browser] {
+        change(&mut runtime, |main| main.open_settings(page));
+    }
+    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
+    click(&mut runtime, "set-agent-browser-access");
+    assert_eq!(to_tower(&mut runtime).len(), 1);
+    assert!(to_desk(&runtime).is_empty());
+    // A new visit is about all.
+    change(&mut runtime, |main| {
+        main.close_settings();
+        main.open_settings(Page::Browser);
+    });
+    assert_eq!(main_of(&runtime).settings_about(), None);
+}
+
+#[test]
+fn a_project_that_only_another_server_has_can_be_chosen() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let id = tower(&mut runtime, |main| {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let mut only = (*shell.projects[0]).clone();
+        only.id = "tower-only".to_owned();
+        only.title = "Beacon".to_owned();
+        only.workspace_root = "/work/beacon".to_owned();
+        only.repository_identity = None;
+        shell.projects.push(Arc::new(only));
+        "tower-only"
+    });
+    again(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, &format!("settings-scope-option-{id}"));
+    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
+    tower(&mut runtime, |main| {
+        assert_eq!(main.settings_scope(), Some(id));
+        main.change_scoped("defaultRuntimeMode", json!("auto"));
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        to_tower(&mut runtime),
+        [json!({"projectSettingsOverrides": {id: {"defaultRuntimeMode": "auto"}}})]
+    );
+    assert!(to_desk(&runtime).is_empty());
+}
+
+#[test]
+fn the_defaults_are_restored_on_the_servers_the_settings_are_about() {
+    let mut runtime = scene("settings-everywhere-threads");
+    let key = "enableProviderUpdateChecks";
+    tower(&mut runtime, |main| set(main, key, json!(false)));
+    let restore = |runtime: &mut Runtime<App>| {
+        change(runtime, |main| main.open_settings(Page::General));
+        click(runtime, "restore-defaults");
+        let said = words(runtime);
+        crate::double_press::wait(runtime, 1.0);
+        runtime.click("restore-confirm");
+        settle(runtime);
+        said
+    };
+    let said = restore(&mut runtime);
+    assert!(said.contains("Provider update checks"), "{said}");
+    assert!(said.contains("reset on Desk and Tower."), "{said}");
+    assert!(to_tower(&mut runtime).contains(&json!({key: true})));
+    // This one had it as it starts.
+    assert!(!to_desk(&runtime).contains(&json!({key: true})));
+
+    // Picked, only that one.
+    let desk = to_desk(&runtime).len();
+    tower(&mut runtime, |main| set(main, key, json!(false)));
+    change(&mut runtime, |main| main.open_settings(Page::Browser));
+    pick(&mut runtime, TOWER);
+    let said = restore(&mut runtime);
+    assert!(said.contains("reset on Tower."), "{said}");
+    assert_eq!(to_desk(&runtime).len(), desk);
+}
+
+#[test]
+fn a_device_host_is_tried_from_every_server_and_saved_on_each() {
+    const TEST: &str = "device.testHost";
+    const SAVE: &str = "server.updateSettings";
+    let mut runtime = scene("settings-everywhere-devices");
+    settle(&mut runtime);
+    // One row for the host that both have, and one for that of the tower.
+    let said = words(&runtime);
+    assert_eq!(said.matches("builder@attic.test").count(), 1, "{said}");
+    assert!(said.contains("shed.test · only on Tower"), "{said}");
+
+    click(&mut runtime, "device-edit-attic");
+    assert!(words(&runtime).contains("Connect from 2 selected environments."));
+    click(&mut runtime, "device-check");
+    let connected = json!({"kind": "ssh", "platforms": [{"platform": "ios", "available": true}]});
+    desk(&mut runtime, |main| answer(main, TEST, Ok(connected)));
+    settle(&mut runtime);
+    // Not while one of them has not said.
+    click(&mut runtime, "device-save");
+    assert!(to_desk(&runtime).is_empty());
+    tower(&mut runtime, |main| {
+        answer(main, TEST, Err(refusal("No route to host.")));
+    });
+    settle(&mut runtime);
+    let said = words(&runtime);
+    for one in ["1 of 2 failed", "Connected", "Failed", "No route to host."] {
+        assert!(said.contains(one), "{one} in {said}");
+    }
+
+    click(&mut runtime, "device-name");
+    runtime.key(rune::KeyEvent::from(rune::Key::End));
+    runtime.key(rune::KeyEvent::from(rune::Key::Text("2".to_owned())));
+    settle(&mut runtime);
+    click(&mut runtime, "device-save");
+    let here = to_desk(&runtime).pop().expect("saved here")["deviceHosts"].clone();
+    let there = to_tower(&mut runtime).pop().expect("saved there")["deviceHosts"].clone();
+    let host = |id: &str| json!({"kind": "ssh", "id": id, "label": "Attic Mac2", "target": "builder@attic.test"});
+    assert_eq!(here, json!([host("attic")]));
+    // It keeps its own id and what else it has.
+    assert_eq!(there[0], host("loft"));
+    assert_eq!(there[1]["id"], "shed");
+
+    let saved = |main: &mut Main, hosts: Value| {
+        let mut settings = main.server_config().settings().clone();
+        settings["deviceHosts"] = hosts;
+        answer(main, SAVE, Ok(settings));
+    };
+    desk(&mut runtime, |main| saved(main, here));
+    tower(&mut runtime, |main| {
+        answer(main, SAVE, Err(refusal("Read only.")));
+    });
+    settle(&mut runtime);
+    // The dialog stays until all have it, and what failed is named.
+    let failed = (
+        "Device host not saved everywhere".to_owned(),
+        Some("Tower: Read only.".to_owned()),
+    );
+    assert_eq!(notices(&runtime), [failed]);
+    click(&mut runtime, "device-save");
+    let there = to_tower(&mut runtime).pop().expect("saved there")["deviceHosts"].clone();
+    let here = to_desk(&runtime).pop().expect("saved here")["deviceHosts"].clone();
+    desk(&mut runtime, |main| saved(main, here));
+    tower(&mut runtime, |main| saved(main, there));
+    settle(&mut runtime);
+    assert!(runtime.find("device-save").is_none());
+
+    // Removed where it is, and nowhere else.
+    let writes = to_desk(&runtime).len();
+    click(&mut runtime, "device-remove-shed");
+    click(&mut runtime, "device-remove-yes");
+    assert_eq!(to_desk(&runtime).len(), writes);
+    let there = to_tower(&mut runtime).pop().expect("removed there");
+    assert_eq!(there["deviceHosts"], json!([host("loft")]));
+}
+
+#[test]
+fn a_saved_device_host_is_tested_from_every_server() {
+    const TEST: &str = "device.testHost";
+    let mut runtime = scene("settings-everywhere-devices");
+    settle(&mut runtime);
+    let local = || Ok(json!({"kind": "local"}));
+    click(&mut runtime, "device-test-attic");
+    desk(&mut runtime, |main| answer(main, TEST, local()));
+    settle(&mut runtime);
+    assert!(notices(&runtime).is_empty());
+    tower(&mut runtime, |main| {
+        answer(main, TEST, Err(refusal("Permission denied.")));
+    });
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert_eq!(said[0].0, "Attic Mac: 1 of 2 environments failed");
+    assert_eq!(said[0].1.as_deref(), Some("Tower: Permission denied."));
+
+    // One that is away counts as failed; picked alone, only that one tries.
+    tower(&mut runtime, away);
+    again(&mut runtime);
+    click(&mut runtime, "device-test-attic");
+    desk(&mut runtime, |main| answer(main, TEST, local()));
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert_eq!(
+        said[0].1.as_deref(),
+        Some("Tower: Environment disconnected")
+    );
+    runtime.update(|app, _| app.open_settings_of(DESK, Page::Devices));
+    settle(&mut runtime);
+    click(&mut runtime, "device-test-attic");
+    desk(&mut runtime, |main| answer(main, TEST, local()));
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert_eq!(said[0].0, "Attic Mac: connection checks passed");
+}
+
+#[test]
+fn the_switch_of_the_devices_is_that_of_every_server() {
+    const CONFIGURE: &str = "device.configure";
+    let mut runtime = scene("settings-everywhere-devices");
+    tower(&mut runtime, |main| {
+        set(main, "enableDeviceSupport", json!(false))
+    });
+    again(&mut runtime);
+    assert!(words(&runtime).contains("Different on Tower (Off)"));
+    click(&mut runtime, "device-hub-switch");
+    let wanted = json!({"enabled": true, "onboardingCompleted": true});
+    let here = desk(&mut runtime, |main| asked(main, CONFIGURE));
+    let there = tower(&mut runtime, |main| asked(main, CONFIGURE));
+    assert_eq!((here.len(), there.len()), (1, 1));
+    assert_eq!(here[0].1, wanted);
+    assert_eq!(there[0].1, wanted);
+    tower(&mut runtime, |main| {
+        answer(main, CONFIGURE, Err(refusal("Not allowed here.")));
+    });
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert_eq!(said[0].0, "Device hub not changed on Tower");
 }
