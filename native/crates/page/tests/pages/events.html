@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Who hears what a person does, and what they are told</title>
+<!-- acts: move 50 50, down 50 50, up 50 50, move 310 30, down 310 30, move 400 140, up 400 140, move 320 40, down 320 40, up 320 40, down 20 160, up 20 160, key ArrowRight -->
+<style>
+  body { margin: 0; height: 200px; font: 14px/1.5 Inter }
+  body > * { position: absolute }
+  #outer { left: 20px; top: 20px; width: 200px; height: 100px; border: 5px solid red; padding: 3px }
+  #inner { position: absolute; left: 20px; top: 20px; width: 60px; height: 40px; border: 2px solid blue }
+  #holder { left: 300px; top: 20px; width: 50px; height: 50px; background: #ccc }
+  #link { left: 10px; top: 150px }
+  #said { top: 200px; margin: 0; font-size: 1px; line-height: 1px; height: 100px }
+</style>
+</head>
+<body>
+<div id="outer"><div id="inner"></div></div>
+<div id="holder"></div>
+<a id="link" href="#there">link</a>
+<pre id="said"></pre>
+<script>
+const said = [];
+const say = (...all) => {
+  said.push(all.join(" "));
+  document.getElementById("said").textContent = said.join("\n");
+};
+const names = new Map([[window, "window"], [document, "document"], [document.documentElement, "html"], [document.body, "body"]]);
+const name = (one) => names.get(one) ?? one.id;
+
+window.addEventListener("mouseup", () => say("once"), { once: true });
+window.addEventListener("click", (e) => say("prevented", e.defaultPrevented));
+
+// Down through the page to what was meant and up again, an element's own `on...` after the others.
+const places = [window, document, document.documentElement, document.body, outer, inner];
+for (const place of places) {
+  for (const kind of ["mousedown", "mouseup", "click", "pointerdown", "pointerup", "keydown"]) {
+    place.addEventListener(kind, (e) => say(kind, name(place), "down", name(e.target), `phase${e.eventPhase}`), true);
+    place.addEventListener(kind, (e) => say(kind, name(place), "up", name(e.currentTarget), `phase${e.eventPhase}`));
+    place["on" + kind] = () => say(kind, name(place), "own");
+  }
+}
+
+// What the mouse did, and an element that keeps it while a button is down.
+const about = (e) => [e.movementX, e.movementY, e.offsetX, e.offsetY, e.buttons];
+document.addEventListener("mousemove", (e) => say(name(e.target), "mousemove", 0, ...about(e)));
+document.addEventListener("pointermove", (e) => say(name(e.target), "pointermove", 0, ...about(e), e.pointerId > 0, e.pointerType, e.isPrimary));
+holder.onpointerdown = (e) => {
+  holder.setPointerCapture(e.pointerId);
+  say("captures", holder.hasPointerCapture(e.pointerId), e.movementX);
+};
+holder.ongotpointercapture = () => say("got it");
+holder.onlostpointercapture = (e) => say("lost it", holder.hasPointerCapture(e.pointerId));
+
+// One is stopped, one is taken back, and one says no with what it returns.
+holder.addEventListener("click", (e) => { e.stopPropagation(); say("stopped"); }, true);
+holder.addEventListener("click", () => say("heard at the same place"));
+const gone = new AbortController();
+document.addEventListener("mouseup", () => say("wrong: it was taken back"), { signal: gone.signal });
+gone.abort();
+link.onclick = () => false;
+
+// What an event says of itself, by its type: which of two types comes first is the browser's.
+const facts = new Map();
+let isTold = true;
+const kinds = [PointerEvent, MouseEvent, KeyboardEvent, UIEvent, Event];
+const types = ["over", "out", "enter", "leave", "move", "down", "up"].flatMap((end) => ["pointer" + end, "mouse" + end]);
+for (const type of [...types, "click", "keydown", "keyup"]) {
+  facts.set(type, []);
+  document.addEventListener(type, (e) => {
+    if (type === "pointerdown" && e.target === holder) isTold = false;
+    if (!isTold && !type.startsWith("key")) return;
+    const other = e.relatedTarget === undefined ? "none" : e.relatedTarget === null ? "null" : name(e.relatedTarget);
+    facts.get(type).push([
+      type, name(e.target), other, kinds.filter((kind) => e instanceof kind).map((kind) => kind.name).join("+"),
+      e.view === window, `path${e.composedPath().length}`, 0, e.button ?? "none", e.which, e.detail,
+    ]);
+  }, true);
+}
+say("active", name(document.activeElement));
+window.addEventListener("keyup", (e) => {
+  say("active", name(document.activeElement), `path${e.composedPath().map(name).join(">")}`);
+  for (const all of facts.values()) for (const one of all) say(...one);
+});
+</script>
+</body>
+</html>

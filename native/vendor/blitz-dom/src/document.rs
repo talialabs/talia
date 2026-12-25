@@ -330,6 +330,8 @@ pub struct BaseDocument {
     /// This is never a layout-generated (anonymous) node, so it remains valid
     /// across box-tree reconstruction.
     pub(crate) hover_node_id: Option<NodeId>,
+    /// While events say that the pointer goes from one node to another: the other one.
+    pub related_node_id: Option<NodeId>,
     /// The node an ongoing drag is over (if any). In a parent document this is the
     /// sub-document's node while the drag is over a sub-document.
     pub(crate) drag_target_node_id: Option<NodeId>,
@@ -588,6 +590,7 @@ impl BaseDocument {
             inline_scratch: InlineBuilderScratch::default(),
 
             hover_node_id: None,
+            related_node_id: None,
             drag_target_node_id: None,
             hover_hit_node_id: None,
             hover_node_is_text: false,
@@ -828,11 +831,9 @@ impl BaseDocument {
         }
     }
 
-    /// Whether `node_id` is an in-document element whose current image source
-    /// resolves to `request_url`.
+    /// Whether `node_id` is an element whose current image source resolves to `request_url`.
     fn node_matches_image_url(&self, node_id: NodeId, request_url: &str) -> bool {
         self.get_node(node_id)
-            .filter(|node| node.flags.is_in_document())
             .and_then(|node| node.element_data())
             .and_then(|el| el.image_source_attr())
             .filter(|src| !src.is_empty())
@@ -1423,6 +1424,7 @@ impl BaseDocument {
         let drag_references_node = match &self.drag_mode {
             DragMode::Panning(state) => state.target == node_id,
             DragMode::ScrollbarDrag(state) => state.scrollbar.node_id == node_id,
+            DragMode::Range { node, .. } => *node == node_id,
             DragMode::PendingSelection { .. }
             | DragMode::Selecting
             | DragMode::SelectionCancelled
@@ -1651,7 +1653,7 @@ impl BaseDocument {
 
     pub fn make_stylesheet(&self, css: impl AsRef<str>, origin: Origin) -> DocumentStyleSheet {
         let data = Stylesheet::from_str(
-            css.as_ref(),
+            &crate::color::keep_accent_color(css.as_ref()),
             self.url.url_extra_data(),
             origin,
             ServoArc::new(self.guard.wrap(MediaList::empty())),

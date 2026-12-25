@@ -6,6 +6,7 @@ use blitz_vibey_script::ScriptDocument;
 
 /// Browser functions Blitz's scripts lack.
 const PRELUDE: &str = include_str!("prelude.js");
+const CANVAS: &str = include_str!("canvas.js");
 
 /// A script engine that waits for a page. Starting one takes several times as long as laying out
 /// and painting a page, so it is done while nothing else is to do.
@@ -46,5 +47,6 @@ impl Engine {
 fn started(page: BaseDocument) -> ScriptDocument {
     let mut engine = ScriptDocument::from_base_document(page).without_timer_thread();
     engine.eval(PRELUDE);
+    engine.eval(CANVAS);
     engine
 }

@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>What can be drawn on a canvas</title>
+<style>
+  body { margin: 8px; font: 12px/1.4 "Liberation Sans"; color: #ddd; background: #17181c }
+  canvas { background: #fff }
+  .wide { width: 100%; height: auto; display: block }
+  label { display: flex; gap: 8px; align-items: center; margin-top: 8px }
+  label input { flex: 1; min-width: 70px; margin: 0; accent-color: orange }
+</style>
+</head>
+<body>
+<canvas class="wide" id="wide" width="432" height="270"></canvas>
+<canvas id="plain"></canvas>
+<canvas id="small" width="240" height="120" style="border: 2px solid gray; padding: 3px"></canvas>
+<label>Turn <input type="range" min="0" max="79" value="35"> <output>35</output></label>
+<p>A <input type="range"> in a line.</p>
+<pre id="said"></pre>
+<script>
+const said = [];
+// `off` is how far each number may be from a browser's.
+const say = (name, off, numbers) => said.push(`${name} ${off} ${numbers.map((one) => +Number(one).toFixed(2)).join(" ")}`);
+
+// One drawing of 64 by 64 each, told by the colours of its sixteen parts.
+const draw = (name, make, off = 6) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext("2d");
+  make(g, canvas);
+  const all = g.getImageData(0, 0, 64, 64).data;
+  const parts = [];
+  for (let part = 0; part < 16; part++) {
+    const sum = [0, 0, 0, 0];
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const at = (((part >> 2) * 16 + y) * 64 + (part % 4) * 16 + x) * 4;
+      const alpha = all[at + 3];
+      for (let k = 0; k < 3; k++) sum[k] += all[at + k] * alpha / 255;
+      sum[3] += alpha;
+    }
+    parts.push(...sum.map((one) => one / 256));
+  }
+  say(name, off, parts);
+};
+const back = (g) => { g.fillStyle = "#e60"; g.fillRect(4, 4, 36, 36); };
+
+draw("boxes", (g) => { back(g); g.clearRect(10, 10, 12, 12); g.strokeStyle = "rgb(0 128 0)"; g.lineWidth = 5; g.strokeRect(24, 24, 30, 30); });
+draw("circle", (g) => { g.beginPath(); g.arc(32, 32, 24, 0, Math.PI * 1.5); g.fill(); g.strokeStyle = "red"; g.lineWidth = 4; g.stroke(); });
+draw("other way", (g) => { g.beginPath(); g.arc(32, 32, 24, 0, Math.PI * 1.5, true); g.closePath(); g.fill(); });
+draw("whole circles", (g) => { g.lineWidth = 2; [[0, 7], [0, 2 * Math.PI, true], [2 * Math.PI, 0], [1.5 * Math.PI, -0.5 * Math.PI], [-0.5 * Math.PI, 1.5 * Math.PI, true]].forEach((turn, at) => { g.beginPath(); g.arc(32, 32, 30 - at * 6, ...turn); g.stroke(); }); });
+draw("less than circles", (g) => { g.lineWidth = 2; [[0, -3 * Math.PI], [0, Math.PI, true], [2 * Math.PI, 2 * Math.PI], [-1, -0.5]].forEach((turn, at) => { g.beginPath(); g.arc(32, 32, 30 - at * 6, ...turn); g.stroke(); }); });
+draw("no lines", (g) => { g.lineCap = "round"; g.lineWidth = 8; g.beginPath(); g.arc(12, 12, 6, 1, 1); g.moveTo(30, 12); g.lineTo(30, 12); g.rect(12, 30, 0, 0); g.moveTo(30, 30); g.closePath(); g.moveTo(50, 50); g.arc(50, 40, 0, 0, 7); g.stroke(); });
+draw("no line", (g) => { g.lineCap = "round"; g.lineWidth = 8; for (const make of [() => { g.moveTo(20, 20); g.lineTo(20, 20); }, () => g.arc(20, 40, 6, 1, 1), () => g.rect(40, 20, 0, 0)]) { g.beginPath(); make(); g.stroke(); } });
+draw("ellipse", (g) => { g.beginPath(); g.ellipse(32, 32, 28, 12, 0.6, 0, 7); g.ellipse(32, 32, 10, 5, 0.6, 0, 7); g.fill("evenodd"); });
+draw("curves", (g) => { g.beginPath(); g.moveTo(4, 60); g.quadraticCurveTo(20, -20, 32, 32); g.bezierCurveTo(40, 80, 60, 60, 60, 4); g.lineWidth = 6; g.stroke(); });
+draw("corners", (g) => { g.beginPath(); g.moveTo(4, 4); g.arcTo(60, 4, 60, 60, 24); g.lineTo(60, 60); g.lineWidth = 6; g.stroke(); });
+draw("round box", (g) => { g.beginPath(); g.roundRect(4, 4, 56, 40, [4, 16, 20, 0]); g.fill(); });
+draw("ends", (g) => { g.lineWidth = 12; ["butt", "round", "square"].forEach((cap, at) => { g.lineCap = cap; g.beginPath(); g.moveTo(16, 10 + at * 20); g.lineTo(48, 10 + at * 20); g.stroke(); }); });
+draw("bends", (g) => { g.lineWidth = 8; ["miter", "round", "bevel"].forEach((join, at) => { g.lineJoin = join; g.beginPath(); g.moveTo(6 + at * 20, 60); g.lineTo(12 + at * 20, 16); g.lineTo(18 + at * 20, 60); g.stroke(); }); });
+draw("dashes", (g) => { g.lineWidth = 6; g.setLineDash([12, 6]); g.lineDashOffset = 3; g.strokeRect(6, 6, 52, 52); });
+draw("lines", (g) => { const fill = g.createLinearGradient(0, 0, 64, 0); fill.addColorStop(0, "red"); fill.addColorStop(0.5, "yellow"); fill.addColorStop(1, "rgba(0, 128, 0, 0)"); g.fillStyle = fill; g.fillRect(0, 0, 64, 64); });
+draw("rings", (g) => { const fill = g.createRadialGradient(28, 28, 6, 32, 32, 30); fill.addColorStop(0.2, "white"); fill.addColorStop(0.9, "navy"); g.fillStyle = fill; g.fillRect(0, 0, 64, 64); });
+draw("fan", (g) => { const fill = g.createConicGradient(1, 32, 32); fill.addColorStop(0, "red"); fill.addColorStop(0.5, "blue"); fill.addColorStop(1, "red"); g.fillStyle = fill; g.fillRect(0, 0, 64, 64); });
+draw("turned", (g) => { g.translate(32, 32); g.rotate(0.5); g.scale(1, 0.5); g.fillRect(-24, -24, 48, 48); g.setTransform(1, 0, 0, 1, 0, 0); g.fillRect(0, 0, 8, 8); });
+draw("saved", (g) => { g.fillStyle = "red"; g.save(); g.translate(20, 20); g.fillStyle = "blue"; g.fillRect(0, 0, 20, 20); g.restore(); g.fillRect(0, 0, 20, 20); });
+draw("shadow", (g) => { g.shadowColor = "rgba(0, 0, 0, .6)"; g.shadowBlur = 10; g.shadowOffsetX = g.shadowOffsetY = 8; g.fillStyle = "#48f"; g.fillRect(10, 10, 30, 30); }, 10);
+draw("shadow alone", (g) => { g.shadowColor = "rgb(200 0 0)"; g.shadowBlur = 8; g.shadowOffsetX = g.shadowOffsetY = 15000; g.beginPath(); g.arc(32 - 15000, 32 - 15000, 16, 0, 7); g.fill(); }, 10);
+draw("shadow of glass", (g) => { const fill = g.createLinearGradient(8, 0, 40, 0); fill.addColorStop(0, "rgba(0, 0, 255, .1)"); fill.addColorStop(1, "lime"); g.fillStyle = g.strokeStyle = fill; g.globalAlpha = 0.6; g.shadowColor = "rgba(200, 0, 0, .8)"; g.shadowOffsetX = 14; g.shadowOffsetY = 10; g.fillRect(8, 8, 32, 20); g.shadowBlur = 4; g.lineWidth = 6; g.beginPath(); g.moveTo(8, 44); g.lineTo(40, 44); g.stroke(); }, 8);
+draw("clips", (g) => { g.save(); g.beginPath(); g.arc(32, 32, 26, 0, 7); g.clip(); g.beginPath(); g.rect(20, 0, 44, 40); g.clip(); g.fillStyle = "teal"; g.fillRect(0, 0, 64, 64); g.clearRect(30, 10, 10, 10); g.restore(); g.fillRect(0, 56, 64, 8); });
+draw("path", (g) => { const path = new Path2D("M4 4h30v30h-30z M10 10h18v18h-18z"); const both = new Path2D(path); both.addPath(path, new DOMMatrix().translate(28, 28)); g.fill(both, "evenodd"); g.lineWidth = 3; g.stroke(new Path2D("M4 60 Q 20 40 30 60")); });
+draw("broken paths", (g) => { g.lineWidth = 4; g.stroke(new Path2D("M4 4L40 4L20 NaNL60 60")); g.stroke(new Path2D("M4 14h30v10h-30z nothing")); g.stroke(new Path2D("M4 40L40 40A5 5 0 2 1 9 9")); g.stroke(new Path2D("nothing")); g.stroke(new Path2D("M4 56L30 56 60 56 60 NaN 9 9")); });
+draw("far away", (g) => { g.lineWidth = 6; g.beginPath(); g.moveTo(-1e9, 10); g.lineTo(1e30, 10); g.stroke(); g.beginPath(); g.moveTo(0, 64); g.lineTo(1e9, 64 - 1e9); g.stroke(); g.globalAlpha = 0.5; g.fillRect(20, 20, 1e12, 1e12); });
+draw("far corners", (g) => { g.beginPath(); g.moveTo(40, 10); g.lineTo(1e9, 10); g.lineTo(1e9, 1e9); g.lineTo(40, 1e9); g.fill(); g.beginPath(); g.moveTo(-1e8, -1e8); g.lineTo(20, 20); g.lineTo(-1e8, 20); g.fill(); g.beginPath(); g.rect(24, -1e9, 8, 2e9); g.fill(); });
+draw("far boxes", (g) => { g.globalAlpha = 0.5; g.fillRect(10, 10, 1e12, 1e12); g.fillRect(-1e7, 30, 2e7, 8); g.fillRect(30, -1e7, 8, 2e7); g.scale(2, 2); g.fillRect(-1e6, 25, 2e6, 1e6); g.resetTransform(); g.beginPath(); g.rect(-1e9, 50, 2e9, 1e9); g.clip(); g.fillStyle = "red"; g.fillRect(0, 0, 64, 64); });
+draw("far bends", (g) => { g.beginPath(); g.moveTo(10, 10); g.quadraticCurveTo(1e9, 32, 10, 54); g.fill(); g.lineWidth = 6; g.beginPath(); g.moveTo(-1e7, 60); g.bezierCurveTo(0, 60, 0, 60, 1e7, 60); g.stroke(); });
+draw("reset", (g) => { g.fillStyle = "red"; g.translate(20, 20); g.beginPath(); g.rect(0, 0, 9, 9); g.save(); g.clip(); g.fillRect(0, 0, 64, 64); g.reset(); g.fillRect(4, 4, 30, 30); g.fill(); g.restore(); g.fillRect(40, 40, 9, 9); });
+draw("glass", (g) => { back(g); g.globalAlpha = 0.4; g.fillStyle = "blue"; g.fillRect(20, 20, 40, 40); });
+for (const way of ["source-in", "source-out", "source-atop", "destination-over", "destination-in", "destination-out", "destination-atop", "lighter", "copy", "xor", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"]) {
+  draw(way, (g) => { back(g); g.globalCompositeOperation = way; g.fillStyle = "rgba(0, 90, 200, .8)"; g.beginPath(); g.arc(36, 36, 20, 0, 7); g.fill(); });
+}
+draw("letters", (g) => { g.font = '600 24px "Liberation Sans"'; g.fillText("Hall", 6, 30); g.font = '20px "Liberation Sans"'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("squeezed", 32, 48, 50); }, 3);
+draw("any width", (g) => { g.font = '20px "Liberation Sans"'; g.fillText("Hall", 6, 20, undefined); g.fillText("Hall", 6, 40, null); g.fillText("Hall", 6, 60, "20"); }, 3);
+
+// Pictures: one loaded by a script, one drawn before, a part of one, and one that is repeated.
+const tile = document.createElement("canvas");
+tile.width = tile.height = 16;
+const t = tile.getContext("2d");
+for (let at = 0; at < 16; at++) { t.fillStyle = `hsl(${at * 22} 80% ${40 + at}%)`; t.fillRect((at % 4) * 4, (at >> 2) * 4, 4, 4); }
+draw("copies", (g) => { g.drawImage(tile, 2, 2); g.drawImage(tile, 24, 2, 32, 32); g.imageSmoothingEnabled = false; g.drawImage(tile, 4, 4, 8, 8, 2, 38, 24, 24); g.drawImage(tile, 8, 8, 16, 16, 36, 40, 20, 20); }, 8);
+draw("tiles", (g) => { g.fillStyle = g.createPattern(tile, "repeat"); g.fillRect(4, 4, 40, 40); g.fillStyle = g.createPattern(tile, "no-repeat"); g.fillRect(0, 48, 64, 16); g.fillStyle = g.createPattern(document.createElement("canvas"), "repeat"); g.fillRect(0, 0, 64, 64); });
+draw("pixels", (g) => { back(g); const some = g.getImageData(0, 0, 32, 32); for (let at = 0; at < some.data.length; at += 4) some.data[at + 2] = 255; g.putImageData(some, 32, 32); g.putImageData(some, 32, 0, 8, 8, 12, 12); }, 2);
+
+const g = small.getContext("2d");
+g.font = '16px "Liberation Sans"';
+const names = ["width", "actualBoundingBoxLeft", "actualBoundingBoxRight", "actualBoundingBoxAscent", "actualBoundingBoxDescent", "fontBoundingBoxAscent", "fontBoundingBoxDescent"];
+const measure = (text) => { const found = g.measureText(text); return names.map((name) => found[name]); };
+say("words", 1, measure("Hall gym"));
+say("no words", 0.1, measure("").slice(0, 1));
+g.textAlign = "center"; g.textBaseline = "middle";
+say("middle words", 1, measure("Hall gym"));
+g.letterSpacing = "3px";
+say("wide words", 1, measure("Hall gym").slice(0, 1));
+g.beginPath(); g.rect(10, 10, 50, 50); g.lineWidth = 4;
+say("inside", 0, [g.isPointInPath(20, 20), g.isPointInPath(5, 5), g.isPointInStroke(11, 30), g.isPointInStroke(30, 30)]);
+g.translate(3, 4); g.rotate(0.5); g.scale(2, 3);
+const now = g.getTransform();
+say("transform", 0.01, [now.a, now.b, now.c, now.d, now.e, now.f]);
+small.height = 120;
+say("anew", 0, [g.getTransform().a, g.lineWidth, g.getImageData(0, 0, 1, 1).data[3], small.width, plain.width, plain.height]);
+
+said.push([g, g.createLinearGradient(0, 0, 1, 1), g.createPattern(tile, "repeat"), new Path2D(), g.getImageData(0, 0, 1, 1), g.measureText("x"), new OffscreenCanvas(1, 1)].map(String).join(" "));
+
+// How values are written once they are set.
+const written = (name, values) => values.map((value) => { g[name] = value; return `${name} ${value} is ${g[name]}`; });
+said.push(
+  ...written("fillStyle", ["red", "#ABC", "rgb(1 2 3 / 50%)", "hsl(120 50% 50%)", "nothing", "transparent"]),
+  ...written("font", ["12px Arial", "BOLD italic 1.5em/2 serif", "nothing", "small-caps 700 20px monospace"]),
+  ...written("lineWidth", [3, -1, "4", NaN]),
+  ...written("lineCap", ["round", "nothing"]),
+  ...written("globalAlpha", [0.5, 2]),
+  ...written("globalCompositeOperation", ["xor", "nothing"]),
+  ...written("shadowColor", ["blue"]),
+);
+
+const w = wide.getContext("2d");
+w.fillStyle = "teal"; w.fillRect(0, 0, 432, 270);
+const range = document.querySelector("input");
+const values = [range.value, range.valueAsNumber];
+for (const value of [12.4, 500, "nothing"]) { range.value = value; values.push(range.value); }
+range.stepUp(); values.push(range.value); range.stepDown(3); values.push(range.value);
+say("slider", 0, values);
+document.getElementById("said").textContent = said.join("\n");
+</script>
+</body>
+</html>
