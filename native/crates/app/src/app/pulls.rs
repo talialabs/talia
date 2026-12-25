@@ -625,6 +625,8 @@ impl Main {
                     });
                 match listing {
                     Ok(mut listing) => {
+                        // The row that asked may say something else now.
+                        main.disarm_row_merge();
                         main.pull_review.remember(&listing.providers);
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);

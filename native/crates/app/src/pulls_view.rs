@@ -7,7 +7,7 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, Label, ListState, Sort};
-use talia_native_client::pull_list_stack::{self, Item};
+use talia_native_client::pull_list_stack::Item;
 use talia_native_client::pull_query::Filters;
 
 use crate::app::pages::Page;
@@ -701,13 +701,7 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     }
     for group in &groups {
         rows.extend(head(look, group));
-        // What needs the viewer is said of each one by itself.
-        let items = if group.key == GroupKey::Needs {
-            group.entries.iter().map(Item::Row).collect()
-        } else {
-            pull_list_stack::folded(&group.entries)
-        };
-        for item in items {
+        for item in group.items() {
             match item {
                 Item::Row(one) => rows.push(whole(look, main, one, now, None, across)),
                 Item::Stack { key, layers } => {

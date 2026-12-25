@@ -25,7 +25,7 @@ impl Main {
         let asking = { self.row_merge_asked(&key) }.is_some_and(|at| now < at + ASKS_FOR);
         self.disarm_pulls();
         if asking {
-            self.quick_pull(entry, "merge", now);
+            self.quick(entry, "merge", now, true);
         } else {
             self.note_time(now);
             self.pull_review.merge_asked = Some((key, now));

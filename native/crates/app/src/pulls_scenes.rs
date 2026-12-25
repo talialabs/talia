@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::pull_stacks::Sized;
 use crate::app::pulls::{Dropdown, Sub};
 use crate::app::{App, Main, Server};
-use crate::scenes;
+use crate::{pull_review_scenes, scenes};
 
 #[derive(Clone, Copy)]
 struct Row {
@@ -151,6 +151,7 @@ pub fn stacked(involvement: &str) -> Value {
         };
         row["stack"] = json!({"number": 9, "position": position, "size": 3, "base": "main"});
     }
+    listing["providers"] = pull_review_scenes::listing(involvement)["providers"].take();
     listing
 }
 
@@ -219,6 +220,8 @@ pub fn ready(app: &mut App, dark: bool) {
         for row in listing["entries"].as_array_mut().into_iter().flatten() {
             row["stack"] = Value::Null;
         }
+        // A host that merges.
+        listing["providers"] = pull_review_scenes::listing(involvement)["providers"].take();
         listing
     });
 }

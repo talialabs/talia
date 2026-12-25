@@ -4,7 +4,10 @@
 
 use std::collections::BTreeMap;
 
+use crate::commits::pulls::Detail;
+use crate::pull_branch::checks_state;
 use crate::pull_list::{Entry, Filter, Group, GroupKey, Involvement, Sort, by_recency, sorted};
+use crate::time::millis;
 
 /// What an own pull request has to have fixed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -139,6 +142,23 @@ impl Standing<'_> {
 }
 
 impl Entry {
+    /// Whether what the list called ready to merge still is, by the host's own answer. Its row
+    /// names no commit, so that anything new on it counts.
+    #[must_use]
+    pub fn still_ready(&self, now: &Detail) -> bool {
+        let checks = checks_state(&now.checks);
+        let at = |updated: &str| millis(updated);
+        now.state == "open"
+            && !now.is_draft
+            && now.head_sha.is_some()
+            && now.merge_queue.is_none()
+            && now.base_branch == self.base_branch
+            && matches!(checks, None | Some("passing"))
+            // A host that does not say its decision with the page said it with the list.
+            && { now.review_decision.as_deref() }.is_none_or(|one| one == "approved")
+            && { now.updated_at.as_deref() }.is_none_or(|one| at(one) == at(&self.updated_at))
+    }
+
     #[must_use]
     pub fn standing(&self, viewers: &BTreeMap<String, String>) -> Standing<'_> {
         Standing {
