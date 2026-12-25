@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::forks::Origins;
 use talia_native_client::shell::Access;
 use talia_native_client::wire::ModelSelection;
@@ -841,6 +841,31 @@ fn all_that_a_model_can_be_set_to_is_in_sight() {
         .iter()
         .filter(|one| one.text.as_deref() == Some("Default"));
     assert_eq!(usual.count(), 1);
+}
+
+/// In a window too low for it the list scrolls, and the line the keyboard is on is in sight.
+#[test]
+fn a_list_that_is_too_long_scrolls_with_the_keyboard() {
+    let mut runtime = crate::scene_in("effort-list", (1360.0, 320.0), || scenes::NOW);
+    let of = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let inside = |runtime: &Runtime<App>, key: &str| {
+        let ([_, top, _, high], [_, y, _, tall]) = (of(runtime, "menu"), of(runtime, key));
+        assert!(top >= 0.0, "the list leaves the window");
+        y >= top && y + tall <= top + high
+    };
+    // Closed, and opened by a press, which gives it the keyboard.
+    press(&mut runtime, "effort");
+    press(&mut runtime, "effort");
+    assert!(inside(&runtime, "option:effort:Medium"));
+    assert!(!inside(&runtime, "option:fastMode:Off"), "it all fits");
+    runtime.key(KeyEvent::from(Key::End));
+    settle(&mut runtime);
+    assert!(inside(&runtime, "option:fastMode:Off"));
+    assert!(!inside(&runtime, "option:effort:Low"));
 }
 
 #[test]

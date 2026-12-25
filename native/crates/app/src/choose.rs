@@ -181,8 +181,8 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
 const SIGN: f32 = 23.0;
 /// What an account's tab adds to it.
 const TAB: f32 = 16.0;
-/// What the badge of a model that is unavailable adds, with the gap before it.
-const UNAVAILABLE: f32 = 73.0;
+/// What the badge of a model that is unavailable adds, with the gaps beside the words.
+const UNAVAILABLE: f32 = 78.0;
 
 /// A small word in a frame (`Badge`, outlined).
 fn tag(look: &Look, words: &str) -> El {
@@ -313,13 +313,14 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
             let part = opens(Menu::Model, "Model", agents, &model_words);
             // A sign with a tab is wider, and the tab is not to be cut.
             let least = if account.is_some() { SIGN + TAB } else { SIGN };
-            // The badge is left to the hint where the names are.
-            let badge = unavailable && !narrow;
+            // The badge is left to the hint where the names are, and in a side chat, whose line has
+            // the branch too and no room for it.
+            let badge = unavailable && !narrow && of.is_none();
             let least = if badge { least + UNAVAILABLE } else { least };
             let part = part.shrink().min_w(least);
             let part = part.children(badge.then(|| {
                 let badge = tag(look, "Unavailable").key("unavailable");
-                badge.w(UNAVAILABLE - 5.0).justify_center()
+                badge.w(UNAVAILABLE - 10.0).justify_center()
             }));
             let whole = if unavailable {
                 format!("{model_words} (Unavailable)")
@@ -652,14 +653,17 @@ pub fn menu(
             // What is hidden under an edge is seen to go on there, also where a line ends at it.
             .scroll_edge_fade(FADE)
             .scroll_margin(FADE)
+            .px(8.0)
+            .py(6.0)
+            .children(rows)
+            // Last: it gives back a box around the one that scrolls.
             .scroll_bar_styled(
                 ScrollBarStyle::native(look.muted, look.text)
                     .inside()
                     .always_visible(),
             )
-            .px(8.0)
-            .py(6.0)
-            .children(rows)
+            .shrink()
+            .min_h(0.0)
     });
     // As the web app places them: above the button, at its left edge. The branches stand at the
     // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`).
