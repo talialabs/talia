@@ -64,6 +64,7 @@ pub mod favicons;
 pub mod file_icons;
 pub mod file_link;
 pub mod file_look;
+pub mod file_read;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;

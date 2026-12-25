@@ -6,6 +6,8 @@ use std::ops::Range;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::file_read::{self, Excerpt};
+use crate::other_tools;
 use crate::pictures;
 use crate::term::{Screen, normalize};
 use crate::wire::TurnItem;
@@ -176,6 +178,8 @@ pub struct Detail {
     pub args: Vec<(String, String)>,
     /// How many pictures a tool's answer holds.
     pub pictures: usize,
+    /// The lines of a file that a tool read, where its answer is that.
+    pub read: Option<Excerpt>,
 }
 
 impl Detail {
@@ -247,8 +251,10 @@ impl Detail {
             "subagent" => {
                 detail.output = Styled::plain(item.result.take().unwrap_or_default());
             }
+            "reasoning" => detail.output = Styled::plain(item.text.take().unwrap_or_default()),
             _ => {
-                detail.args = arguments(&item.input);
+                detail.read = file_read::excerpt(&item);
+                detail.args = called_with(item.tool_name.as_deref(), &item.input);
                 // A file that was looked at is shown itself.
                 if item
                     .viewed_image_path
@@ -267,6 +273,18 @@ impl Detail {
             }
         }
         detail
+    }
+}
+
+/// [`arguments`], or for a skill only the words it was given, which have no name.
+#[must_use]
+pub(crate) fn called_with(tool: Option<&str>, input: &Value) -> Vec<(String, String)> {
+    match other_tools::skill(tool.unwrap_or_default(), input) {
+        Some((_, given)) => given
+            .map(|given| (String::new(), given))
+            .into_iter()
+            .collect(),
+        None => arguments(input),
     }
 }
 
@@ -358,6 +376,7 @@ impl Tail {
             whole: String::new(),
             args: Vec::new(),
             pictures: 0,
+            read: None,
         }
     }
 }

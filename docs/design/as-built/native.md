@@ -4818,28 +4818,55 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
 `timeline::Folds` says how work is folded, from two switches of this device:
 
 - `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
-  has one line above its last answer, however often it was steered. The answers before each steer stay
-  in sight.
+  has one line with the whole time where it began, however often it was steered. The answers before each
+  steer stay in sight under it; a steer that directly follows the closed line goes above it (refurnish).
 - With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
   app has it by default.
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
 
 `rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
-use too): one that runs, is held, or is the latest and was stopped, had something in it stopped, or
-failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+use too): one that runs, is held, or is the latest and was stopped or had something in it stopped. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
 turn has the same rows with the setting and without (a test compares the running ones over the web
-app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
-cut off, until a newer turn begins. A turn that was cancelled before it started counts as held only while
-no later one has started. Refurnish keeps only a stopped turn open so; a failed one it folds
-at once, except its error and last answer.
+app's recorded threads). So after Stop every step stays in sight, also the one that was
+cut off, until a newer turn begins; a turn that failed or came to a limit folds at once. A turn that was cancelled before it started counts as held only while
+no later one has started.
 
 What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
 every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
-that failed; the line of a turn that failed only says so, and starts closed; "Run interrupted" is under the
-opened line; a turn that a
+that failed; the line of a turn that failed or came to a limit is the grey "Worked for" of any other, for
+its error says the rest; the line says "You stopped after" where the user stopped the turn, and its own
+row goes (refurnish), while "Run interrupted" for any other reason stands after the last words; a turn that a
 subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
-is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
+is only an answer has no line; a turn in which something was stopped says "You stopped after" even if it
 went on to its end; more than three subagents are cut to three with the rest behind a press.
+
+`timeline::meta_last` then puts the buttons and the time of an answer (`Row::Meta`) under what followed
+its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or
+runs after the last words of a turn has its own row instead of being inside a group. The web app's
+"Reply to this response" does not exist here.
+
+`turn_fold::elsewhere` finds the items that are not of the turn whose run they name. The server puts the
+line of a context handoff right before the message whose turn makes it, with that turn's run: it is of no
+turn, has a row of its own in every way of folding and adds no time. A step that a later turn took over
+(a subagent that was resumed) keeps its place and folds with the turn it stands in.
+
+Side chats and the panes of subagents and linked threads fold as the setting says (`Folds::beside`), with
+"Fold each turn's work" as one line per finished turn, for their "Working" line has no work under it.
+
+## A step's row in the web app's words
+
+- The live line of several steps has the latest thought over it (`Row::Live::thought`).
+- An opened thought is titled "Thinking" or "Thought" and is drawn as formatted text; its whole text is
+  fetched when the snapshot left it out.
+- The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
+- A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
+  wrappers of `cmd` and PowerShell are left as they are.
+- Claude's `Skill` tool reads "Skill: name", and its details hold only the arguments.
+- An opened read file (`file_read::excerpt`) shows its path relative to the workspace, the range of
+  lines, the code in colours and, for a part of a file, the line numbers.
+- The marks at the left edge are as wide as the free edge allows and stay hidden until the pointer is
+  there when it is narrower than 48.
+- A subagent's thread has "Subagent of … on …" over its rows, also where the parent is on another machine.
 
 ## Fold each turn's work
 
@@ -4975,7 +5002,7 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
 
 ## What went wrong has a way on
 
-- A provider's raw error (JSON of an API or a gateway) is its sentence, what one can do, "Show details" and "Copy error"
+- A provider's raw error (JSON of an API or a gateway) is its sentence and what one can do as plain text; the Labs line also has "Show details" and "Copy error"
   (`client/src/readable_error.rs`, against `tests/upstream/readable_error.mjs`; `readable_error_view.rs`), on the error's row
   and on the line of a folded turn.
 - The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"
@@ -4998,7 +5025,7 @@ both. The "Working" line keeps a rule only for a thread without a message field 
 another), as refurnish does.
 
 Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
-fork lines (`plain` and `signed`) and the line of a context handoff (`context_handoff_view`) keep
+fork lines (`plain` and `signed`) keep
 the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
 indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
 counts can go (refurnish wraps it), and its duration is not in its label.
