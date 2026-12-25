@@ -881,6 +881,8 @@ fn a_merge_without_an_answer_may_have_happened() {
     assert!(says(&runtime, "The connection broke."));
     assert!(says(&runtime, "Start the fog signal at once"));
     assert!(runtime.find("pull-merge").is_none());
+    // The message lies over the end of the header.
+    crate::window::close_messages(&mut runtime, pass);
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"state": "merged"}))));
     assert!(says(&runtime, "Merged into main"));
@@ -1090,9 +1092,8 @@ fn nothing_of_a_confirmed_merge_is_asked_again_later_and_the_choice_stays() {
     });
     click(&mut runtime, "pull-merge");
     assert!(!asks_again(&runtime, "pullRequests.invalidate"));
-    // What was confirmed is what stays chosen: the list of ways does not open.
-    runtime.click("pull-methods");
-    settle(&mut runtime);
+    // What was confirmed is what stays chosen: there is no list of ways beside it.
+    assert!(runtime.find("pull-methods").is_none());
     assert!(runtime.find("pull-method:squash").is_none());
     answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     assert!(!asks_again(&runtime, "pullRequests.detail"));
@@ -1250,8 +1251,7 @@ fn the_second_press_sends_what_the_first_named_and_nothing_changes_meanwhile() {
     });
     pass(&mut runtime, 800);
     click(&mut runtime, "pull-merge");
-    runtime.click("pull-methods");
-    settle(&mut runtime);
+    assert!(runtime.find("pull-methods").is_none());
     assert!(runtime.find("pull-method:squash").is_none());
     answer_read(&mut runtime, Ok(pull_detail(json!({}))));
     let merge = asked(&runtime, "pullRequests.runAction").expect("the merge");

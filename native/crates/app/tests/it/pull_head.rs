@@ -17,8 +17,8 @@ use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, press, row, says};
-use crate::window::{actions, main_of};
-use crate::{beside, scene, scene_timed, settle};
+use crate::window::{actions, close_messages, main_of};
+use crate::{FRAME, beside, scene, scene_timed, settle};
 
 thread_local! {
     static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
@@ -112,11 +112,11 @@ fn the_short_header_stays_once_the_whole_one_is_scrolled_away() {
     let page = place(&runtime, "pull-page");
     let (x, y) = (page[0] + page[2] / 2.0, page[1] + page[3] / 2.0);
     let read = place(&runtime, "pull-description")[1];
-    runtime.wheel(x, y, -600.0);
+    runtime.wheel(x, y, -300.0);
     settle(&mut runtime);
     // What is read has moved by the wheel only, not by the header too.
     let moved = read - place(&runtime, "pull-description")[1];
-    assert!((moved - 600.0).abs() < 2.0, "{moved}");
+    assert!((moved - 300.0).abs() < 2.0, "{moved}");
     // It says where it stands and has its buttons.
     assert!(runtime.find("pull-checkout").is_some());
     let board = clipboard::memory();
@@ -152,11 +152,13 @@ fn conflicts_are_resolved_from_the_list_in_a_new_thread_on_its_own_checkout() {
     let mut runtime = scene("pull-head");
     let mut torn = detail();
     torn["mergeability"] = "conflicting".into();
+    // One's own, which nobody else is asked about.
+    torn["viewer"] = torn["author"]["login"].clone();
     press(&mut runtime, "pull-refresh");
     reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     reply(&mut runtime, "pullRequests.detail", Ok(torn));
     reply(&mut runtime, "pullRequests.activity", Ok(talk_activity()));
-    assert!(says(&runtime, "conflicts with"));
+    assert!(says(&runtime, "It has conflicts with"));
     press(&mut runtime, "pull-resolve");
     let sent = asked(&runtime, PREPARE);
     assert_eq!(sent.len(), 1);
@@ -167,6 +169,43 @@ fn conflicts_are_resolved_from_the_list_in_a_new_thread_on_its_own_checkout() {
     assert_eq!(sent[0]["threadId"], draft.row.id.as_str());
     let words = main_of(&runtime).draft_words();
     assert!(words.contains("conflicts with its base branch"), "{words}");
+}
+
+#[test]
+fn a_press_for_the_conflicts_does_not_mark_the_draft_ready_that_takes_their_place() {
+    let mut runtime = timed();
+    let mut draft = detail();
+    draft["isDraft"] = true.into();
+    for who in ["capabilities", "viewerPermissions"] {
+        draft[who]["actions"] = json!(["ready"]);
+    }
+    let mut torn = draft.clone();
+    torn["mergeability"] = "conflicting".into();
+    draft["mergeability"] = "mergeable".into();
+    press(&mut runtime, "pull-refresh");
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    reply(&mut runtime, "pullRequests.detail", Ok(torn));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.refresh_pull();
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    let (x, y) = runtime.find("pull-resolve").expect("the conflicts");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, "pullRequests.detail", Ok(draft));
+    runtime.update(|_, _| ());
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    assert!(runtime.find("pull-ready").is_some());
+    crate::double_press::press(&mut runtime, [x, y]);
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    assert!(asked(&runtime, PREPARE).is_empty());
+    pass(&mut runtime, 1_000);
+    crate::double_press::press(&mut runtime, [x, y]);
+    let sent = asked(&runtime, "pullRequests.runAction");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["action"], "ready");
 }
 
 #[test]
@@ -396,18 +435,21 @@ fn open_thread(runtime: &Runtime<App>) -> String {
 
 #[test]
 fn what_is_asked_of_another_pull_request_does_not_land_in_a_checkout() {
-    let mut runtime = scene("pull-head");
+    let mut runtime = timed();
     // One that is checked out.
     pick(&mut runtime, "pull-checkout-worktree");
     let url = detail()["url"].clone();
     reply(&mut runtime, PREPARE, Ok(prepared(&url)));
     let checked_out = open_thread(&runtime);
     turn_to(&mut runtime, 42, detail());
+    // What was said of the last one lies over the end of the header.
+    close_messages(&mut runtime, pass);
     pick(&mut runtime, "pull-explain");
     assert_ne!(open_thread(&runtime), checked_out);
     // One that is still being checked out: the pages hand nothing on meanwhile, but a new thread
     // is still asked for, and it is another one.
     turn_to(&mut runtime, 42, detail());
+    close_messages(&mut runtime, pass);
     pick(&mut runtime, "pull-checkout-worktree");
     assert_eq!(asked(&runtime, PREPARE).len(), 2);
     let preparing = open_thread(&runtime);

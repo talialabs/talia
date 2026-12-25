@@ -457,6 +457,9 @@ fn a_pull_request_is_reviewed_on_a_real_server() {
     let sent = real.sent("POST /repos/Acme/App/issues/7/labels");
     assert_eq!(sent, json!({"labels": ["bug"]}));
 
+    // The title is in the whole header, which is there at the top of the page.
+    real.runtime.wheel(1100.0, 450.0, 4_000.0);
+    settle(&mut real.runtime);
     real.press("pull-title-edit");
     real.write("pull-title-field", " again");
     real.press("pull-title-save");

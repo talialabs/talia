@@ -119,7 +119,7 @@ fn kept(main: &Main, body: El) -> El {
         .scroll_anchor()
         .on_mount(move |app: &mut App, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {
-                if let Some(down) = app.main().and_then(Main::pull_timeline_scrolled) {
+                if let Some(down) = app.main_mut().and_then(Main::return_to_pull_timeline) {
                     tx.scroll_to_y(key.clone(), down);
                 }
             });

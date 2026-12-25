@@ -1242,7 +1242,8 @@ fn a_runs_pull_request_opens_beside_it_and_on_its_own_page() {
     // The whole page: where it is, where it stands and what can be done with it.
     let main = runtime.state.main_mut().expect("the main screen");
     let detail = talia_native::pull_branch_scenes::behind();
-    scenes::answer_pull(main, &detail, &Value::Null);
+    let activity = talia_native::pull_review_scenes::talk_activity();
+    scenes::answer_pull(main, &detail, &activity);
     settle(&mut runtime);
     for key in [
         "pull-head",

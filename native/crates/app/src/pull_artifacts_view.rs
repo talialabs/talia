@@ -37,23 +37,26 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
-    let body = crate::pull_head_view::folds(main, Tab::Artifacts, "pull-artifacts", body);
+    // Once all that is read is in it.
+    let folds = |body| crate::pull_head_view::folds(main, Tab::Artifacts, "pull-artifacts", body);
     let Some(view) = main
         .pull_artifacts()
         .filter(|view| view.listing.is_some() || view.error.is_some())
     else {
-        return body.child(waiting(look, "Loading…").key("pull-artifacts-wait"));
+        return folds(body.child(waiting(look, "Loading…").key("pull-artifacts-wait")));
     };
     let items = view.listing.as_ref().map_or(&[][..], |one| &one.items);
     if view.error.is_none() && items.is_empty() && view.page == 1 {
-        return body.child(
-            col()
-                .key("pull-artifacts-none")
-                .py(24.0)
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::ARCHIVE, 20.0).color(look.muted))
-                .child(heading(look, "No artifacts for this revision")),
+        return folds(
+            body.child(
+                col()
+                    .key("pull-artifacts-none")
+                    .py(24.0)
+                    .gap(8.0)
+                    .items_center()
+                    .child(icon(&icons::ARCHIVE, 20.0).color(look.muted))
+                    .child(heading(look, "No artifacts for this revision")),
+            ),
         );
     }
     let failed = view
@@ -65,9 +68,11 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         section(look, main, detail, view, item, &host, url)
     });
     let next = view.listing.as_ref().is_some_and(|one| one.has_next_page);
-    body.children(failed)
-        .children(rows)
-        .children((view.page > 1 || next).then(|| paging(look, view.page, next)))
+    folds(
+        body.children(failed)
+            .children(rows)
+            .children((view.page > 1 || next).then(|| paging(look, view.page, next))),
+    )
 }
 
 fn failure(look: &Look, view: &View, words: &str, host: &str, address: &str) -> El {

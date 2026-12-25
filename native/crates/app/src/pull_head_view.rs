@@ -1005,6 +1005,10 @@ pub(crate) fn folds(main: &Main, tab: Tab, key: &'static str, scroller: El) -> E
             pane_view::act_in(app, pane, |app| {
                 let Some(main) = app.main_mut() else { return };
                 if tab == Tab::Timeline {
+                    // The header is as it was left, so that the rows are too.
+                    if main.pull_timeline_returns(&page, at.offset[1], at.max[1]) {
+                        return tx.live_only();
+                    }
                     main.note_pull_timeline_scroll(at.offset[1]);
                 }
                 match main.fold_pull_head(&page, tab, at.offset[1], SHORT) {
