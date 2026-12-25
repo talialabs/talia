@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
+use talia_native_client::shell::Section;
 
-use crate::list_motion::{pin, told};
+use crate::list_motion::{pin, put, told};
 use crate::short_drag::{names, rect, short};
 use crate::tidy::{full_list, list_rect};
 use crate::{FRAME, scene, settle};
@@ -182,12 +183,81 @@ fn a_row_let_go_beside_the_list_stands_in_its_place_at_once() {
     take(&mut runtime, first, 5.0, [10.0, 30.0]);
     settle(&mut runtime);
     let [x, _, wide, _] = list_rect(&runtime);
-    runtime.pointer_move(x + wide + 60.0, first[1] + 40.0);
+    let beside = [x + wide + 60.0, first[1] + 40.0];
+    runtime.pointer_move(beside[0], beside[1]);
     settle(&mut runtime);
-    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.pointer_up(beside[0], beside[1]);
     runtime.frame(0.0);
     near(rect(&runtime, "t30")[0], first[0]);
     near(rect(&runtime, "t30")[1], first[1]);
+}
+
+/// Where the words of the heading "Snoozed" are painted, from its corner.
+fn heading(runtime: &Runtime<App>) -> ([f32; 4], Vec<[f32; 4]>) {
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| {
+        one.label
+            .as_deref()
+            .is_some_and(|it| it.starts_with("Snoozed"))
+    });
+    let at = one.expect("the heading").rect;
+    let within = |rect: &[f32; 4]| {
+        let middle = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
+        (at[0]..at[0] + 90.0).contains(&middle[0])
+            && (at[1]..at[1] + at[3]).contains(&middle[1])
+            && rect[2] < 20.0
+    };
+    let words = runtime.instances().iter().map(|one| one.rect);
+    let words = { words.filter(within) }
+        .map(|[x, y, w, h]| [x - at[0], y - at[1], w, h])
+        .collect();
+    (at, words)
+}
+
+/// Another list of the sidebar begins there, and is painted after the one the row is from.
+#[track_caller]
+fn passes_over_the_shelf(runtime: &mut Runtime<App>, row: fn(&Runtime<App>) -> [f32; 4]) {
+    told(runtime, |shell| {
+        for at in 1..=24 {
+            put(shell, &format!("t{at}"), Section::Snoozed);
+        }
+    });
+    settle(runtime);
+    let ([_, shelf, ..], words) = heading(runtime);
+    assert!(words.len() > 4, "{words:?}");
+    let first = row(runtime);
+    take(runtime, first, 5.0, [0.0, shelf - first[1] - 4.0]);
+    settle(runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.frame(0.0);
+    let there = row(runtime);
+    let ([x, y, ..], _) = heading(runtime);
+    let painted: Vec<_> = runtime.instances().iter().map(|one| one.rect).collect();
+    let ground = painted.iter().position(|rect| {
+        let near = |at: usize| (rect[at] - there[at]).abs() < 12.0;
+        near(0) && near(1) && rect[2] > 150.0 && rect[3] < 2.0 * there[3]
+    });
+    let ground = ground.expect("the ground of the row");
+    let word = |rect: &[f32; 4]| {
+        words.iter().any(|word| {
+            let at = [x + word[0], y + word[1], word[2], word[3]];
+            rect.iter().zip(at).all(|(is, at)| (is - at).abs() < 0.01)
+        })
+    };
+    let last = painted.iter().rposition(word).expect("the words");
+    assert!(
+        last < ground,
+        "{:?} at {last} is painted after {:?} at {ground}, the row is at {there:?}",
+        painted[last],
+        painted[ground]
+    );
+}
+
+#[test]
+fn what_goes_back_lies_over_the_shelves_too() {
+    let (mut runtime, _folder) = pinned();
+    passes_over_the_shelf(&mut runtime, |runtime| rect(runtime, "t30"));
+    passes_over_the_shelf(&mut cards(), |runtime| card(runtime, "t30").0);
 }
 
 #[test]

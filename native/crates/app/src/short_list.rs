@@ -129,7 +129,7 @@ fn lines(
     hints: &RowHints,
     dark: bool,
 ) -> El {
-    let start = range.start;
+    let (start, len) = (range.start, range.len());
     let (measured, drawn) = (Arc::clone(short), Arc::clone(short));
     let (keyed, rows) = (placed.clone(), placed.clone());
     let hints = hints.clone();
@@ -139,7 +139,7 @@ fn lines(
         .growth(GrowthSpec::default())
         .scroll_anchor_off_top()
         .virtual_rows(
-            range.len(),
+            len,
             ROW + BETWEEN,
             move |_: &App, at| keyed.key(at).into(),
             broadcast_view::rows(move |app: &App, at| {
@@ -166,7 +166,7 @@ fn lines(
             let known = start + at < measured.lines.len();
             known.then(|| room(&measured, start + at))
         });
-    sight::watched(key, list)
+    sight::watched(key, placed.within(len, list))
 }
 
 /// The height the line at a place has now, which is another while it is dragged elsewhere.

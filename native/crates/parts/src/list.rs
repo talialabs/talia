@@ -469,6 +469,18 @@ impl Rows {
         order.leaves = true;
     }
 
+    /// The element that has so many of these rows. What was let go in it comes past the rows of
+    /// the others, which stand beside it.
+    #[must_use]
+    pub fn within(&self, len: usize, list: El) -> El {
+        let order = self.order.borrow();
+        let has = order.let_go.as_ref().is_some_and(|it| {
+            let rows = order.rows.iter().skip(self.first).take(len);
+            rows.into_iter().any(|row| it.has(&row.of))
+        });
+        list.paint_order(i16::from(has))
+    }
+
     /// Where in the window the row its owner calls so was seen last.
     #[must_use]
     pub fn seen_at(&self, of: &str) -> Option<[f32; 2]> {
@@ -481,7 +493,7 @@ impl Rows {
     /// The list is not on the window: what it shows next is new.
     pub fn away(&self) {
         let mut order = self.order.borrow_mut();
-        if !order.rows.is_empty() {
+        if !order.rows.is_empty() || order.leaves {
             *order = Order::default();
         }
     }

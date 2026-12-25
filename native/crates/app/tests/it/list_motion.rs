@@ -27,7 +27,7 @@ pub(crate) fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellVie
     });
 }
 
-fn put(shell: &mut ShellView, id: &str, section: Section) {
+pub(crate) fn put(shell: &mut ShellView, id: &str, section: Section) {
     let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
     Arc::make_mut(row.expect("the thread")).section = section;
 }

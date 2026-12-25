@@ -258,6 +258,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(short.unwrap_or_else(|| {
             app.rows
                 .viewport(moved(col().key("thread-list")), [INSET, 0.0])
+                // Where none of its rows takes what is dragged: over a shelf.
+                .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+                    app.carry_over(hover.point().is_some(), tx);
+                })
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -597,6 +601,7 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     let heights: Vec<f32> = { parts.iter() }
         .flat_map(|part| part.heights.iter().copied())
         .collect();
+    let len = heights.len();
     // Shelves that are all closed have headings alone: a reader is told of no empty list.
     let list = { parts.iter() }.any(|part| !part.heading && part.len() > 0);
     let (keyed, drawn) = (placed.clone(), placed.clone());
@@ -617,13 +622,13 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(
-            heights.len(),
+            len,
             PITCH,
             move |_: &App, index| keyed.key(index).into(),
             broadcast_view::rows(build),
         )
         .virtual_row_estimates(move |_: &App, index| heights.get(index).copied());
-    sight::watched(key, all)
+    sight::watched(key, placed.within(len, all))
 }
 
 /// `hidden`: how many the list leaves out, which a last row offers to show.
