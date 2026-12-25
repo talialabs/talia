@@ -1039,7 +1039,7 @@ pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
 }
 
 /// The heading of a section with the number of its threads, and them when it is open. It is open as
-/// the user left it, else when the open thread is in it.
+/// the user left it; a closed one shows the open thread alone.
 fn shelf(
     app: &App,
     main: &Main,

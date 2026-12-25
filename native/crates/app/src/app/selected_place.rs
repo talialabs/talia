@@ -1,9 +1,13 @@
-//! The open thread's place in the list: the shelf, group or folder it lies in is open.
+//! The open thread's place in the list: a closed shelf shows its row alone, and the group or
+//! folder it lies in is open.
 //!
-//! Opening a thread opens what it lies in, also what was closed by hand before; so does a thread
-//! that moves somewhere else while it is open. What is closed by hand while it is open stays
+//! A shelf (Working, Snoozed, Settled) is open only where the user opened it, as in the web app:
+//! closed it shows the open thread's row and no other (`routeThreadOnly`).
+//!
+//! Opening a thread opens the group or folder it lies in, also one closed by hand before; so does
+//! a thread that moves somewhere else while it is open. What is closed by hand while it is open stays
 //! closed until another thread is opened, or this one again from somewhere else than the list,
-//! also when it leaves that place and comes back; its own row stays to be seen (`routeThreadOnly`).
+//! also when it leaves that place and comes back; its own row stays to be seen.
 //! What the user left open or closed is kept as it was: it holds again once the thread is left.
 
 use talia_native_client::shell::{Section, ThreadRow};
@@ -12,10 +16,9 @@ use talia_native_client::thread_groups::{self, Part};
 use super::tidy::working_shelf;
 use super::{App, Main};
 
-/// A part of the list that opens and closes.
+/// A part of the list that opens for the open thread.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Fold {
-    Shelf(Section),
     Group(Part, String),
     Folder(String),
 }
@@ -36,8 +39,6 @@ impl Shut {
 /// What the window knows of it. Every server's screen holds the same one.
 #[derive(Default)]
 pub(crate) struct Window {
-    /// Where the open thread lies, for the screens of the servers without the keyboard.
-    open: Option<Section>,
     shut: Option<Shut>,
 }
 
@@ -102,27 +103,30 @@ impl Main {
         }
     }
 
-    /// Whether a shelf is open: the one that `holds` the open thread, unless it was closed over
-    /// it, and those the user opened.
-    pub(crate) fn shelf_open(&self, section: Section, holds: bool) -> bool {
-        holds && !self.is_shut(&Fold::Shelf(section)) || self.shelf_asked(section) == Some(true)
+    /// Whether a shelf is open: only where the user opened it. A closed one shows the open
+    /// thread's own row.
+    pub(crate) fn shelf_open(&self, section: Section) -> bool {
+        self.shelf_asked(section) == Some(true)
     }
 
-    /// The same for the window's list, also asked of the screen of a server that is not shown.
+    /// The same for the window's list, short or not.
     pub(super) fn shelf_open_here(&self, section: Section) -> bool {
         if self.lists_short() {
             return section == Section::Working || self.low_open_in_short(section);
         }
-        let held = self.selected_window(|window| {
-            let shut = { window.shut.iter() }.any(|it| it.folds.contains(&Fold::Shelf(section)));
-            window.open == Some(section) && !shut
-        });
-        held || self.shelf_asked(section) == Some(true)
+        self.shelf_open(section)
+    }
+
+    /// Whether a closed shelf still shows this thread's row: it is the open one of a server
+    /// that is shown, and is not just being settled or snoozed away (`parkedRouteThreadKey`).
+    pub(super) fn stays_on_shelf(&self, section: Section, thread: &str) -> bool {
+        !self.aside
+            && self.thread_id() == Some(thread)
+            && (section == Section::Working || !self.departs(thread))
     }
 
     /// Opens or closes a shelf.
     pub(crate) fn turn_shelf(&mut self, section: Section, open: bool) {
-        self.keep_shut(Fold::Shelf(section), !open);
         let (asked, shelf) = match section {
             Section::Working => (&mut self.working_open, 0),
             Section::Snoozed => (&mut self.snoozed_open, 1),
@@ -141,10 +145,8 @@ impl App {
         let Some(main) = self.main() else {
             return;
         };
-        let section = main.thread_row().map(|row| main.drawn_section(row));
         main.selected_window(|window| {
             window.shut = window.shut.take().filter(|shut| shut.of(main));
-            window.open = section;
         });
     }
 }
