@@ -73,7 +73,7 @@ for path in changed:
         if path.startswith(d):
             picked.add(p["id"])
     # The server draws pages with these.
-    if path.startswith(("native/crates/page/src/", "native/crates/page/Cargo.toml", "native/vendor/blitz-", "native/vendor/parley_web/")):
+    if path.startswith(("native/Cargo.toml", "native/crates/page/src/", "native/crates/page/Cargo.toml", "native/vendor/blitz-", "native/vendor/parley_web/")):
         picked.update(p["id"] for p in packages if p["name"] == "talia-pages")
 if os.environ["DEPENDENTS"] == "1" and picked:
     by_dir = {os.path.dirname(p["manifest_path"]): p["id"] for p in packages}

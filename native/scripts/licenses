@@ -30,6 +30,10 @@ SERVER_FILES = [
      ["crates/talia-preview/data/playwright/LICENSE", "crates/talia-preview/data/playwright/NOTICE"]),
     ("Workflow host libraries", "see the text", "",
      ["crates/talia-workflows/host/LICENSE-vendor"]),
+    ("Inter", "OFL-1.1", "https://github.com/rsms/inter",
+     ["crates/talia-pages/data/fonts/Inter-LICENSE.txt"]),
+    ("IBM Plex Mono", "OFL-1.1", "https://github.com/IBM/plex",
+     ["crates/talia-pages/data/fonts/IBMPlexMono-LICENSE.txt"]),
 ]
 
 

@@ -185,6 +185,9 @@ fn confine() -> io::Result<()> {
         lower(Resource::As, MEMORY)?;
         // When the machine is short of memory all the same, this is the process to end.
         let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
+        // A core handler behind a pipe does not ask for the limit. Last: after it nothing in /proc/self
+        // can be written.
+        rustix::process::set_dumpable_behavior(rustix::process::DumpableBehavior::NotDumpable)?;
     }
     Ok(())
 }
