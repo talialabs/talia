@@ -158,6 +158,7 @@ fn a_comment_is_sent_and_a_refusal_is_said() {
     assert_eq!(&*main_of(&runtime).issues.comment.text, "Fixed now");
 }
 
+/// The field comes where the box was pressed, with "Comment" where the pointer is.
 #[test]
 fn a_double_press_on_add_a_comment_posts_nothing() {
     let mut runtime = scene("issue");
@@ -167,12 +168,18 @@ fn a_double_press_on_add_a_comment_posts_nothing() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
+    let at = runtime.find("issue-send").expect("the button that sends");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.stop_writing();
     });
     crate::threads::wait_out_a_double_click(&mut runtime);
-    let at = runtime.find("issue-comment").expect("the button");
+    let elements = runtime.elements();
+    let closed = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("issue-comment"));
+    let [left, top, wide, high] = closed.expect("the box").rect;
+    assert!((left..left + wide).contains(&at.0) && (top..top + high).contains(&at.1));
     let double_press = |runtime: &mut Runtime<App>| {
         for _ in 0..2 {
             runtime.pointer_move(at.0, at.1);
@@ -187,10 +194,38 @@ fn a_double_press_on_add_a_comment_posts_nothing() {
         actions(runtime).iter().filter(posts).count()
     };
     double_press(&mut runtime);
+    let id = FIRST.trim_start_matches("issue:");
+    assert!(main_of(&runtime).issues.writing(id));
     assert_eq!(posted(&runtime), 0);
     crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "issue-send");
     assert_eq!(posted(&runtime), 1);
+}
+
+#[test]
+fn a_double_press_on_the_comment_box_leaves_the_note_internal() {
+    let id = FIRST.trim_start_matches("issue:");
+    let mut runtime = scene("issue");
+    let mut detail = talia_native::issues_scenes::detail();
+    detail["commentAudiences"] = true.into();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_issue(id, true);
+    answer(&mut runtime, "issues.detail", Ok(detail));
+    press(&mut runtime, "issue-comment");
+    let at = runtime.find("issue-audience").expect("the switch");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.stop_writing();
+    settle(&mut runtime);
+    crate::threads::wait_out_a_double_click(&mut runtime);
+    for _ in 0..2 {
+        runtime.pointer_move(at.0, at.1);
+        runtime.pointer_down(at.0, at.1);
+        runtime.pointer_up(at.0, at.1);
+        crate::double_press::wait(&mut runtime, 0.2);
+    }
+    settle(&mut runtime);
+    assert!(main_of(&runtime).issues.writing(id));
+    assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
 #[test]

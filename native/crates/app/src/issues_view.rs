@@ -2289,9 +2289,10 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             .radius(7.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                act(app, |main| main.set_comment_public(&of, !public));
-            })
+            // It stands where the box was pressed that the field came for.
+            .on_press(keys::meant_for(move |main| {
+                main.set_comment_public(&of, !public);
+            }))
             .child(text(words).font(TINY_MEDIUM).color(look.muted))
     });
     let send = Button::new("Comment")
