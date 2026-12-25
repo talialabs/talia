@@ -14,6 +14,7 @@ use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
+use talia_native_client::model_switch;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 
@@ -26,8 +27,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
 use crate::tables;
 use crate::{
-    annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons, icons,
-    links_view, media, navigate_view, quotes_view, recording_view,
+    agent_sign, annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons,
+    icons, links_view, media, navigate_view, quotes_view, recording_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -229,10 +230,11 @@ pub fn user(item: &Item, shown: &Shown) -> El {
     // The script of a workflow's own thread is shown as its plan, whoever sent it.
     if let Some(opening) = &shown.aside.opening {
         let block = crate::workflows_view::opening::block(shown, &item.id, words, opening);
-        return navigate_view::found(shown.look, block, &item.id, shown);
+        let block = navigate_view::found(shown.look, block, &item.id, shown);
+        return noted(shown, block);
     }
     let message = match author {
-        Author::Moved(from) => moved(shown, from.as_deref()),
+        Author::Moved(from) => noted(shown, moved(shown, from.as_deref())),
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
         _ => {
             let attached = attached::attached(attachments);
@@ -243,6 +245,67 @@ pub fn user(item: &Item, shown: &Shown) -> El {
         Some(new) => col().child(new).child(message),
         None => message,
     }
+}
+
+/// The line that says to which model, account or effort a message went over (`SwitchNote`).
+fn switched(shown: &Shown) -> Option<El> {
+    let (look, note) = (shown.look, shown.aside.switch.as_ref()?);
+    let main = shown.links;
+    let end = |end: &model_switch::End| {
+        let sign = note.accounts.then(|| {
+            let driver = agent_sign::driver(main, &end.instance);
+            let sign = agent_sign::of_agent(look, main, Some(&end.instance), driver, 12.0);
+            let account = agent_sign::account(main, &end.instance);
+            agent_sign::beside(look, sign, account, look.window)
+        });
+        let words = (!end.words.is_empty()).then(|| {
+            let words = text(end.words.clone()).font(TINY).color(look.muted);
+            words.truncate().shrink().min_w(0.0)
+        });
+        row()
+            .gap(4.0)
+            .items_center()
+            .shrink()
+            .min_w(0.0)
+            .children(sign)
+            .children(words)
+    };
+    let line = row()
+        .key("model-switch")
+        .role("note")
+        .label(note.detail.clone())
+        .help(format!("Model switch\n{}", note.detail))
+        .min_w(0.0)
+        .shrink()
+        .pr(4.0)
+        .gap(4.0)
+        .items_center();
+    let arrow = icon(&icons::ARROW_RIGHT, 12.0).color(look.muted);
+    Some(
+        line.child(end(&note.from))
+            .child(arrow)
+            .child(end(&note.to)),
+    )
+}
+
+/// `message`, which has no buttons of its own, with that line under it.
+fn noted(shown: &Shown, message: El) -> El {
+    match switched(shown) {
+        Some(note) => col()
+            .child(message)
+            .child(row().w_full().pt(4.0).justify_end().child(note)),
+        None => message,
+    }
+}
+
+/// The buttons under a message, which show while the pointer is on it, before that line, which
+/// always shows.
+fn under(shown: &Shown, actions: Option<El>) -> Option<El> {
+    let Some(note) = switched(shown) else {
+        return actions;
+    };
+    let line = row().max_w_frac(1.0).gap(8.0).items_center().justify_end();
+    Some(line.children(actions).child(note))
 }
 
 fn moved(shown: &Shown, from: Option<&str>) -> El {
@@ -492,7 +555,10 @@ fn own(
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(ended(look, item))
-        .child(rows::sent_actions(item, &plain, shown, None))
+        .children(under(
+            shown,
+            Some(rows::sent_actions(item, &plain, shown, None)),
+        ))
 }
 
 /// The words of a message as Markdown, with its quotes as cards and its context as chips.
@@ -964,6 +1030,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     // A scheduled task's long prompt has them once it is open.
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
+    let actions = under(shown, actions);
     let bubble = look
         .bubble_face(
             col()

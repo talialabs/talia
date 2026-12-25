@@ -1529,6 +1529,7 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         author: Default::default(),
         fresh: false,
         script: None,
+        switch: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -2072,6 +2073,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
             author: Default::default(),
             fresh: false,
             script: None,
+            switch: None,
         };
         item(id, run, Status::Done, kind)
     };

@@ -8,6 +8,7 @@ use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::turn_fold::Trouble;
 use talia_native_client::timeline::{Calls, Folds, rows_folded};
+use talia_native_client::wire::ModelSwitch;
 
 /// Where a thread is at work.
 pub(crate) fn place(row: &ThreadRow) -> Place<'_> {
@@ -126,7 +127,8 @@ impl Main {
             Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
             Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
             Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
-            Kind::User { .. } => {
+            Kind::User { switch, .. } => {
+                aside.switch = self.switched(switch.as_deref());
                 aside.rewind = self.rewind_button(&item.id);
                 aside.opening = self.opening_of(item);
             }
@@ -160,6 +162,11 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// What a message changed about how the thread runs, as it is named now.
+    pub(super) fn switched(&self, switch: Option<&ModelSwitch>) -> Option<model_switch::Note> {
+        model_switch::note(self.catalog(), switch?)
     }
 
     /// How many of this thread's subagents wait for an approval.

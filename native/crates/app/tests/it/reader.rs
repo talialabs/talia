@@ -262,6 +262,7 @@ fn user() -> Kind {
         author: talia_native_client::events::Author::You,
         fresh: false,
         script: None,
+        switch: None,
     }
 }
 
