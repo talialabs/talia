@@ -280,9 +280,8 @@ impl Keeper {
     /// Nobody wants a link: what is left of one goes.
     async fn end(&self, course: &mut Course, linked: bool) -> Result<(), FileError> {
         self.close(linked).await?;
-        if course.told.is_some() {
-            self.files.tell(None)?;
-        }
+        // `unlink` waits for this, also when it is a former link that ends here.
+        self.files.tell(None)?;
         *course = Course::default();
         Ok(())
     }
@@ -388,7 +387,9 @@ impl Keeper {
         before: Option<Link>,
     ) -> Result<(), FileError> {
         let before = match before {
-            Some(link) if self.is_anothers(&link, wish) => {
+            // Without a new wish, signing in alone changes nothing: after a no
+            // nobody would make another link.
+            Some(link) if course.gave_up.is_none() && self.is_anothers(&link, wish) => {
                 self.close(true).await?;
                 None
             }
@@ -463,6 +464,9 @@ impl Keeper {
 
     /// Looks after the link there was `before`, while there is no other yet.
     async fn meanwhile(&self, course: &mut Course, before: Option<Link>) -> Result<(), FileError> {
+        if course.told.is_none() {
+            self.tell(course, Word::Linking, None, None);
+        }
         if let Some(before) = before {
             let mut former = course.former.take().unwrap_or_default();
             former.quiet = true;
@@ -472,7 +476,9 @@ impl Keeper {
         } else {
             self.lent.end();
         }
-        self.tell_not_linked(course);
+        if !matches!(self.files.wish(), Ok(None)) {
+            self.tell_not_linked(course);
+        }
         Ok(())
     }
 

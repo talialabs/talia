@@ -290,6 +290,8 @@ async fn another_account_ends_the_link_with_the_one_before() {
     let mut server = linked(&recorded).await;
     let first = server.loan();
     server.tunnel_is(State::Connected).await;
+    // That was one more look, which must not fall together with the next.
+    server.says("open").await;
     // The same one: it leads here until there is another link.
     server.connect_as("again", Some("user_recorded"));
     server.clock.advance(LOOK).await;
@@ -352,6 +354,66 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     passes(&server, 2 * LOOK).await;
     assert_eq!(server.loan(), None);
     assert!(says("3 machines already") && !says("Until"));
+    server.stop().await;
+}
+
+/// `talia connect` was refused, and then somebody else only signs in.
+#[tokio::test]
+async fn signing_in_alone_does_not_end_a_link() {
+    let recorded = recorded();
+    let mut server = linked(&recorded).await;
+    server.has_ids();
+    let first = server.loan();
+    server.tunnel_is(State::Connected).await;
+    server.says("open").await;
+    server.service.always([("recovery", ready())]);
+    server.service.answers([full(), full()]);
+    server.connect_as("again", Some("user_recorded"));
+    server.clock.advance(LOOK).await;
+    server.says("failed").await;
+    server.connect_as("again", Some("user_another"));
+    passes(&server, 3 * LOOK).await;
+    assert_eq!(server.loan(), first);
+    assert!(server.files.link().unwrap().is_some());
+
+    server.connect_as("now", Some("user_another"));
+    passes(&server, LOOK).await;
+    soon("the tunnel is ended", || server.loan().is_none()).await;
+    assert!(server.files.link().unwrap().is_none());
+    server.stop().await;
+}
+
+/// `unlink` waits until nothing is told any more.
+#[tokio::test]
+async fn letting_go_does_not_wait_for_the_repair_of_a_former_link() {
+    let recorded = recorded();
+    let mut server = linked(&recorded).await;
+    server.has_ids();
+    server.tunnel_is(State::Connected).await;
+    server.says("open").await;
+    let broken = json!({ "body": { "status": "recovery_required" } });
+    server
+        .service
+        .always([("recovery", broken), ("tunnel", hold(given("tunnel-2")))]);
+    server.service.answers([full()]);
+    server.connect_as("again", Some("user_recorded"));
+    server.clock.advance(LOOK).await;
+    server.says("failed").await;
+    passes(&server, MINUTE + LOOK).await;
+    assert_eq!(
+        paths(&server.service.hears(3).await)[1..],
+        ["recovery", "tunnel"]
+    );
+
+    unwish(&server);
+    server.clock.advance(LOOK).await;
+    soon("nothing is told", || server.status() == Value::Null).await;
+    assert_eq!(server.loan(), None);
+    assert!(server.files.link().unwrap().is_none());
+    server.service.let_go();
+    passes(&server, 2 * LOOK).await;
+    assert_eq!(server.status(), Value::Null);
+    assert!(server.files.link().unwrap().is_none());
     server.stop().await;
 }
 
