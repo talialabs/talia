@@ -86,6 +86,12 @@ impl Inbox {
                     self.told.push(said);
                 }
             }
+            // It comes once, too.
+            Said::Lacks { page, .. } => {
+                if self.held.contains_key(page) {
+                    self.told.push(said);
+                }
+            }
             // Never left out: the page would be waited for without end. It comes once.
             Said::Refused { page, .. } => {
                 if self.held.remove(page).is_some() {

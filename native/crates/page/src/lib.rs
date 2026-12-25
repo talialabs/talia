@@ -49,7 +49,7 @@ const FIRST_DRAWING: Duration = Duration::from_millis(100);
 /// What a loop may do before it is taken for endless and its script is stopped.
 const LOOPS: u64 = 20_000_000;
 
-/// Why a page is not shown by this crate.
+/// What of a page this crate does not show as a browser does. The rest of it is shown.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unsupported {
     #[error("it has a <{0}>")]
@@ -137,14 +137,17 @@ pub struct Page {
     takes_keys: Keys,
     /// When it last did something by itself.
     ticked: Duration,
+    /// The first thing in it that is not shown as in a browser.
+    lacks: Option<Unsupported>,
 }
 
 impl Page {
-    /// Reads, lays out and runs a page.
+    /// Reads, lays out and runs a page. What it has that this crate cannot show as a browser does
+    /// is left out or stands in a plain box, and [`Page::lacks`] says so.
     ///
     /// # Errors
     ///
-    /// When it has something this crate cannot show as a browser does.
+    /// When there is nothing in it.
     pub fn open(
         html: &str,
         look: &Look,
@@ -175,7 +178,8 @@ impl Page {
             ..DocumentConfig::default()
         });
         DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
-        let runs = runs(&base)?;
+        let (runs, lacks) = runs(&base);
+        base.add_user_agent_stylesheet(UserAgentStylesheet::parse(STANDS_IN));
         if let Some(schemes) = told_schemes(&base) {
             let sheet = format!(":root{{color-scheme:{schemes}}}");
             base.add_user_agent_stylesheet(UserAgentStylesheet::parse(&sheet));
@@ -212,6 +216,7 @@ impl Page {
             looks: false,
             takes_keys: Keys::None,
             ticked: now,
+            lacks,
         };
         page.start(look, now)?;
         Ok(page)
@@ -231,28 +236,31 @@ impl Page {
                     None => break,
                 }
             }
-            if let Some(needs) = self.canvases.needs() {
-                return Err(Unsupported::Outside(needs));
-            }
+            let needs = self.canvases.needs().map(Unsupported::Outside);
             // A browser does not have what was in a missing script either.
             let lacks_script = lacks_script(&doc.inner());
             let counts = |error: &String| !(lacks_script && error.contains(" is not defined"));
-            if let Some(error) = doc.take_js_errors().into_iter().find(counts) {
-                return Err(Unsupported::Script(error));
-            }
+            let error = doc.take_js_errors().into_iter().find(counts);
+            let error = error.map(Unsupported::Script);
             // What its scripts have put into it.
-            runs(&doc.inner())?;
+            let (_, more) = runs(&doc.inner());
+            self.lacks = self.lacks.take().or(needs).or(error).or(more);
             doc.eval("__page.started()");
             self.messages();
         }
         self.settle(now);
-        if let Some(address) = self.host.outside() {
-            return Err(Unsupported::Outside(address));
-        }
+        let outside = self.host.outside().map(Unsupported::Outside);
+        self.lacks = self.lacks.take().or(outside);
         if self.document().try_root_element().is_none() {
             return Err(Unsupported::Empty);
         }
         Ok(())
+    }
+
+    /// What of it is not shown as in a browser.
+    #[must_use]
+    pub fn lacks(&self) -> Option<&Unsupported> {
+        self.lacks.as_ref()
     }
 
     fn document(&mut self) -> blitz_dom::DocGuardMut<'_> {
@@ -711,6 +719,25 @@ const UNKNOWN: [&str; 15] = [
     "video",
 ];
 
+/// What stands in the place of what there is no picture of. A list to choose from shows what is
+/// chosen.
+const STANDS_IN: &str = "
+    video, audio[controls], iframe, embed { display: inline-block; box-sizing: border-box;
+        max-width: 100%; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 6px;
+        background: rgba(128, 128, 128, 0.12) }
+    audio { display: none }
+    audio[controls] { width: 300px; height: 34px }
+    audio > * { display: none }
+    select { display: inline-block; padding: 1px 6px; border-radius: 4px;
+        border: 1px solid rgba(128, 128, 128, 0.7) }
+    select option { display: none }
+    select option:first-child { display: block }
+    select:has(option[selected]) option { display: none }
+    select option[selected], select:has(option[selected]) option[selected] { display: block }
+    progress, meter { display: inline-block; width: 160px; height: 8px; border-radius: 4px;
+        background: rgba(128, 128, 128, 0.4) }
+";
+
 /// What Blitz does not know in a style sheet, or draws otherwise than browsers.
 const UNKNOWN_STYLES: [&str; 27] = [
     "-webkit-box",
@@ -833,37 +860,41 @@ fn lacks_script(doc: &BaseDocument) -> bool {
     })
 }
 
-/// Whether the page has scripts, or what in it cannot be shown.
-fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
+/// Whether the page has scripts, and the first thing in it that cannot be shown.
+fn runs(doc: &BaseDocument) -> (bool, Option<Unsupported>) {
     let mut runs = false;
+    let mut lacks = None;
     for (_, node) in doc.tree().iter() {
         let Some(element) = node.element_data() else {
             continue;
         };
         let name: &str = &element.name.local;
-        if UNKNOWN.contains(&name) {
-            return Err(Unsupported::Element(name.to_owned()));
-        }
-        if let Some(address) = elsewhere(node) {
-            return Err(Unsupported::Outside(address));
-        }
-        let own = element.attr(local_name!("style")).and_then(unknown_style);
-        let all = (name == "style").then(|| unknown_style(&node.text_content()));
-        if let Some(style) = own.or(all.flatten()) {
-            return Err(Unsupported::Style(style));
-        }
-        if name == "input"
-            && let Some(kind) = element.attr(local_name!("type"))
-            && let kind = kind.to_ascii_lowercase()
-            && UNKNOWN_INPUTS.contains(&kind.as_str())
-        {
-            return Err(Unsupported::Element(format!("input type={kind}")));
-        }
+        lacks = lacks.or_else(|| lack(node));
         runs |= name == "script"
             || element
                 .attrs()
                 .iter()
                 .any(|attr| attr.name.local.starts_with("on"));
     }
-    Ok(runs)
+    (runs, lacks)
+}
+
+/// What of an element cannot be shown as in a browser.
+fn lack(node: &Node) -> Option<Unsupported> {
+    let element = node.element_data()?;
+    let name: &str = &element.name.local;
+    if UNKNOWN.contains(&name) {
+        return Some(Unsupported::Element(name.to_owned()));
+    }
+    if let Some(address) = elsewhere(node) {
+        return Some(Unsupported::Outside(address));
+    }
+    let own = element.attr(local_name!("style")).and_then(unknown_style);
+    let all = (name == "style").then(|| unknown_style(&node.text_content()));
+    if let Some(style) = own.or(all.flatten()) {
+        return Some(Unsupported::Style(style));
+    }
+    let kind = element.attr(local_name!("type"))?.to_ascii_lowercase();
+    let is_unknown = name == "input" && UNKNOWN_INPUTS.contains(&kind.as_str());
+    is_unknown.then(|| Unsupported::Element(format!("input type={kind}")))
 }
