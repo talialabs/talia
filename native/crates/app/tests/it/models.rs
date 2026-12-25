@@ -153,6 +153,174 @@ fn the_arrows_move_over_what_was_found_and_escape_leaves_the_model_as_it_was() {
 }
 
 #[test]
+fn a_list_that_was_only_opened_changes_nothing_on_return() {
+    let mut runtime = listed("model-favourites");
+    let before = model(&runtime);
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(open(&runtime), "no line is marked");
+    assert_eq!(model(&runtime), before);
+    // The arrows go round, from the first or the last.
+    stroke(&mut runtime, KeyEvent::from(Key::Up));
+    stroke(&mut runtime, KeyEvent::from(Key::Down));
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert_eq!(
+        model(&runtime),
+        ("claudeAgent".into(), "claude-sonnet-5-5".into())
+    );
+}
+
+/// The models the server was told to give the thread, with the number of each call.
+fn given(runtime: &Runtime<App>) -> Vec<(u64, String)> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let of = |action: &Action| match action {
+        Action::Call { number, call } if call.payload["type"] == "thread.model-selection.set" => {
+            let model = call.payload["modelSelection"]["model"].as_str();
+            Some((*number, model.expect("a model").to_owned()))
+        }
+        _ => None,
+    };
+    actions.iter().filter_map(of).collect()
+}
+
+/// The open thread runs on `model` from place `sequence` of the server's events on.
+fn runs_on(runtime: &mut Runtime<App>, model: &str, sequence: i64) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let id = main.thread_id().expect("a thread").to_owned();
+        let mut view = main.view.clone();
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        shell.sequence = Some(sequence);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
+        let row = std::sync::Arc::make_mut(row.expect("its row"));
+        row.selection.model = model.to_owned();
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+fn pick(runtime: &mut Runtime<App>, slug: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_model("claudeAgent", slug);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_chosen_model_is_the_threads_at_once_and_what_another_window_chooses_later_is_followed() {
+    let mut runtime = scene("model-favourites");
+    let (sonnet, haiku) = ("claude-sonnet-5-5", "claude-haiku-5-5");
+    pick(&mut runtime, sonnet);
+    pick(&mut runtime, haiku);
+    let calls = given(&runtime);
+    let models: Vec<&str> = calls.iter().map(|(_, model)| model.as_str()).collect();
+    assert_eq!(models, [sonnet, haiku]);
+    // The first answer is not the last pick's, and until the list has it the pick is shown.
+    answer(&mut runtime, calls[0].0, Ok(json!({"sequence": 70})));
+    runs_on(&mut runtime, sonnet, 70);
+    assert_eq!(model(&runtime).1, haiku);
+    answer(&mut runtime, calls[1].0, Ok(json!({"sequence": 71})));
+    assert_eq!(model(&runtime).1, haiku);
+    runs_on(&mut runtime, haiku, 71);
+    runs_on(&mut runtime, sonnet, 72);
+    assert_eq!(model(&runtime).1, sonnet, "another window's");
+    // The same again is nothing to save, and another account's model waits for a message.
+    pick(&mut runtime, sonnet);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_model("codex", "gpt-6");
+    });
+    settle(&mut runtime);
+    assert_eq!(given(&runtime).len(), 2);
+    assert_eq!(model(&runtime).1, "gpt-6");
+}
+
+#[test]
+fn a_model_that_was_not_saved_is_said_and_goes_with_the_next_message() {
+    let mut runtime = scene("model-favourites");
+    pick(&mut runtime, "claude-haiku-5-5");
+    let (number, _) = given(&runtime).pop().expect("a save");
+    let refusal = Refusal {
+        tag: "OrchestrationV2DispatchCommandError".to_owned(),
+        text: "The thread is busy.".to_owned(),
+    };
+    answer(&mut runtime, number, Err(refusal));
+    let elements = runtime.elements();
+    let said = |words: &str| {
+        let mut texts = elements.iter().filter_map(|one| one.text.as_deref());
+        texts.any(|text| text.contains(words))
+    };
+    assert!(said("Could not apply model selection"));
+    assert!(said("This model pick was not saved."));
+    assert_eq!(sent_model(&mut runtime), Some("claude-haiku-5-5".into()));
+}
+
+/// It may wait for its turn, and what is chosen after it is for those after it.
+#[test]
+fn every_message_names_the_model_it_was_written_for() {
+    let mut runtime = scene("model-favourites");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    let own = model(&runtime).1;
+    assert_eq!(sent_model(&mut runtime), Some(own));
+    pick(&mut runtime, "claude-haiku-5-5");
+    let (number, _) = given(&runtime).pop().expect("a save");
+    answer(&mut runtime, number, Ok(json!({"sequence": 70})));
+    runs_on(&mut runtime, "claude-haiku-5-5", 70);
+    assert_eq!(sent_model(&mut runtime), Some("claude-haiku-5-5".into()));
+}
+
+#[test]
+fn a_pick_whose_answer_was_lost_with_the_connection_gives_way_to_the_thread() {
+    let mut runtime = scene("model-favourites");
+    let (sonnet, haiku) = ("claude-sonnet-5-5", "claude-haiku-5-5");
+    pick(&mut runtime, haiku);
+    runtime.update(|app, _| {
+        let main = app.main().expect("the main screen");
+        let (view, config) = (main.view.clone(), main.server_config().value().clone());
+        let thread = main.thread_id().expect("a thread").to_owned();
+        app.replace_scripted();
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.show_at_once(view);
+        main.act(Action::Open(Some(thread)));
+    });
+    settle(&mut runtime);
+    runs_on(&mut runtime, haiku, 70);
+    runs_on(&mut runtime, sonnet, 71);
+    assert_eq!(model(&runtime).1, sonnet, "another window's");
+}
+
+/// Sends a message, and says which model goes with it.
+fn sent_model(runtime: &mut Runtime<App>) -> Option<String> {
+    press(runtime, "message");
+    type_in(runtime, "Go on.");
+    stroke(runtime, KeyEvent::from(Key::Enter));
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let mut sent = actions.iter().rev().filter_map(|action| match action {
+        Action::Send { message, .. } => Some(message.model.clone()),
+        _ => None,
+    });
+    let model = sent.next().expect("a message")?;
+    Some(model["model"].as_str().expect("a model").to_owned())
+}
+
+#[test]
+fn a_thread_whose_model_is_gone_shows_and_sends_one_of_the_list() {
+    let mut runtime = scene("model-favourites");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    runs_on(&mut runtime, "claude-opus-3", 60);
+    assert_eq!(model(&runtime).1, "claude-opus-5-5");
+    let button = label(&runtime, "model").expect("the model button");
+    assert_eq!(button, "Model: Opus 5.5");
+    assert!(given(&runtime).is_empty(), "looking changes nothing");
+    assert_eq!(sent_model(&mut runtime), Some("claude-opus-5-5".into()));
+}
+
+#[test]
 fn a_search_that_finds_nothing_says_so() {
     let mut runtime = listed("model-favourites");
     type_in(&mut runtime, "zzz");

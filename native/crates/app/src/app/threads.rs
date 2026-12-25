@@ -780,10 +780,8 @@ impl Main {
             self.notice = Some("Select a base branch before sending in New worktree mode.".into());
             return;
         };
-        let model = self
-            .selection()
-            .filter(|one| !one.model.is_empty())
-            .cloned();
+        let model = self.thread_row().map(|row| self.sent_selection(row));
+        let model = model.filter(|one| !one.model.is_empty());
         let Some((model, access)) = model.zip(self.access()) else {
             self.notice = Some("Choose a model first.".into());
             return;

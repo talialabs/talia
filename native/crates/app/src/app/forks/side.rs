@@ -164,6 +164,7 @@ impl Main {
             return aside;
         };
         match &item.kind {
+            Kind::User { switch, .. } => aside.switch = self.switched(switch.as_deref()),
             Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];

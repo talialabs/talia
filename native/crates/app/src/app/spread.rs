@@ -932,7 +932,11 @@ impl Main {
         }
         if model.is_some() || chosen_several.is_some() || access.is_some() {
             let model = self.keep_models(&id, model, chosen_several);
-            let chosen = crate::field::Chosen { model, access };
+            let chosen = crate::field::Chosen {
+                model,
+                access,
+                save: crate::field::Save::Not,
+            };
             self.field.chosen.insert(id.clone(), chosen);
         }
         // The other server does not have them.

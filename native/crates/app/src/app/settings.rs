@@ -605,8 +605,8 @@ impl Main {
         limits::details(
             &self.settings.reading,
             self.settings.config.value(),
-            instance,
-            model,
+            &instance,
+            model.as_deref(),
             now,
         )
     }
@@ -618,7 +618,7 @@ impl Main {
         let config = self.settings.config.value();
         self.may_manage_providers()
             && self.usage_account().is_some_and(|(instance, _)| {
-                talia_native_client::usage::still_asked(config, instance)
+                talia_native_client::usage::still_asked(config, &instance)
             })
     }
 
@@ -627,7 +627,7 @@ impl Main {
     pub fn low_limit(&self, now: Millis) -> Option<Low> {
         let (instance, model) = self.usage_account()?;
         let reading = &self.settings.reading;
-        let low = limits::low(reading, instance, model, now)?;
+        let low = limits::low(reading, &instance, model.as_deref(), now)?;
         // Judged by when the usage was read: a later read is what can show a new window.
         let put_away = self
             .settings
@@ -655,7 +655,7 @@ impl Main {
             .iter()
             .map(|thread| thread.at)
             .max()?;
-        limits::switch_to(&self.settings.reading, current, |instance| {
+        limits::switch_to(&self.settings.reading, &current, |instance| {
             let recent = |at: Millis| newest - at <= RECENT;
             self.view
                 .shell

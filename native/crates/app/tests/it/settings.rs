@@ -1,5 +1,6 @@
 //! Settings, limits, accounts and the servers this app knows.
 
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
@@ -575,7 +576,7 @@ fn a_new_thread_gets_its_model_when_the_providers_are_known() {
     crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     let model = |runtime: &Runtime<App>| {
-        let selection = main_of(runtime).selection().cloned();
+        let selection = main_of(runtime).selection().map(Cow::into_owned);
         selection.map(|one| one.model).unwrap_or_default()
     };
     assert_eq!(model(&runtime), "");

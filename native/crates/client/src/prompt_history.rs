@@ -171,6 +171,7 @@ mod tests {
                 author,
                 fresh: false,
                 script: None,
+                switch: None,
             },
             message: Some(id.to_owned()),
         })
