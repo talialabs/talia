@@ -10,6 +10,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::read_aloud::{Ask, Provider};
 
+use crate::dictation::pick;
 use crate::settle;
 use crate::window::{main_of, toasted};
 
@@ -190,10 +191,10 @@ fn the_choice_is_kept_and_another_voice_ends_the_reading() {
     settle(&mut runtime);
     woken(&mut runtime);
     log(&told);
-    click(&mut runtime, "voice-bo");
+    pick(&mut runtime, "reader-voice", "bo");
     let settings = main_of(&runtime).read_aloud_settings();
     assert_eq!(settings.voice, "bo");
-    click(&mut runtime, "reader-off");
+    pick(&mut runtime, "reader", "off");
     let settings = main_of(&runtime).read_aloud_settings();
     assert_eq!((settings.provider, &*settings.voice), (Provider::Off, ""));
 }
@@ -204,14 +205,14 @@ fn a_hosted_voice_is_chosen_only_after_the_user_has_read_where_answers_go() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Voice);
     settle(&mut runtime);
-    click(&mut runtime, "reader-xai");
+    pick(&mut runtime, "reader", "xai");
     assert_eq!(
         main_of(&runtime).read_aloud_settings().provider,
         Provider::Off
     );
     click(&mut runtime, "reader-cancel");
     assert!(runtime.find("reader-use").is_none());
-    click(&mut runtime, "reader-xai");
+    pick(&mut runtime, "reader", "xai");
     click(&mut runtime, "reader-use");
     assert_eq!(
         main_of(&runtime).read_aloud_settings().provider,
@@ -240,7 +241,7 @@ fn a_voice_is_tried_in_the_settings_and_stops_with_them() {
     // Another voice: what is heard would not be what is chosen.
     click(&mut runtime, "reader-preview");
     log(&told);
-    click(&mut runtime, "voice-bo");
+    pick(&mut runtime, "reader-voice", "bo");
     assert_eq!(log(&told), ["silent"]);
     click(&mut runtime, "reader-preview");
     log(&told);

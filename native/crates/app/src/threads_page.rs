@@ -156,6 +156,7 @@ fn effort(
         .choices
         .iter()
         .enumerate()
+        .filter(|(_, choice)| !choice.typed)
         .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
         .collect();
     let current = chosen(selection, one)

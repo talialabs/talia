@@ -196,7 +196,10 @@ fn queued_messages_are_edited_and_sent_from_the_keyboard() {
 fn the_model_the_effort_and_the_access_are_chosen_from_the_keyboard() {
     let mut runtime = scene("tools");
     let menu = |runtime: &Runtime<App>| main_of(runtime).menu();
-    let model = |runtime: &Runtime<App>| main_of(runtime).selection().cloned().expect("a model");
+    let model = |runtime: &Runtime<App>| {
+        let chosen = main_of(runtime).selection();
+        chosen.expect("a model").into_owned()
+    };
     press(&mut runtime, shift(letter('m')));
     assert_eq!(menu(&runtime), Some(Menu::Model));
     press(&mut runtime, letter('2'));

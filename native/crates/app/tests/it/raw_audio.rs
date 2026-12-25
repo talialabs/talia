@@ -71,7 +71,7 @@ impl Mic {
 /// The server's configuration, in which the open thread's model hears or does not.
 fn model_that(runtime: &mut Runtime<App>, hears: bool) {
     let main = runtime.state.main_mut().expect("the main screen");
-    let chosen = main.selection().expect("a model").clone();
+    let chosen = main.selection().expect("a model").into_owned();
     let mut config = dictation_scenes::config();
     let providers = config["providers"].as_array_mut().expect("providers");
     providers.retain(|one| one["instanceId"] != chosen.instance_id.as_str());
@@ -979,6 +979,7 @@ fn was_sent(runtime: &mut Runtime<App>, id: &str, seconds: u64) {
             author: Author::You,
             fresh: false,
             script: None,
+            switch: None,
         };
         let item = Item {
             id: "heard".into(),

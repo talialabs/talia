@@ -5,21 +5,15 @@ use rune::{
     Color, Cycle, El, InlineBox, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon,
     row, text,
 };
-use rune_kit::{Button, ButtonVariant, Dialog, TextAreaMetrics};
-use talia_native_client::dictation::{Chosen, Way};
+use rune_kit::TextAreaMetrics;
 
 use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
-use crate::settings_page::heading;
-use crate::speech_models_view;
-use crate::{
-    composer, icons, keys, quotes_view, raw_audio_view, voice_device_view, voice_keys_view,
-    voice_words_view,
-};
+use crate::{composer, icons, keys, quotes_view};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
@@ -563,157 +557,4 @@ pub fn escape_away(app: &mut App, event: &KeyEvent) -> bool {
         main.cancel_dictation();
     }
     away
-}
-
-/// The settings page "Voice".
-pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
-    let environment = main.environment.as_str();
-    let offer = main.voice_offer();
-    let chosen = main.voice_choice();
-    let ways = offer.map(|offer| offer.ways()).unwrap_or_default();
-    let unset = chosen == Chosen::Nothing;
-    let local = main.voice_is_local() && ways.contains(&Way::Server);
-    // The chosen server has no engine of its own (`chosenUnsupported`).
-    let cannot =
-        chosen == Chosen::Way(Way::Server) && offer.is_some_and(|offer| offer.engine.is_none());
-    let about = if cannot {
-        format!("{environment} can’t transcribe audio locally. Choose another destination.")
-    } else if unset && local {
-        format!("Your first dictation uses {environment}, so audio stays on this computer.")
-    } else {
-        "Where your speech is turned into text.".to_owned()
-    };
-    // What a press would do now.
-    let now = match chosen {
-        Chosen::Nothing if !local => None,
-        Chosen::Nothing => Some(Chosen::Way(Way::Server)),
-        chosen => Some(chosen),
-    };
-    let mut options = vec![option(
-        look,
-        "off",
-        "Off",
-        now == Some(Chosen::Off),
-        |app| {
-            app.choose_voice(Chosen::Off);
-        },
-    )];
-    for way in &ways {
-        let on = now == Some(Chosen::Way(*way));
-        options.push(match *way {
-            Way::Server => option(look, "server", environment, on, |app| {
-                app.choose_voice(Chosen::Way(Way::Server));
-            }),
-            Way::Cloud(provider) => {
-                let words = format!("{} via {environment}", provider.label());
-                let way = *way;
-                option(look, provider.id(), &words, on, move |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.confirm_voice(Some(way));
-                    }
-                })
-            }
-        });
-    }
-    let waiting = offer.is_none() && main.voice_problem().is_none();
-    let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
-    if let Some(Way::Cloud(provider)) = main.voice_confirming() {
-        consent(look, environment, provider, layers);
-    }
-    col()
-        .key("voice-settings")
-        .gap(10.0)
-        .child(heading(look, "Transcription"))
-        .child(
-            col()
-                .gap(3.0)
-                .child(text("Transcribe with").font(TITLE).color(look.text))
-                .child(note(about)),
-        )
-        .child(
-            col()
-                .role("radiogroup")
-                .label("Transcribe with")
-                .padding(4.0)
-                .radius(12.0)
-                .border(1.0, look.line)
-                .children(options),
-        )
-        .children(waiting.then(|| note("Loading…".to_owned())))
-        .children(speech_models_view::section(look, main, layers))
-        .children(voice_device_view::section(look, main, layers))
-        .children(voice_words_view::section(look, main, layers))
-        .children(raw_audio_view::section(look, main))
-        .children(main.voice_problem().map(|words| {
-            text(words.to_owned())
-                .role("alert")
-                .font(TINY)
-                .color(look.failed)
-                .wrap()
-        }))
-        .children(voice_keys_view::section(look, main, layers))
-}
-
-fn option(look: &Look, key: &str, words: &str, on: bool, press: impl Fn(&mut App) + 'static) -> El {
-    row()
-        .key(format!("voice:{key}"))
-        .role("radio")
-        .focusable(true)
-        .label(words.to_owned())
-        .checked(on)
-        .h(34.0)
-        .px(10.0)
-        .gap(8.0)
-        .radius(8.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(
-            text(words.to_owned())
-                .font(SMALL_MEDIUM)
-                .color(look.text)
-                .grow(1.0),
-        )
-        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-        .on_press(move |app: &mut App, _: &mut Tx| press(app))
-}
-
-/// What leaves the machine, said before anything does.
-fn consent(
-    look: &Look,
-    environment: &str,
-    provider: talia_native_client::dictation::Provider,
-    layers: &mut Vec<El>,
-) {
-    let name = provider.label();
-    let way = Way::Cloud(provider);
-    let what = voice_keys_view::disclosure(provider, environment);
-    let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Outline)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_voice(None);
-            }
-        });
-    let consent = Button::new(format!("Use {name}"))
-        .variant(ButtonVariant::Contrast)
-        .on_press(move |app: &mut App| {
-            app.choose_voice(Chosen::Way(way));
-        });
-    let footer = row()
-        .gap(8.0)
-        .justify_end()
-        .child(cancel.build(&look.kit).key("voice-cancel"))
-        .child(consent.build(&look.kit).key("voice-use"));
-    Dialog::new("voice-consent", format!("Use {name} for dictation?"))
-        .description(what)
-        .open(true)
-        .width(440.0)
-        .fit()
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.confirm_voice(None);
-            }
-        })
-        .footer(footer)
-        .build(&look.kit, layers);
 }

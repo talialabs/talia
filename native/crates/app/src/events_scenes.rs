@@ -23,6 +23,7 @@ fn sent(id: &str, run: &str, words: &str, author: Author, context: Value) -> Arc
         author,
         fresh: false,
         script: None,
+        switch: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -47,6 +48,7 @@ fn notice(id: &str, run: &str, words: &str, info: bool, count: u32) -> Arc<Item>
         count,
         title: None,
         sign_in: false,
+        asks: None,
     };
     item(id, run, Status::Done, kind)
 }

@@ -1,0 +1,832 @@
+[
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "High"
+   ],
+   "ultracode": false,
+   "detail": "High"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [
+   {
+    "id": "effort",
+    "value": "max"
+   }
+  ],
+  "said": {
+   "words": [
+    "Max"
+   ],
+   "ultracode": false,
+   "detail": "Max"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [
+   {
+    "id": "effort",
+    "value": "ultrathink"
+   }
+  ],
+  "said": {
+   "words": [
+    "High"
+   ],
+   "ultracode": false,
+   "detail": "High"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [
+   {
+    "id": "fastMode",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "High",
+    "Fast"
+   ],
+   "ultracode": false,
+   "detail": "High Fast"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [
+   {
+    "id": "ultracode",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "High"
+   ],
+   "ultracode": true,
+   "detail": "High · Ultracode"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [
+   {
+    "id": "effort",
+    "value": "low"
+   },
+   {
+    "id": "fastMode",
+    "value": true
+   },
+   {
+    "id": "ultracode",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "Low",
+    "Fast"
+   ],
+   "ultracode": true,
+   "detail": "Low Fast · Ultracode"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "effort",
+    "label": "effort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "high",
+      "label": "High",
+      "isDefault": true
+     },
+     {
+      "id": "max",
+      "label": "Max"
+     },
+     {
+      "id": "ultrathink",
+      "label": "Ultrathink"
+     }
+    ],
+    "promptInjectedValues": [
+     "ultrathink"
+    ]
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   },
+   {
+    "id": "ultracode",
+    "label": "Ultracode",
+    "type": "boolean",
+    "currentValue": false
+   }
+  ],
+  "options": [
+   {
+    "id": "effort",
+    "value": "gone"
+   }
+  ],
+  "said": {
+   "words": [
+    "High"
+   ],
+   "ultracode": false,
+   "detail": "High"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "reasoningEffort",
+    "label": "reasoningEffort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "medium",
+      "label": "Medium",
+      "isDefault": true
+     },
+     {
+      "id": "high",
+      "label": "High"
+     }
+    ]
+   },
+   {
+    "id": "serviceTier",
+    "label": "serviceTier",
+    "type": "select",
+    "options": [
+     {
+      "id": "default",
+      "label": "Default",
+      "isDefault": true
+     },
+     {
+      "id": "fast",
+      "label": "Fast"
+     },
+     {
+      "id": "ultrafast",
+      "label": "Ultrafast"
+     },
+     {
+      "id": "flex",
+      "label": "Flex"
+     }
+    ]
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "Medium"
+   ],
+   "ultracode": false,
+   "detail": "Medium"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "reasoningEffort",
+    "label": "reasoningEffort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "medium",
+      "label": "Medium",
+      "isDefault": true
+     },
+     {
+      "id": "high",
+      "label": "High"
+     }
+    ]
+   },
+   {
+    "id": "serviceTier",
+    "label": "serviceTier",
+    "type": "select",
+    "options": [
+     {
+      "id": "default",
+      "label": "Default",
+      "isDefault": true
+     },
+     {
+      "id": "fast",
+      "label": "Fast"
+     },
+     {
+      "id": "ultrafast",
+      "label": "Ultrafast"
+     },
+     {
+      "id": "flex",
+      "label": "Flex"
+     }
+    ]
+   }
+  ],
+  "options": [
+   {
+    "id": "serviceTier",
+    "value": "fast"
+   }
+  ],
+  "said": {
+   "words": [
+    "Medium",
+    "Fast"
+   ],
+   "ultracode": false,
+   "detail": "Medium Fast"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "reasoningEffort",
+    "label": "reasoningEffort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "medium",
+      "label": "Medium",
+      "isDefault": true
+     },
+     {
+      "id": "high",
+      "label": "High"
+     }
+    ]
+   },
+   {
+    "id": "serviceTier",
+    "label": "serviceTier",
+    "type": "select",
+    "options": [
+     {
+      "id": "default",
+      "label": "Default",
+      "isDefault": true
+     },
+     {
+      "id": "fast",
+      "label": "Fast"
+     },
+     {
+      "id": "ultrafast",
+      "label": "Ultrafast"
+     },
+     {
+      "id": "flex",
+      "label": "Flex"
+     }
+    ]
+   }
+  ],
+  "options": [
+   {
+    "id": "reasoningEffort",
+    "value": "high"
+   },
+   {
+    "id": "serviceTier",
+    "value": "ultrafast"
+   }
+  ],
+  "said": {
+   "words": [
+    "High",
+    "Ultrafast"
+   ],
+   "ultracode": false,
+   "detail": "High Ultrafast"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "reasoningEffort",
+    "label": "reasoningEffort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "medium",
+      "label": "Medium",
+      "isDefault": true
+     },
+     {
+      "id": "high",
+      "label": "High"
+     }
+    ]
+   },
+   {
+    "id": "serviceTier",
+    "label": "serviceTier",
+    "type": "select",
+    "options": [
+     {
+      "id": "default",
+      "label": "Default",
+      "isDefault": true
+     },
+     {
+      "id": "fast",
+      "label": "Fast"
+     },
+     {
+      "id": "ultrafast",
+      "label": "Ultrafast"
+     },
+     {
+      "id": "flex",
+      "label": "Flex"
+     }
+    ]
+   }
+  ],
+  "options": [
+   {
+    "id": "serviceTier",
+    "value": "flex"
+   }
+  ],
+  "said": {
+   "words": [
+    "Medium"
+   ],
+   "ultracode": false,
+   "detail": "Medium · Flex"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "reasoningEffort",
+    "label": "reasoningEffort",
+    "type": "select",
+    "options": [
+     {
+      "id": "low",
+      "label": "Low"
+     },
+     {
+      "id": "medium",
+      "label": "Medium",
+      "isDefault": true
+     }
+    ],
+    "currentValue": "low"
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "Low"
+   ],
+   "ultracode": false,
+   "detail": "Low"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "Normal"
+   ],
+   "ultracode": false,
+   "detail": "Normal"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   }
+  ],
+  "options": [
+   {
+    "id": "fastMode",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "Fast"
+   ],
+   "ultracode": false,
+   "detail": "Fast"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "thinking",
+    "label": "Thinking",
+    "type": "boolean"
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "Thinking Off"
+   ],
+   "ultracode": false,
+   "detail": "Thinking Off"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "thinking",
+    "label": "Thinking",
+    "type": "boolean"
+   },
+   {
+    "id": "fastMode",
+    "label": "Fast Mode",
+    "type": "boolean"
+   }
+  ],
+  "options": [
+   {
+    "id": "thinking",
+    "value": true
+   },
+   {
+    "id": "fastMode",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "Thinking On",
+    "Fast"
+   ],
+   "ultracode": false,
+   "detail": "Thinking On · Fast"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "depth",
+    "label": "depth",
+    "type": "select",
+    "options": [
+     {
+      "id": "one",
+      "label": "One",
+      "isDefault": true
+     },
+     {
+      "id": "two",
+      "label": "Two"
+     }
+    ],
+    "role": "reasoning"
+   },
+   {
+    "id": "agent",
+    "label": "agent",
+    "type": "select",
+    "options": [
+     {
+      "id": "build",
+      "label": "Build",
+      "isDefault": true
+     },
+     {
+      "id": "review",
+      "label": "Review"
+     }
+    ]
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "One"
+   ],
+   "ultracode": false,
+   "detail": "One"
+  }
+ },
+ {
+  "descriptors": [
+   {
+    "id": "agent",
+    "label": "agent",
+    "type": "select",
+    "options": [
+     {
+      "id": "build",
+      "label": "Build",
+      "isDefault": true
+     },
+     {
+      "id": "review",
+      "label": "Review"
+     }
+    ]
+   }
+  ],
+  "options": [],
+  "said": {
+   "words": [
+    "Options"
+   ],
+   "ultracode": false,
+   "detail": "Options"
+  }
+ },
+ {
+  "descriptors": [],
+  "options": [],
+  "said": null
+ }
+]

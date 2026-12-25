@@ -114,6 +114,7 @@ fn command(id: &str, command: &str) -> Arc<Item> {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        found: Vec::new(),
         own: None,
         other: None,
     };
@@ -261,6 +262,7 @@ fn user() -> Kind {
         author: talia_native_client::events::Author::You,
         fresh: false,
         script: None,
+        switch: None,
     }
 }
 

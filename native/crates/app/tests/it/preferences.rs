@@ -82,6 +82,10 @@ fn every_row_drawn_here_is_found_and_gone_to() {
         (
             "voice-device",
             &[
+                "voice-transcription-destination",
+                // Of a server's own engine, which nothing goes to here.
+                "speech-models",
+                "transcription-test",
                 "dictation-shortcut-mode",
                 "speech-language",
                 "speech-dictionary",
@@ -96,6 +100,17 @@ fn every_row_drawn_here_is_found_and_gone_to() {
             "voice-cleanup",
             &["speech-post-processing-model", "speech-correction-word"],
         ),
+        (
+            "speech-models",
+            &[
+                "speech-models",
+                "speech-hardware",
+                "speech-streaming",
+                "transcription-test",
+            ],
+        ),
+        // Its "Advanced" is folded there.
+        ("voice-settings", &["remove-filler-words"]),
         ("read-aloud-settings", &["read-aloud"]),
     ];
     // All that is wrong at once: each case stands for itself.

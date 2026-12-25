@@ -8,6 +8,7 @@ use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::turn_fold::Trouble;
 use talia_native_client::timeline::{Calls, Folds, rows_folded};
+use talia_native_client::wire::ModelSwitch;
 
 /// Where a thread is at work.
 pub(crate) fn place(row: &ThreadRow) -> Place<'_> {
@@ -123,14 +124,15 @@ impl Main {
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
-            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
             Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
             Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
-            Kind::User { .. } => {
+            Kind::User { switch, .. } => {
+                aside.switch = self.switched(switch.as_deref());
                 aside.rewind = self.rewind_button(&item.id);
                 aside.opening = self.opening_of(item);
             }
-            Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
+            Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
@@ -162,6 +164,11 @@ impl Main {
         aside
     }
 
+    /// What a message changed about how the thread runs, as it is named now.
+    pub(super) fn switched(&self, switch: Option<&ModelSwitch>) -> Option<model_switch::Note> {
+        model_switch::note(self.catalog(), switch?)
+    }
+
     /// How many of this thread's subagents wait for an approval.
     pub(super) fn approvals_below(&self, thread: &ThreadView) -> usize {
         let below = self.asking_subagents(thread);
@@ -188,6 +195,15 @@ impl Main {
         };
         let children = thread.items.iter().filter_map(child);
         children.filter(asks).collect()
+    }
+
+    /// What the row of a subagent says beside what is in it: one it started, or one that ended.
+    pub(super) fn agent_told(&self, item: &Item) -> Option<subagent::Told> {
+        match &item.kind {
+            Kind::Agent(agent) => Some(self.told(agent)),
+            Kind::Wake(wake) => wake.report.as_ref().map(|report| self.told(&report.agent)),
+            _ => None,
+        }
     }
 
     fn told(&self, agent: &Agent) -> subagent::Told {

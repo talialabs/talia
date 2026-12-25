@@ -136,6 +136,7 @@ fn row_of(view: &mut ThreadView, id: &str, message: &Outgoing) {
         author: Default::default(),
         fresh: false,
         script: None,
+        switch: None,
     };
     let mut items = view.items.to_vec();
     items.push(Arc::new(Item {

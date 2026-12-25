@@ -86,10 +86,16 @@ What `native/` does with a thread. The layout of the workspace is in
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
-  makes. `native/vendor/rune-host` is Rune's crate with that one condition
-  repaired, put in its place by `[patch]`; its README says when to delete it.
+  makes. `native/vendor/rune-host` is Rune's crate with that condition
+  repaired (and libXau's buffer, below), put in its place by `[patch]`; its README says when to delete it.
   That a covered window rests was seen on the Mac and on X. That an uncovered
   one draws at once, in the new fonts, was seen on X only: the Mac half is open.
+- On Linux a start without `XAUTHORITY` could die after about 200 ms (`malloc_consolidate():
+  unaligned fastbin chunk detected`, 27 of 100 in one container). The accessibility bus only
+  changed the timing. libXau keeps the name `$HOME/.Xauthority` in one buffer without a lock, and
+  Rune's main thread and its GPU prewarm connect to X at the same moment. `main` now puts that name
+  into the environment before the first thread, and libXau uses no buffer
+  (`native/vendor/rune-host/src/platform/xauthority.rs`). What the app starts inherits the variable.
 
 ## Keys and the menu bar
 
@@ -644,8 +650,18 @@ task).
   gives its words back and is said to be unknown; so is a message whose last
   step had gone. A read whose answer changes something (before a deletion,
   before a branch is checked out) is asked once.
-- The access and model chosen in the field stay chosen until the thread's row
-  has them.
+- The access chosen in the field goes with the next message and stays chosen until
+  the thread's row has it. A model or effort of the thread's own account is the
+  thread's at once (`thread.model-selection.set`, `field.rs`: `Save`), so every
+  window sees it; the choice then gives way to the row once the list is as far as the
+  answer's place, and a change made in another window shows. One that was not saved is
+  said and goes with the next message, as does a model of another account. Every
+  message names its model, as the web app's do: a queued one that names none would
+  run on what is chosen after it.
+- A thread's model that its account no longer lists is replaced by the account's default
+  (`Catalog::taken`), without the old one's options: shown, and sent with the next message.
+  Codex, OpenCode and the others that find their models while they run keep it, and so does an
+  account that is off or lists nothing.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -1756,6 +1772,12 @@ counted from its lines, not measured (scene `usage-pointed`).
   elsewhere it starts on the machine it was written for, if that one may be
   taken: to move it would take the keyboard from whoever works beside it. One
   whose new thread is in no pane any more is let go, and says so.
+- A new thread that load moves runs with what was shown before the move: its
+  model with every option, and its access (`threads::Brought`). A machine is
+  taken for it only if it has the account and the model; the web app looks at the
+  account alone and starts with another model where that one is missing. After
+  "Run on" by hand the other machine says its own model, unless one was picked,
+  and the access stays, as in the web app (`seedDraftModelSelection`).
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -3193,6 +3215,20 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - Missing: the "+" of the rail and the entries that set a provider up, models
   found in a workspace, the numbers beside the rows, telling apart two equal
   initials.
+
+- No line is marked when the list opens or its tab changes, so Return changes nothing; an
+  arrow, a search or the pointer marks one, and the pointer takes its mark with it.
+- A level that works by a word in the prompt (Ultrathink) is in no list, and one that was
+  saved counts as the default (`Choice::typed`).
+- The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
+  hint says all of it. Its words are refurnish's: "Normal" for a model at its usual speed that has
+  no level, "Options" for one that has only options of other kinds.
+- A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
+- Under a message that went to another model, account or effort stands from what to what
+  (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
+  into that line too; here it keeps its own row. A thread of another machine does not show it.
+- Missing: the options last used with a model, which the web app gives a newly picked one, and
+  the button's "Ultrathink" while the word stands in the prompt.
 
 ### One message to several models
 
@@ -4930,13 +4966,33 @@ once (`filesystem.getMetadata`), and once more on a new connection. While the fo
 its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
 sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
 
-- Missing: the web app's other ways out, "Choose folder" or "Change project folder" and "Continue without project" (layers-33, second part).
+- The other ways out, where the thread can be moved (`Main::may_change_folder`): "Change project folder", or "Choose folder" for a
+  thread in a worktree or without a project, opens the folder browser of "Add project" as a step of its own
+  (`Step::Workspace`); "Continue without project" asks in the dialog of "Move to project" (`Move.scratch`). Both send
+  `threads.moveWorkspace`. The strip goes by itself: the run then speaks of a folder that is not the thread's.
+- Different: the path has a line of its own above the three buttons, which wrap; the web app folds two of them into a menu.
 - Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
   the goal line and an embedded app's message are sent too.
 - Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
   (Return and the question's own buttons answer). A thread opened only after a new connection keeps the last answer until
   "Check again".
 - Different: once the folder is there again the failed run's strip with "Retry" comes back. The web app hides that error.
+
+## What went wrong has a way on
+
+- A provider's raw error (JSON of an API or a gateway) is its sentence, what one can do, "Show details" and "Copy error"
+  (`client/src/readable_error.rs`, against `tests/upstream/readable_error.mjs`; `readable_error_view.rs`), on the error's row
+  and on the line of a folded turn.
+- The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"
+  (a server of the agent's own) or "Don't ask again" (one talia gives it, if the server knows that setting).
+  It stays in sight when its turn folds, in every way of folding; other notices of the kind fold with the work.
+- A search of the web opens to what it found; a page that could not be fetched is stored as one result whose snippet is the
+  reason. A failed search of files opens to its reason too.
+- The line of a subagent that has ended is drawn as a subagent's own (`thread::agent::Report`): first words, model and
+  effort, how it ended and when. Without a record of it the plain line stays.
+- A subagent the list does not have opens beside the thread (`Main::open_subagent`). Only the innermost cause of the server's
+  refusal tells a thread that is gone from one that could not be read (`rpc.rs::of_no_thread`); a thread that is gone has no
+  field.
 
 ## Lines of work in the conversation
 

@@ -1,10 +1,11 @@
 //! The open list of models: a search, the favourites and the providers in a rail beside it, and
 //! the lines of the tab that is shown.
 
-use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, Mods, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::model_list::{Entry, Line, Listed};
 
+use crate::app::model_picker::takes;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
@@ -30,7 +31,7 @@ fn row_key(main: &Main, instance: &str, slug: &str) -> String {
 
 /// The key of the line the keys are at.
 fn key_at(main: &Main) -> Option<String> {
-    let at = main.model_at();
+    let at = main.model_at()?;
     let lines = main.model_lines();
     let taken = lines.iter().filter_map(|line| match line {
         Line::Model { entry, model, .. } => Some(row_key(main, &entry.instance, &model.slug)),
@@ -492,7 +493,10 @@ fn lines(look: &Look, main: &Main) -> El {
     let mut rows = Vec::new();
     // The models are numbered from the top, as `jump_model` counts them.
     let mut number = 0;
+    let mut place = 0;
     for line in main.model_lines() {
+        let here = takes(&line).then_some(place);
+        place += usize::from(here.is_some());
         let (key, el) = match line {
             Line::Model {
                 entry,
@@ -532,10 +536,17 @@ fn lines(look: &Look, main: &Main) -> El {
                 (key.clone(), group(look, &key, name, Some(&words), open))
             }
         };
+        // The pointer marks what it moves over, so that the line that is lit is the one Return
+        // takes.
+        let el = el.on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
+            if let Some(main) = app.main_mut().filter(|_| here.is_some()) {
+                main.point_model(here);
+            }
+        });
         rows.push(if at.as_ref() == Some(&key) {
             el.fill(look.hover)
         } else {
-            el.hover_fill(look.hover)
+            el
         });
     }
     if rows.is_empty() && setups(main).is_empty() {
@@ -550,6 +561,11 @@ fn lines(look: &Look, main: &Main) -> El {
     }
     col()
         .key("model-lines")
+        .on_hover_change(|app: &mut App, inside: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut().filter(|_| !inside) {
+                main.point_model(None);
+            }
+        })
         .grow(1.0)
         .min_w(0.0)
         .h(HEIGHT)
