@@ -5096,8 +5096,10 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
 `timeline::Folds` says how work is folded, from two switches of this device:
 
 - `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
-  has one line with the whole time where it began, however often it was steered. The answers before each
-  steer stay in sight under it; a steer that directly follows the closed line goes above it (refurnish).
+  has one line with the whole time where it began, however often it was steered. What was
+  said before a steer folds with the work, unless it was an answer: 120 characters or more and no narration, or a
+  question was asked after it (refurnish's `selectRetainedTurnFoldAssistantIds`; `retained` in `turn_fold.rs`,
+  compared in `fold_replies.mjs`). A steer that directly follows the closed line goes above it (refurnish).
 - With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
   app has it by default.
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.

@@ -402,7 +402,8 @@ struct Turn<'a> {
 struct Turns<'a> {
     turns: Vec<Turn<'a>>,
     latest_boundary: Option<usize>,
-    /// The last reply before a word sent into the turn, which stays in sight.
+    /// The last reply before a word sent into the turn, which "Fold each turn's work" keeps in
+    /// sight.
     steer_replies: HashSet<usize>,
     /// Wakes whose result the turn they joined shows already.
     completed: HashSet<usize>,
@@ -481,6 +482,17 @@ pub fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
     found
 }
 
+/// Gives each of `items` the run of the turn it stands in ([`elsewhere`]).
+pub(super) fn stand(items: &mut [Arc<Item>], elsewhere: &HashMap<&str, Option<&str>>) {
+    for item in items {
+        if let Some(run) = elsewhere.get(item.id.as_str())
+            && item.run.as_deref() != *run
+        {
+            Arc::make_mut(item).run = run.map(str::to_owned);
+        }
+    }
+}
+
 /// The run of the turn that `item` stands in ([`elsewhere`]).
 #[must_use]
 #[expect(clippy::implicit_hasher, reason = "there is one map")]
@@ -522,7 +534,7 @@ impl Launched<'_> {
 
 /// `separate` are the runs whose wakes stand on their own: the running one, and the latest
 /// unless it completed (`separateSubagentWakeRunIds`). None: every wake does, also one that a fork
-/// inherited, and every last word before one sent in is kept, whatever the provider calls it.
+/// inherited.
 fn turns<'a>(
     shown: &'a [Arc<Item>],
     stamps: &Stamps,
@@ -623,7 +635,7 @@ fn turns<'a>(
         // Narration, and what was superseded, is no answer to keep for a word sent in.
         if matches!(item.kind, Kind::Assistant { .. }) {
             let at = stamp(stamps, item);
-            if separate.is_none() || at.phase != Phase::Commentary && at.attempt.is_none() {
+            if at.phase != Phase::Commentary && at.attempt.is_none() {
                 last_reply = Some(index);
             }
         }
@@ -702,6 +714,11 @@ fn tool_name(item: &Item) -> Option<&str> {
 
 fn said<'a>(stamps: &Stamps, index: usize, item: &'a Item) -> Said<'a> {
     match &item.kind {
+        // An empty reply says nothing (`isBlankSettledReply`).
+        Kind::Assistant {
+            text,
+            streaming: false,
+        } if text.trim().is_empty() => Said::Reasoning,
         Kind::Assistant { text, .. } => {
             let at = stamp(stamps, item);
             match at.aside {
@@ -812,8 +829,9 @@ fn told<'a>(turn: &Turn, mut of: impl FnMut(usize) -> Said<'a>) -> Vec<Said<'a>>
 
 /// The replies a closed turn shows besides its last one (`selectRetainedTurnFoldAssistantIds`):
 /// the one before an answered question, the one a word sent in answered, and an answer that a
-/// short sign-off followed.
-fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
+/// short sign-off followed. Only with `all`, for "Fold each turn's work", may a step stand between
+/// that answer and the sign-off: the `refurnish` fork, which the other way follows, has none there.
+fn retained(entries: &[Said], kept: &mut HashSet<usize>, all: bool) {
     let asks = |entry: &Said, of: &LazyLock<Option<Regex>>| matches!(entry, Said::Work(Some(name)) if matches(of, name));
     for (at, entry) in entries.iter().enumerate() {
         match entry {
@@ -879,7 +897,7 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
         }
         Said::Work(_) => {
             steps += 1;
-            steps <= 1
+            all && steps <= 1
         }
         _ => false,
     });
@@ -1042,7 +1060,7 @@ fn fold_of(
     let (mut failure, mut notice, mut reset) = (None, None, None);
     for (position, &at) in turn.entries.iter().enumerate() {
         let item = &shown[at];
-        if Some(at) == turn.reply || turns.steer_replies.contains(&at) {
+        if Some(at) == turn.reply || (all && turns.steer_replies.contains(&at)) {
             continue;
         }
         // Else the rows that say how it ended stay, and the line only names it.
@@ -1292,19 +1310,28 @@ pub(super) fn rows(
             .map(|(at, item)| (item.id.as_str(), at))
             .collect();
         let mut kept = HashSet::new();
-        for turn in &found.turns {
-            let entries = told(turn, |at| said(&thread.stamps, at, &shown[at]));
-            retained(&entries, &mut kept);
+        let hides = shown.len() != thread.items.len();
+        // The way of `refurnish` goes by the whole turn alone.
+        if all || !hides {
+            for turn in &found.turns {
+                let entries = told(turn, |at| said(&thread.stamps, at, &shown[at]));
+                retained(&entries, &mut kept, all);
+            }
         }
-        if shown.len() != thread.items.len() {
-            let whole = turns(&thread.items, &thread.stamps, separate.as_ref());
+        if hides {
+            let mut items = thread.items.to_vec();
+            if !all {
+                items = super::without_delegation_rows(items);
+                stand(&mut items, &elsewhere(thread));
+            }
+            let whole = turns(&items, &thread.stamps, separate.as_ref());
             for turn in &whole.turns {
                 let entries = told(turn, |at| {
-                    let item = &thread.items[at];
+                    let item = &items[at];
                     let known = index.get(item.id.as_str()).copied();
                     said(&thread.stamps, known.unwrap_or(usize::MAX), item)
                 });
-                retained(&entries, &mut kept);
+                retained(&entries, &mut kept, all);
             }
         }
         kept.extend(attempts::answers(thread, shown));
@@ -1662,6 +1689,40 @@ mod tests {
                     "{}: {word}",
                     case["name"].as_str().unwrap()
                 );
+            }
+        }
+    }
+
+    /// Which replies stay beside the one line of a finished turn, and where the words sent into it
+    /// stand, over the threads of `fold_replies.mjs`.
+    #[test]
+    fn a_finished_turn_keeps_the_replies_that_refurnish_keeps() {
+        let cases = include_str!("../../tests/upstream/expected/fold_replies.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        assert!(cases.len() >= 40, "{}", cases.len());
+        for case in &cases {
+            let view = thread(case);
+            let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
+            let mut open: HashSet<String> = groups.collect();
+            for (word, calls) in [
+                ("rows", Calls::All),
+                ("hideSuccessful", Calls::HideSuccessful),
+                ("hideAll", Calls::HideAll),
+                ("pressed", Calls::All),
+            ] {
+                if word == "pressed" {
+                    open.insert(key_of("r1"));
+                }
+                let folds = Folds::Turns;
+                let rows = rows_folded(&view, &open, false, &HashSet::new(), calls, folds);
+                let told: Vec<&str> = { rows.iter() }
+                    .filter_map(|row| match row {
+                        Row::Fold { label, .. } => Some(label.as_str()),
+                        Row::Item(item) | Row::Answer(item) | Row::Member(item) => Some(&item.id),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(json!(told), case[word], "{}: {word}", case["name"]);
             }
         }
     }

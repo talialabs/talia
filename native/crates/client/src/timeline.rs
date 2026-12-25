@@ -413,6 +413,24 @@ pub(crate) fn without_delegation_rows(mut items: Vec<Arc<Item>>) -> Vec<Arc<Item
     items
 }
 
+fn is_empty_reply(item: &Item) -> bool {
+    matches!(&item.kind, Kind::Assistant { text, streaming: false } if text.trim().is_empty())
+}
+
+/// An empty reply says nothing once its turn has a real one (`withoutSupersededBlankReplies`).
+fn without_empty_replies(items: &mut Vec<Arc<Item>>) {
+    if !items.iter().any(|item| is_empty_reply(item)) {
+        return;
+    }
+    let answered: HashSet<String> = { items.iter() }
+        .filter(|item| matches!(item.kind, Kind::Assistant { .. }) && !is_empty_reply(item))
+        .filter_map(|item| item.run.clone())
+        .collect();
+    items.retain(|item| {
+        !is_empty_reply(item) || !{ item.run.as_ref() }.is_some_and(|run| answered.contains(run))
+    });
+}
+
 /// The last reply of each turn that no longer runs, and the first reply to a message sent into a
 /// running turn when the turn said more after it (`deriveInFlightSteerAnswerIds`).
 fn final_answers(thread: &ThreadView) -> HashSet<&str> {
@@ -516,12 +534,9 @@ pub fn rows_folded(
 ) -> Vec<Row> {
     let elsewhere = turn_fold::elsewhere(thread);
     let mut shown = without_delegation_rows(shown_items(thread, calls, asking));
-    for item in &mut shown {
-        if let Some(run) = elsewhere.get(item.id.as_str())
-            && item.run.as_deref() != *run
-        {
-            Arc::make_mut(item).run = run.map(str::to_owned);
-        }
+    turn_fold::stand(&mut shown, &elsewhere);
+    if folds == Folds::Turns {
+        without_empty_replies(&mut shown);
     }
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
@@ -1679,15 +1694,7 @@ mod tests {
         let mut thread = thread(items, &[("a", RunStatus::Completed)]);
         assert_eq!(
             by_turn(&thread, &[]),
-            [
-                "ask",
-                "Worked for 1.6s",
-                "so far",
-                "also",
-                "better",
-                "and",
-                "answer"
-            ]
+            ["ask", "also", "and", "Worked for 1.6s", "answer"]
         );
         // Opened, all of the turn stands under its line as it came.
         assert_eq!(
@@ -1711,7 +1718,7 @@ mod tests {
         (newer.id, newer.status) = ("b".into(), RunStatus::Running);
         runs.push(newer);
         thread.runs = runs.into();
-        assert_eq!(by_turn(&thread, &[])[1], "You stopped after 2s");
+        assert_eq!(by_turn(&thread, &[])[3], "You stopped after 2s");
     }
 
     /// Another agent took over with the second message, whose turn was stopped.
@@ -1800,11 +1807,11 @@ mod tests {
         let done = RunStatus::Completed;
         let thread = thread(items, &[("a", done), ("b", done)]);
         let rows = by_turn(&thread, &[]);
-        for key in ["waits", "broke", "one", "so far", "also", "answer"] {
+        for key in ["waits", "broke", "one", "also", "answer"] {
             assert!(rows.iter().any(|row| row == key), "no {key} in {rows:?}");
         }
         assert!(
-            !rows.iter().any(|row| row == "tool" || row == "more"),
+            !(rows.iter()).any(|row| ["tool", "so far", "more"].contains(&&**row)),
             "{rows:?}"
         );
         // What was only an answer has nothing to open, and no line.
@@ -1932,14 +1939,14 @@ mod tests {
         ];
         let runs = [("a", RunStatus::Held), ("b", RunStatus::Completed)];
         let rows = by_turn(&thread(items, &runs), &[]);
-        assert_eq!(rows[..2], ["never", "ask"]);
-        assert!(rows[2].starts_with("Worked for"), "{rows:?}");
-        assert_eq!(rows[3..], ["so far", "also", "answer"]);
+        assert_eq!(rows[..3], ["never", "ask", "also"]);
+        assert!(rows[3].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows[4..], ["answer"]);
     }
 
     /// What one line for each finished turn must not take: each of these had a row before.
     #[test]
-    fn one_line_for_a_turn_keeps_made_threads_inherited_wakes_and_every_last_word() {
+    fn one_line_for_a_turn_keeps_made_threads_and_inherited_wakes() {
         let made = |id: &str| {
             let kind = Kind::Created {
                 thread: "other".into(),
@@ -2000,24 +2007,6 @@ mod tests {
         assert!(rows.iter().any(|row| row == "wake"), "{rows:?}");
         let lines = rows.iter().filter(|row| row.starts_with("Worked"));
         assert_eq!(lines.count(), 2, "{rows:?}");
-
-        // The provider calls what it says before a word sent in a commentary.
-        let items = vec![
-            user("ask", "a"),
-            tool("tool", "a"),
-            answer("so far", "a"),
-            user("also", "a"),
-            tool("more", "a"),
-            answer("answer", "a"),
-        ];
-        let mut steered = thread(items, &[("a", done)]);
-        let stamp = times::Stamp {
-            phase: times::Phase::Commentary,
-            ..Default::default()
-        };
-        steered.stamps = Arc::new(times::Stamps::from([(Arc::from("so far"), stamp)]));
-        let rows = by_turn(&steered, &[]);
-        assert_eq!(rows[2..], ["so far", "also", "answer"]);
 
         // A word sent in before anything was said goes above the closed line.
         let items = vec![

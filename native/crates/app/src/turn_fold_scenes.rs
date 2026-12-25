@@ -109,7 +109,8 @@ fn steered(app: &mut App, dark: bool, open: &str) {
         command("colours", "make colours", 50, 48),
         says(
             "coloured",
-            "The chart now uses the map's blue, and the chart tests pass.",
+            "The chart now uses the map's blue, on the forecast page and on the page of each town. \
+             The key beside it has the same blue, and the chart tests pass.",
             47,
         ),
         steer("legend", "And keep the legend under the chart.", 46),
