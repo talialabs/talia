@@ -506,6 +506,9 @@ fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
         runtime.find("pull-behind").is_none()
     });
 
+    if real.runtime.find("pull-auto").is_none() {
+        real.press("pull-more-actions");
+    }
     real.twice("pull-auto");
     let sent = real.sent("EnablePullRequestAutoMerge");
     assert_eq!(
@@ -513,6 +516,7 @@ fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
         json!({"mergeMethod": "SQUASH", "pullRequestId": "PR_7",
             "expectedHeadOid": "1".repeat(40)})
     );
+    real.press("pull-more-actions");
     real.sees("pull-auto-off");
     real.end();
 }

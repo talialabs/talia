@@ -107,6 +107,7 @@ const SCROLL: &str = "pull-timeline-scroll";
 /// The rows in what scrolls them, which is where it was left when the tab comes back.
 fn kept(main: &Main, body: El) -> El {
     let pane = main.pane();
+    let key = crate::pull_head_view::scrolled(main, SCROLL);
     let scroller = col()
         .key(SCROLL)
         .grow(1.0)
@@ -119,7 +120,7 @@ fn kept(main: &Main, body: El) -> El {
         .on_mount(move |app: &mut App, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {
                 if let Some(down) = app.main().and_then(Main::pull_timeline_scrolled) {
-                    tx.scroll_to_y(SCROLL, down);
+                    tx.scroll_to_y(key.clone(), down);
                 }
             });
         })

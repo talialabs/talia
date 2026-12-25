@@ -172,7 +172,9 @@ pub(crate) fn auto_merge(
         "Couldn't check stack membership"
     });
     let enabling = running == Some("enable-auto-merge");
-    if !off && !enabling && (stacked || detail.head_sha.is_none() || !may("enable-auto-merge")) {
+    // A draft and one with conflicts have no way of being merged yet.
+    let no_way = detail.head_sha.is_none() || main.merge_method().is_none();
+    if !off && !enabling && (stacked || no_way || !may("enable-auto-merge")) {
         return Ok(None);
     }
     let Some(key) = main.pull_key() else {

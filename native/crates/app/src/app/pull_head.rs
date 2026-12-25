@@ -1,6 +1,6 @@
-//! What the header of a pull request's page keeps: whether it is scrolled out of sight, the
-//! threads the request is linked from, "Approve" at its top, the switch for maintainer edits, and
-//! what its menu does with a thread: "Fix findings" and the checkouts.
+//! What the header of a pull request's page keeps: whether it is short, the threads the request is
+//! linked from, "Approve", the switch for maintainer edits, and what its menu does with a thread:
+//! "Fix findings" and the checkouts.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -34,8 +34,8 @@ const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 pub struct State {
     /// The pages whose header is short, by the tab that was scrolled.
     folded: HashSet<(String, Tab)>,
-    /// How tall the whole header was drawn last.
-    tall: f32,
+    /// By page: how tall the whole header was drawn last.
+    tall: HashMap<String, f32>,
     /// The page whose list of ways to check it out is open.
     checkout: Option<String>,
     /// By page.
@@ -153,8 +153,8 @@ impl Main {
     }
 
     /// How tall the whole header is.
-    pub(crate) fn note_pull_head(&mut self, tall: f32) {
-        self.pull_head.tall = tall;
+    pub(crate) fn note_pull_head(&mut self, page: &str, tall: f32) {
+        self.pull_head.tall.insert(page.to_owned(), tall);
     }
 
     /// What is under the tabs was scrolled `down`: the header becomes short once it would be out
@@ -175,7 +175,7 @@ impl Main {
             }
             return None;
         }
-        let tall = self.pull_head.tall;
+        let tall = *self.pull_head.tall.get(page)?;
         if tall <= short || down <= tall + 32.0 || self.pull_field(Part::Title).is_some() {
             return None;
         }
