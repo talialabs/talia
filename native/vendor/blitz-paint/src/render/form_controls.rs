@@ -35,6 +35,14 @@ impl ElementCx<'_, '_> {
         self.style.slow_clone_appearance() == Appearance::None
     }
 
+    /// Whether browsers draw this control without the box its styles say.
+    pub(super) fn has_no_box(&self) -> bool {
+        self.element.name.local == local_name!("input")
+            && (self.element.is_range_input()
+                || matches!(self.node.attr(local_name!("type")), Some("checkbox" | "radio")))
+            && !self.is_bare()
+    }
+
     /// The scheme the element is in.
     pub(super) fn color_scheme(&self) -> ColorScheme {
         let schemes = self.style.slow_clone_color_scheme().raw_bits();
@@ -52,12 +60,11 @@ impl ElementCx<'_, '_> {
         let is_button = match &*self.element.name.local {
             "input" | "button" | "textarea" if self.is_bare() => return false,
             "button" => true,
-            "input" => match self.node.attr(local_name!("type")) {
-                Some("submit" | "reset" | "button") => true,
-                Some("checkbox" | "radio") => return true,
-                _ if self.element.is_range_input() => return true,
-                _ => false,
-            },
+            "input" if self.has_no_box() => return true,
+            "input" => matches!(
+                self.node.attr(local_name!("type")),
+                Some("submit" | "reset" | "button")
+            ),
             "textarea" => false,
             _ => return false,
         };
@@ -172,7 +179,9 @@ impl ElementCx<'_, '_> {
             ColorScheme::Dark => (DARK, DARK.inside, ColorScheme::Light, LIGHT, light),
             ColorScheme::Light => (LIGHT, light, ColorScheme::Dark, DARK, DARK.inside),
         };
-        let Some(accent) = self.context.dom.accent_color(&self.style) else {
+        let is_disabled = self.node.attr(local_name!("disabled")).is_some();
+        let accent = self.context.dom.accent_color(&self.style);
+        let Some(accent) = accent.filter(|_| !is_disabled) else {
             return (own, colors);
         };
         let accent = Color::new([accent[0], accent[1], accent[2], 1.0]);
@@ -237,14 +246,14 @@ impl ElementCx<'_, '_> {
             middle + high,
         );
         self.fill_control(scene, &RoundedRect::from_rect(bar, high), track);
-        let edges = RoundedRect::from_rect(bar.inset(-line / 2.0), high - line / 2.0);
-        self.stroke_control(scene, &edges, line, edge);
         let (filled, ends) = if is_rtl {
             (Rect { x0: at, ..bar }, RoundedRectRadii::new(0.0, high, high, 0.0))
         } else {
             (Rect { x1: at, ..bar }, RoundedRectRadii::new(high, 0.0, 0.0, high))
         };
         self.fill_control(scene, &RoundedRect::from_rect(filled, ends), accent);
+        let edges = RoundedRect::from_rect(bar.inset(-line / 2.0), high - line / 2.0);
+        self.stroke_control(scene, &edges, line, edge);
         for value in self.range_marks().filter(|value| range.has(*value)) {
             let left = (place(range.ratio_of(value)) - self.scale / 2.0).round();
             let top = (middle + 7.0 * self.scale).floor();
