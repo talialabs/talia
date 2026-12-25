@@ -302,7 +302,9 @@ list or a quote are dropped; the chip of a pasted key takes no press.
 A file link named by its file, and `$name` of a skill the thread's provider has,
 are chips (`client/src/sent/mentions.rs`); the words stay as typed otherwise. A
 file chip wears the file's sign and opens it; a skill chip shows what the skill is
-for. A message with a `$` asks for the folder's skills. Two files of one name in a
+for. A message with a `$` asks for the folder's skills, and its row is drawn anew when they come
+(`told_events`, `Main::scanned`); asked before there is a connection, they are asked for again with
+it. Two files of one name in a
 message are told apart by their folders (`file_link::parent_suffixes`).
 
 ## The terminal
@@ -1589,6 +1591,12 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 - `@` offers the provider's models first (`model_mentions.mjs`), then threads,
   machines (paired ones and those this server links), files and projects.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
+- A thread in these lists says "Thread", "Thread on <machine>" or "Side chat" and no age, and
+  commands and skills have no sign, as in refurnish. The chosen row is brought into sight
+  whenever it or the rows change (`mentions.rs`), so an answer that comes late hides nothing.
+- The four lists also open in the field of a side chat, a subagent or a thread beside a workflow,
+  with what that thread's folder and provider have (`Mentions::beside`). `/fork`, `/clear`,
+  `/secret` and `/usage-limits` act on the open thread and its field, so they are missing there.
 - Differs from the web app: a model is written as words, with no chip; a model
   that is chosen but hidden is not offered; a transcript's items are written as
   the server sent them (the web app writes them again from its schema); a new

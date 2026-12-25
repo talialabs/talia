@@ -117,12 +117,12 @@ impl Main {
         if let Row::Answer(item) | Row::Meta { item, .. } = row {
             aside.fork = self.fork_button(item);
             aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
-            aside.events = self.told_events(item);
+            aside.events = self.told_events(item, None);
         }
         let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
         };
-        aside.events = self.told_events(item);
+        aside.events = self.told_events(item, None);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
