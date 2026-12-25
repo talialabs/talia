@@ -37,11 +37,11 @@ Compare against upstream, not against your own reading: run upstream's own code 
 One change, one branch, one pull request. You take it all the way yourself.
 
 1. **Branch** from the newest `origin/main`, in your own worktree.
-2. **Write it.** Here: `cargo fmt`, clippy of the crate you work on, and the one test you are working on, each through `scripts/heavy`. All other tests run on GitHub.
+2. **Write it.** Here: `cargo fmt`, clippy of the crate you work on, the one test you are working on, and `cargo test -p talia-source-rules --test it`, each through `scripts/heavy`. All other tests run on GitHub.
 3. **Open the pull request** when it compiles and lint is clean: `gh pr create`. The title is what a person gets, in plain words, as `fix(native): a sent message shows at once`; it goes into the list of what is new. The body says the problem, the change, and how you know that it works. Add no reviewers.
 4. **CI starts by itself.** At the same time, one round of review by an agent that did not write it (the skill `sol-loop`). A second short round only when the first found a real bug and its repair changed behaviour; up to three for sign-in and secrets, deleting data, the updater and signing, and what agents may do. Small remarks never cause a round. Notes alone need no review.
 5. **Wait without waiting:** `watch_pull_request`, then end your turn. No loops, no `sleep`. T3 Code wakes you.
-6. **Merge it yourself:** `gh pr merge --squash --delete-branch`, when `Check` is green, the review is fine, and no test in `Tests` is red because of you. A test that is as red on `main` does not hold you up; say so in the pull request. Bring in `main` only when GitHub says there is a conflict.
+6. **Merge it yourself:** `gh pr merge <number> -R talialabs/talia --squash --delete-branch`, when `Check` is green, the review is fine, and no test in `Tests` is red because of you. A test that is as red on `main` does not hold you up; say so in the pull request. Bring in `main` only when GitHub says there is a conflict.
 
 Merge small and early: a finished part goes in before you begin the next one. Do not run tests twice for the same commit, and do not run everything for one change.
 
@@ -53,7 +53,7 @@ After the merge: every two hours the newest `main` becomes a version, every four
 
 ## This is a public repository, on a machine that others use
 
-- What you push is public at once: the branch, the title, the body, every commit message, every picture. No names of people, accounts or machines, no thread titles, no tokens, no real transcripts. A hook looks for the known words before a push; never go past it with `--no-verify`.
+- What you push is public at once: the branch, the title, the body, every commit message, every picture. No names of people, accounts or machines, no thread titles, no tokens, no real transcripts. A hook looks for the known words in commits, file names and the branch before a push; never go past it with `--no-verify`. It does not see the title, the body and pictures: check those yourself, `grep -iE -f ~/.config/talia/private-words <file>`, before `gh pr create` or `gh pr edit`.
 - Outside of your own pull requests, never post or send anything anywhere (chat apps, issues, comments, email), even if you have a tool that can.
 - Kill only processes you started, by their id. Never `pkill -f`, never delete by a pattern in `/tmp`. Temporary files go into one directory of your own.
 - When your pull request is merged, remove your worktree, or at least its `target/`: the disk is short.

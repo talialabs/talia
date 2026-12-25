@@ -2,7 +2,7 @@
 
 | when | what runs | what it decides |
 | --- | --- | --- |
-| a pull request | `ci.yml`: format, lint, and the tests of what it changes and of what depends on that | `Check` must be green to merge. `Tests` is read by whoever merges |
+| a pull request | `ci.yml`: format, lint, the source rules, and the tests of what it changes and of what depends on that | `Check` must be green to merge. `Tests` is read by whoever merges |
 | after a merge | `warm.yml`: `main` is compiled | nothing; red gets repaired |
 | every four hours | `ci.yml`: everything | nothing; red gets repaired |
 | every two hours | `version.yml`: a version of the app from the newest `main` (docs/design/as-built/versions.md) | does not wait for the tests |
@@ -14,7 +14,7 @@ Why `Tests` is not required by GitHub: a test that is red on `main` would then s
 
 `scripts/ci-plan` decides what a pull request needs: the crates it changes and those that depend on them; for the app all tests but the slow
 ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file. It runs everything when the checks themselves change. All of it by hand, on any branch:
-`gh workflow run ci.yml --ref <branch>`.
+`gh workflow run ci.yml --ref <branch>`. Some slow tests of the app: `gh workflow run native.yml --ref <branch> -f mac=false -f named="keys:: threads::"`.
 
 The rules of `main` at GitHub: only by pull request, squashed, `Check` green, no reviewer needed; no deleting, no rewriting.
 

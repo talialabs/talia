@@ -1,7 +1,7 @@
 # Every pull request: format, lint and the tests of what it changes. Every four hours, and by hand: everything, on `main`.
 # What a pull request needs is decided in scripts/ci-plan. What two jobs need is built once and handed on as an artifact.
 #
-# `Check` (it compiles, format, lint) is what GitHub asks for before a merge. `Tests` is for the one who merges to read:
+# `Check` (it compiles, format, lint, source rules) is what GitHub asks for before a merge. `Tests` is for the one who merges to read:
 # a test that is red on `main` too must not stop everybody (AGENTS.md).
 name: CI
 
@@ -30,6 +30,7 @@ env:
 
 jobs:
   plan:
+    name: What to run
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -53,6 +54,7 @@ jobs:
         run: scripts/ci-plan
 
   lint:
+    name: Lint ${{ matrix.area == 'native' && 'app' || 'server' }}
     needs: plan
     if: needs.plan.outputs.lint != '[]'
     runs-on: ubuntu-24.04
@@ -99,8 +101,20 @@ jobs:
           scripts/put-version-test
           cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
 
+  # Tests that only read the source: of both workspaces, the scripts and these workflows.
+  rules:
+    name: Source rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo test -q -p talia-source-rules --test it
+      - run: native/scripts/part-values --check
+
   # The tests of a few crates: built and run on one machine.
   crates:
+    name: Server tests
     needs: plan
     if: needs.plan.outputs.few == 'true'
     runs-on: ubuntu-24.04
@@ -134,7 +148,6 @@ jobs:
       # When a test's program crashes, Ubuntu's crash reporter (`apport`) works in its folder for some seconds, and nobody may
       # look where. The folders of the storage tests are then rightly left alone, and the tests fail.
       - run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
-      - run: cargo test -q -p talia-source-rules --test it
       - run: cargo nextest run ${{ needs.plan.outputs.scope }} --locked --profile ci --no-tests=pass
         env:
           TALIA_NEEDS_BROWSER: "1"
@@ -142,6 +155,7 @@ jobs:
   # The server and the stand-in agent, for the walk, parity and the native app's tests. The same sources are built once,
   # whatever branch they are on.
   server:
+    name: Build server
     needs: plan
     if: needs.plan.outputs.server == 'true'
     runs-on: ubuntu-24.04
@@ -182,6 +196,7 @@ jobs:
 
   # The test programs of the whole workspace, once for all parts.
   archive:
+    name: Build server tests
     needs: plan
     if: needs.plan.outputs.wide == 'true'
     runs-on: ubuntu-24.04
@@ -211,6 +226,7 @@ jobs:
           retention-days: 1
 
   test:
+    name: Server tests ${{ matrix.part }}/${{ strategy.job-total }}
     needs: [plan, archive]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -245,6 +261,7 @@ jobs:
   # The walk through the web app and the comparisons with upstream. Left out, because they need what only a developer's
   # machine has: the walk of the redesigned app (it is not public) and `walk --real-claude` (a login).
   walk:
+    name: Web app in a browser ${{ matrix.quarter }}/4
     needs: [plan, server]
     if: needs.plan.outputs.walks != '[]'
     runs-on: ubuntu-24.04
@@ -271,6 +288,7 @@ jobs:
           retention-days: 3
 
   parity:
+    name: Same answers as T3 Code ${{ matrix.part }}
     needs: [plan, server]
     if: needs.plan.outputs.parity_parts != '[]'
     runs-on: ubuntu-24.04
@@ -304,6 +322,7 @@ jobs:
 
   # Scenarios of parity that a change of shared code asks for.
   scenarios:
+    name: Same answers as T3 Code
     needs: [plan, server]
     if: needs.plan.outputs.parity != ''
     runs-on: ubuntu-24.04
@@ -330,6 +349,7 @@ jobs:
 
   # The native app and all its test programs, once.
   native-build:
+    name: Build app and its tests
     needs: plan
     if: needs.plan.outputs.native == 'true'
     runs-on: ubuntu-24.04
@@ -374,6 +394,7 @@ jobs:
           retention-days: 1
 
   native:
+    name: App tests ${{ matrix.part }}
     needs: [plan, server, native-build]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -400,13 +421,14 @@ jobs:
 
   check:
     name: Check
-    needs: [plan, lint]
+    needs: [plan, lint, rules]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - run: '[ "$PLAN" = success ] && { [ "$LINT" = success ] || [ "$LINT" = skipped ]; }'
+      - run: '[ "$PLAN $RULES" = "success success" ] && { [ "$LINT" = success ] || [ "$LINT" = skipped ]; }'
         env:
+          RULES: ${{ needs.rules.result }}
           PLAN: ${{ needs.plan.result }}
           LINT: ${{ needs.lint.result }}
 

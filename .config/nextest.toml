@@ -3,8 +3,7 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 
 [profile.ci]
 fail-fast = false
-# A race must not cost a run of seven machines. What passed only the second time is printed as FLAKY, and
-# `bin/away` writes its name into the run log, so that somebody repairs it.
+# A race must not cost a run of seven machines. What passed only the second time is printed as FLAKY.
 retries = 1
 
 # Thousands of ways a run can end, one after another: 42 s on Linux, 98 s alone on GitHub's Mac, and more

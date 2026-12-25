@@ -2,8 +2,9 @@
 # heavy <command> ...   a build or test on a machine that others work on: low priority, the last four cores, three at once.
 set -euo pipefail
 [ $# -gt 0 ] || { sed -n 2p "$0" >&2; exit 2; }
-# Inside another one, on GitHub, or on a Mac: nothing to take turns with.
-if [ -n "${TALIA_HEAVY:-}" ] || ! command -v taskset >/dev/null; then exec "$@"; fi
+# Inside another one, or on GitHub (ci.yml sets it): nothing to take turns with. A Mac has no way to hold it to some cores.
+if [ -n "${TALIA_HEAVY:-}" ]; then exec "$@"; fi
+command -v taskset >/dev/null || exec nice -n 10 "$@"
 state=${TALIA_STATE:-$HOME/.local/state/talia}/slots
 mkdir -p "$state" "$HOME/.cache/sccache-tmp"
 # The compile cache's server outlives this command and serves other projects: it gets all cores and a folder that stays.
@@ -15,4 +16,7 @@ until for slot in 0 1 2; do exec 9>>"$state/$slot"; ! flock -n 9 || break 2; don
 done
 cores=$(nproc --all); first=$((cores > 4 ? cores - 4 : 0))
 export TALIA_HEAVY=1 CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} NEXTEST_TEST_THREADS=${NEXTEST_TEST_THREADS:-4}
-exec nice -n 10 taskset -c "$first-$((cores - 1))" "$@"
+# The place is held by a watcher until this process, which becomes the command, ends. The command itself does not have the lock:
+# a server that it leaves behind would keep the place.
+( exec </dev/null >/dev/null 2>&1; while kill -0 $$; do sleep 1; done ) &
+exec nice -n 10 taskset -c "$first-$((cores - 1))" "$@" 9>&-

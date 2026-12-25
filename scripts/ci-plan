@@ -15,7 +15,7 @@ def git(*a):
 
 
 changed = git("diff", "--no-renames", "--name-only", "HEAD^1", "HEAD").splitlines() if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" else []
-everything = not changed or any(re.match(r"\.github/(workflows/ci\.yml|actions/)|scripts/(ci-|check-changed)", p) for p in changed)
+everything = not changed or any(re.match(r"\.github/(workflows/ci\.yml|actions/)|scripts/(ci-|check-changed|upstream-|setup-upstream|build-upstream)|parity/|crates/talia-server/tests/web/", p) for p in changed)
 out = {}
 words = []
 if everything:
@@ -30,6 +30,11 @@ else:
     # The app is made of these crates of the server's workspace too, and reads its contract.
     native = any(re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc)/|crates/talia-thread-stream/src/command_output/", p)
                  for p in changed)
+    # What both workspaces are compiled with and from. talia-service holds the text of scripts/install.
+    if any(re.match(r"(Cargo\.(toml|lock)|rust-toolchain\.toml)$|\.cargo/", p) for p in changed):
+        scope, native = "--workspace", True
+    if "scripts/install" in changed and "talia-service" not in scope and scope != "--workspace":
+        scope = f"{scope} -p talia-service".strip()
     modules = {p.name.removesuffix(".rs") for p in os.scandir("native/crates/app/tests/it")} - {"main"}
     for path in changed:
         m = re.match(r"native/crates/app/(?:tests/it|src/app|src)/([^/.]+)", path)
