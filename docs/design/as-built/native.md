@@ -954,7 +954,9 @@ Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
 - "No archived threads" only of an answer: while it is asked and after a failed
   asking the page says that instead, as the web app does.
 - Search, unarchive, delete, and a right-click menu with the last two. A row
-  does not open its thread: the web app shows an archived thread nowhere.
+  does not open its thread, as in the web app. A link does (`open_linked`,
+  `open_forked`): what is not in the list is asked of the server with
+  `orchestration.getThreadLinkMetadata`, and only what it does not know is gone.
 - A successful unarchive says nothing and has no undo, as in the web app. A
   refusal is a message, and a lost answer is said as unknown.
 - Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
@@ -2370,6 +2372,23 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
 - A file, a diff, a terminal or another surface is a tab like any other here.
 - Not built: what only the web's scrolling workspaces have (the bottom edge, the double
   click on an edge, hints), rows of another server.
+
+## Earlier messages with Up and Down
+
+`client/src/prompt_history.rs` (what comes back, and the steps) and
+`app/src/app/recall.rs`: Up in the empty message field brings the thread's last
+message back, further Up the ones before it, Down the other way. At the oldest one
+that is here Up loads one page of older turns and goes on when it is there. Missing:
+a side chat's field, and the blocks of context that old versions of the web app
+wrote into a message's words: those come back as the conversation shows them.
+
+## Escape in a field of the settings
+
+It saves what was typed and closes the settings, as in the web app: `close_settings`
+sends it (`Main::commit_typed`), since a field that is taken down with the keyboard in
+it is never told that it was left. Fields of days take it back and stay. Unlike the web
+app, so do how many skipped runs are kept (the rest is deleted) and what a server runs (a
+provider's binary, launch arguments and ACP agent, a local command and its arguments).
 
 ## A side chat's field
 

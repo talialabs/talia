@@ -200,18 +200,6 @@ impl Main {
         }
     }
 
-    /// Escape takes back what was written; false if there is nothing to take back.
-    pub fn revert_project_title(&mut self) -> bool {
-        let Some(open) = &mut self.project_setup.open else {
-            return false;
-        };
-        if *open.name.text == *open.saved {
-            return false;
-        }
-        open.name.replace_text(open.saved.clone());
-        true
-    }
-
     /// The folder without a project gets its own name back.
     pub fn reset_scratch_title(&mut self) {
         let Some(open) = &mut self.project_setup.open else {

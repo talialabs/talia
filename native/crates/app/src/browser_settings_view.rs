@@ -1,6 +1,6 @@
 //! The settings page Browser: what of it is not a row of the table.
 
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO_ID, Profile};
@@ -171,13 +171,6 @@ fn field(look: &Look, main: &Main, which: Field, label: &'static str, width: f32
             }
         })
         .on_submit(move |app: &mut App, _: &mut Tx| commit(app, which))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            // Escape drops what was typed, before it closes the page.
-            event.key == Key::Escape
-                && app
-                    .main_mut()
-                    .is_some_and(|main| main.revert_browser_field(which))
-        })
         .build(&look.kit)
         .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
             if !focused {
@@ -271,7 +264,7 @@ fn profiles(look: &Look, main: &Main) -> El {
 
 fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
     let id = || one.id.clone();
-    let (edited, typed, submit, escape, left) = (id(), id(), id(), id(), id());
+    let (edited, typed, submit, left) = (id(), id(), id(), id());
     TextInput::new(edit)
         .label(format!("Rename {}", one.name))
         .width(Some(200.0))
@@ -286,12 +279,6 @@ fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
             if let Some(main) = app.main_mut() {
                 main.commit_profile_name(&submit);
             }
-        })
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape
-                && app
-                    .main_mut()
-                    .is_some_and(|main| main.revert_profile_name(&escape))
         })
         .build(&look.kit)
         .key(format!("browser-profile-name:{}", one.id))

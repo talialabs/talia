@@ -314,16 +314,6 @@ impl Main {
         }
     }
 
-    /// Drops what was typed. False when nothing was.
-    pub fn revert_snooze_row(&mut self, key: u64) -> bool {
-        let Some(row) = self.snooze_options.row(key) else {
-            return false;
-        };
-        let typed = std::mem::take(&mut row.typed);
-        row.say();
-        typed
-    }
-
     pub fn remove_snooze_option(&mut self, key: u64, now: Millis) {
         self.hold_snooze_rows(now);
         self.snooze_options.rows.retain(|row| row.key != key);
