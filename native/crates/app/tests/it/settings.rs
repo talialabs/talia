@@ -123,6 +123,38 @@ fn the_command_shows_the_limits_and_is_not_sent() {
 }
 
 #[test]
+fn the_command_is_there_for_an_account_that_is_not_signed_in() {
+    let mut runtime = scene("limits");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = talia_native::settings_scenes::config(46);
+        // The thread's own account reports nothing and has no models; another one does.
+        let mut other = config["providers"][0].clone();
+        other["instanceId"] = json!("claude_other");
+        other["displayName"] = json!("Other");
+        let own = &mut config["providers"][0];
+        own["auth"] = json!({"status": "unauthenticated"});
+        own["models"] = json!([]);
+        own["usageLimits"] = Value::Null;
+        config["providers"]
+            .as_array_mut()
+            .expect("a list")
+            .push(other);
+        main.set_config(&config);
+    });
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage");
+    assert!(runtime.find("suggestion:command:usage-limits").is_some());
+    crate::enter_text(&mut runtime, "-limits ");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    let mut sent = actions(&runtime).iter();
+    assert!(!sent.any(|one| matches!(one, Action::Send { .. })));
+}
+
+#[test]
 fn the_command_is_no_answer_to_a_question() {
     // By Return and by the question's own button.
     for button in [false, true] {

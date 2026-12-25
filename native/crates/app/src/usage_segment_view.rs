@@ -26,7 +26,7 @@ fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, Millis) -> Opt
 
 /// `bar` as what opens the pop-up of `part`.
 pub(crate) fn trigger(bar: El, part: &str, open: bool) -> El {
-    let (over, pressed) = (part.to_owned(), part.to_owned());
+    let (over, pressed, focused) = (part.to_owned(), part.to_owned(), part.to_owned());
     bar.role("button")
         .focusable(true)
         .expanded(open)
@@ -37,6 +37,18 @@ pub(crate) fn trigger(bar: El, part: &str, open: bool) -> El {
                 } else {
                     main.leave_segment(&over, now)
                 }
+            });
+        })
+        .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+            let keyboard = tx.focus_visible();
+            hover(app, tx, |main, now| {
+                if !on {
+                    return main.leave_segment(&focused, now);
+                }
+                if keyboard {
+                    main.focus_segment(&focused);
+                }
+                None
             });
         })
         .on_press(move |app: &mut App| {
@@ -212,14 +224,26 @@ pub(crate) fn pop_up(
             .close_on_escape(true)
             .on_close(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.close_segment();
+                    main.dismiss_segment();
                 }
             })
-            .child(body)
+            // The keyboard went on to something else.
+            .child(
+                col()
+                    .on_focus_within_change(|app: &mut App, within: bool, tx: &mut Tx| {
+                        if !within
+                            && tx.focus_visible()
+                            && let Some(main) = app.main_mut()
+                        {
+                            main.dismiss_segment();
+                        }
+                    })
+                    .child(body),
+            )
             .build_overlay(&look.kit, layer);
         return;
     }
-    let over = part.to_owned();
+    let (over, within) = (part.to_owned(), part.to_owned());
     HoverCard::new("usage-segment-card")
         .anchor_key(key)
         .open(true)
@@ -237,7 +261,19 @@ pub(crate) fn pop_up(
             });
         })
         .child(crate::glance_card_view::keeps_presses(
-            col().padding(8.0).child(body),
+            col()
+                .padding(8.0)
+                .on_focus_within_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                    hover(app, tx, |main, now| {
+                        if on {
+                            main.stay_in_segment();
+                            None
+                        } else {
+                            main.leave_segment(&within, now)
+                        }
+                    });
+                })
+                .child(body),
         ))
         .build_overlay(&look.kit, layer);
 }

@@ -890,3 +890,26 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
     assert!(looked(1360.0) >= 72.0);
     assert!(looked(240.0) < 72.0);
 }
+
+#[test]
+fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
+    use crate::held_keys::{SPACE, stroke, tab_to};
+    let mut runtime = scene("usage-limits");
+    let open = |runtime: &Runtime<App>| {
+        let segment = main_of(runtime).usage_segment();
+        segment.map(|(part, pressed)| (part.to_owned(), pressed))
+    };
+    tab_to(&mut runtime, "usage-limit-claudeAgent-");
+    let (first, pressed) = open(&runtime).expect("the card of the first account");
+    assert!(!pressed);
+    stroke(&mut runtime, SPACE, false);
+    assert_eq!(open(&runtime), Some((first.clone(), true)));
+    // Escape gives the keyboard back and opens nothing.
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(open(&runtime), None);
+    // Tab goes on to the next account, and only that one's card is open.
+    stroke(&mut runtime, rune::PhysicalKeyCode::Tab, false);
+    let (second, pressed) = open(&runtime).expect("the card of the second account");
+    assert!(second != first && !pressed);
+}
