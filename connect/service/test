@@ -21,11 +21,13 @@ check() {
     CLOUDFLARE_API_TOKEN=made-up-for-the-deployment RELAY_CLOUDFLARE_API_TOKEN=made-up-for-the-service \
     PLANETSCALE_ORGANIZATION=nobody PLANETSCALE_API_TOKEN_ID=made-up PLANETSCALE_API_TOKEN=made-up \
     ALCHEMY_STATE_PASSPHRASE=made-up-and-longer-than-24 CLERK_PUBLISHABLE_KEY=pk_live_made-up \
-    CLERK_SECRET_KEY=sk_live_made-up CLERK_JWT_AUDIENCE=made-up CLERK_WEBHOOK_SIGNING_SECRET=whsec_made-up \
+    CLERK_SECRET_KEY=sk_live_made-up CLERK_JWT_AUDIENCE=made-up CLERK_CLI_OAUTH_CLIENT_ID=made-up \
+    CLERK_WEBHOOK_SIGNING_SECRET=whsec_made-up \
     "$@" "$here/deploy" check 2>&1
 }
 for wrong in RELAY_TUNNEL_ZONE_NAME= CONNECT_CLOSED= CONNECT_CLOSED=no CONNECT_PAGE_ORIGIN= CONNECT_PAGE_ORIGIN=https://app.example.test/ \
-  CONNECT_PAGE_ORIGIN=http://app.example.test CLERK_SECRET_KEY=sk_test_made-up RELAY_DOMAIN=a.b.example.test; do
+  CONNECT_PAGE_ORIGIN=http://app.example.test CLERK_SECRET_KEY=sk_test_made-up CLERK_CLI_OAUTH_CLIENT_ID= \
+  RELAY_DOMAIN=a.b.example.test; do
   ! check "$wrong" >/dev/null || fail "deploy accepted $wrong"
 done
 said=$(check) || fail "deploy refused good settings: $said"

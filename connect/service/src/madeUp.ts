@@ -35,6 +35,7 @@ export const useMadeUpSettings = (changed: Record<string, string> = {}): void =>
     CLERK_SECRET_KEY: "made-up-secret-key",
     CLERK_PUBLISHABLE_KEY: "made-up",
     CLERK_JWT_AUDIENCE: "made-up",
+    CLERK_CLI_OAUTH_CLIENT_ID: "made-up",
     CLERK_WEBHOOK_SIGNING_SECRET: "made-up-signing-secret",
     ...changed,
   });

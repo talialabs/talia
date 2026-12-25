@@ -38,11 +38,15 @@ a private copy of it and puts the patches on it, and everything else here works 
    linked has to unlink one before the fourth. A linked machine is never refused when it comes back.
 7. **A switch that ends the service**, `CONNECT_CLOSED`.
 8. **Unlinking ends a machine at once**, also a connected one and from another place. T3 leaves its
-   tunnel there and answers with an error. What Cloudflare refuses at that moment is removed by a timer
-   after 15 minutes, and holds its place until then.
-9. **Only our page may use a visitor's sign-in**: a token from Clerk is taken only when it was made for
-   the page in `CONNECT_PAGE_ORIGIN`. The command line has another kind (OAuth), and goes on working. A
-   phone app that signs in with Clerk's own library would be refused; there is none yet.
+   tunnel there and answers with an error. What Cloudflare refuses at that moment, or is still making for
+   a link that was just begun, is removed by a timer up to 20 minutes later. Until then the machine is gone
+   from the list and still holds its place: wait 20 minutes, or link the same machine again, which works
+   at once.
+9. **Only our page may use a visitor's sign-in**: a session token from Clerk is taken only when it was made
+   for the page in `CONNECT_PAGE_ORIGIN`. A phone app that signs in with Clerk's own library would be
+   refused; there is none yet. The command line has another kind, OAuth tokens. Those are taken only from
+   its own application (`CLERK_CLI_OAUTH_CLIENT_ID`), and are **not checked for the page**: they do not say
+   on which page a person allowed them (step 3 below, "Allowed subdomains").
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other database, kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
@@ -82,6 +86,7 @@ starts the real service with a database in memory, and stand-ins for Clerk and C
 The control address takes and gives JSON: `GET /state` (tunnels, DNS records, every call to
 Cloudflare, users), `POST /users {id?, email?, name?}`,
 `POST /session-token {user?, audience?, seconds?, origin?}` (what a page has whose visitor is signed in),
+`POST /oauth-token {user?, clientId?}` (what the command line has, or another OAuth application),
 `POST /device {userCode, approve}`, `POST /sign-out {user?}`, `POST /delete-user {user?}`,
 `POST /connector {token, connected}` (a connector with this tunnel token came or went; the answer has
 the tunnel's rules), `POST /timers` (run the service's timers now), and
@@ -161,10 +166,15 @@ can be taken away.
    touch them.
 3. **Domains > Allowed subdomains**: switch on "Enable allowed subdomains" and enter **only the page's
    name** (`app.talialabs.dev`). It is off at first, and then Clerk answers a page on any name below the
-   domain, also one that a linked machine serves (`prod-….talialabs.dev`): it could ask for the sign-in
-   of whoever visits it. The service refuses such a token itself (`CONNECT_PAGE_ORIGIN`); this keeps
-   Clerk's own addresses from it, too.
+   domain, also one that a linked machine serves (`prod-….talialabs.dev`), with the session of whoever
+   visits it. **It has to be on before anybody else than the owner signs in.** The service itself refuses a
+   session token that such a page gets (`CONNECT_PAGE_ORIGIN`). But the page could also approve a device
+   sign-in in the visitor's name, and against that this switch is the ONLY protection: the service cannot
+   tell the token that comes of it from the command line's own.
    ([Clerk's page about it](https://clerk.com/docs/guides/dashboard/dns-domains/subdomain-allowlist).)
+   To be confirmed: whether it also shuts out Clerk's own sign-in pages (`accounts.talialabs.dev`), which
+   Clerk does not say. So sign in with the command line after switching it on, once in a browser and once with
+   a device code; if that fails, enter `accounts.talialabs.dev` as well.
 4. **Restrictions**: "Restricted" (only invited people) is free, and right for the beginning. An
    allowlist needs a paid plan in production.
 5. **JWT templates > New**: name `talia-connect`, claims `{ "aud": "talia-connect" }`. The audience is
@@ -173,8 +183,9 @@ can be taken away.
    `http://127.0.0.1:34338/callback`, scopes `openid profile email offline_access`. Switch on **Device
    authorization grant**, for machines without a browser. Clerk's documentation has it as a switch; T3's
    says that Clerk has to be asked to allow it for an account. If it is not there, write to Clerk's
-   support. **Make no second OAuth application in this instance**: the service accepts a token of any of
-   them.
+   support. Its client id is `CLERK_CLI_OAUTH_CLIENT_ID`; the service takes no token of another application.
+   **Make no second OAuth application in this instance** all the same, and **leave Dynamic client
+   registration off**: it lets anybody register an application.
 7. **Webhooks > Add endpoint**: `https://relay.talialabs.dev/v1/webhooks/clerk`, only the event
    `user.deleted`. Its signing secret is `CLERK_WEBHOOK_SIGNING_SECRET`. The address answers only after
    the deployment.
@@ -214,6 +225,7 @@ Its **variables** (not secret):
 | --- | --- |
 | `CLERK_PUBLISHABLE_KEY` | `pk_live_…` |
 | `CLERK_JWT_AUDIENCE` | `talia-connect` |
+| `CLERK_CLI_OAUTH_CLIENT_ID` | the client id of the OAuth application (step 3) |
 | `RELAY_API_ZONE_NAME` | `talialabs.dev` |
 | `RELAY_DOMAIN` | may be left out: `relay.` and the zone |
 | `RELAY_TUNNEL_ZONE_NAME` | the zone of the machines' names: `talialabs.dev` for now, see "Before anybody else may sign up" |
@@ -242,8 +254,8 @@ The same by hand, with the settings in the environment: `connect/service/deploy 
 
 ### 7. What the programs have to know
 
-None of this is secret: `CLERK_PUBLISHABLE_KEY`, the name of the JWT template (`talia-connect`), the OAuth
-application's client id, and `https://relay.<zone>`. T3 builds them in as `T3CODE_CLERK_PUBLISHABLE_KEY`,
+None of this is secret: `CLERK_PUBLISHABLE_KEY`, the name of the JWT template (`talia-connect`),
+`CLERK_CLI_OAUTH_CLIENT_ID`, and `https://relay.<zone>`. T3 builds them in as `T3CODE_CLERK_PUBLISHABLE_KEY`,
 `T3CODE_CLERK_JWT_TEMPLATE`, `T3CODE_CLERK_CLI_OAUTH_CLIENT_ID` and `T3CODE_RELAY_URL`.
 
 ## Before anybody else may sign up

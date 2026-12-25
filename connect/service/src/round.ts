@@ -393,10 +393,10 @@ const main = async () => {
   await step("a page that is not ours cannot use a visitor's sign-in", async () => {
     // Clerk writes the page that asked into the token; a linked machine can serve such a page.
     Assert.ok(service.pageOrigin, "the round needs a service with --page-origin");
-    const ask = async (origin: string) => {
+    const ask = async (origin?: string) => {
       const path = `/v1/client/sessions/sess_${clerk.user.id}/tokens/relay`;
       const answer = expect(
-        await send("POST", `${clerk.frontendUrl}${path}`, { headers: { origin } }),
+        await send("POST", `${clerk.frontendUrl}${path}`, origin ? { headers: { origin } } : {}),
         200,
       );
       return await makePage().exchange(answer.jwt);
@@ -406,9 +406,20 @@ const main = async () => {
       `https://local-0123456789abcdef.${service.domain}`,
       service.relayUrl,
       "null",
+      undefined, // Clerk's library refuses this one, a token that names no page
     ]) {
       expect(await ask(origin), 401);
     }
+  });
+  await step("an OAuth token is taken from our command line's application only", async () => {
+    // Clerk itself takes the token of any application of its instance.
+    const ask = async (clientId: string) => {
+      const other = await control("/oauth-token", { clientId });
+      const headers = { authorization: `Bearer ${other.token}` };
+      return await relay("GET", "/v1/environments", { headers });
+    };
+    expect(await ask(clerk.clientId), 200);
+    expect(await ask("another-application"), 401);
   });
 
   const machine = await makeMachine("Round machine");

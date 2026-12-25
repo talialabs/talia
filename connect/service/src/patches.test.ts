@@ -1,7 +1,9 @@
 // What our patches add to the service, on T3's own test kit. The refusals as a client sees them are in
 // round.ts, what is ordered is in inspect.ts.
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 
 import * as ManagedEndpointProvider from "../src/environments/ManagedEndpointProvider.ts";
@@ -16,6 +18,7 @@ const machines = Array.from({ length: 8 }, (_, index) => ({
   environmentId: `env-${index}`,
 }));
 type Machine = (typeof machines)[number];
+type Endpoints = ManagedEndpointProvider.ManagedEndpointProvider["Service"];
 
 const service = Effect.fn(function* (maximumTunnels?: number) {
   const context = yield* Boundaries.makeRelayTestContext({ config: { maximumTunnels } });
@@ -112,6 +115,32 @@ const sweepLeftovers = Story.do("sweep what is left of unlinked machines", ({ ct
   ctx.run(RelayRuntime.runRelayCronTunnelLeftovers).pipe(Effect.orDie),
 );
 
+/** A request in two steps: it begins, and waits for Cloudflare's answer to `op` until it ends. */
+const held = (op: string, request: Story.StoryStep) => {
+  const answered = Deferred.makeUnsafe<void>();
+  let running: Fiber.Fiber<void, unknown> | undefined;
+  return {
+    begins: Story.do(`${request.summary}: it waits for ${op}`, (state) =>
+      Effect.gen(function* () {
+        const { cloudflare } = state.ctx;
+        const before = cloudflare.onTunnelOp;
+        const asked = yield* Deferred.make<void>();
+        let done = false;
+        cloudflare.onTunnelOp = (called, target) => {
+          if (called !== op || done) return before?.(called, target);
+          done = true;
+          return Effect.andThen(Deferred.succeed(asked, undefined), Deferred.await(answered));
+        };
+        running = yield* Effect.forkChild(request.run(state));
+        yield* Deferred.await(asked);
+      }),
+    ),
+    ends: Story.do(`${request.summary}: it goes on`, () =>
+      Effect.andThen(Deferred.succeed(answered, undefined), Fiber.join(running!)),
+    ),
+  };
+};
+
 describe("a place is taken as long as something of the machine is at Cloudflare", () => {
   const story = Story.make({
     name: "places",
@@ -206,6 +235,136 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
       atCloudflare(1, 1),
       placesTaken(1),
       Story.User.link(alice, a[3]!),
+    ),
+  );
+
+  it.effect(
+    "so an unlink while Cloudflare makes the tunnel leaves no tunnel that nobody knows of",
+    () =>
+      story(
+        [...a.slice(0, 3).map((host) => [alice, host] as const), [bob, b[0]!] as const].flatMap(
+          ([user, host]) => {
+            const link = held("tunnel.create", Story.User.completeLink(user, host));
+            return [
+              ...[Story.User.startLink(user), Story.ok(), link.begins],
+              ...[Story.User.unlink(user, host), Story.status(500)],
+              ...[link.ends, Story.status(503)],
+            ];
+          },
+        ),
+        atCloudflare(4, 0),
+        placesTaken(4),
+        tryLink(alice, a[3]!),
+        refusedAsTooMany,
+        tryLink(bob, b[1]!),
+        refusedAsFull,
+
+        // The same machine may link again at once. It gets a tunnel of its own, not the one from before.
+        Story.User.link(bob, b[0]!),
+        atCloudflare(4, 1),
+        Story.advance("14 minutes"),
+        sweepLeftovers,
+        placesTaken(4),
+        Story.advance("2 minutes"),
+        sweepLeftovers,
+        atCloudflare(1, 1),
+        placesTaken(1),
+        Story.User.unlink(bob, b[0]!),
+        Story.ok({ ok: true }),
+        atCloudflare(0, 0),
+        placesTaken(0),
+      ),
+  );
+
+  // It has a tunnel written down, but that one is gone, and Cloudflare makes another.
+  const comesBack = [
+    ...Story.User.link(alice, a[0]!),
+    Story.advance("1 second"),
+    Story.Host.registerRecovery(a[0]!),
+    Story.ok(),
+    Story.advance("1 hour"),
+    Story.User.releaseTunnel(alice, a[0]!),
+    Story.ok({ ok: true }),
+    atCloudflare(0, 1),
+  ];
+  const leavesNothing = [
+    placesTaken(1),
+    Story.advance("16 minutes"),
+    sweepLeftovers,
+    atCloudflare(0, 0),
+    placesTaken(0),
+  ];
+
+  it.effect("so the same holds for a machine that comes back", () => {
+    const recovery = held("tunnel.create", Story.Host.recoverTunnel(a[0]!));
+    return story(
+      comesBack,
+      recovery.begins,
+      Story.User.unlink(alice, a[0]!),
+      Story.status(500),
+      recovery.ends,
+      Story.status(500),
+      atCloudflare(1, 1),
+      leavesNothing,
+    );
+  });
+
+  it.effect(
+    "so a removal that began first does not take the row of a tunnel that is being made",
+    () => {
+      const machine = { userId: alice.userId, environmentId: a[0]!.id };
+      const use = (
+        label: string,
+        request: (endpoints: Endpoints) => Effect.Effect<unknown, unknown>,
+      ) =>
+        Story.do(label, ({ ctx }) =>
+          ctx
+            .run(Effect.flatMap(ManagedEndpointProvider.ManagedEndpointProvider, request))
+            .pipe(Effect.asVoid),
+        );
+      const removal = held(
+        "tunnel.list",
+        use("removal", (endpoints) => endpoints.deprovision(machine)),
+      );
+      const tunnel = held(
+        "tunnel.create",
+        use("new tunnel", (endpoints) => endpoints.provision({ ...machine, origin })),
+      );
+      return story(
+        comesBack,
+        ...[removal.begins, tunnel.begins, removal.ends, tunnel.ends],
+        atCloudflare(1, 1),
+        placesTaken(1),
+      );
+    },
+  );
+
+  it.effect("but a link that Cloudflare refused is tried again at once", () =>
+    story(
+      Story.Cloudflare.failTunnelOp("tunnel.create", { once: true }),
+      tryLink(alice, a[0]!),
+      Story.status(503),
+      atCloudflare(0, 0),
+      placesTaken(1),
+      Story.User.link(alice, a[0]!),
+      atCloudflare(1, 1),
+      placesTaken(1),
+    ),
+  );
+
+  it.effect("but a machine that was just linked and went off is unlinked at once", () =>
+    story(
+      Story.User.link(alice, a[0]!),
+      Story.advance("1 second"),
+      Story.Host.registerRecovery(a[0]!),
+      Story.ok(),
+      Story.advance("1 second"),
+      Story.User.releaseTunnel(alice, a[0]!),
+      Story.ok({ ok: true }),
+      Story.User.unlink(alice, a[0]!),
+      Story.ok({ ok: true }),
+      atCloudflare(0, 0),
+      placesTaken(0),
     ),
   );
 

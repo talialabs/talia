@@ -156,6 +156,7 @@ const start = async () => {
         clerkSecretKey: secretKey,
         clerkPublishableKey: publishableKey,
         clerkJwtAudience: JWT_AUDIENCE,
+        clerkClientId: CLIENT_ID,
         clerkWebhookSecret: `whsec_${webhookKey.toString("base64")}`,
         pageOrigin: options["page-origin"],
         domain: DOMAIN,
@@ -204,6 +205,10 @@ const start = async () => {
                 origin: string("origin") ?? options["page-origin"],
               }),
             })
+          : json({ error: "unknown user" }, 404);
+      case "/oauth-token":
+        return user
+          ? json({ token: clerk.oauthToken({ user, scopes: ["openid"] }, string("clientId")) })
           : json({ error: "unknown user" }, 404);
       case "/device": {
         const done = clerk.decideDevice({

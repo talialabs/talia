@@ -50,6 +50,7 @@ must ALCHEMY_STATE_PASSPHRASE '.{24,}' "at least 24 characters that nobody can g
 must CLERK_PUBLISHABLE_KEY 'pk_(live|test)_.+' "Clerk's publishable key"
 must CLERK_SECRET_KEY 'sk_(live|test)_.+' "Clerk's secret key"
 must CLERK_JWT_AUDIENCE '[^ ]+' "the \"aud\" of Clerk's JWT template"
+must CLERK_CLI_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the command line's OAuth application at Clerk"
 must CLERK_WEBHOOK_SIGNING_SECRET 'whsec_.+' "the signing secret of Clerk's webhook"
 publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
 [ "${publishable:3:5}" = "${secret:3:5}" ] || complain "CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY are of two different Clerk instances"
@@ -74,7 +75,8 @@ fi
 allowed=" PATH HOME TERM LANG TMPDIR CI TALIA_CONNECT_COPIES RELAY_API_ZONE_NAME RELAY_TUNNEL_ZONE_NAME RELAY_DOMAIN \
 RELAY_MAX_TUNNELS CONNECT_CLOSED CONNECT_PAGE_ORIGIN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN RELAY_CLOUDFLARE_API_TOKEN \
 PLANETSCALE_ORGANIZATION PLANETSCALE_API_TOKEN_ID PLANETSCALE_API_TOKEN ALCHEMY_STATE_PASSPHRASE \
-CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_WEBHOOK_SIGNING_SECRET "
+CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_CLI_OAUTH_CLIENT_ID \
+CLERK_WEBHOOK_SIGNING_SECRET "
 while read -r setting; do [[ $allowed == *" $setting "* ]] || unset "$setting"; done < <(compgen -e)
 export RELAY_DOMAIN RELAY_MAX_TUNNELS TALIA_UPSTREAM TALIA_NODE_DIR
 export APNS_ENABLED=false RELAY_TUNNEL_CLEANUP_MODE=enabled RELAY_LEGACY_TUNNEL_CLEANUP_MODE=enabled

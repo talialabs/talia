@@ -41,6 +41,7 @@ interface Code extends Grant {
 }
 interface AccessToken extends Grant {
   readonly id: string;
+  readonly clientId: string;
   readonly expiresAt: number;
 }
 interface Device {
@@ -143,14 +144,19 @@ export const makeClerk = (options: ClerkOptions) => {
       { cat: JWT_TEMPLATE_CATEGORY },
     );
 
-  const issueTokens = ({ user, scopes }: Grant) => {
+  const oauthToken = ({ user, scopes }: Grant, clientId = options.clientId) => {
     const accessToken = `oat_${random()}`;
     accessTokens.set(accessToken, {
       id: `oat_id_${random(8)}`,
+      clientId,
       user,
       scopes,
       expiresAt: Date.now() + options.accessTokenSeconds * 1_000,
     });
+    return accessToken;
+  };
+  const issueTokens = ({ user, scopes }: Grant) => {
+    const accessToken = oauthToken({ user, scopes });
     const refreshToken = scopes.includes("offline_access") ? `ort_${random()}` : undefined;
     if (refreshToken) refreshTokens.set(refreshToken, { user, scopes });
     return json({
@@ -419,7 +425,7 @@ export const makeClerk = (options: ClerkOptions) => {
       return json({
         object: "clerk_idp_oauth_access_token",
         id: found.id,
-        client_id: options.clientId,
+        client_id: found.clientId,
         type: "oauth_token",
         subject: found.user.id,
         scopes: found.scopes,
@@ -460,6 +466,9 @@ export const makeClerk = (options: ClerkOptions) => {
     for (const [key, value] of codes) if (value.user.id === user.id) codes.delete(key);
   };
 
-  return { users, person, addUser, sessionToken, decideDevice, signOut, frontend, backend };
+  return {
+    ...{ users, person, addUser, signOut, frontend, backend },
+    ...{ sessionToken, oauthToken, decideDevice },
+  };
 };
 export type Clerk = ReturnType<typeof makeClerk>;
