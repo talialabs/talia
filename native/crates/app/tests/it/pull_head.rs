@@ -104,23 +104,85 @@ fn a_count_that_could_not_be_read_is_asked_for_again() {
 fn the_short_header_stays_once_the_whole_one_is_scrolled_away() {
     let mut runtime = scene("pull-head");
     assert!(runtime.find("pull-short").is_none());
-    let (x, y, ..) = runtime.find("pull-head-branch").expect("the head");
+    let place = |runtime: &Runtime<App>, key: &str| {
+        let mut one = runtime.elements().into_iter();
+        let one = one.find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let page = place(&runtime, "pull-page");
+    let (x, y) = (page[0] + page[2] / 2.0, page[1] + page[3] / 2.0);
+    let read = place(&runtime, "pull-description")[1];
     runtime.wheel(x, y, -600.0);
     settle(&mut runtime);
-    // It goes the whole way across: nothing of the page is seen beside it.
-    let wide = |key: &str| {
-        let one = runtime.elements().into_iter();
-        let mut one = one.filter(|one| one.key.as_deref() == Some(key));
-        one.next().expect(key).rect[2]
-    };
-    assert!((wide("pull-short") - wide("pull-framed")).abs() < 1.0);
+    // What is read has moved by the wheel only, not by the header too.
+    let moved = read - place(&runtime, "pull-description")[1];
+    assert!((moved - 600.0).abs() < 2.0, "{moved}");
+    // It says where it stands and has its buttons.
+    assert!(runtime.find("pull-checkout").is_some());
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
     press(&mut runtime, "pull-short-branch");
     assert_eq!(board.text().expect("a copy").to_string(), "work/44");
-    runtime.wheel(x, y, 600.0);
+    runtime.wheel(x, y, 900.0);
     settle(&mut runtime);
     assert!(runtime.find("pull-short").is_none());
+}
+
+#[test]
+fn every_tab_says_where_it_stands_and_has_check_out() {
+    let mut runtime = scene("pull-head");
+    for tab in [
+        Tab::Summary,
+        Tab::Timeline,
+        Tab::Code,
+        Tab::Artifacts,
+        Tab::Guide,
+    ] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.choose_pull_tab(tab);
+        settle(&mut runtime);
+        for key in ["pull-sentence", "pull-checkout", "pull-more-actions"] {
+            assert!(runtime.find(key).is_some(), "{key} on {tab:?}");
+        }
+    }
+}
+
+#[test]
+fn conflicts_are_resolved_from_the_list_in_a_new_thread_on_its_own_checkout() {
+    let mut runtime = scene("pull-head");
+    let mut torn = detail();
+    torn["mergeability"] = "conflicting".into();
+    press(&mut runtime, "pull-refresh");
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    reply(&mut runtime, "pullRequests.detail", Ok(torn));
+    reply(&mut runtime, "pullRequests.activity", Ok(talk_activity()));
+    assert!(says(&runtime, "conflicts with"));
+    press(&mut runtime, "pull-resolve");
+    let sent = asked(&runtime, PREPARE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["mode"], "worktree");
+    assert_eq!(sent[0]["reference"], detail()["url"]);
+    reply(&mut runtime, PREPARE, Ok(prepared(&detail()["url"])));
+    let draft = main_of(&runtime).new_draft().expect("a new thread");
+    assert_eq!(sent[0]["threadId"], draft.row.id.as_str());
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("conflicts with its base branch"), "{words}");
+}
+
+#[test]
+fn one_that_cannot_be_loaded_is_tried_again_or_opened_on_its_host() {
+    let mut runtime = scene("pull-head");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_page(Page::Pulls);
+    settle(&mut runtime);
+    press(&mut runtime, &row(42));
+    let no = refusal("PullRequestOperationError", "GitHub returned HTTP 502.");
+    reply(&mut runtime, "pullRequests.detail", Err(no));
+    assert!(says(&runtime, "Open on GitHub"));
+    let before = asked(&runtime, "pullRequests.detail").len();
+    press(&mut runtime, "pull-retry");
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    assert_eq!(asked(&runtime, "pullRequests.detail").len(), before + 1);
 }
 
 fn pass(runtime: &mut Runtime<App>, time: i64) {
@@ -246,9 +308,17 @@ fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
 
 const PREPARE: &str = "git.preparePullRequestThread";
 
-/// An item of the header's menu of more actions.
+/// An item of the header's menu of more actions, or of its "Check out".
 fn pick(runtime: &mut Runtime<App>, key: &str) {
-    press(runtime, "pull-more-actions");
+    let checks_out = key.starts_with("pull-checkout-");
+    press(
+        runtime,
+        if checks_out {
+            "pull-checkout"
+        } else {
+            "pull-more-actions"
+        },
+    );
     press(runtime, key);
 }
 
@@ -370,15 +440,11 @@ fn a_viewer_checks_nothing_out_and_is_given_no_thread() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.note_pull_session(&json!({"authenticated": true, "permissions": []}));
     settle(&mut runtime);
-    press(&mut runtime, "pull-more-actions");
     // Each is off: the press does nothing and the list stays open for the next.
-    for key in [
-        "pull-fix-findings",
-        "pull-checkout-worktree",
-        "pull-checkout-local",
-    ] {
-        press(&mut runtime, key);
-    }
+    pick(&mut runtime, "pull-fix-findings");
+    press(&mut runtime, "pull-more-actions");
+    pick(&mut runtime, "pull-checkout-worktree");
+    press(&mut runtime, "pull-checkout-local");
     assert!(asked(&runtime, PREPARE).is_empty());
     assert!(main_of(&runtime).new_draft().is_none());
 }
@@ -451,7 +517,7 @@ fn shown_machine(runtime: &Runtime<App>) -> &str {
 #[test]
 fn the_chosen_machine_checks_the_request_out_and_this_one_hears_nothing() {
     let mut runtime = two_machines();
-    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-checkout");
     assert!(runtime.find("pull-machine:env-desk").is_some());
     // The menu stays, and what is pressed next goes by the choice.
     press(&mut runtime, "pull-machine:env-tower");
@@ -516,14 +582,11 @@ fn lines_for_an_agent_go_to_the_chosen_machine_and_leave_this_page() {
     });
     let main = runtime.state.main_mut().expect("the main screen");
     comment_help_scenes::type_into(main, Field::Line, "Why is the lamp dark?");
-    // The menu is in the header of the summary; the diff has none of its own.
-    main.choose_pull_tab(Tab::Summary);
+    main.choose_pull_tab(Tab::Code);
     settle(&mut runtime);
     press(&mut runtime, "pull-more-actions");
     press(&mut runtime, "pull-machine:env-tower");
     press(&mut runtime, "pull-more-actions");
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.choose_pull_tab(Tab::Code);
     settle(&mut runtime);
     press(&mut runtime, "pull-line-agent");
     assert_eq!(shown_machine(&runtime), "env-tower");
@@ -537,7 +600,7 @@ fn lines_for_an_agent_go_to_the_chosen_machine_and_leave_this_page() {
 #[test]
 fn a_chosen_machine_that_lost_the_repository_gets_nothing_and_neither_does_this_one() {
     let mut runtime = two_machines();
-    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-checkout");
     press(&mut runtime, "pull-machine:env-tower");
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
     let mut shell = (*tower.view.shell).clone();
@@ -557,7 +620,7 @@ fn a_chosen_machine_that_lost_the_repository_gets_nothing_and_neither_does_this_
 #[test]
 fn with_the_repository_on_one_machine_no_machine_is_asked_about() {
     let mut runtime = scene("pull-head");
-    press(&mut runtime, "pull-more-actions");
+    press(&mut runtime, "pull-checkout");
     let mut keys = runtime.elements().into_iter();
     assert!(!keys.any(|one| { one.key.is_some_and(|key| key.starts_with("pull-machine:")) }));
     press(&mut runtime, "pull-checkout-worktree");

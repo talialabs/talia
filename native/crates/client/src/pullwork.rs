@@ -300,15 +300,23 @@ pub fn fix_findings(
     (composer_tokens::defused(&lines.join("\n")), records)
 }
 
-/// The words of "Resolve", for a thread that is there already (`buildResolveConflictsPrompt`).
+/// The words of "Resolve" (`buildResolveConflictsPrompt`). `here`: for a thread that is there
+/// already, not one on a checkout of its own.
 #[must_use]
-pub fn resolve_prompt(pull: &Subject<'_>) -> String {
+pub fn resolve_prompt(pull: &Subject<'_>, here: bool) -> String {
     let (short, _) = words(pull.url);
     let (base, head) = (field(pull.base), field(pull.head));
+    let place = if here {
+        format!(
+            "Its branch is `{head}`; switch to it or check it out first if this workspace is not \
+             on it."
+        )
+    } else {
+        format!("Its branch `{head}` is the checkout prepared for this thread.")
+    };
     let words = [
         format!(
-            "{short} #{} ({}) conflicts with its base branch `{base}`. Its branch is `{head}`; \
-             switch to it or check it out first if this workspace is not on it.",
+            "{short} #{} ({}) conflicts with its base branch `{base}`. {place}",
             pull.number,
             field(pull.url),
         ),
@@ -546,7 +554,8 @@ mod tests {
                 checks: &checks,
             };
             assert_eq!(fix_prompt(&pull), text(&case["fix"]), "{}", input["url"]);
-            assert_eq!(resolve_prompt(&pull), text(&case["resolve"]));
+            assert_eq!(resolve_prompt(&pull, true), text(&case["resolve"]));
+            assert_eq!(resolve_prompt(&pull, false), text(&case["resolveNew"]));
             let record = serde_json::to_value(context_record(&pull)).expect("a record");
             let wanted = &case["record"];
             for (key, value) in wanted.as_object().expect("fields") {
@@ -586,7 +595,7 @@ mod tests {
             let after = if case["kind"] == "fix" {
                 handed(before, &fix_prompt(&pull), Some(&context_record(&pull)))
             } else {
-                handed(before, &resolve_prompt(&pull), None)
+                handed(before, &resolve_prompt(&pull, true), None)
             };
             // The web app's chip has no blank after it; the field of this app has one.
             assert_eq!(

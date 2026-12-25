@@ -142,9 +142,26 @@ impl Main {
         self.page().is_none() && self.thread().is_some()
     }
 
+    /// "Resolve conflicts" where no thread stands beside the page: a new thread of the project on
+    /// the pull request's own checkout gets the task.
+    fn resolve_in_new_thread(&mut self) {
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        let Some(detail) = self.pullwork_detail(At::Page) else {
+            return;
+        };
+        let url = detail.url.clone();
+        let prompt = pullwork::resolve_prompt(&Subject::of(detail, shown.number), false);
+        self.hand_to_checkout(&shown, &url, prompt, Vec::new());
+    }
+
     /// Puts the task into the message field, to be read over and sent.
     pub fn hand_off(&mut self, at: At, task: Task) {
         if !self.hands_off() {
+            if (at, task) == (At::Page, Task::Resolve) {
+                self.resolve_in_new_thread();
+            }
             return;
         }
         let Some(thread) = self.thread_id().map(str::to_owned) else {
@@ -162,7 +179,7 @@ impl Main {
                 pullwork::fix_prompt(&pull),
                 Some(pullwork::context_record(&pull)),
             ),
-            Task::Resolve => (pullwork::resolve_prompt(&pull), None),
+            Task::Resolve => (pullwork::resolve_prompt(&pull, true), None),
         };
         // The page may be a tab beside the conversation: the words are the conversation's.
         self.in_message_of(&thread, |main| {

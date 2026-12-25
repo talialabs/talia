@@ -813,7 +813,7 @@ fn an_address_that_is_not_the_webs_is_not_handed_to_the_system() {
     click(&mut runtime, "pull-refresh");
     let odd = json!({"url": "file:///etc/hosts"});
     answer_read(&mut runtime, Ok(pull_detail(odd)));
-    click(&mut runtime, "pull-browser");
+    click(&mut runtime, "pull-number");
     assert_eq!(
         crate::window::toasted(&runtime),
         crate::window::toast("Unable to open link", "file:///etc/hosts")

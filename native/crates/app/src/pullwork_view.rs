@@ -1,8 +1,9 @@
 //! The buttons of a thread's pull request: "Resolve", "Ready" and "Fix", beside the card's row and
 //! on its page.
 
-use rune::{El, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
+use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pullwork::{self, Action};
 
 use crate::app::pullwork::{At, Task};
@@ -85,23 +86,40 @@ pub fn card(look: &Look, main: &Main, pull: El) -> El {
         .children(action)
 }
 
-/// What the page's card about merging offers besides.
-pub fn page(look: &Look, main: &Main) -> Option<El> {
-    let detail = main.pullwork_detail(At::Page)?;
-    let mut buttons = Vec::new();
-    if pullwork::conflicting(detail) && main.hands_off() {
-        buttons.push(resolve(look, At::Page, "pull-resolve", "Resolve conflicts"));
-    }
-    if pullwork::may_mark_ready(detail) && main.pull_may_write() {
-        buttons.push(ready(
-            look,
-            main,
-            At::Page,
-            "pull-ready",
-            "Ready for review",
-        ));
-    }
-    (!buttons.is_empty()).then(|| row().key("pull-work").gap(8.0).children(buttons))
+/// "Resolve conflicts" on the page: in the thread beside it, else in a new one on the pull
+/// request's own checkout.
+pub fn page_resolve(look: &Look, main: &Main) -> El {
+    let here = main.hands_off();
+    let help = if here {
+        "Resolve the conflicts in this thread"
+    } else {
+        "Resolve the conflicts in a new thread"
+    };
+    let busy = !here && main.pull_preparing();
+    let words = if busy {
+        "Preparing..."
+    } else {
+        "Resolve conflicts"
+    };
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .icon(&icons::WARNING)
+        .disabled(!here && main.pull_fix_off())
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.hand_off(At::Page, Task::Resolve);
+            }
+            app.hand_over(tx);
+        })
+        .build(&look.kit)
+        .key("pull-resolve")
+        .help(help)
+}
+
+/// "Ready for review" on the page of a draft.
+pub fn page_ready(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+    (pullwork::may_mark_ready(detail) && main.pull_may_write())
+        .then(|| ready(look, main, At::Page, "pull-ready", "Ready for review"))
 }
 
 /// What the "Link pull request" dialog shows of the link in its field: the pull request once the

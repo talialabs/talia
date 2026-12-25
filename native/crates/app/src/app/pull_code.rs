@@ -22,7 +22,7 @@ pub const COMMITS: usize = 10;
 /// The web app keeps it in the browser's storage (`t3code.diffHideTestFiles`).
 const HIDE_TESTS: &str = "diffHideTestFiles";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Tab {
     #[default]
     Summary,
