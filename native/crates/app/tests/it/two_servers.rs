@@ -2,6 +2,7 @@
 //! pane, whichever has the keyboard, also when it is heard late.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -10,8 +11,9 @@ use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native_client::commits::Stacked;
+use talia_native_client::handoff::Handoff;
 use talia_native_client::requests::Decision;
-use talia_native_client::tabs::{Content, Direction, Layout};
+use talia_native_client::tabs::{Content, Direction, Layout, Target};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server, call};
@@ -1878,62 +1880,99 @@ fn a_settings_page_of_the_server_that_is_not_shown_saves_on_that_one() {
     two.end();
 }
 
-/// Whichever of the two has the keyboard, and whatever stands beside the thread.
+/// The tabs of the window as server and thread, in order.
+fn chats(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let layout = runtime.state.main().and_then(Main::layout).expect("tabs");
+    let chat = |tab: &talia_native_client::tabs::Tab| match &tab.content {
+        Content::Chat(Target::Thread(of)) => Some((of.environment.clone(), of.thread.clone())),
+        _ => None,
+    };
+    layout.tabs().filter_map(chat).collect()
+}
+
+/// "Desk", with a thread in a tab that stays and "Tower" beside it. The thread moved to "Tower".
+fn moved_away(runtime: &mut Runtime<App>) {
+    let desk = runtime.state.screen_of_mut("env-desk").expect("Desk");
+    let shell = Arc::make_mut(&mut desk.view.shell);
+    let row = { shell.threads.iter_mut() }.find(|row| row.id == "t1");
+    Arc::make_mut(row.expect("a thread")).handoff = Some(Arc::new(Handoff {
+        state: "departed".to_owned(),
+        handoff_id: "h1".to_owned(),
+        environment_id: "env-tower".to_owned(),
+        label: "Tower".to_owned(),
+        thread_id: Some("t4".to_owned()),
+        last_error: None,
+    }));
+}
+
+/// Several turns of the window, in which it looks at what is in front.
+fn turns(runtime: &mut Runtime<App>) {
+    for _ in 0..4 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    }
+}
+
+/// Closing the tab of a thread that moved here brings the copy that was left on the other server
+/// to the front. That one was followed by itself, so the tab came back each time.
 #[test]
-fn a_looked_at_thread_of_either_server_closes_by_its_cross() {
-    let mut stayed = Vec::new();
-    for at in [A, B] {
-        for front in [A, B] {
-            for diff in [None, Some(A), Some(B)] {
-                let mut two = Two::side_by_side();
-                if let Some(of) = diff {
-                    two.click(of, "message");
-                    two.change(of, |main| main.open_surface(Surface::Diff));
-                    settle(&mut two.runtime);
-                    two.runtime.click(&{
-                        let row = format!("{}/card", THREADS[of]);
-                        row
-                    });
-                    settle(&mut two.runtime);
-                }
-                two.click(front, "message");
-                settle(&mut two.runtime);
-                let tab_of = |two: &Two| {
-                    let layout = two.of(front).and_then(Main::layout).expect("tabs");
-                    let is_its = |content: &Content| match content {
-                        Content::Chat(talia_native_client::tabs::Target::Thread(thread)) => {
-                            thread.thread == THREADS[at]
-                        }
-                        _ => false,
-                    };
-                    let mut tabs = layout.tabs();
-                    tabs.find(|tab| is_its(&tab.content))
-                        .map(|tab| tab.id.clone())
-                };
-                let id = tab_of(&two).expect("its tab");
-                let inside = format!("thread-tab:{id}/");
-                let elements = two.runtime.elements();
-                let path = { elements.iter() }
-                    .find(|one| one.path.contains(&inside) && one.path.ends_with("/close"))
-                    .map(|one| one.path.clone());
-                two.runtime.click(&path.expect("a cross"));
-                for _ in 0..40 {
-                    two.runtime.frame(FRAME);
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                let layout = two.shown().and_then(|at| two.of(at)).and_then(Main::layout);
-                let left: Vec<String> = { layout.into_iter().flat_map(Layout::tabs) }
-                    .map(|tab| format!("{:?}", tab.content))
-                    .collect();
-                if left
-                    .iter()
-                    .any(|one| one.starts_with("Chat") && one.contains(&format!("{:?}", THREADS[at])))
-                {
-                    stayed.push(format!("{at} closed, {front} in front, changes {diff:?}: {left:?}"));
-                }
-                two.end();
+fn a_moved_thread_stays_closed_and_the_copy_that_was_left_shows() {
+    let there = |thread: &str| ("env-tower".to_owned(), thread.to_owned());
+    for by_key in [false, true] {
+        for followed in [true, false] {
+            let mut runtime = crate::scene("two-servers");
+            runtime.update(|app, _| {
+                let desk = app.screen_of_mut("env-desk").expect("Desk");
+                desk.open_in_tab("t1");
+            });
+            settle(&mut runtime);
+            if followed {
+                moved_away(&mut runtime);
+            } else {
+                // As after a restart: both are open, and nobody knows that one was followed.
+                runtime.update(|app, tx| app.open_moved("env-tower", "t4", tx));
+                settle(&mut runtime);
+                moved_away(&mut runtime);
             }
+            turns(&mut runtime);
+            let what = format!("by key: {by_key}, followed: {followed}");
+            let front = |runtime: &Runtime<App>| runtime.state.machines.current.clone();
+            assert!(chats(&runtime).contains(&there("t4")), "{what}");
+            assert_eq!(front(&runtime).as_deref(), Some("env-tower"), "{what}");
+
+            if by_key {
+                let mac = cfg!(target_os = "macos");
+                let mods = Mods {
+                    cmd: true,
+                    ctrl: !mac,
+                    logo: mac,
+                    ..Mods::default()
+                };
+                let key = Key::Command('w');
+                runtime.key(KeyEvent { key, mods });
+            } else {
+                let main = runtime.state.main().expect("main");
+                let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+                let inside = format!("thread-tab:{}/", shown.expect("its tab"));
+                let elements = runtime.elements();
+                let cross = { elements.iter() }
+                    .find(|one| one.path.contains(&inside) && one.path.ends_with("/close"));
+                let cross = cross.expect("a cross").path.clone();
+                runtime.click(&cross);
+            }
+            turns(&mut runtime);
+            assert!(!chats(&runtime).contains(&there("t4")), "{what}");
+            assert_eq!(front(&runtime).as_deref(), Some("env-desk"), "{what}");
+            let shown = runtime.state.main().and_then(Main::thread_id);
+            assert_eq!(shown, Some("t1"), "{what}");
+
+            // Chosen again, it takes the person after it again.
+            runtime.update(|app, _| app.main_mut().expect("main").open_thread("t1"));
+            turns(&mut runtime);
+            assert!(chats(&runtime).contains(&there("t4")), "{what}");
+            assert_eq!(front(&runtime).as_deref(), Some("env-tower"), "{what}");
         }
     }
-    assert!(stayed.is_empty(), "{}", stayed.join("\n"));
 }

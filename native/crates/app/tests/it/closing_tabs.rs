@@ -36,7 +36,9 @@ const BESIDE: &[(&str, Prepare)] = &[
     }),
     ("a new tab", |main| main.new_pane(Direction::Right)),
     ("a thread", |main| main.open_beside("t3", Direction::Right)),
-    ("a thread below", |main| main.open_beside("t3", Direction::Down)),
+    ("a thread below", |main| {
+        main.open_beside("t3", Direction::Down)
+    }),
     ("issues", |main| {
         main.new_pane(Direction::Right);
         main.open_page_from_launcher(Page::Issues);
@@ -57,8 +59,8 @@ fn cross(runtime: &mut Runtime<App>) {
     let (_, id, _) = tab(runtime, THREAD);
     let inside = format!("thread-tab:{id}/");
     let elements = runtime.elements();
-    let found = { elements.iter() }
-        .find(|one| one.path.contains(&inside) && one.path.ends_with("/close"));
+    let found =
+        { elements.iter() }.find(|one| one.path.contains(&inside) && one.path.ends_with("/close"));
     let path = found.expect("a cross").path.clone();
     runtime.click(&path);
 }
