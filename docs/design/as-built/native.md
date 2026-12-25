@@ -2719,13 +2719,19 @@ What the app costs while nobody touches it is decided in four places.
   built anew only if something drawn differs. Both comparisons name every field, so a new one does
   not compile until somebody has thought of it.
 
-- **The list of all threads** (`one_list::Kept`). Measured on a Mac with some 2,000 threads and several
-  servers: a picture of the window took 40 to 60 ms, two or three times a second, and most of it was
-  this list, put together twice a picture with every row copied for its project's shared name. While
-  a picture is made it is now put together once, and a row under a shared name is made once for as
-  long as the row itself is the same. A test build puts it together again and compares.
+- **The list of all threads** (`app/kept_list.rs`). With some 2,000 threads of several servers it was a
+  third of what the app at rest cost and a fifth of what it cost in use: put together anew at every
+  message, before anything of the window was drawn. It is now made of one value, `Source` (each
+  server's threads, what is filtered, the preferences that order it, a drop that is held), and the
+  code that makes it sees nothing else. The same source is the same list; rows that say more but
+  stay where they are are changed in it (`ThreadRow::placed_as`, which names every field); only the
+  rest makes it anew. A test build makes it again each time and compares, so what is forgotten in
+  `Source` fails there. `App::lists_made` counts, for `tests/it/list_motion.rs`.
+- **A message that draws nothing** does not say that the list may move either (`show_at_once`). It
+  did, and that stayed so until the next picture: until then each turn of the app looked again.
 - **When to look again** (`App::next_change_of`) is asked at every turn. The subagents of the open
-  thread are asked last, and only if one of them is at work: their rows shorten what each said.
+  thread are asked last, and only if one of them is at work, and without making their rows
+  (`Main::lineage_counts`): those shorten what each said.
 
 `tests/it/at_rest.rs` steps every scene and fails where a sign needs whole frames.
 

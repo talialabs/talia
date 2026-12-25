@@ -76,6 +76,34 @@ fn at(is: f32, should: f32) {
     assert!((is - should).abs() < 0.75, "{is} instead of {should}");
 }
 
+/// An agent that works has its server say so again and again. The list stands, and only its row in
+/// it is another: put together anew each time, it was a third of what the app at rest cost.
+#[test]
+fn a_message_of_a_thread_that_stays_does_not_make_the_list_again() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    settle(&mut runtime);
+    let made = |runtime: &Runtime<App>| runtime.state.lists_made();
+    let before = made(&runtime);
+    for step in 0..5 {
+        told(&mut runtime, |shell| {
+            let row = shell.threads.iter_mut().find(|row| row.id == "t29");
+            Arc::make_mut(row.expect("the thread")).title = format!("Step {step}");
+        });
+        frames(&mut runtime, 2);
+    }
+    let shown = |text: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.text.as_deref().is_some_and(|own| own.contains(text)))
+    };
+    assert!(shown("Step 4") && !shown("Step 3"));
+    assert_eq!(made(&runtime), before);
+    // One that goes elsewhere makes it anew, once.
+    told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
+    settle(&mut runtime);
+    assert_eq!(made(&runtime), before + 1);
+}
+
 #[test]
 fn a_thread_that_leaves_fades_and_the_next_close_up() {
     let mut runtime = scene("several");
