@@ -34,6 +34,9 @@ pub(crate) struct Chosen {
     pub(crate) save: Save,
 }
 
+/// The model and the access that a message goes with.
+pub(crate) type Goes = (ModelSelection, &'static str);
+
 /// How far the model just chosen is on its way to the thread. The thread has another model of its
 /// account at once, for every window (`useApplyThreadModelPick`); another account is only gone
 /// over to with a message.
@@ -492,8 +495,23 @@ impl Main {
         &mut self,
         row: Option<&ThreadRow>,
     ) -> (Option<serde_json::Value>, Option<&'static str>) {
-        let access = row.map(|row| (self.access_of(row), mode(row.access)));
-        let model = row.map(|row| self.sent_selection(row));
+        let goes = row.map(|row| self.goes_with(row));
+        self.take_these(row, goes)
+    }
+
+    /// The model and the access that a message would take along now.
+    pub(crate) fn goes_with(&self, row: &ThreadRow) -> Goes {
+        (self.sent_selection(row), self.access_of(row))
+    }
+
+    /// The same for a message that was written with `goes`.
+    pub(crate) fn take_these(
+        &mut self,
+        row: Option<&ThreadRow>,
+        goes: Option<Goes>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
+        let (model, access) = goes.unzip();
+        let access = access.zip(row.map(|row| mode(row.access)));
         let model = model.filter(|model| !model.model.trim().is_empty());
         // What was chosen is kept as it is sent: that is what the thread then has.
         if let (Some(row), Some(sent)) = (row, &model)

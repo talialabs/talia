@@ -263,12 +263,6 @@ impl Catalog {
         })
     }
 
-    /// Whether the server tells of this account, also of one that is turned off.
-    #[must_use]
-    pub fn knows(&self, instance: &str) -> bool {
-        self.any(instance).is_some()
-    }
-
     /// Whether the server tells of both accounts, and they are of the same program.
     #[must_use]
     pub fn of_one_program(&self, one: &str, other: &str) -> bool {

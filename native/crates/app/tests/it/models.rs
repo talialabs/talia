@@ -14,7 +14,7 @@ use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
-use crate::{scene, settle};
+use crate::{scene, settle, ways};
 
 fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
@@ -408,6 +408,40 @@ fn a_thread_of_a_program_without_an_account_goes_on_with_another_program() {
     settle(&mut runtime);
     let sent = sent_selection(&mut runtime).expect("a model");
     assert_eq!(sent, json!({"instanceId": "codex", "model": "gpt-6"}));
+}
+
+/// It goes to the account that the field showed when the thread was left.
+#[test]
+fn a_waiting_message_of_a_thread_that_was_left_keeps_its_account() {
+    let mut runtime = scene("model-favourites");
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["providers"][0]["enabled"] = json!(false);
+    config["settings"]["providerInstances"]["claudeAgent"] =
+        json!({"driver": "claudeAgent", "enabled": false});
+    on_a_gone_account(&mut runtime, "claude-sonnet-5-5", Some("claudeAgent"), true);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    let upload = ways::attaching(&mut runtime);
+    press(&mut runtime, "message");
+    type_in(&mut runtime, "Go on.");
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(ways::sent(&runtime).is_empty(), "it waits for its file");
+    let other = if thread == "t3" { "t2" } else { "t3" };
+    ways::open(&mut runtime, other);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.thread = None;
+        main.show_at_once(view);
+    });
+    ways::reply(&mut runtime, upload, Ok(Value::Null));
+    let (to, message) = ways::sent(&runtime).pop().expect("a message");
+    assert_eq!(to, thread);
+    let codex = json!({"instanceId": "codex", "model": "gpt-6"});
+    assert_eq!(message.model, Some(codex));
 }
 
 /// Where no other program can go on with it.
