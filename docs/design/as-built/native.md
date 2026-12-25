@@ -3381,6 +3381,11 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   | after the app's swap, until the window was shown | new, new | the new one; two starts without a window put both back |
   | going back, after the app's swap | old app, new server | the old one puts its server back |
   | the swap back fails too (the disk turned read-only) | old app, new server | the app runs, says why, and starts no server; each later start tries again |
+- **Once a version has shown its window it never goes back**, whatever is wrong with the files: its server may have taken up the
+  data. So the watcher looks once more after it has ended a version that showed nothing for a minute; when the window came in that
+  moment the version stays and is started again. The two marks are removed and the folder synced before the server starts (`swap::runs`).
+  Where that fails, the version starts no server and says so, with the folder's name; the watcher puts the version before back within
+  the minute, or the next start does, because the mark of a second start cannot be written there either. This is the Mac's way too.
 - What that cannot do: a person or a service that starts `talia` itself between the cut and the next start of the app gets the new
   server, and that may change the data. The same holds while a new version has not shown its window yet.
 - **Whose server it is** (`pair::server`): a program of its own beside the app. Not a link (the terminal's command), not a script (the
@@ -3390,8 +3395,9 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   there is that of the app's own download and of the version before.
 - Refused before anything is touched: an archive without a server for an app that has one, a server that does not run here or that
   could not read the data of the one before (`service last-migration`), a `talia` that does not answer as talia's server,
-  and one from which a server runs that this app did not start (`Failure::Served`, by `/proc/<pid>/exe`): without its file
-  it could not start its helpers any more. It is asked at the press, where the app then goes on, and again by the watcher.
+  one that cannot be read, and one from which a server runs that this app did not start (`Failure::Served`, by
+  `/proc/<pid>/exe`): without its file it could not start its helpers any more. Every process of the file counts as a server but for
+  the commands and helpers in `pair::COMMANDS`, since `talia <folder>` is one too; a test reads those out of the server's code. It is asked at the press, where the app then goes on, and again by the watcher.
 - A copy that cannot be replaced keeps the notice with "Open downloads". The disk is tried for it too, with two small files
   in the update's folder.
 - `TALIA_DISABLE_AUTO_UPDATE=1` (upstream's `T3CODE_DISABLE_AUTO_UPDATE`): nothing is looked for or told.

@@ -396,8 +396,14 @@ fn check(
         Some(_) => return Err(Failure::Version(ready.version.clone())),
         None => return Err(Failure::DoesNotStart(ready.version.clone())),
     }
-    if super::pair::server(package, app).is_none() {
-        return Ok(None);
+    match super::pair::server(package, app) {
+        Ok(Some(_)) => {}
+        Ok(None) => return Ok(None),
+        Err(_) => {
+            return Err(Failure::Place(
+                "the server `talia` beside it cannot be read",
+            ));
+        }
     }
     let pair = Pair::of(package, app, &staged);
     if let Some(pair) = &pair {
@@ -595,8 +601,12 @@ pub fn finish(
     };
     let outcome = install(package, app, (this, &ready), world);
     match outcome {
-        Ok(true) => Outcome::Runs,
-        Ok(false) => Outcome::Undecided,
+        Ok(Shows::Now) => Outcome::Runs,
+        Ok(Shows::AndEnded) => {
+            let _ = world.start(app);
+            Outcome::Runs
+        }
+        Ok(Shows::NotYet) => Outcome::Undecided,
         Err(why) => {
             let _ = world.start(app);
             Outcome::Before(why)
@@ -604,13 +614,23 @@ pub fn finish(
     }
 }
 
-/// Whether the new version has shown that it runs.
+/// A new version that stays.
+enum Shows {
+    /// It runs.
+    Now,
+    /// It has run, and was ended at that moment.
+    AndEnded,
+    /// It ended well before it had shown its window.
+    NotYet,
+}
+
+/// Swaps the two, and back when the new version does not show itself.
 fn install(
     package: Package,
     app: &Path,
     (this, ready): (&str, &Ready),
     world: &dyn World,
-) -> Result<bool, Failure> {
+) -> Result<Shows, Failure> {
     let mut trying = Trying {
         from: this.to_owned(),
         to: ready.version.clone(),
@@ -665,12 +685,12 @@ fn install(
     }
     world.passed(Step::Swapped);
     let why = match starts(app, &notes, world) {
-        Shown::Yes => {
+        Shown::Yes(shows) => {
             world.passed(Step::Runs);
             keep(package, app, &folder, &trying, world);
-            return Ok(true);
+            return Ok(shows);
         }
-        Shown::NotYet => return Ok(false),
+        Shown::NotYet => return Ok(Shows::NotYet),
         Shown::No => Failure::DoesNotStart(ready.version.clone()),
         Shown::Unseen => Failure::Unseen(ready.version.clone()),
     };
@@ -680,7 +700,7 @@ fn install(
 
 /// Whether a new version has shown itself.
 enum Shown {
-    Yes,
+    Yes(Shows),
     /// It ended well before it had.
     NotYet,
     No,
@@ -699,7 +719,7 @@ fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> Shown {
         let ended = child.try_wait();
         // Looked at after its end: its last act may have been to say so.
         if notes.has_shown_itself() {
-            return Shown::Yes;
+            return Shown::Yes(Shows::Now);
         }
         match ended {
             Ok(None) => {}
@@ -731,6 +751,10 @@ fn starts(app: &Path, notes: &Notes<'_>, world: &dyn World) -> Shown {
     }
     let _ = child.kill();
     let _ = child.wait();
+    // In the last moment before it was ended. Its server may have taken up the data since.
+    if notes.has_shown_itself() {
+        return Shown::Yes(Shows::AndEnded);
+    }
     if deserted { Shown::Unseen } else { Shown::No }
 }
 
@@ -853,6 +877,11 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
         return Start::GoOn;
     }
     let world = Here::new(package);
+    // First: its server may have taken up the data then, and the version before never comes back.
+    if notes.has_shown_itself() {
+        keep(package, app, &folder, &trying, &world);
+        return Start::GoOn;
+    }
     if !follows((package, app), &folder, (&trying, Which::New), &world) {
         // Its server cannot be had: then both go back.
         let why = Failure::CutOff(trying.to.clone());
@@ -861,31 +890,39 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
             Err(_) => Start::Tell,
         };
     }
-    if notes.has_shown_itself() {
-        keep(package, app, &folder, &trying, &world);
-        return Start::GoOn;
-    }
     // The watcher is gone. This is the first start it did not see, or the second.
     let second = path.join(SECOND);
-    if second.exists() {
-        let why = Failure::DoesNotStart(trying.to.clone());
+    let had_both = second.exists();
+    // Where not even this can be written down, the version could not say that it runs either, and
+    // would never start its server ([`runs`]).
+    if had_both || std::fs::rename(path.join(FIRST), second).is_err() {
+        let why = match had_both {
+            true => Failure::DoesNotStart(trying.to.clone()),
+            false => Failure::CutOff(trying.to.clone()),
+        };
         return match go_back(package, app, &folder, (&trying, &why), &world) {
             Ok(()) => Start::Before,
             // There is nothing to go back to.
             Err(_) => Start::Tell,
         };
     }
-    let _ = std::fs::rename(path.join(FIRST), second);
     Start::Tell
 }
 
-/// The window of the new version has been shown.
-pub fn runs(package: Package, app: &Path) {
+/// The window of the new version has been shown. False when that could not be written down for good:
+/// then the version before may still come back, and no server of this one may touch the data.
+#[must_use]
+pub fn runs(package: Package, app: &Path) -> bool {
     let Some(path) = Folder::seen(app) else {
-        return;
+        return false;
     };
-    for sign in [FIRST, SECOND] {
-        let _ = place::remove(&path.join(sign));
+    let is_said = [FIRST, SECOND]
+        .iter()
+        .try_for_each(|sign| place::remove(&path.join(sign)))
+        // A loss of power would bring them back.
+        .and_then(|()| File::open(&path)?.sync_all());
+    if is_said.is_err() {
+        return false;
     }
     // Without a watcher the rest is this app's to do.
     if let Ok(folder) = Folder::take(app)
@@ -893,6 +930,7 @@ pub fn runs(package: Package, app: &Path) {
     {
         keep(package, app, &folder, &trying, &Here::new(package));
     }
+    true
 }
 
 /// Whether the server beside the app is not the one of the other version, which an update that could
@@ -1386,7 +1424,7 @@ pub(super) mod tests {
                 // It ends without a window.
                 Start::Tell if !new_shows_itself => {}
                 Start::Tell => {
-                    runs(LINUX, &tried.app);
+                    assert!(runs(LINUX, &tried.app));
                     return (version, start);
                 }
                 Start::GoOn => return (version, start),

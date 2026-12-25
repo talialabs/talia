@@ -247,7 +247,8 @@ def killed_while_going_back(trial):
 def a_server_of_somebody_else(trial):
     trial.lay_down(91)
     base = trial.work / "theirs"
-    theirs = subprocess.Popen([trial.server, "serve", "--base-dir", base], env=trial.env, cwd=trial.home, stdin=subprocess.DEVNULL,
+    # As a person starts it in a folder: only the folder's name says that it is a server.
+    theirs = subprocess.Popen([trial.server, trial.home, "--no-browser", "--base-dir", base], env=trial.env, cwd=trial.home, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     trial.until("somebody's server runs from the same file", lambda: trial.served_by(base) == theirs.pid)
     trial.start()

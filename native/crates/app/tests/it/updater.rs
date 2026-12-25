@@ -191,7 +191,7 @@ pub(crate) mod restart {
 
     use rune::{Env, Key, Shell};
     use talia_native::app::outside::{Claimed, claim_in};
-    use talia_native::app::updater::Installed;
+    use talia_native::app::updater::{Found, Installed};
     use talia_native::{SIZE, host_with, scenes};
     use talia_native_client::Store;
     use talia_native_client::first_run::Local;
@@ -208,6 +208,9 @@ pub(crate) mod restart {
     pub(crate) const WATCHES: &str = "home=$(dirname \"$0\")\nread -r order\n\
                            printf '%s' \"${order:-gone}\" >\"$home/told.new\"\n\
                            mv \"$home/told.new\" \"$home/told\"\n";
+
+    /// The digest of "a server".
+    const SERVER: &str = "4e7835a26e2b213d509314c72c423f425083f51ded2b7f0f3fb79a0bd1af4bce";
 
     pub(crate) struct Copy {
         pub(crate) home: tempfile::TempDir,
@@ -356,8 +359,56 @@ pub(crate) mod restart {
             first_delay: Duration::from_millis(1),
         });
         assert!(!app.here.looked_after());
+        // It runs, and cannot write that down: then it may go back too.
+        app.stays_unproven();
+        app.resume();
+        assert!(!app.here.looked_after());
+        let why = app.here.trouble().expect("a reason").reason;
+        assert!(
+            why.contains(".talia-desktop.update cannot be written to"),
+            "{why}"
+        );
         app.proven();
         assert!(app.here.looked_after());
+    }
+
+    /// An update that could be neither finished nor undone left it there.
+    #[test]
+    fn the_server_of_another_version_beside_the_app_is_not_started() {
+        for is_apart in [true, false] {
+            let (_, copy) = ready();
+            let server = copy.home.path().join("talia");
+            std::fs::write(&server, "a server").expect("a file");
+            let sum = "a1c5b7f0";
+            let trying = format!(
+                r#"{{"from":"0.1.0","to":"0.2.0","server":{{"from":"{}","to":"{}"}}}}"#,
+                if is_apart { sum } else { SERVER },
+                if is_apart { SERVER } else { sum },
+            );
+            let folder = Folder::of(&copy.app).expect("a name");
+            std::fs::write(folder.join("trying.json"), trying).expect("a file");
+            let host = host_with(Store::new(copy.home.path().join("own")), || scenes::NOW);
+            let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+            let app = &mut runtime.state;
+            // What is given to it is not started yet.
+            app.is_installed(copy.installed("0.1.0"), true);
+            app.look_after(Local {
+                program: None,
+                base_dir: copy.home.path().join("base"),
+                config_home: None,
+                env: Some(Vec::new()),
+                home: copy.home.path().to_owned(),
+                first_port: None,
+                first_delay: Duration::from_millis(1),
+            });
+            app.found(Found::at_start(Some(copy.installed("0.1.0")), true));
+            app.resume();
+            assert_eq!(app.here.looked_after(), !is_apart);
+            let why = app.here.trouble().map(|trouble| trouble.reason);
+            let says =
+                |why: &String| why.contains("the server beside the app is of another version");
+            assert_eq!(why.as_ref().is_some_and(says), is_apart, "{why:?}");
+        }
     }
 
     /// The person clicks the icon while the app quits, or just after the files were swapped. That

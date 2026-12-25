@@ -18,6 +18,7 @@ use rune::{AppHandle, QuitResponse, Tx};
 use talia_native_client::first_run::{self, Marker};
 use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
+use talia_native_client::updater::place::Folder;
 use talia_native_client::updater::signature;
 use talia_native_client::updater::states::{Action, Status, Update};
 use talia_native_client::updater::swap::{self, Here, NotApplied, Start, Watcher};
@@ -167,6 +168,38 @@ pub fn is_apart(installed: &Installed) -> bool {
     !swap::has_its_server(*package, app, this)
 }
 
+/// What a start finds of the files of the app, before its window is made.
+#[derive(Debug)]
+pub struct Found {
+    /// Only for the app that runs alone, which looks after its files.
+    pub installed: Option<Installed>,
+    proving: bool,
+    apart: bool,
+}
+
+impl Found {
+    #[must_use]
+    pub fn at_start(installed: Option<Installed>, is_alone: bool) -> Self {
+        let lies = installed.clone();
+        let installed = installed.filter(|_| is_alone);
+        let proving = installed.as_ref().is_some_and(starts);
+        // Asked of every start: each would start the server beside it.
+        let apart = lies.as_ref().is_some_and(is_apart);
+        Self {
+            installed,
+            proving,
+            apart,
+        }
+    }
+
+    /// The version that is to say that it runs. One beside another version's server does not: it
+    /// starts none, so the version before can still come back.
+    #[must_use]
+    pub fn proves(&self) -> Option<&Installed> {
+        { self.installed.as_ref() }.filter(|_| self.proving && !self.apart)
+    }
+}
+
 /// Says that this version runs, once its window was shown and still answers a moment later.
 pub fn prove(installed: Installed, window: AppHandle<App>) {
     std::thread::spawn(move || {
@@ -178,8 +211,11 @@ pub fn prove(installed: Installed, window: AppHandle<App>) {
         let (answers, answered) = mpsc::channel();
         window.update(move |_, _| answers.send(()).unwrap_or_default());
         if answered.recv().is_ok() {
-            swap::runs(installed.package, &installed.app);
-            window.update(|app, _| app.proven());
+            let is_said = swap::runs(installed.package, &installed.app);
+            window.update(move |app, _| match is_said {
+                true => app.proven(),
+                false => app.stays_unproven(),
+            });
         }
     });
 }
@@ -360,6 +396,16 @@ impl App {
         self.releases.download = None;
     }
 
+    /// Takes up what the start found, before any server is looked after.
+    pub fn found(&mut self, found: Found) {
+        if found.apart {
+            self.starts_no_server();
+        }
+        if let Some(installed) = found.installed {
+            self.is_installed(installed, found.proving);
+        }
+    }
+
     /// The app as it lies on the disk. `proving`: it was just installed.
     pub fn is_installed(&mut self, installed: Installed, proving: bool) {
         self.updater.proving = proving;
@@ -377,12 +423,29 @@ impl App {
     }
 
     /// The server beside the app is another version's ([`is_apart`]): it is not started.
-    pub fn starts_no_server(&mut self) {
+    fn starts_no_server(&mut self) {
         self.here.config = None;
+        let reason = "An update of talia was cut off, and the server beside the app is of another \
+                      version. Start the app again; if this stays, unpack the download again.";
+        self.here_failed(reason.to_owned());
+    }
+
+    /// The new version runs, and that could not be written down ([`swap::runs`]). It goes on without
+    /// a server: the watcher or the next start puts the version before back, with its own.
+    pub fn stays_unproven(&mut self) {
+        let folder = { self.updater.installed.as_ref() }.and_then(|one| Folder::of(&one.app));
+        let folder = folder.unwrap_or_default();
+        self.here_failed(format!(
+            "The update could not be finished, because {} cannot be written to. Until it is, talia \
+             starts no server on this computer. Start the app again: the version before comes back \
+             then. If this stays, quit talia, delete that folder and start it again.",
+            folder.display()
+        ));
+    }
+
+    fn here_failed(&mut self, reason: String) {
         self.here.status = Some(first_run::Status::Failed {
-            reason: "An update of talia was cut off, and the server beside the app is of another \
-                     version. Start the app again; if this stays, unpack the download again."
-                .to_owned(),
+            reason,
             lines: Vec::new(),
         });
     }

@@ -29,10 +29,15 @@ pub const STAND_IN: &[u8] = b"#!/bin/sh\n# talia's server, in a test\n";
 /// - a script, such as the launcher that `talia install` writes;
 /// - the program of a server's own download, known by the web app in its folder. That one has
 ///   `talia update`.
-pub(super) fn server(package: Package, app: &Path) -> Option<PathBuf> {
-    let server = place(package, app)?;
-    let has_web = server.with_file_name("web").join("index.html").exists();
-    (!has_web && is_program(&server)).then_some(server)
+///
+/// # Errors
+/// When what lies there cannot be read: then nobody knows whose it is.
+pub(super) fn server(package: Package, app: &Path) -> io::Result<Option<PathBuf>> {
+    let own = |server: &PathBuf| !server.with_file_name("web").join("index.html").exists();
+    let Some(server) = place(package, app).filter(own) else {
+        return Ok(None);
+    };
+    Ok(is_program(&server)?.then_some(server))
 }
 
 /// Where it would be.
@@ -41,17 +46,20 @@ fn place(package: Package, app: &Path) -> Option<PathBuf> {
     is_one.then(|| app.with_file_name(package.beside))
 }
 
-fn is_program(path: &Path) -> bool {
-    if !std::fs::symlink_metadata(path).is_ok_and(|about| about.is_file()) {
-        return false;
+fn is_program(path: &Path) -> io::Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(about) if about.is_file() => {}
+        Ok(_) => return Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
     }
     let mut head = Vec::new();
-    let read = File::open(path).and_then(|file| file.take(64).read_to_end(&mut head));
+    File::open(path)?.take(64).read_to_end(&mut head)?;
     #[cfg(any(test, feature = "testing"))]
     if head.starts_with(STAND_IN) {
-        return true;
+        return Ok(true);
     }
-    read.is_ok() && head.starts_with(ELF)
+    Ok(head.starts_with(ELF))
 }
 
 /// The state that the data have with this server. None when it does not run here or is none.
@@ -127,7 +135,7 @@ impl Pair {
                 "the server beside it belongs to another user",
             ));
         }
-        if !is_program(&self.staged) {
+        if !is_program(&self.staged).unwrap_or(false) {
             let why = "it holds no server, and this app has one beside it";
             return Err(Failure::Archive(why.to_owned()));
         }
@@ -168,6 +176,44 @@ impl Pair {
     }
 }
 
+/// The first words with which `talia` is no server: its commands for a terminal, and the helpers that
+/// a server or an agent starts, which end with those. Every other word is a folder that it is to
+/// serve. A test compares this with the server's own code.
+const COMMANDS: [&str; 29] = [
+    // talia_cli's.
+    "app",
+    "auth",
+    "browser",
+    "doctor",
+    "environment",
+    "feedback",
+    "mcp",
+    "pair",
+    "project",
+    "report",
+    "theme",
+    "thread",
+    "trace",
+    "triage",
+    "usage",
+    "workflow",
+    // talia_server::options.
+    "import",
+    "install",
+    "methods",
+    "service",
+    "status",
+    "tunnel",
+    "uninstall",
+    "up",
+    "update",
+    // The helpers.
+    "__document-text",
+    "__managed-chatgpt-token",
+    "acp-mcp-bridge",
+    "acp-mcp-call",
+];
+
 /// Whether a server runs from the file `program`, but for the process `ours`. One that lost its file
 /// would not find itself any more when it starts its helpers. A command of the terminal is over
 /// soon and does not count.
@@ -189,12 +235,11 @@ pub(super) fn is_served(program: &Path, ours: Option<u32>) -> bool {
     })
 }
 
-/// `talia`, `talia serve …`, `talia start …` and `talia --port …`, by what the process was given.
+/// By what the process was given: `talia [start|serve] [options] [folder]`.
 fn serves(given: &Path) -> bool {
     let given = std::fs::read(given).unwrap_or_default();
-    let mut given = given.split(|byte| *byte == 0).skip(1);
-    let first = given.next().unwrap_or_default();
-    first.is_empty() || first == b"serve" || first == b"start" || first.starts_with(b"-")
+    let first = given.split(|byte| *byte == 0).nth(1).unwrap_or_default();
+    !COMMANDS.iter().any(|command| command.as_bytes() == first)
 }
 
 #[cfg(test)]

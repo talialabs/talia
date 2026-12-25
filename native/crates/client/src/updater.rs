@@ -75,7 +75,7 @@ impl Package {
     #[must_use]
     pub fn server(&self, app: &Path) -> Option<PathBuf> {
         if self.server.is_empty() {
-            return pair::server(*self, app);
+            return pair::server(*self, app).ok().flatten();
         }
         Some(app.join(self.server))
     }
