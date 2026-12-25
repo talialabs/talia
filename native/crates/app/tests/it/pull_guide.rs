@@ -412,8 +412,10 @@ pub(crate) fn choose(runtime: &mut Runtime<App>, line: &str) {
         .and_then(|one| one.key)
         .unwrap_or_else(|| panic!("no line {line}"));
     // Two diffs of a stop have rows of the same keys: the line's own height, the gutter's place.
-    let number = format!("{key}/gutter/nn");
-    let (x, _) = runtime.find(&number).expect("its number");
+    // One column of numbers: of a removed line, the old one.
+    let (x, _) = { ["nn", "no"].iter() }
+        .find_map(|side| runtime.find(&format!("{key}/gutter/{side}")))
+        .expect("its number");
     let found = { runtime.elements().into_iter() }
         .find(|one| one.accessible_name.as_deref() == Some(line))
         .expect("the line");

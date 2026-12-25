@@ -206,13 +206,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
     let over = pane_view::way_back(main, "written");
-    let written = col().key(over.clone()).radius(18.0);
+    // While a list is open it is the upper part of the card.
+    let listed = main.suggestions();
+    let corners = mentions::corners(listed.is_some());
+    let written = col().key(over.clone()).corners(corners);
     let written = look
         .composer_face(written)
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
-        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(crate::limits_panel_view::view(app, look, main))
@@ -282,7 +284,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .key("composer")
         .w_full()
         .max_w(look.column)
-        .radius(18.0)
+        .corners(corners)
         .fill(look.strip)
         .box_shadow(look.raised_shadow)
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
@@ -303,10 +305,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             main.thread_id()
                 .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
         )
-        .children(
-            main.suggestions()
-                .map(|shown| mentions::view(look, main, &shown, over)),
-        )
+        .children(listed.map(|shown| {
+            let room = pane_view::way_back(main, "room");
+            mentions::view(look, main, &shown, over, room)
+        }))
         .on_key(choose::key);
     let card = if main.draft.focused {
         card.on_escape(escape).escape_band(LAST)

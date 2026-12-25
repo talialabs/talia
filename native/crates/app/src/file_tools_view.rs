@@ -277,7 +277,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing, dark: bool) -
     let pane = main.pane();
     let pointed = { main.opened_line(path) }.map(|line| line_of(&editing.edit.text, line));
     let marks = browse_view::marks(look, dark);
-    let field = CodeEditor::new(&editing.edit)
+    let (over, here) = (path.to_owned(), main.pane_key());
+    let mut field = CodeEditor::new(&editing.edit)
         .key("editor")
         .label(path)
         .language(language)
@@ -328,9 +329,28 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing, dark: bool) -
             line.bg(marks.0).radius(0.0)
         }))
         .gutter_line_fills(pointed.map(|(line, _)| GutterLineFill::line(line).bg(marks.1)))
-        .build(&look.kit)
-        .data(broadcast_view::Mask::Written);
-    let room = col().key(SCROLL).grow(1.0).min_h(0.0);
+        .on_line_hover(move |app: &mut App, line: Option<usize>, tx: &mut Tx| {
+            let main = app.main_mut();
+            if !main.is_some_and(|main| main.point_at_line(&here, &over, line)) {
+                tx.live_only();
+            }
+        });
+    if let Some(line) = main.line_to_comment(path) {
+        field = field.line_button(line, diff_comments::plus(look, path, line));
+    }
+    for room in main.comment_rooms(path) {
+        let card = diff_comments::in_room(look, main, &room);
+        field = field.line_room(room.line, room.height, card);
+    }
+    let field = field.build(&look.kit).data(broadcast_view::Mask::Written);
+    let wide = main.pane_key();
+    let room = col().key(SCROLL).grow(1.0).min_h(0.0).on_layout_tx(
+        move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
+            if !{ app.main_mut() }.is_some_and(|main| main.measured(&wide, width)) {
+                tx.live_only();
+            }
+        },
+    );
     let room = if wrapped {
         room.scroll(ScrollSpec::default())
     } else {
