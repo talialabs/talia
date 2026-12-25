@@ -97,7 +97,7 @@ fn patterns() -> Option<&'static Patterns> {
 /// Punctuation as a language collates it, which is not as the characters are numbered.
 const PUNCTUATION: &str = "\t\n\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
-fn primary(c: char) -> (u8, u32) {
+pub(crate) fn primary(c: char) -> (u8, u32) {
     if let Some(at) = PUNCTUATION.find(c) {
         (0, at as u32)
     } else if c.is_ascii_digit() {
