@@ -412,7 +412,10 @@ impl Main {
                 failed,
             } => self.open_full(path, editor, reveal, failed),
             Act::Choose(_) => {}
-            Act::Panel(thread) => self.open_surface(Surface::Side(thread)),
+            Act::Panel(thread) => {
+                self.close_background_work();
+                self.open_surface(Surface::Side(thread));
+            }
             Act::Alone(thread) => {
                 self.chose_thread();
                 self.open_alone(&thread);

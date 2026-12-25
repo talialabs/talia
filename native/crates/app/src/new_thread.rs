@@ -63,7 +63,11 @@ pub(crate) fn view(
                         .child(above),
                 )
                 // The pill has its own room here: the projects are not behind it.
-                .child(el().h(if pill { pill_view::ROOM } else { 0.0 }))
+                .child({
+                    // In a low pane the rest gives way.
+                    let room = if pill { pill_view::ROOM } else { 0.0 };
+                    el().h(room).min_h(room)
+                })
                 .child(pill_view::view(app, cx, main, dark))
                 .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))

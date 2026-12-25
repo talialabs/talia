@@ -1,0 +1,289 @@
+//! Against what the web app's own code answered (`tests/upstream/machines_map.mjs`).
+
+use serde_json::{Value, json};
+
+use super::*;
+
+const NOW: &str = "2026-11-19T12:00:00.000Z";
+
+fn text(value: &Value) -> String {
+    value.as_str().expect("words").to_owned()
+}
+
+fn machine(one: &Value) -> Machine {
+    let outgoing = &one["outgoing"];
+    Machine {
+        environment_id: text(&one["id"]),
+        label: text(&one["label"]),
+        phase: match one["phase"].as_str() {
+            Some("connected") => Phase::Connected,
+            Some("connecting") => Phase::Connecting,
+            Some("reconnecting") => Phase::Reconnecting,
+            Some("offline") => Phase::Offline,
+            other => panic!("no phase {other:?}"),
+        },
+        routes: { one["routes"].as_array().expect("ways").iter() }
+            .map(text)
+            .collect(),
+        active: one["active"].as_str().map(str::to_owned),
+        outgoing: match outgoing["state"].as_str() {
+            Some("loaded") => Outgoing::Loaded(
+                serde_json::from_value(outgoing["links"].clone()).expect("the links"),
+            ),
+            Some("loading") => Outgoing::Loading,
+            Some("error") => Outgoing::Failed("No.".to_owned()),
+            Some("off") => Outgoing::Off,
+            Some("unknown") => Outgoing::Unknown,
+            other => panic!("no list {other:?}"),
+        },
+    }
+}
+
+fn recorded() -> Vec<(Value, Graph)> {
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/machines_map.json"
+    ))
+    .expect("the recording");
+    let now = crate::time::millis(NOW).expect("a time");
+    { cases.into_iter() }
+        .map(|case| {
+            let machines = case["machines"].as_array().expect("machines");
+            let machines: Vec<Machine> = machines.iter().map(machine).collect();
+            let graph = Graph::new("This device", &machines, now);
+            (case, graph)
+        })
+        .collect()
+}
+
+#[test]
+fn the_machines_and_what_joins_them_are_the_web_apps() {
+    for (case, graph) in recorded() {
+        let name = &case["name"];
+        let nodes: Vec<Value> = { graph.nodes.iter() }
+            .map(|one| {
+                let kind = match one.kind {
+                    Kind::Client => "client",
+                    Kind::Saved { .. } => "environment",
+                    Kind::Target { .. } => "target",
+                };
+                json!([kind, one.id, one.label])
+            })
+            .collect();
+        assert_eq!(json!(nodes), case["nodes"], "{name}");
+        let routes: Vec<Value> = { graph.routes.iter() }
+            .map(|one| {
+                let state = match one.state {
+                    RouteState::InUse => "in-use",
+                    RouteState::Standby => "standby",
+                    RouteState::Trying => "trying",
+                    RouteState::Down => "down",
+                };
+                json!([one.id, state])
+            })
+            .collect();
+        assert_eq!(json!(routes), case["routes"], "{name}");
+        let pairs = graph.two_way();
+        let links: Vec<Value> = { graph.links.iter() }
+            .map(|one| {
+                let health = match one.health {
+                    Health::Reachable(_) => "reachable",
+                    Health::Unreachable(_) => "unreachable",
+                    Health::Failing(_) => "failing",
+                    Health::Expired => "expired",
+                };
+                let drawn = pairs.get(one.id.as_str()).map_or(one, |pair| pair.0);
+                json!([one.id, health, drawn.id])
+            })
+            .collect();
+        assert_eq!(json!(links), case["links"], "{name}");
+        let Summary {
+            machines,
+            links,
+            loading,
+        } = graph.summary();
+        let summary = json!({"machines": machines, "links": links, "loading": loading});
+        assert_eq!(summary, case["summary"], "{name}");
+    }
+}
+
+#[test]
+fn what_is_drawn_as_one_and_what_belongs_together_are_the_web_apps() {
+    for (case, graph) in recorded() {
+        let name = &case["name"];
+        let stacks = stacks(&graph, &BTreeSet::new());
+        let told: Vec<Value> = { stacks.iter() }
+            .map(|one| {
+                let (kind, sources) = match &one.kind {
+                    StackKind::Targets(sources) => ("targets", sources.as_slice()),
+                    StackKind::Offline => ("environments", [].as_slice()),
+                };
+                let sources: Vec<Value> = { sources.iter() }
+                    .map(|one| json!({"sourceId": one.id, "access": one.access}))
+                    .collect();
+                json!({
+                    "id": one.id,
+                    "kind": kind,
+                    "sources": sources,
+                    "memberIds": one.members,
+                    "edgeIds": one.edges,
+                    "reachable": one.reachable,
+                    "firstLabel": one.first,
+                    "lastLabel": one.last,
+                    "shownIds": one.shown(),
+                })
+            })
+            .collect();
+        assert_eq!(json!(told), case["stacks"], "{name}");
+        for one in case["around"].as_array().expect("what was looked at") {
+            let id = text(&one["focus"]["id"]);
+            let focus = match one["focus"]["kind"].as_str() {
+                Some("node") => Focus::Node(id),
+                Some("edge") => Focus::Edge(id),
+                _ => Focus::Stack(id),
+            };
+            let found = around(&graph, &stacks, &focus);
+            let found = json!({
+                "focus": one["focus"],
+                "nodes": found.nodes,
+                "edges": found.edges,
+            });
+            assert_eq!(found, *one, "{name}");
+        }
+    }
+}
+
+fn rect(one: &Rect) -> Value {
+    json!({"x": one.x, "y": one.y, "width": one.width, "height": one.height})
+}
+
+fn arrow(one: &Arrow) -> Value {
+    json!({"x": one.x, "y": one.y, "dir": 1.0})
+}
+
+fn told(layout: &Layout) -> Value {
+    let nodes: BTreeMap<&String, Value> = { layout.nodes.iter() }
+        .map(|one| (one.0, rect(one.1)))
+        .collect();
+    let stacks: BTreeMap<&String, Value> = { layout.stacks.iter() }
+        .map(|(id, one)| {
+            let lines: Vec<Value> = { one.lines.iter() }
+                .map(|one| {
+                    let arrow = one.arrow.map(|at| json!({"x": at.x, "y": at.y}));
+                    json!({
+                        "sourceId": one.source, "access": one.access, "d": one.d, "arrow": arrow,
+                    })
+                })
+                .collect();
+            let told = json!({
+                "rect": rect(&one.rect),
+                "face": rect(&one.face),
+                "lines": lines,
+                "tray": one.tray.as_ref().map(rect),
+                "more": one.more.as_ref().map(rect),
+            });
+            (id, told)
+        })
+        .collect();
+    let routes: BTreeMap<&String, Value> = { layout.routes.iter() }
+        .map(|(id, one)| (id, json!({"d": one.d, "pill": rect(&one.pill)})))
+        .collect();
+    let links: BTreeMap<&String, Value> = { layout.links.iter() }
+        .map(|(id, one)| {
+            let two_way = one.two_way.as_ref().map(|one| {
+                json!({
+                    "backArrow": arrow(&one.back_arrow), "forward": one.forward, "back": one.back,
+                })
+            });
+            let badge = one.badge.map(|one| {
+                let mut told = rect(&one.rect);
+                told["side"] = json!(if one.right { 1.0 } else { -1.0 });
+                told["onDemand"] = json!(one.on_demand);
+                told
+            });
+            let told = json!({
+                "d": one.d, "arrow": arrow(&one.arrow), "twoWay": two_way, "badge": badge,
+            });
+            (id, told)
+        })
+        .collect();
+    let columns: Vec<Value> = { layout.columns.iter() }
+        .map(|(id, x)| {
+            let id = match id {
+                Column::Client => "client",
+                Column::Machines => "environments",
+                Column::Targets => "targets",
+            };
+            json!({"id": id, "x": x})
+        })
+        .collect();
+    json!({
+        "nodes": nodes,
+        "stacks": stacks,
+        "routes": routes,
+        "links": links,
+        "columns": columns,
+        "size": [layout.width, layout.height],
+    })
+}
+
+/// Every number as one with a fraction, as the recording has whole ones too.
+fn numbers(value: &Value) -> Value {
+    match value {
+        Value::Number(one) => json!(one.as_f64()),
+        Value::Array(all) => all.iter().map(numbers).collect(),
+        Value::Object(all) => { all.iter() }
+            .map(|one| (one.0.clone(), numbers(one.1)))
+            .collect(),
+        other => other.clone(),
+    }
+}
+
+#[test]
+fn everything_stands_where_the_web_app_puts_it() {
+    let mut open_ones = 0;
+    for (case, graph) in recorded() {
+        let closed = stacks(&graph, &BTreeSet::new());
+        let all = closed.iter().map(|one| one.id.clone()).collect();
+        let open = stacks(&graph, &all);
+        for one in case["layouts"].as_array().expect("the layouts") {
+            let opened = one["open"] == json!(true);
+            open_ones += usize::from(opened);
+            let stacks = if opened { &open } else { &closed };
+            let width = one["canvas"].as_f64();
+            let name = format!("{} at {width:?}, open: {opened}", case["name"]);
+            let found = layout(&graph, stacks, width);
+            let told = told(&found);
+            for part in ["columns", "nodes", "stacks", "routes", "links", "size"] {
+                assert_eq!(told[part], numbers(&one[part]), "{part} of {name}");
+            }
+            let canvas = width.unwrap_or(900.0);
+            let height = canvas_height(&found, canvas, 180.0, 840.0);
+            let View { x, y, scale } = fit(&found, canvas, height);
+            let place = json!({"wanted": height, "fit": {"scale": scale, "x": x, "y": y}});
+            assert_eq!(place, numbers(&one["height"]), "the place of {name}");
+        }
+    }
+    assert!(open_ones > 0);
+}
+
+#[test]
+fn names_are_in_the_order_of_the_web_app() {
+    let told: Value = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/machines_map_names.json"
+    ))
+    .expect("the recording");
+    let words = |part: &str| -> Vec<String> {
+        { told[part].as_array().expect("names").iter() }
+            .map(text)
+            .collect()
+    };
+    let mut names = words("given");
+    names.sort_by(|left, right| by_name(left, right));
+    assert_eq!(names, words("sorted"));
+}
+
+#[test]
+fn the_width_of_a_layout_goes_in_steps() {
+    assert_eq!(layout_width(655.0).total_cmp(&640.0), Ordering::Equal);
+    assert_eq!(layout_width(656.0).total_cmp(&656.0), Ordering::Equal);
+}

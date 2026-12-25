@@ -1135,6 +1135,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
+        .children(background_view::dialog(app, main, dark, cx.window_size()))
         .children((!covered).then(settings_page::away))
         .children(settings.into_iter().flatten())
         .child(hears_every_press())

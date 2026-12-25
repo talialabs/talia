@@ -40,6 +40,10 @@ pub struct State {
     ran: Option<(String, String)>,
     /// When what a turn changed was last closed.
     looked: Option<Millis>,
+    /// One was looking at it, or at what stood before it, at the last tick.
+    watched: bool,
+    /// The turn whose changes are told no more.
+    old: Option<String>,
     /// The answer's field has the keyboard.
     pub(crate) answering: bool,
     /// Return went on from the answer's field: the caret goes along to the next question.
@@ -254,8 +258,9 @@ impl Main {
             return "Working".to_owned();
         }
         if let Some(step) = &doing.step {
-            // Open, the step has a line of its own.
-            return match step.lasts(now) && !self.pill_is_open(About::Work) {
+            // Open, the step has a line of its own. Between two steps there is none to name.
+            let named = !step.item.is_empty() && step.lasts(now);
+            return match named && !self.pill_is_open(About::Work) {
                 true => step.words.clone(),
                 false => "Working".to_owned(),
             };
@@ -312,17 +317,60 @@ impl Main {
         lines
     }
 
-    /// The turn that was at work here and has just ended, with the time at which that is old:
-    /// none while one looks at it.
-    fn just_ended(&self, now: Millis) -> Option<(&str, Option<Millis>)> {
+    /// The turn that was at work here and has ended, with when that was, or when one last looked
+    /// at it.
+    fn ended_here(&self) -> Option<(&str, Millis)> {
         let thread = self.thread()?;
-        let (of, run) = self.pill.ran.as_ref()?;
+        let (_, run) = self.pill.ran.as_ref().filter(|(of, _)| *of == thread.id)?;
         let ended = { thread.runs.iter() }.rfind(|one| one.id == *run)?;
         let completed = ended.completed?;
-        let until = self.pill.looked.map_or(completed, |at| at.max(completed)) + CHANGED_FOR;
-        let until = (!self.pill_is_open(About::Changed)).then_some(until);
-        let new = until.is_none_or(|until| now < until);
-        (*of == thread.id && ended.status == RunStatus::Completed && new).then_some((run, until))
+        let since = self.pill.looked.map_or(completed, |at| at.max(completed));
+        (ended.status == RunStatus::Completed).then_some((run, since))
+    }
+
+    /// The same while that is new, with the time at which it is old: none while one looks at it.
+    fn just_ended(&self, now: Millis) -> Option<(&str, Option<Millis>)> {
+        let (run, since) = self.ended_here()?;
+        if self.pill.old.as_deref() == Some(run) {
+            return None;
+        }
+        let looks = self.pill.watched || self.pill_is_looked_at(now);
+        let until = (!looks).then_some(since + CHANGED_FOR);
+        until
+            .is_none_or(|until| now < until)
+            .then_some((run, until))
+    }
+
+    /// What a turn changed grows old: once old it stays so, whatever is opened later, and only from
+    /// when nobody looks at it any more, also where what one looked at went by itself. True when it
+    /// has just become old.
+    pub(super) fn age_pill(&mut self, now: Millis) -> bool {
+        let looks = self.pill_is_looked_at(now);
+        let ended = { self.ended_here() }.map(|(run, since)| (run.to_owned(), since));
+        let watched = std::mem::replace(&mut self.pill.watched, looks);
+        match ended {
+            Some((run, since)) if !watched && !looks && since + CHANGED_FOR <= now => {
+                let before = self.pill.old.replace(run);
+                return before != self.pill.old;
+            }
+            Some(_) if watched && !looks => self.pill.looked = Some(now),
+            _ => {}
+        }
+        false
+    }
+
+    /// The thread is left, and with it what one looked at in its pill.
+    pub(super) fn leave_pill(&mut self) {
+        self.pill.watched = false;
+    }
+
+    /// The pill is open at the turn that has ended, or at what goes before it, with the turn in its
+    /// list; or something in it waits for an answer.
+    fn pill_is_looked_at(&self, now: Millis) -> bool {
+        let before = self.pill_ask_face();
+        let before = before.or_else(|| self.notice_face(now, false));
+        let about = before.map_or(About::Changed, |face| face.about);
+        about.asks() || self.pill_is_open(about)
     }
 
     fn just_changed(&self, now: Millis) -> Option<String> {
@@ -409,8 +457,10 @@ impl Main {
 
     pub fn turn_pill(&mut self, about: About) {
         let thread = self.thread_id().map(str::to_owned);
-        let turned = self.pill_is_open(about) == self.pill_opens(about);
-        if about == About::Changed && !turned {
+        let open = self.pill_is_open(about);
+        let turned = open == self.pill_opens(about);
+        // What it says of the turn that has ended is old some time after one has looked.
+        if open {
             self.pill.looked = Some(self.time_noted());
         }
         self.pill.turned = turned.then_some((thread, about));
