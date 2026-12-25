@@ -80,7 +80,10 @@ patch talia's source on this machine as a fix.
   each `### ` and followed by an empty line: `Kind` (`Something is wrong` or
   `Something small is missing`), `Where` (`Mac app`, `Linux app`, `Server`, `Web app`,
   `Command line` or `Something else`), `Version`, `What happens`, `How to see it`,
-  `Anything else`. An agent repairs issues that have this form, often within the hour.
+  `Anything else`. `Version` is one line of at most 80 characters: letters, digits,
+  spaces and `.,+()_-`. `What happens` and `How to see it` are never empty and have at
+  most 3000 characters, `Anything else` 2000. An agent repairs issues that have this
+  form, often within the hour.
 - Show the user the complete final issue text and get an explicit yes before posting.
   Never post without it.
 - Note at the end of the issue which model and agent produced it.

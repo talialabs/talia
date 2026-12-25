@@ -9,7 +9,7 @@ Reports of faults in talia itself, which upstream does not have. An agent files 
 
 ## Agents have it until it is switched off
 
-`talia report agents --set off` makes the file `agents-may-not-report` in the folder. Then the tool is in no list and cannot be called, and every agent's list is upstream's. `talia-mcp` keeps its definition apart (`data/talia-tools.json`, `OWN`); `DEFINITIONS` stays upstream's. Clients outside a thread and other machines never see it, and work that a link started may not file one: this server does not know the other machine's names.
+`talia report agents --set off` makes the file `agents-may-not-report` in the folder. Then the tool is in no list and cannot be called, and every agent's list is upstream's. Before December 25, 2026 it was off until somebody switched it on (`agents-may-report`); an `off` of that time left no trace, so it is on there now. `talia-mcp` keeps its definition apart (`data/talia-tools.json`, `OWN`); `DEFINITIONS` stays upstream's. Clients outside a thread and other machines never see it, and work that a link started may not file one: this server does not know the other machine's names.
 
 ## The filter for what is kept
 
