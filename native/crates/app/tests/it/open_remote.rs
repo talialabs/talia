@@ -125,19 +125,17 @@ fn a_file_of_another_computer_is_opened_the_same_way() {
     let targets = json!([{"host": "tower.example.test", "username": "keeper"}]);
     let (mut runtime, started) = of_tower("file-open", &targets);
     press(&mut runtime, "file-open");
-    let link = link(&started);
-    assert!(
-        link.starts_with("vscode://vscode-remote/ssh-remote+keeper%40tower.example.test/work/"),
-        "{link}"
+    assert_eq!(
+        link(&started),
+        "vscode://vscode-remote/ssh-remote+keeper%40tower.example.test/home/keeper/lighthouse/src/signal.rs:1:1"
     );
-    assert!(link.ends_with(":1:1"), "{link}");
     assert!(!server_asked(&runtime));
 
     // One outside the folder keeps its path.
     let main = main_of(&runtime);
     assert_eq!(main.absolute("/etc/hosts").as_deref(), Some("/etc/hosts"));
     let inside = main.absolute("src/a.rs");
-    assert!(inside.is_some_and(|path| path.starts_with("/work/") && path.ends_with("/src/a.rs")));
+    assert_eq!(inside.as_deref(), Some("/home/keeper/lighthouse/src/a.rs"));
 
     // With no way there the button does nothing, and the list says why.
     let (mut runtime, started) = of_tower("file-open", &json!([]));
