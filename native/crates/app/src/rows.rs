@@ -479,7 +479,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             approval::waits(approval, shown)
         }
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
-        Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
+        // When it was asked for shows under the pointer, as with any step.
+        Kind::Approval(approval) => {
+            let line = approval::answered(approval, item.status == Status::Done, look);
+            let at = item.started.or(item.completed);
+            let end = End {
+                at: at.map(|at| clock(at, shown.now)),
+                ..End::default()
+            };
+            ended(look, line, &end).hover_group()
+        }
         Kind::Secret(asked) => secret_card::view(item, asked, shown),
         Kind::Handoff(asked) => handoff_card::view(item, asked, shown),
         Kind::Link(asked) => link_card::view(item, asked, shown),

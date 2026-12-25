@@ -289,6 +289,11 @@ fn access_is_chosen_with_the_keys() {
     on(&runtime, "access:approval-required");
     stroke(&mut runtime, Key::Down);
     on(&runtime, "access:auto-accept-edits");
+    // They lie side by side.
+    stroke(&mut runtime, Key::Right);
+    on(&runtime, "access:auto");
+    stroke(&mut runtime, Key::Left);
+    on(&runtime, "access:auto-accept-edits");
     stroke(&mut runtime, Key::Enter);
     assert_eq!(label(&runtime, "access"), "Access: Auto-accept edits");
     in_the_field(&runtime);

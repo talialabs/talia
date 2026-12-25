@@ -6,8 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::catalog::{self, Model, Trait};
-use crate::thread::agent_model::tier_speed;
+use crate::catalog::{self, Choice, Model, Trait};
 use crate::wire::ModelSelection;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +89,28 @@ fn level(one: &Trait, selection: &ModelSelection) -> Option<String> {
     choice.or_else(|| (one.id == "thinking").then(|| one.label.clone()))
 }
 
+fn options() -> Said {
+    Said {
+        bars: None,
+        words: vec![OPTIONS.to_owned()],
+        ultracode: false,
+        detail: OPTIONS.to_owned(),
+    }
+}
+
+/// The same for a model that is unavailable now, of what was chosen for it ([`Catalog::saved`]).
+///
+/// [`Catalog::saved`]: catalog::Catalog::saved
+#[must_use]
+pub fn said_of_saved(model: &Model, selection: &ModelSelection) -> Said {
+    said(model, selection, "", false).unwrap_or_else(options)
+}
+
+/// Whether a tier answers faster, which the web app reads off its name (`getTraitsSpeedDisplay`).
+fn faster(choice: &Choice) -> bool {
+    matches!(choice.label.as_str(), "Fast" | "Ultrafast")
+}
+
 /// None for a model without any of these options. `words`: the message in the field. `as_bars`:
 /// the levels are drawn, not named.
 #[must_use]
@@ -103,12 +124,7 @@ pub fn said(model: &Model, selection: &ModelSelection, words: &str, as_bars: boo
     if told.is_empty() {
         // One choice alone is nothing to choose.
         let choices = |one: &Trait| !one.select || one.offered().count() > 1;
-        return model.traits.iter().any(choices).then(|| Said {
-            bars: None,
-            words: vec![OPTIONS.to_owned()],
-            ultracode: false,
-            detail: OPTIONS.to_owned(),
-        });
+        return model.traits.iter().any(choices).then(options);
     }
     let thinks = |select: bool| {
         let mut all = told.iter().copied();
@@ -143,12 +159,11 @@ pub fn said(model: &Model, selection: &ModelSelection, words: &str, as_bars: boo
         if is_speed(one)
             && let Some(choice) = choice
         {
-            if tier_speed(choice).is_some() {
+            if faster(choice) {
                 fast.get_or_insert_with(|| choice.label.clone());
                 continue;
             }
-            if choice.value == "default" && one.choices.iter().any(|one| tier_speed(one).is_some())
-            {
+            if choice.value == "default" && one.choices.iter().any(faster) {
                 usual = Some(choice.label.clone());
                 continue;
             }
@@ -265,6 +280,39 @@ mod tests {
                 json!({"words": said.words, "ultracode": said.ultracode, "detail": said.detail})
             });
             assert_eq!(got.unwrap_or(Value::Null), case["said"], "{case}");
+        }
+    }
+
+    #[test]
+    fn the_options_of_a_model_that_is_unavailable_are_said_as_the_web_app_does() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/saved-options.json"
+        ))
+        .expect("the recorded answers");
+        assert!(cases.len() > 8);
+        let catalog = Catalog::read(&json!({"providers": [
+            {"instanceId": "one", "driver": "codex", "models": []}]}));
+        for case in cases {
+            let selection: ModelSelection = serde_json::from_value(
+                json!({"instanceId": "one", "model": "m", "options": case["options"]}),
+            )
+            .expect("a selection");
+            assert!(catalog.shown(&selection).unavailable);
+            let saved = catalog.saved(&selection);
+            assert_eq!(saved.is_some(), catalog.has_options(&selection));
+            let said = saved.as_ref().map(|model| {
+                let said = said_of_saved(model, &selection);
+                json!({"words": said.words, "ultracode": said.ultracode, "detail": said.detail})
+            });
+            assert_eq!(said.unwrap_or(Value::Null), case["said"], "{case}");
+            let traits = saved.map(|model| model.traits).unwrap_or_default();
+            let lines: Vec<Value> = { traits.iter() }
+                .map(|one| {
+                    let choice = catalog::chosen(&selection, one).expect("what was chosen");
+                    json!([one.label, choice.label])
+                })
+                .collect();
+            assert_eq!(json!(lines), case["lines"], "{case}");
         }
     }
 }

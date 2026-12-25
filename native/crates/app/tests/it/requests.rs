@@ -632,3 +632,19 @@ fn an_answer_on_its_way_is_not_sent_again_after_a_look_at_another_request() {
 fn sent_none(main: &talia_native::app::Main) -> bool {
     main.ask().is_some_and(|ask| !ask.responding)
 }
+
+/// As any step of the work: when it was asked for is there under the pointer.
+#[test]
+fn an_answered_approval_has_its_time() {
+    let mut runtime = scene("approval");
+    // They are folded into one line.
+    click(&mut runtime, "group:listed");
+    let elements = runtime.elements().into_iter();
+    let texts: Vec<String> = elements.filter_map(|one| one.text).collect();
+    let timed = |command: &str| {
+        let pairs = texts.windows(2);
+        { pairs.filter(|pair| pair[0] == command) }.any(|pair| pair[1].contains(':'))
+    };
+    assert!(timed("ls data/tides-*"), "{texts:?}");
+    assert!(timed("cp -r data /tmp/backup"), "{texts:?}");
+}

@@ -3482,8 +3482,15 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
   no level, "Options" for one that has only options of other kinds.
 - "ultrathink" in the message is the level of a model that has it: the button says so. In the text
   the list is locked with a line why, and the keys do nothing; as `Ultrathink:` before it, it goes
-  when a level is chosen. The effort and access lists fade at an edge that hides more; refurnish's
-  show all of it where the window has the room.
+  when a level is chosen. The list is as long as the window has room for; where it hides more it
+  fades at that edge and has a scroll bar. The usual level has a "Default" badge.
+- A model that its program does not have now (`Shown::unavailable`: an account that is not signed in
+  has none) has an "Unavailable" badge, and the effort button and its list tell the options that were
+  saved (`Catalog::saved`); they cannot be changed. Checked against refurnish's own code
+  (`saved-options.json`, `model-button.json`).
+- The access modes are a strip of signs, with the name and the words of the one the pointer or the
+  keyboard is on under it (`ComposerPermissionsSection`). Missing: the modes that refurnish shows but
+  switches off with a reason (`runtimeModeLimits`).
 - A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
 - Under a message that went to another model, account or effort stands from what to what
   (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
