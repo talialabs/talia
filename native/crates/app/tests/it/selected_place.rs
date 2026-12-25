@@ -215,9 +215,10 @@ const WAYS: &[Way] = &[
         |runtime, place| {
             let main = runtime.state.main_mut().expect("the main screen");
             let title = &main.view.shell.thread(place.thread).expect("it").title;
-            let mut tabs = main.layout().expect("tabs").tabs();
-            let tab = tabs.find(|tab| main.tab_name(tab).title == *title);
-            let tab = tab.expect("its tab").id.clone();
+            let layout = main.layout().expect("tabs");
+            let named = |tab: &&_| main.tab_name(tab).title == *title;
+            let tab = layout.tabs().find(named).map(|tab| tab.id.clone());
+            let tab = tab.expect("its tab");
             main.show_tab(&tab);
         },
     ),
