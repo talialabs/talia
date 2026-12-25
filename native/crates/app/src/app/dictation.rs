@@ -611,7 +611,14 @@ impl Main {
     pub fn dictating(&self) -> Option<Dictating<'_>> {
         let run = self.dictation.run.as_ref()?;
         let mine = run.note.is_none() && Some(run.thread.as_str()) == self.thread_id();
-        mine.then(|| run.shown())
+        mine.then(|| self.shown_of(run))
+    }
+
+    /// A recording as it is drawn: without its words where the person wants none before the last.
+    fn shown_of<'a>(&self, run: &'a Run) -> Dictating<'a> {
+        let mut shown = run.shown();
+        shown.partial = shown.partial.filter(|_| self.voice_device().live_words);
+        shown
     }
 
     /// Whether the thread's conversation, with its message field, is on the screen.
@@ -643,7 +650,7 @@ impl Main {
             .or_else(|| run.name.clone());
         Some((
             title.unwrap_or_else(|| "Untitled thread".to_owned()),
-            run.shown(),
+            self.shown_of(run),
         ))
     }
 
@@ -1412,6 +1419,8 @@ impl Main {
     pub(super) fn dictation_parks(&mut self) {
         self.field_server_left();
         self.stop_recording_player(None);
+        self.close_full_player();
+        self.pause_players(false);
         self.where_dictated(|main| {
             main.dictation_leaves();
             // Nothing of a server that is put aside is shown or ticked.

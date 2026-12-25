@@ -27,10 +27,6 @@ pub struct State {
     device: Device,
     /// What the settings' search field holds.
     pub search: TextEdit,
-    /// In a narrow window: the strip of signs is opened to the whole sidebar, to search in.
-    pub search_wide: bool,
-    /// The result the arrows stand on.
-    active: usize,
     /// The setting a search has led to.
     marked: Option<&'static str>,
     /// The project the pages with the picker are about; none: all of them.
@@ -45,9 +41,9 @@ pub struct State {
 }
 
 impl State {
-    /// The settings' sidebar is whole, also where the window would have it a strip of signs.
+    /// What was found stands in the place of the list of pages.
     pub fn searching(&self) -> bool {
-        self.search_wide || !self.search.text.is_empty()
+        !self.search.text.trim().is_empty()
     }
 }
 
@@ -60,6 +56,8 @@ struct Draft {
 
 /// The pages that have the picker of a project in their head.
 pub const SCOPED_PAGES: &[Page] = &[
+    // For what the search finds, which is changed right there.
+    Page::Home,
     Page::Threads,
     Page::Browser,
     Page::SourceControl,
@@ -219,7 +217,7 @@ impl Main {
     }
 
     /// Whether a field of the pages holds what is not sent.
-    pub(super) fn has_typed_settings(&self) -> bool {
+    pub(crate) fn has_typed_settings(&self) -> bool {
         self.preferences.fields.values().any(|draft| draft.dirty)
             || self.has_typed_upkeep()
             || self.has_typed_browser()
@@ -513,6 +511,9 @@ impl Main {
             }
         }
         self.apply_preferences();
+        if key == preferences::DETAILS_OPEN {
+            self.sync_card();
+        }
         if widths {
             self.arrange_companions(|companions, layout, _| companions.take_widths(layout));
         }
@@ -588,16 +589,15 @@ impl Main {
         self.preferences.marked = None;
     }
 
-    /// The result of the settings' search the arrows stand on, of `count`.
-    #[must_use]
-    pub fn active_setting(&self, count: usize) -> usize {
-        self.preferences.active.min(count.saturating_sub(1))
-    }
-
     /// What the search of the settings finds here, the best first.
     #[must_use]
     pub fn found_settings(&self) -> Vec<&'static preferences::Item> {
-        let mut found = preferences::search(&self.preferences.search.text);
+        self.settings_for(&self.preferences.search.text)
+    }
+
+    /// The settings this server has that fit `words`, which may be typed on another's screen.
+    pub(crate) fn settings_for(&self, words: &str) -> Vec<&'static preferences::Item> {
+        let mut found = preferences::search(words);
         // As the list of pages: secrets only for a server that has secret providers turned on.
         if !self.offers_secrets() {
             found.retain(|item| item.page != "secrets");
@@ -610,26 +610,33 @@ impl Main {
         found
     }
 
+    /// Beside an open page what is found stands in its place, and the way back leads to it.
     pub fn search_typed(&mut self) {
-        self.preferences.active = 0;
+        let Some(page) = self.settings_page() else {
+            return;
+        };
+        if page != Page::Home && self.preferences.searching() {
+            if self.writing_in_settings() {
+                // The page would go with what is written on it.
+                self.ask_to_search();
+                return;
+            }
+            self.search_from(page);
+        } else if page == Page::Home && self.preferences.search.text.is_empty() {
+            self.leave_search();
+        }
     }
 
-    pub fn move_setting(&mut self, down: bool) {
-        let count = self.found_settings().len();
-        if count == 0 {
-            return;
+    /// Empties the field, and shows the page again that was open before.
+    pub fn leave_search(&mut self) {
+        self.clear_search();
+        if self.settings_page() == Some(Page::Home) && self.searched_from_page() {
+            self.back_in_settings();
         }
-        let at = self.active_setting(count);
-        self.preferences.active = if down {
-            (at + 1) % count
-        } else {
-            (at + count - 1) % count
-        };
     }
 
     pub fn clear_search(&mut self) {
         self.preferences.search.replace_text("");
-        self.preferences.active = 0;
     }
 
     /// Opens the page a found setting is on and shows its row.
@@ -658,6 +665,16 @@ impl Main {
 
     /// Marks the row of a setting on the open page, and goes to it.
     pub(super) fn mark_setting(&mut self, page: Page, id: &'static str, tx: &mut Tx) {
+        if let Some(command) = id.strip_prefix(preferences::KEYBINDING) {
+            let rows = self.binding_rows();
+            let row = rows.iter().find(|row| row.command == command);
+            self.clear_binding_search();
+            self.preferences.marked = Some(id);
+            if let Some(row) = row {
+                tx.scroll_center(format!("binding-{}-0", row.id()));
+            }
+            return;
+        }
         // Its row is in a dialog of the one that stands on the page, or not there now.
         let row = match id {
             "git-fetch-interval" => "background-activity",
@@ -666,13 +683,5 @@ impl Main {
         };
         self.preferences.marked = Some(row);
         tx.scroll_center(format!("setting-{row}"));
-    }
-
-    /// The result the arrows stand on, opened.
-    pub fn open_found_setting(&mut self, tx: &mut Tx) {
-        let found = self.found_settings();
-        if let Some(item) = found.get(self.active_setting(found.len())) {
-            self.open_setting(&item.id, tx);
-        }
     }
 }

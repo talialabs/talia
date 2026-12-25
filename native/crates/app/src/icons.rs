@@ -157,8 +157,8 @@ icons! {
     CHECK r#"<path d="M3.5 8.5l3 3 6-7"/>"#
     MINUS r#"<path d="M4 8h8"/>"#
     PAUSE r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/>"#
-    VOLUME_OFF r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10.25 6.25l3.5 3.5M13.75 6.25l-3.5 3.5"/>"#
     VOLUME r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10 5.75a3.25 3.25 0 0 1 0 4.5M11.75 3.75a5.75 5.75 0 0 1 0 8.5"/>"#
+    VOLUME_OFF r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10.25 6.25l3.5 3.5M13.75 6.25l-3.5 3.5"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
     RESUME r#"<path d="M5 3.5v9l7.25-4.5z" fill="currentColor"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#

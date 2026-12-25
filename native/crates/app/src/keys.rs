@@ -18,6 +18,8 @@ use crate::{
 /// turn. As in the web app: the buttons over a
 /// selection listen to the document (`selectionActions.ts`) and find to the window
 /// (`handleEscape` in `useChatShortcuts.ts`).
+/// The settings, in the place of the thread, are before what is open in it.
+pub(crate) const SETTINGS: EscapeBand = EscapeBand::new("settings", -40);
 pub(crate) const SELECTION: EscapeBand = EscapeBand::new("selection", -60);
 pub(crate) const FIND: EscapeBand = EscapeBand::new("find in thread", -70);
 

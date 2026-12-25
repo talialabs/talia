@@ -1892,6 +1892,7 @@ impl App {
     /// "New thread", by the sidebar's button or `chat.new` (`handleNewThreadClick`): at once where
     /// there is one project it can be, else the projects of every server are offered.
     pub(crate) fn new_thread_asked(&mut self, tx: &mut Tx) {
+        self.leave_settings_for();
         self.keep_typed_names();
         let asks = self.main().is_some_and(|main| self.asks_project(main));
         let now = self.now;

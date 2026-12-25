@@ -305,8 +305,10 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
 
 /// Hide the list, Back and Forward.
 pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
-    let back = main.can_go(true);
-    let forward = main.can_go(false);
+    // In the settings Back goes through their pages.
+    let settings = main.settings_page().is_some();
+    let back = settings || main.can_go(true);
+    let forward = !settings && main.can_go(false);
     [
         tool(
             look,
@@ -330,6 +332,13 @@ pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
             "Back",
             back,
             |app, tx| {
+                if app
+                    .main()
+                    .is_some_and(|main| main.settings_page().is_some())
+                {
+                    app.back_in_settings();
+                    return;
+                }
                 if let Some(main) = app.main_mut() {
                     main.go(true);
                     composer::focus(main, tx);
@@ -506,7 +515,10 @@ pub(crate) fn new_thread(look: &Look, main: &Main) -> El {
             // With Shift it is begun where the open one is, and nothing is asked.
             if !tx.mods().shift {
                 app.new_thread_asked(tx);
-            } else if let Some(main) = app.main_mut() {
+                return;
+            }
+            app.leave_settings_for();
+            if let Some(main) = app.main_mut() {
                 main.new_thread();
                 composer::focus(main, tx);
             }

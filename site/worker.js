@@ -47,7 +47,7 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname === "/github") return Response.redirect("https://github.com/talialabs/talia", 302);
-    const drawn = url.pathname.match(/^\/app\/((?:light|dark)(?:-narrow)?)\.webp$/);
+    const drawn = url.pathname.match(/^\/app\/((?:light|dark)(?:-narrow|-large)?)\.webp$/);
     if (drawn) return picture(drawn[1], request, env);
     if (url.pathname === "/status.json") return count();
     if (url.pathname === "/download/mac") return mac();

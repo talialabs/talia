@@ -841,7 +841,7 @@ impl Main {
         });
     }
 
-    pub(super) fn writing_in_settings(&self) -> bool {
+    pub(crate) fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.settings.about_written
                 || self.scheduled.written_there
@@ -884,6 +884,28 @@ impl Main {
             // It would stay over a thread of the same folder.
             main.close_commit_dialog();
             go(main);
+        });
+    }
+
+    /// Before the list of the threads is used while something in the settings is not saved.
+    pub(crate) fn ask_to_leave_settings(&mut self) {
+        self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
+    }
+
+    /// The same before what the search of the settings finds takes the place of the page. The words
+    /// stay in the field meanwhile, and more may be typed.
+    pub(super) fn ask_to_search(&mut self) {
+        let asked = self.outside.question;
+        if asked.is_some_and(|id| self.notices.stack.get_mut(id).is_some()) {
+            return;
+        }
+        self.ask_to_leave("to search the settings", |main, _| {
+            let page = main.settings_page();
+            if let Some(page) = page.filter(|page| *page != super::settings::Page::Home)
+                && main.preferences.searching()
+            {
+                main.search_from(page);
+            }
         });
     }
 

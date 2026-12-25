@@ -1,21 +1,27 @@
 #!/bin/bash
 # Puts what signs talia's Mac versions into GitHub, from the Mac of the person who may. Nobody else runs it, and no agent does.
 #
+#   release-key reuse <the .p12> <AuthKey_XXXXXXXXXX.p8>
+#                                   the certificate that is there, with its key: checks both and Apple's key for the notary, and
+#                                   sends them to GitHub. The .p12 is that ONE identity, exported by hand in Keychain Access
+# or a new one:
 #   release-key request             makes a new key, sends it straight to GitHub, and writes the request for its certificate
 #                                   to the Desktop: talia.certSigningRequest. That file is not secret; the holder of the
 #                                   Apple account makes a "Developer ID Application" certificate with it
 #   release-key store <the .cer> <AuthKey_XXXXXXXXXX.p8>
 #                                   checks the certificate and Apple's key for the notary, and sends both to GitHub
 #
-# SECURITY: the signing key is never in a file, on the screen or in the words of a command: it goes from the program that makes it
-# to `gh` through this one's memory, and GitHub gives it out to nobody any more, only to the job `sign` of sign.yml. There is no
-# copy. When it is lost, one makes a new one. Your keychain is not asked for anything.
+# SECURITY: this writes the signing key into no file, and neither it nor the password of the .p12 is on the screen or in the words of
+# a command: it goes from the program that makes or reads it to `gh` through this one's memory, and GitHub gives it out to nobody any
+# more, only to the job `sign` of sign.yml. Your keychain is not asked for anything.
 # It sends nothing before it has seen at GitHub that the locks are on: the environment `release` is open to the branch `signing`
 # alone, and nothing can be pushed to that branch.
 #
 # macOS runs it with bash 3.2: no `<<<` with anything secret, that writes a file.
 set -euo pipefail
 set +x
+# A name that the caller's shell gives to its programs would stay given to them, with the secret in it.
+set +a; unset key word held one
 umask 077
 ulimit -c 0
 repository=talialabs/talia
@@ -24,7 +30,7 @@ request=$HOME/Desktop/talia.certSigningRequest
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 fail() { echo "release-key: $*" >&2; exit 1; }
 unfinished= left="Nothing secret was left on this Mac."
-trap '[ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. $left" >&2; exit 130' INT TERM HUP
+trap 'stty echo 2>/dev/null || true; [ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. $left" >&2; exit 130' INT TERM HUP QUIT
 [ "$(uname)" = Darwin ] || fail "this is for a Mac"
 [ -t 0 ] || fail "start it by hand, in a terminal"
 command -v gh >/dev/null || fail "it needs gh, GitHub's program"
@@ -54,7 +60,7 @@ locked() {
   echo "The locks at GitHub are on. What signs is commit ${open:0:10}."
 }
 there() { ask environments/release/secrets '[.secrets[].name] | join(" ")'; }
-send() { gh secret set "$1" --repo "$repository" --env release >/dev/null || fail "GitHub did not take $1"; echo "  $1 is at GitHub"; } # from its input
+send() { gh secret set "$1" --repo "$repository" --env release >/dev/null || fail "GitHub did not take $1. ${left} What had arrived before it says nothing alone: start this again, it sends all of it anew"; echo "  $1 is at GitHub"; } # from its input
 
 request() {
   local key public names
@@ -86,20 +92,16 @@ manager, not by mail or chat, and never to an agent. Then: release-key store <th
 NEXT
 }
 
-store() {
-  local certificate=$1 login=$2 subject id issuer answer names said
-  [ -f "$certificate" ] && [ -f "$login" ] || fail "one of the two files is not there"
-  left="$login is still on this Mac, and it is secret."
-  names=$(there)
-  case " $names " in *" SIGNING_KEY "*) ;; *) fail "there is no signing key at GitHub yet: release-key request comes first" ;; esac
-  [ -f "$request" ] || fail "$request is gone; it says which key the certificate has to be for"
-  subject=$(openssl x509 -inform der -in "$certificate" -noout -subject -nameopt RFC2253,sep_multiline 2>/dev/null) || fail "$certificate is no certificate of Apple's (.cer)"
-  grep -q '^ *CN=Developer ID Application: ' <<<"$subject" || fail "it is another kind than 'Developer ID Application'"
-  grep -qx " *OU=$team" <<<"$subject" || fail "it is of another team than the one talia takes updates of"
-  openssl x509 -inform der -in "$certificate" -noout -checkend 2592000 >/dev/null || fail "it has expired, or does so within a month"
-  [ "$(openssl x509 -inform der -in "$certificate" -noout -pubkey)" = "$(openssl req -in "$request" -noout -pubkey)" ] || fail "it was not made with your request"
-  echo "The certificate is the right one."
-
+# <the certificate, as PEM>: of the right kind and team, and not about to end.
+right_one() {
+  local subject
+  subject=$(printf '%s\n' "$1" | openssl x509 -noout -subject -nameopt RFC2253,sep_multiline 2>/dev/null) || fail "the certificate cannot be read. Nothing was sent"
+  grep -q '^ *CN=Developer ID Application: ' <<<"$subject" || fail "it is another kind than 'Developer ID Application'. Nothing was sent"
+  grep -qx " *OU=$team" <<<"$subject" || fail "it is of another team than the one talia takes updates of. Nothing was sent"
+  printf '%s\n' "$1" | openssl x509 -noout -checkend 2592000 >/dev/null || fail "it has expired, or does so within a month. Nothing was sent"
+}
+notary() { # <the .p8>: sets `id` and `issuer` of whoever calls it, once Apple has taken all three
+  local login=$1 said
   id=$(sed -n 's/^AuthKey_\([A-Z0-9]\{10\}\)\.p8$/\1/p' <<<"$(basename "$login")")
   [ -n "$id" ] || read -r -p "Key ID (ten letters and digits): " id
   [[ $id =~ ^[A-Z0-9]{10}$ ]] || fail "that is no Key ID"
@@ -111,14 +113,63 @@ store() {
   echo "Asking Apple whether this login works..."
   said=$(xcrun notarytool history --key "$login" --key-id "$id" --issuer "$issuer" 2>&1 >/dev/null) || {
     printf '%s\n' "$said" | sed '/^ *$/d' | tail -3 >&2
-    fail "Apple did not take this login; why stands above. When it is about the network, start this again. When it is about the key: is it a TEAM key with the access Developer, and are both IDs right? Nothing was sent"
+    fail "Apple did not take this login; why stands above. When it is about the network, start this again. When it is about the key: is it a TEAM key with the access Developer or more, and are both IDs right? Nothing was sent"
   }
   echo "Apple takes it."
+}
+send_rest() { # <the certificate, as PEM> <the .p8> <Key ID> <Issuer ID>
+  printf '%s\n' "$1" | openssl x509 -outform der | base64 | tr -d '\n' | send SIGNING_CERTIFICATE
+  send NOTARY_KEY <"$2"
+  printf '%s' "$3" | send NOTARY_KEY_ID
+  printf '%s' "$4" | send NOTARY_ISSUER
+}
 
-  base64 <"$certificate" | tr -d '\n' | send SIGNING_CERTIFICATE
-  send NOTARY_KEY <"$login"
-  printf '%s' "$id" | send NOTARY_KEY_ID
-  printf '%s' "$issuer" | send NOTARY_ISSUER
+reuse() {
+  local file=$1 login=$2 word held key public certificate='' one i id issuer answer
+  [ -f "$file" ] && [ -f "$login" ] || fail "one of the two files is not there"
+  left="$file and $login are still on this Mac, and both are secret."
+  IFS= read -r -s -p "The password that you gave $(basename "$file") at the export (it is not shown): " word
+  echo
+  held=$(printf '%s\n' "$word" | openssl pkcs12 -in "$file" -nodes -passin stdin 2>/dev/null) || fail "the password is not right, or $file is no .p12. Nothing was sent"
+  word=
+  [ "$(printf '%s\n' "$held" | grep -c -- '^-----BEGIN .*PRIVATE KEY-----$')" = 1 ] ||
+    fail "$file does not hold exactly one key. Export only the one line 'Developer ID Application' in Keychain Access. Nothing was sent"
+  # In the form that `signing` puts into its keychain, without what else stood in the file.
+  key=$(printf '%s\n' "$held" | openssl rsa 2>/dev/null) || fail "it holds no key of the kind that Apple's certificates have. Nothing was sent"
+  public=$(printf '%s\n' "$key" | openssl pkey -pubout 2>/dev/null) || fail "its key cannot be read. Nothing was sent"
+  for i in 1 2 3 4 5 6 7 8 9; do
+    one=$(printf '%s\n' "$held" | awk -v i=$i '/^-----BEGIN CERTIFICATE-----$/ { n++; on = 1 } on && n == i { print } /^-----END CERTIFICATE-----$/ { on = 0 }')
+    [ -n "$one" ] || break
+    [ "$(printf '%s\n' "$one" | openssl x509 -noout -pubkey 2>/dev/null)" != "$public" ] || certificate=$one
+  done
+  held= one=
+  [ -n "$certificate" ] || fail "$file holds no certificate for its key: export the certificate with its key, under 'My Certificates'. Nothing was sent"
+  right_one "$certificate"
+  echo "The certificate is the right one, and the key belongs to it."
+  notary "$login"
+  printf '%s\n' "$key" | send SIGNING_KEY
+  key=
+  send_rest "$certificate" "$login" "$id" "$issuer"
+  echo
+  left="$file may still be on this Mac, and it is secret."
+  read -r -p "Everything is at GitHub. Delete $file from this Mac now? Your keychain keeps its own. [y/N] " answer
+  if [ "$answer" = y ]; then rm -f "$file" && echo "Deleted."; else echo "It stays. It is secret: delete it when you do not need it."; fi
+  echo "$login stays, because other things may use it. It is secret, too."
+}
+
+store() {
+  local file=$1 login=$2 certificate id issuer answer names
+  [ -f "$file" ] && [ -f "$login" ] || fail "one of the two files is not there"
+  left="$login is still on this Mac, and it is secret."
+  names=$(there)
+  case " $names " in *" SIGNING_KEY "*) ;; *) fail "there is no signing key at GitHub yet: release-key request comes first" ;; esac
+  [ -f "$request" ] || fail "$request is gone; it says which key the certificate has to be for"
+  certificate=$(openssl x509 -inform der -in "$file" 2>/dev/null) || fail "$file is no certificate of Apple's (.cer)"
+  right_one "$certificate"
+  [ "$(printf '%s\n' "$certificate" | openssl x509 -noout -pubkey)" = "$(openssl req -in "$request" -noout -pubkey)" ] || fail "it was not made with your request"
+  echo "The certificate is the right one."
+  notary "$login"
+  send_rest "$certificate" "$login" "$id" "$issuer"
   echo
   read -r -p "Everything is at GitHub. Delete $login from this Mac now? [y/N] " answer
   if [ "$answer" = y ]; then rm -f "$login" && echo "Deleted. Also delete it where it was sent to you."; else echo "It stays. It is secret: delete it when you do not need it."; fi
@@ -127,5 +178,6 @@ store() {
 case "${1:-} $#" in
   "request 1") locked; request ;;
   "store 3") locked; store "$2" "$3" ;;
-  *) sed -n 2,10p "$0" >&2; exit 2 ;;
+  "reuse 3") locked; reuse "$2" "$3" ;;
+  *) sed -n 2,14p "$0" >&2; exit 2 ;;
 esac

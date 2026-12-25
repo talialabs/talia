@@ -249,7 +249,7 @@ fn the_prefix_example_does_not_name_the_other_app() {
 }
 
 #[test]
-fn a_typed_prefix_is_saved_by_return_and_by_escape_which_closes_the_settings() {
+fn a_typed_prefix_is_saved_by_return_and_by_escape_which_goes_back_to_the_list() {
     let mut runtime = scene("settings-worktrees");
     click(&mut runtime, "branch-prefix");
     runtime.key(KeyEvent::from(Key::End));
@@ -267,7 +267,7 @@ fn a_typed_prefix_is_saved_by_return_and_by_escape_which_closes_the_settings() {
     type_in(&mut runtime, "y");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
     let calls = asked(&runtime);
     assert_eq!(calls.len(), 2, "{calls:?}");
     let prefix = calls[1].2["patch"]["branchNamePrefix"].as_str();
@@ -696,6 +696,7 @@ fn review_an_untouched_custom_age_does_not_look_like_a_rule_that_is_on() {
 #[test]
 fn review_a_session_that_could_not_be_read_is_asked_for_again() {
     let mut runtime = scene("settings-worktrees");
+    click(&mut runtime, "settings-back");
     to_maintenance(&mut runtime);
     let fetches = |runtime: &Runtime<App>| {
         let Server::Scripted(actions) = &main_of(runtime).server else {

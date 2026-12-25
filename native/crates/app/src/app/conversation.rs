@@ -399,6 +399,12 @@ impl Main {
         self.conversation.arrived
     }
 
+    /// The thread whose pictures, videos and sounds are kept: it changes when another one's view
+    /// is here, a moment after that one was opened.
+    pub(super) fn shelf_of(&self) -> Option<String> {
+        self.conversation.pictures_of.clone()
+    }
+
     /// Gets the pictures of the messages of the open thread, and of its side chats, that are
     /// not here yet.
     pub(super) fn load_pictures(&mut self) {

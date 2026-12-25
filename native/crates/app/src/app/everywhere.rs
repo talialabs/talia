@@ -25,6 +25,7 @@ use super::{App, Main, Screen};
 /// The pages whose settings are those of all servers, unless one is picked. The other pages of a
 /// server are about one: its accounts, its secrets, its tools.
 pub(crate) const SHARED: &[Page] = &[
+    Page::Home,
     Page::Threads,
     Page::Browser,
     Page::SourceControl,

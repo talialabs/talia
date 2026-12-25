@@ -216,7 +216,7 @@ impl Main {
     /// The field's recording.
     #[must_use]
     pub fn dictating_field(&self, field: Field) -> Option<Dictating<'_>> {
-        self.field_run(field).map(Run::shown)
+        self.field_run(field).map(|run| self.shown_of(run))
     }
 
     /// The field holds still while its words are recorded and written.
