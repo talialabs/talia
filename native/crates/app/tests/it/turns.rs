@@ -807,6 +807,24 @@ fn tells_files(runtime: &Runtime<App>) -> bool {
     face.is_some_and(|face| face.about == About::Changed)
 }
 
+/// Nothing else happens in the window, and still the pill goes when its time is over.
+#[test]
+fn the_files_of_the_last_turn_go_by_themselves() {
+    LATER.set(0);
+    let mut runtime = crate::scene_in("pill-changed", SIZE, || scenes::NOW + LATER.get());
+    let line = |runtime: &Runtime<App>| {
+        let mut shown = runtime.elements().into_iter();
+        shown.any(|one| !one.exiting && one.key.as_deref() == Some("pill-line"))
+    };
+    runtime.frame(FRAME);
+    assert!(line(&runtime));
+    LATER.set(13_000);
+    for _ in 0..4 {
+        runtime.frame(1.0);
+    }
+    assert!(!line(&runtime));
+}
+
 /// What a turn of long ago changed does not come back with a notice that is opened later.
 #[test]
 fn files_that_are_old_do_not_come_back_under_a_notice() {

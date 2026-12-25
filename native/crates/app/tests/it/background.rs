@@ -101,9 +101,16 @@ fn the_window_does_not_come_back_with_its_thread() {
     let others = main_of(&runtime).view.shell.threads.clone();
     let other = { others.iter() }.find(|row| row.id != "t1" && row.runs_under.is_none());
     let other = other.expect("another thread").id.clone();
-    for thread in [other.as_str(), "t1"] {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(&other);
+    main.open_thread("t1");
+    main.open_background_work(false);
+    assert!(main.background_open(false));
+    // Back and forward are ways that choose no thread.
+    for (back, thread) in [(true, other.as_str()), (false, "t1")] {
         let main = runtime.state.main_mut().expect("the main screen");
-        main.open_thread(thread);
+        main.go(back);
+        assert_eq!(main.thread_id(), Some(thread));
         assert!(!main.background_open(false));
         settle(&mut runtime);
         assert!(runtime.find("background-work").is_none());

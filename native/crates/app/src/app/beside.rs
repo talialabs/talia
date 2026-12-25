@@ -601,6 +601,7 @@ impl Main {
     pub(super) fn put_aside(&mut self) -> Option<String> {
         // A server put aside is not polled: its microphone would stay open, unseen.
         self.dictation_parks();
+        self.close_background_work();
         // A page nobody sees holds no agent up. After the microphone, so that the words asked for
         // are not cancelled with their mark.
         let mut said = None;

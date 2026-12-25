@@ -342,18 +342,26 @@ impl Main {
     }
 
     /// What a turn changed grows old: once old it stays so, whatever is opened later, and only from
-    /// when nobody looks at it any more, also where what one looked at went by itself.
-    pub(super) fn age_pill(&mut self, now: Millis) {
+    /// when nobody looks at it any more, also where what one looked at went by itself. True when it
+    /// has just become old.
+    pub(super) fn age_pill(&mut self, now: Millis) -> bool {
         let looks = self.pill_is_looked_at(now);
         let ended = { self.ended_here() }.map(|(run, since)| (run.to_owned(), since));
         let watched = std::mem::replace(&mut self.pill.watched, looks);
         match ended {
-            Some((run, since)) if !watched && since + CHANGED_FOR <= now => {
-                self.pill.old = Some(run);
+            Some((run, since)) if !watched && !looks && since + CHANGED_FOR <= now => {
+                let before = self.pill.old.replace(run);
+                return before != self.pill.old;
             }
             Some(_) if watched && !looks => self.pill.looked = Some(now),
             _ => {}
         }
+        false
+    }
+
+    /// The thread is left, and with it what one looked at in its pill.
+    pub(super) fn leave_pill(&mut self) {
+        self.pill.watched = false;
     }
 
     /// The pill is open at the turn that has ended, or at what goes before it, with the turn in its

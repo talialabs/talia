@@ -291,6 +291,7 @@ impl Main {
             self.commit_title_rename();
         }
         self.leave_background_work();
+        self.leave_pill();
         let draft = self.draft_words();
         let old = self.selected.take();
         self.leave_keys(old.as_deref());

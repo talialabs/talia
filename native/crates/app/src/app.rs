@@ -1774,7 +1774,7 @@ impl Main {
                 changed = true;
             }
             changed |= main.release_pill(now);
-            main.age_pill(now);
+            changed |= main.age_pill(now);
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
