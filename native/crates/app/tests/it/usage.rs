@@ -890,3 +890,17 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
     assert!(looked(1360.0) >= 72.0);
     assert!(looked(240.0) < 72.0);
 }
+
+#[test]
+fn a_press_on_the_part_whose_card_a_press_opened_closes_it() {
+    let mut runtime = scene("usage-limits");
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        main_of(runtime).usage_segment().map(|(_, pressed)| pressed)
+    };
+    let work = part(&runtime, "Work: 38% left");
+    for shown in [Some(true), None, Some(true), None] {
+        runtime.click(&work);
+        settle(&mut runtime);
+        assert_eq!(open(&runtime), shown);
+    }
+}
