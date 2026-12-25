@@ -667,9 +667,17 @@ task).
   message names its model, as the web app's do: a queued one that names none would
   run on what is chosen after it.
 - A thread's model that its account no longer lists is replaced by the account's default
-  (`Catalog::taken`), without the old one's options: shown, and sent with the next message.
-  Codex, OpenCode and the others that find their models while they run keep it, and so does an
-  account that is off or lists nothing.
+  (`Catalog::taken`), with the old one's options as far as that model has them: shown, and sent
+  with the next message. Codex, OpenCode and the others that find their models while they run
+  keep it, and so does an account that lists nothing.
+- In the place of an account that the machine no longer has, or that is turned off, stands
+  another (`account::taken`, refurnish's `resolveComposerProviderSelection`): the project's own,
+  else one of the same program, else any; its model is the same if it lists that one, else its
+  default (`Catalog::moved`). The server hands the conversation over, as after a pick by hand. A
+  thread that cannot be handed over (`Origins::hands_over`: it works and has no session, or its
+  agent cannot) takes only one of its own program, and of the same session group where the old one
+  is still listed. Where there is none nothing is replaced, and the server refuses the message;
+  refurnish blocks its send button there.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:

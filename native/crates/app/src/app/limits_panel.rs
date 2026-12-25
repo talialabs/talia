@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use talia_native_client::limits;
+use talia_native_client::spread;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::panel::{self, Report};
 
@@ -41,7 +42,9 @@ impl Main {
             &row.provider
         };
         let config = self.server_config().value();
-        if !started || limits::goes_on_with(config, own, &chosen.instance_id) {
+        // One that cannot be used any more limits nothing.
+        let gone = !spread::offers(config, &row.project_id, own);
+        if !started || gone || limits::goes_on_with(config, own, &chosen.instance_id) {
             let chosen = chosen.into_owned();
             return Some((chosen.instance_id, Some(chosen.model)));
         }
