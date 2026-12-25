@@ -1,0 +1,25 @@
+{
+ "commit": "edaa341e717b0ceda76ee5fe0816c30c2932db49",
+ "base": "0beb981dfcdd58ed647aa20c7d746130cc56c37d",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "pull_head::",
+  "pull_branch::",
+  "pullwork::",
+  "commits::",
+  "pulls::",
+  "pull_review::",
+  "float_gaps::",
+  "pull_sharing::",
+  "pull_code",
+  "pull_guide::",
+  "pull_ask::",
+  "pull_timeline::",
+  "links::",
+  "real_rows",
+  "workflows::",
+  "issues::"
+ ]
+}
