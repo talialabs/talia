@@ -4,7 +4,7 @@
 //! It moves with every change of what is listed: what a server says, what the person folds,
 //! settles or begins to write, and a snooze that is over. It does not where it is loaded or comes
 //! whole again, where a shelf or a section opens or closes, where one list takes the place of the
-//! other, nor under a row that is dragged or let go ([`super::shift_guard`]).
+//! other ([`super::shift_guard`]). While a row is on the pointer only what gives way to it moves.
 //!
 //! What a press changes Rune moves by itself. What a server says or a timer brings reaches the
 //! window without one, and lands at once unless it asks to move: here it asks. Everything beside the
@@ -19,7 +19,12 @@ use super::{App, tidy};
 
 /// Whether anything moves in this window's list now.
 pub(crate) fn may_move(app: &App) -> bool {
-    !app.still.get() && !app.away && !app.is_dragging_row()
+    may_glide(app) && !app.is_dragging_row()
+}
+
+/// Whether what is dragged, and what gives way to it, moves in it.
+pub(crate) fn may_glide(app: &App) -> bool {
+    !app.still.get() && !app.away
 }
 
 /// After every server on the window was heard, `changed`: there is something new to draw. A list

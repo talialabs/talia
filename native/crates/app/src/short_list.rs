@@ -43,18 +43,25 @@ pub(crate) const SLOT: f32 = values::SLOT;
 
 /// The scroller with the whole list, for the room between the search field and the foot.
 ///
-/// `may`: a change from the list that was drawn before may be seen moving.
+/// `may`: a change from the list that was drawn before may be seen moving. While something of it is
+/// dragged, that is what gives way to it.
 pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, may: bool, dark: bool) -> El {
     let short = Arc::new(app.short_drawn(main));
     let low = short.low;
     let end = short.lines.len();
     let line = |at| {
         let line = list::Line::new(line_key(&short, at), room(&short, at));
+        let lifted = short.lifted.as_ref();
         line.block(u8::from(at >= low))
+            .carried(lifted.is_some_and(|it| it.lines.contains(&at)))
     };
-    let how = if may { Moves::Far } else { Moves::Lands };
+    let how = match (may, app.drags_in_short()) {
+        (false, _) => Moves::Lands,
+        (true, true) => Moves::GivesWay,
+        (true, false) => Moves::Far,
+    };
     let moves = app.rows.place((0..end).map(line), how);
-    let list = app.rows.viewport(col().key("thread-list"));
+    let list = app.rows.viewport(col().key("thread-list"), [LIST_INSET; 2]);
     let list = if moves {
         list.animated_changes()
     } else {
@@ -67,7 +74,7 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, may: bool, dark: bo
             stick_bottom: false,
         })
         .scroll_fade(ScrollFade::feather(values::FADE))
-        .scroll_drag_auto_scroll(DragAutoScroll::new(EDGE, EDGE_SPEED).max_zone_fraction(EDGE_PART))
+        .scroll_drag_auto_scroll(edges())
         .child(
             takes_rows(col(), |y| Place::List(y - LIST_INSET))
                 .key("short-list")
@@ -97,13 +104,20 @@ const EDGE_PART: f32 = 0.05;
 const EDGE: f32 = 10_000.0;
 const EDGE_SPEED: f32 = 600.0;
 
+/// The same in the cards.
+pub(crate) fn edges() -> DragAutoScroll {
+    DragAutoScroll::new(EDGE, EDGE_SPEED).max_zone_fraction(EDGE_PART)
+}
+
 /// A part of the list that a dragged row or heading can be let go in.
 fn takes_rows(part: El, place: impl Fn(f32) -> Place + Copy + 'static) -> El {
     part.on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-        app.aim_in_short(hover.point().map(|point| place(point.y)), tx);
+        let point = hover.point();
+        app.carry_over(point.is_some(), tx);
+        app.aim_in_short(point.map(|point| place(point.y)));
     })
-    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, tx: &mut Tx| {
-        app.drop_in_short(place(point.y), tx);
+    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+        app.drop_in_short(place(point.y));
     })
 }
 
@@ -115,7 +129,7 @@ fn lines(
     hints: &RowHints,
     dark: bool,
 ) -> El {
-    let start = range.start;
+    let (start, len) = (range.start, range.len());
     let (measured, drawn) = (Arc::clone(short), Arc::clone(short));
     let (keyed, rows) = (placed.clone(), placed.clone());
     let hints = hints.clone();
@@ -125,7 +139,7 @@ fn lines(
         .growth(GrowthSpec::default())
         .scroll_anchor_off_top()
         .virtual_rows(
-            range.len(),
+            len,
             ROW + BETWEEN,
             move |_: &App, at| keyed.key(at).into(),
             broadcast_view::rows(move |app: &App, at| {
@@ -152,7 +166,7 @@ fn lines(
             let known = start + at < measured.lines.len();
             known.then(|| room(&measured, start + at))
         });
-    sight::watched(key, list)
+    sight::watched(key, placed.within(len, list))
 }
 
 /// The height the line at a place has now, which is another while it is dragged elsewhere.
@@ -181,7 +195,7 @@ pub(crate) fn height(short: &Short, line: &Line) -> f32 {
     }
 }
 
-fn line_key(short: &Short, at: usize) -> String {
+pub(crate) fn line_key(short: &Short, at: usize) -> String {
     match short.lines.get(at) {
         Some(Line::Section { kind, .. }) => heading::key(*kind),
         Some(Line::Group { head, .. }) => thread_groups_view::key(head.part, &head.group.id),

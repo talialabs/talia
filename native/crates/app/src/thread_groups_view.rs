@@ -64,9 +64,9 @@ pub(crate) fn rank(mark: Mark) -> Option<u8> {
     }
 }
 
-/// A group's heading: its name, what its threads say together, and its menu.
-pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: bool) -> El {
-    let look = &app.look(dark);
+/// A group's heading without its menu: its name, and what its threads say together. A press folds
+/// the group.
+fn title(app: &App, look: &Look, head: &Arc<Head>, threads: &[Listed]) -> El {
     let name = &head.group.name;
     let members = || head.rows.iter().filter_map(|&at| threads.get(at));
     let count = members().count();
@@ -95,7 +95,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     let turned = Arc::clone(head);
     let group = head.group.clone();
     let menu_open = app.group_menu_open(head.part, &head.group.id);
-    let toggle = row()
+    row()
         .key(key(head.part, &head.group.id))
         .grow(1.0)
         .min_w(0.0)
@@ -166,7 +166,39 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
             } else {
                 end.group_opacity(1.0, 0.0)
             }
+        })
+}
+
+/// A group on the pointer: its heading, and the rows that go with it.
+fn lifted_group(app: &App, head: &Arc<Head>, threads: &[Listed], dark: bool) -> El {
+    let look = app.look(dark);
+    let rows = { head.rows.iter() }
+        .filter(|_| !head.closed)
+        .filter_map(|&at| threads.get(at))
+        .filter_map(|it| crate::sidebar::carried_row(app, &it.server, &it.row.id, dark))
+        .map(|row| {
+            let place = col().h(crate::folders_view::OUTLINE).pb(1.0).child(row);
+            member(look, place, true, None)
         });
+    col()
+        .key("lifted")
+        .w_full()
+        .radius(8.0)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .child(
+            row()
+                .h(HEADING - 4.0)
+                .child(title(app, look, head, threads)),
+        )
+        .children(rows)
+}
+
+/// A group's heading, with its menu.
+pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &Arc<[Listed]>, dark: bool) -> El {
+    let look = &app.look(dark);
+    let menu_open = app.group_menu_open(head.part, &head.group.id);
+    let toggle = title(app, look, head, threads);
     let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
     let icon = head.group.icon.as_ref().filter(|_| tinted);
     let line = row().h(HEADING).pt(4.0).gap(2.0).items_center();
@@ -179,7 +211,9 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         (false, None)
     };
     let toggle = if arranged {
-        draggable(toggle, carried(head))
+        let (head, threads) = (Arc::clone(head), Arc::clone(threads));
+        draggable(toggle, carried(&head), dark)
+            .drag_preview(move |app: &App| lifted_group(app, &head, &threads, dark))
     } else {
         toggle
     };
@@ -231,7 +265,8 @@ pub(crate) fn carried(head: &Head) -> ThreadDrag {
 fn takes_group_row(line: El, head: &Head) -> El {
     let (part, hovered) = (head.part, head.group.id.clone());
     let dropped = hovered.clone();
-    line.on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+    line.on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+        app.carry_over(hover.point().is_some(), tx);
         let over = hover.point().map(|point| Over {
             server: "",
             thread: "",
