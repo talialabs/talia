@@ -1,7 +1,7 @@
 //! The exact text of a public issue, and what is held back.
 
 use serde_json::{Map, Value, json};
-use talia_reports::{Held, issue, page};
+use talia_reports::{Held, KINDS, PLACES, issue, page};
 
 fn report(actual: &str) -> Map<String, Value> {
     let report = json!({
@@ -42,12 +42,45 @@ fn an_issue_says_what_the_form_asks_and_nothing_else() {
     );
     assert_eq!(
         made.body,
-        "### Kind\n\nbug\n\n### Place\n\nconversation\n\n### Tool or command\n\n_No response_\n\n\
-         ### What should have happened\n\n```text\nThe view stays where I scrolled to.\n```\n\n\
-         ### What happened instead\n\n```text\nThe view jumps to the end at every new line.\n```\n\n\
-         ### Steps\n\n```text\n1. Open a long thread.\n2. Scroll up while the agent writes.\n```\n\n\
-         ### Version\n\n0.1.0-rehearsal.10 (abcdef12), linux x86_64, claudeAgent"
+        "### Kind\n\nSomething is wrong\n\n### Where\n\nSomething else\n\n\
+         ### Version\n\n0.1.0-rehearsal.10 (abcdef12), linux x86_64\n\n\
+         ### What happens\n\n```text\nThe view jumps to the end at every new line.\n\n\
+         What should have happened:\nThe view stays where I scrolled to.\n```\n\n\
+         ### How to see it\n\n```text\n1. Open a long thread.\n2. Scroll up while the agent writes.\n```\n\n\
+         ### Anything else\n\n```text\nKind: bug\nPlace: conversation\nAgent: claudeAgent\n```"
     );
+}
+
+/// The agent that repairs issues takes only what looks as if somebody filled in
+/// the form on GitHub (`autofix/form.py`).
+#[test]
+fn every_issue_has_the_headings_and_choices_of_the_form() {
+    let form = include_str!("../../../../.github/ISSUE_TEMPLATE/report.yml");
+    let labels = form
+        .lines()
+        .filter_map(|it| it.strip_prefix("      label: "));
+    let labels = labels.collect::<Vec<_>>();
+    let choices = form.lines().filter_map(|it| {
+        let list = it.strip_prefix("      options: [")?.strip_suffix(']')?;
+        Some(list.split(", ").collect::<Vec<_>>())
+    });
+    let choices = choices.collect::<Vec<_>>();
+    for kind in KINDS {
+        for place in PLACES {
+            let mut report = report("The view jumps.");
+            for (key, value) in [("kind", *kind), ("place", *place), ("steps", "")] {
+                report.insert(key.to_owned(), json!(value));
+            }
+            let body = issue(&report, &[]).unwrap().body;
+            let parts = body.strip_prefix("### ").unwrap().split("\n\n### ");
+            let parts = parts.map(|it| it.split_once("\n\n").unwrap());
+            let (headings, values): (Vec<_>, Vec<_>) = parts.unzip();
+            assert_eq!(headings, labels);
+            assert!(choices[0].contains(&values[0]), "{}", values[0]);
+            assert!(choices[1].contains(&values[1]), "{}", values[1]);
+            assert!(values.iter().all(|it| !it.is_empty()));
+        }
+    }
 }
 
 /// The title is a whole sentence of the reporter's, or there is no issue.
@@ -262,5 +295,5 @@ fn the_page_on_github_has_the_same_text() {
     let address = page(&made);
     let start = "https://github.com/talialabs/talia/issues/new?title=conversation%3A%20The%20view%20jumps%20%28and%20stays%20there%29&body=%23%23%23%20Kind";
     assert!(address.starts_with(start), "{address}");
-    assert!(address.ends_with("%28abcdef12%29%2C%20linux%20x86_64%2C%20claudeAgent"));
+    assert!(address.contains("%28abcdef12%29%2C%20linux%20x86_64%0A%0A%23%23%23%20What%20happens"));
 }

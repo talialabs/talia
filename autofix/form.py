@@ -62,7 +62,7 @@ def read(body):
         fields[key] = "" if value == NONE else value
     if fields["kind"] not in KINDS or fields["place"] not in PLACES:
         raise NoForm("kind or place is not of the list")
-    if not re.fullmatch(r"[A-Za-z0-9.,+() _-]{1,80}", fields["version"]):
+    if not re.fullmatch(r"[A-Za-z0-9.,+() _-]{1,100}", fields["version"]):
         raise NoForm("the version is none")
     for key, most in MOST.items():
         if len(fields[key]) > most:

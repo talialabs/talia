@@ -1,4 +1,4 @@
-# rune-kit-core, with five repairs
+# rune-kit-core, with six repairs
 
 The crate `crates/rune-kit-core` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
@@ -14,6 +14,9 @@ moves, copy the crate again.
 - `src/diff/view/rows.rs` and `view.rs`: the stacked view has one column of line numbers, a
   removed line's old one and else the new one, as Pierre draws it. `chrome.rs`: the column is as
   wide as the two buttons that open lines.
+- `src/diff/view/rows.rs`: in the stacked view, marked text takes the removed and the added lines it
+  goes over. Rune left out those of one side, neither marked nor copied. Side by side it still
+  keeps to the side it began on.
 - `src/diff/`: `DiffState::set_unknown_rest` shows a row after the last hunk of a changed file
   whose whole text is unknown, "More unchanged context may be available"; it can be pressed.
   `DiffState::gap_folds` and `set_gap_folds` keep what was opened over a `set_files`.

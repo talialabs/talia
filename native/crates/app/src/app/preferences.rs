@@ -580,6 +580,13 @@ impl Main {
         )
     }
 
+    /// What Return does in the field for the answer to a question.
+    #[must_use]
+    pub fn answer_return_does(&self, command: bool, shift: bool) -> Return {
+        let words = &self.answer_field.text;
+        preferences::on_return(self.device(), words, command, shift, false, false)
+    }
+
     #[must_use]
     pub fn marked_setting(&self) -> Option<&'static str> {
         self.preferences.marked

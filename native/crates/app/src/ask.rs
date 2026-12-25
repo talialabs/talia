@@ -5,6 +5,7 @@
 use rune::{ClipboardContent, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::attached;
+use talia_native_client::preferences::Return;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
 
@@ -48,7 +49,9 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
     let total = asked.questions.len();
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
     let lost = asked.waiting.reply == Reply::Lost;
-    let off = ask.responding || lost || main.dictating_answer();
+    // From the panel beside the thread too, which may be closed by now.
+    let sent = ask.responding || main.side_answers_it(&asked.request);
+    let off = sent || lost || main.dictating_answer();
     let name = named(asked, ask.index);
     let shown = main.pill_ask()?;
 
@@ -62,12 +65,12 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
         let button = keys::comes(button, format!("{name}:dismiss"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
-            .aria_disabled(ask.responding)
+            .aria_disabled(sent)
             .size(24.0, 24.0)
             .center()
             .radius(6.0)
             .child(icon(&icons::CLOSE, 13.0).color(look.muted));
-        if ask.responding {
+        if sent {
             return button;
         }
         button
@@ -185,14 +188,18 @@ pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
     });
     let open = child.as_ref().map(|child| {
         let thread = child.thread.clone();
+        let words = match shown.waits.about {
+            About::Asked => "Open question",
+            _ => "Open",
+        };
         reached(row().key("open-child").role("button"))
-            .label(format!("Open {}", child.title))
+            .label(format!("{words}: {}", child.title))
             .h(22.0)
             .px(8.0)
             .items_center()
             .radius(6.0)
             .hover_fill(look.hover)
-            .child(text("Open").font(TINY_MEDIUM).color(look.text))
+            .child(text(words).font(TINY_MEDIUM).color(look.text))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_subagent(&thread);
@@ -419,13 +426,13 @@ fn own_answer(
             .auto_grow(1, 4)
             .disabled(off)
             .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.answer_field)))
-            .on_key_preview(|_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
                 // It leaves the field, and stops no turn.
                 let leaves = event.key == Key::Escape && event.mods == Mods::default();
                 if leaves {
                     tx.blur();
                 }
-                leaves
+                leaves || event.key == Key::Enter && enter(app, event, tx)
             })
             .on_change(|app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -521,6 +528,28 @@ fn own_answer(
     Some(col().gap(4.0).children(heard).children(secrets).child(line))
 }
 
+/// Return in the answer's field, as the "Send shortcut" says. True when the field is not to do its
+/// own thing with it, which is to go on at Return and to break the line at Shift.
+fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let (command, shift) = (event.mods.cmd, event.mods.shift);
+    match main.answer_return_does(command, shift) {
+        Return::Line if shift => false,
+        Return::Line => {
+            main.answer_field.insert("\n");
+            main.write_own();
+            true
+        }
+        Return::Send { .. } if !command && !shift => false,
+        Return::Send { .. } => {
+            returned(app, tx);
+            true
+        }
+    }
+}
+
 /// Return in the answer's field: on to the next question, or the answers are sent. Not a key that
 /// repeats, nor one that was meant for what was there before.
 fn returned(app: &mut App, tx: &mut Tx) {
@@ -577,6 +606,16 @@ pub(crate) fn seen(
             pane_view::focus_now(main, tx, &choice, true);
         }
     })
+}
+
+/// The keyboard goes to what waits in the pill, which stands open already most of the time: into
+/// the field for an answer, or else on the pill's own line. Never on something that answers.
+pub(crate) fn to_pill(main: &mut Main, tx: &mut Tx) {
+    main.question_reached(tx.clock());
+    let writes = |question: &Question| question.allow_custom_answer != Some(false);
+    let field =
+        { main.asks() }.is_some_and(|(_, ask, question)| !ask.responding && writes(question));
+    pane_view::focus(main, tx, if field { ANSWER } else { "pill-line" });
 }
 
 /// The question is gone, and in a side chat the field is the message's again. In the pill another

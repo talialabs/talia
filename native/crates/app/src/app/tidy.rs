@@ -24,10 +24,10 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
+use crate::app::shift_guard;
 use crate::app::short_list;
 use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
-use crate::app::{selected_place, shift_guard};
 
 /// What the window knows of the selection.
 #[derive(Default)]
@@ -56,8 +56,6 @@ pub struct Window {
     low_open_in_short: Vec<Section>,
     /// The pins of each server, by environment: one that is pinned goes above them all.
     pins: HashMap<String, Pins>,
-    /// Where the open thread is, and what was closed over it.
-    pub(super) selected: selected_place::Window,
 }
 
 /// What a server's list has of pinned threads.
@@ -206,13 +204,8 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
 /// the list.
 #[must_use]
 pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, Vec<Listed>) {
-    // While the open thread is being settled or snoozed away no resting shelf lists it or opens
-    // for it (`parkedRouteThreadKey`).
-    let chosen = |it: &Listed| {
-        let departs = section != Section::Working && main.departs(&it.row.id);
-        !it.there && main.thread_id() == Some(it.row.id.as_str()) && !departs
-    };
-    let open = main.shelf_open(section, rows.iter().any(chosen));
+    let chosen = |it: &Listed| !it.there && main.stays_on_shelf(section, &it.row.id);
+    let open = main.shelf_open(section);
     let rows = if !open {
         rows.into_iter().filter(chosen).collect()
     } else if section == Section::Settled {
@@ -841,14 +834,6 @@ impl Main {
         locked(&self.tidy.window).guard.press(server, thread, now)
     }
 
-    /// What the window knows of the open thread's place in the list.
-    pub(super) fn selected_window<T>(
-        &self,
-        with: impl FnOnce(&mut selected_place::Window) -> T,
-    ) -> T {
-        with(&mut locked(&self.tidy.window).selected)
-    }
-
     /// What the window knows of the folders.
     pub(crate) fn folder_window<T>(&self, with: impl FnOnce(&mut folders::Window) -> T) -> T {
         with(&mut locked(&self.tidy.window).folders)
@@ -1040,7 +1025,9 @@ impl Main {
                     Section::Active => true,
                     Section::Working if in_place || !working_shelf(self) => true,
                     Section::Unlisted => false,
-                    section => self.shelf_open_here(section),
+                    section => {
+                        self.shelf_open_here(section) || self.stays_on_shelf(section, &row.id)
+                    }
                 }
             }
     }

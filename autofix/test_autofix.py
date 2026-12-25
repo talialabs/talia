@@ -376,7 +376,7 @@ class InFolders(unittest.TestCase):
             main = [{"id": 1, "name": "App tests 1/8", "conclusion": "failure", "log": "test a::b ... FAILED"}]
             mine = [{"id": 2, "name": name, "conclusion": how, "log": log}]
             with mock.patch.object(issues, "failed", lambda run: iter(main if run["id"] == 9 else mine)), \
-                    mock.patch.object(issues, "gh", lambda *_: {"workflow_runs": [{"id": 9}]}):
+                    mock.patch.object(issues, "gh", lambda path: self.assertIn("event=workflow_dispatch", path) or {"workflow_runs": [{"id": 9}]}):
                 return issues.Repair(3).wrong({"id": 1, "conclusion": "failure"})
         self.assertEqual(wrong(1, "App tests 2/12", "test a::b ... FAILED"), "")
         self.assertIn("a::c", wrong(1, "App tests 2/12", "test a::b ... FAILED\ntest a::c ... FAILED"))

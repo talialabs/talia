@@ -685,14 +685,9 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
-- The open thread's shelf, group and folder are open (`app/selected_place.rs`): opening a
-  thread opens what it lies in, however it is opened and also what was closed by hand, and so
-  does its move to another section while it is open. What a person closes while the thread is
-  open stays closed and shows that one row, also when the thread leaves it and comes back (a
-  message in a closed Working); opening another thread, or this one again from outside the
-  list, ends that. How a person left a place holds again once the thread is left. The web app
-  keeps only the row. How the places were left is kept over a start, but the thread that is open
-  then opens its own.
+- A shelf (Working, Snoozed, Settled), a group and a project's folder are open only where a person
+  opened them: opening a thread opens none of them, and closed each shows the open thread's row and
+  no other, as in the web app (`app/selected_place.rs`). How they were left is kept over a start.
 - The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
   with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
   thread when it is opened or moves to another section, unless the pointer is on the list
@@ -742,7 +737,7 @@ task).
   "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
-  (closed shelves' rows are not asked about). An issue whose question got no
+  (of closed shelves only the open thread's row is asked about). An issue whose question got no
   answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
@@ -1209,8 +1204,11 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   Escape drops the recording first. Where the box leaves the screen (another tab, a folded file,
   changes read again without its line) the microphone closes and the words go into the comment,
   which waits there; "Done" pressed before that still adds it.
-- Ctrl+C copies marked text before the lines chosen by their numbers, and those with the removed
-  ones among them.
+- Without a speech model on the server the box's microphone is "Set up voice input" and leads to the
+  voice settings; the web app opens a dialog over the box. With voice off, or with nothing chosen and
+  no server on this machine, there is none, as there (`offerSetup: false`).
+- Ctrl+C copies marked text before the lines chosen by their numbers. Both come with the removed
+  lines among them; side by side, marked text keeps to the side it began on.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
 - A sent message's card names the file, the lines and the section and quotes the
   lines (`Record::quoted`); a pull request's summary is its chip alone. A press
@@ -5381,7 +5379,7 @@ As in the web app at `6deba9acf3`: the chord stands inside the button of an issu
 of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
 to send" under a new line comment of a pull request, in the changes and in the guide
 (`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
-comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+comment; a reply to a conversation has no hint in either app.
 
 ## How long a notice stays
 

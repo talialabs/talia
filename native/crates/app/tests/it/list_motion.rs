@@ -253,11 +253,11 @@ fn a_whole_list_and_a_shelf_that_opens_do_not_move() {
     at(top(&runtime, "t28"), first + PITCH);
     settle(&mut runtime);
 
-    // The open thread settles, and its shelf opens with it.
+    // A shelf is opened by hand.
     let mut runtime = scene("several");
     settle(&mut runtime);
     let stood = lines(&runtime);
-    told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
+    runtime.click("Settled");
     frames(&mut runtime, 1);
     let first = lines(&runtime);
     settle(&mut runtime);

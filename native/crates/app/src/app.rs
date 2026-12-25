@@ -587,6 +587,10 @@ pub struct Main {
     pub action_form: Option<crate::actions::Form>,
     /// The questions that wait, by request.
     asks: HashMap<String, Ask>,
+    /// The approvals that were decided over this connection, by request, whichever pane or side
+    /// panel that was in and whether it is still there. Only word that the decision did not
+    /// arrive takes one out again.
+    decided: HashMap<String, Decision>,
     /// The Stops of a turn that are under way, by thread.
     turn_stops: HashMap<String, message::TurnStop>,
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
@@ -717,10 +721,6 @@ pub struct Main {
 /// What was done on an approval card.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
-    /// The answer is under way.
-    pub responding: bool,
-    /// What it was.
-    pub decided: Option<Decision>,
     /// The menu of the other answers is open.
     pub more: bool,
     /// The diffs are shown.
@@ -779,6 +779,8 @@ pub struct Aside {
     /// What an open tool call has asked the server for; for an approval, one for each file whose
     /// diff is shown.
     pub details: Vec<Option<Arc<Detail>>>,
+    /// This approval was decided, and the server has not said more of it.
+    pub decided: bool,
     pub card: Card,
     /// All of a long command is shown.
     pub whole: bool,
@@ -822,6 +824,7 @@ impl PartialEq for Aside {
             (one, other) => one.is_none() && other.is_none(),
         };
         self.card == other.card
+            && self.decided == other.decided
             && self.whole == other.whole
             && self.said == other.said
             && self.rewind == other.rewind
@@ -1643,7 +1646,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
-    app.follow_selected();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1936,6 +1938,7 @@ impl Main {
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
+            decided: HashMap::new(),
             turn_stops: HashMap::new(),
             waiting: calls::Waiting::default(),
             activity: activity::State::default(),
@@ -2133,7 +2136,7 @@ impl Main {
             }
         }
         // Once a thread is open: opening the first one clears what was said.
-        let back = self.selected.is_some() && self.hear_closing() | self.hear_behind();
+        let back = self.thread_id().is_some() && self.hear_closing() | self.hear_behind();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
@@ -2472,9 +2475,13 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
+                // A pane that has not shown it yet says why too, once it does.
+                let decided = self.decided.remove(&request).is_some();
                 self.every_pane(|main| {
+                    if decided {
+                        main.cards.entry(request.clone()).or_default();
+                    }
                     if let Some(card) = main.cards.get_mut(&request) {
-                        card.responding = false;
                         card.error = Some(reason.clone());
                     }
                 });

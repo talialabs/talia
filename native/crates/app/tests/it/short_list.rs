@@ -402,8 +402,7 @@ fn the_palette_changes_the_list() {
     }
 }
 
-/// Opening a thread opens the shelf of the cards that it lies in. The short list shows its row
-/// alone, and what is opened and closed there changes nothing of the cards.
+/// A closed section shows the open thread's row alone, and what is opened and closed there changes nothing of the cards.
 #[test]
 fn a_closed_section_shows_the_open_thread_and_stays_closed() {
     let mut runtime = scene("several");

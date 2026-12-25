@@ -184,16 +184,16 @@ fn a_foreign_file_is_left_alone() {
 }
 
 #[test]
-fn agents_are_offered_it_only_when_a_person_says_so() {
+fn agents_are_offered_it_until_a_person_switches_it_off() {
     let state = tempfile::tempdir().unwrap();
     let folder = Folder::of(state.path());
-    assert!(!folder.offered_to_agents());
-    folder.offer_to_agents(false).unwrap();
+    assert!(folder.offered_to_agents());
+    folder.offer_to_agents(true).unwrap();
     assert!(!folder.path().exists());
+    folder.offer_to_agents(false).unwrap();
+    assert!(!folder.offered_to_agents());
     folder.offer_to_agents(true).unwrap();
     assert!(folder.offered_to_agents());
-    folder.offer_to_agents(false).unwrap();
-    assert!(!folder.offered_to_agents());
 }
 
 #[test]
