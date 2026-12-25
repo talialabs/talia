@@ -737,7 +737,6 @@ impl App {
                 // It would bring back the tab that was just closed.
                 Came::Closed => {
                     main.linked_threads.gone_to.insert(id);
-                    main.linked_threads.followed.insert(at);
                     return false;
                 }
                 Came::Chosen(_) | Came::ByItself => {}
@@ -755,7 +754,9 @@ impl App {
         let Some(main) = self.main() else {
             return false;
         };
-        if main.linked_threads.followed.contains(&at) || self.paired_with(&machine) {
+        let state = &main.linked_threads;
+        if state.gone_to.contains(&id) || state.followed.contains(&at) || self.paired_with(&machine)
+        {
             return false;
         }
         let title = main.thread_row().map(|row| row.title.clone());

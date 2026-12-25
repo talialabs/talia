@@ -1969,7 +1969,14 @@ fn a_moved_thread_stays_closed_and_the_copy_that_was_left_shows() {
             assert_eq!(shown, Some("t1"), "{what}");
 
             // Chosen again, it takes the person after it again.
-            runtime.update(|app, _| app.main_mut().expect("main").open_thread("t1"));
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("main");
+                if followed {
+                    main.open_thread("t1");
+                } else {
+                    main.open_beside("t1", Direction::Right);
+                }
+            });
             turns(&mut runtime);
             assert!(chats(&runtime).contains(&there("t4")), "{what}");
             assert_eq!(front(&runtime).as_deref(), Some("env-tower"), "{what}");

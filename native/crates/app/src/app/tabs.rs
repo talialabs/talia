@@ -1265,6 +1265,7 @@ impl Main {
                 layout.place(chat, &here, ids);
             }
         });
+        self.front_chosen();
     }
 
     pub fn show_tab(&mut self, tab: &str) {
@@ -1546,6 +1547,7 @@ impl Main {
                 layout.open(content, Open::InPane, NewTabAt::AfterCurrent, ids);
             }
         });
+        self.front_chosen();
         true
     }
 
