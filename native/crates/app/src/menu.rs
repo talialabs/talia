@@ -3,12 +3,12 @@
 //! its key. Here is what this app adds. Every entry does what its key does: the key itself goes to
 //! the window first, and the entry runs when the window has not taken it.
 
-use rune::{Key, KeyEvent, MenuItem, Mods, Tx};
+use rune::{CloseResponse, Key, KeyEvent, MenuItem, Mods, Tx};
 use talia_native_client::shortcuts::Rule;
 use talia_native_client::shortcuts::page::menu_keys;
 
 use crate::app::settings::Page;
-use crate::app::{App, Main};
+use crate::app::{App, Main, close_requested};
 use crate::composer::FIELD;
 use crate::forks_view::SIDE_FIELD;
 use crate::front::Front;
@@ -59,6 +59,8 @@ pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>>
         own("Toggle Full Screen", "ctrl+mod+f", full_screen),
         item("Paste as Text", Some("mod+shift+v".into()), paste_as_text).menu("Edit"),
         MenuItem::new("Delete", delete).menu("Edit"),
+        // Without a key, as upstream has it: ⌘W closes a tab.
+        MenuItem::new("Close Window", close_window).menu("File"),
     ];
     { updates.into_iter().flatten().chain(items) }
         .map(|item| item.enabled(paired))
@@ -77,7 +79,10 @@ fn check_updates(app: &mut App, tx: &mut Tx) {
 
 /// What its key does in a message field, in a terminal and beside them. Any other field takes plain
 /// words only and knows no such key, so it gets the one of "Paste".
-fn paste_as_text(_: &mut App, tx: &mut Tx) {
+fn paste_as_text(app: &mut App, tx: &mut Tx) {
+    if app.is_window_closed() {
+        return;
+    }
     // The editor inside has the keyboard, not the element with the field's key.
     let side = tx
         .focused_path()
@@ -96,8 +101,8 @@ fn paste_as_text(_: &mut App, tx: &mut Tx) {
 
 /// Takes out what is chosen in the field that has the keyboard, as its Backspace does. Outside of
 /// a field that key may mean something else.
-fn delete(_: &mut App, tx: &mut Tx) {
-    if tx.text_focused() {
+fn delete(app: &mut App, tx: &mut Tx) {
+    if !app.is_window_closed() && tx.text_focused() {
         tx.send_key(KeyEvent::from(Key::Backspace));
     }
 }
@@ -123,6 +128,13 @@ fn zoom_out(app: &mut App, _: &mut Tx) {
 fn full_screen(app: &mut App, tx: &mut Tx) {
     if !app.is_window_closed() {
         tx.toggle_full_screen();
+    }
+}
+
+/// What a press on the red button does.
+fn close_window(app: &mut App, tx: &mut Tx) {
+    if !app.is_window_closed() && close_requested(app, tx) == CloseResponse::Close {
+        tx.close_window();
     }
 }
 

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
-use rune::{CloseResponse, Env, QuitKeyEvent, QuitKeyResponse, Runtime, WindowPlacement};
+use rune::{CloseResponse, Env, QuitKeyEvent, QuitKeyResponse, Runtime, Shell, WindowPlacement};
 use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::window_frame::{placed, quit_key};
 use talia_native::app::{App, close_requested, closing};
@@ -141,6 +141,50 @@ fn the_menu_brings_the_window_back_and_changes_nothing_unseen() {
     assert_eq!(window.opened(), 1);
     let main = window.runtime.state.main().expect("the main screen");
     assert!(main.settings_page().is_some());
+}
+
+#[test]
+fn close_window_in_the_menu_does_what_the_red_button_does() {
+    let mut window = Window::new();
+    let at = |window: &mut Window, full_screen| {
+        let placement = WindowPlacement {
+            full_screen,
+            ..WindowPlacement::default()
+        };
+        window.runtime.update(|app, tx| {
+            placed(app, placement, tx);
+        });
+    };
+    at(&mut window, true);
+    window.pick("Close Window");
+    assert_eq!(window.runtime.take_shell_request(), None, "first out of it");
+    assert_eq!(window.ask(), CloseResponse::Defer, "it is leaving");
+
+    let mut window = Window::new();
+    window.pick("Close Window");
+    assert_eq!(window.runtime.take_shell_request(), Some(Shell::Close));
+    window.close();
+    window.pick("Close Window");
+    assert_eq!(window.runtime.take_shell_request(), None);
+    assert_eq!(window.opened(), 0);
+}
+
+#[test]
+fn the_menu_changes_no_words_in_a_closed_window() {
+    let mut window = Window::new();
+    let board = rune::clipboard::memory();
+    board.set_content(rune::ClipboardContent::new("more"));
+    window.runtime.use_clipboard(&board);
+    window.runtime.click("message");
+    let main = window.runtime.state.main_mut().expect("the main screen");
+    main.draft.replace_text("half a thought");
+    settle(&mut window.runtime);
+    window.close();
+    for title in ["Delete", "Paste as Text"] {
+        window.pick(title);
+    }
+    let main = window.runtime.state.main().expect("the main screen");
+    assert_eq!(main.draft_words(), "half a thought");
 }
 
 #[test]
