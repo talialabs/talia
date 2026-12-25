@@ -12,10 +12,10 @@ T3CHAT_LINK_SECRET). The Worker's own log keeps all of its warnings, as nothing 
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
 diff --git a/infra/relay/alchemy.run.ts b/infra/relay/alchemy.run.ts
-index f8daac7a03..6e67449c57 100644
+index f8daac7a03..3f12572760 100644
 --- a/infra/relay/alchemy.run.ts
 +++ b/infra/relay/alchemy.run.ts
-@@ -1,19 +1,13 @@
+@@ -1,90 +1,57 @@
 -import * as AWS from "@alchemy.run/aws";
  // oxlint-disable effecttsgo/layer-merge-all-with-dependencies -- Alchemy provider helpers expose framework-owned any requirements.
  import * as Alchemy from "alchemy";
@@ -36,7 +36,36 @@ index f8daac7a03..6e67449c57 100644
  import { isPreviewStage } from "./src/previewStages.ts";
  import { PreviewTunnelSweep, PreviewTunnelSweepProvider } from "./src/previewTunnelSweep.ts";
  import { ManagedEndpointZone, RelayApiZone, RelayDeploymentConfig } from "./src/zone.ts";
-@@ -23,16 +17,14 @@ export default Alchemy.Stack(
+ import * as RelayWorker from "./src/worker.ts";
+ 
++/** What is ordered; apart from the stack, so that it can be listed without an account. */
++export const program = Effect.gen(function* () {
++  const { stage } = yield* Alchemy.Stack;
++  const db = yield* RelayDb.PlanetscaleDatabase;
++  const hyperdrive = yield* RelayDb.RelayHyperdrive;
++  const managedEndpointZone = yield* ManagedEndpointZone.pipe(Effect.orDie);
++  const relayApiZone = yield* RelayApiZone.pipe(Effect.orDie);
++  const api = yield* RelayWorker.Api;
++  if (isPreviewStage(stage)) {
++    const { managedEndpointZoneName } = yield* RelayDeploymentConfig;
++    yield* PreviewTunnelSweep("PreviewTunnelSweep", {
++      stage,
++      tunnelZoneName: managedEndpointZoneName,
++      workerName: api.workerName,
++    });
++  }
++  return {
++    databaseName: db.database.name,
++    databaseBranchName: db.branch?.name ?? "main",
++    hyperdriveName: hyperdrive.name,
++    workerName: api.workerName,
++    url: api.url,
++    relayApiZoneId: relayApiZone.zoneId,
++    managedEndpointZoneId: managedEndpointZone.zoneId,
++  };
++}).pipe(Effect.provide(RelayWorker.layer));
++
+ export default Alchemy.Stack(
    "T3CodeRelay",
    {
      providers: Layer.mergeAll(
@@ -54,21 +83,23 @@ index f8daac7a03..6e67449c57 100644
 +    // the passphrase the deployment fails; it never falls back to writing them readable.
 +    state: Cloudflare.state().pipe(Layer.provide(passphraseEncryption().pipe(Layer.orDie))),
    },
-   Effect.gen(function* () {
-     const { stage } = yield* Alchemy.Stack;
-@@ -40,8 +32,6 @@ export default Alchemy.Stack(
-     const hyperdrive = yield* RelayDb.RelayHyperdrive;
-     const managedEndpointZone = yield* ManagedEndpointZone.pipe(Effect.orDie);
-     const relayApiZone = yield* RelayApiZone.pipe(Effect.orDie);
+-  Effect.gen(function* () {
+-    const { stage } = yield* Alchemy.Stack;
+-    const db = yield* RelayDb.PlanetscaleDatabase;
+-    const hyperdrive = yield* RelayDb.RelayHyperdrive;
+-    const managedEndpointZone = yield* ManagedEndpointZone.pipe(Effect.orDie);
+-    const relayApiZone = yield* RelayApiZone.pipe(Effect.orDie);
 -    const observability = yield* RelayObservability;
 -    const mobileSourceMapsUploadCredentials = yield* MobileSourceMapsUploadCredentials;
-     const api = yield* RelayWorker.Api;
-     if (isPreviewStage(stage)) {
-       const { managedEndpointZoneName } = yield* RelayDeploymentConfig;
-@@ -51,21 +41,6 @@ export default Alchemy.Stack(
-         workerName: api.workerName,
-       });
-     }
+-    const api = yield* RelayWorker.Api;
+-    if (isPreviewStage(stage)) {
+-      const { managedEndpointZoneName } = yield* RelayDeploymentConfig;
+-      yield* PreviewTunnelSweep("PreviewTunnelSweep", {
+-        stage,
+-        tunnelZoneName: managedEndpointZoneName,
+-        workerName: api.workerName,
+-      });
+-    }
 -    yield* AnnotateDeploy({
 -      stage,
 -      versionId: api.versionId,
@@ -84,13 +115,14 @@ index f8daac7a03..6e67449c57 100644
 -      clientTracingToken: Output.map(observability.clientIngestToken.token, Redacted.value),
 -    });
 -
-     return {
-       databaseName: db.database.name,
-       databaseBranchName: db.branch?.name ?? "main",
-@@ -74,17 +49,6 @@ export default Alchemy.Stack(
-       url: api.url,
-       relayApiZoneId: relayApiZone.zoneId,
-       managedEndpointZoneId: managedEndpointZone.zoneId,
+-    return {
+-      databaseName: db.database.name,
+-      databaseBranchName: db.branch?.name ?? "main",
+-      hyperdriveName: hyperdrive.name,
+-      workerName: api.workerName,
+-      url: api.url,
+-      relayApiZoneId: relayApiZone.zoneId,
+-      managedEndpointZoneId: managedEndpointZone.zoneId,
 -      mobileTracingUrl: observability.traces.otelTracesEndpoint,
 -      mobileTracingDataset: observability.traces.name,
 -      mobileTracingToken: observability.mobileIngestToken.token,
@@ -102,8 +134,9 @@ index f8daac7a03..6e67449c57 100644
 -      mobileSourceMapsBucket: observability.mobileSourceMaps.bucketName,
 -      // The MOBILE_SOURCEMAPS_R2 secret for GitHub Actions and EAS Build.
 -      mobileSourceMapsUploadCredentials,
-     };
-   }).pipe(Effect.provide(RelayWorker.layer)),
+-    };
+-  }).pipe(Effect.provide(RelayWorker.layer)),
++  program,
  );
 diff --git a/infra/relay/src/accounts/AccountEmails.ts b/infra/relay/src/accounts/AccountEmails.ts
 index cdb51c1d1f..30f273f279 100644

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # run-in-copy <file of src/> [arguments]: runs one of our own programs inside the patched copy, where
-# its imports of T3's source lead somewhere. Used by `local`, `round` and `deploy`.
+# its imports of T3's source lead somewhere. Used by `local`, `round`, `test` and `deploy`.
+# run-in-copy --place: only puts them there, and prints the folder.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/../../scripts/upstream-pin.sh"
@@ -14,7 +15,13 @@ if [ ! -d "$relay/$ours" ]; then
   cp -R "$here/src" "$relay/.$ours.$$"
   node -e 'fs.renameSync(...process.argv.slice(1))' "$relay/.$ours.$$" "$relay/$ours" 2>/dev/null || rm -rf "${relay:?}/.$ours.$$"
 fi
+if [ "$1" = --place ]; then
+  echo "$relay/$ours"
+  exit 0
+fi
 cd "$relay"
 program=$1
 shift
+# The library that deploys would otherwise report to its makers that it was used.
+export ALCHEMY_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
 exec node "$ours/$program" "$@"
