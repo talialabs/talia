@@ -1,5 +1,6 @@
 //! One line for a finished turn: one that was steered twice; and three turns that are over, each
-//! ended in its own way, with one at work, the same and with "Fold each turn's work".
+//! ended in its own way, with one at work, the same and with "Fold each turn's work"; and a long
+//! group, unfolded.
 
 use std::sync::Arc;
 
@@ -35,6 +36,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("fold-question-dark", |app| question(app, true)),
     ("fold-setup", |app| setup(app, false)),
     ("fold-setup-dark", |app| setup(app, true)),
+    ("long-group", |app| long_group(app, false, "")),
+    ("long-group-dark", |app| long_group(app, true, "")),
+    ("long-group-opened", |app| long_group(app, false, "step-3")),
     ("turn-fold-labs", |app| labs(app, false)),
     ("turn-fold-labs-dark", |app| labs(app, true)),
 ];
@@ -120,6 +124,33 @@ fn steered(app: &mut App, dark: bool, open: &str) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     if let Some(main) = app.main_mut().filter(|_| !open.is_empty()) {
         main.toggle(open);
+    }
+}
+
+/// An unfolded group of thirty steps, which scrolls by itself, with the step `open` opened.
+fn long_group(app: &mut App, dark: bool, open: &str) {
+    let mut items = vec![user("ask", "r1", "Draw every month of the tide table.")];
+    items.extend((0..30).map(|month| {
+        let mut made = tool(
+            ToolKind::Command,
+            "Ran command",
+            &format!("make month-{month}"),
+        );
+        made.output = "drawn\n".repeat(8);
+        item(
+            &format!("step-{month}"),
+            "r1",
+            Status::Done,
+            Kind::Tool(made),
+        )
+    }));
+    items.push(answer("done", "r1", "All thirty months are drawn."));
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+    if let Some(main) = app.main_mut() {
+        main.toggle("group:step-0");
+        if !open.is_empty() {
+            main.toggle(open);
+        }
     }
 }
 

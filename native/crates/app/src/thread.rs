@@ -10,8 +10,9 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
-use crate::app::{App, Main, quotes, reading_place};
+use crate::app::{App, Entry, Main, PaneId, quotes, reading_place};
 use crate::broadcast_view;
+use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
@@ -133,6 +134,10 @@ fn takes_files(panel: El, main: &Main) -> El {
     })
 }
 
+fn entry_at(app: &App, pane: PaneId, index: usize) -> Option<&Entry> {
+    app.main_with(pane)?.pane_ref(pane)?.rows.get(index)
+}
+
 /// `room`: what stays free at its end.
 fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
     let look = app.look(dark);
@@ -159,6 +164,14 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
     );
     let pane = main.pane();
+    let places = Places::of(main.rows.iter().map(|entry| &entry.row));
+    let version = look.versioned(broadcast_view::version(app, main.revision));
+    let (of_key, of_row, of_height, of_seen) = (
+        places.clone(),
+        places.clone(),
+        places.clone(),
+        places.clone(),
+    );
     let rows = col()
         .key("rows")
         .role("log")
@@ -172,22 +185,55 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .on_selection_change(crate::quotes_view::selected)
         .growth(GrowthSpec::default())
         .virtual_rows(
-            main.rows.len(),
+            places.count(),
             80.0,
-            move |app: &App, index| {
-                let pane = { app.main_with(pane) }.and_then(|main| main.pane_ref(pane));
-                let entry = pane.and_then(|pane| pane.rows.get(index));
-                entry.map_or("", |entry| entry.row.key()).into()
+            move |app: &App, place| {
+                let entry = entry_at(app, pane, of_key.rows(place).start);
+                entry.map_or("".into(), |entry| group_box::place_key(&entry.row))
             },
-            broadcast_view::rows(move |app: &App, index| {
-                let row = |main: &Main| row_at(app, main, dark, index, first_sent);
+            broadcast_view::rows(move |app: &App, place| {
+                let rows = of_row.rows(place);
+                let row = |main: &Main| {
+                    let steps = main.rows.get(rows.clone()).unwrap_or_default();
+                    let Some(Row::Member(_)) = steps.first().map(|entry| &entry.row) else {
+                        return row_at(app, main, dark, rows.start, first_sent);
+                    };
+                    let keys: Vec<&str> = steps.iter().map(|entry| entry.row.key()).collect();
+                    let head = rows.start.checked_sub(1).and_then(|at| main.rows.get(at));
+                    let live = head.is_some_and(|head| matches!(head.row, Row::Live { .. }));
+                    let lines = Lines {
+                        key: move |app: &App, index| {
+                            let entry = entry_at(app, pane, index);
+                            entry.map_or_else(String::new, |entry| entry.row.key().to_owned())
+                        },
+                        draw: broadcast_view::rows(move |app: &App, index| {
+                            let row = |main: &Main| row_at(app, main, dark, index, first_sent);
+                            app.drawn_pane(pane, row).unwrap_or_else(el)
+                        }),
+                        version,
+                    };
+                    let room = group_box::view(
+                        app.look(dark),
+                        main,
+                        pane,
+                        rows.clone(),
+                        &keys,
+                        live,
+                        lines,
+                    );
+                    pane_view::own(pane, room)
+                };
                 app.drawn_pane(pane, row).unwrap_or_else(el)
             }),
         )
-        .virtual_rows_version(look.versioned(broadcast_view::version(app, main.revision)))
-        .virtual_row_estimates(move |app: &App, index| {
-            let entry = app.main_with(pane)?.pane_ref(pane)?.rows.get(index)?;
-            Some(estimate(&entry.row))
+        .virtual_rows_version(version)
+        .virtual_row_estimates(move |app: &App, place| {
+            let rows = of_height.rows(place);
+            let entry = entry_at(app, pane, rows.start)?;
+            Some(match entry.row {
+                Row::Member(_) => group_box::estimate(rows.len()),
+                _ => estimate(&entry.row),
+            })
         })
         .on_visible_rows(move |app: &mut App, visible| {
             let now = app.time();
@@ -196,7 +242,9 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 .unwrap_or(false)
         })
         .visible_rows_inset(navigate_view::INSET, 0.0)
-        .on_visible_rows_detail(move |app: &mut App, rows| navigate_view::seen(app, pane, rows));
+        .on_visible_rows_detail(move |app: &mut App, seen| {
+            navigate_view::seen(app, pane, of_seen.seen(seen))
+        });
     col()
         .key(SCROLL)
         .grow(1.0)

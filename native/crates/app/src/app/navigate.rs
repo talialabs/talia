@@ -344,7 +344,8 @@ impl Main {
             return;
         };
         let row = |left: &ScrollAnchor| {
-            { self.rows.iter() }.position(|entry| entry.row.key() == left.key)
+            { self.rows.iter() }
+                .position(|entry| crate::group_box::place_key(&entry.row) == left.key)
         };
         let found = { place.iter().enumerate() }.find_map(|(nth, left)| Some((nth, row(left)?)));
         // A row is named by its item, by the first of its items, or by its turn.
@@ -364,11 +365,17 @@ impl Main {
         // While nothing is loaded before the first of them that is, the ones above it may still come.
         let is_there = found.is_some_and(|(nth, _)| nth == 0)
             || loaded.is_some_and(|(nth, at)| nth == 0 || at > 0);
-        let found = found.map(|(nth, _)| place[nth].clone()).or_else(|| {
+        // The steps of a group share a place, which may begin with an earlier step by now.
+        let anchor = |row: &str, offset: f64| {
+            let rows = self.rows.iter().map(|entry| &entry.row);
+            ScrollAnchor::new(crate::group_box::place_of(rows, row).0, offset)
+        };
+        let found = found.map(|(nth, at)| anchor(self.rows[at].row.key(), place[nth].local_offset));
+        let found = found.or_else(|| {
             let (_, left) = loaded?;
             let holds = |key: &str| item(key).is_some_and(|at| at <= left);
             let line = { self.rows.iter() }.rfind(|entry| holds(entry.row.key()))?;
-            Some(ScrollAnchor::new(line.row.key(), 0.0))
+            Some(anchor(line.row.key(), 0.0))
         });
         let found = found.map(Scroll::Place);
         match thread.older {
