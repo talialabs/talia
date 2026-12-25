@@ -1,0 +1,14 @@
+{
+ "commit": "6edc798a5ef87d5f1ed864d35d6fc81744200b8f",
+ "base": "3daf1f08b24f1daf57d386c35b25641840564c65",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "models::",
+  "ways::",
+  "field::",
+  "on_its_way::",
+  "composer_menus::"
+ ]
+}
