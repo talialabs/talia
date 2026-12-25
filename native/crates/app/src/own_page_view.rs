@@ -243,7 +243,8 @@ pub fn frame(
             let (at, mods) = ((drag.x, drag.y), held(drag.press_mods));
             match drag.phase {
                 Phase::Down => {
-                    tx.focus(focus.clone(), false);
+                    // In its pane: the same page can be in two panes, under the same key.
+                    crate::pane_view::focus_now(main, tx, &focus, false);
                     main.own_page_button(&dragged, button, true, at, mods, now);
                 }
                 Phase::Move => main.own_page_move(&dragged, at, mods),
