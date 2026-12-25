@@ -664,9 +664,17 @@ task).
   message names its model, as the web app's do: a queued one that names none would
   run on what is chosen after it.
 - A thread's model that its account no longer lists is replaced by the account's default
-  (`Catalog::taken`), without the old one's options: shown, and sent with the next message.
-  Codex, OpenCode and the others that find their models while they run keep it, and so does an
-  account that is off or lists nothing.
+  (`Catalog::taken`), with the old one's options as far as that model has them: shown, and sent
+  with the next message. Codex, OpenCode and the others that find their models while they run
+  keep it, and so does an account that lists nothing.
+- In the place of an account that the machine no longer has, or that is turned off, stands
+  another (`account::taken`, refurnish's `resolveComposerProviderSelection`): the project's own,
+  else one of the same program, else any; its model is the same if it lists that one, else its
+  default (`Catalog::moved`). The server hands the conversation over, as after a pick by hand. A
+  thread that cannot be handed over (`Origins::hands_over`: it works and has no session, or its
+  agent cannot) takes only one of its own program, and of the same session group where the old one
+  is still listed. Where there is none nothing is replaced, and the server refuses the message;
+  refurnish blocks its send button there.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -1951,7 +1959,7 @@ thread is opened. The sidebar draws the rows of all of them as one list
 Notifications and the Dock number so count every server.
 
 No state moves between the `Main`s (`app/src/app/one_list.rs`). A press on a row
-shows its server with the thread (`App::open_there`). What a row can do besides
+opens the thread in the window's row of tabs (`App::open_there`). What a row can do besides
 (its buttons, its menu, the rename field, the questions before a removal and the
 custom snooze) runs on the `Main` of the row's server without showing it; a press
 that cannot be sent fails there at once, and `App::bring_notices` says it on the
@@ -2701,14 +2709,33 @@ saved. What a file cannot be used for is said by the place that takes it.
 
 ## Two servers on the window
 
-`app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
-a thread's row puts it in a pane beside the one with the keyboard. When it is of another
-server, that server's panes come to the window: `[all panes of A][all panes of B]`.
+`app/one_row.rs`, `app/beside.rs`, `client/src/tabs/one_row.rs`. The window has one row of tabs
+and panes for the threads of all servers, as the web app's `layoutStore.ts` has. A thread of
+another server opens as a tab among those that are there; the panes, what stands beside a
+thread and the width of the list stay.
+
+- What is open (`one_row::Row`: the layout, the closed tabs, the companions, who opened a tab
+  that is of no thread) belongs to the window. Each `Main` works on a copy: `take_row` before a
+  change, `give_row` after it (`arrange_with` does both). A `Main` has a pane (`pane.rs`) for each
+  pane of the row whose shown tab is its own, else one blank one. So nothing may keep a pane's
+  place for longer than a turn, and `layout()` holds tabs of other servers: ask `is_mine`.
+- `App::settle_tabs` (every `poll`, and after each act on a server) follows the row: the servers of
+  the shown tabs are on the window, and that of the tab with the keyboard is `App::main()`. Never
+  move servers by hand: change the tabs. It waits for a server that has not said yet what it has
+  (`tabs.kept`, `tabs.wants`).
+- What a person asks for on another server goes through `App::there(server, act)` or
+  `App::show_there`; what a server changes by itself never moves the keyboard (`keeps_keyboard`).
+- A tab of another server than its pane's can be closed only by its own: the pane's asks
+  `Ask::Close`. A tab whose server is gone or not connected is just dropped (`drop_tabs`).
+- Issues, pull requests, workflows and usage have one tab each on the window. Opened on another
+  server the tab becomes that one's (`claim_page`); the web app's pages show all servers at once.
+- Kept in `tabs.json` as one entry for all; the older one per server and `window-servers.json` are
+  read once and joined (`client/src/tabs/kept.rs`).
 
 - Every server keeps its own `Main`, with its connection, tabs, fields and files. One is
   `App::screen`, the one with the keyboard; the others are parked with `aside == false`.
   `aside == true` is a server that is not on the window. `beside.behind` says that another
-  server has the keyboard, `beside.shares` that it is not alone.
+  server has the keyboard.
 - What a handler of a pane does is done on the pane's server: `pane_view::own` gives every
   handler its pane, and `App::enter_pane` lends that pane's server the place of
   `App::main()` until the handler is done. A press in a pane, or the keyboard coming into
@@ -2755,37 +2782,24 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
   while the whole window has one column (`card_inline`, set for every server in `lib.rs` `view`); else it
   floats, and `leave_front` closes it. The last server's upper right pane keeps room for its button
   (`card_corner`).
-- One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
-  another server opens to the side and the kept window is neither read nor written.
 - `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
   when no pane is worked for.
-- Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
-  `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
-  field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
-- Dragging: a row of a server on the window goes among the panes of that server only (`carry_row`,
-  `drop_among_panes`). One of a server that is not on the window brings it there, left or right of
-  the panes it is let go over (`Load::Foreign`, `App::stand_beside`): the web app can put it into
-  any pane or strip. A row also goes into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
-  carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
-  columns of one server.
-- Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
-  the keyboard if it had it, and the panes of the others stay as they are.
-- Off the window: the cross at its name, or closing its last tab (which is there again the
-  next time). Showing a server that is not on the window puts it in the place of the one with
-  the keyboard; the others stay.
-- Issues, pull requests and workflows are tabs, one of each for a server: with two servers the same
-  page can be on the window twice. A list on a page hangs on `pane_view::way_back(..)`, and
-  `leave_front` closes it, together with a merge that waits for its second press. Only the usage
-  page lies over both.
+- A server that is away has its panes from the local copy, with the banner over the field; one
+  whose token cannot be read has a stand-in with "Try again" and "Close" (`beside_view::closed`).
+- Dragging: a row or a tab of any server goes into any pane, strip or edge, and a row into a message
+  field of any server (`drop_on_message`, which runs in the field's pane). Where panes, strips and tabs
+  are drawn is known to the row (`one_row::Drawn`). The handlers of what is carried are not wrapped by
+  `pane_view::own`; they name the pane.
+- Removing a server closes its tabs (`App::forget`, `window_forgets`).
+- A list on a page hangs on `pane_view::way_back(..)`, and `leave_front` closes it, together with a
+  merge that waits for its second press.
 - For a pane in a window of its own: lending needs only the pane's id (`enter_pane`, `drawn_pane`,
   `field_of`), whichever window draws it. What hangs on one window: the server with the keyboard is
   one for the whole app (`App::screen`, `keyboard_in`), so a window that gets the keyboard must call
   `keyboard_in(pane, tx)`; menus, dialogs and questions are drawn by `lib.rs view` for that server
   only, in the first window; and `beside.behind` stops `focus` for a server that is behind.
-- Other than in the web app: tabs of two servers are not in one strip, a tab is not dragged
-  between servers, another server opens to the side only, "Fill the window" fills the part of
-  the tab's own server, and a card under the pointer over a link shows only for the server with the
-  keyboard.
+- Other than in the web app: a page shows one server, and a card under the pointer over a link shows
+  only for the server with the keyboard.
 
 ## Without a server
 
@@ -3269,6 +3283,10 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
   hint says all of it. Its words are refurnish's: "Normal" for a model at its usual speed that has
   no level, "Options" for one that has only options of other kinds.
+- "ultrathink" in the message is the level of a model that has it: the button says so. In the text
+  the list is locked with a line why, and the keys do nothing; as `Ultrathink:` before it, it goes
+  when a level is chosen. The effort and access lists fade at an edge that hides more; refurnish's
+  show all of it where the window has the room.
 - A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
 - Under a message that went to another model, account or effort stands from what to what
   (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
@@ -5175,7 +5193,7 @@ another), as refurnish does.
 Not there yet: an answered approval (`approval.rs`), the linked view's agent, question, approval and
 fork lines (`plain` and `signed`) keep
 the old shape (a 14 pt sign, gap 10, 13 pt words, no column for the sign). "Created thread" and wake lines have no `rows::apart` space. What a wake line opens is
-indented 24, its words start at 30. In a narrow pane a compaction line is cut off, so the token
+indented 24, its words start at 30. In a narrow pane a compaction line that worked is cut off, so the token
 counts can go (refurnish wraps it), and its duration is not in its label.
 
 A message not read yet, or still on its way, has three dots beside its bubble and no words
@@ -5259,3 +5277,24 @@ drawn over another thread or a page.
 
 The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
 history was not imported", as a warning, with the words below. Only its time is changed.
+
+## What the rows of the work say
+
+As in refurnish: a command of several lines stands on one, its lines one after the other
+(`titles::heading`); a thought's title is without its `**` (`work::plain`); a call that read a
+thread says "Read thread “its title”", with the title this server's list has now or else the
+answer's (`Call::thread_read`, `Aside::reads`). An answered question is one line, the question in
+the quiet ink and the answer in the ink of the words (`ask::told`); the lines that tell the agent
+where a file of the answer is kept are left out (`requests::files`), and the open row shows the
+files. In a linked machine's thread only their names are said.
+
+Any `/compact` is the compaction itself, typed or not (`ThreadFold::compaction_runs`). A typed one
+stays a message of the thread (its Retry, the turn it begins, the words of the up arrow), and only its
+row is the line of the compaction (`timeline::compaction_rows`), from the start and without "Working".
+One that failed says why on the same line.
+
+The bar of a subagent that its provider's program runs says the effort and how it does, "Completed in
+12s", from the latest `root_turn` node without a run (`agent::Alone`).
+
+What did not work is one line over the field with "Show details" for all of it (`failed::details`);
+the words are measured by their number, not by their width.

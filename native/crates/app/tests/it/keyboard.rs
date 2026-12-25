@@ -11,7 +11,6 @@ use talia_native::composer::FIELD;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::requests::Decision;
 use talia_native_client::shell::Section;
-use talia_native_client::thread::ThreadView;
 use talia_native_client::{Action, Machine, Store};
 use talia_native_testing::{Home, Server};
 

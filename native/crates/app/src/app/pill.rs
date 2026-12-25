@@ -183,6 +183,25 @@ impl Main {
                 rests: paused,
             });
         }
+        // One that has a line of its own in the conversation instead of the "Working" line.
+        let compacting = self.rows.iter().rev().find_map(|entry| match &entry.row {
+            Row::Item(item) if matches!(item.kind, Kind::Compaction { running: true, .. }) => {
+                Some(item)
+            }
+            _ => None,
+        });
+        if let Some(item) = compacting {
+            let run = { self.thread() }.and_then(|thread| {
+                let of = item.run.as_deref();
+                thread.runs.iter().rfind(|run| Some(&*run.id) == of)
+            });
+            return Some(Face {
+                about: About::Work,
+                words: "Compacting context".to_owned(),
+                since: run.and_then(|run| run.started).or(item.started),
+                rests: false,
+            });
+        }
         if let Some(line) = &own {
             return Some(Face {
                 about: About::Work,

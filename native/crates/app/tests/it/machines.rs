@@ -128,7 +128,9 @@ fn two_servers_are_switched_between_and_removed() {
     // Back, to what was left there.
     runtime.click("environments");
     runtime.click(&format!("environment:{id_a}"));
-    assert_eq!(open(&runtime), Some("one"));
+    until(&mut runtime, "the first server again", |runtime| {
+        open(runtime) == Some("one")
+    });
     assert_eq!(draft(&runtime), "half written");
     assert!(runtime.state.machines.parked(&id_b).is_some());
     assert_eq!(store.load().expect("a session").environment_id, id_a);
@@ -147,7 +149,9 @@ fn two_servers_are_switched_between_and_removed() {
     });
     runtime.click("environments");
     runtime.click(&format!("environment:{id_a}"));
-    assert_eq!(open(&runtime), Some("one"));
+    until(&mut runtime, "the first server again", |runtime| {
+        open(runtime) == Some("one")
+    });
 
     // It is forgotten only after the question.
     runtime.click("environments");

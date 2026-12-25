@@ -17,7 +17,6 @@ use crate::{composer, pane_view, sidebar, tidy_view};
 pub const KEY: &str = "thread-menu";
 
 pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
-    crate::thread_menu_view::menu(app, shown, dark, layer);
     // The menu of a row is on the screen of the row's server.
     let Some((server, main)) = app.screen_with(shown, |screen| screen.row_menu().is_some()) else {
         return;

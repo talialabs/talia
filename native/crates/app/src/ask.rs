@@ -4,6 +4,7 @@
 
 use rune::{ClipboardContent, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
+use talia_native_client::attached;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
 
@@ -679,8 +680,39 @@ pub fn title(asked: &Asked) -> &'static str {
     }
 }
 
-/// What a question's line shows when it is opened.
-pub fn history(look: &Look, asked: &Asked) -> El {
+/// What a question's line says: what was asked, and what was answered, once it was
+/// (`getQuestionTextPreview`, `getQuestionAnswerHistory`). An answer without words is its files.
+pub fn told(asked: &Asked) -> (String, String) {
+    fn on_a_line<'a>(parts: impl Iterator<Item = &'a str>) -> String {
+        let parts = parts.map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "));
+        parts
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+    let question = match asked.questions.is_empty() {
+        true => on_a_line(asked.given.iter().map(|(question, _)| question.as_str())),
+        false => on_a_line(asked.questions.iter().map(|one| one.question.as_str())),
+    };
+    let question = match question.is_empty() {
+        true => title(asked).to_owned(),
+        false => question,
+    };
+    let mut answer = on_a_line(asked.given.iter().map(|(_, answer)| answer.as_str()));
+    if answer.is_empty() {
+        answer = file_names(asked);
+    }
+    (question, answer)
+}
+
+fn file_names(asked: &Asked) -> String {
+    let files = attached::attached(&asked.files).into_iter();
+    files.map(|file| file.name).collect::<Vec<_>>().join(", ")
+}
+
+/// What a question's line shows when it is opened. `files` draws those of the answers; where
+/// they cannot be had their names are said.
+pub fn history(look: &Look, asked: &Asked, files: Option<Vec<El>>) -> El {
     let say = |words: &str, ink| {
         text(words)
             .font(SMALL)
@@ -705,9 +737,18 @@ pub fn history(look: &Look, asked: &Asked) -> El {
         col()
             .gap(2.0)
             .child(say(question, look.muted))
-            .child(col().pl(12.0).child(say(answer, look.text)))
+            .children((!answer.is_empty()).then(|| col().pl(12.0).child(say(answer, look.text))))
     });
-    col().gap(8.0).children(given)
+    let files = files.unwrap_or_else(|| {
+        let names = file_names(asked);
+        let named = (!names.is_empty()).then(|| say(&names, look.text));
+        named.into_iter().collect()
+    });
+    col().gap(8.0).children(given).children(
+        files
+            .into_iter()
+            .map(|file| col().pl(12.0).items_start().child(file)),
+    )
 }
 
 /// What a digit chooses of a question: a value, or else writing one's own.

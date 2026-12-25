@@ -1,6 +1,7 @@
 // Writes expected/effort-button.json: what refurnish's effort button says of a model's options,
 // with its levels named: its own `buildTraitsTriggerDisplay` and `getTraitsSpeedDisplay`, and
-// the lines of `describeComposerEffort` that pick the words.
+// the lines of `describeComposerEffort` that pick the words; for a message with "ultrathink" also
+// where that stands, and what the keys for the level then do (`getReasoningTraitStep`).
 // Needs `. scripts/upstream-env.sh`, then `node effort-button.mjs`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,9 @@ const picker = read("apps/web/src/components/chat/TraitsPicker.tsx");
 const button = read("apps/web/src/components/chat/ComposerModelEffort.tsx");
 const execution = read("packages/client-runtime/src/state/threadExecution.ts");
 
+const stepping = fn(picker, "getReasoningTraitStep");
+const steps = stepping.slice(stepping.indexOf("if (selected.modelIsUnavailable"));
+if (steps.length >= stepping.length) throw new Error("not in upstream: getReasoningTraitStep");
 const describe = fn(button, "describeComposerEffort");
 const lines = (from, to) => {
   const start = describe.indexOf(from);
@@ -40,26 +44,45 @@ const program = [
   pick(shared, "^(export )?const DEFAULT_VARIANT_CHOICE_ID[\\s\\S]*?;\\n"),
   ...["trimOrNull", "getRawSelectionValueById", "resolveDescriptorChoiceValue", "cloneDescriptor", "withDescriptorCurrentValue",
     "withLegacyUltracodeEffort", "getProviderOptionDescriptors", "getReportedOptionValue",
-    "getProviderOptionCurrentValue", "getProviderOptionCurrentLabel"].map((name) => fn(shared, name)),
+    "getProviderOptionCurrentValue", "getProviderOptionCurrentLabel",
+    "buildProviderOptionSelectionsFromDescriptors", "isClaudeUltrathinkPrompt"].map((name) => fn(shared, name)),
   pick(traits, "^const REASONING_DESCRIPTOR_IDS[\\s\\S]*?;\\n"),
-  ...["isReasoningControl", "isReasoningSelect", "buildTraitsTriggerDisplay"].map((name) =>
+  ...["isReasoningControl", "isReasoningSelect", "buildTraitsTriggerDisplay", "getPromptControlledTraits",
+    "getTraitSelectChange", "replaceDescriptorCurrentValue", "getDescriptorStringValue"].map((name) =>
     fn(traits, name)),
   fn(speed, "getTraitsSpeedDisplay"),
   fn(traits, "selectableProviderOptionChoices"),
+  fn(picker, "readPromptUltrathink"),
   fn(picker, "isReasoningMenuOption"),
   fn(picker, "isComposerModelOption"),
   fn(button, "splitSpeed"),
   fn(button, "columnControls"),
-  `export function said(caps, options) {
-     const resolve = mSource;
-     const all = getProviderOptionDescriptors({ caps, selections: options });
-     const visibility = {
-       descriptors: all,
-       selectDescriptors: all.filter((one) => one.type === "select"),
-       booleanDescriptors: all.filter((one) => one.type === "boolean"),
-       ultrathinkPromptControlled: false,
-       primarySelectDescriptor: null,
+  `const controlled = (caps, options, prompt) => {
+     const descriptors = getProviderOptionDescriptors({ caps, selections: options });
+     return {
+       descriptors,
+       selectDescriptors: descriptors.filter((one) => one.type === "select"),
+       booleanDescriptors: descriptors.filter((one) => one.type === "boolean"),
+       modelIsUnavailable: false,
+       ...getPromptControlledTraits(descriptors, prompt, true),
      };
+   };
+   export function typed(caps, options, prompt) {
+     const { ultrathinkPromptControlled, ultrathinkInBodyText } = controlled(caps, options, prompt);
+     return ultrathinkInBodyText ? "body" : ultrathinkPromptControlled ? "prefix" : "none";
+   }
+   const steps = (input, selected) => {
+     ${steps}
+   export function step(caps, options, prompt, direction) {
+     const selected = controlled(caps, options, prompt);
+     const input = { instanceId: "one", model: "m", modelOptions: options, reportedModelSelection: null, prompt, direction };
+     const change = steps(input, selected);
+     const id = selected.selectDescriptors.find(isReasoningSelect)?.id;
+     return change && { value: change.modelOptions.find((one) => one.id === id).value, prompt: change.prompt };
+   }
+   export function said(caps, options, prompt) {
+     const resolve = mSource;
+     const visibility = controlled(caps, options, prompt);
      const traits = { reportedModelSelection: null };
      const modelSelection = { instanceId: "one", model: "m", options };
      ${lines("const reasoning =", "if (descriptors.length === 0)")}
@@ -117,16 +140,48 @@ const CASES = [
   [[select("agent", ["build*", "review"])], []],
   [[], []],
 ];
+const asked = [effort, flag("fastMode", "Fast Mode")];
+const later = [select("agent", ["build*", "review"]), effort];
+const middle = select("effort", ["low", "high*", "ultrathink", "max"], { promptInjectedValues: ["ultrathink"] });
+const PROMPTS = [
+  "Ultrathink: find it",
+  "ultrathink:\n\u00a0\ufefffind it",
+  "Ultrathink:",
+  " Ultrathink: find it",
+  "Please ultrathink this",
+  "Ultrathink: and ULTRATHINK more",
+  "ultrathinking",
+  "ultrathink\u00e9",
+  "ultrathin\u212a",
+  "find it",
+];
 
 const dir = mkdtempSync(join(tmpdir(), "effort-button-"));
 try {
   writeFileSync(join(dir, "button.ts"), program);
   const upstream = await import(join(dir, "button.ts"));
-  const cases = CASES.map(([descriptors, options]) => ({
-    descriptors,
-    options,
-    said: upstream.said({ optionDescriptors: descriptors }, options),
-  }));
+  const all = [
+    ...CASES.map((one) => [...one, ""]),
+    ...PROMPTS.flatMap((prompt) => [
+      [asked, [], prompt],
+      [asked, [set("effort", "max"), set("fastMode", true)], prompt],
+      [[middle], [set("effort", "low")], prompt],
+      [later, [], prompt],
+      [codex, [], prompt],
+    ]),
+  ];
+  const cases = all.map(([descriptors, options, prompt]) => {
+    const caps = { optionDescriptors: descriptors };
+    return {
+      descriptors,
+      options,
+      prompt,
+      said: upstream.said(caps, options, prompt),
+      typed: upstream.typed(caps, options, prompt),
+      up: upstream.step(caps, options, prompt, 1),
+      down: upstream.step(caps, options, prompt, -1),
+    };
+  });
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(new URL("expected/effort-button.json", import.meta.url), `${JSON.stringify(cases, null, 1)}\n`);
 } finally {

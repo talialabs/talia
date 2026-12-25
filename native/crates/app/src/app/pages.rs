@@ -10,7 +10,7 @@
 
 use serde_json::json;
 use talia_native_client::issues::Reference;
-use talia_native_client::tabs::{Content, NewTabAt, Open, PageKind};
+use talia_native_client::tabs::{Content, Layout, NewTabAt, Open, PageKind, Tab};
 use talia_native_client::workflows::Pull;
 
 use super::workflows::Scope;
@@ -61,6 +61,10 @@ impl Page {
             Self::NewTab => "New tab",
         }
     }
+}
+
+fn shows(tab: &Tab, page: PageKind) -> bool {
+    matches!(&tab.content, Content::Page { kind, .. } if *kind == page)
 }
 
 #[derive(Default)]
@@ -123,6 +127,7 @@ impl Main {
     /// `chosen` is the page with what is to be chosen on it; without it that stays as it is.
     pub(super) fn show_page_tab(&mut self, page: Page, chosen: Option<Content>) {
         let Some(kind) = page.kind() else { return };
+        self.claim_page(page);
         let Some((tab, now)) = self.page_tab(page) else {
             let content = chosen.unwrap_or_else(|| Content::page(kind, &[]));
             self.rearrange(|layout, ids| {
@@ -140,6 +145,26 @@ impl Main {
         }
     }
 
+    /// The window has one tab of each page. One that shows it of another server shows it of this one
+    /// from now on: where that is told, with what was chosen here last.
+    fn claim_page(&mut self, page: Page) {
+        self.take_row();
+        let Some(kind) = page.kind() else { return };
+        let layout = self.layout().into_iter();
+        let tab = { layout.flat_map(Layout::tabs) }.find(|tab| shows(tab, kind));
+        let Some(tab) = tab
+            .filter(|tab| !self.is_mine(tab))
+            .map(|tab| tab.id.clone())
+        else {
+            return;
+        };
+        let content = self.page_content(page);
+        let content = content.unwrap_or_else(|| Content::page(kind, &[]));
+        let own = self.tabs.environment.clone();
+        self.tabs.owners.insert(tab.clone(), own);
+        self.arrange_with(|_, layout, ids| layout.replace(&tab, content, false, ids));
+    }
+
     /// From a new tab, whose place the page takes. A page that has a tab is gone to instead.
     pub fn open_page_from_launcher(&mut self, page: Page) {
         let launcher = self.shown_launcher().map(str::to_owned);
@@ -147,6 +172,7 @@ impl Main {
             self.open_page(page);
             return;
         };
+        self.claim_page(page);
         let there = self.page_tab(page).map(|(tab, _)| tab);
         self.rearrange(|layout, ids| match there {
             Some(there) => {
@@ -185,7 +211,9 @@ impl Main {
         let any = || {
             let mut tabs = self.layout()?.tabs();
             tabs.find_map(|tab| match &tab.content {
-                Content::Chat(target) => Some(super::tabs::id_of(target).to_owned()),
+                Content::Chat(target) if self.is_mine(tab) => {
+                    Some(super::tabs::id_of(target).to_owned())
+                }
                 _ => None,
             })
         };
@@ -195,12 +223,11 @@ impl Main {
         }
     }
 
-    /// Its tab and what that holds, wherever it is.
+    /// Its tab and what that holds, wherever it is. None where that shows it of another server.
     pub(super) fn page_tab(&self, page: Page) -> Option<(String, Content)> {
         let kind = page.kind()?;
         let mut tabs = self.layout()?.tabs();
-        let tab = tabs
-            .find(|tab| matches!(&tab.content, Content::Page { kind: one, .. } if *one == kind))?;
+        let tab = tabs.find(|tab| shows(tab, kind) && self.is_mine(tab))?;
         Some((tab.id.clone(), tab.content.clone()))
     }
 

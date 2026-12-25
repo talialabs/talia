@@ -6,12 +6,14 @@ use std::io;
 
 use serde_json::{Map, Value, json};
 
-use super::{Content, Ids, Layout};
+use super::{Content, Ids, Layout, Tab};
 use crate::Store;
 
 const FILE: &str = "tabs.json";
+/// The entry of the file that holds them.
+const WINDOW: &str = "window";
 /// How many closed tabs are remembered (`useClosedViewStore`).
-const CLOSED: usize = 20;
+pub(super) const CLOSED: usize = 20;
 
 /// A tab that was closed, and where it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,7 +25,7 @@ pub struct Closed {
 
 /// The closed tabs, the last one first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClosedTabs(Vec<Closed>);
+pub struct ClosedTabs(pub(super) Vec<Closed>);
 
 impl ClosedTabs {
     pub fn remember(&mut self, closed: Closed) {
@@ -44,6 +46,15 @@ impl ClosedTabs {
             .retain(|one| layout.find_content(&one.content).is_none());
         let index = self.0.iter().position(|one| there(&one.content))?;
         Some(self.0.remove(index))
+    }
+
+    /// Those of which this is true stay.
+    pub fn retain(&mut self, stays: impl Fn(&Content) -> bool) {
+        self.0.retain(|one| stays(&one.content));
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Closed> {
+        self.0.iter()
     }
 
     pub fn contents(&self) -> impl Iterator<Item = &Content> {
@@ -72,7 +83,7 @@ impl ClosedTabs {
 /// known of the surfaces besides their ids.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PutAway {
-    /// The surfaces of each thread, by their ids.
+    /// The surfaces of each thread, by their ids. A thread goes by [`super::ThreadRef::key`].
     pub hidden: BTreeMap<String, Vec<String>>,
     /// Those of them that were in front.
     pub fronts: BTreeMap<String, Vec<String>>,
@@ -149,36 +160,76 @@ impl PutAway {
     }
 }
 
+/// All that is open on the window, whichever servers it is of.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Opened {
+    /// None until something is opened.
+    pub layout: Option<Layout>,
+    pub closed: ClosedTabs,
+    /// By [`super::ThreadRef::key`].
+    pub beside: PutAway,
+    /// The servers of the tabs that show no thread, by their ids: a page, a new tab.
+    pub owners: BTreeMap<String, String>,
+}
+
+impl Opened {
+    /// The server a tab is of.
+    #[must_use]
+    pub fn server_of<'a>(&'a self, tab: &'a Tab) -> Option<&'a str> {
+        server_of(&self.owners, tab)
+    }
+}
+
+/// [`Opened::server_of`], where the parts are kept apart.
+#[must_use]
+pub fn server_of<'a>(owners: &'a BTreeMap<String, String>, tab: &'a Tab) -> Option<&'a str> {
+    let of = tab.content.environment();
+    of.or_else(|| owners.get(&tab.id).map(String::as_str))
+}
+
 impl Store {
-    /// Of each server, by its id.
-    fn all_tabs(&self) -> Option<Map<String, Value>> {
+    fn tabs_file(&self) -> Option<Map<String, Value>> {
         let text = std::fs::read_to_string(self.folder().join(FILE)).ok()?;
         serde_json::from_str(&text).ok()
     }
 
-    /// The tabs of the last time at a server. None on the first start, or when they cannot be read.
-    pub fn tabs(&self, environment: &str, ids: Ids) -> Option<(Layout, ClosedTabs, PutAway)> {
-        let all = self.all_tabs()?;
-        let kept = all.get(environment)?;
-        let layout = kept.get("layout")?;
-        Some((
-            Layout::read(layout, ids),
-            ClosedTabs::read(&kept["closed"], ids),
-            PutAway::read(&kept["beside"]),
-        ))
+    /// The tabs of the last time. None on the first start, or when they cannot be read.
+    ///
+    /// Until December 2026 each server had its own under its environment: they come into one row,
+    /// those of `current`, the server that was shown, in front. The servers of
+    /// [`Store::window_servers`] stay beside each other.
+    pub fn tabs(&self, current: &str, ids: Ids) -> Option<Opened> {
+        let mut all = self.tabs_file()?;
+        if let Some(kept) = all.get(WINDOW) {
+            let mut opened = read(kept, ids)?;
+            let owners = kept["owners"].as_object().into_iter().flatten();
+            opened.owners = owners
+                .filter_map(|(tab, server)| Some((tab.clone(), server.as_str()?.to_owned())))
+                .collect();
+            return Some(opened);
+        }
+        let own = all.remove(current);
+        let mut servers = Vec::new();
+        for (server, kept) in own
+            .map(|own| (current.to_owned(), own))
+            .into_iter()
+            .chain(all)
+        {
+            servers.extend(read(&kept, ids).map(|opened| (server, opened)));
+        }
+        Opened::in_one_row(servers, &self.window_servers(), ids)
     }
 
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_tabs(
-        &self,
-        environment: &str,
-        layout: &Layout,
-        closed: &ClosedTabs,
-        beside: &PutAway,
-    ) -> io::Result<()> {
+    pub fn keep_tabs(&self, opened: &Opened) -> io::Result<()> {
+        let Some(layout) = &opened.layout else {
+            return Ok(());
+        };
+        let (closed, beside) = (&opened.closed, &opened.beside);
         let _lock = self.hold_choices()?;
-        let mut all = self.all_tabs().unwrap_or_default();
+        // What an older version kept of each server stays for it.
+        let mut all = self.tabs_file().unwrap_or_default();
         let kept = |one: &Closed| match &one.content {
             Content::Surface { surface, .. } => !beside.names.get(surface).is_some_and(private),
             _ => true,
@@ -186,11 +237,21 @@ impl Store {
         let closed = ClosedTabs(closed.0.iter().filter(|one| kept(one)).cloned().collect());
         let value = json!({
             "layout": layout.json(), "closed": closed.json(), "beside": beside.json(),
+            "owners": opened.owners,
         });
-        all.insert(environment.to_owned(), value);
+        all.insert(WINDOW.to_owned(), value);
         // In one step: a write that is cut off must not cost the user the tabs.
         self.put_file(FILE, talia_json::stringify(&Value::Object(all)).as_bytes())
     }
+}
+
+fn read(kept: &Value, ids: Ids) -> Option<Opened> {
+    Some(Opened {
+        layout: Some(Layout::read(kept.get("layout")?, ids)),
+        closed: ClosedTabs::read(&kept["closed"], ids),
+        beside: PutAway::read(&kept["beside"]),
+        owners: BTreeMap::new(),
+    })
 }
 
 #[cfg(test)]
@@ -239,17 +300,15 @@ mod tests {
             previews: BTreeMap::from([("a".to_owned(), "file:a.md".to_owned())]),
             names: BTreeMap::from([("issue:1".to_owned(), json!({"key": "T-1"}))]),
         };
-        store.keep_tabs("here", &layout, &gone, &beside).unwrap();
-        // Another server's are its own.
-        assert_eq!(store.tabs("there", &mut ids), None);
-        let other = (
-            Layout::new(&mut ids),
-            ClosedTabs::default(),
-            PutAway::default(),
-        );
-        { store.keep_tabs("there", &other.0, &other.1, &other.2) }.unwrap();
-        assert_eq!(store.tabs("there", &mut ids), Some(other));
-        assert_eq!(store.tabs("here", &mut ids), Some((layout, gone, beside)));
+        let opened = Opened {
+            layout: Some(layout),
+            closed: gone,
+            beside,
+            owners: BTreeMap::from([("tab-1".to_owned(), "there".to_owned())]),
+        };
+        store.keep_tabs(&opened).unwrap();
+        // They are of the window, whichever server is shown.
+        assert_eq!(store.tabs("there", &mut ids), Some(opened));
         std::fs::write(store.folder().join(FILE), "{").unwrap();
         assert_eq!(store.tabs("here", &mut ids), None);
     }
@@ -288,12 +347,18 @@ mod tests {
             gone.remember(page(surface));
             beside.names.insert(surface.to_owned(), known);
         }
-        store.keep_tabs("here", &layout, &gone, &beside).unwrap();
+        let opened = Opened {
+            layout: Some(layout),
+            closed: gone,
+            beside,
+            owners: BTreeMap::new(),
+        };
+        store.keep_tabs(&opened).unwrap();
         let file = std::fs::read_to_string(store.folder().join(FILE)).unwrap();
         assert!(!file.contains("private.example") && !file.contains("browser:quiet"));
-        let (_, gone, beside) = store.tabs("here", &mut ids).unwrap();
-        assert_eq!(gone.contents().count(), 1);
-        assert!(beside.names.contains_key("browser:old"));
+        let kept = store.tabs("here", &mut ids).unwrap();
+        assert_eq!(kept.closed.contents().count(), 1);
+        assert!(kept.beside.names.contains_key("browser:old"));
     }
 
     #[test]

@@ -31,8 +31,8 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, mentions, palette_view,
-    pane_view, pasted_view, queue_view, surfaces,
+    ask, attachments, choose, dictation_view, drag_view, failed, icons, keys, mentions,
+    palette_view, pane_view, pasted_view, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
@@ -43,8 +43,7 @@ pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    // Another server on the window has it, and keeps it until a person goes here.
-    if main.beside.behind {
+    if main.passes_focus() {
         return;
     }
     if main.with_pane(main.keyboard_pane(), |main| main.tab_page().is_some()) == Some(true) {
@@ -190,16 +189,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
-    // A column, here and in every line over the field: in a row, words keep their one line and
-    // run out of a narrow pane.
-    let notice = main.notice.as_ref().map(|notice| {
-        col()
-            .key("notice")
-            .role("alert")
-            .px(14.0)
-            .py(8.0)
-            .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
-    });
+    let notice = { main.notice.as_deref() }.map(|notice| failed::notice(look, main, notice));
     // The card has the branches' list while it is there, beside the conversation or over it.
     let on_card = (details || main.card_floats()) && main.card_shows("branch");
     let elsewhere = on_card && main.menu() == Some(Menu::Branch);
@@ -213,7 +203,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let written = look
         .composer_face(written)
         .children(crate::offline_view::banner(look, main))
-        .children(crate::failed::strip(look, main))
+        .children(failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
@@ -369,7 +359,9 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
         }
         _ => None,
     };
-    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+    let main = app.main_mut().filter(|_| pastes || letter.is_some());
+    // The tab in front may be of a server that is not there: the words are for no other thread.
+    let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
     // Beside a diff or a page it is the message of the same thread.

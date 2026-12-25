@@ -8,7 +8,7 @@ use talia_native_client::{Action, Event};
 
 use crate::starts::{ALL_RIGHTS, permits};
 use crate::threads::asked;
-use crate::window::actions;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 fn focused(runtime: &Runtime<App>) -> String {
@@ -215,6 +215,68 @@ fn the_effort_is_chosen_with_the_keys_and_stepped_also_for_a_provider_that_is_of
     runtime.key(KeyEvent { key, mods });
     settle(&mut runtime);
     assert_eq!(label(&runtime, "effort"), "Effort: Medium");
+}
+
+/// "ultrathink" in the message is Claude's level: the button says so, and what is chosen counts
+/// again once the word is gone.
+#[test]
+fn a_typed_ultrathink_is_the_effort() {
+    let mut runtime = scene("tools");
+    let effort = json!({"id": "effort", "label": "Effort", "type": "select",
+        "promptInjectedValues": ["ultrathink"], "options": [
+            {"id": "low", "label": "Low"},
+            {"id": "high", "label": "High", "isDefault": true},
+            {"id": "ultrathink", "label": "Ultrathink"}]});
+    let model = json!({"slug": "claude-opus-5-5", "name": "Claude Opus 5.5",
+        "capabilities": {"optionDescriptors": [effort]}});
+    let config = json!({"providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent",
+        "enabled": true, "models": [model]}], "settings": {}});
+    let write = |runtime: &mut Runtime<App>, words: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.draft.replace_text(words);
+        });
+        settle(runtime);
+    };
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    write(&mut runtime, "Find it");
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+
+    // In the text nothing changes it, neither the list nor the keys.
+    write(&mut runtime, "Please ultrathink and find it");
+    assert_eq!(label(&runtime, "effort"), "Effort: Ultrathink");
+    click(&mut runtime, "effort");
+    click(&mut runtime, "option:effort:Low");
+    assert_eq!(label(&runtime, "effort"), "Effort: Ultrathink");
+    stroke(&mut runtime, Key::Escape);
+    let down = KeyEvent {
+        key: Key::Command(','),
+        mods: Mods {
+            ctrl: true,
+            shift: true,
+            ..Mods::default()
+        },
+    };
+    runtime.key(down.clone());
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "Please ultrathink and find it");
+    write(&mut runtime, "Find it");
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+
+    // Before the text it goes when another level is chosen.
+    write(&mut runtime, "Ultrathink: find it");
+    click(&mut runtime, "effort");
+    click(&mut runtime, "option:effort:Low");
+    assert_eq!(label(&runtime, "effort"), "Effort: Low");
+    assert_eq!(words(&runtime), "find it");
+    write(&mut runtime, "Ultrathink: find it");
+    runtime.key(down);
+    settle(&mut runtime);
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+    assert_eq!(words(&runtime), "find it");
 }
 
 #[test]
