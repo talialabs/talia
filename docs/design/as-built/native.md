@@ -3907,7 +3907,7 @@ Missing or not tried:
 - **The actions of a project** (`app/action_copies.rs`; `useProjectScriptSettings.ts`) are commands, so where a change
   goes stands over the first field of the form (Return saves there, with the button out of sight), and only those
   machines get it, after the page's own has taken it. They are settled as the form or the list of imports opens: one that
-  comes later is named and gets nothing, as nobody may have read words that changed. From the project's
+  comes later, or was away in between, is named and gets nothing: nobody may have read words that changed. From the project's
   page a new or imported action goes to every machine that is there, a change or a deletion only to those with the same
   list, each made in the machine's own list; upstream hides lists that differ and says nothing of where it saves. The
   form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays
@@ -3917,7 +3917,8 @@ Missing or not tried:
   machine that had it already gets it twice.
 - **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
   settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
-  machines are settled as the page opens: one that comes later is named and gets nothing until it is opened again.
+  machines are settled as the page opens (`Opened`, also while another server stands in): one that comes later, or was
+  away in between, is named and gets nothing until it is opened again.
   A reset of a project goes only to machines where the same holds for all projects; elsewhere the project keeps its own
   and the machine is named, since what holds there was not shown and may be more. "Use this everywhere" gives a project
   the shown value, never the way back. "Agent browser access" and the device switches go everywhere as other settings.

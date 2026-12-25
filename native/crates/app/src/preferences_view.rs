@@ -274,7 +274,11 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
     // Pressed: the line says so until the servers have answered, and the button is not there to
     // be pressed again.
     if main.handed_out(key) {
-        let names: Vec<String> = varied.on.iter().map(|one| one.name.clone()).collect();
+        let names = if key == ACCESS {
+            main.access_aligns_on(varied)
+        } else {
+            varied.on.iter().map(|one| one.name.clone()).collect()
+        };
         let saving = format!("Saving on {}…", listed(&names));
         let saving = text(saving).font(TINY).color(look.muted);
         return Some(row().key("differs").gap(6.0).items_center().child(saving));
@@ -283,7 +287,7 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
         .map(|one| format!("{} ({})", one.name, shortened(&one.value)))
         .collect();
     let said = format!("Different on {}", listed(&there));
-    let aligns = varied.aligns && (key != ACCESS || main.access_can_align(varied));
+    let aligns = varied.aligns && (key != ACCESS || !main.access_aligns_on(varied).is_empty());
     let key = key.to_owned();
     let button = Button::new("Use this everywhere")
         .variant(ButtonVariant::Ghost)

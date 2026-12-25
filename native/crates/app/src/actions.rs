@@ -78,7 +78,7 @@ pub struct Form {
     pub problem: Option<String>,
     /// What it held when it opened.
     opened: Written,
-    /// The other machines that a change could go to when it opened. No other gets it.
+    /// The other machines that a change could go to when it opened and ever since.
     told: Vec<There>,
 }
 
@@ -90,6 +90,12 @@ struct Written {
 }
 
 impl Form {
+    /// Of the machines that were named, only those a change still reaches.
+    pub(crate) fn keep_told(&mut self, reach: &[There]) {
+        self.told
+            .retain(|told| reach.iter().any(|one| one.is(told)));
+    }
+
     fn written(&self) -> Written {
         let text = |field: &rune::TextEdit| field.text.clone();
         Written {

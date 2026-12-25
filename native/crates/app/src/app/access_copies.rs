@@ -1,7 +1,7 @@
 //! What agents may do without asking, on several machines (`defaultRuntimeMode`; upstream's
 //! `useScopedSettings`, which tells every environment that is there and says nothing). Unlike the
-//! other settings of `everywhere.rs`, a machine gets it only when the page named it since it
-//! opened, and only the value that the page shows: never what holds for all projects there.
+//! other settings of `everywhere.rs`, a machine gets it only when the page has named it from its
+//! opening on, and only the value that the page shows: never what holds for all projects there.
 
 use serde_json::Value;
 use talia_native_client::everywhere::{Change, Varied};
@@ -41,11 +41,23 @@ pub(crate) struct State {
     of: Option<(Page, Option<String>)>,
     /// What this machine is called.
     machine: String,
+    /// It cannot be told now, so the value that the page shows stays.
+    away: bool,
     others: Vec<Machine>,
-    /// The servers that were there when the page opened. No other gets anything: nobody may have
-    /// read words that changed since.
+    /// Those of [`Opened::told`].
     told: Vec<String>,
     outbox: Vec<Sent>,
+}
+
+/// The page as it was opened, whichever server it is drawn from: another can stand in for one that
+/// is away, and that is no new page.
+pub(crate) struct Opened {
+    page: Page,
+    /// The project it is about, as it was chosen on this server.
+    project: Option<(String, String)>,
+    /// The servers that were there then and ever since. No other gets anything: a person may have
+    /// read that it is left out, and nobody may have read words that changed.
+    told: Vec<String>,
 }
 
 impl State {
@@ -78,6 +90,7 @@ impl App {
         let project = subject.shared_project().map(str::to_owned);
         let of = page.map(|page| (page, project.clone()));
         let machine = self.machine_name(about, subject);
+        let away = !subject.takes_settings();
         let machines: Vec<(String, String)> = match (&of, &project) {
             (None, _) => Vec::new(),
             (_, Some(project)) => { self.copies_of(about, project).into_iter() }
@@ -91,27 +104,51 @@ impl App {
                 })
                 .collect(),
         };
+        let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
+        let opened = page.map(|page| {
+            let project = if page == Page::Projects {
+                project.map(|project| (about.to_owned(), project))
+            } else {
+                self.settings_project_chosen(page)
+            };
+            let before = self.access_opened.as_ref();
+            let before = before.filter(|one| one.page == page && one.project == project);
+            let mut told: Vec<String> = match before {
+                Some(before) => before.told.clone(),
+                None => machines.iter().map(|(id, _)| id.clone()).collect(),
+            };
+            told.retain(|id| there(id));
+            Opened {
+                page,
+                project,
+                told,
+            }
+        });
+        let told = opened.as_ref().map(|one| one.told.clone());
+        let told = told.unwrap_or_default();
         let others: Vec<Machine> = { machines.into_iter() }
             .filter(|(server, _)| server != about)
             .map(|(server, name)| Machine {
-                there: (self.server_screen(&server)).is_some_and(Main::takes_settings),
+                there: there(&server),
                 server,
                 name,
             })
             .collect();
+        self.access_opened = opened;
         let Some(main) = self.server_mut(about) else {
             return false;
         };
         let state = &mut main.access_copies;
-        let opened = state.of != of;
-        if opened {
-            let there = others.iter().filter(|one| one.there);
-            state.told = there.map(|one| one.server.clone()).collect();
-        }
-        let changed = opened || state.machine != machine || state.others != others;
+        let changed = state.of != of
+            || state.machine != machine
+            || state.away != away
+            || state.others != others
+            || state.told != told;
         state.of = of;
         state.machine = machine;
+        state.away = away;
         state.others = others;
+        state.told = told;
         changed
     }
 
@@ -156,6 +193,10 @@ impl Main {
             return;
         }
         let state = &mut self.access_copies;
+        // Its own server does not take it either, and the page goes on showing what there was.
+        if state.away {
+            return;
+        }
         let named = state.others.iter().filter(|one| state.gets(one));
         let to: Vec<Machine> = named.cloned().collect();
         if !to.is_empty() {
@@ -205,6 +246,12 @@ impl Main {
             let named = state.others.iter().filter(|one| told(one));
             named.map(|one| one.name.clone()).collect()
         };
+        if state.away {
+            return Some(format!(
+                "Not connected, so nothing is saved: {}.",
+                state.machine
+            ));
+        }
         let mut names = vec![state.machine.clone()];
         names.extend(named(&|one| state.gets(one)));
         let mut said = match names.len() {
@@ -217,19 +264,27 @@ impl Main {
         }
         let late = named(&|one| one.there && !state.gets(one));
         if !late.is_empty() {
-            said += &format!(
-                " Not included when this opened, so left out: {}.",
-                listed(&late)
-            );
+            said += &format!(" Left out until this is opened again: {}.", listed(&late));
         }
         Some(said)
     }
 
-    /// Whether "Use this everywhere" reaches a machine where the access is not what it is here.
-    pub(crate) fn access_can_align(&self, varied: &Varied) -> bool {
+    /// Whether a machine that is there does not get the access that is picked, though it gets the
+    /// other settings of the page.
+    pub(crate) fn access_leaves_out(&self) -> bool {
         let state = &self.access_copies;
-        let mut gets = state.others.iter().filter(|one| state.gets(one));
-        gets.any(|one| varied.on.iter().any(|other| other.name == one.name))
+        let mut others = state.others.iter();
+        self.access_is_of_page() && others.any(|one| one.there && !state.gets(one))
+    }
+
+    /// The machines where the access is not what it is here and that "Use this everywhere" reaches.
+    pub(crate) fn access_aligns_on(&self, varied: &Varied) -> Vec<String> {
+        let state = &self.access_copies;
+        let others = state.others.iter();
+        let gets = others.filter(|one| !state.away && state.gets(one));
+        gets.filter(|one| varied.on.iter().any(|other| other.name == one.name))
+            .map(|one| one.name.clone())
+            .collect()
     }
 
     /// What "Use this everywhere" gives: the value that is shown, for a project too, which without

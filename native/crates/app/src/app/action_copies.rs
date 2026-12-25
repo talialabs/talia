@@ -40,7 +40,7 @@ pub(crate) struct There {
 }
 
 impl There {
-    fn is(&self, other: &Self) -> bool {
+    pub(crate) fn is(&self, other: &Self) -> bool {
         self.server == other.server && self.project == other.project
     }
 }
@@ -132,6 +132,18 @@ impl App {
         state.project = project;
         state.others = others;
         state.taken = taken;
+        // One that was named as left out stays so, as a person may have read it.
+        let adding = main.actions_reach(true, true);
+        let editing = main.actions_reach(true, false);
+        main.keep_told_of_import(&adding);
+        if let Some(form) = main.action_form.as_mut().filter(|form| form.on_page) {
+            let reach = if form.editing.is_none() {
+                &adding
+            } else {
+                &editing
+            };
+            form.keep_told(reach);
+        }
         changed
     }
 }
@@ -208,10 +220,7 @@ impl Main {
                 !one.away && (adding || one.same) && !targets.iter().any(|to| to.is(one))
             });
             if !late.is_empty() {
-                said += &format!(
-                    " Not included when this opened, so left out: {}.",
-                    listed(&late)
-                );
+                said += &format!(" Left out until this is opened again: {}.", listed(&late));
             }
         }
         Some(said)

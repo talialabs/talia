@@ -336,6 +336,8 @@ pub struct App {
     /// The machine that was opened for a settings page about it, and the page
     /// (`app/settings_machine.rs`).
     pub(super) page_machine: Option<(String, settings::Page)>,
+    /// The open settings page, for the machines that get its default permissions.
+    access_opened: Option<access_copies::Opened>,
     /// The server whose provider was picked on the page Voice, while that is asked about.
     pub(super) voice_asks: Option<String>,
     /// What was asked for there before that server had said what it takes.
@@ -917,6 +919,7 @@ impl App {
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
+            access_opened: None,
             voice_asks: None,
             voice_wish: None,
             split: crate::pane_view::Split::default(),

@@ -245,6 +245,9 @@ fn also_changed(look: &Look, main: &Main) -> Option<El> {
         let mut said = Vec::new();
         if !others.is_empty() {
             said.push(format!("Also changed on {}.", listed(others)));
+            if main.access_leaves_out() {
+                said.push("Permissions go only where their row says.".to_owned());
+            }
         }
         if !away.is_empty() {
             said.push(format!("Not connected, so left out: {}.", listed(away)));

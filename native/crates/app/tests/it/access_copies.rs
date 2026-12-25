@@ -123,16 +123,71 @@ fn a_machine_that_is_away_or_came_later_is_named_and_gets_nothing() {
         };
         let away = "Saved on Desk only. Not connected, so left out: Tower.";
         assert!(shows(&runtime, away), "own page: {own_page}");
-        pick(&mut runtime, "auto");
 
+        tower(&mut runtime, |main| set(main, KEY, json!("auto")));
         connection(&mut runtime, true);
-        let late = "Saved on Desk only. Not included when this opened, so left out: Tower.";
-        assert!(shows(&runtime, late), "own page: {own_page}");
+        assert!(shows(&runtime, left_out()), "own page: {own_page}");
+        assert!(shows(&runtime, "Different on Tower (Auto)"));
         assert!(runtime.find("everywhere-defaultRuntimeMode").is_none());
+        let but = "Also changed on Tower. Permissions go only where their row says.";
+        assert_eq!(shows(&runtime, but), own_page);
         pick(&mut runtime, "full-access");
         assert!(tower(&mut runtime, sent).is_empty());
         assert_eq!(main_of(&runtime).notices_said().len(), 0);
     }
+}
+
+fn left_out() -> &'static str {
+    "Saved on Desk only. Left out until this is opened again: Tower."
+}
+
+/// The page said that it is left out, and may have been believed.
+#[test]
+fn a_machine_that_was_away_while_the_page_is_open_gets_nothing_until_it_is_opened_again() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    connection(&mut runtime, false);
+    connection(&mut runtime, true);
+    assert!(shows(&runtime, left_out()));
+    desk(&mut runtime, |main| main.change_scoped(KEY, json!("auto")));
+    assert!(tower(&mut runtime, sent).is_empty());
+
+    desk(&mut runtime, Main::close_settings);
+    desk(&mut runtime, |main| main.open_settings(Page::Threads));
+    assert!(shows(&runtime, "Saved on Desk and Tower."));
+}
+
+/// Another machine draws the page meanwhile, which is no new opening of it.
+#[test]
+fn the_shown_machine_can_be_away_and_the_page_stays_the_one_that_was_opened() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let own = |runtime: &mut Runtime<App>, state| {
+        desk(runtime, |main| main.view.connection = state);
+    };
+    own(&mut runtime, Connection::Connecting { failures: 3 });
+    let stands_in = "Saved on Tower only. Not connected, so left out: Desk.";
+    assert!(shows(&runtime, stands_in));
+    own(&mut runtime, Connection::Connected { failures: 0 });
+    assert!(shows(&runtime, "Saved on Desk and Tower."));
+}
+
+/// On its own page no other machine stands in: what is shown stays, and so it does elsewhere.
+#[test]
+fn a_projects_page_whose_machine_is_away_saves_nothing_anywhere() {
+    let mut runtime = scene("settings-everywhere-project");
+    settle(&mut runtime);
+    let (_, project) = main_of(&runtime).project_page().expect("the page");
+    let project = project.id.clone();
+    desk(&mut runtime, |main| {
+        main.view.connection = Connection::Connecting { failures: 3 };
+    });
+    let words = "Not connected, so nothing is saved: Desk.";
+    assert!(shows(&runtime, words));
+    desk(&mut runtime, |main| {
+        main.set_project(&project, KEY, Some(json!("full-access")));
+    });
+    assert!(tower(&mut runtime, sent).is_empty());
 }
 
 /// The page still named it as the person pressed.
