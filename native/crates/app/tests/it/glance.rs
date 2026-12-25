@@ -316,7 +316,10 @@ fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
     assert_eq!(says(&runtime), [first]);
     assert_eq!(main(&runtime).draft_words(), ASK);
     assert_eq!(main(&runtime).thread_id().map(str::to_owned), asking);
-    assert!(main(&runtime).unsent_mark("t3"), "it has its own words");
+    assert!(
+        main(&runtime).unsent_mark("t3", true),
+        "it has its own words"
+    );
     let back = named(&runtime, "Undo");
     press(&mut runtime, &back);
     assert_eq!(says(&runtime), [first, PAINT]);
@@ -344,7 +347,7 @@ fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
     };
     let button = row(&runtime).expect("a thread with words says so");
     press(&mut runtime, &button);
-    assert!(!main(&runtime).unsent_mark("t3"));
+    assert!(!main(&runtime).unsent_mark("t3", true));
     assert!(row(&runtime).is_none());
     assert_eq!(drafts(&runtime).len(), 2);
     // Words written since are not written over.

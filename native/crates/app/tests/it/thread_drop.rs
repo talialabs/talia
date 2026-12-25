@@ -240,3 +240,31 @@ fn a_message_sent_while_a_dropped_thread_is_read_goes_with_it() {
     assert_eq!(messages(&runtime), [1]);
     assert!(runtime.find("held-send").is_none());
 }
+
+/// The thread that was left open on a server out of sight has no field to see: its row says that
+/// words wait in it, as after a start of the app. That of the thread on the screen does not.
+#[test]
+fn words_in_the_thread_left_open_on_another_server_have_a_pencil() {
+    let mut runtime = two_machines(false);
+    let pencils = |runtime: &Runtime<App>| -> Vec<String> {
+        { runtime.elements().into_iter() }
+            .filter(|one| one.path.ends_with("/unsent"))
+            .map(|one| one.path.to_string())
+            .collect()
+    };
+    let before = pencils(&runtime);
+    let mut open = String::new();
+    runtime.update(|app, _| {
+        let shown = app.main_mut().expect("the message's server");
+        shown.draft.replace_text("Seen in the field");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.draft.replace_text("Ask about the fog signal");
+        open = far.thread_id().expect("an open thread").to_owned();
+    });
+    settle(&mut runtime);
+    let mut new = pencils(&runtime);
+    new.retain(|path| !before.contains(path));
+    assert!(!new.is_empty(), "no pencil");
+    let is_far = |path: &String| path.contains("env-far") && path.contains(&open);
+    assert!(new.iter().all(is_far), "{new:?}");
+}

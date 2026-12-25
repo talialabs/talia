@@ -711,7 +711,7 @@ fn cards(
         // While the times are open from the row's clock, its buttons stay.
         let held = { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
-        let draft = main.unsent_mark(&thread.id);
+        let draft = main.unsent_mark(&thread.id, !it.there);
         // Without a Working section what runs is one of the active.
         let active = match thread.section {
             Section::Active => true,
