@@ -151,6 +151,9 @@ struct Stroke {
     dash: &'static [f32],
 }
 
+/// The strokes of one way or link and the tips of its arrows. The first says that it is in focus.
+type Line = (bool, Vec<Stroke>, Vec<(String, Color)>);
+
 /// A line in dashes: drawn and left out in turn, in points.
 fn stroke(shape: Shape, line: &Stroke) -> Shape {
     if line.dash.is_empty() {
@@ -286,7 +289,7 @@ impl Drawn<'_> {
     /// Every line, those in focus last: they lie over the others.
     fn lines(&self) -> El {
         let look = self.look;
-        let mut strokes: Vec<(bool, Vec<Stroke>, Vec<(String, Color)>)> = Vec::new();
+        let mut strokes: Vec<Line> = Vec::new();
         for route in &self.graph.routes {
             let Some(line) = self.layout.routes.get(&route.id) else {
                 continue;
@@ -1243,7 +1246,9 @@ fn cell(words: &str, font: TextStyle, ink: Color) -> El {
 }
 
 fn state_cell(look: &Look, health: &Health, words: String) -> El {
+    // As wide in every row, so that the cells before it stand under each other.
     row()
+        .min_w(150.0)
         .gap(6.0)
         .items_center()
         .child(health_sign(look, health))

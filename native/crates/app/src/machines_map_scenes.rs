@@ -92,9 +92,11 @@ fn chosen(app: &mut App, id: &str) {
     app.machines.map.chosen = Some(Focus::Node(node_id(id)));
 }
 
-/// The two links between "Desk" and "Tower".
+/// The two links between "Desk" and "Tower", which allow the same: one line.
 fn link(app: &mut App) {
     map(app, false);
+    let back = linked("env-desk", "Desk", "full-access", "reachable", SOON);
+    answered(app, "env-tower", "Tower", &[back]);
     let Some(main) = app.main() else { return };
     let graph = app.machines_graph(main);
     let tower = node_id("env-tower");

@@ -74,10 +74,10 @@ fn a_stack_opens_and_closes_and_lists_every_machine() {
     assert!(says(&runtime, "30 machines · Desk · Auto · 27 reachable"));
     assert_eq!(named(&runtime, "map-member:").len(), 30);
     // Twenty-four are drawn on the map, and one card stands for the rest.
-    assert_eq!(named(&runtime, "map-node:link:").len(), 24);
+    assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 24);
     assert!(says(&runtime, "and 6 more"));
     press(&mut runtime, "map-stack-show");
-    assert_eq!(named(&runtime, "map-node:link:").len(), 0);
+    assert_eq!(named(&runtime, "map-node:env:env-node-").len(), 0);
 }
 
 #[test]
