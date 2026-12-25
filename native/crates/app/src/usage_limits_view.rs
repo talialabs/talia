@@ -144,9 +144,10 @@ fn wide(words: &str) -> f32 {
     rune::text::measure(words, &[], TINY_MEDIUM, None).0
 }
 
-/// What a name and what is said after it need of a part.
+/// What a name and what is said after it need of a part. The room after them is a child too, with a
+/// gap of its own before it.
 fn asked(name: &str, said: &str) -> f32 {
-    2.0 * EDGE + wide(name).min(NAME) + APART + wide(said)
+    2.0 * EDGE + wide(name).min(NAME) + 2.0 * APART + wide(said)
 }
 
 fn percent(one: &pools::Segment) -> String {
@@ -231,7 +232,7 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     };
     let has = bar.several.then(|| percent(one));
     // What is told beside the name and the share, as far as there is room.
-    let mut free = bar.width - 2.0 * EDGE - APART - CHIP;
+    let mut free = bar.width - 2.0 * EDGE - 2.0 * APART - CHIP;
     if bar.named {
         free -= wide(&who).min(NAME);
     }
@@ -336,7 +337,7 @@ fn window_card(
     let ink = provider(&pool.driver).map_or(look.title, |one| color(look, one));
     let several = window.columns.len() > 1;
     let part_width = room.part(window.columns.len());
-    let named = !several || names_fit(&window.columns, part_width);
+    let named = !several || (part_width >= WORDS && names_fit(&window.columns, part_width));
     let bars = window.columns.iter().enumerate().map(|(at, column)| {
         let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
         match column {

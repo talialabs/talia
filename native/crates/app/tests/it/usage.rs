@@ -953,6 +953,33 @@ fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
 }
 
 #[test]
+fn a_name_in_a_bar_stands_whole_or_not_at_all() {
+    let mut seen = [false; 2];
+    // Around the width from which "Spare" has room beside its share.
+    for width in (264_u16..=320).step_by(4) {
+        let size = (f32::from(width), 860.0);
+        let runtime = crate::scene_in("usage-limits", size, || talia_native::scenes::NOW);
+        let elements = runtime.elements();
+        let bars = elements.iter().filter(|one| {
+            { one.key.as_deref() }.is_some_and(|key| key.starts_with("usage-limit-claudeAgent-"))
+        });
+        for bar in bars {
+            let under = format!("{}/", bar.path);
+            let names = elements.iter().filter(|one| {
+                one.path.starts_with(&under)
+                    && matches!(one.text.as_deref(), Some("Work" | "Spare"))
+            });
+            let names: Vec<_> = names.collect();
+            assert!({ names.iter() }.all(|one| !one.text_cut), "cut at {width}");
+            if bar.rect[2] >= 72.0 {
+                seen[usize::from(!names.is_empty())] = true;
+            }
+        }
+    }
+    assert_eq!(seen, [true, true], "without names, and with them");
+}
+
+#[test]
 fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
     use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
