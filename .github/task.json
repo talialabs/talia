@@ -1,0 +1,17 @@
+{
+ "commit": "7955705620f9c7e193ac5349072be69a0b61c3b2",
+ "base": "de25fac7ef2886e668d54207304af0ead849b983",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "missing_folder::",
+  "ways_on::",
+  "subagent::",
+  "workflows::",
+  "add_project::",
+  "turns::",
+  "turn_fold::",
+  "side"
+ ]
+}
