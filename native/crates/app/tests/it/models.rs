@@ -811,8 +811,10 @@ fn a_model_that_is_unavailable_says_so_and_what_was_chosen_for_it() {
     };
     assert_eq!(lines(&runtime), [true; 2]);
     let elements = runtime.elements();
-    let picks = elements.iter().filter(|one| one.role == "menuitemradio");
-    assert_eq!(picks.count(), 0);
+    let rows = elements.iter().filter(|one| one.role == "menuitemradio");
+    let rows: Vec<_> = rows.map(|one| (one.key.as_deref(), one.disabled)).collect();
+    let saved = ["saved:reasoningEffort", "saved:serviceTier"];
+    assert_eq!(rows, saved.map(|key| (Some(key), true)));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(lines(&runtime), [false; 2]);

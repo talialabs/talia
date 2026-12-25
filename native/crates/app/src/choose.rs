@@ -572,7 +572,14 @@ pub fn menu(
             for one in saved.iter().flat_map(|model| &model.traits) {
                 rows.push(heading(look, &one.label));
                 let choice = chosen(&selection, one);
-                rows.extend(choice.map(|choice| note(look, &choice.label)));
+                rows.extend(choice.map(|choice| {
+                    note(look, &choice.label)
+                        .key(format!("saved:{}", one.id))
+                        .role("menuitemradio")
+                        .label(choice.label.clone())
+                        .checked(true)
+                        .disabled(true)
+                }));
             }
             for one in traits {
                 rows.push(heading(look, &one.label));
