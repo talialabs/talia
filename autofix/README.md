@@ -13,16 +13,17 @@ Anybody's issue on GitHub becomes a merged repair without a person, or gets the 
 
 A no of the reader goes back to the agent twice, red checks three times. Then a person has it.
 
-**Never without a person:** the checks and releases, these rules, signing, the updater and the installer; whatever the reader says weakens who may
+**Never without a person:** the checks and releases, these rules and those of the source, changes of the database's form, signing, the updater and the installer; whatever the reader says weakens who may
 do what, can lose somebody's data, or changes what talia is. **Read strictly:** dependencies, build scripts, addresses, programs, the network,
 `unsafe`, access, secrets, stored data, a test taken away, over 600 lines or 25 files. The lists are in `gate.py`.
 
 **What keeps a stranger's text from the machine.** The agent's folder holds files and no git, and what it wrote is read as bytes and put into git
 by its hash: a `.git` made there would otherwise name a program for our git to start. Claude's file tools do not leave the folder, not over a
-link either (tried with 2.1.353 on Dec 25, 2026). Its process gets four variables of the environment. Nothing of a repair is compiled or run
+link either (tried with 2.1.353 on Dec 25, 2026). Its process gets five variables of the environment. Nothing of a repair is compiled or run
 here, only at GitHub. What a run of an `agent/` branch leaves there is used by no other run (`scripts/ci-kept`).
 
-**Limits:** 20 issues a day, 3 of one person, 3 open at a time. An issue that has an assignee is left alone.
+**Limits:** 20 issues a day, 3 of one person, 3 open at a time. An issue that has an assignee is left alone. What breaks on the way is tried again, at last
+once an hour, 30 times in all; GitHub's checks have six hours. Then a person has it.
 
 ## Running it
 

@@ -30,9 +30,13 @@ SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/
 WORDS = Path.home() / ".config/talia/private-words"
 # New issues in a day, those of one person among them, and how often one goes back to the agent: for a reader's no, for GitHub's.
 A_DAY, A_PERSON, NOES, REDS = 20, 3, 2, 3
+# Seconds: for one command, for one file in rustfmt, and until GitHub's checks have to be done.
+LONG, FORMAT, CHECKS = 180, 10, 6 * 3600
 WORKING, OPENED, PERSON, STRICT = "autofix: working", "autofix: pull request", "autofix: needs a person", "autofix: read strictly"
 LABELS = {WORKING: "An agent is on it", OPENED: "Repaired in a pull request that is being tested",
           PERSON: "No agent repairs this alone", STRICT: "The strict reader said yes"}
+# Nothing of an agent in it: words in a commit can keep GitHub from running the checks. `main` gets the pull request's text.
+WORDS_OF_COMMIT = "fix: what issue #{} reports\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
 TEXT, YES = {"type": "string"}, {"type": "boolean"}
 
 
@@ -49,7 +53,8 @@ class NeedsPerson(Exception):
 
 
 def run(*command, **more):
-    return subprocess.run([str(it) for it in command], check=True, capture_output=True, text=True, errors="replace", **more).stdout
+    return subprocess.run([str(it) for it in command], check=True, capture_output=True, text=True, errors="replace", timeout=LONG,
+                          stdin=subprocess.DEVNULL, **more).stdout
 
 
 def gh(path, *more, **fields):
@@ -75,6 +80,15 @@ def say(number, what):
         log.write(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())}Z #{number} {what}\n")
 
 
+def public(text):
+    """An agent's words as they may stand at GitHub, where some do something: they call a person, close another issue, or keep the checks
+    from running."""
+    text = form.plain(text.encode("utf-8", "replace").decode())
+    text = re.sub(r"\[\s*(skip|no|ci|actions)[\s-]*(ci|skip|actions)?\s*\]|skip-checks\s*:", "", text, flags=re.I)
+    text = re.sub(r"\b[\w.-]*/[\w.-]*#\d+|#\d+|\bGH-\d+", "another issue", text, flags=re.I)
+    return text.replace("@", "")[:1500].strip()
+
+
 def fenced(**parts):
     """Texts of others, each between marks that they cannot know."""
     mark = secrets.token_hex(8)
@@ -87,7 +101,7 @@ class Repair:
     def __init__(self, number, **known):
         self.at = KEPT / str(number)
         self.tree = self.at / "tree"
-        self.known = {"number": number, "noes": 0, "reds": 0, "commit": None, "pull": None, "ended": None} | known
+        self.known = {"number": number, "noes": 0, "reds": 0, "commit": None, "pushed": None, "pull": None, "ended": None} | known
         self.number, self.branch = number, f"agent/issue-{number}"
 
     @classmethod
@@ -105,8 +119,11 @@ class Repair:
     def end(self, how, new=None):
         self.save(ended=how)
         say(self.number, how)
-        label(self.number, new)
         shutil.rmtree(self.tree, ignore_errors=True)
+        try:
+            label(self.number, new)
+        except subprocess.SubprocessError as why:
+            say(self.number, f"its label is not right: {why}")
 
     def claude(self, prompt, tools, schema):
         settings = json.loads(SETTINGS.read_text())
@@ -125,7 +142,7 @@ class Repair:
         known = self.known
         if not self.tree.exists():
             before = folder.fill(self.tree, subprocess.run(["git", "-C", str(HERE.parent), "archive", known["base"]],
-                                                          check=True, capture_output=True).stdout)
+                                                          check=True, capture_output=True, timeout=LONG).stdout)
             (self.at / "before.json").write_text(json.dumps(before))
         before = {path: tuple(mark) for path, mark in json.loads((self.at / "before.json").read_text()).items()}
         report = json.dumps(known["fields"], indent=1, ensure_ascii=False)
@@ -135,6 +152,7 @@ class Repair:
                 prompt += ("\nYour repair so far is in the files. Repair what is right in these answers to it, and describe the whole repair "
                            "again.\n" + fenced(what_you_said=json.dumps(known.get("said")), answers=answers[-30000:]))
             said = self.claude(prompt, "Read,Edit,Write,Grep,Glob", FIXED)
+            said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure")}
             if not said["found"]:
                 raise NeedsPerson(f"the agent changed nothing: {said['unsure']}")
             self.save(said=said)
@@ -170,19 +188,15 @@ class Repair:
             mode, content = now
             if path.endswith(".rs") and mode != "120000":
                 content = formatted(content)
-            made = subprocess.run(["git", "-C", str(HERE.parent), "hash-object", "-w", "--stdin"], input=content, check=True, capture_output=True)
+            made = subprocess.run(["git", "-C", str(HERE.parent), "hash-object", "-w", "--stdin"], input=content, check=True, capture_output=True,
+                                  timeout=LONG)
             git("update-index", "--add", "--cacheinfo", f"{mode},{made.stdout.decode().strip()},{path}", env=index)
         tree = git("write-tree", env=index).strip()
-        return git("commit-tree", tree, "-p", base, "-m", self.words()).strip()
+        return git("commit-tree", tree, "-p", base, "-m", WORDS_OF_COMMIT.format(self.number)).strip()
 
     def title(self):
         title = " ".join(self.known["said"]["title"].split())[:100]
         return title if re.match(r"(fix|feat|docs)(\([\w -]+\))?: \S", title) else f"fix: {title}"
-
-    def words(self):
-        said = self.known["said"]
-        return (f"{self.title()}\n\nCause: {said['cause']}\n\nRepair: {said['repair']}\n\nCloses #{self.number}\n\n"
-                "Co-Authored-By: Claude <noreply@anthropic.com>")
 
     def body(self):
         said, found = self.known["said"], self.known["gate"]
@@ -203,6 +217,10 @@ class Repair:
         # The hook before a push looks at the commit.
         git("push", "-q", "--force", "origin", f"{commit}:refs/heads/{self.branch}")
         (self.at / "body.md").write_text(body)
+        if not self.known["pull"]:
+            # Made already, when this was stopped right after it.
+            for made in gh(f"pulls?state=open&head={REPO.split('/')[0]}:{self.branch}"):
+                self.save(pull=made["number"])
         if self.known["pull"]:
             gh(f"pulls/{self.known['pull']}", "-X", "PATCH", "-F", f"body=@{self.at / 'body.md'}", title=self.title())
         else:
@@ -210,6 +228,7 @@ class Repair:
             self.save(pull=made["number"])
         if self.known["strict"]:
             run("gh", "api", f"repos/{REPO}/issues/{self.known['pull']}/labels", "-f", f"labels[]={STRICT}")
+        self.save(pushed=commit, asked=time.time())
         say(self.number, f"pull request #{self.known['pull']} at {commit[:10]}")
         label(self.number, OPENED)
 
@@ -219,14 +238,20 @@ class Repair:
             return self.end("merged")
         if pull["state"] == "closed":
             return self.end("closed by a person", PERSON)
+        if self.known["pushed"] != self.known["commit"]:
+            return self.push()
         if pull["head"]["sha"] != self.known["commit"]:
             return self.end("somebody else pushed to it", PERSON)
         if pull["mergeable"] is False:
             return self.end("it no longer fits onto main", PERSON)
         runs = gh(f"actions/runs?head_sha={self.known['commit']}&event=pull_request&per_page=50")["workflow_runs"]
+        # Anybody can put this commit on a branch of a fork, and its runs are listed here too.
+        runs = [it for it in runs if it["head_branch"] == self.branch and (it["head_repository"] or {}).get("full_name") == REPO]
         runs = {it["path"].split("@")[0]: it for it in sorted(runs, key=lambda it: it["id"])}
         needed = [runs.get(f".github/workflows/{it}.yml") for it in ("ci", "agent-policy")]
         if not all(it and it["status"] == "completed" for it in needed):
+            if time.time() - self.known["asked"] > CHECKS:
+                raise NeedsPerson("GitHub's checks did not run to their end")
             return None
         ci, policy = needed
         if policy["conclusion"] != "success":
@@ -252,8 +277,7 @@ class Repair:
         said = []
         for job in failed(ci):
             red = red_tests(job["log"])
-            # A test job may only be let through by the names of its tests. Lint and builds have none.
-            if red and red <= known and "test" in job["name"].lower():
+            if job["conclusion"] == "failure" and "test" in job["name"].lower() and red and red <= known and only_tests(job["log"]):
                 continue
             said.append(f"== {job['name']}: {', '.join(sorted(red - known)) or job['conclusion']}\n{job['log'][-9000:]}")
         if not said and not any(True for _ in failed(ci)):
@@ -261,9 +285,20 @@ class Repair:
         return "\n".join(said)
 
 
+def only_tests(log):
+    """Whether red tests are all that is wrong in a job: each program of tests came to its end, and nothing else says error."""
+    errors = re.findall(r"(?mi)^(?:##\[error\]|error(?:\[\w+\])?: )(.*)$", log)
+    known = r"Process completed with exit code \d+\.?|test failed, to rerun pass.*|\d+ targets? failed:?|test run failed"
+    count = [len(re.findall(rule, log, re.M)) for rule in (r"^running \d+ tests?$", r"^test result: ")]
+    return count[0] == count[1] and all(re.fullmatch(known, it.strip()) for it in errors)
+
+
 def formatted(content):
     """As cargo fmt leaves it. From stdin, so that rustfmt follows no `mod` to other files; what it cannot read stays, and the compiler says why."""
-    done = subprocess.run(["rustfmt", "--edition", "2024", "--emit", "stdout"], input=content, capture_output=True, cwd=HERE)
+    try:
+        done = subprocess.run(["rustfmt", "--edition", "2024", "--emit", "stdout"], input=content, capture_output=True, cwd=HERE, timeout=FORMAT)
+    except subprocess.TimeoutExpired:
+        return content
     return done.stdout if done.returncode == 0 and done.stdout else content
 
 
@@ -272,7 +307,8 @@ def failed(ci):
         # These two only say what the others said.
         if job["conclusion"] in ("success", "skipped", None) or job["name"] in ("Check", "Tests"):
             continue
-        done = subprocess.run(["gh", "api", "--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{job['id']}/logs"], capture_output=True)
+        done = subprocess.run(["gh", "api", "--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{job['id']}/logs"], capture_output=True,
+                              timeout=LONG)
         text = re.sub(r"(?m)^\S+Z ", "", re.sub(r"\x1b\[[0-9;]*m", "", done.stdout.decode("utf-8", "replace")))
         yield job | {"log": text}
 
@@ -293,43 +329,53 @@ def waiting():
     today = begun_today()
     if len(today) >= A_DAY:
         return
-    for issue in gh("issues?state=open&sort=created&direction=asc&per_page=100"):
-        names = {it["name"] for it in issue["labels"]}
-        if "pull_request" in issue or names & set(LABELS) or issue["assignees"] or (KEPT / str(issue["number"]) / "state.json").exists():
-            continue
-        if len([it for it in today if it["author"] == issue["user"]["login"]]) >= A_PERSON:
-            continue
-        yield issue
+    for page in range(1, 51):
+        listed = gh(f"issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
+        for issue in listed:
+            names = {it["name"] for it in issue["labels"]}
+            if "pull_request" in issue or names & set(LABELS) or issue["assignees"] or (KEPT / str(issue["number"]) / "state.json").exists():
+                continue
+            if len([it for it in today if it.get("author") == issue["user"]["login"]]) < A_PERSON:
+                yield issue
+        if len(listed) < 100:
+            return
 
 
 def step(repair, work):
+    if repair.known.get("again", 0) > time.time():
+        return
     try:
         work()
+        if repair.known.get("silent"):
+            repair.save(silent=0, again=0)
     except (NeedsPerson, folder.Refused) as why:
         repair.end(f"needs a person: {why}", PERSON)
-    except (agent.Failed, subprocess.CalledProcessError) as why:
-        # No room on any account, or Claude or GitHub is not there: the same step again, with the next start.
-        say(repair.number, f"no answer: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}")
-        repair.save(silent=repair.known.get("silent", 0) + 1)
+    except Exception as why:  # noqa: BLE001 — one repair must not stop the others, whatever is wrong with it
+        # No room on any account, or Claude or GitHub is not there: the same step again, after two minutes and later once an hour.
+        say(repair.number, f"stopped by {type(why).__name__}: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}".replace("\n", " "))
+        silent = repair.known.get("silent", 0) + 1
+        repair.save(silent=silent, again=time.time() + min(60 * 2 ** silent, 3600) - 30)
         if repair.known["silent"] > 30:
-            repair.end("needs a person: no answer after 30 tries", PERSON)
+            repair.end("needs a person: stopped 30 times", PERSON)
 
 
 def take(issue):
-    repair = Repair(issue["number"], author=issue["user"]["login"], begun=time.time())
-    try:
-        fields = form.read(issue["body"])
-    except form.NoForm as why:
-        repair.save()
-        return repair.end(f"needs a person: not the form, {why}", PERSON)
-    repair.save(fields=fields, base=git("rev-parse", "origin/main").strip())
-    label(repair.number, WORKING)
-    say(repair.number, "begun")
+    # Known as begun before anything else, so that it counts and is not taken twice.
+    repair = Repair(issue["number"], author=issue["user"]["login"], begun=time.time(), body=issue["body"])
+    repair.save()
     begin(repair)
 
 
 def begin(repair):
     def work():
+        if "fields" not in repair.known:
+            try:
+                fields = form.read(repair.known["body"])
+            except form.NoForm as why:
+                raise NeedsPerson(f"not the form, {why}") from None
+            repair.save(fields=fields, base=git("rev-parse", "origin/main").strip())
+            label(repair.number, WORKING)
+            say(repair.number, "begun")
         if not repair.known["commit"]:
             shutil.rmtree(repair.tree, ignore_errors=True)
             repair.write()
@@ -338,7 +384,8 @@ def begin(repair):
 
 
 def switched_on():
-    done = subprocess.run(["gh", "api", f"repos/{REPO}/actions/variables/AUTOFIX", "--jq", ".value"], capture_output=True, text=True)
+    done = subprocess.run(["gh", "api", f"repos/{REPO}/actions/variables/AUTOFIX", "--jq", ".value"], capture_output=True, text=True,
+                          timeout=LONG)
     return done.returncode == 0 and done.stdout.strip() == "on" and not (KEPT / "OFF").exists()
 
 

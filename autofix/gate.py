@@ -20,6 +20,8 @@ PERSON = [
     (r"^native/crates/client/src/(updater(\.rs|/)|releases\.rs)|^native/crates/app/src/app/(updater(\.rs|/)|releases\.rs|updates/)",
      "the updater"),
     (r"^crates/talia-(install|maintenance)/", "the updater of the server"),
+    (r"^crates/talia-source-rules/", "the rules of the source, which are a check"),
+    (r"^crates/talia-store/src/migrations/", "how everybody's stored data is changed"),
     (r"\.entitlements$", "what the signed app may do"),
     (r"(^|/)\.git(/|modules$|attributes$|ignore$|$)", "git's own files"),
 ]
@@ -30,8 +32,9 @@ STRICT = [
     (r"(^|/)(AGENTS|CLAUDE)\.md$|(^|/)\.(claude|agents|codex|opencode)/", "what agents are told"),
     (r"^(scripts|site|tools|parity|native/vendor)/", "a script, the site or a tool"),
     (r"\.plist$|\.service$", "how a program is started"),
-    (r"^crates/talia-(auth|secrets|service|store|peers)/|approv|permission|pairing|sign_?in|secret",
-     "access, approvals, secrets or stored data"),
+    (r"^crates/talia-(service|store|storage|peers|mcp)/|auth|access|credential|token|secret|password|(^|[/_-])(tls|acl|scopes?|guests?)([/_.-]|$)|"
+     r"approv|permission|pairing|(^|[/_-])pair([/_.-]|$)|sign[-_]?(in|out)|log[-_]?in([/_.-]|s|$)|invit|migrat|install|download|verify|signature|"
+     r"delet|clean[-_]?up", "access, approvals, secrets, stored data, what agents may do or code that is fetched"),
 ]
 IN_LINES = [
     (r"\bhttps?://|\bwss?://", "a web address"),

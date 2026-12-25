@@ -420,7 +420,7 @@ jobs:
             .
       - working-directory: native
         run: |
-          cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
+          cargo test --locked --no-fail-fast --workspace --exclude talia-native --exclude talia-native-client
 
   native:
     name: App tests ${{ matrix.part }}

@@ -1,5 +1,5 @@
-# What an agent that repairs issues may change (autofix/). The check comes from `main`, so that a patch cannot change its own rules.
-# Every other pull request passes at once.
+# What an agent that repairs issues may change (autofix/). The rules, autofix/gate.py, come from `main`. This file comes from the pull request,
+# so a patch that changes it is stopped before it gets here: the machine that pushes asks the same rules first. Every other pull request passes.
 name: Agent policy
 
 on:

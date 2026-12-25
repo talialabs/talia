@@ -1,5 +1,6 @@
 """Asks Claude once, with files at most: no shell, no web, no MCP server, nothing outside its folder, and nothing of whoever calls this."""
 
+import getpass
 import json
 import os
 import signal
@@ -15,7 +16,9 @@ class Failed(Exception):
 
 def surroundings(account):
     """All that Claude's process is told. Its keys are in the account's folder, which its file tools cannot reach."""
-    return {"HOME": str(Path.home()), "PATH": os.environ["PATH"], "LANG": "C.UTF-8", "CLAUDE_CONFIG_DIR": str(Path(account).expanduser())}
+    # Without USER a Mac does not find the account's sign-in.
+    return {"HOME": str(Path.home()), "USER": getpass.getuser(), "PATH": os.environ["PATH"], "LANG": "C.UTF-8",
+            "CLAUDE_CONFIG_DIR": str(Path(account).expanduser())}
 
 
 def ask(prompt, tools, schema, folder, model, account, limit=LIMIT):

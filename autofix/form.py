@@ -32,6 +32,9 @@ def plain(text):
 
 
 def read(body):
+    # Before any expression looks at it: some take long over what somebody wrote to make them.
+    if len(body or "") > 12000:
+        raise NoForm("it is too long")
     rest = "\n" + (body or "").replace("\r\n", "\n").strip()
     fields = {}
     for number, (key, heading) in enumerate(HEADINGS):
