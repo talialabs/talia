@@ -45,7 +45,9 @@ impl Main {
         let all = self.approvals().chain(others).filter(in_sight);
         all.filter(|approval| {
             { self.cards.get(&approval.request) }.is_some_and(|card| {
-                card.more && !card.responding && approval.waiting.reply != Reply::Lost
+                card.more
+                    && !self.is_decided(&approval.request)
+                    && approval.waiting.reply != Reply::Lost
             })
         })
     }
@@ -66,14 +68,13 @@ impl Main {
         let Some(thread) = thread else {
             return;
         };
-        // A side chat's card can stand in two panes.
-        let sent = |main: &Self| main.cards.get(request).is_some_and(|card| card.responding);
-        if self.of_all_panes(sent).contains(&true) {
+        // The same request can stand in two panes, or come into the pill once the panel it was
+        // decided in is closed.
+        if self.is_decided(request) {
             return;
         }
+        self.decided.insert(request.to_owned(), decision);
         let card = self.cards.entry(request.to_owned()).or_default();
-        card.responding = true;
-        card.decided = Some(decision);
         card.more = false;
         card.error = None;
         self.act(Action::Decide {
@@ -82,7 +83,14 @@ impl Main {
             decision,
             feedback,
         });
-        self.refold();
+        self.every_pane(Self::refold);
+    }
+
+    /// Whether this approval was decided here: until the server says that this did not arrive,
+    /// nobody decides it again.
+    #[must_use]
+    pub fn is_decided(&self, request: &str) -> bool {
+        self.decided.contains_key(request)
     }
 
     /// Since when the card has been on the screen, none once it has left it.
@@ -143,7 +151,7 @@ impl Main {
         });
         let approval = live.next()?;
         let card = self.cards.get(&approval.request)?;
-        if card.shown.is_none() || card.responding {
+        if card.shown.is_none() || self.is_decided(&approval.request) {
             return None;
         }
         let buttons = approval.buttons();

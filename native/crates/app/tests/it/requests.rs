@@ -403,6 +403,82 @@ fn the_answer_has_a_field_and_the_message_keeps_its_own() {
     assert!(runtime.find("question").is_none());
 }
 
+/// The line in the conversation leads to the pill also where that stands open already: the
+/// keyboard goes there, and never on a button that answers.
+#[test]
+fn the_line_of_what_waits_brings_the_keyboard_to_the_pill() {
+    for (name, line, lands) in [
+        ("question", "question-waits", ANSWER),
+        ("approval", "approval-waits", "pill-line"),
+    ] {
+        let mut runtime = scene(name);
+        open_question(&mut runtime);
+        let before = actions(&runtime).len();
+        click(&mut runtime, line);
+        let on = { runtime.elements().into_iter() }.find(|one| one.focused);
+        let on = on.map(|one| one.path).unwrap_or_default();
+        assert!(on.contains(lands), "{name}: the keyboard is on {on:?}");
+        assert_eq!(
+            actions(&runtime).len(),
+            before,
+            "{name}: nothing is answered"
+        );
+    }
+}
+
+/// Return in the answer's field does what the "Send shortcut" says, as in the message field.
+#[test]
+fn return_in_the_answer_follows_the_send_shortcut() {
+    let command = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    for (setting, words, mods, goes_on) in [
+        ("enter", "800 m", Mods::default(), true),
+        ("enter", "800 m", shift, false),
+        ("mod-enter", "800 m", Mods::default(), false),
+        ("mod-enter", "800 m", command, true),
+        ("mod-enter-multiline", "800 m", Mods::default(), true),
+        ("mod-enter-multiline", "800\nm", Mods::default(), false),
+        ("mod-enter-multiline", "800\nm", command, true),
+    ] {
+        let mut runtime = scene("question");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference("sendShortcut", json!(setting));
+        });
+        click(&mut runtime, ANSWER);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.answer_field.insert(words);
+        });
+        settle(&mut runtime);
+        runtime.frame(1.0);
+        let at = |runtime: &Runtime<App>| {
+            let ask = main_of(runtime)
+                .ask()
+                .map(|ask| (ask.index, ask.responding));
+            ask.expect("a question")
+        };
+        let before = at(&runtime);
+        runtime.key(KeyEvent {
+            key: Key::Enter,
+            mods,
+        });
+        settle(&mut runtime);
+        let case = format!("{setting}, {words:?}, {mods:?}");
+        assert_eq!(at(&runtime) != before, goes_on, "{case}");
+        if !goes_on {
+            let text = main_of(&runtime).answer_field.text.to_string();
+            assert_eq!(text, format!("{words}\n"), "{case}");
+        }
+    }
+}
+
 #[test]
 fn a_question_can_be_dismissed_when_it_also_takes_a_later_answer() {
     let mut runtime = scene("question");
