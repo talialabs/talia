@@ -266,9 +266,9 @@ impl Main {
         let mentions = &mut self.places.mentions;
         let looked = mentions.fields.entry(of).or_default();
         let edited = looked.seen != text;
-        // More than one letter fewer: what was written was sent or taken away, and another trigger
-        // at its place is a new one.
-        let anew = looked.seen.chars().count() > text.chars().count() + 1;
+        // Words became one letter: they were sent or taken away, and a trigger at their place is a
+        // new one.
+        let anew = text.chars().count() == 1 && looked.seen.chars().count() > 2;
         looked.seen = text;
         if anew || key.is_none() || key != looked.dismissed {
             looked.dismissed = None;
@@ -300,6 +300,14 @@ impl Main {
     fn follow_open(&mut self) {
         if let Some(pane) = self.places.mentions.pane {
             self.in_pane(pane, |main| {
+                let mentions = &main.places.mentions;
+                if mentions.beside.is_none() && mentions.thread.as_deref() != main.thread_id() {
+                    // Another thread is there by now, with words of its own.
+                    let mentions = &mut main.places.mentions;
+                    mentions.open = None;
+                    mentions.rows.clear();
+                    return;
+                }
                 main.fetch(0);
                 main.list();
             });
@@ -523,6 +531,9 @@ impl Main {
         self.follow_open();
         // And one that stands in the conversation.
         if learned {
+            if self.held().is_some() {
+                self.refold();
+            }
             self.each_pane(Self::refold);
         }
     }
@@ -567,10 +578,9 @@ impl Main {
                 items.any(|item| matches!(item.kind, ItemKind::User { .. }))
             }),
         };
-        let alone = field.text[open.end.min(field.text.len())..]
-            .trim()
-            .is_empty()
-            && self.pictures_for(&thread.id).is_empty();
+        // The words can be others than those the trigger was found in.
+        let after = field.text.get(open.end..).unwrap_or_default();
+        let alone = after.trim().is_empty() && self.pictures_for(&thread.id).is_empty();
         // Those of a linked machine are offered only while this server offers its links.
         let offers = self.links_offered();
         let linked: Vec<(&str, &[Arc<ThreadRow>])> = (mentions.linked.iter())
@@ -680,7 +690,12 @@ impl Main {
             pulls: &offered,
             repository: scope.as_ref().map_or("", |(_, repository)| repository),
         };
-        Some(places::rows(open, &offer))
+        let mut rows = places::rows(open, &offer);
+        // A side chat cannot start another, whoever offers it.
+        let starts =
+            |row: &Row| matches!(&row.pick, Pick::Command(name) if name == "side" || name == "btw");
+        rows.retain(|row| own || !starts(row));
+        Some(rows)
     }
 
     /// A skill of the thread's provider, in its folder.

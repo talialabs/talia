@@ -1348,6 +1348,30 @@ fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
     assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
 }
 
+/// The list of one thread is not made again from the words of another.
+#[test]
+fn an_answer_after_another_thread_was_opened_opens_no_list_there() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "@");
+    let number = asked(&runtime, "projects.searchEntries")
+        .last()
+        .expect("a search")
+        .0;
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t4"));
+    settle(&mut runtime);
+    writing(&mut runtime, "é");
+    let other = main_of(&runtime).thread_id().map(str::to_owned);
+    assert_eq!(other.as_deref(), Some("t4"));
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let answer = Ok(json!({"entries": [{"path": "src/a.rs", "kind": "file"}]}));
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("suggestions").is_none());
+}
+
 /// Whether the row is inside what the list shows of itself.
 fn in_sight(runtime: &Runtime<App>, row: &str) -> bool {
     let elements = runtime.elements();
