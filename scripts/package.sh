@@ -73,8 +73,16 @@ else
   web=$("$here/build-upstream-web.sh")
   from=${UPSTREAM_COMMIT:0:7}
 fi
-(cd "$root" && "$here/heavy" cargo build --release -p talia-server --bin talia)
-built=${CARGO_TARGET_DIR:-$root/target}/release/talia
+target=${CARGO_TARGET_DIR:-$root/target}
+link=()
+if [ "$(uname)" = Linux ]; then
+  mkdir -p "$target"
+  cc -O2 -c "$here/release/old-glibc.c" -o "$target/old-glibc.o"
+  # -lm once more, behind the file that asks for it: some linkers read each library only once.
+  link=(-- -C "link-arg=-Wl,--wrap=hypot,--wrap=hypotf" -C "link-arg=$(resolved "$target")/old-glibc.o" -C link-arg=-lm)
+fi
+(cd "$root" && "$here/heavy" cargo rustc --release -p talia-server --bin talia ${link[@]+"${link[@]}"})
+built=$target/release/talia
 # The build takes minutes: what was built must still be that commit.
 if uncommitted || [ "$(git -C "$root" rev-parse HEAD)" != "$head" ]; then
   echo "$root changed while it was built; run this again" >&2
