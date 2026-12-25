@@ -510,6 +510,19 @@ impl App {
         self.wish_for_voice(environment, wish);
     }
 
+    /// Whether that dialog was asked for, and the server has not said yet what it needs for it.
+    pub(crate) fn opens_voice_key(
+        &self,
+        environment: &str,
+        provider: Provider,
+        dictates: bool,
+    ) -> bool {
+        self.voice_asks.as_deref() == Some(environment)
+            && self.voice_wish.is_some_and(|wish| {
+                wish.manage && wish.provider == provider && wish.dictates == dictates
+            })
+    }
+
     fn wish_for_voice(&mut self, environment: &str, wish: Wish) {
         self.voice_asks = Some(environment.to_owned());
         self.voice_wish = Some(wish);

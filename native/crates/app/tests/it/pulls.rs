@@ -417,6 +417,24 @@ fn a_size_says_what_was_changed_while_the_pointer_rests_on_it() {
     assert!(gone(&runtime, "Code 4"));
 }
 
+/// The card of a size lies over the button of its row, and keeps presses, until the pointer has left.
+#[test]
+fn a_row_s_button_works_once_the_card_of_its_size_is_gone() {
+    let mut runtime = scene_timed("pulls-size", || scenes::NOW + RESTED.get());
+    let button = "pull-need:github.com:Harbour/Lighthouse#42";
+    let chosen = |runtime: &Runtime<App>| {
+        let chosen = main_of(runtime).pulls.chosen();
+        chosen.map(|one| one.number)
+    };
+    assert!(says(&runtime, "Total 118 additions"));
+    press(&mut runtime, button);
+    assert_eq!(chosen(&runtime), None);
+    rest_on(&mut runtime, (1.0, 1.0), 100);
+    assert!(gone(&runtime, "Total 118"));
+    press(&mut runtime, button);
+    assert_eq!(chosen(&runtime), Some(42));
+}
+
 static PASSED: AtomicI64 = AtomicI64::new(0);
 
 const QUESTION: &str = "Merge with 1 of 2 running?";

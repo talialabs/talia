@@ -17,9 +17,13 @@
 //! Whatever fails before the swap deletes what was fetched and leaves the app as it is. The version
 //! before lies in the folder beside the app until the new one has shown its window, and is deleted
 //! then.
+//!
+//! On Linux the server is a second file beside the app. The two are swapped one after the other, so
+//! what a cut between them leaves is put right by the next start ([`pair`]).
 
 pub mod attempts;
 pub mod fetch;
+mod pair;
 pub mod place;
 pub mod signature;
 pub mod states;
@@ -28,6 +32,9 @@ pub mod unpack;
 pub mod versions;
 
 use std::path::{Path, PathBuf};
+
+#[cfg(any(test, feature = "testing"))]
+pub use pair::STAND_IN;
 
 /// What a release has for one kind of computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +49,8 @@ pub struct Package {
     program: &'static str,
     /// The server in it, or nothing where it has none.
     server: &'static str,
+    /// The server as a file beside it, or nothing where there is none ([`pair`]).
+    beside: &'static str,
 }
 
 impl Package {
@@ -62,10 +71,13 @@ impl Package {
         }
     }
 
-    /// The server that comes with the app, where it brings one.
+    /// The server that comes with the app, where it brings one or has one of its own beside it.
     #[must_use]
     pub fn server(&self, app: &Path) -> Option<PathBuf> {
-        (!self.server.is_empty()).then(|| app.join(self.server))
+        if self.server.is_empty() {
+            return pair::server(*self, app).ok().flatten();
+        }
+        Some(app.join(self.server))
     }
 
     /// The app that `program` belongs to.
@@ -85,6 +97,7 @@ pub const LINUX: Package = Package {
     app: "talia-desktop",
     program: "",
     server: "",
+    beside: "talia",
 };
 pub const MAC: Package = Package {
     archive: "talia-mac-app-arm64.zip",
@@ -92,6 +105,7 @@ pub const MAC: Package = Package {
     app: "talia.app",
     program: "Contents/MacOS/talia-native",
     server: "Contents/MacOS/talia",
+    beside: "",
 };
 
 /// Why there is no update. Nothing was changed then. The words are for the person: they hold
@@ -122,6 +136,14 @@ pub enum Failure {
     NotNewer(String),
     #[error("This copy cannot be replaced by the app: {0}.")]
     Place(&'static str),
+    #[error(
+        "A talia server that this app did not start runs from the program beside the app. Stop it, then install the update."
+    )]
+    Served,
+    #[error(
+        "The server beside the app is newer than the one of version {0}, which could not read your data."
+    )]
+    OlderServer(String),
     #[error("The folder of versions cannot be used: {0}.")]
     Versions(String),
     #[error("Another update is under way.")]
