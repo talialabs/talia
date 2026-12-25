@@ -1,6 +1,6 @@
 # Working on talia
 
-talia is a Rust rewrite of the T3 Code server (`pingdotgg/t3code`, MIT). The first goal is a server that the unmodified upstream web UI runs against, so behaviour and wire format match upstream exactly. There is one line, `main`; the branch `rewrite`, where it was written until December 24, takes nothing more. A first attempt exists on the local branch `rust-server`.
+talia is a Rust rewrite of the T3 Code server (`pingdotgg/t3code`, MIT). The first goal is a server that the unmodified upstream web UI runs against, so behaviour and wire format match upstream exactly.
 
 ## Upstream is the spec
 
@@ -32,34 +32,35 @@ Compare against upstream, not against your own reading: run upstream's own code 
 - Time and random ids are injected, never read directly. Tests never really sleep.
 - Integration tests of a crate are one binary: `tests/it/main.rs` with modules.
 
-## Machine rules
+## A change, from start to end
 
-The user works on this machine all day, so it does only quick checks; everything that takes long runs on GitHub (docs/ci.md).
+One change, one branch, one pull request. You take it all the way yourself.
 
-- Put `scripts/heavy` in front of every cargo command and install; it sends each where it belongs. Here, on four cores: `cargo fmt`, `cargo check` and clippy of the crate you work on, the tests that only read source. On GitHub, by itself, also with what you have not committed: every other test and every build. The command waits (1 minute for a small crate, 3 to 5 for the native app), prints the result and ends with its exit code; a program that was built comes back into `target/`, and `cargo run` starts it here.
-- Exit code 75: it could not be done there, and nothing ran. 64: not a command for `heavy`; it says which one to use. 4: no test has that name.
-- `TALIA_HERE=1` keeps a command on this machine. Only for what GitHub cannot do (a login, an app that is not public), and say so in your report. Never for a build.
-- One command per call, no `sh -c "cargo ... && cargo ..."`. While you work, only your own crate and preferably single tests.
-- **Check rarely.** Make all the edits of a round, then check once. While you work, lint only the program: `scripts/heavy cargo clippy -p <crate> --lib --bins` (without `--bins` or `--lib` where the crate has none). Lint once with `--all-targets`, before `ci-task`. Never lint right before a test run only to see whether it compiles: the test run says so. After a repair: commit, and `ci-task` once more.
-- **Every change of code goes the same way; there are no levels of risk.**
-  1. On your branch: compiled, linted, formatted.
-  2. Commit, then `~/talia-restart/bin/ci-task`: the related tests on GitHub, which it chooses by the files you changed. More, where you know better: `--tests "keys:: threads::"` (the native app), `--walk "<words of a step>"`, `--parity <scenario>`. It comes back at once with the address of the run; `ci-task result` says green or red and prints only the failures. Go on with other work or end your turn meanwhile. No sleep loops.
-  3. At the same time one round of the skill `sol-loop`, by an agent that did not write it. A second, short one only when the first found a blocker or a should whose repair changed behaviour; it looks at that repair only. Nits cause no round. Up to three rounds only for sign-in and secrets, deleting data, the updater and signing, and what agents are allowed to do. What is still open then does not land: show both sides in your thread, and the user decides.
-  4. Green and approved: `land`, at once (below). A test that is just as red on `main` does not hold you up.
-  A change of notes alone needs none of it.
-- Waits for the user's yes, whatever else it is, and does not go through `bin/land`: it weakens a rule about signing or access, can lose the user's data with no way back, changes something on their machines or sends something outside, or changes what they decided. Ask in your thread.
-- Nobody runs everything for a single change, and nothing waits for it: every two hours the newest `main` becomes a version, and every four hours all tests run on it. A `main` that does not compile, or a red complete run, starts a fixer; it holds back no merge and no version. Say in your commit which tests you changed or expect to change.
-- Kill every process you started, by its process id. Keep temporary files in one directory of your own (`export TMPDIR=...` for walks and `parity/run`) and delete only that one. Never delete by a pattern in `/tmp`, and never `pkill -f` a script's name: others run the same tools. When your work is committed, delete your worktree's `target/`.
+1. **Branch** from the newest `origin/main`, in your own worktree.
+2. **Write it.** Here: `cargo fmt`, clippy of the crate you work on, and the one test you are working on, each through `scripts/heavy`. All other tests run on GitHub.
+3. **Open the pull request** when it compiles and lint is clean: `gh pr create`. The title is what a person gets, in plain words, as `fix(native): a sent message shows at once`; it goes into the list of what is new. The body says the problem, the change, and how you know that it works. Add no reviewers.
+4. **CI starts by itself.** At the same time, one round of review by an agent that did not write it (the skill `sol-loop`). A second short round only when the first found a real bug and its repair changed behaviour; up to three for sign-in and secrets, deleting data, the updater and signing, and what agents may do. Small remarks never cause a round. Notes alone need no review.
+5. **Wait without waiting:** `watch_pull_request`, then end your turn. No loops, no `sleep`. T3 Code wakes you.
+6. **Merge it yourself:** `gh pr merge --squash --delete-branch`, when `Check` is green, the review is fine, and no test in `Tests` is red because of you. A test that is as red on `main` does not hold you up; say so in the pull request. Bring in `main` only when GitHub says there is a conflict.
 
-## Git
+Merge small and early: a finished part goes in before you begin the next one. Do not run tests twice for the same commit, and do not run everything for one change.
 
-- Work in your own worktree on a branch named after your task, made from the newest `origin/main`: one branch, one fix. Commit small, described steps; uncommitted work is lost.
-- You merge your own finished change: `~/talia-restart/bin/land <commit> "<what a person gets>" --read "<who>: approved"` puts it onto `main`, in seconds; it asks GitHub for the green `ci-task` of that commit. There is no queue and nothing is compiled again. Nothing else pushes there. Open no pull requests and add no reviewers. Also allowed: `scripts/heavy` and `~/talia-restart/bin/ci-task` push your work to a `ci-cmd/` or `ci-task/` branch, after a scan for private words, so that GitHub runs the checks.
-- Never post or send anything outside this machine (chat apps, issues, comments, email), even if you have a tool that can.
-- Do not merge `main` into your branch to be up to date. Only when `land` says there is a conflict: `git fetch origin main && git merge origin/main`, settle it, and `ci-task` once more. When two good changes do not fit together on `main`, that is repaired afterwards.
-- What you built goes into `docs/design/as-built/<crate>.md`: short, what exists, what is missing, what surprised you.
-- Read large upstream files in the ranges you need, not whole: your context is what limits you. When it has been summarised a third time, finish the step you are on, commit what passes, report PARTIAL and list the rest. Do not stop before that, and never while the main path of your task is missing.
+**If `main` breaks** because two good changes do not fit together, it is repaired afterwards by a pull request like any other. Nobody stops merging for it.
 
-## Report
+**Ask the user first**, in your thread, and wait for the yes, when a change weakens a rule about signing or access, can lose the user's data with no way back, changes something on their machines or sends something outside, or changes what they decided. The same when you and the reviewer do not agree at the end.
 
-End with at most 25 lines: status (DONE, PARTIAL or BLOCKED), branch and commit, checks run with results, what is not verified, what in the notes was wrong, files changed outside your area.
+After the merge: every two hours the newest `main` becomes a version, every four hours all tests run on it (docs/ci.md). Neither needs anything from you.
+
+## This is a public repository, on a machine that others use
+
+- What you push is public at once: the branch, the title, the body, every commit message, every picture. No names of people, accounts or machines, no thread titles, no tokens, no real transcripts. A hook looks for the known words before a push; never go past it with `--no-verify`.
+- Outside of your own pull requests, never post or send anything anywhere (chat apps, issues, comments, email), even if you have a tool that can.
+- Kill only processes you started, by their id. Never `pkill -f`, never delete by a pattern in `/tmp`. Temporary files go into one directory of your own.
+- When your pull request is merged, remove your worktree, or at least its `target/`: the disk is short.
+- Uncommitted work is lost. Commit every step that compiles.
+- What a maintainer could not see from the code goes into `docs/design/as-built/<crate>.md`, short.
+- Read large upstream files in the ranges you need. When your context has been summarised a third time, finish the step, push what works, and list the rest.
+
+## At the end
+
+A few lines: what a person gets, the pull request, what is not verified, what is left.

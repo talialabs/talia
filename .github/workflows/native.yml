@@ -1,9 +1,9 @@
-# The native desktop app: a workspace of its own, so it has checks of its own. The server's are in
-# ci.yml and never compile it.
+# The native desktop app: a workspace of its own, so it has checks of its own. By hand; every pull request
+# gets the checks of ci.yml.
 name: Native app
 
 on:
-  # Not by a push to `main`: task.yml checks that as a whole, and a Mac for every merge would leave none for a version.
+  # Not by a push to `main`: a Mac for every merge would leave none for a version.
   # A commit on a branch that changes these: `gh workflow run native.yml --ref <branch>` (bin/away does it).
   # Pushes to ci/** would not do: those branches are pushed over each other, so a push counts as a change of
   # `native` when only the branch before it had none.
@@ -18,8 +18,6 @@ on:
       named:
         description: Only these tests of the app, names or parts of names with spaces between them, and nothing else
         default: ""
-  pull_request:
-    paths: ["native/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
 
 concurrency:
   group: native-${{ github.ref }}
