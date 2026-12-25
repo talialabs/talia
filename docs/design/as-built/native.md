@@ -1180,6 +1180,12 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
 - The records are kept by thread (`Record`, which serde writes as the wire has
   it). A thread's draft file holds those its words link to, so they outlive a
   quit with the words.
+- Nothing over the diff counts the added comments: refurnish has no `DiffReviewTray`. A comment is
+  taken back with its bin or its chip.
+- The box of a comment is dictated into (`Field::Note`): "Done" and "Quote" wait for the words, and
+  Escape drops the recording first. A folded file, another tab or the file's page drops it too.
+- Ctrl+C copies marked text before the lines chosen by their numbers, and those with the removed
+  ones among them.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
 - A sent message's card names the file, the lines and the section and quotes the
   lines (`Record::quoted`); a pull request's summary is its chip alone. A press
@@ -3382,13 +3388,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   `viewer_view.rs` (the viewer: the thread's pictures with next and previous, the zoom of a file's picture, copy, save,
   add to chat), `app/viewer/closer.rs` (how large the opened one is, and what a press, a drag, a pinch and the arrows
   do to it), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
+- The viewer calls a picture of an answer by its own words (`![words](…)`), and by its file's name where
+  it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
   else asks a foreign server.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
 - "Open in …" over an open file follows the thread's folder (`app/open_in.rs`): a file of another
   computer opens in an editor of this one over SSH, and where there is no way there the button is
-  dim and its list says "No SSH route to …". The menu of a link still opens it on the host, as the
+  dim and its list says "No SSH route to …"; where there is no editor, "No installed editors
+  found". The menu of a link still opens it on the host, as the
   web app does.
 - The viewer looks as refurnish's: the name with "(1/3)", "Add to chat" or "Draw on image" and
   "Close" over the picture, a round arrow at each side. Copying, saving, the path and the file

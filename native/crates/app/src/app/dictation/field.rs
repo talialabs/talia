@@ -1,5 +1,6 @@
 //! Dictating into a markdown field of a pull request's page: a new comment or review summary, a
-//! reply, and a comment on a line (`useTextFieldSpeech`). A recording belongs to the field as it
+//! reply, and a comment on a line (`useTextFieldSpeech`); and into a comment on lines of the
+//! thread's changes or of a file. A recording belongs to the field as it
 //! was; where the field is no longer shown, it is dropped.
 
 use talia_native_client::dictation::{Ask, Draft, change};
@@ -80,6 +81,10 @@ pub enum Press {
     Mark {
         send: bool,
     },
+    /// "Done" or "Quote" of a comment on lines of the thread's changes or of a file.
+    Note {
+        quote: bool,
+    },
 }
 
 impl Main {
@@ -88,7 +93,7 @@ impl Main {
     pub fn field_takes_speech(field: Field) -> bool {
         matches!(
             field,
-            Field::Line | Field::Draft | Field::Reply | Field::Mark
+            Field::Line | Field::Draft | Field::Reply | Field::Mark | Field::Note
         )
     }
 
@@ -108,6 +113,11 @@ impl Main {
             let tab = Tab::Summary;
             return Some(At { page, tab, what });
         }
+        if field == Field::Note {
+            let (page, what) = self.written_in_sight()?;
+            let tab = Tab::Summary;
+            return Some(At { page, tab, what });
+        }
         let what = match field {
             Field::Line => {
                 let writing = self.pull_writing();
@@ -118,9 +128,12 @@ impl Main {
                 thread.filter(|id| self.reply_drawn(id))?.to_owned()
             }
             Field::Draft => (self.composer_drawn()).then(|| self.pull_reviewing().to_string())?,
-            Field::Rewrite | Field::Gone | Field::Body | Field::Guide(_) | Field::Mark => {
-                return None;
-            }
+            Field::Rewrite
+            | Field::Gone
+            | Field::Body
+            | Field::Guide(_)
+            | Field::Mark
+            | Field::Note => return None,
         };
         Some(At {
             page: self.pull_key()?,
@@ -258,7 +271,7 @@ impl Main {
         let (false, Some(way), Some(at)) = (busy, self.voice_way(), self.field_at(field)) else {
             return;
         };
-        let project = if field == Field::Mark {
+        let project = if matches!(field, Field::Mark | Field::Note) {
             self.thread_row().map(|row| row.project_id.clone())
         } else {
             self.shown_pull()
@@ -497,6 +510,8 @@ impl Main {
             Press::Hold => return self.hold_pull_comment(),
             // The page is asked first; what comes of it is said there.
             Press::Mark { send } => return self.submit_marking(send, self.outbox_time()),
+            // It goes into the message, not to a host.
+            Press::Note { quote } => return self.add_line_comment(quote),
         }
         if self.pull_talk_tries() == tries {
             self.notify(Notice::error("Not sent. The words are in the field."));

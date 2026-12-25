@@ -36,6 +36,8 @@ pub enum Field {
     Body,
     /// The comment of an annotation of a live page, which is only dictated into.
     Mark,
+    /// A comment on lines of the changes or of a file, which is only dictated into.
+    Note,
     /// What is written under lines of the review guide, by the number of the draft.
     Guide(u32),
 }
@@ -86,6 +88,7 @@ impl Main {
             Field::Gone => self.pull_rewrite_gone().map(|(_, field)| field),
             Field::Body => self.pull_field(Part::Body),
             Field::Mark => self.mark_field(),
+            Field::Note => self.writing_line_comment().map(|writing| &writing.text),
             Field::Guide(id) => self.guide_field(id),
         }
     }
@@ -100,12 +103,25 @@ impl Main {
             Field::Gone => self.pull_gone_mut(pane),
             Field::Body => self.pull_field_mut(pane, Part::Body),
             Field::Mark => self.mark_field_mut(),
+            Field::Note => {
+                let place = self.writing_key()?;
+                self.line_comment_field(&place)
+            }
             Field::Guide(id) => self.guide_field_mut(id),
         }
     }
 
+    /// What the field is on: a pull request's page, or the thread and the changes or the file.
+    fn help_page(&self, field: Field) -> Option<String> {
+        if field == Field::Note {
+            let (thread, section) = self.writing_key()?;
+            return Some(format!("{thread}#{section}"));
+        }
+        self.pull_key()
+    }
+
     fn help_focused(&self, field: Field) -> bool {
-        let page = self.pull_key();
+        let page = self.help_page(field);
         (self.comment_help.focused.as_ref()).is_some_and(|(one, of, pane)| {
             *one == field && Some(of) == page.as_ref() && *pane == self.pane()
         })
@@ -154,7 +170,7 @@ impl Main {
     #[must_use]
     pub fn help_trigger(&self, field: Field) -> Option<Trigger> {
         // While a field is dictated into it holds still, and lists nothing.
-        if !self.help_focused(field) || self.field_is_held(field) {
+        if field == Field::Note || !self.help_focused(field) || self.field_is_held(field) {
             return None;
         }
         let edit = self.help_edit(field)?;
@@ -176,7 +192,9 @@ impl Main {
         if self.help_focused(field) {
             return;
         }
-        let Some(page) = self.pull_key() else { return };
+        let Some(page) = self.help_page(field) else {
+            return;
+        };
         self.comment_help.seen = self
             .help_edit(field)
             .map(|edit| edit.text.to_string())

@@ -23,10 +23,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
 const ROW: f32 = 32.0;
-/// Narrower than this the header of two pickers has no layout switch (`@max-[30rem]`).
+/// Narrower than this the header of two pickers has no counts and no layout switch (`@max-[30rem]`).
 const CRAMPED: f32 = 480.0;
-/// And narrower than this it does not count the lines, so that what is compared can be read.
-const COUNTED: f32 = 600.0;
 
 /// The diff of a thread that a pane shows.
 fn state<'a>(app: &'a App, pane: PaneId, thread: &str) -> &'a DiffState {
@@ -164,7 +162,7 @@ fn tools(look: &Look, main: &Main, wide: f32) -> Vec<El> {
     };
     let files = main.diff_files();
     let mut tools = Vec::new();
-    if wide >= COUNTED && !files.is_empty() {
+    if wide >= CRAMPED && !files.is_empty() {
         let (added, removed) = files.iter().fold((0, 0), |(added, removed), file| {
             (added + file.entry.additions, removed + file.entry.deletions)
         });
@@ -717,12 +715,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .min_h(0.0)
         .child(diff)
         .children(tree.into_iter().flatten());
-    col()
-        .grow(1.0)
-        .min_h(0.0)
-        .children(cut)
-        .child(body)
-        .children(diff_comments::tray(look, main))
+    col().grow(1.0).min_h(0.0).children(cut).child(body)
 }
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
