@@ -28,7 +28,8 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   `thread.stop` and for a `run.interrupt` that holds the queue. The
   `CommandIntake` in between knows nothing of it: the place waits under the
   thread and the command's id. `before_locks` leaves the place before it waits for
-  a worktree, so Stop does not wait for that. The Stops of the server and of
+  a worktree, so Stop does not wait for that. It does wait while a document whose
+  upload left no text is read, at most about 30 s for each. The Stops of the server and of
   agents do not take the intake: `cancel_task` stops grandchildren while it holds
   the child, for which a message to a grandchild may wait with the intake held.
   Upstream takes only the thread's lock for a Stop (`Orchestrator.ts:19787`) and
