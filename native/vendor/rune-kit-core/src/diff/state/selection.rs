@@ -1,6 +1,6 @@
 //! Line selection, drag tracking, and the side used to copy selected text.
 
-use super::{DiffLine, DiffState, LineRange, LineRef, Side};
+use super::{DiffLine, DiffMode, DiffState, LineRange, LineRef, Row, Side};
 use crate::line_selection::{Column, LineEvent, LineSelection};
 
 impl DiffState {
@@ -13,20 +13,36 @@ impl DiffState {
         let _ = self.lines.step(LineEvent::Set(sel.map(LineRange::lines)), |_| None);
     }
 
-    /// The selected lines' text on the side the selection started on, one per line, without
-    /// numbers or markers: what copying the selection gives.
+    /// The text of the lines shown as selected, one per line, without numbers or markers: what
+    /// copying the selection gives. Where both sides are, a change gives what it removed and then
+    /// what it added, as the stacked view shows them; an unchanged line comes once.
     pub fn selected_text(&self) -> Option<String> {
         let sel = self.selection()?;
-        let side = sel.start.side;
         let (a, b) = self.selected_rows(&sel)?;
+        let split = self.mode == DiffMode::Split;
+        let shown = |side: Side| !split || side == sel.start.side || side == sel.end.side;
+        let text = |side: Side, n: u32| self.side_line(sel.file, side, n).unwrap_or_default();
         let mut out = Vec::new();
+        // Side by side, the added lines of a change wait until its removed ones are through.
+        let mut added = Vec::new();
         for r in a..=b {
-            if let Some(&row) = self.rows.get(r as usize)
-                && let Some(n) = self.row_line(row, side)
+            let Some(&row) = self.rows.get(r as usize) else { continue };
+            let (old, new) = (self.row_line(row, Side::Old), self.row_line(row, Side::New));
+            if let (Some(old), Some(new)) = (old, new)
+                && !matches!(row, Row::Pair { .. })
             {
-                out.push(self.side_line(sel.file, side, n).unwrap_or_default().to_owned());
+                out.append(&mut added);
+                let side = sel.start.side;
+                out.push(text(side, if side == Side::Old { old } else { new }));
+                continue;
             }
+            if !split && old.is_some() {
+                out.append(&mut added);
+            }
+            out.extend(old.filter(|_| shown(Side::Old)).map(|n| text(Side::Old, n)));
+            added.extend(new.filter(|_| shown(Side::New)).map(|n| text(Side::New, n)));
         }
+        out.append(&mut added);
         Some(out.join("\n"))
     }
 

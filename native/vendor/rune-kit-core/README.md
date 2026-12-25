@@ -1,4 +1,4 @@
-# rune-kit-core, with four repairs
+# rune-kit-core, with five repairs
 
 The crate `crates/rune-kit-core` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
@@ -17,6 +17,9 @@ moves, copy the crate again.
 - `src/diff/`: `DiffState::set_unknown_rest` shows a row after the last hunk of a changed file
   whose whole text is unknown, "More unchanged context may be available"; it can be pressed.
   `DiffState::gap_folds` and `set_gap_folds` keep what was opened over a `set_files`.
+- `src/diff/state/`: `DiffState::selected_text` gives every line that is shown as selected, also the
+  removed ones of a selection that starts on the new side, and Ctrl+C leaves marked words to the
+  runtime instead of copying the selected lines.
 - `src/code_editor/`: `CodeEditor::line_room` leaves room under a line for an element. Rune has
   that for a text field (`El::line_widget`), but the editor's line numbers did not move with it.
   With one, a read-only editor does not say so to what stands in its rooms: a field there takes
