@@ -2,14 +2,14 @@
 //! `missingWorkspaceBannerItem`).
 
 use rune::text::MiddleTruncate;
-use rune::{El, icon, row, text};
+use rune::{El, Tx, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::middle;
 
 use crate::app::missing_folder::MISSING;
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::{add_project, icons};
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
     let missing = main.missing_folder()?;
@@ -58,10 +58,11 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             Button::new(words)
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
-                .on_press(move |app: &mut App| {
+                .on_press(move |app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         run(main, &thread, project);
                     }
+                    add_project::focus(app, tx);
                 })
                 .build(&look.kit)
                 .key(key)

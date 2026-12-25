@@ -267,7 +267,7 @@ fn another_folder_is_chosen_for_the_project_or_for_a_thread_of_its_own() {
         );
         // The dialog stays with a refusal, and the words that were typed with it.
         let refused = Refusal {
-            tag: "ThreadWorkspaceError".to_owned(),
+            tag: "OrchestrationDispatchCommandError".to_owned(),
             text: "That folder does not exist.".to_owned(),
         };
         moved(&mut runtime, Err(refused));
