@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | a pull request | `ci.yml`: format, lint, the source rules, and the tests of what it changes and of what depends on that | `Check` must be green to merge. `Tests` is read by whoever merges |
 | after a merge | `warm.yml`: `main` is compiled | nothing; red gets repaired |
-| every four hours | `ci.yml`: everything | nothing; red gets repaired |
+| every four hours, if something is new (`clock.yml`, as GitHub's own clock leaves out most of its times) | `ci.yml`: everything | nothing; an agent looks every hour and repairs what is red, nobody gets a mail |
 | every two hours | `version.yml`: a version of the app from the newest `main` (docs/design/as-built/versions.md) | does not wait for the tests |
 
 The idea is that of T3 Code and Hex: a change is checked by itself and merged at once. There is no queue, and nobody has to bring in `main`
