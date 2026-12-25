@@ -20,10 +20,12 @@ fn started(store: &Store) -> Runtime<App> {
     runtime
 }
 
+/// The page with its list. The map has its own tests (`machines_map.rs`).
 fn page(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         main.open_settings(Page::Environments);
+        app.machines.map.as_list = true;
     });
     settle(runtime);
 }

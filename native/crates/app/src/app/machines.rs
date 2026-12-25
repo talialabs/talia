@@ -30,6 +30,8 @@ pub(crate) type Place = (Option<String>, Option<String>);
 pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
     pub known: Vec<Machine>,
+    /// Of the settings page "Environments".
+    pub map: super::machines_map::State,
     /// The list is open.
     pub open: bool,
     /// The environment whose removal waits to be confirmed.
@@ -799,6 +801,9 @@ impl App {
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
         self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
+        if let Some(id) = environment_id {
+            self.show_on_map(id);
+        }
     }
 
     /// "Remove" of the question. What would be lost is looked up again: where that is no longer

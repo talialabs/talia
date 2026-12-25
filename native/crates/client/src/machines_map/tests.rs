@@ -283,6 +283,24 @@ fn names_are_in_the_order_of_the_web_app() {
 }
 
 #[test]
+fn the_ways_to_a_machine_have_the_names_of_the_web_app() {
+    let told: Vec<(String, String)> = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/machines_map_ways.json"
+    ))
+    .expect("the recording");
+    for (origin, kind) in told {
+        let named = match kind.as_str() {
+            "loopback" => "This device",
+            "lan" => "LAN",
+            "tailnet" => "Tailscale",
+            "vpn" => "VPN",
+            _ => "Public",
+        };
+        assert_eq!(way(&origin), named, "{origin}");
+    }
+}
+
+#[test]
 fn the_width_of_a_layout_goes_in_steps() {
     assert_eq!(layout_width(655.0).total_cmp(&640.0), Ordering::Equal);
     assert_eq!(layout_width(656.0).total_cmp(&656.0), Ordering::Equal);
