@@ -337,6 +337,7 @@ impl Main {
         if !self.commits.menu {
             return;
         }
+        self.commits.editors_open = false;
         self.close_menu();
         if let Some(cwd) = self.git_cwd() {
             let payload = json!({ "cwd": cwd });

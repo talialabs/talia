@@ -1089,6 +1089,17 @@ impl Main {
         }
     }
 
+    /// There is something to read again: a checkout that is known, a turn that changed files, a call.
+    #[must_use]
+    pub fn can_refresh_diff(&self) -> bool {
+        match self.diff_scope() {
+            Scope::Turn(_) => !self.diff_turns().is_empty(),
+            Scope::Call => { self.thread_id() }
+                .is_some_and(|thread| self.changes.chosen_calls.contains_key(thread)),
+            Scope::Branch | Scope::Uncommitted | Scope::Commit => !self.diff_resolving(),
+        }
+    }
+
     fn wanted(&self) -> Option<Of> {
         let thread = self.thread_id()?.to_owned();
         let folder = self.thread_row()?.cwd.clone();
