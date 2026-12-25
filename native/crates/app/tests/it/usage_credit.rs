@@ -728,3 +728,48 @@ fn a_wished_credit_of_a_login_that_another_machine_read_last_is_asked_about_ther
     assert_eq!(asked.machine, "env-tower");
     assert!(sent(&runtime, CONSUME).is_empty());
 }
+
+#[test]
+fn a_wished_credit_stays_the_kind_that_was_pressed() {
+    let mut runtime = two_machines([
+        ("2026-12-22T09:58:00.000Z", "one@example.com"),
+        ("2026-12-22T09:59:00.000Z", "one@example.com"),
+    ]);
+    // Tower, which read the account last, offers `kinds` of its resets.
+    let offers = |runtime: &mut Runtime<App>, kinds: &[&str]| {
+        let told = |at: &str, kinds: &[&str]| {
+            let options = kinds.iter().map(|kind| {
+                json!({"creditId": kind, "label": kind, "availableCount": 1,
+                    "description": format!("Clears the {kind} window.")})
+            });
+            let options: Vec<Value> = options.collect();
+            let mut providers = usage_scenes::providers();
+            let work = &mut providers[0]["usageLimits"];
+            work["checkedAt"] = json!(at);
+            work["resetCredits"] = json!({"availableCount": kinds.len(), "options": options});
+            json!({"type": "providerStatuses", "payload": {"providers": providers}})
+        };
+        let both = ["session", "weekly"];
+        main_of_mut(runtime).configured(&told("2026-12-22T09:58:00.000Z", &both));
+        tower(runtime).configured(&told("2026-12-22T09:59:00.000Z", kinds));
+        settle(runtime);
+    };
+    offers(&mut runtime, &["session", "weekly"]);
+    let mut weekly = runtime.state.credit_offers().into_iter();
+    let weekly = weekly.find(|one| one.input["creditId"] == "weekly");
+    let weekly = weekly.expect("the reset of the week");
+    assert_eq!(weekly.machine, "env-tower");
+    runtime.state.wish_credit(weekly.input.clone());
+    settle(&mut runtime);
+    let asked = main_of(&runtime).credit_asked().expect("a question");
+    assert_eq!(asked.input["creditId"], "weekly");
+    assert_eq!(asked.machine, "env-tower");
+
+    // With the other kind alone nothing is asked.
+    press(&mut runtime, "keep-credit");
+    offers(&mut runtime, &["session"]);
+    runtime.state.wish_credit(weekly.input);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).credit_asked().is_none());
+    assert!(sent(&runtime, CONSUME).is_empty());
+}

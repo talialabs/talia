@@ -420,7 +420,10 @@ impl App {
         let own = own.find(|one| one.input == *input)?;
         let offers = self.credit_offers();
         let the_same = |one: &&Offer| one.input == own.input && one.machine == own.machine;
-        let of_login = |one: &&Offer| one.driver == own.driver && one.login == own.login;
+        // A login may have several kinds of credits: the one that was pressed, or none.
+        let of_login = |one: &&Offer| {
+            one.driver == own.driver && one.login == own.login && one.about == own.about
+        };
         let found = { offers.iter().find(the_same) }.or_else(|| offers.iter().find(of_login));
         found.cloned()
     }
