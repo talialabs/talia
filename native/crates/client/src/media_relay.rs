@@ -103,7 +103,6 @@ impl Relay {
         let port = self.port(keys).await.map_err(|error| unready(&error))?;
         let files = Arc::clone(&lock(&self.0).files);
         let mut files = lock(&files);
-        files.retain(|one| one.path != path);
         if files.len() >= MOST {
             files.pop_front();
         }

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::players::{Face, Lost};
+use talia_native::app::right::Surface;
 use talia_native::clips::{State, begin};
 use talia_native::player_scenes::{HORN, Made, QUAY, RUN, set_up};
 use talia_native::viewer_scenes::serve;
@@ -14,7 +15,7 @@ use talia_native::{host_with, scenes};
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of, toasted};
-use crate::{scene_folder, settle};
+use crate::{beside, scene_folder, settle};
 
 /// All players of the thread are to be seen in it.
 const SIZE: (f32, f32) = (1100.0, 1300.0);
@@ -281,4 +282,56 @@ fn the_settings_pause_it_and_another_thread_ends_it() {
     settle(&mut runtime);
     assert!(main_of(&runtime).seen().player(QUAY).is_none());
     assert_eq!(Rc::strong_count(&quay), 2, "it is gone with its thread");
+}
+
+#[test]
+fn one_that_is_moved_back_from_its_end_stands_still() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    press(&mut runtime, 0, "play");
+    let horn = made.clip("horn.mp3");
+    horn.state.set(State::Ended);
+    woken(&mut runtime);
+    press(&mut runtime, 0, "position");
+    assert!(!face(&runtime, HORN).playing);
+    press(&mut runtime, 0, "play");
+    assert_eq!(horn.state.get(), State::Playing, "with one press");
+}
+
+#[test]
+fn none_plays_on_where_the_changes_took_its_place() {
+    let (mut runtime, made) = ready(|| scenes::NOW);
+    press(&mut runtime, 0, "play");
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Playing);
+    beside::new_tab(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.from_launcher(|main| main.open_surface(Surface::Diff));
+    woken(&mut runtime);
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Ready);
+}
+
+#[test]
+fn a_late_answer_is_not_for_the_thread_that_is_open_now() {
+    let (mut runtime, _made) = ready(|| scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.reopen_player(RUN);
+    let (_, number) = asked(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let mut other = (**view.thread.as_ref().expect("a thread")).clone();
+    other.id = "another".into();
+    other.items = Vec::new().into();
+    main.open_thread("another");
+    view.thread = Some(Arc::new(other));
+    main.show_at_once(view);
+    let refusal = Refusal {
+        tag: "AssetWorkspaceContextNotFoundError".to_owned(),
+        text: "No such file.".to_owned(),
+    };
+    main.heard(Event::Answered {
+        number,
+        answer: Err(refusal),
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).seen().player(RUN).is_none());
 }

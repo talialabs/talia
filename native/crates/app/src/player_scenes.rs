@@ -71,6 +71,9 @@ impl Clip for MadeUp {
     }
 
     fn seek(&self, seconds: f64, roughly: bool) {
+        if self.state.get() == State::Ended {
+            self.state.set(State::Ready);
+        }
         self.time.set(seconds);
         self.roughly.set(roughly);
     }

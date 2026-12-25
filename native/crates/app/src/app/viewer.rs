@@ -1044,7 +1044,12 @@ impl Main {
         let asked = call.clone();
         self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
+        let thread = self.thread_id().map(str::to_owned);
         self.call(call, move |main, answer| {
+            // Another thread is open now.
+            if main.thread_id() != thread.as_deref() {
+                return;
+            }
             let address = answer.ok();
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {

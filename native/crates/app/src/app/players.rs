@@ -349,10 +349,15 @@ impl Main {
             Place::Web(address) => self.open_player(key, &address),
             Place::Path(path) => {
                 let key = key.to_owned();
+                let thread = self.thread_id().map(str::to_owned);
                 self.get_file(
                     Source::Played(path),
                     |_| None,
                     move |main, file| {
+                        // Another thread is open now, which may name a file of its own so.
+                        if main.thread_id() != thread.as_deref() {
+                            return;
+                        }
                         let played = file.ok().and_then(|file| Played::read(&file.bytes));
                         let Some(played) = played else {
                             return main.lose_player(&key, Lost::Gone);
@@ -456,10 +461,14 @@ impl Main {
             return;
         };
         let key = key.to_owned();
+        let thread = self.thread_id().map(str::to_owned);
         self.get_file(
             Source::Path(path),
             |_| None,
             move |main, file| {
+                if main.thread_id() != thread.as_deref() {
+                    return;
+                }
                 let waker = main.players.waker.clone();
                 let clips = main.players.clips.clone();
                 let Some(held) = main.seen.players.held.get_mut(&key) else {
@@ -517,6 +526,10 @@ impl Main {
     /// The bar was pressed: `roughly` while it is held.
     pub fn drag_player(&mut self, key: &str, seconds: f64, held_down: bool) {
         self.with_player(key, |held| {
+            // At its end it stands still, and does so where it is moved to.
+            if held.state() == State::Ended {
+                held.wanted = false;
+            }
             held.dragged = held_down.then_some(seconds);
             held.from = seconds;
             if let Some(clip) = &held.clip {
@@ -626,7 +639,8 @@ impl Main {
         if self.seen.players.held.is_empty() {
             return (false, None);
         }
-        let left = self.own_thread().is_none();
+        // Also where a file or the changes stand in place of the conversation.
+        let left = self.selected.is_none() || self.own_thread().is_none();
         let clips = self.players.clips.clone();
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
