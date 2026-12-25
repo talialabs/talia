@@ -1324,7 +1324,7 @@ mod tests {
         ];
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["group:one", "viewed:one"]);
         assert!(matches!(&lines[1], Row::Viewed { pictures: seen, .. } if *seen == pictures));
@@ -1332,12 +1332,12 @@ mod tests {
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
         let open = HashSet::from(["group:one".to_owned()]);
-        push_steps(&mut lines, &mut steps, false, &open);
+        push_line(&mut lines, &mut steps, false, &open);
         assert_eq!(lines.len(), 6);
         assert_eq!(lines.last().map(Row::key), Some("viewed:one"));
         let mut steps = vec![looked("two", "a.png", Status::Done)];
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["two", "viewed:two"]);
     }
