@@ -551,6 +551,33 @@ async fn a_link_with_another_account_is_named_as_long_as_it_is_there() {
     };
     assert!(said.contains("✓ Signed in"), "{said}");
     assert!(said.contains(open), "{said}");
+
+    // So does linking it with this one, while the other can still be left.
+    let person = Person::default();
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    link.await.unwrap();
+    let said = person.said();
+    assert!(said.contains("through https://another.example"), "{said}");
+}
+
+#[tokio::test]
+async fn no_page_is_named_for_a_link_whose_page_is_not_known() {
+    let machine = Machine::new().await;
+    for (service, names_it) in [("https://another.example", false), ("", true)] {
+        machine.linked(false);
+        std::fs::remove_file(machine.path("connect/wanted.json")).unwrap();
+        std::fs::remove_file(machine.path("secrets/connect-sign-in.bin")).unwrap();
+        let mut link = machine.read("secrets/connect-link.bin");
+        if !service.is_empty() {
+            link["service"] = service.into();
+        }
+        let path = machine.path("secrets/connect-link.bin");
+        std::fs::write(path, link.to_string()).unwrap();
+        let said = machine.run(Command::Unlink).await.unwrap();
+        assert!(said.contains("still lists this machine"), "{said}");
+        assert_eq!(said.contains("https://page.example"), names_it, "{said}");
+    }
+    assert_eq!(machine.service.count(), 0);
 }
 
 #[tokio::test]

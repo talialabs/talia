@@ -96,6 +96,6 @@ stand-in for the service on 127.0.0.1.
 - Publishing what the agents do (upstream's notifications and Live Activities),
   webhooks that are held while the machine is off, and the app's own
   `/api/connect/*` routes: the native app links nothing yet.
-- Clerk turns the code for another device on only when asked. Until then a
-  machine without a browser is signed in with `talia connect --browser` and
-  `ssh -L 34338:127.0.0.1:34338`.
+- The code for another device needs the device grant of Clerk's OAuth client,
+  which talia's own has. At a service without it, a machine without a browser is
+  signed in with `talia connect --browser` and `ssh -L 34338:127.0.0.1:34338`.
