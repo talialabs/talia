@@ -12,7 +12,7 @@ use crate::app::{App, Main, close_requested};
 use crate::composer::FIELD;
 use crate::forks_view::SIDE_FIELD;
 use crate::front::Front;
-use crate::{surfaces, terminal_view};
+use crate::{dialogs, surfaces, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
 /// Without a server there is nothing for them to do, and they are off. `released`: this build has a
@@ -131,9 +131,12 @@ fn full_screen(app: &mut App, tx: &mut Tx) {
     }
 }
 
-/// What a press on the red button does.
+/// What a press on the red button does: nothing while a dialog for files hangs on the window.
 fn close_window(app: &mut App, tx: &mut Tx) {
-    if !app.is_window_closed() && close_requested(app, tx) == CloseResponse::Close {
+    if app.is_window_closed() || dialogs::any_open() {
+        return;
+    }
+    if close_requested(app, tx) == CloseResponse::Close {
         tx.close_window();
     }
 }

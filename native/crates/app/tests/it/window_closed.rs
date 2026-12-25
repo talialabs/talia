@@ -158,9 +158,17 @@ fn close_window_in_the_menu_does_what_the_red_button_does() {
     at(&mut window, true);
     window.pick("Close Window");
     assert_eq!(window.runtime.take_shell_request(), None, "first out of it");
+    at(&mut window, false);
     assert_eq!(window.ask(), CloseResponse::Defer, "it is leaving");
 
+    // A dialog for files hangs on the window and holds it.
     let mut window = Window::new();
+    crate::dialogs::attach(&mut window.runtime);
+    assert!(window.runtime.file_dialog().is_some());
+    window.pick("Close Window");
+    assert_eq!(window.runtime.take_shell_request(), None);
+    window.runtime.resolve_file_dialog(None).expect("a dialog");
+    settle(&mut window.runtime);
     window.pick("Close Window");
     assert_eq!(window.runtime.take_shell_request(), Some(Shell::Close));
     window.close();
