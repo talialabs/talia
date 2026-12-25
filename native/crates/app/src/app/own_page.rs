@@ -7,7 +7,7 @@
 //! A page is a column of strips ([`STRIP`] of the screen's rows each). Only those on the screen and
 //! next to it are painted, and the strips of the last few pages are kept when they leave it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -229,7 +229,7 @@ struct Folder {
     address: String,
     beside: Beside,
     /// The files that are to be got, and how many are on their way.
-    queue: Vec<(String, String)>,
+    queue: VecDeque<(String, String)>,
     asking: usize,
     /// One of them could not be got for want of a connection.
     is_lost: bool,
@@ -253,11 +253,15 @@ impl Folder {
         for file in files {
             // The worker runs a page nobody vouches for: it gets nothing outside the folder.
             if let Some(address) = file_tools::beside(&self.address, &file) {
-                self.queue.push((file, address));
+                self.queue.push_back((file, address));
             } else {
                 self.beside.files.insert(file, None);
             }
         }
+        // Rather a picture too few than a page without its styles.
+        let is_code = |file: &str| file.ends_with(".css") || file.ends_with(".js");
+        let queue = self.queue.make_contiguous();
+        queue.sort_by_key(|(file, _)| !is_code(file));
     }
 
     /// One of them came, or cannot be had: then it is missing, as in a browser. So is what is too
@@ -567,7 +571,7 @@ impl Main {
         let folder = Folder {
             address,
             beside: Beside::default(),
-            queue: Vec::new(),
+            queue: VecDeque::new(),
             asking: 0,
             is_lost: false,
             rounds: 0,
@@ -629,7 +633,7 @@ impl Main {
             if folder.asking >= AT_ONCE {
                 return;
             }
-            let Some((file, address)) = folder.queue.pop() else {
+            let Some((file, address)) = folder.queue.pop_front() else {
                 return;
             };
             folder.asking += 1;
@@ -1277,27 +1281,28 @@ mod tests {
         let mut folder = Folder {
             address: "/api/assets/a.b/index.html".to_owned(),
             beside: Beside::default(),
-            queue: Vec::new(),
+            queue: VecDeque::new(),
             asking: 0,
             is_lost: false,
             rounds: 0,
             turn: 0,
         };
         folder.wants(
-            ["a.png", "b.png", "c.png", "../d.png"]
+            ["a.png", "b.png", "../d.png", "c.css"]
                 .map(str::to_owned)
                 .into(),
         );
         assert_eq!(folder.queue.len(), 3);
         assert_eq!(folder.beside.files.get("../d.png"), Some(&None));
         let half = Bytes::from(vec![0; LARGEST_BESIDE / 2 + 1]);
-        for file in ["c.png", "b.png"] {
-            folder.queue.pop();
+        for _ in 0..2 {
+            let (file, _) = folder.queue.pop_front().unwrap();
             folder.asking += 1;
-            folder.came(file.to_owned(), Some(half.clone()));
+            folder.came(file, Some(half.clone()));
         }
         assert!(folder.beside.is_all && !folder.waits());
-        assert_eq!(folder.beside.files["c.png"], Some(half));
-        assert_eq!(folder.beside.files["b.png"], None);
+        assert_eq!(folder.beside.files["c.css"], Some(half));
+        assert_eq!(folder.beside.files["a.png"], None);
+        assert!(!folder.beside.files.contains_key("b.png"));
     }
 }

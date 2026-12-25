@@ -227,9 +227,13 @@ impl Main {
                 return;
             };
             preview.asking = false;
-            // Not answered: the page that is drawn stays.
-            let Ok(value) = answer else {
-                return;
+            let value = match answer {
+                Ok(value) => value,
+                // Not answered: the page that is drawn stays.
+                Err(refusal) => {
+                    preview.is_lost |= refusal.tag == NOT_REACHED;
+                    return;
+                }
             };
             if preview.revision.is_none() || preview.revision != revision(&value) {
                 main.draw_file_page_again();
