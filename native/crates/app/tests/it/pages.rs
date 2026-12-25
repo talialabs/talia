@@ -397,7 +397,15 @@ fn escape_back_the_cross_and_its_own_key_leave_the_usage_for_the_thread() {
 #[test]
 fn a_press_in_the_list_leaves_the_usage_for_that_thread() {
     // The open one and another.
-    for thread in ["t1", "t2"] {
+    let other = {
+        let elements = with_usage().elements();
+        let cards = elements.iter().filter_map(|one| {
+            let (_, id) = one.path.strip_suffix("/card")?.rsplit_once('/')?;
+            one.path.contains("sidebar").then(|| id.to_owned())
+        });
+        { cards }.find(|id| id != "t1").expect("another thread")
+    };
+    for thread in ["t1", &other] {
         let mut runtime = with_usage();
         press(&mut runtime, &format!("{thread}/card"));
         assert_eq!(main_of(&runtime).page(), None, "{thread}");

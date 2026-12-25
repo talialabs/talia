@@ -925,7 +925,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let asked = main.is_asked();
     let just_asked = app.asked.replace(asked);
     // Nor within the settings or the usage: a control of the next page would have it unasked.
+    // Nor when the usage has just gone: the message field has it next.
     if main.panes_covered()
+        || main.usage.stood
         || pane_view::loses_focus(app)
         || app.answering.is_some()
         || asked

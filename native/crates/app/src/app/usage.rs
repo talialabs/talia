@@ -169,6 +169,7 @@ impl Default for State {
             hidden: Vec::new(),
             filtering: false,
             picking: false,
+            stood: false,
             shown: None,
             asked: 0,
             asked_at: 0,

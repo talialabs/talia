@@ -9,7 +9,6 @@ use std::sync::Arc;
 use rune::image::ImageLimits;
 use rune::{Image, Pixels, Tx};
 
-use super::pages::Page;
 use super::{App, Main};
 
 /// Frames that take more than this together are read while they play, two at a time.

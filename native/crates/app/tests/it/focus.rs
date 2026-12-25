@@ -167,6 +167,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ("thread_pulls_view.rs", 1, "a dialog"),
     ("draw_view.rs", 2, "a dialog"),
     ("usage_rest_view.rs", 1, "a dialog"),
+    (
+        "usage_view.rs",
+        1,
+        "the page itself, in the place of the panes",
+    ),
     ("upkeep_view.rs", 1, "the settings lie over the window"),
     ("starts_view/create.rs", 1, "a dialog"),
     (

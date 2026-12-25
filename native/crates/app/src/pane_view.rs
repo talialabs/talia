@@ -28,7 +28,6 @@ use rune::{
 };
 use talia_native_parts::popover;
 
-use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 

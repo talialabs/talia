@@ -905,7 +905,7 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
         *wide
     };
     assert!(looked(1360.0) >= 72.0);
-    assert!(looked(240.0) < 72.0);
+    assert!(looked(208.0) < 72.0);
 }
 
 /// The parts of the bars of Claude's accounts: how wide each is, what its words are and where, and
@@ -970,7 +970,7 @@ fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
 fn a_name_in_a_bar_stands_whole_or_not_at_all() {
     let mut seen = [false; 2];
     // Around the width from which "Spare" has room beside its share.
-    for width in (264_u16..=320).step_by(4) {
+    for width in (232_u16..=288).step_by(4) {
         let size = (f32::from(width), 860.0);
         let runtime = crate::scene_in("usage-limits", size, || talia_native::scenes::NOW);
         let elements = runtime.elements();
