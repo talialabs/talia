@@ -424,6 +424,19 @@ fn a_typed_setting_is_sent_dropped_or_taken_back_when_refused() {
 }
 
 #[test]
+fn escape_in_a_text_setting_saves_it_and_closes_the_settings() {
+    let mut runtime = scene("settings-threads");
+    type_over(&mut runtime, "set-thread-title-instructions", "Short");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(
+        asked(&runtime).1,
+        json!({"threadTitleInstructions": "Short"})
+    );
+}
+
+#[test]
 fn auto_settle_off_takes_its_days_away() {
     let mut runtime = scene("settings-threads");
     click(&mut runtime, "set-auto-settle-inactive-threads");
