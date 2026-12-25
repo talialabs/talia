@@ -192,6 +192,8 @@ struct Story {
     width: f32,
     height: f32,
     setup: Box<dyn Fn(&mut Gallery)>,
+    /// Something in it turns for as long as it is seen, and asks for its frames.
+    turns: bool,
     then: Then,
 }
 
@@ -206,6 +208,7 @@ fn story(
         width,
         height,
         setup: Box::new(setup),
+        turns: false,
         then,
     }
 }
@@ -342,6 +345,15 @@ fn buttons(stories: &mut Vec<Story>) {
             Then::Still(Look::Rest),
         ));
     }
+    stories.push(Story {
+        turns: true,
+        ..story(
+            "button-all",
+            (860.0, 460.0),
+            |page| page.shown = Shown::Buttons,
+            Then::Still(Look::Rest),
+        )
+    });
     let muted = of(Variant::GhostMuted, false, false);
     for (name, act) in [
         ("button-pointer-comes", Act::PointerComes),
@@ -727,7 +739,7 @@ fn draw(story: &Story, dark: bool, out: &Path) -> Result<Vec<Value>, Box<dyn Err
     let asked = asked(&mut stepper);
     Ok(names
         .into_iter()
-        .map(|picture| json!({ "picture": picture, "width": story.width, "height": story.height, "asked": asked }))
+        .map(|picture| json!({ "picture": picture, "width": story.width, "height": story.height, "asked": asked, "turns": story.turns }))
         .collect())
 }
 

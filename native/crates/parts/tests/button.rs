@@ -65,6 +65,9 @@ struct Inks {
 struct Page {
     kit: Kit,
     inks: Inks,
+    words: &'static str,
+    /// How wide the window lets them be.
+    room: f32,
     size: Size,
     square: Square,
     variant: Variant,
@@ -91,7 +94,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         styled: false,
     };
     let press = |page: &mut Page| page.presses += 1;
-    let mut words = Button::new("Send it")
+    let mut words = Button::new(page.words)
         .variant(page.variant)
         .size(page.size)
         .on(page.on)
@@ -122,12 +125,12 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
             one.on_press(press)
         }
     });
+    let narrow = col().w(page.room).items_start();
     col()
         .w_full()
         .h_full()
         .items_start()
-        .child(words)
-        .child(alone)
+        .child(narrow.child(words).child(alone))
 }
 
 fn window(theme: &str) -> Runtime<Page> {
@@ -151,6 +154,8 @@ fn window(theme: &str) -> Runtime<Page> {
         Page {
             kit,
             inks,
+            words: "Send it",
+            room: 400.0,
             size: Size::Default,
             square: Square::Sm,
             variant: Variant::Secondary,
@@ -265,6 +270,23 @@ fn a_button_has_the_box_of_the_web_apps() {
             }
         }
     }
+}
+
+#[test]
+fn words_without_room_are_cut_inside_the_button() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        (page.words, page.room) = ("What it does takes more words than fit", 120.0);
+    });
+    let button = found(&runtime, "words");
+    let (icon, words) = inside(&runtime, "words");
+    let (icon, words) = (icon.expect("its icon"), words.expect("its words"));
+    let right = |one: &ElementInfo| one.rect[0] + one.rect[2];
+    assert!(words.text_cut);
+    assert_eq!(right(&button), 120.0);
+    assert_eq!(icon.rect[0] - button.rect[0], 8.0);
+    assert_eq!(icon.rect[2], 16.0);
+    assert!(right(&words) <= right(&button) - 9.9);
 }
 
 #[test]

@@ -304,7 +304,8 @@ macro_rules! shared {
     };
 }
 
-/// A button with words, without what a press does.
+/// A button with words, without what a press does. Where there is no room for the words they are cut
+/// short; the web app lets them run out of the button.
 #[derive(Clone)]
 pub struct Button {
     words: String,
@@ -360,7 +361,7 @@ impl Button {
             line_height: 0.0,
             ..kit.ty.ui_medium
         };
-        let words = text(self.words.as_str()).font(font).max_lines(1);
+        let words = text(self.words.as_str()).font(font).truncate().min_w(0.0);
         let words = look.tinted(words.color(dress.skin.ink), &dress);
         let pulled = |sign: El| sign.mx(-values::ICON_PULL);
         let before = match self.before {
@@ -383,6 +384,7 @@ impl Button {
         let built = button
             .build(kit)
             .h(bounds.high)
+            .max_w_full()
             .px(bounds.pad)
             .gap(bounds.gap)
             .radius(bounds.corner);
