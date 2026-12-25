@@ -394,7 +394,9 @@ fn half_an_answer_is_there_again_after_a_quit() {
     assert_eq!(first.selected, ["500 m"]);
     // A row of this conversation has the key of the button.
     let all = runtime.elements();
-    let next = all.iter().find(|one| one.path.ends_with("own-answer/answer"));
+    let next = all
+        .iter()
+        .find(|one| one.path.ends_with("own-answer/answer"));
     let next = next.expect("the button to the next question").path.clone();
     press(&mut runtime, &next);
     assert_eq!(answer(&runtime), "the one in the west");

@@ -139,7 +139,6 @@ fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option
     for _ in 0..12 {
         runtime.wheel(x, y, -100_000.0);
         settle(runtime);
-        println!("DIAG {:?}", found(runtime, "rows").map(|rows| rows.rect));
     }
     for _ in 0..400 {
         if let Some(at) = blank_over(runtime, card, Some(under)) {
@@ -165,7 +164,7 @@ fn above_next(runtime: &Runtime<App>, card: &str, under: &str) -> Option<f32> {
 /// Where the card and the buttons are, for a test that did not get one over the other.
 fn places(runtime: &Runtime<App>, card: &str, under: &str) -> String {
     let at: Vec<String> = (runtime.elements().into_iter())
-        .filter(|one| [Some(card), Some(under)].contains(&one.key.as_deref()))
+        .filter(|one| [card, under, "rows"].contains(&one.key.as_deref().unwrap_or("")))
         .map(|one| format!("{:?} {:?}", one.key, one.rect))
         .collect();
     at.join(", ")
