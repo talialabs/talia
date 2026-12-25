@@ -582,9 +582,8 @@ impl App {
             if let Some(main) = self.server_mut(&id) {
                 // What failed for good holds nothing back.
                 let run = main.dictation.run.as_ref();
-                busy |= run.is_some_and(|run| {
-                    !matches!(run.phase, Phase::Failed { again: false, .. })
-                });
+                busy |=
+                    run.is_some_and(|run| !matches!(run.phase, Phase::Failed { again: false, .. }));
                 saved = main.take_voice_enable().map(|way| (id, way)).or(saved);
             }
         }
