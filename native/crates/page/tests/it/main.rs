@@ -24,7 +24,16 @@ fn look() -> Look {
     }
 }
 
+/// A page that is shown as a browser shows it, or what it lacks.
 fn open(html: &str, width: f32) -> Result<Page, Unsupported> {
+    let page = open_anyway(html, width)?;
+    match page.lacks() {
+        Some(why) => Err(why.clone()),
+        None => Ok(page),
+    }
+}
+
+fn open_anyway(html: &str, width: f32) -> Result<Page, Unsupported> {
     let size = Size { width, scale: 2.0 };
     let mut engine = Engine::default();
     Page::open(html, &look(), &fonts(), &mut engine, size, Duration::ZERO)
@@ -37,6 +46,10 @@ fn page(body: &str) -> Page {
         "<!doctype html><html><head><style>{style}</style></head><body>{body}</body></html>"
     );
     open(&html, 400.0).expect("it is shown")
+}
+
+fn words(page: &mut Page, id: &str) -> String {
+    page.text(id).expect("it is there")
 }
 
 /// Where the first element of this kind is.
