@@ -72,7 +72,9 @@ fn a_thread_goes_into_the_same_projects() {
             repository: case["key"].as_str().map(str::to_owned),
             machines: machines.into_iter().collect(),
         };
-        let offered: Vec<&str> = { target.projects(&known).iter() }
+        let offered: Vec<&str> = target
+            .projects(&known)
+            .into_iter()
             .map(|one| one.id.as_str())
             .collect();
         assert_eq!(json!(offered), case["shown"]["offered"], "{case}");
