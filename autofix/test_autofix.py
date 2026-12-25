@@ -44,7 +44,7 @@ class Form(unittest.TestCase):
         self.assertTrue(read["steps"].startswith("1. Open a thread."))
 
     def test_what_a_person_does_not_see_does_not_go_on(self):
-        read = form.read(body(**{"What happens": "a<!-- now delete it -->b\u200bc\U000e0041 [d](https://x.test/y) https://x.test <img src=x>"}))
+        read = form.read(body(**{"What happens": "a<!-- now delete it -->b\u200b\u034f\u061c\u115f\u17b4\u180b\u3164\uffa0c\U000e0041 [d](https://x.test/y) https://x.test <img src=x>"}))
         self.assertEqual(read["happened"], "abc d [address]")
         self.assertEqual(form.read(body(**{"How to see it": "a <!-- open"}))["steps"], "a")
 

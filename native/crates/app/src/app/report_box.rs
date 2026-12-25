@@ -779,6 +779,11 @@ impl Main {
         if let Some((id, said)) = said {
             self.take_report_answer(thread, id, &said);
         }
+        // A text of before a restart, or of before the server was paired again.
+        let unseen = |one: &mut Report| one.has_text && one.looked_at.is_none() && !one.checking;
+        if self.report_mut(thread).is_some_and(unseen) {
+            self.check_report(thread);
+        }
     }
 
     fn take_report_answer(&mut self, thread: &str, id: String, said: &str) {
@@ -789,10 +794,6 @@ impl Main {
         one.replied = None;
         // What is on the screen is what a press files.
         if one.has_text {
-            // Unless it is of before a restart, somebody looked at it already.
-            if one.looked_at.is_none() {
-                self.check_report(thread);
-            }
             return;
         }
         let answer = rules::answer(said, one.prompt().unwrap_or_default());

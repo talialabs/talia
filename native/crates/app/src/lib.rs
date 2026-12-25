@@ -805,24 +805,27 @@ impl Columns<'_> {
                     // row is there either way, so that nothing in the pane changes its place.
                     let card = (beside == Some(id) && split)
                         .then(|| panel::column(app, main, dark).pr(0.0).pb(0.0));
+                    // Without a key: the scrolled place of what is in it is found by the keys from
+                    // the pane on (`Main::scroll_key`).
                     let shown = row()
-                        .key("pane-row")
                         .grow(1.0)
                         .min_h(0.0)
                         .w_full()
                         .child(shown.grow(1.0).min_w(0.0))
                         .children(card.map(|card| pane_view::own(id, card).key("details-column")));
                     let pane = gaps(col().key(main.pane_key()));
-                    let pane = match corner && fills {
+                    let (pane, button) = match corner && fills {
                         // Under what the page floats over the pane, such as an open list.
                         true => {
                             self.in_pane.set(true);
-                            pane.pb(report_box_view::BELOW)
-                                .children(report_box_view::button(app, look, None))
+                            let button = report_box_view::button(app, look, None);
+                            (pane.pb(report_box_view::BELOW), button)
                         }
-                        false => pane,
+                        false => (pane, None),
                     };
-                    let pane = pane.child(shown);
+                    // Its place is there without it too: the row stays the second child.
+                    let button = button.unwrap_or_else(|| el().absolute(0.0, 0.0));
+                    let pane = pane.child(button).child(shown);
                     let pane = drag_view::pane(main, pane);
                     let pane = if split {
                         claims(pane, id)

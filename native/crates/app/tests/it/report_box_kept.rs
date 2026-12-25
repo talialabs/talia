@@ -122,6 +122,14 @@ fn a_server_that_is_paired_again_leaves_the_changes() {
     let reports = main_of(&runtime).reports_under_way();
     let report = reports.iter().find(|one| one.thread == READY);
     assert_eq!(report.expect("the report").public().body, changed);
+    // The new connection looks at it once the thread is there again, and then it can be filed.
+    press(&mut runtime, "report-file");
+    assert!(asked(&runtime, SEND).is_empty());
+    let said = fields("It stays grey.");
+    goes_on(&mut runtime, &[("r1", &said)], &[("r1", Completed)]);
+    answer(&mut runtime, CHECK, Ok(checked(&[], &[])));
+    press(&mut runtime, "report-file");
+    assert_eq!(asked(&runtime, SEND).len(), 1);
 }
 
 #[test]
