@@ -32,9 +32,10 @@ STRICT = [
     (r"(^|/)(AGENTS|CLAUDE)\.md$|(^|/)\.(claude|agents|codex|opencode)/", "what agents are told"),
     (r"^(scripts|site|tools|parity|native/vendor)/", "a script, the site or a tool"),
     (r"\.plist$|\.service$", "how a program is started"),
+    (r"^verifier/", "recorded answers that tests compare with"),
     (r"^crates/talia-(service|store|storage|peers|mcp)/|auth|access|credential|token|secret|password|(^|[/_-])(tls|acl|scopes?|guests?)([/_.-]|$)|"
      r"approv|permission|pairing|(^|[/_-])pair([/_.-]|$)|sign[-_]?(in|out)|log[-_]?in([/_.-]|s|$)|invit|migrat|install|download|verify|signature|"
-     r"delet|clean[-_]?up", "access, approvals, secrets, stored data, what agents may do or code that is fetched"),
+     r"delet|clean[-_]?up|private_network|tunnel|loopback|test_session|/options\.rs$|signer|polic|purge|prune|removal|/ssh/|webhook", "access, approvals, secrets, stored data, what agents may do or code that is fetched"),
 ]
 IN_LINES = [
     (r"\bhttps?://|\bwss?://", "a web address"),

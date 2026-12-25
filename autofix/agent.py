@@ -3,15 +3,22 @@
 import getpass
 import json
 import os
+import re
 import signal
 import subprocess
 from pathlib import Path
 
 LIMIT = 25 * 60
+NO_ROOM = re.compile(r"(usage|session|weekly|rate|hit your|opus|5-hour)[ _-]*limit|overloaded|out of extra usage|credit balance|not logged in|"
+                     r"please run /login|authenticat|connection error|unable to connect|API Error: (401|403|429|5\d\d)", re.I)
 
 
 class Failed(Exception):
     """No answer that can be used."""
+
+
+class NoRoom(Failed):
+    """This account or Claude itself is not there just now. It says nothing about the question."""
 
 
 def surroundings(account):
@@ -41,4 +48,13 @@ def ask(prompt, tools, schema, folder, model, account, limit=LIMIT):
             raise ValueError
         return answer["structured_output"]
     except (ValueError, KeyError, TypeError):
-        raise Failed(f"ended with {running.returncode}: {(said + wrong)[-300:]}") from None
+        pass
+    try:
+        answer = json.loads(said)
+        # Only an error's words are Claude Code's own; others are an agent's.
+        why, broke = str(answer.get("result") or ""), running.returncode or answer.get("is_error")
+    except (ValueError, AttributeError):
+        why, broke = said[-300:], True
+    why = f"{why} {wrong[-300:]}".strip()
+    kind = NoRoom if broke and NO_ROOM.search(why) else Failed
+    raise kind(f"ended with {running.returncode}: {why[-300:]}")

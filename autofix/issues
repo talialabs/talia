@@ -29,7 +29,8 @@ KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-aut
 SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
 WORDS = Path.home() / ".config/talia/private-words"
 # New issues in a day, those of one person among them, and how often one goes back to the agent: for a reader's no, for GitHub's.
-A_DAY, A_PERSON, NOES, REDS = 20, 3, 2, 3
+# FAILS: how often Claude may give no answer although it has room.
+A_DAY, A_PERSON, NOES, REDS, FAILS = 20, 3, 2, 3, 2
 # Seconds: for one command, for one file in rustfmt, and until GitHub's checks have to be done.
 LONG, FORMAT, CHECKS = 180, 10, 6 * 3600
 WORKING, OPENED, PERSON, STRICT = "autofix: working", "autofix: pull request", "autofix: needs a person", "autofix: read strictly"
@@ -83,10 +84,15 @@ def say(number, what):
 def public(text):
     """An agent's words as they may stand at GitHub, where some do something: they call a person, close another issue, or keep the checks
     from running."""
-    text = form.plain(text.encode("utf-8", "replace").decode())
-    text = re.sub(r"\[\s*(skip|no|ci|actions)[\s-]*(ci|skip|actions)?\s*\]|skip-checks\s*:", "", text, flags=re.I)
-    text = re.sub(r"\b[\w.-]*/[\w.-]*#\d+|#\d+|\bGH-\d+", "another issue", text, flags=re.I)
-    return text.replace("@", "")[:1500].strip()
+    text = text.encode("utf-8", "replace").decode().replace("@", "")
+    # Again until nothing changes, as in form.plain.
+    for _ in range(20):
+        before, text = text, form.plain(text)
+        text = re.sub(r"\[\s*(skip|no|ci|actions)[\s-]*(ci|skip|actions)?\s*\]|skip-checks\s*:", "", text, flags=re.I)
+        text = re.sub(r"\b[\w.-]*/[\w.-]*#\d+|#\d+|\bGH-\d+", "another issue", text, flags=re.I)
+        if text == before:
+            return text[:1500].strip()
+    return re.sub(r"[^\w\s.,]", "", text)[:1500].strip()
 
 
 def fenced(**parts):
@@ -131,32 +137,30 @@ class Repair:
         for account in settings["accounts"]:
             try:
                 return agent.ask(prompt, tools, schema, self.tree, settings["model"], account)
-            except agent.Failed as why:
+            except agent.NoRoom as why:
                 wrong = why
         raise wrong
 
     # From the report to a commit that the reader finds fit.
 
-    def write(self, answers=""):
-        """The agent repairs, the gate and the reader look; a no goes back to it."""
-        known = self.known
-        if not self.tree.exists():
+    def write(self, answers="", **then):
+        """The agent repairs, the gate and the reader look; a no goes back to it. `then` is kept together with the commit.
+
+        `draft` is a commit that the reader has not answered yet. Stopped there, only the reader is asked again."""
+        known, kept = self.known, self.at / "before.json"
+        if not (self.tree.exists() and kept.exists()):
+            kept.unlink(missing_ok=True)
+            shutil.rmtree(self.tree, ignore_errors=True)
             before = folder.fill(self.tree, subprocess.run(["git", "-C", str(HERE.parent), "archive", known["base"]],
                                                           check=True, capture_output=True, timeout=LONG).stdout)
-            (self.at / "before.json").write_text(json.dumps(before))
-        before = {path: tuple(mark) for path, mark in json.loads((self.at / "before.json").read_text()).items()}
+            kept.write_text(json.dumps(before))
+        before = {path: tuple(mark) for path, mark in json.loads(kept.read_text()).items()}
         report = json.dumps(known["fields"], indent=1, ensure_ascii=False)
         while True:
-            prompt = (HERE / "fixer.md").read_text() + "\n" + fenced(report=report)
-            if answers:
-                prompt += ("\nYour repair so far is in the files. Repair what is right in these answers to it, and describe the whole repair "
-                           "again.\n" + fenced(what_you_said=json.dumps(known.get("said")), answers=answers[-30000:]))
-            said = self.claude(prompt, "Read,Edit,Write,Grep,Glob", FIXED)
-            said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure")}
-            if not said["found"]:
-                raise NeedsPerson(f"the agent changed nothing: {said['unsure']}")
-            self.save(said=said)
-            commit = self.commit(folder.changed(str(self.tree), before), said)
+            if not known.get("draft"):
+                self.save(answers=answers)
+                self.ask_for_repair(report, answers, before)
+            commit, said = known["draft"], known["said"]
             found = gate.look(known["base"], commit, git)
             if found["verdict"] == "person":
                 raise NeedsPerson("the gate: " + "; ".join(found["why"]))
@@ -169,13 +173,24 @@ class Repair:
             if read["person"]:
                 raise NeedsPerson(f"the reader: {read['notes']}")
             if read["fit"] and not read["must"]:
-                return self.save(commit=commit, strict=strict)
-            self.save(noes=known["noes"] + 1)
+                return self.save(commit=commit, strict=strict, draft=None, answers="", **then)
+            answers = "The second reader says no:\n" + "\n".join(read["must"]) + "\n" + read["notes"]
+            self.save(noes=known["noes"] + 1, draft=None, answers=answers)
             if known["noes"] > NOES:
                 raise NeedsPerson("the reader still says no: " + "; ".join(read["must"]))
-            answers = "The second reader says no:\n" + "\n".join(read["must"]) + "\n" + read["notes"]
 
-    def commit(self, files, said):
+    def ask_for_repair(self, report, answers, before):
+        prompt = (HERE / "fixer.md").read_text() + "\n" + fenced(report=report)
+        if answers:
+            prompt += ("\nYour repair so far is in the files. Repair what is right in these answers to it, and describe the whole repair "
+                       "again.\n" + fenced(what_you_said=json.dumps(self.known.get("said")), answers=answers[-30000:]))
+        said = self.claude(prompt, "Read,Edit,Write,Grep,Glob", FIXED)
+        said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure")}
+        if not said["found"]:
+            raise NeedsPerson(f"the agent changed nothing: {said['unsure']}")
+        self.save(said=said, draft=self.commit(folder.changed(str(self.tree), before)))
+
+    def commit(self, files):
         """One commit on the base, put together from bytes: git never looks into the agent's folder."""
         if not files:
             raise NeedsPerson("the agent changed nothing")
@@ -244,7 +259,7 @@ class Repair:
             return self.end("somebody else pushed to it", PERSON)
         if pull["mergeable"] is False:
             return self.end("it no longer fits onto main", PERSON)
-        runs = gh(f"actions/runs?head_sha={self.known['commit']}&event=pull_request&per_page=50")["workflow_runs"]
+        runs = gh(f"actions/runs?head_sha={self.known['commit']}&branch={self.branch}&event=pull_request&per_page=50")["workflow_runs"]
         # Anybody can put this commit on a branch of a fork, and its runs are listed here too.
         runs = [it for it in runs if it["head_branch"] == self.branch and (it["head_repository"] or {}).get("full_name") == REPO]
         runs = {it["path"].split("@")[0]: it for it in sorted(runs, key=lambda it: it["id"])}
@@ -262,8 +277,7 @@ class Repair:
             return self.end("merged")
         if self.known["reds"] >= REDS:
             raise NeedsPerson("its checks stay red")
-        self.write("GitHub ran the checks:\n" + wrong)
-        self.save(reds=self.known["reds"] + 1)
+        self.write("GitHub ran the checks:\n" + wrong, reds=self.known["reds"] + 1)
         self.push()
 
     def wrong(self, ci):
@@ -307,15 +321,30 @@ def failed(ci):
         # These two only say what the others said.
         if job["conclusion"] in ("success", "skipped", None) or job["name"] in ("Check", "Tests"):
             continue
-        done = subprocess.run(["gh", "api", "--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{job['id']}/logs"], capture_output=True,
-                              timeout=LONG)
-        text = re.sub(r"(?m)^\S+Z ", "", re.sub(r"\x1b\[[0-9;]*m", "", done.stdout.decode("utf-8", "replace")))
+        text = re.sub(r"(?m)^\ufeff?\S+Z ", "", re.sub(r"\x1b\[[0-9;]*m", "", log_of(job["id"])))
         yield job | {"log": text}
 
 
+def log_of(job):
+    path = f"repos/{REPO}/actions/jobs/{job}/logs"
+    # A newer gh shows no log without this word, an older one does not know it.
+    for more in (["--allow-escape-sequences"], []):
+        done = subprocess.run(["gh", "api", *more, path], capture_output=True, timeout=LONG)
+        wrong = done.stderr.decode("utf-8", "replace")
+        if done.returncode == 0:
+            return done.stdout.decode("utf-8", "replace")
+        if "unknown flag" not in wrong:
+            break
+    if re.search(r"HTTP (404|410)", wrong):
+        return ""  # It never began, or GitHub threw the log away.
+    raise subprocess.CalledProcessError(done.returncode, path, stderr=wrong)
+
+
 def red_tests(log):
+    # nextest tries again: only its list at the end says what stayed red.
+    log = log[max(log.rfind("\n     Summary ["), 0):]
     return set(re.findall(r"(?m)^test (\S+)(?: - should panic)? \.\.\. FAILED", log)) | set(
-        re.findall(r"(?m)^\s*(?:FAIL|TIMEOUT|SIG\w+) \[[^\]]*\] (?:\([^)]*\) )?(\S+ \S+)", log))
+        re.findall(r"(?m)^\s*(?:TRY \d+ )?(?:FAIL|TIMEOUT|TMT|ABORT|SIG\w+) \[[^\]]*\] (?:\([^)]*\) )?(\S+ \S+)", log))
 
 
 def begun_today():
@@ -350,13 +379,24 @@ def step(repair, work):
             repair.save(silent=0, again=0)
     except (NeedsPerson, folder.Refused) as why:
         repair.end(f"needs a person: {why}", PERSON)
+    except agent.Failed as why:
+        if not isinstance(why, agent.NoRoom):
+            # The question itself is too much for it, and each try costs. Never counted back.
+            repair.save(failed=repair.known.get("failed", 0) + 1)
+            if repair.known["failed"] >= FAILS:
+                return repair.end(f"needs a person: Claude gave no answer {FAILS} times: {why}", PERSON)
+        later(repair, why)
     except Exception as why:  # noqa: BLE001 — one repair must not stop the others, whatever is wrong with it
-        # No room on any account, or Claude or GitHub is not there: the same step again, after two minutes and later once an hour.
-        say(repair.number, f"stopped by {type(why).__name__}: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}".replace("\n", " "))
-        silent = repair.known.get("silent", 0) + 1
-        repair.save(silent=silent, again=time.time() + min(60 * 2 ** silent, 3600) - 30)
-        if repair.known["silent"] > 30:
-            repair.end("needs a person: stopped 30 times", PERSON)
+        later(repair, why)
+
+
+def later(repair, why):
+    """No room on any account, or Claude or GitHub is not there: the same step again, after two minutes and later once an hour."""
+    say(repair.number, f"stopped by {type(why).__name__}: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}".replace("\n", " "))
+    silent = repair.known.get("silent", 0) + 1
+    repair.save(silent=silent, again=time.time() + min(60 * 2 ** silent, 3600) - 30)
+    if silent > 30:
+        repair.end("needs a person: stopped 30 times", PERSON)
 
 
 def take(issue):
@@ -377,8 +417,7 @@ def begin(repair):
             label(repair.number, WORKING)
             say(repair.number, "begun")
         if not repair.known["commit"]:
-            shutil.rmtree(repair.tree, ignore_errors=True)
-            repair.write()
+            repair.write(repair.known.get("answers", ""))
         repair.push()
     step(repair, work)
 

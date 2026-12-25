@@ -78,7 +78,9 @@ class Gate(unittest.TestCase):
                      "crates/talia-store/src/a.rs", "native/crates/app/src/approval.rs", "site/index.html",
                      "crates/talia-sign-ins/src/lib.rs", "crates/talia-server/src/access.rs", "crates/talia-cli/src/auth.rs",
                      "crates/talia-guest/src/credentials.rs", "crates/talia-tls/src/verify.rs", "crates/talia-mcp/src/oauth/a.rs",
-                     "crates/talia-mcp/src/exposure.rs", "crates/talia-storage/src/a.rs", "crates/talia-settings/src/migrate.rs",
+                     "crates/talia-mcp/src/exposure.rs", "crates/talia-server/src/private_network.rs", "crates/talia-server/src/tunnel.rs",
+                     "crates/talia-server/src/options.rs", "crates/talia-server/src/test_session.rs", "crates/talia-web/src/signer.rs",
+                     "crates/talia-claude/src/policy.rs", "crates/talia-log/src/purge.rs", "verifier/a.json", "crates/talia-storage/src/a.rs", "crates/talia-settings/src/migrate.rs",
                      "crates/talia-speech/src/engine/install.rs"):
             self.assertEqual(self.judge(path), "strict", path)
         for line in ('get("https://x.test")', '"evil.example.com"', 'Command::new("a")', "reqwest::get(a)", "unsafe {", "fs::remove_file(a)",
@@ -251,6 +253,11 @@ class InFolders(unittest.TestCase):
         self.assertFalse([it for it in github if it[0] == "pulls"])
 
     def test_the_words_of_an_agent_do_nothing_at_github(self):
+        for text in ("Closes #@12", "closes GH@-12", "[skip @ci]", "[skip [skip ci]ci]", "https:\x01//evil.example/x", "<<b>script>",
+                     "x/y@#3", "[" * 40 + "skip ci" + "]" * 40):
+            self.assertIsNone(re.search(r"\d|\[skip|//|<|\[ci", issues.public(text)), text)
+        kept = "a -> b, `x[0]` in a/b.rs"
+        self.assertEqual(issues.public(kept), kept)
         words = "a [skip ci] [ci  skip] [no-ci] @someone closes #12, x/y#3 GH-4 skip-checks: true"
         known, *_ = self.way([self.repairs(title=f"fix: {words}", cause=words, repair=words, unsure=words), self.fit])
         for it in ("title", "cause", "repair", "unsure"):
@@ -271,6 +278,44 @@ class InFolders(unittest.TestCase):
                 repair.save(again=0)
                 issues.step(repair, broken)
             self.assertIn("30 times", repair.known["ended"])
+
+    def tried(self, *answers):
+        """How often Claude is asked for one issue, with `answers` one after the other and no waiting."""
+        asked, answers = [], list(answers)
+
+        def claude(prompt, tools, schema, tree, *_):
+            asked.append(tools)
+            said = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(said, Exception):
+                raise said
+            return said(Path(tree)) if callable(said) else said
+        self.way([{"found": False, "title": "", "cause": "", "repair": "", "unsure": ""}])
+        settings = self.at / "settings.json"
+        settings.write_text(json.dumps({"accounts": ["~/a", "~/b", "~/c"], "model": "m"}))
+        with mock.patch.multiple(issues, HERE=self.repo / "autofix", KEPT=self.kept, SETTINGS=settings, label=lambda *_: None,
+                                 formatted=lambda it: it), \
+                mock.patch.object(agent, "ask", claude), mock.patch.object(issues.Repair, "push", lambda it: it.save(ended="pushed")):
+            repair = issues.Repair(4, begun=1, body=self.body)
+            for _ in range(40):
+                if not repair.known["ended"]:
+                    repair.save(again=0)
+                    issues.begin(repair)
+        return repair.known, asked
+
+    def test_a_question_that_is_too_much_is_asked_twice_at_most(self):
+        known, asked = self.tried(agent.Failed("no answer in 1500 s"))
+        self.assertIn("no answer 2 times", known["ended"])
+        self.assertEqual(len(asked), 2)
+        known, asked = self.tried(agent.NoRoom("limit"))
+        self.assertIn("30 times", known["ended"])
+
+    def test_only_the_reader_is_asked_again_when_only_it_failed(self):
+        write, read = "Read,Edit,Write,Grep,Glob", "Read,Grep,Glob"
+        known, asked = self.tried(self.repairs(), agent.Failed("x"), self.fit)
+        self.assertEqual((known["ended"], asked), ("pushed", [write, read, read]))
+        no = {"fit": False, "person": False, "must": ["say c"], "notes": ""}
+        known, asked = self.tried(self.repairs(), no, agent.Failed("x"), self.repairs("fn c() {}\n"), self.fit)
+        self.assertEqual((known["ended"], known["noes"], asked), ("pushed", 1, [write, read, write, write, read]))
 
     def test_many_issues_of_one_person_do_not_hide_the_others(self):
         def issue(number, who):
@@ -314,7 +359,43 @@ class InFolders(unittest.TestCase):
         self.assertTrue(wrong(1, "App tests 2/12", red + "running 4 tests\n"))
 
 
+class Logs(unittest.TestCase):
+    def test_nextest_counts_what_stayed_red(self):
+        red, flaky = "talia-server::it a::b", "talia-server::it a::c"
+        log = (f"  TRY 1 FAIL [   0.1s] (───) {flaky}\n    running 1 test\n    test a::c ... FAILED\n    test result: FAILED. 0\n"
+               f"  TRY 2 PASS [   0.1s] (1/2) {flaky}\n"
+               f"────\n     Summary [ 2.0s] 2 tests run: 1 passed, 1 failed\n  FLAKY 2/2 [   0.1s] (1/2) {flaky}\n"
+               f"  TRY 2 FAIL [   0.1s] (2/2) {red}\nerror: test run failed\n##[error]Process completed with exit code 100.\n")
+        self.assertEqual(issues.red_tests(log), {red})
+        self.assertTrue(issues.only_tests(log))
+
+    def test_a_log_that_does_not_come_is_not_an_empty_one(self):
+        def answers(*all_of_them):
+            left = list(all_of_them)
+            return mock.patch.object(issues.subprocess, "run", lambda *_, **__: subprocess.CompletedProcess([], *left.pop(0)))
+        with answers((1, b"", b"unknown flag: --allow-escape-sequences"), (0, b"it", b"")):
+            self.assertEqual(issues.log_of(1), "it")
+        with answers((1, b"", b"gh: Not Found (HTTP 404)")):
+            self.assertEqual(issues.log_of(1), "")
+        with answers((1, b"", b"gh: Server Error (HTTP 502)")), self.assertRaises(subprocess.CalledProcessError):
+            issues.log_of(1)
+
+
 class Agent(unittest.TestCase):
+    def test_no_room_is_told_from_no_answer(self):
+        with tempfile.TemporaryDirectory() as at:
+            claude = Path(at) / "claude"
+            for said, code, kind in (({"is_error": True, "result": "You've hit your limit · resets 3am"}, 1, agent.NoRoom),
+                                     ({"is_error": True, "result": "API Error: 529 overloaded"}, 1, agent.NoRoom),
+                                     ({"is_error": True, "result": "Prompt is too long"}, 1, agent.Failed),
+                                     ({"is_error": False, "result": "the rate limit of the report"}, 0, agent.Failed)):
+                claude.write_text(f"#!/bin/sh\ncat > /dev/null\ncat {at}/said\nexit {code}\n")
+                claude.chmod(0o755)
+                (Path(at) / "said").write_text(json.dumps(said))
+                with mock.patch.dict(os.environ, {"PATH": f"{at}:{os.environ['PATH']}"}), self.assertRaises(agent.Failed) as why:
+                    agent.ask("x", "Read", {}, at, "m", at)
+                self.assertIs(type(why.exception), kind, said)
+
     def test_claude_is_told_nothing_of_the_caller(self):
         with mock.patch.dict(os.environ, {"GH_TOKEN": "x", "SSH_AUTH_SOCK": "x", "ANTHROPIC_API_KEY": "x"}):
             self.assertEqual(set(agent.surroundings("~/a")), {"HOME", "USER", "PATH", "LANG", "CLAUDE_CONFIG_DIR"})

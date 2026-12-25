@@ -23,12 +23,20 @@ class NoForm(Exception):
 
 
 def plain(text):
+    """What a person sees of it. Again until nothing changes: what is taken out can bring together what stood around it."""
+    text = "".join(it for it in HIDDEN.sub("", text) if it in "\n\t" or it.isprintable())
+    for _ in range(20):
+        before, text = text, once(text)
+        if text == before:
+            return text.strip()
+    return re.sub(r"[<>\[\]()/]", "", text).strip()
+
+
+def once(text):
     text = re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.S)
-    text = HIDDEN.sub("", text)
     text = re.sub(r"!?\[([^\]\n]*)\]\([^)\n]*\)", r"\1", text)
     text = re.sub(r"\b[a-z][a-z0-9+.-]*://\S+|\bwww\.\S+", "[address]", text, flags=re.I)
-    text = re.sub(r"<[^>\n]{0,2000}>", "", text)
-    return "".join(it for it in text if it in "\n\t" or it.isprintable()).strip()
+    return re.sub(r"<[^>\n]{0,2000}>", "", text)
 
 
 def read(body):
