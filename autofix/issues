@@ -27,7 +27,8 @@ import gate  # noqa: E402
 
 REPO = "talialabs/talia"
 KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-autofix"))
-# {"accounts": ["~/.claude-one", …], "model": "…", "unlimited": ["login", …]}: on the machine and not here, as they are names.
+# {"accounts": ["~/.claude-one", …], "model": "…", "unlimited": [1234, …]}: on the machine and not here, as they are names. Unlimited are the
+# numbers of accounts at GitHub: a login can be given up and taken by somebody else.
 SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
 WORDS = Path.home() / ".config/talia/private-words"
 # New issues of one person in a day, but for those that SETTINGS names as unlimited, and how often one goes back to the agent: for a reader's no, for GitHub's.
@@ -456,20 +457,22 @@ def begun_today(of_main=False):
 
 
 def waiting():
-    """Issues that nobody took yet, the oldest first."""
-    today = begun_today()
-    free = {it.lower() for it in json.loads(SETTINGS.read_text()).get("unlimited", [])}
+    """Issues that nobody took yet: first those of the unlimited, then the others, each the oldest first."""
+    today, others = begun_today(), []
+    free = set(json.loads(SETTINGS.read_text()).get("unlimited", []))
     for page in range(1, 51):
         listed = gh(f"issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
         for issue in listed:
             names = {it["name"] for it in issue["labels"]}
             if "pull_request" in issue or names & set(LABELS) or issue["assignees"] or (KEPT / str(issue["number"]) / "state.json").exists():
                 continue
-            who = issue["user"]["login"]
-            if who.lower() in free or len([it for it in today if it.get("author") == who]) < A_PERSON:
+            if issue["user"].get("id") in free:
                 yield issue
+            elif len([it for it in today if it.get("author") == issue["user"]["login"]]) < A_PERSON:
+                others.append(issue)
         if len(listed) < 100:
-            return
+            break
+    yield from others
 
 
 def step(repair, work):

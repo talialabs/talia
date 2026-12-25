@@ -46,7 +46,8 @@ once an hour, 30 times in all; a question that Claude does not answer although i
 
 `autofix/issues` every two minutes, on one machine, in a checkout of its own that is brought to `origin/main` before each start. It needs `gh`,
 `claude`, `rustfmt`, the hook before a push with its list of private words, and `~/.config/talia/autofix.json`:
-`{"accounts": ["~/.claude-…"], "model": "claude-opus-5-6", "unlimited": ["login"]}`; the next account is asked when one has no room.
+`{"accounts": ["~/.claude-…"], "model": "claude-opus-5-6", "unlimited": [1234]}`; the next account is asked when one has no room. `unlimited` has the numbers
+of accounts at GitHub (`gh api users/<login> -q .id`), as a login can go to somebody else. Their issues also go first.
 
 - On: `gh variable set AUTOFIX --body on -R talialabs/talia`. Off: the same with `off`, or a file `OFF` in `~/.local/state/talia-autofix`.
 - What it did: `log` there, and `<issue>/state.json` with what the agent, the gate and the reader said.

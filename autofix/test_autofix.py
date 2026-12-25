@@ -360,7 +360,7 @@ class InFolders(unittest.TestCase):
 
     def test_many_issues_of_one_person_do_not_hide_the_others(self):
         def issue(number, who):
-            return {"number": number, "labels": [], "assignees": [], "user": {"login": who}}
+            return {"number": number, "labels": [], "assignees": [], "user": {"login": who, "id": ord(who)}}
         listed = [issue(it, "x") for it in range(1, 151)] + [issue(151, "y")]
 
         def gh(path):
@@ -372,9 +372,12 @@ class InFolders(unittest.TestCase):
             for number in (1, 2, 3):
                 issues.Repair(number, author="x", begun=issues.time.time()).save()
             self.assertEqual([it["number"] for it in issues.waiting()], [151])
-            # The login as GitHub writes it, whatever the settings have.
-            settings.write_text('{"accounts": [], "unlimited": ["X"]}')
+            settings.write_text(issues.json.dumps({"unlimited": [ord("x")]}))
             self.assertEqual([it["number"] for it in issues.waiting()], list(range(4, 152)))
+            # Whoever is unlimited goes first, and a login alone makes nobody so.
+            settings.write_text(issues.json.dumps({"unlimited": [ord("y"), "x"]}))
+            issues.Repair(3, author="z", begun=issues.time.time()).save()
+            self.assertEqual([it["number"] for it in issues.waiting()], [151, *range(4, 151)])
 
     def test_red_checks_are_never_merged(self):
         jobs = [{"id": 1, "name": "Lint server", "conclusion": "failure", "log": "error: x"}]
