@@ -15,7 +15,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{differs, listed, marked, shared, source, switch_of, way_back};
 use crate::prose::Prose as _;
-use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted};
+use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
 use crate::tools_view::managed;
 
 mod background;
