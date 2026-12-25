@@ -140,6 +140,18 @@ pub fn sends_followup(command: &Command) -> Option<bool> {
     }
 }
 
+/// The command keeps its place among those of its client: a message, and the
+/// person's Stop, which holds the messages before it and none after it. An older
+/// client says it as an interrupt that holds the queue.
+pub fn keeps_its_place(command: &Command) -> bool {
+    let stops = match client(command) {
+        Some(ClientCommand::ThreadStop(_)) => true,
+        Some(ClientCommand::RunInterrupt(interrupt)) => set(&interrupt.hold_queue) == Some(&true),
+        _ => false,
+    };
+    stops || sends_followup(command).is_some()
+}
+
 /// `exceededDispatchModeLimit`: which of the thread's modes is above the limit.
 pub fn exceeded_mode(
     limit: (RuntimeMode, ProviderInteractionMode),

@@ -14,8 +14,8 @@ use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     Cause, CommandHandler, ContextHandoffs, Decide, DispatchError, Env, ForkHandoffs, ForkHistory,
     ForkPlan, ForkStart, HandoffError, ImportedHistory, MergeHandoff, MergeHistory,
-    OrchestrationRegistry, Outbox, ReadError, Reads, RestartHistory, SettingsReader, SwitchHandoff,
-    SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
+    OrchestrationRegistry, Outbox, Place, ReadError, Reads, RestartHistory, SettingsReader,
+    SwitchHandoff, SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
@@ -172,6 +172,7 @@ impl CommandHandler for Forks {
         &self,
         reads: &dyn Reads,
         command: &Command,
+        _place: &mut Place,
     ) -> Result<(), DispatchError> {
         capture::awaited(&self.services, reads, command).await;
         Ok(())

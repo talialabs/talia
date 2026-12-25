@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, ContextHandoffs, Decide, DelegationHooks, DispatchError, OrchestrationRegistry,
-    PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
+    Place, PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
 };
 use talia_model::{ClientCommand, Command, InternalCommand};
 use talia_provider::AdapterCatalog;
@@ -87,12 +87,13 @@ impl CommandHandler for MessageDispatch {
         &self,
         reads: &dyn Reads,
         command: &Command,
+        place: &mut Place,
     ) -> Result<(), DispatchError> {
         if let Some(holds) = self.services.holds.get()
             && let Command::Client(client) = command
             && let ClientCommand::MessageDispatch(message) = client.as_ref()
         {
-            return worktree::ensure(holds.as_ref(), reads, command, message).await;
+            return worktree::ensure(holds.as_ref(), reads, command, message, place).await;
         }
         Ok(())
     }

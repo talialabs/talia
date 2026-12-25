@@ -59,6 +59,19 @@ impl ThreadGuard {
     }
 }
 
+/// The place of a command among the messages to its thread and a person's Stop,
+/// who go in the order they came. Kept until it is dropped.
+#[derive(Default)]
+pub struct Place(pub Option<OwnedMutexGuard<()>>);
+
+impl Place {
+    /// Lets those behind it go first. For whoever is about to wait for long: a
+    /// Stop may be what ends that wait.
+    pub fn leave(&mut self) {
+        self.0 = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
