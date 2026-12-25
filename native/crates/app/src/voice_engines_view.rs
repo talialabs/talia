@@ -10,7 +10,8 @@ use crate::app::dictation::{Pick, TryPhase};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::settings_page::{card, setting, switch};
+use crate::preferences_view::around;
+use crate::settings_page::{setting, switch};
 use crate::voice_device_view::{entry, list};
 
 /// `UNLOAD_LABELS`, in the order they are offered in.
@@ -83,8 +84,8 @@ fn chosen(look: &Look, change: ModelChange, value: &str, words: &str, now: &str)
 fn streaming(look: &Look, main: &Main, engine: &EngineStatus) -> El {
     let can = engine.supports_streaming;
     let about = if can {
-        "Transcribe while recording. Either way, the draft updates after you stop. Turn off to \
-         transcribe after stopping, which may help when transcription falls behind."
+        "Transcribe while recording for faster results and live words in the composer. Turn off \
+         to transcribe after stopping, which may help when transcription falls behind."
     } else {
         "This model doesn’t support native streaming."
     };
@@ -157,7 +158,7 @@ fn unload_after(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Ve
         now,
     );
     let about = "Release the model’s memory on the environment after it sits idle.";
-    setting(look, "Unload model", about, None, vec![control])
+    setting(look, "Unload model", about, None, vec![control]).key("speech-unload-row")
 }
 
 fn memory(look: &Look, main: &Main, state: &str) -> El {
@@ -171,19 +172,29 @@ fn memory(look: &Look, main: &Main, state: &str) -> El {
     let unload = button(look, "speech-unload-now", "Unload now", off, |main| {
         main.change_speech_model(ModelChange::Unload, "");
     });
-    setting(look, "Model memory", about, None, vec![unload])
+    setting(look, "Model memory", about, None, vec![unload]).key("speech-memory-row")
 }
 
-/// The switches and choices of the engine.
-pub fn rows(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Vec<El>) -> El {
+/// The switches and choices of the engine of `main`, on a page of `page`. None until it has said.
+pub fn rows(look: &Look, page: &Main, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
+    let engine = match main.speech_models() {
+        Some(Ok(listed)) if listed.unsupported.is_none() => &listed.engine,
+        _ => return Vec::new(),
+    };
+    let hardware = hardware(look, main, engine, layers);
     let mut rows = vec![
-        streaming(look, main, engine),
-        hardware(look, main, engine, layers),
+        around(
+            look,
+            page,
+            "speech-streaming",
+            streaming(look, main, engine),
+        ),
+        around(look, page, "speech-hardware", hardware),
         unload_after(look, main, engine, layers),
     ];
     let state = engine.model_load_state.as_deref();
     rows.extend(state.map(|state| memory(look, main, state)));
-    card(look, rows).key("speech-engine")
+    rows
 }
 
 /// The path of a model that is on the server's disk already, where one can be used.
@@ -239,6 +250,7 @@ pub fn test_button(look: &Look, main: &Main, model: &Model) -> Option<El> {
             .disabled(running)
             .build(&look.kit)
             .on_press(move |app: &mut App| {
+                app.only_this_records();
                 if let Some(main) = app.main_mut() {
                     main.test_speech_model(&id);
                 }

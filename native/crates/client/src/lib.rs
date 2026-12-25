@@ -167,6 +167,7 @@ pub mod quotes;
 pub mod raw_audio;
 pub mod reactions;
 pub mod read_aloud;
+pub mod readable_error;
 pub mod recent_threads;
 pub(crate) mod refusals;
 pub mod releases;

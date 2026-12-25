@@ -10,17 +10,31 @@ use rune::TextEdit;
 use talia_native_client::mcp_sign_in::{self, Asked, Gateway};
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::time::Millis;
-use talia_native_client::{Refusal, commits, usage};
+use talia_native_client::{Refusal, commits, tools, usage};
 
 use crate::app::Main;
+use crate::app::notices::Notice;
 
-/// What the card of one notice shows.
+/// What keeps a notice from coming again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quiet {
+    /// The agent's own server is no longer loaded here.
+    TurnOff,
+    /// A server talia gives the agents stays; only its notice does not.
+    DontAsk,
+}
+
+/// What the card or the line of one notice shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
     pub signed_in: bool,
     /// This session may sign in.
     pub allowed: bool,
     pub summary: Option<String>,
+    /// The agents here no longer load it.
+    pub off: bool,
+    /// What a line offers beside "Sign in".
+    pub quiet: Option<Quiet>,
 }
 
 pub struct Dialog {
@@ -58,6 +72,8 @@ pub struct McpSignIns {
     gateway: Gateway,
     /// Unknown until the session is read. The server refuses what it does not allow.
     refused: bool,
+    /// The session may change the settings.
+    writes: bool,
     /// The thread and its latest notice that the server was last asked about.
     read_for: Option<(String, Millis)>,
 }
@@ -98,17 +114,36 @@ fn told(refusal: Refusal) -> String {
 
 fn asked(item: &Item) -> Option<&Asked> {
     match &item.kind {
-        Kind::McpSignIn(asked) => Some(asked),
+        Kind::McpSignIn(asked)
+        | Kind::Notice {
+            asks: Some(asked), ..
+        } => Some(asked),
         _ => None,
     }
 }
 
 impl Main {
+    /// What the sign-in of an item shows, for a card and for a line.
+    pub(super) fn mcp_of(&self, item: &Item) -> Option<Card> {
+        asked(item).map(|asked| self.mcp_card(asked))
+    }
+
     #[must_use]
     pub fn mcp_card(&self, asked: &Asked) -> Card {
         let key = (asked.thread.clone(), asked.server.clone());
         let here = self.mcp.signed.get(&key).is_some_and(|at| asked.at <= *at);
+        let settings = self.server_config().settings();
+        let server = &*asked.server;
+        let quiet = if tools::can_turn_off(settings, server) {
+            let managed = self.mcp_managed("disabledAgentMcpServers").is_some();
+            (!managed).then_some(Quiet::TurnOff)
+        } else {
+            let managed = self.mcp_managed("dismissedMcpSignIns").is_some();
+            (!managed && tools::can_dismiss_sign_in(settings, server)).then_some(Quiet::DontAsk)
+        };
         Card {
+            off: tools::agent_server_off(settings, server),
+            quiet: quiet.filter(|_| self.mcp.writes),
             signed_in: here || self.mcp.gateway.signed_in(&asked.server),
             allowed: !self.mcp.refused,
             summary: self.mcp.gateway.summary(&asked.server).map(str::to_owned),
@@ -152,6 +187,7 @@ impl Main {
         self.with_session(|main, session| {
             if let Some(session) = session {
                 main.mcp.refused = !usage::may_answer(&session);
+                main.mcp.writes = usage::may_write_settings(&session);
                 main.refold();
             }
         });
@@ -167,6 +203,39 @@ impl Main {
         // The dialog is drawn for the pane with the keyboard only.
         self.focus_pane(self.pane());
         self.start_mcp_sign_in(item.to_owned(), asked);
+    }
+
+    /// "Turn off" or "Don't ask again" of a notice.
+    pub fn quiet_mcp_sign_in(&mut self, item: &str) {
+        let found = self.card_items().and_then(|mut items| {
+            let item = items.find(|one| one.id == item)?;
+            asked(item).cloned()
+        });
+        let Some(asked) = found else { return };
+        let (call, failed) = match self.mcp_card(&asked).quiet {
+            Some(Quiet::TurnOff) => (
+                tools::switch_agent(&asked.server, false),
+                format!("Could not turn off {}", asked.name()),
+            ),
+            Some(Quiet::DontAsk) => {
+                let settings = self.server_config().settings();
+                (
+                    tools::dismiss_sign_in(settings, &asked.server),
+                    "Could not save the setting".to_owned(),
+                )
+            }
+            None => return,
+        };
+        self.call(call, move |main, answer| match answer {
+            Ok(settings) => {
+                main.settings_saved(settings);
+                main.each_pane(Self::refold);
+            }
+            Err(refusal) => {
+                let why = commits::refusal_words(&refusal);
+                main.notify(Notice::error(failed).text(why));
+            }
+        });
     }
 
     /// "Try again" of the dialog, after the server named no page.

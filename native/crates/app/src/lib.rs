@@ -276,6 +276,7 @@ mod raw_audio_scenes;
 mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
+mod readable_error_view;
 mod recent_scenes;
 mod recent_view;
 mod recording_view;
@@ -393,9 +394,11 @@ mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
 mod voice_models_view;
+mod voice_page_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
+mod ways_on_scenes;
 mod ways_scenes;
 mod ways_view;
 mod webhook_view;
@@ -537,9 +540,7 @@ fn host_in(
             PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
             PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
             PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
-                if let Some(main) = app.main_mut() {
-                    main.close_microphones();
-                }
+                app.close_microphones();
             }
             _ => {}
         }
