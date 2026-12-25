@@ -52,10 +52,12 @@ fn from_web(runtime: &Runtime<App>) -> Vec<String> {
     fetches.collect()
 }
 
-/// The pictures that are named `words`: where each is and how large.
+/// The pictures that are named `words`: where each is and how large. A cell has the name of the
+/// picture in it, and is none.
 fn drawn(runtime: &Runtime<App>, words: &str) -> Vec<[f32; 4]> {
     let all = runtime.elements().into_iter();
-    let named = all.filter(|one| one.accessible_name.as_deref() == Some(words));
+    let pictures = all.filter(|one| matches!(one.role, "button" | "link"));
+    let named = pictures.filter(|one| one.accessible_name.as_deref() == Some(words));
     named.map(|one| one.rect).collect()
 }
 

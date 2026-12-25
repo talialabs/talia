@@ -472,7 +472,7 @@ mod tests {
             let read = Parser::new_ext(&clean, options());
             let words: String = read
                 .filter_map(|event| match event {
-                    Event::Text(words) | Event::Code(words) => Some(words.into_string()),
+                    Event::Text(words) | Event::Code(words) => Some(words.into_owned()),
                     _ => None,
                 })
                 .collect();

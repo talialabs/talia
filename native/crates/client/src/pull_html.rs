@@ -743,7 +743,7 @@ mod tests {
             // Markdown in a cell, a table in one, and a link that its cell does not end.
             (
                 "<table><tr><th>\n\n**one**\ntwo\n\n</th><th><table><tr><td>in</td><td>side</td>\
-                 </tr></table></th><th><a href=\"b\">three</th></tr></table>",
+                 </tr></table></th><th><a href=\"b\">three</th></tr></table></a>",
                 "| **one** two | in\u{2003}\\|\u{2003}side | [three](b) |\n|---|---|---|\n\n",
                 false,
             ),
