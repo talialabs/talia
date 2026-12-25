@@ -5111,7 +5111,7 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
 
 `rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
-use too): one that runs, is held, or is the latest and was stopped or had something in it stopped. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+use too): one that runs, is held, or is the latest and a stop was asked for in it (refurnish's `interruptedRunIds`). What is before goes through `turn_fold::rows`, what is after through the segments, so such a
 turn has the same rows with the setting and without (a test compares the running ones over the web
 app's recorded threads). So after Stop every step stays in sight, also the one that was
 cut off, until a newer turn begins; a turn that failed or came to a limit folds at once. A turn that was cancelled before it started counts as held only while
@@ -5120,11 +5120,15 @@ no later one has started.
 What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
 every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
 that failed; the line of a turn that failed or came to a limit is the grey "Worked for" of any other, for
-its error says the rest; the line says "You stopped after" where the user stopped the turn, and its own
-row goes (refurnish), while "Run interrupted" for any other reason stands after the last words; a turn that a
+its error says the rest; the line says "You stopped after" only where an item of the turn says "Stopped by
+user" (refurnish's `userStoppedRuns`), whose own row shows only when the turn is opened, while "Run interrupted"
+for any other reason stands after the last words; what the server says of itself (`Kind::Notice`, as after a
+restart of it, which leaves the run cancelled without a stop) is of no turn: it keeps its row and adds no
+time; a turn that a
 subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
-is only an answer has no line; a turn in which something was stopped says "You stopped after" even if it
-went on to its end; more than three subagents are cut to three with the rest behind a press.
+is only an answer has no line; more than three subagents are cut to three with the rest behind a press.
+
+`turn_ends.mjs` compares these ends with refurnish's.
 
 `timeline::meta_last` then puts the buttons and the time of an answer (`Row::Meta`) under what followed
 its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or

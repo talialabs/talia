@@ -189,13 +189,13 @@ fn only_finished_turns_change_with_the_setting() {
     ] {
         assert_eq!(says(&runtime, words), times, "{words}");
     }
-    // The error keeps its row. That the user stopped a turn is only on its line.
+    // The error keeps its row. That the user stopped a turn is only on its closed line.
     let has = |runtime: &Runtime<App>, key: &str| rows(runtime).iter().any(|row| row == key);
     assert!(has(&runtime, "broke") && !has(&runtime, "send"));
     assert!(!has(&runtime, "stop"));
     runtime.click("turn-fold:r2/fold");
     settle(&mut runtime);
-    assert!(!has(&runtime, "stop") && has(&runtime, "draw"));
+    assert!(has(&runtime, "stop") && has(&runtime, "draw"));
     keep(&mut runtime, "oneFoldPerTurn", false);
     assert_eq!(running(&runtime), on);
     assert_eq!(says(&runtime, "Stopped at"), 0);
