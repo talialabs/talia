@@ -37,10 +37,11 @@ impl App {
             Section::Settled => Some(Part::Settled),
             Section::Working | Section::Unlisted => None,
         };
-        { self.one_list(main).into_iter() }
+        let all = self.one_list(main);
+        { all.iter() }
             .filter(|it| it.group.as_deref() == Some(group))
             .filter(|it| part_of(it.row.section, it.pinned) == Some(part))
-            .map(|it| (it.server, it.row))
+            .map(|it| (Arc::clone(&it.server), Arc::clone(&it.row)))
             .collect()
     }
 

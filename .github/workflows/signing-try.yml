@@ -10,6 +10,10 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
 jobs:
   tests:
     runs-on: ubuntu-24.04

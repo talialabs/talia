@@ -583,6 +583,7 @@ impl Main {
     }
 
     pub(super) fn follow_tab(&mut self) {
+        self.drop_file_head();
         let shown = self.shown_tab().map(|tab| tab.content.clone());
         match shown {
             // A press in the conversation can have opened something in another pane, which has the

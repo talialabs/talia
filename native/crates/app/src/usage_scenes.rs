@@ -2,10 +2,11 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::usage::{self, Provider, SUMMARY, iso};
+use talia_native_client::usage::{self, Provider, SUMMARY, iso, pools};
 use talia_native_client::{Action, Event};
 
-use crate::app::usage::{Breakdown, Metric};
+use crate::app::usage::{Breakdown, Metric, Pointer};
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main, Server};
 use crate::scenes::NOW;
 use crate::settings_scenes;
@@ -139,6 +140,18 @@ pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
     }
 }
 
+/// The pointer over the chart: what the column came to stands beside it.
+pub fn pointed(app: &mut App) {
+    page(app, false, Metric::Cost, Breakdown::Model);
+    if let Some(main) = app.main_mut() {
+        main.usage.hovered = Some(20);
+        main.usage.pointer = Pointer {
+            at: [400.0, 60.0],
+            width: 600.0,
+        };
+    }
+}
+
 fn window(id: &str, kind: &str, label: &str, used: u8, minutes: i64, length: u32) -> Value {
     json!({"id": id, "kind": kind, "label": label, "usedPercent": used,
         "resetsAt": iso(NOW + minutes * 60_000), "windowDurationMins": length})
@@ -203,6 +216,31 @@ pub fn limits(app: &mut App, dark: bool) {
         main.open_usage(NOW);
         session(main);
         answer(main, summary());
+    }
+}
+
+/// The pop-up of one login's part of a bar, as a press opens it.
+pub fn part(app: &mut App, dark: bool) {
+    limits(app, dark);
+    if let Some(main) = app.main_mut() {
+        let config = main.server_config().value();
+        let place = pools::Place {
+            id: "",
+            label: "",
+            config,
+        };
+        let found = pools::read(&[place], &[], NOW).pools.into_iter().next();
+        let part = found.and_then(|pool| {
+            let window = pool.windows.into_iter().next()?;
+            let columns = window.columns.into_iter();
+            let mut login = columns.filter_map(|column| match column {
+                pools::Column::Segment(one) => Some(one.login),
+                _ => None,
+            });
+            let login = login.next_back()?;
+            Some(part_of(&pool.driver, &window.key, &login))
+        });
+        main.press_segment(&part.unwrap_or_default());
     }
 }
 

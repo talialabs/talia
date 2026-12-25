@@ -675,7 +675,7 @@ impl Main {
     fn limit_folds(&self) -> String {
         let environment = self.server_config().value()["environment"]["environmentId"].as_str();
         let environment = environment.unwrap_or(&self.origin);
-        let instance = self.selection().map(|one| one.instance_id.clone());
+        let instance = self.usage_account().map(|(one, _)| one.to_owned());
         let of = serde_json::json!([environment, instance]);
         format!("thread-details:collapsed-limits:{of}")
     }

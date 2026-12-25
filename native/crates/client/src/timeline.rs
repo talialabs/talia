@@ -106,6 +106,11 @@ pub enum Row {
         /// Its work stands under this line ([`turn_fold`]).
         history: Option<turn_fold::History>,
     },
+    /// A turn runs and nothing at its end says so.
+    Thinking {
+        /// It waits for the subagents at its end.
+        on_subagents: bool,
+    },
 }
 
 /// One picture of [`Row::Viewed`].
@@ -172,6 +177,7 @@ impl Row {
             | Self::More { key, .. }
             | Self::Viewed { key, .. } => key,
             Self::Working { .. } => "working",
+            Self::Thinking { .. } => "thinking",
         }
     }
 }
@@ -206,6 +212,65 @@ fn compacting(thread: &ThreadView, run: &str) -> bool {
         }
     }
     asked
+}
+
+/// Whether nothing at the end of the running turn `run` shows that it goes on: no reply that is
+/// being written, no step under way, and no step that went well last (`hasActivityRow`).
+fn is_silent(rows: &[Row], run: &str) -> bool {
+    let of_run = |row: &Row| match row {
+        Row::Item(item) if item.run.as_deref() == Some(run) => Some(Arc::clone(item)),
+        _ => None,
+    };
+    let mut items = rows.iter().rev().filter_map(of_run).filter(|item| {
+        // A thought of which nothing is known has no line.
+        !matches!(&item.kind, Kind::Reasoning { text, streaming }
+            if text.trim().is_empty() && !streaming)
+    });
+    let under_way = |item: &Item| match item.kind {
+        Kind::Reasoning { streaming, .. } => streaming || item.status == Status::Running,
+        Kind::Tool(_) => item.status == Status::Running,
+        _ => false,
+    };
+    let Some(last) = items.next() else {
+        return true;
+    };
+    let goes_on = match &last.kind {
+        Kind::Assistant { streaming, .. } => *streaming,
+        Kind::Tool(tool) if tool.declined => false,
+        _ => is_step(&last) && last.status == Status::Done && !work::failed(&last),
+    };
+    !goes_on && !under_way(&last) && !items.any(|item| under_way(&item))
+}
+
+/// Whether subagents at work are the last thing of the turn `run`, but for the replies with which
+/// it began to wait for them (`runningSubagentsAtRunTail`). Work that is hidden counts too.
+fn waits_on_subagents(thread: &ThreadView, run: &str) -> bool {
+    let items = without_delegation_rows(thread.items.to_vec());
+    { items.iter().rev() }
+        .take_while(|item| {
+            item.run.as_deref() == Some(run)
+                && match item.kind {
+                    Kind::Assistant { streaming, .. } => !streaming,
+                    Kind::Agent(_) => true,
+                    _ => false,
+                }
+        })
+        .any(|item| matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+}
+
+/// Whether the run was only asked to compact the context, and has (`compactionOnlyRunFinished`).
+fn has_only_compacted(thread: &ThreadView, run: &str) -> bool {
+    let mut items = { thread.items.iter() }.filter(|item| item.run.as_deref() == Some(run));
+    let compacted =
+        |item: &Arc<Item>| matches!(item.kind, Kind::Compaction { running, .. } if !running);
+    items.clone().any(compacted)
+        && items.all(|item| match &item.kind {
+            Kind::Compaction { .. } => true,
+            Kind::User {
+                text, attachments, ..
+            } => compact::is_command(text, !attachments.is_empty()),
+            _ => false,
+        })
 }
 
 /// `open` holds the keys of the folds the user has opened; `asks` is whether the server lists the
@@ -516,6 +581,7 @@ pub fn rows_folded(
     let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
     // Work of the running turn that stands under its line, apart from the rows until the end.
     let mut under = Vec::new();
+    let mut thinking = None;
     if let Some(run) = worked {
         let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -533,11 +599,21 @@ pub fn rows_folded(
         let at = window.as_ref().map(|window| window.at).or(at);
         let paused = paused_since(thread, asks);
         let compacting = compacting(thread, &run.id);
+        let preview = (calls == Calls::Zen)
+            .then(|| preview_line(thread, &run.id))
+            .flatten();
+        // "Zen" says on the line itself what is being thought.
+        let silent = preview.is_none() && { window.as_ref() }
+            .map_or_else(|| is_silent(&rows, &run.id), |own| own.thinking);
+        let moves = paused.is_none() && !compacting && !run.ended;
+        if silent && moves && !has_only_compacted(thread, &run.id) {
+            thinking = Some(Row::Thinking {
+                on_subagents: waits_on_subagents(thread, &run.id),
+            });
+        }
         let history = window.map(|window| {
             under = window.rows;
-            if window.thinking && paused.is_none() && !compacting {
-                under.push(turn_fold::thinking(&run.id));
-            }
+            under.extend(thinking.take());
             let trouble = turn_fold::waits(thread, asks).or(window.history.trouble);
             turn_fold::History {
                 trouble,
@@ -548,9 +624,7 @@ pub fn rows_folded(
             at.unwrap_or(rows.len()),
             Row::Working {
                 history,
-                preview: (calls == Calls::Zen)
-                    .then(|| preview_line(thread, &run.id))
-                    .flatten(),
+                preview,
                 since: run.started,
                 paused,
                 compacting,
@@ -583,6 +657,7 @@ pub fn rows_folded(
     {
         rows.splice(at + 1..at + 1, under);
     }
+    rows.extend(thinking);
     rows.extend(unread.into_iter().map(Row::Item));
     rows
 }
@@ -1076,6 +1151,7 @@ mod tests {
                     stop_asked: false,
                     limited: false,
                     retry_preparation: false,
+                    ended: false,
                 })
                 .collect(),
             older: Older::None,
@@ -1269,7 +1345,14 @@ mod tests {
         thread = self::thread(thread.items[..4].to_vec(), &[("a", RunStatus::Running)]);
         assert_eq!(
             shown(&thread, &[]),
-            ["ask", "working", "first words", "tool", "answer"]
+            [
+                "ask",
+                "working",
+                "first words",
+                "tool",
+                "answer",
+                "thinking"
+            ]
         );
     }
 
@@ -1282,7 +1365,7 @@ mod tests {
         let next = thread(items, &[stopped, ("b", RunStatus::Running)]);
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 2s", "working"]
+            ["ask", "You stopped after 2s", "working", "thinking"]
         );
     }
 
@@ -1307,7 +1390,7 @@ mod tests {
             .collect();
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 2s", "working"]
+            ["ask", "You stopped after 2s", "working", "thinking"]
         );
     }
 
@@ -1791,6 +1874,66 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_says_that_it_thinks_while_nothing_at_its_end_moves() {
+        let step = |id: &str, status| {
+            let mut step = Item::clone(&tool(id, "a"));
+            step.status = status;
+            Arc::new(step)
+        };
+        let writes = item(
+            "writes",
+            "a",
+            Kind::Assistant {
+                text: "so".into(),
+                streaming: true,
+            },
+        );
+        // `Some(true)`: it waits for its subagents.
+        let says = |after: Vec<Arc<Item>>, ended: bool| {
+            let items = [vec![user("ask", "a")], after].concat();
+            let mut view = thread(items, &[("a", RunStatus::Running)]);
+            let runs = view.runs.iter().cloned();
+            view.runs = runs.map(|run| RunTimes { ended, ..run }).collect();
+            match rows(&view, &HashSet::new(), false).last() {
+                Some(Row::Thinking { on_subagents }) => Some(*on_subagents),
+                _ => None,
+            }
+        };
+        assert_eq!(says(vec![], false), Some(false));
+        assert_eq!(says(vec![answer("said", "a")], false), Some(false));
+        assert_eq!(says(vec![step("no", Status::Failed)], false), Some(false));
+        let helped = vec![agent("one", State::Running), answer("said", "a")];
+        assert_eq!(says(helped, false), Some(true));
+        let helped = vec![agent("one", State::Completed)];
+        assert_eq!(says(helped, false), Some(false));
+        // Something moves, the user is waited for, or the provider is done.
+        assert_eq!(says(vec![writes], false), None);
+        assert_eq!(says(vec![step("runs", Status::Running)], false), None);
+        assert_eq!(says(vec![step("ran", Status::Done)], false), None);
+        let background = vec![step("runs", Status::Running), answer("said", "a")];
+        assert_eq!(says(background, false), None);
+        assert_eq!(says(vec![approval("may", "a", true, 300)], false), None);
+        assert_eq!(says(vec![answer("said", "a")], true), None);
+    }
+
+    #[test]
+    fn a_turn_with_hidden_work_after_its_subagents_does_not_wait_for_them() {
+        let says = |after: Vec<Arc<Item>>, calls| {
+            let items = [vec![user("ask", "a"), agent("one", State::Running)], after].concat();
+            let view = thread(items, &[("a", RunStatus::Running)]);
+            let rows = rows_shown(&view, &HashSet::new(), false, &HashSet::new(), calls);
+            match rows.last() {
+                Some(Row::Thinking { on_subagents }) => Some(*on_subagents),
+                _ => None,
+            }
+        };
+        let ran = || vec![tool("ran", "a")];
+        assert_eq!(says(ran(), Calls::HideSuccessful), Some(false));
+        assert_eq!(says(vec![], Calls::HideSuccessful), Some(true));
+        assert_eq!(says(vec![], Calls::Zen), Some(true));
+    }
+
+    #[test]
     fn a_long_list_of_subagents_is_cut_with_the_working_ones_first() {
         let items = vec![
             user("ask", "a"),
@@ -1803,12 +1946,14 @@ mod tests {
         let running = thread(items.clone(), &[("a", RunStatus::Running)]);
         assert_eq!(
             shown(&running, &[]),
-            ["ask", "working", "one", "two", "four", "five", "agents:a"]
+            [
+                "ask", "working", "one", "two", "four", "five", "agents:a", "thinking"
+            ]
         );
         assert_eq!(
             shown(&running, &["agents:a"]),
             [
-                "ask", "working", "one", "two", "three", "four", "five", "agents:a"
+                "ask", "working", "one", "two", "three", "four", "five", "agents:a", "thinking"
             ]
         );
         // Once the turn is over a large batch goes under its fold, but for what failed.
@@ -1861,7 +2006,7 @@ mod tests {
         let shown = |calls| {
             let rows = rows_shown(&held, &HashSet::new(), false, &HashSet::new(), calls);
             (rows.iter())
-                .filter(|row| !matches!(row, Row::Working { .. }))
+                .filter(|row| !matches!(row, Row::Working { .. } | Row::Thinking { .. }))
                 .count()
         };
         assert!(shown(Calls::All) > 0);

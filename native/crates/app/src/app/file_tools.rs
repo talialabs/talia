@@ -95,15 +95,6 @@ pub enum Picture {
     Failed,
 }
 
-/// Which picture a zoom is of.
-#[derive(Clone)]
-pub enum Zoomed {
-    /// A file of the panel, by its path.
-    File(String),
-    /// The one over the window.
-    Viewer,
-}
-
 pub struct Shown {
     pub pixels: Pixels,
     /// Its frames, when it moves.
@@ -135,12 +126,6 @@ impl Shown {
     #[must_use]
     pub fn moving_or_still(&self) -> &Pixels {
         moving::shown(self.moving.as_ref(), &self.pixels)
-    }
-
-    /// Whether it is larger than the room there is.
-    #[must_use]
-    pub fn overflows(&self) -> bool {
-        self.zoom.is_some_and(|zoom| zoom > self.fit())
     }
 
     fn fit(&self) -> f32 {
@@ -328,33 +313,29 @@ impl Main {
         self.file_tools.pictures.get(&(cwd, path.to_owned()))
     }
 
-    fn shown_picture(&mut self, of: &Zoomed) -> Option<&mut Shown> {
-        let path = match of {
-            Zoomed::File(path) => path,
-            Zoomed::Viewer => return self.viewed_shown(),
-        };
+    fn shown_picture(&mut self, path: &str) -> Option<&mut Shown> {
         let cwd = self.thread_row()?.cwd.clone();
-        match self.file_tools.pictures.get_mut(&(cwd, path.clone()))? {
+        match self.file_tools.pictures.get_mut(&(cwd, path.to_owned()))? {
             Picture::Ready(shown) => Some(shown),
             _ => None,
         }
     }
 
-    pub fn zoom_picture(&mut self, of: &Zoomed, factor: f32) {
-        if let Some(shown) = self.shown_picture(of) {
+    pub fn zoom_picture(&mut self, path: &str, factor: f32) {
+        if let Some(shown) = self.shown_picture(path) {
             shown.change(factor);
         }
     }
 
     /// None fits it, 1 is its own size.
-    pub fn set_picture_zoom(&mut self, of: &Zoomed, zoom: Option<f32>) {
-        if let Some(shown) = self.shown_picture(of) {
+    pub fn set_picture_zoom(&mut self, path: &str, zoom: Option<f32>) {
+        if let Some(shown) = self.shown_picture(path) {
             shown.zoom = zoom;
         }
     }
 
-    pub(crate) fn picture_area(&mut self, of: &Zoomed, width: f32, height: f32) {
-        if let Some(shown) = self.shown_picture(of) {
+    pub(crate) fn picture_area(&mut self, path: &str, width: f32, height: f32) {
+        if let Some(shown) = self.shown_picture(path) {
             shown.area = (width, height);
         }
     }

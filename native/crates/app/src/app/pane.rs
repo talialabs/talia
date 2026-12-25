@@ -900,6 +900,7 @@ impl Main {
         self.rewind.confirm = None;
         self.commits.menu = false;
         self.commits.editors_open = false;
+        self.close_file_head();
         self.disarm_pulls();
         self.threads.menu = None;
         // Nor are a card's dialog and lists, and what is typed into a dialog is not kept unseen.

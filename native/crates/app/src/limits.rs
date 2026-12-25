@@ -230,7 +230,7 @@ fn access(look: &Look, main: &Main) -> El {
                 if asks {
                     open_limits(app);
                 } else if let Some(main) = app.main_mut()
-                    && let Some(instance) = main.selection().map(|one| one.instance_id.clone())
+                    && let Some(instance) = main.usage_account().map(|(one, _)| one.to_owned())
                 {
                     main.open_settings(Page::Providers);
                     main.show_provider(&instance);
@@ -242,7 +242,7 @@ fn access(look: &Look, main: &Main) -> El {
 }
 
 /// The usage page with the limits shown, as a press on a row of the card opens it.
-fn open_limits(app: &mut App) {
+pub(crate) fn open_limits(app: &mut App) {
     let now = app.time();
     if let Some(main) = app.main_mut() {
         main.open_usage(now);
@@ -277,6 +277,9 @@ fn ink(look: &Look, tone: Tone) -> Color {
     }
 }
 
+/// The share in the low-usage notice, which opens the limits of every account.
+pub(crate) const SHARE: &str = "low-share";
+
 /// "Claude usage low", above the message field, with a way over to another provider.
 pub fn notice(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let low: Low = main.low_limit(now)?;
@@ -288,6 +291,30 @@ pub fn notice(look: &Look, main: &Main, now: Millis) -> Option<El> {
         limits::runs_out_in(&low.window, now),
     ];
     let detail: Vec<String> = detail.into_iter().flatten().collect();
+    let badge = row()
+        .px(8.0)
+        .py(2.0)
+        .radius(6.0)
+        .fill(look.waiting.alpha(0.12))
+        .help(detail.join("\n"))
+        .child(text(share.as_str()).font(TINY_MEDIUM).color(look.waiting));
+    // A press on the share shows the limits of every account.
+    let badge = if main.limits_known() {
+        badge
+            .key(crate::pane_view::way_back(main, SHARE))
+            .role("button")
+            .focusable(true)
+            .label(format!("{share}, show usage limits"))
+            .expanded(main.low_open())
+            .hover_fill(look.waiting.alpha(0.2))
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_low();
+                }
+            })
+    } else {
+        badge
+    };
     let other = main.switch_target().map(|account| {
         let name = if account.name.is_empty() {
             limits::driver_name(&account.driver).to_owned()
@@ -341,19 +368,10 @@ pub fn notice(look: &Look, main: &Main, now: Millis) -> Option<El> {
             .child(
                 text(format!("{provider} usage low"))
                     .font(TINY_MEDIUM)
-                    .color(look.title)
+                    .color(look.waiting)
                     .truncate(),
             )
-            .child(
-                text(share)
-                    .font(TINY_MEDIUM)
-                    .color(look.waiting)
-                    .px(8.0)
-                    .py(2.0)
-                    .radius(6.0)
-                    .fill(look.waiting.alpha(0.12))
-                    .help(detail.join("\n")),
-            )
+            .child(badge)
             .child(el().grow(1.0))
             .children(other)
             .child(dismiss),

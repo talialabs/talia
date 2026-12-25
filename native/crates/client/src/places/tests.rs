@@ -122,6 +122,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         hide_clear: true,
         secret: false,
         fork: false,
+        limits: false,
         clear: false,
         models: &[],
         side: None,
@@ -246,6 +247,26 @@ fn fork_is_offered_only_where_the_last_answer_can_be_forked_from() {
     assert_eq!(
         labels(&rows(&slash("/fork"), &offered)),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_limits_stand_among_the_providers_commands_where_it_says_any() {
+    let abilities =
+        abilities(&json!({"slashCommands": [{"name": "usage-limits"}, {"name": "init"}]}));
+    let slash = |text: &str| trigger::detect(text, text.len()).expect("a trigger");
+    let mut offered = offer(&abilities, &[], true);
+    offered.limits = true;
+    let found = rows(&slash("/"), &offered);
+    assert_eq!(
+        labels(&found),
+        ["talia:/model", "Claude:/init", "Claude:/usage-limits"]
+    );
+    assert_eq!(found[2].pick, Pick::Limits);
+    assert_eq!(found[2].description, "Show this provider's usage limits");
+    assert_eq!(
+        apply("/usage", &slash("/usage"), &Pick::Limits),
+        (String::new(), 0)
     );
 }
 

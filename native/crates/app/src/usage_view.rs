@@ -41,6 +41,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
     let mut layer = Vec::new();
     let together = app.usage_together();
     let header = header(look, main, &together, window.0 - 2.0 * x, &mut layer);
+    let parts = body(app, look, main, &together, wide, &mut layer);
     let details = (main.usage.metric != Metric::Limits)
         .then_some(together.totals.as_ref())
         .flatten()
@@ -78,7 +79,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                         .pt(22.0)
                         .pb(32.0)
                         .gap(20.0)
-                        .children(body(app, look, main, &together, wide)),
+                        .children(parts),
                 ),
         )
         .children(layer)
@@ -528,7 +529,14 @@ fn skeleton(look: &Look) -> El {
         .child(el().w_full().h(160.0).radius(8.0).fill(look.hover))
 }
 
-fn body(app: &App, look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
+fn body(
+    app: &App,
+    look: &Look,
+    main: &Main,
+    together: &Together,
+    wide: bool,
+    layer: &mut Vec<El>,
+) -> Vec<El> {
     let asks = app.usage_asks_together();
     if !asks.is_empty() {
         return vec![access(app, look, &asks)];
@@ -542,7 +550,7 @@ fn body(app: &App, look: &Look, main: &Main, together: &Together, wide: bool) ->
         return vec![notice(look, "No environment selected", words, None)];
     }
     if main.usage.metric == Metric::Limits {
-        return usage_limits_view::body(app, look, main, wide)
+        return usage_limits_view::body(app, look, main, wide, layer)
             .unwrap_or_else(|| vec![skeleton(look)]);
     }
     let retry = || {
@@ -996,7 +1004,7 @@ fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
             data,
             &providers,
             metric,
-            main.usage.hovered,
+            { main.usage.hovered }.map(|at| (at, main.usage.pointer)),
         ));
     let top = if wide {
         row()
@@ -1089,6 +1097,12 @@ pub(crate) fn share_bar(
                 .h_full()
                 .radius(2.0)
                 .fill(ink(part))
+                .help(format!(
+                    "{}\n{}\n{}",
+                    part.label,
+                    written(metric, part.value),
+                    usage::percent(part.value / total)
+                ))
         }));
     let legend = row()
         .flex_wrap()

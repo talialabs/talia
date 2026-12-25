@@ -15,7 +15,7 @@ use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
 use crate::{
-    composer, drag_view, file_tools_view, icons, new_thread, pages_view, pane_view,
+    composer, drag_view, file_icons, file_tools_view, icons, new_thread, pages_view, pane_view,
     project_setup_view, strip_view, surfaces,
 };
 
@@ -139,13 +139,18 @@ pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
                 Surface::Browser(id) => look.icons.site(&main.browser_tab(id)?.url),
                 _ => None,
             });
-            match site {
-                Some(picture) => el()
+            let kind = held.as_ref().and_then(|held| match &held.surface {
+                Surface::File(path) => file_icons::of_path(path, look.kit.dark),
+                _ => None,
+            });
+            match (site, kind) {
+                (Some(picture), _) => el()
                     .key("site-icon")
                     .size(14.0, 14.0)
                     .radius(3.0)
                     .pixels_fit(&picture, SurfaceFit::Fit),
-                None => el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted))),
+                (None, Some(kind)) => kind,
+                (None, None) => el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted))),
             }
         }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),

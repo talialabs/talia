@@ -241,7 +241,10 @@ impl Main {
                 Some(media_reference::file(&full, cwd.as_deref()))
             }
             Origin::Hosted { address, .. } => address.clone().map(Reference::Url),
-            Origin::Output { .. } | Origin::Attachment(_) | Origin::Draft(_) => None,
+            Origin::Output { .. }
+            | Origin::Attachment(_)
+            | Origin::Draft(_)
+            | Origin::Diagram { .. } => None,
         };
         let mut entries = Vec::new();
         let mut add = |words: &str, act| entries.push((words.to_owned(), act));
