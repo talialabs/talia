@@ -79,6 +79,7 @@ fn world(said: &Value) -> World {
                 pin_key: text(&row["pinKey"]),
                 active_key: text(&row["activeKey"]),
                 writable: row["writable"] == true,
+                grouping: true,
                 listed: row["listed"].as_str().map(section),
             };
             (id.clone(), row)

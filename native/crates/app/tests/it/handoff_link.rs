@@ -46,6 +46,21 @@ fn two_servers() -> Runtime<App> {
     runtime
 }
 
+/// The question about a thread of another server lies over the window, which stays as it is.
+#[test]
+fn a_move_from_another_server_is_asked_about_without_going_there() {
+    let mut runtime = two_servers();
+    let here = main_of(&runtime).environment.clone();
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let thread = far.view.shell.threads[0].id.clone();
+    far.ask_move(&thread);
+    settle(&mut runtime);
+    assert!(runtime.find("handoff-dialog").is_some());
+    press(&mut runtime, "handoff-cancel");
+    assert!(runtime.find("handoff-dialog").is_none());
+    assert_eq!(main_of(&runtime).environment, here);
+}
+
 /// Puts the card on "Far" and picks a project there.
 fn choose_far(runtime: &mut Runtime<App>) -> String {
     let project = runtime.state.scripted_aside("env-far").expect("Far");

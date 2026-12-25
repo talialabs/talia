@@ -9,7 +9,7 @@ use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Fi
 use talia_native_client::settings::Provider;
 
 use crate::agent_sign;
-use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text};
+use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text, is_run};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -124,7 +124,7 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
     }
     // The server runs what these say: Escape leaves them as they were.
     let back: Option<Back> = match (saves, which) {
-        (Saves::Config(config @ ("binaryPath" | "commandPath" | "launchArgs")), _) => {
+        (Saves::Config(config), _) if is_run(config) => {
             Some(Box::new(move |main: &mut Main| main.revert_config(config)))
         }
         (Saves::Arguments, Text::Argument(id)) => {

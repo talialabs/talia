@@ -413,13 +413,18 @@ fn a_large_view_has_its_picture_in_the_middle() {
         });
         pictured(&mut runtime, said);
         in_the_middle(&runtime, said);
-        // At its own size, one larger than the room starts where the room does, so that all of
-        // it can be scrolled to.
+        // At its own size, one larger than the room is seen by its middle, and the rest of it is
+        // moved into sight.
         if width == 2000 {
             click(&mut runtime, "zoom-actual");
             let [x, y, w, h] = rect(&runtime, "picture");
-            let [left, top, ..] = rect(&runtime, "stage-0");
-            assert_eq!([x, y, w, h], [left + 16.0, top + 16.0, 2000.0, 1500.0]);
+            let [left, top, wide, high] = rect(&runtime, "stage-0");
+            assert_eq!([w, h], [2000.0, 1500.0]);
+            let off = [
+                x + w / 2.0 - (left + wide / 2.0),
+                y + h / 2.0 - (top + high / 2.0),
+            ];
+            assert!(off.iter().all(|one| one.abs() <= 1.0), "{off:?}");
         }
     }
 }
@@ -516,7 +521,7 @@ fn a_player_stands_where_the_answer_has_it_also_while_it_is_said() {
 }
 
 #[test]
-fn a_press_on_the_picture_keeps_the_viewer_and_one_beside_it_closes_it() {
+fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     let mut runtime = scene("viewer");
     pictured(&mut runtime, "640 \u{d7} 360");
     let press = |runtime: &mut Runtime<App>, x: f32, y: f32| {
@@ -527,9 +532,11 @@ fn a_press_on_the_picture_keeps_the_viewer_and_one_beside_it_closes_it() {
     let [x, y, w, h] = rect(&runtime, "picture");
     press(&mut runtime, x + w / 2.0, y + h / 2.0);
     assert!(main_of(&runtime).viewer().is_some(), "on the picture");
-    // The empty ground of the stage, left of the picture.
-    let stage = rect(&runtime, &format!("stage-{}", at(&runtime)));
-    assert!(x - stage[0] > 4.0, "there is ground beside it");
-    press(&mut runtime, stage[0] + 2.0, stage[1] + stage[3] / 2.0);
+    let [_, _, closer, _] = rect(&runtime, "picture");
+    assert!((closer - 2.0 * w).abs() <= 1.0, "{closer} from {w}");
+    // Again: it fits as before.
+    press(&mut runtime, x + w / 2.0, y + h / 2.0);
+    assert_eq!(rect(&runtime, "picture"), [x, y, w, h]);
+    press(&mut runtime, 4.0, y + h / 2.0);
     assert!(main_of(&runtime).viewer().is_none(), "beside the picture");
 }

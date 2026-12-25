@@ -2,6 +2,8 @@
 //! a time over the window, and those an answer names, which are shown in it (`ExpandedImageDialog`,
 //! `ChatMarkdownMedia`): the state, and what changes it.
 
+mod closer;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,6 +20,8 @@ use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
 use super::{Main, PaneId};
+
+pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
 
 /// The pixels of a tile of the strip.
 const THUMBNAIL: (u32, u32) = (112, 72);
@@ -42,6 +46,8 @@ pub enum Origin {
         address: Option<String>,
         bytes: Arc<[u8]>,
     },
+    /// A diagram of a text, by its source: drawn anew at every size. The file is what is saved.
+    Diagram { source: String, file: Arc<[u8]> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +91,8 @@ pub struct Open {
     pub entries: Vec<Entry>,
     pub at: usize,
     pub tiles: Vec<Tile>,
+    /// How the shown one is looked at.
+    pub(crate) closer: Closer,
     /// What is being drawn on the shown one.
     pub drawing: Option<Drawing>,
 }
@@ -392,9 +400,45 @@ impl Main {
             entries,
             at,
             tiles,
+            closer: Closer::default(),
             drawing: None,
         });
         self.look_at(at);
+    }
+
+    /// Opens a file of the pane's folder that is a picture (`PreviewImageContent`).
+    pub fn open_file_picture(&mut self, path: &str) {
+        let entry = Entry {
+            name: name_of(path, ""),
+            origin: Origin::Viewed {
+                item: String::new(),
+                path: path.to_owned(),
+            },
+        };
+        self.open_viewer(None, vec![entry], 0);
+    }
+
+    /// Opens a diagram, which is drawn from its source, with the file it is saved as.
+    pub fn open_diagram(&mut self, source: &str, file: &str, size: (u32, u32)) {
+        let file: Arc<[u8]> = file.as_bytes().into();
+        let image = self.cached_image(Arc::clone(&file));
+        let entry = Entry {
+            name: "Mermaid diagram".to_owned(),
+            origin: Origin::Diagram {
+                source: source.to_owned(),
+                file: Arc::clone(&file),
+            },
+        };
+        self.open_viewer(None, vec![entry], 0);
+        let shown = Shown::of(Decoded {
+            natural: size,
+            size: (1, 1),
+            rgba: vec![0; 4],
+        });
+        if let Some(open) = &mut self.viewer.open {
+            open.tiles[0].file = Some(file);
+            open.tiles[0].full = Some(Full { shown, image });
+        }
     }
 
     #[must_use]
@@ -415,6 +459,7 @@ impl Main {
         open.entries[at] = Entry { origin, name };
         open.tiles[at] = Tile::default();
         open.drawing = None;
+        open.closer = Closer::default();
         self.look_at(at);
     }
 
@@ -449,6 +494,9 @@ impl Main {
             }
             open.drawing = None;
         }
+        if at != open.at {
+            open.closer = Closer::default();
+        }
         open.at = at;
         // Only the shown one and its neighbours keep their pixels: they are large.
         for (index, tile) in open.tiles.iter_mut().enumerate() {
@@ -462,6 +510,8 @@ impl Main {
         let wanted: Vec<(usize, Origin)> = (at.saturating_sub(NEAR)..count.min(at + NEAR + 1))
             .filter(|index| !open.tiles[*index].asked)
             .map(|index| (index, open.entries[index].origin.clone()))
+            // Nothing of a diagram is read.
+            .filter(|(_, origin)| !matches!(origin, Origin::Diagram { .. }))
             .collect();
         for (index, origin) in wanted {
             if let Some(tile) = self.tile(number, index) {
@@ -546,13 +596,6 @@ impl Main {
         }
     }
 
-    /// The picture that is shown, for zooming.
-    pub(crate) fn viewed_shown(&mut self) -> Option<&mut Shown> {
-        let open = self.viewer.open.as_mut()?;
-        let tile = open.tiles.get_mut(open.at)?;
-        tile.full.as_mut().map(|full| &mut full.shown)
-    }
-
     /// The bytes of a picture, from wherever it is.
     pub(super) fn picture_file(
         &mut self,
@@ -561,7 +604,9 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
     ) {
         match origin {
-            Origin::Draft(bytes) | Origin::Hosted { bytes, .. } => then(self, Ok(bytes)),
+            Origin::Draft(bytes)
+            | Origin::Hosted { bytes, .. }
+            | Origin::Diagram { file: bytes, .. } => then(self, Ok(bytes)),
             Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
             Origin::Named { source, .. } => self.named_file(beside, &source, then),
             Origin::Viewed { path, .. } => {

@@ -229,9 +229,9 @@ fn line(look: &Look, server: &str, screen: &Main, at: usize, agent: Agent) -> El
     let moves = thread.clone().filter(|_| movable).map(|thread| {
         let server = server.to_owned();
         word(look, format!("{key}:move"), "Move", format!("Move {name}")).on_press(
-            move |app: &mut App, tx: &mut Tx| {
+            move |app: &mut App| {
                 close(app);
-                app.open_there(&server, tx, |main| main.ask_move(&thread));
+                crate::handoff_view::ask(app, &server, &thread);
             },
         )
     });

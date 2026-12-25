@@ -175,24 +175,6 @@ fn trouble(thread: &ThreadView, taken: &[Arc<Item>]) -> Option<Trouble> {
         .then(|| Trouble::TestsFailed(stamp(&thread.stamps, tests).failed_tests))
 }
 
-/// The row under the work of a running turn while nothing of it moves.
-#[must_use]
-pub(super) fn thinking(run: &str) -> Row {
-    Row::Item(Arc::new(Item {
-        id: "thinking".into(),
-        run: Some(run.to_owned()),
-        status: Status::Running,
-        ending: None,
-        started: None,
-        completed: None,
-        kind: Kind::Reasoning {
-            text: String::new(),
-            streaming: true,
-        },
-        message: None,
-    }))
-}
-
 /// What of the running turn's work is opened, by its run.
 #[must_use]
 pub fn history_key(run: &str) -> String {

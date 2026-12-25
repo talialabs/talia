@@ -186,6 +186,8 @@ struct Shown {
     hides: bool,
     /// The patches of a turn that changed a tracked repository; none of another diff.
     sections: Vec<Section>,
+    /// A person opened or closed a file here: the setting speaks only for files that are new.
+    folded: bool,
 }
 
 #[derive(Default)]
@@ -255,6 +257,24 @@ pub struct Open {
     watched: Option<repositories::Watched>,
     /// What the list showed when it was opened; it keeps that while it is open.
     opened_commits: Option<commits::Commits>,
+}
+
+impl Open {
+    /// Opens or closes every file as the setting says now (`diffFilesCollapsed`). What one call
+    /// changed is always open, and what a person folded stays.
+    fn fold_all(&mut self, open: bool) {
+        let shown = { self.shown.as_mut() }.filter(|shown| shown.of.what != What::Call);
+        let Some(shown) = shown.filter(|shown| !shown.folded) else {
+            return;
+        };
+        for (_, file) in &mut shown.hidden {
+            file.open = open;
+        }
+        for (index, file) in shown.files.iter_mut().enumerate() {
+            file.open = open;
+            self.view.set_collapsed(index, !open);
+        }
+    }
 }
 
 /// The branch's commits, as far as the server has answered.
@@ -786,10 +806,13 @@ impl Main {
 
     pub fn toggle_file(&mut self, index: usize) {
         let open = self.diff_mut();
-        let files = open.shown.as_mut().map(|shown| &mut shown.files);
-        let Some(file) = files.and_then(|files| files.get_mut(index)) else {
+        let Some(shown) = open.shown.as_mut() else {
             return;
         };
+        let Some(file) = shown.files.get_mut(index) else {
+            return;
+        };
+        shown.folded = true;
         file.open = !file.open;
         // One that could not be read is tried again when it is opened again.
         file.failed = None;
@@ -804,6 +827,7 @@ impl Main {
         let Some(shown) = &mut diff.shown else {
             return;
         };
+        shown.folded = true;
         let open = !shown.files.iter().all(|file| file.open);
         for (index, file) in shown.files.iter_mut().enumerate() {
             file.open = open;
@@ -907,7 +931,14 @@ impl Main {
         let changed = self.changes.expanded != expanded
             || self.changes.split != split
             || self.changes.spaces_by_default != spaces;
-        self.changes.expanded = expanded;
+        if self.changes.expanded != expanded {
+            self.changes.expanded = expanded;
+            // Also in the diffs that are open, where a person has not said otherwise.
+            for open in self.changes.open.values_mut() {
+                open.fold_all(expanded);
+            }
+            self.every_pane(Self::follow_diff);
+        }
         if self.changes.split != split {
             self.changes.split = split;
             for open in self.changes.open.values_mut() {
@@ -1035,6 +1066,9 @@ impl Main {
             // Read while the tab was behind another one.
             self.draw_diff();
             self.ask_patches();
+        } else {
+            // The setting may have opened files meanwhile.
+            self.ask_patches();
         }
     }
 
@@ -1071,6 +1105,7 @@ impl Main {
                 && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
+        let folded = before.as_ref().is_some_and(|shown| shown.folded);
         let (mut phase, preview, mut files, sections) = match before {
             Some(mut shown) => {
                 shown.sort_out(false, None);
@@ -1126,6 +1161,7 @@ impl Main {
             hidden: Vec::new(),
             hides: false,
             sections,
+            folded,
         });
         self.sort_out_tests();
         self.draw_diff();

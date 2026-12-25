@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{AppHandle, TextEdit, Tx, WakeKey};
+use serde_json::json;
 use talia_native_client::composer_tokens;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::outside::control::{self, Answer, Code};
@@ -136,6 +137,9 @@ pub struct State {
     awaited: Option<Awaited>,
     /// A call whose answer opens something is under way.
     calling: bool,
+    /// A linked thread that is not in the list and is there, with the link's prompt. It is opened
+    /// from the tick: an answer runs in the pane that asked, whatever pane has the thread.
+    found: Option<(String, Option<Linked>)>,
     /// The time of the last wake-up, for what a press on a message of a link stamps.
     now: Millis,
     /// The message that asks about a link, while it stands.
@@ -607,10 +611,13 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let (mut changed, mut awaited_due) = app
         .main_mut()
         .map_or((false, None), |main| main.awaited_tick(now));
-    // A folder opened on a server that has lost the keyboard since comes up there, and takes it.
+    if let Some(main) = app.main_mut() {
+        changed |= main.open_found();
+    }
+    // What is opened on a server that has lost the keyboard since comes up there, and takes it.
     let mut listed = None;
     for (server, main) in app.machines.parked_mut() {
-        if main.awaited_is_listed() {
+        if main.awaited_is_listed() || main.outside.found.is_some() {
             listed = Some(server.to_owned());
             continue;
         }
@@ -621,6 +628,7 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     if let Some(server) = listed {
         app.open_there(&server, tx, |main| {
             main.open_awaited();
+            main.open_found();
         });
         changed = true;
     }
@@ -836,6 +844,7 @@ impl Main {
     pub(super) fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.settings.about_written
+                || self.scheduled.written_there
                 || self.task_editor().is_some()
                 || self.adding_provider().is_some()
                 || self
@@ -1048,14 +1057,41 @@ impl Main {
     }
 
     fn open_linked(&mut self, link: &ThreadLink, prompt: Option<Prompt>) {
-        let mut named = link.threads.iter();
-        let Some(thread) = named.find(|id| self.view.shell.thread(id).is_some()) else {
-            let why = "This thread is not in the list of threads.";
-            self.notify(Notice::error("Could not open the link").text(why));
+        let linked = prompt.map(Linked::of);
+        let here = |id: &&String| self.view.shell.thread(id).is_some() || self.may_be_left_out(id);
+        if let Some(thread) = link.threads.iter().find(here) {
+            self.show_thread(thread.clone(), linked);
             return;
+        }
+        // An archived thread is in no list and opens all the same; a deleted one is said to be gone.
+        let named = link.threads.clone();
+        let asked = json!({"threadIds": named});
+        let call = Call::read("orchestration.getThreadLinkMetadata", asked);
+        self.outside.calling = true;
+        self.call(call, move |main, answer| {
+            main.outside.calling = false;
+            let thread = match answer {
+                Ok(found) => named.into_iter().find(|id| found.get(id).is_some()),
+                // The thread itself says what is wrong.
+                Err(_) => named.into_iter().next(),
+            };
+            match thread {
+                Some(thread) => main.outside.found = Some((thread, linked)),
+                None => {
+                    let why = "This thread is no longer available.";
+                    main.notify(Notice::error("Could not open the link").text(why));
+                }
+            }
+        });
+    }
+
+    /// True when there was one.
+    fn open_found(&mut self) -> bool {
+        let Some((thread, linked)) = self.outside.found.take() else {
+            return false;
         };
-        let thread = thread.clone();
-        self.show_thread(thread, prompt.map(Linked::of));
+        self.show_thread(thread, linked);
+        true
     }
 
     fn show_thread(&mut self, thread: String, prompt: Option<Linked>) {
@@ -1156,7 +1192,12 @@ impl Main {
                 .or_else(|| self.new_draft().map(|draft| &draft.row.title));
             let whose = title
                 .filter(|title| !title.is_empty())
-                .map_or_else(|| "A new thread".to_owned(), |title| format!("“{title}”"));
+                .map(|title| format!("“{title}”"))
+                .unwrap_or_else(|| {
+                    // One that is archived has no title here.
+                    let new = self.new_draft().is_some();
+                    if new { "A new thread" } else { "This thread" }.to_owned()
+                });
             let words = format!("{whose} already has a draft. Replace it with the linked prompt?");
             self.ask_first(
                 "Linked prompt ready",

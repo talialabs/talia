@@ -2,7 +2,7 @@
 
 use crate::app::notices::Notice;
 use crate::app::webhook::{Fields, Hook};
-use rune::{TextEdit, Tx};
+use rune::TextEdit;
 use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
@@ -11,7 +11,6 @@ use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
 
-use super::settings::Page;
 use super::{App, Main};
 
 /// A field of the dialog that is typed in.
@@ -396,7 +395,7 @@ impl App {
     /// The machines of "Runs on" (`connectedEnvironments`): the one that is shown, and every
     /// other one that is connected.
     pub(crate) fn task_machines(&self, main: &Main) -> Vec<TaskMachine> {
-        let shown = self.fronted();
+        let shown = self.shown_server();
         let known = self.machines.known.iter().filter_map(|known| {
             let environment = known.environment_id.as_str();
             let screen = if environment == shown {
@@ -414,22 +413,21 @@ impl App {
         known.collect()
     }
 
-    /// Gives the dialog of a new task to another machine: that machine is shown, with the same
-    /// page and dialog, so that everything it offers and the save are that machine's.
-    pub(crate) fn move_new_task(&mut self, environment: &str, tx: &mut Tx) {
+    /// Gives the dialog of a new task to another machine, so that everything it offers and the save
+    /// are that machine's. The page under it stays.
+    pub(crate) fn move_new_task(&mut self, environment: &str) {
         if self.fronted() == environment {
             return;
         }
         let Some(editor) = self.main_mut().and_then(Main::take_new_task) else {
             return;
         };
-        self.settings_of_machine(environment, Page::Scheduled, tx);
-        let moved = self.fronted() == environment;
-        if let Some(main) = self.main_mut() {
-            if moved {
-                main.give_new_task(editor);
-            } else {
-                main.scheduled.editor = Some(editor);
+        match self.screen_of_mut(environment) {
+            Some(there) => there.give_new_task(editor),
+            None => {
+                if let Some(main) = self.main_mut() {
+                    main.scheduled.editor = Some(editor);
+                }
             }
         }
     }

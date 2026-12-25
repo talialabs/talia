@@ -37,16 +37,17 @@ impl App {
             Section::Settled => Some(Part::Settled),
             Section::Working | Section::Unlisted => None,
         };
-        { self.one_list(main).into_iter() }
+        let all = self.one_list(main);
+        { all.iter() }
             .filter(|it| it.group.as_deref() == Some(group))
             .filter(|it| part_of(it.row.section, it.pinned) == Some(part))
-            .map(|it| (it.server, it.row))
+            .map(|it| (Arc::clone(&it.server), Arc::clone(&it.row)))
             .collect()
     }
 
     /// "Pin group" or "Unpin group", "Settle group" or "Reopen group", and "Wake group".
     pub(crate) fn act_on_group(&mut self, part: Part, group: &str, action: RowAction) {
-        let mut threads = match action {
+        let threads = match action {
             // Also the pinned members the list hides: any of them would keep the group pinned.
             RowAction::Unpin => match self.main() {
                 Some(main) => { self.grouping_rows(main) }
@@ -58,11 +59,17 @@ impl App {
             },
             _ => self.heading_threads(part, group),
         };
-        // Each pin goes to the top of Pinned, so the last thread is pinned first.
-        if action == RowAction::Pin {
-            threads.reverse();
-        }
         self.set_group_menu(None);
+        // Each pin goes to the top of Pinned, so the last thread is pinned first, whichever
+        // server it is of.
+        if action == RowAction::Pin {
+            for (server, row) in threads.iter().rev() {
+                if let Some(main) = self.server_mut(server) {
+                    main.row_action(&row.id, action);
+                }
+            }
+            return;
+        }
         self.on_each(&threads, |main, id| main.row_action(id, action));
     }
 
