@@ -1,0 +1,11 @@
+{
+ "commit": "313a3a42c0bafa86e228ec863259baf14ce2d63f",
+ "base": "336a58c4b7cb4dc9ea1572f186846fe8258f9a2f",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "new_thread::",
+  "draft"
+ ]
+}
