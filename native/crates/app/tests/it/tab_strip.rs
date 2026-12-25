@@ -1,6 +1,6 @@
 //! More tabs than fit into a pane: the row scrolls, and the shown tab and "+" stay in sight.
 
-use rune::{Key, KeyEvent, Mods, Runtime, WheelEvent};
+use rune::{Mods, Runtime, WheelEvent};
 use talia_native::app::App;
 
 use crate::drag::{drag, hold, on, on_tab, order, tab, within};
@@ -83,14 +83,7 @@ fn the_shown_tab_and_the_plus_stay_in_sight() {
     in_sight(&runtime);
     assert_eq!(ends(&runtime), [false, true]);
     for _ in 0..5 {
-        let mods = Mods {
-            ctrl: true,
-            cmd: !cfg!(target_os = "macos"),
-            ..Mods::default()
-        };
-        let key = Key::Tab;
-        runtime.key(KeyEvent { key, mods });
-        settle(&mut runtime);
+        act(&mut runtime, |main| main.step_tab(false));
         in_sight(&runtime);
     }
     assert_eq!(ends(&runtime), [true, true]);

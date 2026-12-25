@@ -587,9 +587,7 @@ impl Main {
     pub fn start_title_rename(&mut self, thread: &str) {
         self.close_title_menu();
         // The field stands in the tab that is shown.
-        if self.pane_of(thread).is_none() {
-            self.open_thread(thread);
-        }
+        self.go_to(thread);
         if let Some(row) = self.listed(thread) {
             self.thread_menu.rename = Some(Rename {
                 thread: thread.to_owned(),

@@ -844,30 +844,26 @@ fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
 fn a_conversation_beside_one_that_fills_the_window_keeps_its_place() {
     let mut runtime = crate::scene("two-servers-turns");
     keyboard_to(&mut runtime, "env-tower");
-    runtime.update(|app, tx| {
-        let main = app.main_mut().expect("the main screen");
-        main.go_to_turn(3);
-        talia_native::navigate_view::show(main, tx);
-    });
+    let end = runtime.state.main().expect("one").current_turn();
+    // Up over the conversation at the right.
+    runtime.wheel(1000.0, 400.0, 6_000.0);
     settle(&mut runtime);
-    let tower = runtime.state.main().expect("one");
-    let (seen, turns) = (&tower.navigate.seen, &tower.navigate.turns);
-    println!(
-        "{seen:?} {turns:?} {:?} {:?}",
-        tower.navigate.size,
-        tower.pane()
-    );
-    println!("{:?}", tower.layout());
-    assert_eq!(tower.current_turn(), Some(3));
+    let left = runtime.state.main().expect("one").current_turn();
+    assert!(left.is_some() && left < end, "{left:?} {end:?}");
     keyboard_to(&mut runtime, "env-desk");
-    runtime.click("panel-toggle");
-    settle(&mut runtime);
+    // Not `click`, which first ends every movement and so goes to the end of what streams.
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        let (x, y) = runtime.find(key).expect("a button");
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    press(&mut runtime, "panel-toggle");
     for _ in 0..2 {
-        runtime.click("panel-fill");
-        settle(&mut runtime);
+        press(&mut runtime, "panel-fill");
     }
     keyboard_to(&mut runtime, "env-tower");
-    assert_eq!(runtime.state.main().expect("one").current_turn(), Some(3));
+    assert_eq!(runtime.state.main().expect("one").current_turn(), left);
 }
 
 /// A menu that is open when the keyboard goes to the other server is not there again when it

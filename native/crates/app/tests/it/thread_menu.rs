@@ -200,8 +200,8 @@ fn the_menu_of_another_tab_acts_on_its_thread() {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     let shown = entries(&runtime);
-    let of_the_tab = ["Split right", "Split down", "Close"];
-    assert_eq!(shown[..3], of_the_tab, "{shown:?}");
+    let of_the_tab = ["Split right", "Split down", "Fill the window", "Close"];
+    assert_eq!(shown[..4], of_the_tab, "{shown:?}");
     assert!(shown.contains(&"Settle thread".to_owned()), "{shown:?}");
     choose(&mut runtime, "Rename thread");
     // Its tab is shown, and the field stands in it.

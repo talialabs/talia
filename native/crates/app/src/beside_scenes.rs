@@ -2,6 +2,7 @@
 
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::layout_prefs::SidePanePlacement;
 use talia_native_client::tabs::Where;
 
 use crate::app::{App, Main, Screen};
@@ -84,13 +85,18 @@ pub(crate) fn taken(app: &mut App) -> Box<Main> {
 /// after "Tower" has its own tabs, so what it opens stays.
 pub(crate) fn both(app: &mut App, scene: impl Fn(&mut App), then: impl Fn(&mut Main)) {
     scene(app);
+    // A window that moves asks again for what it shows, so what is opened goes there at once.
+    let then = |main: &mut Main| {
+        to_tabs(main);
+        main.change_layout(|prefs| prefs.side_pane_placement = SidePanePlacement::NewTab);
+        then(main);
+        main.change_layout(|prefs| prefs.side_pane_placement = SidePanePlacement::default());
+    };
     let mut other = taken(app);
     then(&mut other);
-    to_tabs(&mut other);
     scene(app);
     if let Some(main) = app.main_mut() {
         then(main);
-        to_tabs(main);
     }
     lay_out(app, other, None);
 }

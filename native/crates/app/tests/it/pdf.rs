@@ -683,6 +683,8 @@ fn two_pdfs_beside_each_other_are_searched_scrolled_and_closed_alone() {
     let mut served = served(&made(MANUAL));
     let runtime = &mut served.runtime;
     show(runtime, PROGRAM, patient(), "docs/manual.pdf");
+    // Without the tree beside them a page is too large for all three to be in sight.
+    click(runtime, "file-explorer");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_project_file("docs/tides.pdf", None, false);

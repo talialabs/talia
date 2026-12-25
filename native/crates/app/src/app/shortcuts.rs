@@ -1098,7 +1098,16 @@ impl Main {
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
                 // The tab in front may be of a server that is not there: no key is for another one.
-                list && self.has_focus() && (field || self.page().is_none() || beside())
+                // A new tab of a thread is that thread's: what stands beside it is still there.
+                let own = || {
+                    let placed = matches!(
+                        name,
+                        "rightPanel.toggle" | "rightPanel.toggleMaximized" | "terminal.toggle"
+                    );
+                    placed && self.page() == Some(Page::NewTab) && self.panel_thread().is_some()
+                };
+                let here = field || self.page().is_none() || beside() || own();
+                list && self.has_focus() && here
             }
         }
     }

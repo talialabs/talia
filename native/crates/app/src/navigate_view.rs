@@ -56,6 +56,8 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
             tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
         }
         Scroll::Top(row) => {
+            // Two servers beside each other can have rows of one name.
+            let row = format!("{timeline}/rows/{row}");
             tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
@@ -99,7 +101,8 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
 }
 
 fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {
-    let done = app.main_mut().and_then(|main| main.in_pane(pane, run));
+    let main = app.main_with_mut(pane);
+    let done = main.and_then(|main| main.in_pane(pane, run));
     done.unwrap_or(false)
 }
 

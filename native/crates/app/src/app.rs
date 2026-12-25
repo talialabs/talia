@@ -1747,7 +1747,7 @@ impl Main {
         changed |= self.send_held(tx);
         changed |= self.send_approved(tx);
         self.each_pane(|main| changed |= main.follow_suggestion());
-        self.each_pane(|main| changed |= main.answer_pull_reveal(tx));
+        self.every_pane(|main| changed |= main.answer_pull_reveal(tx));
         changed
     }
 
@@ -1854,7 +1854,7 @@ impl Main {
         });
         self.trial_of_media();
         self.still_sent_tiles();
-        self.each_pane(|main| changed |= main.pull_media_arrived());
+        self.every_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
         changed |= self.registry_tick(now);
         changed |= self.pulls_tick(now);
@@ -2350,7 +2350,7 @@ impl Main {
         self.open_added_project();
         self.open_scratch();
         self.sync_project_setup();
-        self.each_pane(Self::load_linked_issues);
+        self.every_pane(Self::load_linked_issues);
         self.open_fork();
         self.each_pane(|main| {
             main.name_relatives();

@@ -62,6 +62,8 @@ pub struct State {
     /// The key of the pane whose thread went without being asked, until the keyboard is taken
     /// from it.
     left_pane: Option<String>,
+    /// The side that went with a thread the person deleted or archived.
+    closed_side: Option<String>,
     /// That thread was at the front, where a tab of another server is now.
     gone_from_front: bool,
     /// The thread that came in its place, if any, until the person goes to a field.
@@ -846,6 +848,8 @@ impl Main {
         }
         let chat = self.chat(thread);
         self.arrange_with(|_, layout, ids| layout.show_thread(chat, ids));
+        // A page of the thread that was there is watched no more.
+        self.follow_drawn_pages();
     }
 
     /// A new thread takes the place of the one that is shown, unless it is on the screen.
@@ -1049,6 +1053,7 @@ impl Main {
         }
         // The shown one last, so that none of the others is gone to on the way.
         gone.sort_by_key(|(_, row)| self.thread_id() == Some(row.id.as_str()));
+        let was = self.keyboard_key();
         for (tab, row) in gone {
             if !self.is_only_side(&tab) {
                 self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
@@ -1061,6 +1066,8 @@ impl Main {
         if let Some(pane) = taken {
             self.tabs.left_pane = Some(pane);
             self.stay_with_gone();
+        } else if was != self.keyboard_key() {
+            self.tabs.closed_side = Some(was);
         }
     }
 
@@ -1083,6 +1090,12 @@ impl Main {
     /// Takes the keyboard from the pane whose thread has just gone elsewhere, so that neither
     /// letters nor Return reach the one that comes in its place.
     pub(super) fn leave_gone_thread(&mut self, tx: &mut Tx) {
+        // The person deleted or archived it, and goes on in the thread on the other side.
+        if let Some(side) = self.tabs.closed_side.take()
+            && tx.focus_within(&side)
+        {
+            crate::tabs_view::focus(self, tx);
+        }
         let Some(pane) = self.tabs.left_pane.take() else {
             return;
         };

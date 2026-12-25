@@ -610,7 +610,8 @@ fn a_new_thread_that_moves_leaves_the_other_tabs_of_its_server() {
     assert_eq!(words(&runtime), "sound the horn");
     let read = read(&runtime);
     assert!(!read.contains("Choose a thread."), "{read}");
-    assert_eq!(fields(&runtime), 2, "{read}");
+    // Its own, that of the thread on the other side, and that of the pane that was there.
+    assert_eq!(fields(&runtime), 3, "{read}");
     let main = runtime.state.main().expect("the main screen");
     let layout = main.layout().expect("tabs");
     let is_its = |tab: &Tab| tab.content.key() == format!("chat:env-desk:{thread}");
