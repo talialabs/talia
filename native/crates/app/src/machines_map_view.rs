@@ -853,6 +853,7 @@ impl Drawn<'_> {
                 .key(format!("map-stack-more:{}", stack.id))
                 .role("button")
                 .label(format!("and {hidden} more"))
+                .checked(self.chosen(&focus))
                 .focusable(true)
                 .press_on_return()
                 .px(8.0)
@@ -860,7 +861,7 @@ impl Drawn<'_> {
                 .radius(6.0)
                 .border(1.0, look.line)
                 .hover_border(look.muted)
-                .on_press(move |app: &mut App| app.machines.map.chosen = Some(focus.clone()))
+                .on_press(move |app: &mut App| app.show_in_details(Some(focus.clone())))
                 .child(
                     text(format!("and {hidden} more"))
                         .font(FINE)
@@ -951,6 +952,8 @@ fn status_words(phase: Phase, outgoing: &Known, links: usize) -> String {
 struct Lines {
     links: Vec<(String, Vec<[f32; 2]>)>,
     cards: Vec<Rect>,
+    /// Where the names on the links are, by link.
+    badges: HashMap<String, Rect>,
 }
 
 impl Lines {
@@ -965,16 +968,25 @@ impl Lines {
             .map(|one| one.tray.unwrap_or(one.face));
         Self {
             links: links.collect(),
+            badges: { layout.links.iter() }
+                .filter_map(|(id, line)| Some((id.clone(), line.badge?.rect)))
+                .collect(),
             cards: layout.nodes.values().copied().chain(stacks).collect(),
         }
     }
 
-    /// The nearest link the pointer is on, unless it is on a card that lies over it.
-    fn at(&self, x: f32, y: f32) -> Option<&str> {
+    /// The nearest link the pointer is on, unless it is on a card that lies over it. On the name of
+    /// the link that is pointed at it stays that one: the name is mostly beside its line.
+    fn at(&self, x: f32, y: f32, pointed: Option<&Focus>) -> Option<&str> {
         let on = |card: &Rect| {
             (pt(card.x)..pt(card.x + card.width)).contains(&x)
                 && (pt(card.y)..pt(card.y + card.height)).contains(&y)
         };
+        if let Some(Focus::Edge(id)) = pointed
+            && self.badges.get(id).is_some_and(on)
+        {
+            return self.badges.get_key_value(id).map(|(id, _)| id.as_str());
+        }
         if self.cards.iter().any(on) {
             return None;
         }
@@ -1023,6 +1035,7 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         lit: focus.map(|one| around(&graph, &stacks, one)),
     };
     let lines = Rc::new(Lines::new(&layout));
+    let ground = Rc::clone(&lines);
     let scene = el()
         .key("map-scene")
         .absolute(pt(view.x), pt(view.y))
@@ -1031,9 +1044,13 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .origin(0.0, 0.0)
         .scale(pt(view.scale))
         .on_pointer_move_local(move |app: &mut App, at: PointerEvent, _: &mut Tx| {
-            app.point_at_line(lines.at(at.x, at.y));
+            let link = lines.at(at.x, at.y, app.machines.map.pointed.as_ref());
+            app.point_at_line(link);
         })
-        .on_press(|app: &mut App| app.press_line())
+        .on_background_press(move |app: &mut App, tx: &mut Tx| {
+            let link = tx.press_point().and_then(|at| ground.at(at.x, at.y, None));
+            app.press_line(link);
+        })
         .child(drawn.lines())
         .children(drawn.columns())
         .children(drawn.way_names())
@@ -1057,12 +1074,18 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .w_full()
         .h(pt(height))
         .clip_rounded(0.0)
+        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
+            if !on {
+                app.point_at_line(None);
+            }
+        })
         .child(scene);
-    // Asked again when another machine can be asked: the key is new then.
-    let hosts = app.link_hosts(main).join(",");
-    let asks = el()
-        .key(format!("map-asks:{hosts}"))
-        .on_mount(|app: &mut App, _: &mut Tx| app.ask_map_links());
+    // One for each machine that can be asked: it is asked when it can be, and the others are not.
+    let asks = app.link_hosts(main).into_iter().map(|id| {
+        el().key(format!("map-asks:{id}"))
+            .on_mount(move |app: &mut App, _: &mut Tx| app.ask_map_links(&id))
+    });
+    let asks = el().key("map-asks").absolute(0.0, 0.0).children(asks);
     let card = col()
         .key("machines-map")
         .radius(12.0)
@@ -1233,7 +1256,7 @@ fn leads(look: &Look, key: String, to: Focus, named: String, parts: Vec<El>) -> 
         .items_center()
         .radius(6.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.machines.map.chosen = Some(to.clone()))
+        .on_press(move |app: &mut App| app.show_in_details(Some(to.clone())))
         .children(parts)
 }
 
@@ -1474,6 +1497,14 @@ fn link_details(drawn: &Drawn, edge: &Edge) -> El {
     let link: &Link = &edge.link;
     let end = |side: &str, id: &str| {
         let to = Focus::Node(id.to_owned());
+        let name = text(drawn.label(id).to_owned())
+            .font(SMALL_MEDIUM)
+            .color(look.text)
+            .wrap_anywhere();
+        // Its details are these: there is nothing to lead to.
+        if drawn.chosen(&to) {
+            return el().px(4.0).child(name);
+        }
         el().key(format!("map-{side}:{}", edge.id))
             .role("button")
             .label(format!("Show {} on the map", drawn.label(id)))
@@ -1482,13 +1513,8 @@ fn link_details(drawn: &Drawn, edge: &Edge) -> El {
             .px(4.0)
             .radius(4.0)
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| app.machines.map.chosen = Some(to.clone()))
-            .child(
-                text(drawn.label(id).to_owned())
-                    .font(SMALL_MEDIUM)
-                    .color(look.text)
-                    .wrap_anywhere(),
-            )
+            .on_press(move |app: &mut App| app.show_in_details(Some(to.clone())))
+            .child(name)
     };
     let fact = |title: &str, value: El| {
         row()

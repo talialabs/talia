@@ -90,26 +90,28 @@ impl App {
         .collect()
     }
 
-    /// Asks every machine that can be asked for its links. When the map comes up, and when another
-    /// machine can be asked: asking tries every linked machine, too much to do it by the clock.
-    pub(crate) fn ask_map_links(&mut self) {
-        let Some(main) = self.main() else { return };
-        for id in self.link_hosts(main) {
-            if let Some(main) = self.screen_of_mut(&id) {
-                main.ask_links();
-            }
+    /// Asks one machine for its links. When the map comes up with it, and when it can be asked
+    /// again: it tries every machine it is linked to, too much to do it by the clock.
+    pub(crate) fn ask_map_links(&mut self, environment_id: &str) {
+        if let Some(main) = self.screen_of_mut(environment_id) {
+            main.ask_links();
         }
+    }
+
+    /// Shows something in the details, or nothing. The question before a machine is removed is in
+    /// that machine's details: it goes with them.
+    pub(crate) fn show_in_details(&mut self, focus: Option<Focus>) {
+        let asked = self.machines.removing.as_deref().map(node_id);
+        if asked.is_some_and(|id| focus != Some(Focus::Node(id))) {
+            self.ask_to_remove(None);
+        }
+        self.machines.map.chosen = focus;
     }
 
     /// Chooses something on the map. What is chosen already is let go.
     pub fn choose_on_map(&mut self, focus: Focus) {
-        let map = &mut self.machines.map;
-        map.chosen = (map.chosen.as_ref() != Some(&focus)).then_some(focus);
-    }
-
-    /// Its removal is asked about in its details.
-    pub(crate) fn show_on_map(&mut self, environment_id: &str) {
-        self.machines.map.chosen = Some(Focus::Node(node_id(environment_id)));
+        let again = self.machines.map.chosen.as_ref() == Some(&focus);
+        self.show_in_details((!again).then_some(focus));
     }
 
     /// The pointer came onto something on the map, or left it.
@@ -133,10 +135,10 @@ impl App {
     }
 
     /// A press on the ground: on a line it chooses the link, beside it nothing is chosen.
-    pub(crate) fn press_line(&mut self) {
-        match self.machines.map.pointed.clone() {
-            Some(focus @ Focus::Edge(_)) => self.choose_on_map(focus),
-            _ => self.machines.map.chosen = None,
+    pub(crate) fn press_line(&mut self, link: Option<&str>) {
+        match link {
+            Some(id) => self.choose_on_map(Focus::Edge(id.to_owned())),
+            None => self.show_in_details(None),
         }
     }
 

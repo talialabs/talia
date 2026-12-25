@@ -5449,12 +5449,13 @@ coordinates; one `scale` fits the whole to the page. Settings, "Environments" sh
 points on, else the list. The choice of the list is not kept over a start.
 
 - **Asking for links is not free:** a server tries each linked machine when it is asked. So the map
-  asks when it comes up and when another server can be asked (`map-asks:<ids>`, a key that is new
-  then), never by the clock.
+  asks each when it comes up and when that one can be asked again (`map-asks:<id>`, which is there
+  only then), never by the clock.
 - **Links have no elements of their own for the pointer.** The ground of the map hears where the
   pointer is and looks for a line within 7 points (`Lines::at`). What is on a line can also be
   reached by the keyboard: the name on it, or its row in the details of its machines.
 - **The layout is kept** until the graph, the open stacks or the width change: each move of the
   pointer draws the map again.
-- **Removing a machine** chooses it on the map, because its question is in its details.
+- **Removing a machine** chooses it on the map, because its question is in its details. Choosing
+  something else takes the question away.
 - One way per machine is shown: the app keeps one address for each.

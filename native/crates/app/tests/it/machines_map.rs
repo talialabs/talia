@@ -69,6 +69,19 @@ fn removing_a_machine_is_asked_under_the_map() {
 }
 
 #[test]
+fn a_question_about_removal_goes_with_the_machine_it_is_about() {
+    let mut runtime = scene("machines-map-machine");
+    press(&mut runtime, "machine-remove:env-desk");
+    assert!(runtime.state.machines.removing.is_some());
+    press(&mut runtime, "map-node:env:env-attic");
+    assert!(runtime.state.machines.removing.is_none());
+    press(&mut runtime, "map-node:env:env-desk");
+    let all = runtime.elements();
+    let asks = |one: &ElementInfo| !one.exiting && one.path.contains("remove-question");
+    assert!(!all.iter().any(asks));
+}
+
+#[test]
 fn a_stack_opens_and_closes_and_lists_every_machine() {
     let mut runtime = scene("machines-map-stack");
     assert!(says(&runtime, "30 machines · Desk · Auto · 27 reachable"));
@@ -88,7 +101,7 @@ fn a_narrow_page_has_the_list_and_a_wide_one_both() {
     assert_eq!(named(&runtime, "machines-map").len(), 0);
     assert_eq!(named(&runtime, "saved-environments").len(), 1);
 
-    let narrow = scene_in("machines-map", (512.0, 700.0), || scenes::NOW);
+    let narrow = scene_in("machines-map", (500.0, 700.0), || scenes::NOW);
     assert_eq!(named(&narrow, "machines-map").len(), 0);
     assert_eq!(named(&narrow, "environments-as-map").len(), 0);
     assert_eq!(named(&narrow, "saved-environments").len(), 1);

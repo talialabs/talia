@@ -10,6 +10,7 @@ use crate::app::outside::ByHand;
 use crate::app::settings::Page;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
+use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
 use talia_native_client::shell::Section;
@@ -802,7 +803,7 @@ impl App {
         self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
         if let Some(id) = environment_id {
-            self.show_on_map(id);
+            self.show_in_details(Some(Focus::Node(node_id(id))));
         }
     }
 
