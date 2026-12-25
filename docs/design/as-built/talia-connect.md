@@ -41,6 +41,14 @@ its connector runs keeps its tunnel, since Cloudflare does not delete one in use
 and only this question tells it. A link that the service no longer knows closes
 the way in at once; half-hourly it asks again whether that was a mistake.
 
+A tunnel whose settings at Cloudflare lead elsewhere is closed, and then
+registered again (`Linker::mend`): only then does the service compare the
+settings with what they should be and put them right. Its other answer, a tunnel
+on request, hands out the one in its records without a look, so asking for that
+would never end. The service minds only the rule for this machine's name; with
+another rule beside it the tunnel stays closed until somebody removes the rule,
+or the machine is unlinked and linked again.
+
 What it takes care of, each once an error:
 
 - A wish that goes while the service is still at it (linking and repairing can

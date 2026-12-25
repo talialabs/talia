@@ -689,14 +689,18 @@ impl Keeper {
         let state = self.state(&link);
         self.show(course, &link, state.as_ref(), true);
         course.repair.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
-        let asked = self.linker.recover(&link);
+        let drifted = matches!(state, Some(State::Failed(Failure::Elsewhere(_))));
+        let asked = self.linker.mend(&link, drifted);
         let (recovered, wanted) = self.while_wanted(course, true, asked).await;
         if !wanted {
             return Ok(());
         }
         match recovered {
             Ok((link, token)) => {
-                self.files.set_link_and_token(&link, &token)?;
+                match token {
+                    Some(token) => self.files.set_link_and_token(&link, &token)?,
+                    None => self.files.set_link(&link)?,
+                }
                 self.is_new(course);
                 self.lend(&link)?;
                 self.tell(course, Word::Opening, Some(&link.host), None);

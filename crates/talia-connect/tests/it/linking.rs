@@ -261,21 +261,60 @@ pub fn paths(got: &[Got]) -> Vec<&str> {
         .collect()
 }
 
+fn elsewhere() -> State {
+    State::Failed(Failure::Elsewhere("to ssh://127.0.0.1:22".to_owned()))
+}
+
+/// Cloudflare's settings were changed. The service gives out the tunnel of its
+/// records without a look at them, so asking for one would change nothing.
 #[tokio::test]
-async fn a_tunnel_that_leads_elsewhere_is_replaced_with_growing_pauses() {
+async fn a_tunnel_that_leads_elsewhere_is_put_right_by_the_service() {
     let recorded = recorded();
     let mut server = linked(&recorded).await;
     server.has_ids();
-    let elsewhere = || State::Failed(Failure::Elsewhere("to ssh://127.0.0.1:22".to_owned()));
+    let before = server.files.link().unwrap().unwrap().tunnel;
+    let token = || std::fs::read(server.files.tunnel_token()).unwrap();
+    let its_token = token();
+    server.clock.advance(LOOK).await;
 
-    server.service.answers([given("tunnel-2")]);
+    server
+        .service
+        .answers([json!({ "body": { "status": "ready" } })]);
     server.tunnel_is(elsewhere()).await;
-    assert_eq!(paths(&server.service.hears(1).await), ["tunnel"]);
+    let got = server.service.hears(1).await;
+    assert_eq!(paths(&got), ["recovery"]);
+    assert_eq!(got[0].body["tunnelId"], before.id);
+    assert_eq!(got[0].body["origin"]["localHttpPort"], PORT);
+    let tunnel = || server.files.link().unwrap().unwrap().tunnel;
+    soon("it is held anew", || tunnel().since != before.since).await;
+    assert_eq!(tunnel().id, before.id);
+    assert_eq!(token(), its_token);
+    server.tunnel_is(State::Connected).await;
+    server.clock.advance(LOOK).await;
+    server.says("open").await;
+    assert_eq!(server.service.count(), 0);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_tunnel_that_cannot_be_put_right_is_replaced_with_growing_pauses() {
+    let recorded = recorded();
+    let mut server = linked(&recorded).await;
+    server.has_ids();
+    let status = |status: &str| json!({ "body": { "status": status } });
+    let gone = || status("recovery_required");
+
+    server.service.answers([gone(), given("tunnel-2")]);
+    server.tunnel_is(elsewhere()).await;
+    assert_eq!(
+        paths(&server.service.hears(2).await),
+        ["recovery", "tunnel"]
+    );
     let tunnel = |server: &Linked| server.files.link().unwrap().unwrap().tunnel.id;
     soon("the second", || tunnel(&server) == "tunnel-2").await;
 
     // It is not better: the next one comes after two minutes, not at once.
-    server.service.answers([given("tunnel-3")]);
+    server.service.answers([gone(), given("tunnel-3")]);
     server.clock.advance(LOOK).await;
     server.tunnel_is(elsewhere()).await;
     let told = server.says("retrying").await;
@@ -284,13 +323,13 @@ async fn a_tunnel_that_leads_elsewhere_is_replaced_with_growing_pauses() {
     a_moment().await;
     assert_eq!(server.service.count(), 0);
     server.clock.advance(MINUTE).await;
-    server.service.hears(1).await;
+    server.service.hears(2).await;
     soon("the third", || tunnel(&server) == "tunnel-3").await;
 
     // The one after that takes four, unless a tunnel was good for a while.
     server
         .service
-        .answers([json!({ "body": { "status": "ready" } }), given("tunnel-4")]);
+        .answers([status("ready"), gone(), given("tunnel-4")]);
     server.clock.advance(LOOK).await;
     server.tunnel_is(State::Connected).await;
     server.says("open").await;
@@ -299,7 +338,10 @@ async fn a_tunnel_that_leads_elsewhere_is_replaced_with_growing_pauses() {
     assert_eq!(paths(&server.service.hears(1).await), ["recovery"]);
     server.clock.advance(10 * MINUTE).await;
     server.tunnel_is(elsewhere()).await;
-    assert_eq!(paths(&server.service.hears(1).await), ["tunnel"]);
+    assert_eq!(
+        paths(&server.service.hears(2).await),
+        ["recovery", "tunnel"]
+    );
     server.stop().await;
 }
 
