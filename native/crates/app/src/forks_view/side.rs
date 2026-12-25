@@ -167,7 +167,13 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
             }
         })
         .grow(1.0)
-        .min_h(0.0);
+        .min_h(0.0)
+        .child(
+            el().key(pane_view::way_back(main, ROOM))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full(),
+        );
     let row = main.view.shell.thread(thread);
     // The list leaves some out: then only the thread itself says that it is gone.
     let refused = (main.side_chat(thread))
@@ -229,11 +235,13 @@ fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> 
                 .key("side-line")
                 .mx(INSET),
         )
-        .children(
-            main.suggestions_in(Some(thread)).map(|shown| {
-                mentions::view(look, main, &shown, pane_view::way_back(main, WRITTEN))
-            }),
-        )
+        .children(main.suggestions_in(Some(thread)).map(|shown| {
+            let (over, room) = (
+                pane_view::way_back(main, WRITTEN),
+                pane_view::way_back(main, ROOM),
+            );
+            mentions::view(look, main, &shown, over, room)
+        }))
         .on_key(choose::key)
 }
 
@@ -673,6 +681,9 @@ fn attach(look: &Look, thread: &str) -> El {
 
 /// The key, by the pane, of what is as large as the box round a side chat's field.
 const WRITTEN: &str = "side-written";
+
+/// The same of what the lists over that field stay inside.
+const ROOM: &str = "side-room";
 
 /// The key of what holds a side chat's field. The server is in it: a copy of a server has the same
 /// ids, and both can be on the window.

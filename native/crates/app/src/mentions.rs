@@ -26,7 +26,7 @@ fn sign(sign: Sign) -> Option<&'static Icon> {
     })
 }
 
-/// What the list is, for a screen reader and over an empty one.
+/// What the list is, for a screen reader.
 fn name(kind: Kind) -> &'static str {
     match kind {
         Kind::Path => "Files and folders",
@@ -77,8 +77,8 @@ pub(crate) fn corners(listed: bool) -> [f32; 4] {
 }
 
 /// The list, on the upper edge of the element with the key `over`: the card of the field it is for,
-/// which has [`corners`] meanwhile.
-pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> El {
+/// which has [`corners`] meanwhile. It stays inside `room`, which cuts what goes past it.
+pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String, room: String) -> El {
     let body = if shown.rows.is_empty() {
         let words = if shown.loading {
             waits(shown.kind)
@@ -115,6 +115,7 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
         .anchored_fit(over, rune::Side::Top, rune::Align::Start, 0.0)
         // Under the field it would be no part of the card.
         .anchored_flip(false)
+        .anchored_in(room)
         .w(width)
         .corners([ROUND, ROUND, 0.0, 0.0])
         .fill(look.raised)
@@ -172,6 +173,7 @@ fn line(look: &Look, main: &Main, shown: &Suggestions<'_>, index: usize, one: &R
     let name = format!("{}{} {}", one.prefix, one.label, one.description);
     let name = match stands {
         Some((_, stands)) => format!("{name} {stands}"),
+        None if active => format!("{} {}", name.trim_end(), one.source),
         None => name,
     };
     let pressed = one.id.clone();

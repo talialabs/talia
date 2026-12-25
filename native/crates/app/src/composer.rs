@@ -307,7 +307,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             main.thread_id()
                 .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
         )
-        .children(listed.map(|shown| mentions::view(look, main, &shown, over)))
+        .children(listed.map(|shown| {
+            let room = pane_view::way_back(main, "room");
+            mentions::view(look, main, &shown, over, room)
+        }))
         .on_key(choose::key);
     let card = if main.draft.focused {
         card.on_escape(escape).escape_band(LAST)
