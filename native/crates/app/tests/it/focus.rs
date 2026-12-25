@@ -106,8 +106,18 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "settings_page.rs",
+        5,
+        "the settings are in no pane and there once: their search, their lines and themselves",
+    ),
+    (
+        "settings_list_view.rs",
         1,
-        "the settings lie over the window; the key goes to their search only from within them",
+        "the settings are there once: their search, when it is cleared",
+    ),
+    (
+        "settings_scope_view.rs",
+        2,
+        "the settings are there once, and each menu of the sentence has a button of its own",
     ),
     (
         "app/search_history.rs",
@@ -247,6 +257,11 @@ const HUNG: &[(&str, usize, &str)] = &[
         "voice_device_view.rs",
         2,
         "the settings lie over the window",
+    ),
+    (
+        "settings_scope_view.rs",
+        1,
+        "the settings are there once, and each menu of the sentence has a key of its own",
     ),
 ];
 
