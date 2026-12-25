@@ -24,10 +24,13 @@
     const [a, b = a, c = a, d = b] = all;
     return [...a, ...b, ...c, ...d];
   };
-  const coefficients = (matrix = {}) => [
-    matrix.a ?? matrix.m11 ?? 1, matrix.b ?? matrix.m12 ?? 0, matrix.c ?? matrix.m21 ?? 0,
-    matrix.d ?? matrix.m22 ?? 1, matrix.e ?? matrix.m41 ?? 0, matrix.f ?? matrix.m42 ?? 0,
-  ].map(Number);
+  const coefficients = (given) => {
+    const matrix = given ?? {};
+    return [
+      matrix.a ?? matrix.m11 ?? 1, matrix.b ?? matrix.m12 ?? 0, matrix.c ?? matrix.m21 ?? 0,
+      matrix.d ?? matrix.m22 ?? 1, matrix.e ?? matrix.m41 ?? 0, matrix.f ?? matrix.m42 ?? 0,
+    ].map(Number);
+  };
 
   // What contexts and paths have in common.
   const lines = {
@@ -138,6 +141,9 @@
   // What `drawImage` and patterns may take: an `<img>`, or the number of a canvas.
   const pictured = (source) => {
     const found = contexts.get(source);
+    if ((found || tag(source) === "canvas") && !(source.width && source.height)) {
+      throw new DOMException("The image argument is a canvas element with a width or height of 0.", "InvalidStateError");
+    }
     if (found) return found.id;
     if (tag(source) === "img") return source;
     if (tag(source) === "canvas") return -1;
@@ -264,13 +270,14 @@
       this.#ink("stroke");
       host("strokeRect", this.#id, x, y, width, height);
     }
-    fillText(text, x, y, ...most) {
+    // A width that is `undefined` is one that is not given.
+    fillText(text, x, y, most) {
       this.#ink("fill");
-      host("fillText", this.#id, String(text), x, y, ...most.slice(0, 1));
+      host("fillText", this.#id, String(text), x, y, ...(most === undefined ? [] : [most]));
     }
-    strokeText(text, x, y, ...most) {
+    strokeText(text, x, y, most) {
       this.#ink("stroke");
-      host("strokeText", this.#id, String(text), x, y, ...most.slice(0, 1));
+      host("strokeText", this.#id, String(text), x, y, ...(most === undefined ? [] : [most]));
     }
     measureText(text) {
       const numbers = host("measureText", this.#id, String(text));
@@ -288,7 +295,9 @@
     createConicGradient(...given) { return gradient("conic", given.slice(0, 3)); }
     createPattern(source, repeats) {
       const id = host("pattern", pictured(source), repeats || "repeat");
-      return id === null ? null : new CanvasPattern(id);
+      // A canvas nothing was drawn on is a pattern that paints nothing, an `<img>` is none until
+      // its picture is there.
+      return id === null && tag(source) === "img" ? null : new CanvasPattern(id ?? 0);
     }
 
     drawImage(source, ...given) {

@@ -18,7 +18,7 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::browser;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
-use talia_native_page::{Held, Input, Look, Mouse, Scroller, Size, Told};
+use talia_native_page::{Held, Input, Keys, Look, Mouse, Scroller, Size, Told};
 
 use super::browser::{Pressed, page_key};
 use super::html::Spot;
@@ -94,8 +94,8 @@ pub struct Shown {
     held: Range<u32>,
     pub cursor: String,
     typing: bool,
-    /// Whether it has a use for keys elsewhere too.
-    pub takes_keys: bool,
+    /// Which keys it has a use for elsewhere too.
+    pub takes_keys: Keys,
     hint: Option<Hint>,
     /// The mouse in the page's CSS pixels, and the buttons that are down.
     mouse: Mouse,
@@ -121,7 +121,7 @@ impl Shown {
             held: 0..0,
             cursor: String::new(),
             typing: false,
-            takes_keys: false,
+            takes_keys: Keys::None,
             hint: None,
             mouse: Mouse::default(),
             pressed: None,
@@ -320,7 +320,7 @@ impl State {
         one.scrollers.clear();
         one.hint = None;
         one.typing = false;
-        one.takes_keys = false;
+        one.takes_keys = Keys::None;
         if let Some(page) = one.number.take() {
             self.ask(Ask::Close { page });
         }
@@ -379,7 +379,7 @@ impl State {
             one.scrollers.clear();
             one.hint = None;
             one.typing = false;
-            one.takes_keys = false;
+            one.takes_keys = Keys::None;
         }
     }
 }
@@ -964,7 +964,8 @@ impl Main {
     }
 
     /// A key while a page has the keyboard. What a page has no use for is the app's: only in a
-    /// field for text it gets everything, and what is no shortcut when it listens for keys.
+    /// field for text it gets everything, what is no shortcut when it listens for keys, and for a
+    /// slider those that move it.
     pub fn own_page_key(
         &mut self,
         key: &Key,
@@ -976,6 +977,8 @@ impl Main {
             return Pressed::No;
         };
         let mods = event.mods;
+        let is_plain = !mods.cmd && !mods.ctrl && !mods.alt && !mods.logo;
+        let is_heard = one.takes_keys == Keys::All && is_plain;
         let is_for_page = match &event.key {
             rune::Key::Escape => {
                 let typing = one.typing;
@@ -985,15 +988,22 @@ impl Main {
                 };
             }
             rune::Key::Enter => true,
-            rune::Key::Text(text) => (text == " " || one.takes_keys) && !mods.cmd || one.typing,
+            rune::Key::Text(text) => text == " " && !mods.cmd || is_heard || one.typing,
             rune::Key::Command(letter) => {
                 matches!(letter.to_ascii_lowercase(), 'c' | 'a') && !mods.shift && !mods.alt
                     || one.typing
             }
-            _ => {
-                let is_plain = !mods.cmd && !mods.ctrl && !mods.alt && !mods.logo;
-                one.typing || one.takes_keys && is_plain
-            }
+            // From one part of the app to the next.
+            rune::Key::Tab => one.typing,
+            rune::Key::Left
+            | rune::Key::Right
+            | rune::Key::Up
+            | rune::Key::Down
+            | rune::Key::Home
+            | rune::Key::End
+            | rune::Key::PageUp
+            | rune::Key::PageDown => one.typing || one.takes_keys != Keys::None && is_plain,
+            _ => one.typing || is_heard,
         };
         if !is_for_page {
             return Pressed::No;

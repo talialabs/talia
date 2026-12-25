@@ -12,8 +12,20 @@ use peniko::{
     InterpolationAlphaSpace, Mix,
 };
 
+use super::LONGEST;
+use super::path::FAR;
 use super::pixels::Picture;
 use super::text::{Baseline, Font};
+
+/// More dashes than this are drawn as the whole line, as Chromium does it.
+const MOST_DASHES: f64 = 100_000.0;
+/// The most a shadow is blurred, which is what Chromium does at most.
+const MOST_BLUR: f64 = 1_064.0;
+const FARTHEST_SHADOW: f64 = 100_000.0;
+/// How many clips lie in one another.
+const MOST_CLIPS: usize = 256;
+/// So far from its beginning a pattern's pixels are still told apart.
+const FAR_IN_PATTERN: f64 = 4e6;
 
 /// What lines and areas are drawn in.
 #[derive(Clone)]
@@ -81,21 +93,21 @@ impl Ink {
         Self::Gradient(Box::new(gradient), own)
     }
 
-    pub(super) fn pattern(of: Option<(&Picture, (bool, bool))>, transform: &[f64]) -> Self {
-        let Some((picture, (across, down))) = of else {
+    pub(super) fn pattern(of: Option<&Pattern>, transform: &[f64]) -> Self {
+        let Some(of) = of else {
             return Self::None;
         };
-        let (picture, shift) = picture.framed((!across, !down));
-        let mut brush = picture.brush(1.0, true);
+        let (across, down) = of.repeats;
+        let mut brush = of.picture.brush(1.0, true);
         let extend = |repeats| if repeats { Extend::Repeat } else { Extend::Pad };
         brush.sampler.x_extend = extend(across);
         brush.sampler.y_extend = extend(down);
         let own = <[f64; 6]>::try_from(transform).map_or(Affine::IDENTITY, Affine::new);
-        Self::Pattern(brush, own * Affine::translate(shift))
+        Self::Pattern(brush, own * Affine::translate(of.shift))
     }
 
-    /// The paint, and the transform it has of its own.
-    pub(super) fn paint(&self, alpha: f64) -> Option<(Paint, Affine)> {
+    /// The paint for a canvas with this alpha and transform, and the transform it has of its own.
+    pub(super) fn paint(&self, alpha: f64, transform: Affine) -> Option<(Paint, Affine)> {
         let alpha = alpha as f32;
         Some(match self {
             Self::None => return None,
@@ -105,12 +117,29 @@ impl Ink {
                 *own,
             ),
             Self::Pattern(brush, own) => {
+                let place = (transform * *own).inverse();
+                let part = place.transform_rect_bbox(Rect::new(0.0, 0.0, LONGEST, LONGEST));
+                let mut sides = [part.x0, part.y0, part.x1, part.y1].into_iter();
+                if !sides.all(|side| side.abs() <= FAR_IN_PATTERN) {
+                    return None;
+                }
                 let mut brush = brush.clone();
                 brush.sampler.alpha = alpha;
                 (Paint::Image(brush), *own)
             }
         })
     }
+}
+
+/// A picture that is repeated.
+pub(super) struct Pattern {
+    pub(super) id: u32,
+    /// With empty pixels around it where it is not repeated
+    pub(super) picture: Picture,
+    /// Where the picture begins without them.
+    pub(super) shift: Vec2,
+    /// To the side and down.
+    pub(super) repeats: (bool, bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,11 +149,13 @@ pub(super) enum Align {
     Right,
 }
 
+pub(super) type Clip = (Rc<BezPath>, Fill);
+
 /// Everything `save()` keeps. The canvas's own pixels are what the clips are in.
 #[derive(Clone)]
 pub(super) struct State {
     pub(super) transform: Affine,
-    pub(super) clips: Rc<Vec<(BezPath, Fill)>>,
+    pub(super) clips: Rc<Vec<Clip>>,
     pub(super) fill: Ink,
     pub(super) stroke: Ink,
     pub(super) alpha: f64,
@@ -133,7 +164,7 @@ pub(super) struct State {
     cap: Cap,
     join: Join,
     miter_limit: f64,
-    pub(super) dashes: Vec<f64>,
+    pub(super) dashes: Rc<[f64]>,
     dash_offset: f64,
     shadow_color: Color,
     shadow_blur: f64,
@@ -158,7 +189,7 @@ impl Default for State {
             cap: Cap::Butt,
             join: Join::Miter,
             miter_limit: 10.0,
-            dashes: Vec::new(),
+            dashes: Rc::default(),
             dash_offset: 0.0,
             shadow_color: Color::TRANSPARENT,
             shadow_blur: 0.0,
@@ -368,13 +399,26 @@ impl State {
         b == 0.0 && c == 0.0
     }
 
-    pub(super) fn stroke_style(&self) -> Stroke {
-        let mut dashes = self.dashes.clone();
-        if dashes.iter().sum::<f64>() <= 0.0 {
+    /// Whether something can be drawn at all: not when everything is flat or endless.
+    pub(super) fn is_usable(&self) -> bool {
+        let is_near = |by: f64| by.abs() <= 1e12;
+        let is_flat = self.transform.determinant().abs() < 1e-24;
+        self.transform.as_coeffs().into_iter().all(is_near) && !is_flat
+    }
+
+    /// How lines are drawn that are about so long together.
+    pub(super) fn stroke_style(&self, long: f64) -> Stroke {
+        let mut dashes = self.dashes.to_vec();
+        let period: f64 = dashes.iter().sum();
+        // Too many of them look like the whole line, and take forever.
+        let many = dashes.len() as f64 * long / period;
+        let are_seen = period > 0.0 && period < 1e12 && many < MOST_DASHES;
+        if !are_seen {
             dashes.clear();
         }
+        let scale = self.transform.determinant().abs().sqrt();
         Stroke {
-            width: self.line_width,
+            width: self.line_width.min(FAR / scale),
             join: self.join,
             miter_limit: self.miter_limit,
             start_cap: self.cap,
@@ -388,9 +432,11 @@ impl State {
     pub(super) fn shadow(&self) -> Option<(Vec2, f32, Color)> {
         let is_seen = self.shadow_color.components[3] > 0.0
             && (self.shadow_blur > 0.0 || self.shadow_offset != Vec2::ZERO);
+        let offset = self.shadow_offset;
+        let within = |far: f64| far.clamp(-FARTHEST_SHADOW, FARTHEST_SHADOW);
         is_seen.then_some((
-            self.shadow_offset,
-            self.shadow_blur as f32,
+            Vec2::new(within(offset.x), within(offset.y)),
+            self.shadow_blur.min(MOST_BLUR) as f32,
             self.shadow_color,
         ))
     }
@@ -405,15 +451,22 @@ impl State {
 
     /// Only the inside of this path is drawn on from now on.
     pub(super) fn clip(&mut self, path: BezPath, rule: Fill) {
-        let clips = Rc::make_mut(&mut self.clips);
-        if let Some((last, _)) = clips.last_mut()
+        if let Some((last, _)) = self.clips.last()
             && let (Some(a), Some(b)) = (upright(last), upright(&path))
         {
             let both = a.intersect(b);
-            *last = both.to_path(0.1);
+            if both != a
+                && let Some((last, _)) = Rc::make_mut(&mut self.clips).last_mut()
+            {
+                *last = Rc::new(both.to_path(0.1));
+            }
             return;
         }
-        clips.push((path, rule));
+        // A script that never takes one back says the same one again and again.
+        let is_new = |(old, by): &Clip| *by != rule || old.elements() != path.elements();
+        if self.clips.len() < MOST_CLIPS && self.clips.iter().all(is_new) {
+            Rc::make_mut(&mut self.clips).push((Rc::new(path), rule));
+        }
     }
 
     /// Sets one of the properties. Returns how it reads afterwards, or None if this is no value

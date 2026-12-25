@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rune::{Key, KeyEvent, Runtime};
+use talia_native::app::browser::Pressed;
 use talia_native::app::html::{Place, Spot};
 use talia_native::app::{App, Main, Server};
 use talia_native::html_scenes::ATTACHMENT;
@@ -15,7 +16,7 @@ use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::attached::Source;
 use talia_native_client::tabs::Direction;
-use talia_native_page::{Input, Look, Mouse, Size};
+use talia_native_page::{Input, Keys, Look, Mouse, Size};
 
 use crate::server::until;
 use crate::{scene_timed, settle};
@@ -216,12 +217,45 @@ fn a_game_on_a_canvas_gets_the_arrow_keys() {
     until(&mut runtime, "that it asks for keys", |runtime| {
         let main = runtime.state.main().expect("the main screen");
         let shown = main.html.own.get(spot(runtime), ATTACHMENT);
-        shown.is_some_and(|shown| shown.takes_keys)
+        shown.is_some_and(|shown| shown.takes_keys == Keys::All)
     });
     runtime.key(KeyEvent::from(Key::Right));
     until(&mut runtime, "the right one", shows([0, 0, 255, 255]));
     runtime.key(KeyEvent::from(Key::Left));
     until(&mut runtime, "the left one", shows([255, 0, 0, 255]));
+}
+
+#[test]
+fn a_slider_takes_only_the_keys_that_move_it() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let slider = "<body style='margin:0'><input type=range style='width:400px;margin:0'></body>";
+    main.own_text(ATTACHMENT, Some(slider.to_owned()));
+    until(&mut runtime, "the page", is_painted);
+    let (x, y) = at(&runtime, 0.1, 5.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    until(&mut runtime, "that it asks for keys", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(spot(runtime), ATTACHMENT);
+        shown.is_some_and(|shown| shown.takes_keys == Keys::Steps)
+    });
+    let page = (spot(&runtime), ATTACHMENT.to_owned());
+    let main = runtime.state.main_mut().expect("the main screen");
+    for (key, pressed) in [
+        (Key::Right, Pressed::Done),
+        (Key::PageDown, Pressed::Done),
+        (Key::Home, Pressed::Done),
+        (Key::Text("a".to_owned()), Pressed::No),
+        (Key::Backspace, Pressed::No),
+        (Key::Tab, Pressed::No),
+    ] {
+        let event = KeyEvent::from(key);
+        let is = main.own_page_key(&page, true, &event, scenes::NOW);
+        assert_eq!(is, pressed, "{event:?}");
+    }
 }
 
 #[test]

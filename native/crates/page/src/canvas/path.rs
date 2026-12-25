@@ -2,9 +2,77 @@
 
 use std::f64::consts::{PI, TAU};
 
-use kurbo::{Affine, Arc, BezPath, PathEl, Point, Vec2};
+use kurbo::{Affine, Arc, BezPath, ParamCurve as _, PathEl, Point, Rect, Shape as _, Vec2};
 
 use super::Given;
+
+/// As far as anything is drawn. Of what is farther away only the direction counts.
+pub(super) const FAR: f64 = 1e7;
+/// What is this near to an axis stays beside it, however far it is moved along.
+const BESIDE: f64 = 1e5;
+/// How many lines and bends a path may have.
+const MOST_PARTS: usize = 500_000;
+
+/// The point, or one in the same direction that is not too far for a painter.
+fn near(point: Point) -> Point {
+    let far = point.x.abs().max(point.y.abs());
+    if point.is_finite() && far <= FAR {
+        return point;
+    }
+    let scale = (FAR / far).min(1.0);
+    let at = |place: f64| {
+        if place.is_nan() {
+            0.0
+        } else if place.is_infinite() || place.abs() <= BESIDE {
+            place.clamp(-FAR, FAR)
+        } else {
+            place * scale
+        }
+    };
+    Point::new(at(point.x), at(point.y))
+}
+
+/// Brings what was added to a path since then within reach.
+fn bring_near(path: &mut BezPath, since: usize) {
+    for element in &mut path.elements_mut()[since..] {
+        *element = match *element {
+            PathEl::MoveTo(a) => PathEl::MoveTo(near(a)),
+            PathEl::LineTo(a) => PathEl::LineTo(near(a)),
+            PathEl::QuadTo(a, b) => PathEl::QuadTo(near(a), near(b)),
+            PathEl::CurveTo(a, b, c) => PathEl::CurveTo(near(a), near(b), near(c)),
+            PathEl::ClosePath => PathEl::ClosePath,
+        };
+    }
+}
+
+/// A rectangle in the canvas's pixels.
+pub(super) fn of_rect(transform: Affine, rect: Rect) -> BezPath {
+    let mut path = transform * rect.to_path(0.1);
+    bring_near(&mut path, 0);
+    path
+}
+
+/// About how long a path is, and not less.
+pub(super) fn length(path: &BezPath) -> f64 {
+    let (mut long, mut at, mut first) = (0.0, Point::ZERO, Point::ZERO);
+    for element in path.elements() {
+        let points: &[Point] = match element {
+            PathEl::MoveTo(a) => {
+                (at, first) = (*a, *a);
+                &[]
+            }
+            PathEl::LineTo(a) => &[*a],
+            PathEl::QuadTo(a, b) => &[*a, *b],
+            PathEl::CurveTo(a, b, c) => &[*a, *b, *c],
+            PathEl::ClosePath => &[first],
+        };
+        for point in points {
+            long += at.distance(*point);
+            at = *point;
+        }
+    }
+    long
+}
 
 /// Where the part of the path that is being drawn began.
 fn start(path: &BezPath) -> Option<Point> {
@@ -30,13 +98,17 @@ fn ensure(path: &mut BezPath, point: Point) {
     }
 }
 
-/// How far an arc turns: at most once around, and never back.
+/// How far an arc turns: at most once around, and never back. One that ends whole turns behind its
+/// start is a circle, but one that ends where it starts is nothing.
 fn turn(start: f64, end: f64, is_left: bool) -> f64 {
     let ahead = if is_left { start - end } else { end - start };
-    let turn = if ahead >= TAU {
-        TAU
+    let turn = if ahead < 0.0 {
+        let behind = -ahead % TAU;
+        // As good as a whole turn: the numbers are sums and products of pi.
+        let is_whole = TAU - behind < 1e-6;
+        if is_whole { TAU } else { TAU - behind }
     } else {
-        ahead.rem_euclid(TAU)
+        ahead.min(TAU)
     };
     if is_left { -turn } else { turn }
 }
@@ -52,8 +124,14 @@ fn add_arc(path: &mut BezPath, transform: Affine, arc: Arc) {
         ensure(path, first);
         path.line_to(first);
     }
+    if arc.sweep_angle == 0.0 {
+        path.line_to(first);
+        return;
+    }
     let scale = transform.determinant().abs().sqrt().max(1e-6);
-    for element in arc.append_iter(0.02 / scale) {
+    // A larger one takes more bends, but not without end.
+    let off = (0.02 / scale).max(arc.radii.x.max(arc.radii.y) * 1e-9);
+    for element in arc.append_iter(off) {
         path.push(transform * element);
     }
 }
@@ -103,6 +181,9 @@ fn arc_to(path: &mut BezPath, transform: Affine, [ax, ay, bx, by, radius]: [f64;
 
 fn rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4]) {
     path.move_to(transform * Point::new(x, y));
+    if w == 0.0 && h == 0.0 {
+        return;
+    }
     for (x, y) in [(x + w, y), (x + w, y + h), (x, y + h)] {
         path.line_to(transform * Point::new(x, y));
     }
@@ -153,8 +234,45 @@ fn round_rect(path: &mut BezPath, transform: Affine, [x, y, w, h]: [f64; 4], rad
     path.close_path();
 }
 
+/// The text of a `Path2D`, up to the first mistake in it.
+fn from_svg(text: &str) -> BezPath {
+    if let Ok(path) = BezPath::from_svg(text) {
+        return path;
+    }
+    let commands: Vec<usize> = text
+        .match_indices(|c: char| "MmLlHhVvCcSsQqTtAaZz".contains(c))
+        .map(|(at, _)| at)
+        .collect();
+    let is_right = |at: &usize| BezPath::from_svg(&text[..*at]).is_ok();
+    let right = commands.partition_point(is_right);
+    let last = right.checked_sub(1).map(|last| commands[last]);
+    last.and_then(|at| BezPath::from_svg(&text[..at]).ok())
+        .unwrap_or_default()
+}
+
+/// Whether all lines of a path are in one point. Browsers draw no ends of such a line, unless
+/// there is another one somewhere else.
+pub(super) fn is_point(path: &BezPath) -> bool {
+    let Some(place) = path.segments().next().map(|first| first.start()) else {
+        return true;
+    };
+    let place = Rect::from_points(place, place);
+    path.segments().all(|part| part.bounding_box() == place)
+}
+
 /// Adds to a path what a function of this name does. Returns whether there is such a one.
 pub(super) fn add(path: &mut BezPath, transform: Affine, name: &str, given: &Given<'_>) -> bool {
+    let since = path.elements().len();
+    let is_path = walk(path, transform, name, given);
+    if since < MOST_PARTS {
+        bring_near(path, since);
+    } else {
+        path.truncate(since);
+    }
+    is_path
+}
+
+fn walk(path: &mut BezPath, transform: Affine, name: &str, given: &Given<'_>) -> bool {
     match name {
         "closePath" => {
             let is_open = path
@@ -221,12 +339,7 @@ pub(super) fn add(path: &mut BezPath, transform: Affine, name: &str, given: &Giv
                 round_rect(path, transform, all, given.list(5));
             }
         }
-        // The text of a `Path2D`
-        "svg" => {
-            if let Ok(more) = BezPath::from_svg(&given.text(1)) {
-                path.extend(transform * more);
-            }
-        }
+        "svg" => path.extend(transform * from_svg(&given.text(1))),
         _ => return false,
     }
     true

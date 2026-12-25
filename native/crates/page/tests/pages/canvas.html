@@ -48,6 +48,10 @@ const back = (g) => { g.fillStyle = "#e60"; g.fillRect(4, 4, 36, 36); };
 draw("boxes", (g) => { back(g); g.clearRect(10, 10, 12, 12); g.strokeStyle = "rgb(0 128 0)"; g.lineWidth = 5; g.strokeRect(24, 24, 30, 30); });
 draw("circle", (g) => { g.beginPath(); g.arc(32, 32, 24, 0, Math.PI * 1.5); g.fill(); g.strokeStyle = "red"; g.lineWidth = 4; g.stroke(); });
 draw("other way", (g) => { g.beginPath(); g.arc(32, 32, 24, 0, Math.PI * 1.5, true); g.closePath(); g.fill(); });
+draw("whole circles", (g) => { g.lineWidth = 2; [[0, 7], [0, 2 * Math.PI, true], [2 * Math.PI, 0], [1.5 * Math.PI, -0.5 * Math.PI], [-0.5 * Math.PI, 1.5 * Math.PI, true]].forEach((turn, at) => { g.beginPath(); g.arc(32, 32, 30 - at * 6, ...turn); g.stroke(); }); });
+draw("less than circles", (g) => { g.lineWidth = 2; [[0, -3 * Math.PI], [0, Math.PI, true], [2 * Math.PI, 2 * Math.PI], [-1, -0.5]].forEach((turn, at) => { g.beginPath(); g.arc(32, 32, 30 - at * 6, ...turn); g.stroke(); }); });
+draw("no lines", (g) => { g.lineCap = "round"; g.lineWidth = 8; g.beginPath(); g.arc(12, 12, 6, 1, 1); g.moveTo(30, 12); g.lineTo(30, 12); g.rect(12, 30, 0, 0); g.moveTo(30, 30); g.closePath(); g.moveTo(50, 50); g.arc(50, 40, 0, 0, 7); g.stroke(); });
+draw("no line", (g) => { g.lineCap = "round"; g.lineWidth = 8; for (const make of [() => { g.moveTo(20, 20); g.lineTo(20, 20); }, () => g.arc(20, 40, 6, 1, 1), () => g.rect(40, 20, 0, 0)]) { g.beginPath(); make(); g.stroke(); } });
 draw("ellipse", (g) => { g.beginPath(); g.ellipse(32, 32, 28, 12, 0.6, 0, 7); g.ellipse(32, 32, 10, 5, 0.6, 0, 7); g.fill("evenodd"); });
 draw("curves", (g) => { g.beginPath(); g.moveTo(4, 60); g.quadraticCurveTo(20, -20, 32, 32); g.bezierCurveTo(40, 80, 60, 60, 60, 4); g.lineWidth = 6; g.stroke(); });
 draw("corners", (g) => { g.beginPath(); g.moveTo(4, 4); g.arcTo(60, 4, 60, 60, 24); g.lineTo(60, 60); g.lineWidth = 6; g.stroke(); });
@@ -63,11 +67,14 @@ draw("saved", (g) => { g.fillStyle = "red"; g.save(); g.translate(20, 20); g.fil
 draw("shadow", (g) => { g.shadowColor = "rgba(0, 0, 0, .6)"; g.shadowBlur = 10; g.shadowOffsetX = g.shadowOffsetY = 8; g.fillStyle = "#48f"; g.fillRect(10, 10, 30, 30); }, 10);
 draw("clips", (g) => { g.save(); g.beginPath(); g.arc(32, 32, 26, 0, 7); g.clip(); g.beginPath(); g.rect(20, 0, 44, 40); g.clip(); g.fillStyle = "teal"; g.fillRect(0, 0, 64, 64); g.clearRect(30, 10, 10, 10); g.restore(); g.fillRect(0, 56, 64, 8); });
 draw("path", (g) => { const path = new Path2D("M4 4h30v30h-30z M10 10h18v18h-18z"); const both = new Path2D(path); both.addPath(path, new DOMMatrix().translate(28, 28)); g.fill(both, "evenodd"); g.lineWidth = 3; g.stroke(new Path2D("M4 60 Q 20 40 30 60")); });
+draw("broken paths", (g) => { g.lineWidth = 4; g.stroke(new Path2D("M4 4L40 4L20 NaNL60 60")); g.stroke(new Path2D("M4 14h30v10h-30z nothing")); g.stroke(new Path2D("M4 40L40 40A5 5 0 2 1 9 9")); g.stroke(new Path2D("nothing")); });
+draw("far away", (g) => { g.lineWidth = 6; g.beginPath(); g.moveTo(-1e9, 10); g.lineTo(1e30, 10); g.stroke(); g.beginPath(); g.moveTo(0, 64); g.lineTo(1e9, 64 - 1e9); g.stroke(); g.globalAlpha = 0.5; g.fillRect(20, 20, 1e12, 1e12); });
 draw("glass", (g) => { back(g); g.globalAlpha = 0.4; g.fillStyle = "blue"; g.fillRect(20, 20, 40, 40); });
 for (const way of ["source-in", "source-out", "source-atop", "destination-over", "destination-in", "destination-out", "destination-atop", "lighter", "copy", "xor", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"]) {
   draw(way, (g) => { back(g); g.globalCompositeOperation = way; g.fillStyle = "rgba(0, 90, 200, .8)"; g.beginPath(); g.arc(36, 36, 20, 0, 7); g.fill(); });
 }
 draw("letters", (g) => { g.font = '600 24px "Liberation Sans"'; g.fillText("Hall", 6, 30); g.font = '20px "Liberation Sans"'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("squeezed", 32, 48, 50); }, 3);
+draw("any width", (g) => { g.font = '20px "Liberation Sans"'; g.fillText("Hall", 6, 20, undefined); g.fillText("Hall", 6, 40, null); g.fillText("Hall", 6, 60, "20"); }, 3);
 
 // Pictures: one loaded by a script, one drawn before, a part of one, and one that is repeated.
 const tile = document.createElement("canvas");
@@ -75,7 +82,7 @@ tile.width = tile.height = 16;
 const t = tile.getContext("2d");
 for (let at = 0; at < 16; at++) { t.fillStyle = `hsl(${at * 22} 80% ${40 + at}%)`; t.fillRect((at % 4) * 4, (at >> 2) * 4, 4, 4); }
 draw("copies", (g) => { g.drawImage(tile, 2, 2); g.drawImage(tile, 24, 2, 32, 32); g.imageSmoothingEnabled = false; g.drawImage(tile, 4, 4, 8, 8, 2, 38, 24, 24); g.drawImage(tile, 8, 8, 16, 16, 36, 40, 20, 20); }, 8);
-draw("tiles", (g) => { g.fillStyle = g.createPattern(tile, "repeat"); g.fillRect(4, 4, 40, 40); g.fillStyle = g.createPattern(tile, "no-repeat"); g.fillRect(0, 48, 64, 16); });
+draw("tiles", (g) => { g.fillStyle = g.createPattern(tile, "repeat"); g.fillRect(4, 4, 40, 40); g.fillStyle = g.createPattern(tile, "no-repeat"); g.fillRect(0, 48, 64, 16); g.fillStyle = g.createPattern(document.createElement("canvas"), "repeat"); g.fillRect(0, 0, 64, 64); });
 draw("pixels", (g) => { back(g); const some = g.getImageData(0, 0, 32, 32); for (let at = 0; at < some.data.length; at += 4) some.data[at + 2] = 255; g.putImageData(some, 32, 32); g.putImageData(some, 32, 0, 8, 8, 12, 12); }, 2);
 
 const g = small.getContext("2d");

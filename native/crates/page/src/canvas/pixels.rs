@@ -66,6 +66,11 @@ impl Picture {
         Self::new(width, height, data, ImageAlphaType::AlphaPremultiplied)
     }
 
+    /// How many pixels it has.
+    pub(super) fn size(&self) -> usize {
+        self.width as usize * self.height as usize
+    }
+
     /// The size of the picture of an `<img>`, once it is there.
     pub(super) fn natural_size(doc: &BaseDocument, node: NodeId) -> Option<(f64, f64)> {
         let element = doc.get_node(node)?.element_data()?;

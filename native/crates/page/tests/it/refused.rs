@@ -52,6 +52,18 @@ fn what_is_elsewhere_is_refused_and_not_fetched() {
         why,
         Unsupported::Outside("https://example.com/a.png".to_owned())
     );
+    for body in [
+        "<script src='//example.com/a'></script>",
+        "<img src='//example.com/a'>",
+        "<link rel=stylesheet href='//example.com/a'>",
+        "<style>p { background: url(//example.com/a) }</style>",
+        "<p style='background: url(\"//example.com/a\")'>x</p>",
+        "<div id=d></div><script>d.innerHTML = '<img src=//example.com/a>'</script>",
+    ] {
+        let elsewhere = Unsupported::Outside("//example.com/a".to_owned());
+        assert_eq!(refused(body), elsewhere, "{body}");
+    }
+    open("<a href='//example.com/a'>there</a>", 400.0).expect("it is shown");
 }
 
 #[test]
@@ -70,6 +82,16 @@ fn a_canvas_that_is_more_than_there_is_is_refused() {
         let why = refused(&format!("<canvas id=c></canvas><script>c.{what}</script>"));
         assert_eq!(why, Unsupported::Outside(needs.to_owned()));
     }
+    // The first of these had to go for the last, and is asked for again.
+    let why = refused(
+        "<canvas id=c></canvas><script>const all = [];\
+         for (let i = 0; i < 17; i++) { const one = document.createElement('canvas');\
+         one.width = one.height = 2000; one.getContext('2d').fillRect(0, 0, 9, 9);\
+         one.getContext('2d').getImageData(0, 0, 1, 1); all.push(one); }\
+         c.getContext('2d').drawImage(all[0], 0, 0)</script>",
+    );
+    let needs = "more canvas than there is room for";
+    assert_eq!(why, Unsupported::Outside(needs.to_owned()));
 }
 
 /// As a chat's export has it, which was shown without the files that belong to it.

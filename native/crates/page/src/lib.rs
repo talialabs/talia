@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 
 pub use engine::Engine;
 pub use fonts::Fonts;
-pub use host::Told;
+pub use host::{Keys, Told};
 pub use input::{Held, Input, Mouse};
 pub use source::Look;
 
@@ -110,7 +110,9 @@ pub struct Page {
     host: Arc<Host>,
     /// What its scripts draw.
     canvases: canvas::Shared,
-    backdrop: Option<Color>,
+    /// It is painted on a ground of its own.
+    has_ground: bool,
+    prefers_dark: bool,
     size: Size,
     height: f32,
     /// Whether the page is told its own height as the window's. Not when it then grows again,
@@ -127,7 +129,7 @@ pub struct Page {
     /// A script listens for keys.
     hears: bool,
     /// What [`Told::Keys`] said last.
-    takes_keys: bool,
+    takes_keys: Keys,
     /// When it last did something by itself.
     ticked: Duration,
 }
@@ -187,7 +189,8 @@ impl Page {
             kind,
             host,
             canvases,
-            backdrop: source::backdrop(html, look),
+            has_ground: !source::is_of_the_server(html),
+            prefers_dark: look.dark,
             size,
             height: FIRST_HEIGHT,
             follows: true,
@@ -197,7 +200,7 @@ impl Page {
             changed: None,
             hint: None,
             hears: false,
-            takes_keys: false,
+            takes_keys: Keys::None,
             ticked: now,
         };
         page.start(look, now)?;
@@ -348,7 +351,9 @@ impl Page {
         let changed = match &mut self.kind {
             Kind::Still(_) => asked > 0,
             Kind::Run(doc) => {
-                asked > 1 || doc.next_frame_deadline().is_some() || self.canvases.is_changed()
+                asked > 1
+                    || doc.next_frame_deadline().is_some()
+                    || self.canvases.is_changed(&doc.inner())
             }
         };
         if changed {
@@ -422,7 +427,13 @@ impl Page {
     }
 
     fn find_keys(&mut self) {
-        let takes = self.hears || self.document().is_range_focused();
+        let takes = if self.hears {
+            Keys::All
+        } else if self.document().is_range_focused() {
+            Keys::Steps
+        } else {
+            Keys::None
+        };
         if std::mem::replace(&mut self.takes_keys, takes) != takes {
             self.host.tell(Told::Keys(takes));
         }
@@ -522,6 +533,20 @@ impl Page {
         Some(node.text_content())
     }
 
+    /// What a browser has behind the page.
+    fn ground(&mut self) -> Color {
+        let doc = self.kind.document().inner();
+        let root = doc.try_root_element();
+        let style = root.and_then(|root| root.primary_styles());
+        let schemes = style.map_or(0, |style| style.slow_clone_color_scheme().raw_bits());
+        let (has_light, has_dark) = (schemes & 1 != 0, schemes & 2 != 0);
+        if has_dark && (self.prefers_dark || !has_light) {
+            Color::from_rgb8(18, 18, 18)
+        } else {
+            Color::WHITE
+        }
+    }
+
     /// Records the page's picture anew if it may be another one.
     fn record(&mut self) {
         if !std::mem::take(&mut self.is_stale) {
@@ -529,7 +554,8 @@ impl Page {
         }
         let size = self.pixels();
         let mut scene = Scene::new();
-        if let Some(color) = self.backdrop {
+        if self.has_ground {
+            let color = self.ground();
             let all = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
             let edges = AntiAliasing::Enabled;
             scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &all, edges);
@@ -699,6 +725,43 @@ const UNKNOWN_INPUTS: [&str; 7] = [
     "week",
 ];
 
+/// How a style sheet names something of another place without saying how to get there.
+const ELSEWHERE: [&str; 5] = [
+    "url(//",
+    "url('//",
+    "url(\"//",
+    "@import '//",
+    "@import \"//",
+];
+
+/// The address of something the element shows or runs that is on another machine, written without
+/// the `https:` in front. Blitz takes that for a file beside the page, which is just missing.
+fn elsewhere(node: &Node) -> Option<String> {
+    let element = node.element_data()?;
+    let attr = |name| element.attr(name).map(str::trim);
+    let address = match &*element.name.local {
+        "script" | "img" | "input" | "source" => attr(local_name!("src")),
+        "link" => attr(local_name!("href")).filter(|_| {
+            let rel = attr(local_name!("rel")).unwrap_or_default();
+            rel.to_ascii_lowercase().contains("stylesheet")
+        }),
+        "image" => attr(local_name!("href")),
+        _ => None,
+    };
+    if let Some(address) = address.filter(|address| address.starts_with("//")) {
+        return Some(address.to_owned());
+    }
+    let find = |css: &str| {
+        let start = ELSEWHERE.iter().find_map(|way| css.find(way))?;
+        let address = &css[start + css[start..].find("//")?..];
+        let end = address.find(['"', '\'', ')']).unwrap_or(address.len());
+        Some(address[..end].to_owned())
+    };
+    let own = attr(local_name!("style")).and_then(find);
+    let is_style = element.name.local == local_name!("style");
+    own.or_else(|| is_style.then(|| find(&node.text_content())).flatten())
+}
+
 /// Whether the page wants a script that would be beside it, had it been saved with all its files.
 fn lacks_script(doc: &BaseDocument) -> bool {
     let mut nodes = doc
@@ -722,6 +785,9 @@ fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
         let name: &str = &element.name.local;
         if UNKNOWN.contains(&name) {
             return Err(Unsupported::Element(name.to_owned()));
+        }
+        if let Some(address) = elsewhere(node) {
+            return Err(Unsupported::Outside(address));
         }
         let own = element.attr(local_name!("style")).and_then(unknown_style);
         let all = (name == "style").then(|| unknown_style(&node.text_content()));

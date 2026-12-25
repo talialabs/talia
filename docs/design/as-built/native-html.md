@@ -16,10 +16,14 @@ cannot show as a browser does.
 - `canvas.js` and `canvas/`: `<canvas>` with `getContext("2d")`, `OffscreenCanvas` and `ImageBitmap`.
   The objects scripts see are JavaScript and remember what was set; each drawing goes through
   `__blitz_host` (`vendor/blitz-vibey-script`) into a recorded scene, which is painted when the page
-  or a script looks at it (`getImageData`, another canvas), with the painter pages have.
+  or a script looks at it (`getImageData`, another canvas), with the painter pages have. What a
+  script asks for is bounded, because the painter takes any number at its word: far points, thin
+  dashes, wide shadows, clips in clips, and 64 million pixels in all. Boa does not say which canvases
+  a script has let go of, so the ones longest unused and not in the page are emptied first; a page
+  that asks for such a one again is refused.
 - `Unsupported` refuses a page: elements and styles without a counterpart (`<video>`, `<select>`,
   a slider that is styled part by part, container queries, 3D), WebGL and filters on a canvas, an
-  address outside the page, a script that fails or never ends. A file beside the page
+  address outside the page (`//cdn…` too), a script that fails or never ends. A file beside the page
   (`css/style.css`) is not outside: a browser that has the same text cannot find it either.
 - `native/crates/app/src/page`: the worker, `talia-native --page-worker`. One process for all pages
   of a server, as the PDF view has one: asked on its standard input, answers on its output
@@ -34,9 +38,9 @@ cannot show as a browser does.
   twice is the server's picture for as long as the app runs; when the process ends by itself three
   times in a row before anything was painted, all pages are.
 - `own_page_view.rs`: strips as `Pixels`, one of theirs to one of the screen's, and the mouse, wheel
-  and keys to the page. Keys are the app's, but for a field for text, a focused slider and a page
-  whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the app's look
-  into the page's CSS variables.
+  and keys to the page. Keys are the app's, but for a field for text, the arrows of a focused slider
+  and a page whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the
+  app's look into the page's CSS variables.
 - `native/vendor/{blitz-dom,blitz-paint,blitz-vibey-script,parley_web}`: Blitz with what the pages
   needed; each `README.md` lists the differences.
 

@@ -10,6 +10,18 @@ use blitz_vibey_script::{DefaultScriptFetcher, FetchError, ScriptFetcher};
 use cursor_icon::CursorIcon;
 use serde::{Deserialize, Serialize};
 
+/// The keys a page has a use for outside of its fields for text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Keys {
+    #[default]
+    None,
+    /// Those that move a slider: the arrows, Home, End, PageUp and PageDown.
+    Steps,
+    /// All that are no shortcut, for a script that listens.
+    All,
+}
+
 /// Something the page wants of the app, or that the app has to know.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,8 +36,8 @@ pub enum Told {
     Paste,
     /// Whether a field for text has the keyboard.
     Typing(bool),
-    /// Whether something else has a use for the keys: a slider that was pressed, or a script.
-    Keys(bool),
+    /// Which keys something else has a use for: a slider that was pressed, or a script.
+    Keys(Keys),
     /// What a `title` under the mouse says, to be shown beside the mouse; `None`: no more.
     Hint(Option<String>),
 }

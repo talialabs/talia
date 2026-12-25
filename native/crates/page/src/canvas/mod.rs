@@ -15,7 +15,7 @@ use std::sync::Arc;
 use anyrender::filters::{Filter, FilterEffect};
 use anyrender::{AntiAliasing, GlyphPixelSnap, Paint, PaintScene, Scene};
 use blitz_dom::node::{ImageData as NodeImage, RasterImageData, SpecialElementData};
-use blitz_dom::{BaseDocument, FontContext, NodeId, local_name};
+use blitz_dom::{BaseDocument, ElementData, FontContext, NodeId, local_name};
 use blitz_vibey_script::{HostValue, ScriptHost};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _, Vec2};
 use peniko::{BlendMode, Color, Compose, Fill, Mix};
@@ -23,7 +23,7 @@ use peniko::{BlendMode, Color, Compose, Fill, Mix};
 use crate::Painter;
 use path::closed;
 use pixels::Picture;
-use style::{Align, Ink, State};
+use style::{Align, Ink, Pattern, State};
 use text::Lines;
 
 /// The longest side a canvas may have, in its pixels.
@@ -32,9 +32,10 @@ const LONGEST: f64 = 16_384.0;
 const MOST: usize = 32 << 20;
 const MOST_IN_ALL: usize = 64 << 20;
 const MOST_SAVED: usize = 100_000;
-/// How much is drawn at once at the latest.
+/// How much is drawn at once at the latest, and with pictures of how many pixels.
 const MOST_COMMANDS: usize = 2_000;
-/// Patterns are not told when a script lets go of them, so only the newest are kept.
+const MOST_WAITING: usize = 16 << 20;
+/// Patterns are not told when a script lets go of them, so only those used last are kept.
 const MOST_PATTERNS: usize = 256;
 
 /// Larger than any drawing.
@@ -103,6 +104,8 @@ struct Canvas {
     /// What was drawn since.
     scene: Scene,
     commands: usize,
+    /// The pixels of the pictures in `scene`.
+    waiting: usize,
     /// The clips that are open in `scene`.
     clips: usize,
     state: State,
@@ -113,8 +116,10 @@ struct Canvas {
     outer: Vec<(BezPath, Affine)>,
     /// Something was drawn that its element does not show yet.
     is_changed: bool,
-    /// When it was last drawn on.
+    /// When it was last drawn on or looked at.
     used: u64,
+    /// What was painted on it had to go to make room.
+    is_lost: bool,
 }
 
 impl Canvas {
@@ -127,6 +132,7 @@ impl Canvas {
             picture: None,
             scene: Scene::new(),
             commands: 0,
+            waiting: 0,
             clips: 0,
             state: State::default(),
             saved: Vec::new(),
@@ -134,6 +140,7 @@ impl Canvas {
             outer: Vec::new(),
             is_changed: true,
             used: 0,
+            is_lost: false,
         };
         canvas.clear();
         canvas
@@ -141,6 +148,16 @@ impl Canvas {
 
     fn bounds(&self) -> Rect {
         Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height))
+    }
+
+    /// Whether it is in the page, where a person may see it.
+    fn is_shown(&self, doc: &BaseDocument) -> bool {
+        let node = self.node.and_then(|node| doc.get_node(node));
+        node.is_some_and(|node| node.flags.is_in_document())
+    }
+
+    fn element<'a>(&self, doc: &'a mut BaseDocument) -> Option<&'a mut ElementData> {
+        doc.get_node_mut(self.node?)?.element_data_mut()
     }
 
     fn close_clips(&mut self) {
@@ -152,8 +169,10 @@ impl Canvas {
     /// Empties it, as before anything was drawn.
     fn clear(&mut self) {
         self.picture = None;
+        self.is_lost = false;
         self.scene = Scene::new();
         self.commands = 0;
+        self.waiting = 0;
         self.clips = 0;
         self.is_changed = true;
         if self.is_opaque {
@@ -172,7 +191,7 @@ impl Canvas {
         if blend == BlendMode::default() {
             if self.clips == 0 {
                 for (clip, rule) in self.state.clips.iter() {
-                    self.scene.push_clip_layer(*rule, still, clip);
+                    self.scene.push_clip_layer(*rule, still, &**clip);
                     self.clips += 1;
                 }
             }
@@ -188,13 +207,13 @@ impl Canvas {
         } else {
             all
         };
-        let everything = (reach.to_path(0.1), Fill::NonZero);
+        let everything = (Rc::new(reach.to_path(0.1)), Fill::NonZero);
         let (edge, rule) = clips.next().unwrap_or(&everything);
         self.scene
-            .push_layer(*rule, blend, 1.0, still, edge, None, None);
+            .push_layer(*rule, blend, 1.0, still, &**edge, None, None);
         let inner = clips.len();
         for (clip, rule) in clips {
-            self.scene.push_clip_layer(*rule, still, clip);
+            self.scene.push_clip_layer(*rule, still, &**clip);
         }
         draw(&mut self.scene, &self.state);
         for _ in 0..=inner {
@@ -204,6 +223,9 @@ impl Canvas {
 
     /// Draws with the state's shadow and way of mixing. `bounds` holds all that `draw` paints.
     fn draw(&mut self, bounds: Rect, draw: impl FnOnce(&mut Scene, &State)) {
+        if !self.state.is_usable() {
+            return;
+        }
         let blend = self.state.blend;
         let Some((offset, blur, color)) = self.state.shadow() else {
             self.mix(blend, bounds, draw);
@@ -226,7 +248,7 @@ impl Canvas {
     fn fill(&mut self, path: &BezPath, rule: Fill) {
         let bounds = path.bounding_box();
         self.draw(bounds, |scene, state| {
-            if let Some((paint, own)) = state.fill.paint(state.alpha) {
+            if let Some((paint, own)) = state.fill.paint(state.alpha, state.transform) {
                 let place = Some(state.transform * own);
                 scene.fill(
                     rule,
@@ -243,15 +265,15 @@ impl Canvas {
     /// Draws along a path of the canvas's pixels.
     fn stroke(&mut self, path: &BezPath) {
         let transform = self.state.transform;
-        if transform.determinant() == 0.0 {
+        if !self.state.is_usable() || path::is_point(path) {
             return;
         }
         let path = transform.inverse() * path.clone();
-        let style = self.state.stroke_style();
+        let style = self.state.stroke_style(path::length(&path));
         let reach = style.width * style.miter_limit.max(1.5);
         let bounds = path.bounding_box().inflate(reach, reach);
         self.draw(transform.transform_rect_bbox(bounds), |scene, state| {
-            if let Some((paint, own)) = state.stroke.paint(state.alpha) {
+            if let Some((paint, own)) = state.stroke.paint(state.alpha, state.transform) {
                 scene.stroke(
                     &style,
                     transform,
@@ -266,7 +288,10 @@ impl Canvas {
 
     /// Makes a rectangle empty.
     fn erase(&mut self, rect: Rect) {
-        let path = self.state.transform * rect.to_path(0.1);
+        if !self.state.is_usable() {
+            return;
+        }
+        let path = path::of_rect(self.state.transform, rect);
         let bounds = path.bounding_box();
         let is_all = self.state.is_upright() && bounds.union(self.bounds()) == bounds;
         if is_all && self.state.clips.is_empty() {
@@ -291,13 +316,19 @@ impl Canvas {
         });
     }
 
-    /// Paints what was drawn since the last time.
-    fn settle(&mut self, painter: &mut Painter) {
+    /// Paints what was drawn since the last time. One that has no pixels yet gets none when there
+    /// is no room for them.
+    fn settle(&mut self, painter: &mut Painter, has_room: bool) {
         if self.commands == 0 {
+            return;
+        }
+        if !has_room && self.picture.is_none() {
+            self.clear();
             return;
         }
         self.close_clips();
         self.commands = 0;
+        self.waiting = 0;
         let scene = std::mem::replace(&mut self.scene, Scene::new());
         let (width, height) = (self.width, self.height);
         if width == 0 || height == 0 {
@@ -325,13 +356,6 @@ impl Canvas {
     }
 }
 
-/// A picture that is repeated.
-struct Pattern {
-    id: u32,
-    picture: Picture,
-    repeats: (bool, bool),
-}
-
 /// All canvases of a page.
 #[derive(Default)]
 struct Canvases {
@@ -346,6 +370,8 @@ struct Canvases {
     painter: Painter,
     /// What a page wants of a canvas that this does not have.
     needs: Option<String>,
+    /// There is no room for the pixels of another canvas.
+    is_full: bool,
 }
 
 type Answer = Result<HostValue, String>;
@@ -404,9 +430,9 @@ impl Canvases {
         }
     }
 
-    /// Lets go of what was drawn on canvases that no element shows, the longest unused first,
-    /// when all together have too many pixels.
-    fn make_room(&mut self) {
+    /// Lets go of what was drawn on canvases that are not in the page, the longest unused first,
+    /// when all together have too many pixels. Scripts do not say which of them they are done with.
+    fn make_room(&mut self, doc: &mut BaseDocument) {
         let size = |canvas: &Canvas| canvas.width as usize * canvas.height as usize;
         let mut held: usize = self
             .all
@@ -414,37 +440,48 @@ impl Canvases {
             .filter(|one| one.picture.is_some())
             .map(size)
             .sum();
+        self.is_full = false;
         while held > MOST_IN_ALL {
             let loose = self
                 .all
                 .values_mut()
-                .filter(|one| one.picture.is_some() && one.node.is_none() && one.used != self.now);
+                .filter(|one| one.picture.is_some() && one.used != self.now && !one.is_shown(doc));
             let Some(oldest) = loose.min_by_key(|one| one.used) else {
+                self.is_full = true;
                 self.needs
                     .get_or_insert_with(|| "more canvas than there is room for".to_owned());
                 return;
             };
             held -= size(oldest);
-            oldest.picture = None;
+            oldest.clear();
+            oldest.is_lost = true;
+            if let Some(element) = oldest.element(doc) {
+                element.special_data = SpecialElementData::None;
+            }
         }
     }
 
     /// What is on a canvas now.
-    fn picture(&mut self, id: u32) -> Option<Picture> {
+    fn picture(&mut self, doc: &mut BaseDocument, id: u32) -> Option<Picture> {
         let canvas = self.all.get_mut(&id)?;
-        canvas.settle(&mut self.painter);
+        canvas.used = self.now;
+        if canvas.is_lost {
+            self.needs
+                .get_or_insert_with(|| "more canvas than there is room for".to_owned());
+        }
+        canvas.settle(&mut self.painter, !self.is_full);
         let picture = canvas.picture.clone();
-        self.make_room();
+        self.make_room(doc);
         picture
     }
 
     /// The picture that an `<img>`, a canvas or an `ImageBitmap` is.
     fn source(&mut self, doc: &mut BaseDocument, source: Option<&HostValue>) -> Option<Picture> {
         match source? {
-            HostValue::Number(id) => self.picture(*id as u32),
+            HostValue::Number(id) => self.picture(doc, *id as u32),
             HostValue::Node(node) => {
                 if let Some(id) = self.ids.get(node) {
-                    return self.picture(*id);
+                    return self.picture(doc, *id);
                 }
                 doc.handle_messages();
                 Picture::of_element(doc, *node, &mut self.painter)
@@ -499,6 +536,7 @@ impl Canvases {
         let Some(canvas) = self.all.get_mut(&id) else {
             return;
         };
+        canvas.waiting += part.size();
         let transform = canvas.state.transform;
         let bounds = transform.transform_rect_bbox(to);
         canvas.draw(bounds, |scene, state| {
@@ -521,7 +559,7 @@ impl Canvases {
             return;
         };
         let most = given.number(4);
-        if given.0.len() > 4 && (most.is_nan() || most <= 0.0) {
+        if given.0.len() > 4 && !(most.is_finite() && most > 0.0) {
             return;
         }
         let text = given.text(1);
@@ -538,7 +576,12 @@ impl Canvases {
         // The place is in the letters' own positions, so that a gradient stays where it is.
         let squeezed = Affine::new([squeeze, 0.0, 0.0, 1.0, origin.x, 0.0]);
         let transform = canvas.state.transform * squeezed;
-        let style = canvas.state.stroke_style();
+        if !canvas.state.is_usable() {
+            return;
+        }
+        // No letter's outline is longer than so many times its size.
+        let letters: usize = line.runs.iter().map(|run| run.glyphs.len()).sum();
+        let style = canvas.state.stroke_style(line.size * 20.0 * letters as f64);
         let edge = if is_outline { style.width * 2.0 } else { 0.0 } + line.size;
         let bounds = line.ink.union(Rect::new(0.0, 0.0, line.width, 0.0));
         let bounds = (bounds + Vec2::new(0.0, origin.y)).inflate(edge, edge);
@@ -548,7 +591,7 @@ impl Canvases {
             } else {
                 &state.fill
             };
-            let Some((paint, own)) = ink.paint(state.alpha) else {
+            let Some((paint, own)) = ink.paint(state.alpha, state.transform) else {
                 return;
             };
             let is_plain = matches!(paint, Paint::Solid(_));
@@ -615,14 +658,22 @@ impl Canvases {
 
     fn set_ink(&mut self, id: u32, given: &Given<'_>) {
         let (kind, numbers) = (given.text(2), given.list(3));
+        let mut waiting = 0;
         let ink = if kind == "pattern" {
             let wanted = given.number(5) as u32;
-            let pattern = self.patterns.iter().find(|pattern| pattern.id == wanted);
-            Ink::pattern(pattern.map(|one| (&one.picture, one.repeats)), numbers)
+            let at = self.patterns.iter().position(|one| one.id == wanted);
+            // Those used last are at the end.
+            if let Some(pattern) = at.and_then(|at| self.patterns.remove(at)) {
+                self.patterns.push_back(pattern);
+            }
+            let pattern = self.patterns.back().filter(|_| at.is_some());
+            waiting = pattern.map_or(0, |pattern| pattern.picture.size());
+            Ink::pattern(pattern, numbers)
         } else {
             Ink::gradient(&kind, numbers, given.list(4))
         };
         if let Some(canvas) = self.all.get_mut(&id) {
+            canvas.waiting += waiting;
             if given.text(1) == "stroke" {
                 canvas.state.stroke = ink;
             } else {
@@ -642,10 +693,12 @@ impl Canvases {
             "no-repeat" => (false, false),
             _ => (true, true),
         };
-        let size = |one: &Pattern| one.picture.width as usize * one.picture.height as usize;
+        let size = |one: &Pattern| one.picture.size();
+        let (picture, shift) = picture.framed((!repeats.0, !repeats.1));
         self.patterns.push_back(Pattern {
             id: self.next,
             picture,
+            shift,
             repeats,
         });
         while self.patterns.len() > MOST_PATTERNS
@@ -686,12 +739,12 @@ impl Canvases {
         ])
     }
 
-    fn read(&mut self, id: u32, [x, y, w, h]: [f64; 4]) -> Answer {
+    fn read(&mut self, doc: &mut BaseDocument, id: u32, [x, y, w, h]: [f64; 4]) -> Answer {
         let rect = Rect::new(x.trunc(), y.trunc(), (x + w).trunc(), (y + h).trunc()).abs();
         if rect.area() > MOST as f64 {
             return Err("there is no room for that many pixels".to_owned());
         }
-        let picture = self.picture(id);
+        let picture = self.picture(doc, id);
         Ok(HostValue::Bytes(Picture::read(picture.as_ref(), rect)))
     }
 
@@ -705,7 +758,10 @@ impl Canvases {
         let Some(canvas) = self.all.get_mut(&id) else {
             return;
         };
-        canvas.settle(&mut self.painter);
+        canvas.settle(&mut self.painter, !self.is_full);
+        if self.is_full && canvas.picture.is_none() {
+            return;
+        }
         let part = Rect::new(left, top, left + w, top + h).abs();
         let (own_width, own_height) = (canvas.width, canvas.height);
         let before = canvas.picture.take();
@@ -851,7 +907,7 @@ impl Canvases {
             }
             "set" => return Ok(self.set(doc, id, given)),
             "ink" => self.set_ink(id, given),
-            "setLineDash" => canvas.state.dashes = given.list(1).to_vec(),
+            "setLineDash" => canvas.state.dashes = given.list(1).into(),
             "clip" => {
                 canvas.close_clips();
                 let clip = closed(&canvas.path);
@@ -879,7 +935,7 @@ impl Canvases {
                 } else if name == "clearRect" && !rect.is_zero_area() {
                     canvas.erase(rect.abs());
                 } else if !rect.is_zero_area() {
-                    let path = canvas.state.transform * rect.abs().to_path(0.1);
+                    let path = path::of_rect(canvas.state.transform, rect.abs());
                     canvas.fill(&path, Fill::NonZero);
                 }
             }
@@ -898,10 +954,14 @@ impl Canvases {
                 let Some([x, y]) = given.numbers(1) else {
                     return Ok(HostValue::Bool(false));
                 };
+                if !canvas.state.is_usable() {
+                    return Ok(HostValue::Bool(false));
+                }
                 let transform = canvas.state.transform;
                 let path = transform.inverse() * canvas.path.clone();
                 let options = kurbo::StrokeOpts::default();
-                let line = kurbo::stroke(path, &canvas.state.stroke_style(), &options, 0.05);
+                let style = canvas.state.stroke_style(path::length(&path));
+                let line = kurbo::stroke(path, &style, &options, 0.05);
                 let point = transform.inverse() * Point::new(x, y);
                 return Ok(HostValue::Bool(line.winding(point) != 0));
             }
@@ -913,22 +973,20 @@ impl Canvases {
                 let Some(place) = given.numbers(1) else {
                     return Ok(HostValue::None);
                 };
-                return self.read(id, place);
+                return self.read(doc, id, place);
             }
             "putImageData" => self.write(id, given),
             "toDataURL" => {
                 let size = (canvas.width, canvas.height);
-                let picture = self.picture(id);
+                let picture = self.picture(doc, id);
                 return Ok(HostValue::Text(Picture::data_url(picture.as_ref(), size)));
             }
             _ => return Err(format!("a canvas can't {name}")),
         }
-        if self
-            .all
-            .get(&id)
-            .is_some_and(|canvas| canvas.commands > MOST_COMMANDS)
-        {
-            self.picture(id);
+        let is_much =
+            |canvas: &Canvas| canvas.commands > MOST_COMMANDS || canvas.waiting > MOST_WAITING;
+        if self.all.get(&id).is_some_and(is_much) {
+            self.picture(doc, id);
         }
         Ok(HostValue::None)
     }
@@ -952,29 +1010,27 @@ impl Shared {
         self.0.borrow().needs.clone()
     }
 
-    /// Whether an element's canvas looks different from what the page shows.
-    pub(crate) fn is_changed(&self) -> bool {
+    /// Whether a canvas in the page looks different from what the page shows.
+    pub(crate) fn is_changed(&self, doc: &BaseDocument) -> bool {
         self.0
             .borrow()
             .all
             .values()
-            .any(|canvas| canvas.is_changed && canvas.node.is_some())
+            .any(|canvas| canvas.is_changed && canvas.is_shown(doc))
     }
 
-    /// Puts what was drawn into the elements.
+    /// Puts what was drawn into the page's elements. One that is not in the page keeps it until it
+    /// is.
     pub(crate) fn show(&self, doc: &mut BaseDocument) {
         let mut canvases = self.0.borrow_mut();
         let canvases = &mut *canvases;
         for canvas in canvases.all.values_mut() {
-            let Some(node) = canvas.node.filter(|_| canvas.is_changed) else {
+            if !canvas.is_changed || !canvas.is_shown(doc) {
                 continue;
-            };
-            canvas.settle(&mut canvases.painter);
+            }
+            canvas.settle(&mut canvases.painter, !canvases.is_full);
             canvas.is_changed = false;
-            let Some(element) = doc
-                .get_node_mut(node)
-                .and_then(|node| node.element_data_mut())
-            else {
+            let Some(element) = canvas.element(doc) else {
                 continue;
             };
             element.special_data = match &canvas.picture {
@@ -986,7 +1042,7 @@ impl Shared {
                 None => SpecialElementData::None,
             };
         }
-        canvases.make_room();
+        canvases.make_room(doc);
     }
 }
 

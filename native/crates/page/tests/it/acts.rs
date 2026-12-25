@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use talia_native_page::{Held, Input, Mouse, Page, Painter, Size, Told};
+use talia_native_page::{Held, Input, Keys, Mouse, Page, Painter, Size, Told};
 
 use crate::{LAMPS, open, page, place};
 
@@ -267,7 +267,7 @@ fn a_slider_that_was_pressed_takes_the_arrow_keys() {
     let mut page = page(SLIDER);
     let slider = place(&mut page, "input");
     let told = click(&mut page, at(slider[0] + 48.0, slider[1] + 8.0));
-    assert!(told.contains(&Told::Keys(true)), "{told:?}");
+    assert!(told.contains(&Told::Keys(Keys::Steps)), "{told:?}");
     for key in ["ArrowRight", "End", "PageDown"] {
         press(&mut page, key, None, Held::default());
     }
@@ -277,7 +277,7 @@ fn a_slider_that_was_pressed_takes_the_arrow_keys() {
     );
     let text = place(&mut page, "p");
     let told = click_at(&mut page, middle(text), Duration::from_millis(60));
-    assert!(told.contains(&Told::Keys(false)), "{told:?}");
+    assert!(told.contains(&Told::Keys(Keys::None)), "{told:?}");
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn a_page_that_listens_for_keys_gets_them() {
         addEventListener('keydown', (e) => p.textContent += e.key)</script>";
     let mut page = page(game);
     let canvas = middle(place(&mut page, "canvas"));
-    assert!(click(&mut page, canvas).contains(&Told::Keys(true)));
+    assert!(click(&mut page, canvas).contains(&Told::Keys(Keys::All)));
     press(&mut page, "ArrowUp", None, Held::default());
     assert_eq!(words(&mut page, "p"), "ArrowUp");
 }
@@ -321,4 +321,73 @@ fn a_canvas_is_painted_again_when_a_script_draws_on_it() {
     click(&mut page, button);
     assert!(page.changes().is_some());
     assert_eq!(colour(&mut page, "canvas"), [0, 255, 0, 255]);
+}
+
+#[test]
+fn a_canvas_that_is_asked_for_too_much_is_still_painted() {
+    let mut page = page(
+        "<canvas id=c width=100 height=100></canvas><script>\
+         const g = c.getContext('2d');\
+         g.save(); g.setLineDash([1e-6, 1e-6]); g.moveTo(0, 0); g.lineTo(1e6, 1e6); g.stroke();\
+         g.shadowBlur = 1e6; g.shadowColor = 'red'; g.fillRect(10, 10, 50, 50); g.restore();\
+         g.beginPath(); g.arc(0, 0, 1e308, 0, 6); g.fill(); g.stroke();\
+         for (let i = 0; i < 5000; i++) { g.beginPath(); g.arc(50, 50, 45, 0, 7); g.clip(); }\
+         for (let i = 0; i < 5000; i++) { g.save(); g.beginPath();\
+         g.arc(50, 50, 40 + i / 1e3, 0, 7); g.clip(); }\
+         const small = g.createPattern(c, 'repeat'); small.setTransform(new DOMMatrix([1e-9, 0, 0, 1e-9, 0, 0]));\
+         g.fillStyle = small; g.fillRect(0, 0, 100, 100);\
+         g.scale(1e300, 1e300); g.scale(1e300, 1e300); g.fillRect(0, 0, 1, 1); g.resetTransform();\
+         g.beginPath(); g.moveTo(-1e9, 50); g.lineTo(1e300, 50);\
+         g.strokeStyle = 'blue'; g.lineWidth = 30; g.stroke()</script>",
+    );
+    assert_eq!(colour(&mut page, "canvas"), [0, 0, 255, 255]);
+}
+
+#[test]
+fn canvases_that_a_script_has_done_with_make_room() {
+    let mut page = page(
+        "<canvas id=c width=100 height=100></canvas><script>\
+         const ink = document.createElement('canvas'); ink.getContext('2d').fillStyle = 'lime';\
+         ink.getContext('2d').fillRect(0, 0, 300, 150);\
+         for (let i = 0; i < 17; i++) { const one = document.createElement('canvas');\
+         one.width = one.height = 2000; const g = one.getContext('2d');\
+         g.drawImage(ink, 0, 0); c.getContext('2d').drawImage(one, 0, 0); }</script>",
+    );
+    assert_eq!(colour(&mut page, "canvas"), [0, 255, 0, 255]);
+}
+
+#[test]
+fn a_canvas_shows_what_was_drawn_on_it_before_it_was_in_the_page() {
+    let mut page = page(
+        "<button>x</button><script>const made = document.createElement('canvas');\
+         made.width = made.height = 40; const g = made.getContext('2d');\
+         g.fillStyle = 'lime'; g.fillRect(0, 0, 40, 40);\
+         document.querySelector('button').onclick = () => document.body.append(made)</script>",
+    );
+    page.changes();
+    let button = middle(place(&mut page, "button"));
+    click(&mut page, button);
+    assert_eq!(colour(&mut page, "canvas"), [0, 255, 0, 255]);
+}
+
+#[test]
+fn a_page_of_its_own_is_dark_only_when_it_says_so() {
+    for (style, ground) in [
+        ("", 255),
+        (
+            "@media (prefers-color-scheme: dark) { p { margin: 0 } }",
+            255,
+        ),
+        (":root { color-scheme: light }", 255),
+        (":root { color-scheme: light dark }", 18),
+    ] {
+        let mut page = page(&format!(
+            "<style>{style}</style><i style='display:block;height:9px'>"
+        ));
+        assert_eq!(
+            colour(&mut page, "i"),
+            [ground, ground, ground, 255],
+            "{style}"
+        );
+    }
 }
