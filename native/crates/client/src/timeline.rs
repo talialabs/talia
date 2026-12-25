@@ -604,10 +604,9 @@ pub fn rows_folded(
             own.and_then(|run| Some(run.completed? - run.started?))
                 .or_else(|| turns.whole(first.run.as_deref()?))
         };
-        // Its server may have gone away instead.
         let stopped = run.is_some_and(|run| {
+            // Its server may have gone away instead.
             turn_fold::stopped_by_user(&thread.items, Some(&run.id))
-                .unwrap_or(run.stop_asked || run.status == RunStatus::Interrupted)
         });
         segment_rows(
             &mut rows,
@@ -756,14 +755,14 @@ fn compaction_rows(rows: &mut Vec<Row>, thread: &ThreadView) {
 }
 
 /// Whether a turn has ended so that its work may be folded, in every way but "Fold each turn's
-/// work". One that was stopped, or in which something was stopped, stays open until there is a newer
-/// one; one that failed or came to a limit does not, for its error stays in sight.
+/// work". One in which a stop was asked for stays open until there is a newer one, however it ended;
+/// what else went wrong is said in words that stay in sight.
 fn is_over(run: &RunTimes, latest: Option<&RunTimes>) -> bool {
     let is_latest = latest.is_some_and(|latest| latest.id == run.id);
     match run.status {
-        RunStatus::Completed => !(run.stop_asked && is_latest),
-        RunStatus::Interrupted => !is_latest,
-        RunStatus::Failed => true,
+        RunStatus::Completed | RunStatus::Interrupted | RunStatus::Failed => {
+            !(run.stop_asked && is_latest)
+        }
         _ => false,
     }
 }
@@ -1185,8 +1184,11 @@ fn segment_rows(
                 | Kind::McpSignIn(_)
                 | Kind::Handoff(_)
                 | Kind::Link(_)
-                | Kind::Notice { sign_in: true, .. }
+                | Kind::Notice { .. }
         );
+        // The line says that the user stopped it, and only that.
+        let stays =
+            stays || matches!(&segment[index].kind, Kind::Stopped(why) if !turn_fold::by_user(why));
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
         work && !kept && answer.is_none_or(|answer| index < answer)
@@ -1580,13 +1582,20 @@ mod tests {
     fn a_stopped_turn_folds_when_the_next_one_starts() {
         let items = vec![user("ask", "a"), tool("tool", "a")];
         let stopped = ("a", RunStatus::Interrupted);
-        let alone = thread(items.clone(), &[stopped]);
-        assert_eq!(shown(&alone, &[]), ["ask", "tool"]);
+        // Nothing says that it was the user who stopped it.
+        let cut = thread(items.clone(), &[stopped]);
+        let rows = shown(&cut, &[]);
+        assert!(rows[1].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows.len(), 2);
+        let words = Kind::Stopped("Stopped by user".into());
+        let items = [items, vec![item("stop", "a", words)]].concat();
+        let mut alone = thread(items.clone(), &[stopped]);
+        alone.runs = alone.runs.iter().cloned().map(asked_to_stop).collect();
+        assert_eq!(shown(&alone, &[]), ["ask", "tool", "stop"]);
         let next = thread(items, &[stopped, ("b", RunStatus::Running)]);
-        assert_eq!(
-            shown(&next, &[]),
-            ["ask", "You stopped after 2s", "working", "thinking"]
-        );
+        let rows = shown(&next, &[]);
+        assert!(rows[1].starts_with("You stopped after"), "{rows:?}");
+        assert_eq!(rows[2..], ["working", "thinking"]);
     }
 
     /// As a stopped subagent leaves the turn of its parent, which completes.
@@ -1610,7 +1619,7 @@ mod tests {
             .collect();
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 2s", "working", "thinking"]
+            ["ask", "Worked for 2s", "working", "thinking"]
         );
     }
 
@@ -1646,18 +1655,12 @@ mod tests {
             ]
         );
         // Only the turn's first line says that it was stopped.
-        let mut stopped = thread(items, &[done, ("b", RunStatus::Running)]);
-        let runs = stopped.runs.iter().cloned();
-        stopped.runs = runs
-            .map(|run| RunTimes {
-                stop_asked: run.id == "a",
-                limited: false,
-                ..run
-            })
-            .collect();
+        let mut items = items;
+        items.push(item("stop", "a", Kind::Stopped("Stopped by user".into())));
+        let stopped = thread(items, &[done, ("b", RunStatus::Running)]);
         let rows = shown(&stopped, &[]);
-        assert_eq!(rows[1], "You stopped after 2s");
-        assert_eq!(rows[4], "Continued for 2s");
+        assert!(rows[1].starts_with("You stopped after"), "{rows:?}");
+        assert!(rows[4].starts_with("Continued for"), "{rows:?}");
     }
 
     fn by_turn(thread: &ThreadView, open: &[&str]) -> Vec<String> {
@@ -1712,13 +1715,13 @@ mod tests {
                 "answer"
             ]
         );
-        // One in which something was stopped says so, though it went on, once there is a newer one.
+        // One in which something was stopped, though it went on, is like any other.
         let mut runs: Vec<RunTimes> = thread.runs.iter().cloned().map(asked_to_stop).collect();
         let mut newer = runs[0].clone();
         (newer.id, newer.status) = ("b".into(), RunStatus::Running);
         runs.push(newer);
         thread.runs = runs.into();
-        assert_eq!(by_turn(&thread, &[])[3], "You stopped after 2s");
+        assert_eq!(by_turn(&thread, &[])[3], "Worked for 2s");
     }
 
     /// Another agent took over with the second message, whose turn was stopped.
@@ -1833,7 +1836,7 @@ mod tests {
             tool("cut off", "a"),
         ];
         let steps = ["ask", "tool", "so far", "also", "cut off"];
-        for (status, stop_asked) in [(Interrupted, false), (Completed, true)] {
+        for (status, stop_asked) in [(Interrupted, true), (Completed, true)] {
             let ended = |runs: &[(&str, RunStatus)]| {
                 let mut thread = thread(items.clone(), runs);
                 let runs = thread.runs.iter().cloned();

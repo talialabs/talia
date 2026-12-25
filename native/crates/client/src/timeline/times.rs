@@ -160,7 +160,8 @@ impl<'a> Turns<'a> {
                 Kind::User { .. } | Kind::Wake(_) if began => {
                     turn.asked = turn.asked.or(at.created);
                 }
-                Kind::User { .. } => {}
+                // What the server says of itself is no work.
+                Kind::User { .. } | Kind::Notice { .. } => {}
                 // A card a subagent leaves behind the reply adds no time.
                 Kind::Agent(_) if turn.replied.is_some() => {}
                 kind => {
@@ -193,7 +194,8 @@ impl<'a> Turns<'a> {
         for item in segment.iter().rev() {
             replied |= matches!(item.kind, Kind::Assistant { .. });
             // Read backwards: a subagent is late when no reply follows it here.
-            if !(matches!(item.kind, Kind::Agent(_)) && !replied) {
+            let late = matches!(item.kind, Kind::Agent(_)) && !replied;
+            if !late && !matches!(item.kind, Kind::Notice { .. }) {
                 end = end.max(stamp(self.stamps, item).end);
             }
         }

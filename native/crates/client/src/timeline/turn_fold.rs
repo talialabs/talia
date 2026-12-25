@@ -639,7 +639,10 @@ fn turns<'a>(
                 last_reply = Some(index);
             }
         }
-        if !(member(item) || joins) {
+        // What the server says of itself is of no turn for the way of `refurnish`
+        // (`timelineEntryFoldRunId`): it stays in sight and adds no time.
+        let notice = separate.is_none() && matches!(item.kind, Kind::Notice { .. });
+        if notice || !(member(item) || joins) {
             continue;
         }
         let turn = match (run, response) {
@@ -972,11 +975,10 @@ fn reasons<'a>(shown: &'a [Arc<Item>], run: Option<&'a str>) -> impl Iterator<It
     })
 }
 
-/// Whether it was the user who stopped a turn, or its server, say. None where nothing tells.
-pub(super) fn stopped_by_user(shown: &[Arc<Item>], run: Option<&str>) -> Option<bool> {
-    let mut why = reasons(shown, run).peekable();
-    why.peek()?;
-    Some(why.any(by_user))
+/// Whether the turn says that it was the user who stopped it (`userStoppedRuns`). Without a word
+/// of it something else did, as a restart of its server.
+pub(super) fn stopped_by_user(shown: &[Arc<Item>], run: Option<&str>) -> bool {
+    reasons(shown, run).any(by_user)
 }
 
 struct Fold {
@@ -1036,11 +1038,7 @@ fn fold_of(
     let times = run.and_then(|id| thread.runs.iter().rfind(|times| times.id == id));
     let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
     let is_latest = run.is_some() && run == latest.map(|times| times.id.as_str());
-    let ending = match ending_of(shown, turn, times, is_latest || !all) {
-        // One in which something was stopped, though it went on to its end.
-        Ending::Worked if !all && times.is_some_and(|times| times.stop_asked) => Ending::Stopped,
-        ending => ending,
-    };
+    let ending = ending_of(shown, turn, times, is_latest || !all);
     let failed = matches!(ending, Ending::Failed | Ending::Limited);
     let compaction = |at: usize| matches!(shown[at].kind, Kind::Compaction { .. });
     let last_compaction = turn
@@ -1104,7 +1102,7 @@ fn fold_of(
                 | Kind::Wake(_)
                 | Kind::Unshown
         );
-        // The line says that the user stopped the turn; any other end is said in its place.
+        // The closed line says that the user stopped the turn; any other end is said in its place.
         if interrupt && !all {
             if !again && matches!(&item.kind, Kind::Stopped(why) if by_user(why)) {
                 hidden.insert(at);
@@ -1237,7 +1235,7 @@ fn fold_of(
             _ => String::new(),
         }
     });
-    let stopped = stopped_by_user(shown, run).unwrap_or(ending == Ending::Stopped);
+    let stopped = stopped_by_user(shown, run);
     let interrupted = (ending == Ending::Stopped && !stopped)
         .then(|| { reasons(shown, run) }.last().map(str::to_owned))
         .flatten();
@@ -1248,6 +1246,10 @@ fn fold_of(
     // One whose work was opened while it ran folds into an open line.
     let watched = run.is_some_and(|run| open.contains(&history_key(run)));
     let is_open = open.contains(&key) != (all && (watched || ending.starts_open()));
+    // Opened, the way of `refurnish` also shows where the user stopped it.
+    if !all {
+        closing.clear();
+    }
     Some(Fold {
         hidden,
         closing,
@@ -1693,27 +1695,25 @@ mod tests {
         }
     }
 
-    /// Which replies stay beside the one line of a finished turn, and where the words sent into it
-    /// stand, over the threads of `fold_replies.mjs`.
-    #[test]
-    fn a_finished_turn_keeps_the_replies_that_refurnish_keeps() {
-        let cases = include_str!("../../tests/upstream/expected/fold_replies.json");
+    /// The rows of the threads in `cases` as `refurnish` shows them, with the turns closed and, as
+    /// "pressed", opened.
+    fn compare(cases: &str, least: usize, folds: Folds, ways: &[(&str, Calls)]) {
         let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
-        assert!(cases.len() >= 40, "{}", cases.len());
+        assert!(cases.len() >= least, "{}", cases.len());
+        let mut wrong = Vec::new();
         for case in &cases {
+            // Each part of a steered turn has a line of its own then.
+            let steered = case["name"].as_str().unwrap().contains("sent in");
+            if steered && folds == Folds::Segments {
+                continue;
+            }
             let view = thread(case);
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let mut open: HashSet<String> = groups.collect();
-            for (word, calls) in [
-                ("rows", Calls::All),
-                ("hideSuccessful", Calls::HideSuccessful),
-                ("hideAll", Calls::HideAll),
-                ("pressed", Calls::All),
-            ] {
+            for &(word, calls) in ways {
                 if word == "pressed" {
-                    open.insert(key_of("r1"));
+                    open.extend(view.runs.iter().map(|run| key_of(&run.id)));
                 }
-                let folds = Folds::Turns;
                 let rows = rows_folded(&view, &open, false, &HashSet::new(), calls, folds);
                 let told: Vec<&str> = { rows.iter() }
                     .filter_map(|row| match row {
@@ -1722,8 +1722,40 @@ mod tests {
                         _ => None,
                     })
                     .collect();
-                assert_eq!(json!(told), case[word], "{}: {word}", case["name"]);
+                if json!(told) != case[word] {
+                    let name = &case["name"];
+                    wrong.push(format!("{name}, {word}: {told:?}, not {}", case[word]));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Which replies stay beside the one line of a finished turn, and where the words sent into it
+    /// stand, over the threads of `fold_replies.mjs`.
+    #[test]
+    fn a_finished_turn_keeps_the_replies_that_refurnish_keeps() {
+        compare(
+            include_str!("../../tests/upstream/expected/fold_replies.json"),
+            40,
+            Folds::Turns,
+            &[
+                ("rows", Calls::All),
+                ("hideSuccessful", Calls::HideSuccessful),
+                ("hideAll", Calls::HideAll),
+                ("pressed", Calls::All),
+            ],
+        );
+    }
+
+    /// What the line says of a turn that the user, the server or something else ended, and what
+    /// stays in sight beside it, over the threads of `turn_ends.mjs`.
+    #[test]
+    fn a_turn_ends_with_the_words_and_the_time_that_refurnish_gives_it() {
+        let cases = include_str!("../../tests/upstream/expected/turn_ends.json");
+        let ways = [("rows", Calls::All), ("pressed", Calls::All)];
+        compare(cases, 14, Folds::Turns, &ways);
+        // Closed, a turn nothing was sent into looks the same without "One line per finished turn".
+        compare(cases, 14, Folds::Segments, &ways[..1]);
     }
 }
