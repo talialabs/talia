@@ -15,6 +15,7 @@ use crate::app::{App, Ask, Main};
 use crate::broadcast_view::Mask;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
+use crate::writing_view::words_of;
 use crate::{dictation_view, icons, keys, pane_view, pasted_view, pill_view, tables};
 
 /// The key of the answer's own field.
@@ -441,8 +442,20 @@ fn own_answer(
             })
             // A key is kept out of this field too.
             .on_input_paste(|app: &mut App, content: &ClipboardContent, _: &mut Tx| {
-                app.main_mut()
-                    .is_some_and(|main| main.paste_answer_keys(content.text()))
+                let formatted = words_of(content);
+                let content = formatted.as_ref().unwrap_or(content);
+                let Some(main) = app.main_mut() else {
+                    return false;
+                };
+                if main.paste_answer_keys(content.text()) {
+                    return true;
+                }
+                // The field would find no words on the clipboard.
+                if formatted.is_some() {
+                    main.answer_field.insert(content.text());
+                    main.write_own();
+                }
+                formatted.is_some()
             })
             .on_submit(|app: &mut App, tx: &mut Tx| returned(app, tx))
             .build(&look.field)

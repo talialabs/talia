@@ -3,7 +3,7 @@
 //! its key. Here is what this app adds. Every entry does what its key does: the key itself goes to
 //! the window first, and the entry runs when the window has not taken it.
 
-use rune::{MenuItem, Tx};
+use rune::{Key, KeyEvent, MenuItem, Mods, Tx};
 use talia_native_client::shortcuts::Rule;
 use talia_native_client::shortcuts::page::menu_keys;
 
@@ -18,7 +18,15 @@ use crate::{surfaces, terminal_view};
 #[must_use]
 pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>> {
     // No key does this, so it is not one of `item`'s.
-    let updates = released.then(|| MenuItem::new("Check for Updates…", check_updates));
+    let look = |menu: Option<&str>| {
+        let item = MenuItem::new("Check for Updates…", check_updates);
+        match menu {
+            Some(menu) => item.id("help-updates").menu(menu),
+            None => item,
+        }
+    };
+    // In the app's own menu, and under Help, where the web app's desktop has it.
+    let updates = released.then(|| [look(None), look(Some("Help"))]);
     let mac = cfg!(target_os = "macos");
     // An entry keeps the key it had while that still does the same.
     let keys = |command, usual| menu_keys(rules, command, usual, mac);
@@ -47,8 +55,10 @@ pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>>
         own("Zoom In", "mod+=", zoom_in),
         own("Zoom Out", "mod+-", zoom_out),
         own("Toggle Full Screen", "ctrl+mod+f", full_screen),
+        item("Paste as Text", Some("mod+shift+v".into()), paste_as_text).menu("Edit"),
+        MenuItem::new("Delete", delete).menu("Edit"),
     ];
-    { updates.into_iter().chain(items) }
+    { updates.into_iter().flatten().chain(items) }
         .map(|item| item.enabled(paired))
         .chain(window)
         .collect()
@@ -59,6 +69,30 @@ fn check_updates(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::About);
         app.check_releases();
+    }
+}
+
+/// What its key does, wherever the keyboard is.
+fn paste_as_text(_: &mut App, tx: &mut Tx) {
+    // A key that came here because nothing took it is not sent again.
+    if tx.text_focused() {
+        let mods = Mods {
+            cmd: true,
+            shift: true,
+            ..Mods::default()
+        };
+        tx.send_key(KeyEvent {
+            key: Key::Command('v'),
+            mods,
+        });
+    }
+}
+
+/// Takes out what is chosen in the field that has the keyboard, as its Backspace does. Outside of
+/// a field that key may mean something else.
+fn delete(_: &mut App, tx: &mut Tx) {
+    if tx.text_focused() {
+        tx.send_key(KeyEvent::from(Key::Backspace));
     }
 }
 

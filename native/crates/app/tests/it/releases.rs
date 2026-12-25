@@ -242,6 +242,10 @@ fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
         { items }.find(|item| item.title() == "Check for Updates…")
     };
     assert!(entry(false).is_none());
+    let rules = talia_native_client::shortcuts::defaults();
+    let all = menu::items(true, true, rules);
+    let places = { all.iter() }.filter(|item| item.title() == "Check for Updates…");
+    assert_eq!(places.count(), 2, "in the app's menu and under Help");
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = kept_in(folder.path());
     released(&mut runtime.state, serve(&[("200 OK", "[]")]));

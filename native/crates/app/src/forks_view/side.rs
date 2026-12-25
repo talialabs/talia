@@ -24,6 +24,7 @@ use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
+use crate::select_all::SelectAll as _;
 use crate::{
     attachments, choose, composer, icons, media, mentions, pane_view, pasted_view, thread,
 };
@@ -410,7 +411,7 @@ fn conversation(
         .w_full()
         .px(INSET)
         .pb(16.0)
-        .selection_group(true)
+        .one_selection("rows")
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
@@ -610,6 +611,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
                 app.release_undo_keys();
+                let formatted = crate::writing_view::words_of(content);
+                let content = formatted.as_ref().unwrap_or(content);
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
@@ -622,6 +625,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                     { main.side_field(&secret) }
                         .and_then(|field| crate::writing_view::with_links(content, field))
                 });
+                // The field would find no words on the clipboard.
+                let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
                 let written = match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);

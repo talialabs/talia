@@ -986,6 +986,22 @@ impl Main {
         }
     }
 
+    /// A window that gets too narrow for the list and the thread hides the list, and shows it again
+    /// when it gets wider. In between it is there when the user asks for it.
+    pub(super) fn list_gives_way(&mut self, window: f32) {
+        match (window < tidy::GIVES_WAY_UNDER, self.list_gave_way) {
+            (true, None) => {
+                self.list_gave_way = Some(!self.sidebar_hidden);
+                self.sidebar_hidden = true;
+            }
+            (false, Some(hid)) => {
+                self.list_gave_way = None;
+                self.sidebar_hidden &= !hid;
+            }
+            _ => {}
+        }
+    }
+
     /// The drag has ended.
     pub fn keep_list_width(&mut self) {
         let Some(store) = &self.tidy.store else {

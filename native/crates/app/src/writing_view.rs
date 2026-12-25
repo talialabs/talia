@@ -182,8 +182,21 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The clipboard with its words, when they lie on it as formatted text only, as some Mac apps put
+/// them there (RTF, which Rune gives as HTML). None when it has plain words, or a picture or files,
+/// which go before.
+pub(crate) fn words_of(content: &ClipboardContent) -> Option<ClipboardContent> {
+    let bare = content.text().is_empty() && content.image().is_none() && content.files().is_empty();
+    let html = content.html().filter(|_| bare)?;
+    let words = TextEdit::from_html(html).text.replace('\u{a0}', " ");
+    let words = words.trim_end_matches('\n');
+    (!words.is_empty()).then(|| ClipboardContent::new(words).with_html(html))
+}
+
 /// A paste into the field. True when it was taken here.
 pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
+    let formatted = words_of(content);
+    let content = formatted.as_ref().unwrap_or(content);
     // Also one picked from the menu, which no key stands for: `mod+z` is the field's again.
     app.release_undo_keys();
     let now = app.time();
@@ -206,6 +219,11 @@ pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
     let taken = match linked {
         Some(text) => {
             main.paste_linked(&text);
+            true
+        }
+        // The field would find no words on the clipboard.
+        None if formatted.is_some() => {
+            main.paste_linked(content.text());
             true
         }
         None => main.paste_text(content.text(), true),
@@ -279,7 +297,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.in_pane(pane, |main| {
             // The clipboard was asked for in this thread.
             if main.thread_id() == thread.as_deref() {
-                main.paste_plain(content.text());
+                let formatted = words_of(content);
+                main.paste_plain(formatted.as_ref().unwrap_or(content).text());
                 if let Some(thread) = &thread {
                     main.follow_chips(thread);
                 }

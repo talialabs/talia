@@ -134,7 +134,9 @@ impl Select {
                 .gap(2.0)
                 .key_options_by_index(!keyed_options)
                 .match_current_by_id(keyed_options)
-                .emit_active_descendant(false),
+                .emit_active_descendant(false)
+                // talia: an open list begins at its current option, so that the first Down goes on.
+                .popup_autofocus(true),
             width: None, fill: false, menu_width: MenuWidth::default(),
             max_height: None, help: None,
             icon: None, leading: None, trailing: None, option_leading: None, invalid: false,

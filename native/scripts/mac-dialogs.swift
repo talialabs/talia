@@ -1,3 +1,4 @@
+// `ax second <pid>` is a right press in the middle of the window.
 // What scripts/mac-dialogs reads and presses, through what macOS offers to screen readers:
 //   ax trusted | tree <pid> | press <pid> <label, or its beginning and *> [last] | wait <pid> <text> <seconds>
 //   ax panel <pid> <seconds> | key <code> [cmd] [shift] | type <text>
@@ -107,6 +108,11 @@ case "press":
   }
   if !until(6, { find() != nil }) { fail("nothing to press is called \(label)") }
   if !click(process(), find) { fail("it cannot be reached with the mouse: \(label)") }
+case "second":
+  guard let window = all(process()).first(where: { $0.role == "AXWindow" }), let point = middle(window.element) else { fail("no window") }
+  for kind in [CGEventType.mouseMoved, .rightMouseDown, .rightMouseUp] {
+    post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: kind == .mouseMoved ? .left : .right))
+  }
 case "wait":
   if !until(Double(words[3]) ?? 0, { all(process()).contains { one in one.names.contains { $0.contains(words[2]) } } }) { fail("not there: \(words[2])") }
 case "panel":
