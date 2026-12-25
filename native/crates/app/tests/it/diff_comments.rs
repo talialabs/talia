@@ -217,7 +217,9 @@ fn without_a_model_the_microphone_of_a_comment_leads_to_the_settings() {
     main.dictation
         .set_up(Some(microphone), true, Chosen::Nothing);
     main.set_config(&dictation_scenes::config());
-    let number = { dictation_scenes::asked(main).iter().rev() }
+    let number = dictation_scenes::asked(main)
+        .iter()
+        .rev()
         .find_map(|ask| match ask {
             Ask::Offer { number, .. } => Some(*number),
             _ => None,
