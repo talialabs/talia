@@ -3,8 +3,9 @@
 # only and have room for 10 GB, artifacts have neither limit.
 #   scripts/ci-kept name             the name for what the server's sources are in this commit
 #   scripts/ci-kept get <name> <to>  fetches and unpacks the newest such artifact. Exit code 1: there is none.
-# Only of runs of this repository's own branches: anybody may open a pull request and name an artifact.
-# The run of a commit of `main` says whether the line is good (until Dec 24, 2026 that of `rewrite`). So on these two it takes only what a run of the same branch left, started by a push, of a
+# Only of runs of this repository's own branches: anybody may open a pull request and name an artifact. And none of an agent/ branch: what
+# runs there was written because of a stranger's issue (autofix/).
+# The run of a commit of `main` says whether the line is good (until Dec 24, 2026 that of `rewrite`). So on these two it takes only what a run of the same branch left, started by a push or as the complete run, of a
 # commit that really was its head: a branch's name proves nothing (a tag can have it too), GitHub's list of pushes does.
 set -euo pipefail
 case $1 in
@@ -13,14 +14,14 @@ case $1 in
   get)
     api="repos/$GITHUB_REPOSITORY"
     found=$(gh api "$api/actions/artifacts?name=$2&per_page=100" --jq \
-      '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | "\(.workflow_run.id) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"')
+      '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id and (.workflow_run.head_branch | startswith("agent/") | not)) | "\(.workflow_run.id) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"')
     case $GITHUB_REF in refs/heads/main) line=${GITHUB_REF#refs/heads/} ;; *) line= ;; esac
     if [ -n "$line" ]; then
       heads=$(gh api "$api/activity?ref=$GITHUB_REF&per_page=100" --jq ".[] | select(.ref == \"$GITHUB_REF\") | .after") || exit 1
       found=$(while read -r run branch commit; do
         [ "$branch" = "$line" ] && grep -qxF "$commit" <<<"$heads" || continue
         how=$(gh api "$api/actions/runs/$run" --jq '"\(.event) \(.path)"') || continue
-        case $how in "push .github/workflows/warm.yml"* | "schedule .github/workflows/ci.yml"*) echo "$run $branch $commit"; break ;; esac
+        case $how in "push .github/workflows/warm.yml"* | "workflow_dispatch .github/workflows/ci.yml"*) echo "$run $branch $commit"; break ;; esac
       done <<<"$found")
     fi
     run=${found%% *}

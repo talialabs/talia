@@ -10,11 +10,45 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
   repaired beside them. So a version can hold a known fault. What a version has to pass: it compiles, the package opens on a Mac, connects and
   shows a thread, and the app takes the next update. Until then a red complete run stopped them, and a dangerous test that was red
   first and green later did too (`refs/looked`, no longer read).
-- **Something went wrong**: a red run, and GitHub writes to whoever changed the clock last. No version because of something that a person
+- **The clock** is `clock.yml`: every push to `main` and four times an hour it starts `version.yml` when the last one began two hours ago and has ended. GitHub's
+  own clock alone kept one time of eight on December 24 and 25. What was merged last before a quiet hour waits until GitHub's clock comes by.
+- **Something went wrong**: a red run, and the clock that starts the next one is red too, for which GitHub writes to whoever pushed or changed
+  the clock last (nobody gets a mail about a run that a run started). No version because of something that a person
   has to do is red too, once a day for the same words; every other no is green with one line why.
 - **A version that is no good**: delete the release (`gh release delete v<version>`); leave `refs/published/<version>`, else its number
   comes again. The next commit that changes the app makes the next one.
 - A package that was not signed (Apple was away, a trial was due) is asked for again each time, three signings at most.
+
+## What a version goes on from
+
+`native/scripts/cut/plan` finds the last good version on GitHub: a run of `version.yml` on `main` whose job `app` passed. From it come what is
+new (the commits of the app and the server since), the build folder and the server. It goes on only from a commit that could have been signed: in its own history,
+and once the head of `main`. Else a commit with a changed workflow, taken back before its merge, could leave a server in a version that is
+signed. A trial (`version-try/**`) goes on only from trials of its own branch, and nothing goes on from a trial. The number is one more than
+the highest there was, given out or built. (`plan-test`.)
+
+- **The server inside** is the last one's while `server-key` gives the same hash for both commits: all of `crates/`, the lock file, the
+  toolchain and cargo's settings, without the Rust files in `crates/<name>/tests` (they count when a source names one; `server-key-test`).
+  Else it is built in the same job, which then takes 25 to 40 minutes longer.
+- **`warm`** carries cargo's build folder from version to version, as an artifact: the repository's 10 GB of caches are full. Cargo goes by the
+  time of a file, so files that are the same as then get an old time. The app alone: 948 s from nothing, with the folder 95 s for a small fix
+  and 390 s for one of 213 files. Fetching and unpacking its 1.8 GB took between 46 and 179 s.
+- VERSION beside the app and Info.plist, which is under the signature, say the whole commit of the app and of its server (`talia`, `server`;
+  `TaliaCommit`, `TaliaServerCommit`). NEW is one line for the person.
+- The commit a run started by hand says it is of (`head_sha`) is the head of the branch, not one that it was told to check out. So a version is
+  always built of the head.
+
+Until December 25 the versions were cut by a machine of the owner's (`cut.yml`, `good-cut`, a signer for a Mac, never installed). They are in
+the history, up to the commit before they were taken away.
+
+## The Linux app of a version
+
+`linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, an hour after the Mac's files: `version.yml` starts it when a version
+is out and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`), opens it under
+Xvfb, and `native/scripts/cut/linux` puts it into the release: the Mac's files and their lines in SHA256SUMS stay as they are. It is not
+signed, and has no part in `signing`. When the next version is out before a build began, that one gets it and the older one stays without.
+So the newest release has no Linux file for an hour: a page looks for the newest one that has it. Red: nothing for Linux this time, the
+next version tries again; by hand `gh workflow run linux.yml --ref main`. `linux-test` tries it with a stand-in for GitHub.
 
 ## The key
 
@@ -32,8 +66,7 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
   on GitHub's Mac (a push to `signing-try/<name>`).
 
 **The order when the questions change**: land it on `main`, move `signing`, and only then switch the versions on. Else the old questions on
-`signing` refuse, and each refusal is one of a package's three signings. The older way (`cut.yml`, `bin/cut`) has to rest by then: it does not
-see a number of `version.yml` that is not published yet.
+`signing` refuse, and each refusal is one of a package's three signings.
 
 **Moving `signing` along** is needed when something changed that counts there: `sign.yml`, `native/scripts/cut/{decide,signing,apple}`,
 `native/scripts/{check-version,mac-app.entitlements}`, `scripts/release/{mac-dmg,check-private}`, TEAM in `store.rs`, and
@@ -49,5 +82,5 @@ tag of a version stands on a later commit of `main` when a workflow changed mean
 
 ## Not tried
 
-The real key and Apple's answer to it, until the first version. `signing-trial` (a push to `signing-try/**`) tries the rest with a certificate
-made for it.
+The Linux app on a real desktop: it was opened on a screen that is none. `signing-trial` (a push to `signing-try/**`) tries the signing with
+a certificate made for it; with the real key and Apple's answer 0.1.0-rehearsal.24 went out first, on December 25.

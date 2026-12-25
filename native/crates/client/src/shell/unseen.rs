@@ -41,6 +41,7 @@ impl ShellView {
             copied,
             removals,
             approving,
+            questioning,
             tasks,
             lists,
             settled,
@@ -50,6 +51,7 @@ impl ShellView {
             && *removals == before.removals
             && *lists == before.lists
             && same(approving, &before.approving)
+            && same(questioning, &before.questioning)
             && same(tasks, &before.tasks)
             && same(settled, &before.settled)
             && all_same(projects, &before.projects, same)

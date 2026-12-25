@@ -494,6 +494,8 @@ pub(crate) fn list(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option
         .label("Projects")
         .mt(4.0)
         .max_h(320.0)
+        // In a low window it is as high as what the card has left, and scrolls.
+        .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,

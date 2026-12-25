@@ -1128,7 +1128,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         ("ctrl+super+f", "Toggle Full Screen"),
         ("super+h", "Hide"),
         ("super+m", "Minimize"),
-        ("super+bracketleft", "Go back"),
+        ("super+bracketleft", "Navigation: Back"),
     ] {
         assert_eq!(said(true, keys), taken(name), "{keys}");
     }
@@ -1137,7 +1137,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         assert_eq!(said(false, keys), None, "{keys}");
     }
     // What talia's own rules hold stays held there.
-    assert_eq!(said(false, "super+bracketleft"), taken("Go back"));
+    assert_eq!(said(false, "super+bracketleft"), taken("Navigation: Back"));
 }
 
 #[test]

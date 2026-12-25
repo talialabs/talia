@@ -69,13 +69,9 @@ impl Main {
         let Some(parent) = self.thread_id().map(str::to_owned) else {
             return false;
         };
-        let answering = self.asking.is_some();
         if let Some(why) = self.side_command_barred() {
-            // Where side chats cannot be, the words are still an answer to a question.
-            if !answering {
-                self.notice = Some(format!("Side chat not started. {why}"));
-            }
-            return !answering;
+            self.notice = Some(format!("Side chat not started. {why}"));
+            return true;
         }
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.notice =
@@ -94,21 +90,14 @@ impl Main {
         let held = self.handoff_closes_composer()
             || self.missing_folder().is_some()
             || self.open_clone().is_some();
-        // While a question is asked the attachments are the waiting message's, not these words'.
-        if !answering {
-            self.renew_files();
-        }
-        if held || !answering && !self.files_ready() {
+        self.renew_files();
+        if held || !self.files_ready() {
             return true;
         }
-        let attached = !answering && (!self.pictures().is_empty() || !self.files().is_empty());
+        let attached = !self.pictures().is_empty() || !self.files().is_empty();
         let first = (!prompt.is_empty() || attached).then(|| {
             let context = self.with_thread_context(self.message_context(&parent, &prompt), &prompt);
-            let (pictures, files) = if answering {
-                (Vec::new(), Vec::new())
-            } else {
-                (self.field.take(&parent), self.take_files(&parent))
-            };
+            let (pictures, files) = (self.field.take(&parent), self.take_files(&parent));
             let typed = Outgoing {
                 text: words.clone(),
                 pictures: pictures.clone(),

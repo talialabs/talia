@@ -706,6 +706,7 @@ fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_know
     // What the session may do, and whether that leads to the question.
     for (may, asks) in [(true, true), (false, false)] {
         let mut runtime = scene("limits-panel");
+        crate::stands(&mut runtime);
         let elements = runtime.elements();
         let mut keys = elements.iter().filter_map(|one| one.key.clone());
         let button = keys.find(|key| key.contains(":credit:"));

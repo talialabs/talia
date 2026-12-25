@@ -341,6 +341,8 @@ fn a_search_that_fails_says_so_and_is_tried_again() {
 #[test]
 fn an_approval_that_waits_is_named_on_the_way_to_it() {
     let mut runtime = scene("turns");
+    // Elsewhere the pill asks it, wherever one has scrolled to.
+    crate::asks_on_cards(&mut runtime);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();

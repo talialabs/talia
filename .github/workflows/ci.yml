@@ -7,10 +7,7 @@ name: CI
 
 on:
   pull_request:
-  schedule:
-    # Not at the full hour: GitHub is late or leaves out runs then.
-    - cron: "17 */4 * * *"
-  workflow_dispatch:
+  workflow_dispatch: # by clock.yml, every four hours
 
 concurrency:
   # A new push to a pull request replaces its run. A run of everything is finished.
@@ -109,6 +106,7 @@ jobs:
           wait $server && wait $app
       - run: cargo test -q -p talia-source-rules --test it
       - run: native/scripts/part-values --check
+      - run: python3 -m unittest discover -q -s autofix
       # What signs and what numbers a version: required for a merge.
       - run: native/scripts/sign-mac-test && native/scripts/put-version-test
 
@@ -419,7 +417,7 @@ jobs:
             .
       - working-directory: native
         run: |
-          cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
+          cargo test --locked --no-fail-fast --workspace --exclude talia-native --exclude talia-native-client
 
   native:
     name: App tests ${{ matrix.part }}

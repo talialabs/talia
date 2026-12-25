@@ -1469,6 +1469,7 @@ fn shell(first: ThreadState) -> ShellView {
         copied: false,
         removals: 0,
         approving: Default::default(),
+        questioning: Default::default(),
         sequence: Some(40),
     }
 }
@@ -2333,6 +2334,7 @@ pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting)
         reason: String::new(),
         app: String::new(),
         options: None,
+        still_asks: None,
         files: Vec::new(),
         waiting,
     })

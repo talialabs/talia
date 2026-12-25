@@ -1039,7 +1039,7 @@ pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
 }
 
 /// The heading of a section with the number of its threads, and them when it is open. It is open as
-/// the user left it, else when the open thread is in it.
+/// the user left it; a closed one shows the open thread alone.
 fn shelf(
     app: &App,
     main: &Main,
@@ -1816,7 +1816,12 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
 }
 
 /// A plain button of this app. Tab reaches it, and Return and Space press it.
-pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
+pub fn button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
     el().key(key)
         .role("button")
         .label(words)

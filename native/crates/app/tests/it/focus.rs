@@ -13,11 +13,11 @@ use talia_native::app::workflows::Scope;
 use talia_native::app::{App, Main, PaneId};
 use talia_native::issues_scenes;
 use talia_native::workflows_scenes;
+use talia_native_client::Action;
 use talia_native_client::events::Author;
 use talia_native_client::shell::ThreadState;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Kind, RunStatus};
-use talia_native_client::{Action, View};
 
 use crate::panes::{both, main_mut, path_in, press};
 use crate::requests::resolve;
@@ -106,8 +106,18 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "settings_page.rs",
+        5,
+        "the settings are in no pane and there once: their search, their lines and themselves",
+    ),
+    (
+        "settings_list_view.rs",
         1,
-        "the settings lie over the window; the key goes to their search only from within them",
+        "the settings are there once: their search, when it is cleared",
+    ),
+    (
+        "settings_scope_view.rs",
+        2,
+        "the settings are there once, and each menu of the sentence has a button of its own",
     ),
     (
         "app/search_history.rs",
@@ -248,6 +258,11 @@ const HUNG: &[(&str, usize, &str)] = &[
         2,
         "the settings lie over the window",
     ),
+    (
+        "settings_scope_view.rs",
+        1,
+        "the settings are there once, and each menu of the sentence has a key of its own",
+    ),
 ];
 
 #[test]
@@ -317,10 +332,15 @@ fn after_a_choice_of_the_at_list_the_rest_is_typed_in_the_same_message() {
 fn an_answer_of_ones_own_is_typed_in_the_pane_of_the_question() {
     let mut runtime = scene("beside-question");
     let (left, right) = both(&runtime);
-    press(&mut runtime, right, "own");
+    press(&mut runtime, right, "pill-answer");
     write(&mut runtime, "Neither");
     let (other, own) = written(&runtime, (left, right));
-    assert_eq!((other.as_str(), own.as_str()), ("", "Neither"));
+    assert_eq!((other.as_str(), own.as_str()), ("", ""));
+    let answers = [left, right].map(|pane| {
+        let pane = main_of(&runtime).pane_ref(pane).expect("a pane");
+        pane.answer_field.text.to_string()
+    });
+    assert_eq!(answers, ["", "Neither"]);
 }
 
 #[test]
@@ -811,60 +831,29 @@ fn a_link_to_the_thread_beside_takes_the_caret_there_and_no_key_reaches_the_one_
     }
 }
 
-/// A question with only its own choices, and a subagent that takes no messages.
+/// A subagent takes no messages.
 #[test]
 fn a_link_to_a_thread_without_a_field_takes_the_caret_away_all_the_same() {
-    for (name, question) in [("beside-question", true), ("beside-streaming", false)] {
-        for words in ["", "half"] {
-            let said = format!("{name}, words {words:?}");
-            let mut runtime = each_with(name, [true, true], link_to);
-            let main = main_mut(&mut runtime);
-            let mut view = main.view.clone();
-            if question {
-                only_its_choices(&mut view);
-            } else {
-                let mut shell = (*view.shell).clone();
-                let row = shell.threads.iter_mut().find(|row| row.id == "t3");
-                Arc::make_mut(row.expect("its line")).runs_under = Some("t2".to_owned());
-                view.shell = Arc::new(shell);
-            }
-            main.show_at_once(view);
-            settle(&mut runtime);
-            let (left, right) = both(&runtime);
-            press(&mut runtime, left, "message");
-            write(&mut runtime, words);
-            assert!(has_caret(&mut runtime, left), "{said}");
+    for words in ["", "half"] {
+        let mut runtime = each_with("beside-streaming", [true, true], link_to);
+        crate::runs_under(&mut runtime, "t3", "t2");
+        let (left, right) = both(&runtime);
+        press(&mut runtime, left, "message");
+        write(&mut runtime, words);
+        assert!(has_caret(&mut runtime, left), "{words:?}");
 
-            runtime.click(TO_RIGHT);
-            settle(&mut runtime);
-            assert_eq!(main_of(&runtime).keyboard_pane(), right, "{said}");
-            assert!(!has_caret(&mut runtime, left), "{said}");
-            write(&mut runtime, "x");
-            key(&mut runtime, Key::Enter);
-            key(&mut runtime, Key::Escape);
-            assert_eq!(sent(&runtime), [""; 0], "{said}");
-            assert_eq!(stops_of(&runtime, "t1").len(), 0, "{said}");
-            assert_eq!(written(&runtime, (left, right)).0, words, "{said}");
-            assert_eq!(main_of(&runtime).keyboard_pane(), right, "{said}");
-        }
+        runtime.click(TO_RIGHT);
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).keyboard_pane(), right, "{words:?}");
+        assert!(!has_caret(&mut runtime, left), "{words:?}");
+        write(&mut runtime, "x");
+        key(&mut runtime, Key::Enter);
+        key(&mut runtime, Key::Escape);
+        assert_eq!(sent(&runtime), [""; 0], "{words:?}");
+        assert_eq!(stops_of(&runtime, "t1").len(), 0, "{words:?}");
+        assert_eq!(written(&runtime, (left, right)).0, words);
+        assert_eq!(main_of(&runtime).keyboard_pane(), right, "{words:?}");
     }
-}
-
-/// The questions of t3 take no answer in one's own words.
-fn only_its_choices(view: &mut View) {
-    let mut beside = (*view.beside).clone();
-    let one = beside.get_mut("t3").expect("the right thread");
-    let thread = Arc::make_mut(&mut one.thread);
-    let mut items = thread.items.to_vec();
-    for item in &mut items {
-        if let Kind::Question(asked) = &mut Arc::make_mut(item).kind {
-            for question in &mut asked.questions {
-                question.allow_custom_answer = Some(false);
-            }
-        }
-    }
-    thread.items = items.into();
-    view.beside = beside.into();
 }
 
 #[test]
@@ -927,8 +916,9 @@ fn a_press_beside_the_caret_does_not_let_a_digit_answer_the_question_there() {
         press_the_link(&mut runtime, pressed);
         second_choice(&mut runtime);
         assert_eq!(picked(&runtime, right), [""; 0], "{pressed:?}");
-        // With the caret there it is that question's.
-        press(&mut runtime, right, "message");
+        // With the caret in its answer it is that question's.
+        press(&mut runtime, right, "pill-answer");
+        runtime.frame(1.0);
         second_choice(&mut runtime);
         assert_eq!(picked(&runtime, right).len(), 1, "{pressed:?}");
     }

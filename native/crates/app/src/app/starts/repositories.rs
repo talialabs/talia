@@ -47,6 +47,7 @@ impl Main {
                 if let Some(draft) = draft.filter(|one| one.row.project_id == project) {
                     draft.tracks = git;
                 }
+                main.close_lost_workspaces();
             }
             Err(refusal) => main.say_here(refusal.text),
         });

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::commits::pulls::Detail;
+use talia_native_client::pictures::held::{self, Held, Place};
 use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
 use talia_native_client::{pull_html, pull_media};
 
@@ -16,10 +17,20 @@ use crate::app::pull_media::Key;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{built, pulled_markdown};
 use crate::look::{Look, TINY};
+use crate::media::lined;
 use crate::pane_view;
 
 /// The highest a changed picture stands in the diff.
 const TALLEST: f32 = 360.0;
+
+/// The room of a text that was not laid out yet.
+const ROOM: f32 = 480.0;
+/// The narrowest a picture gets in a table, where it is that wide itself.
+const NARROWEST: f32 = 64.0;
+/// What a cell keeps beside its words, and about how wide a letter is: both a little more than
+/// they are, as a picture that fills its cell to the point has an empty line under it.
+const CELL_PADDING: f32 = 26.0;
+const LETTER: f32 = 8.0;
 
 fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -32,11 +43,16 @@ fn page(main: &Main) -> String {
     main.shown_pull().map(|shown| shown.key).unwrap_or_default()
 }
 
+/// What tells an element from the others: two panes, or two texts that begin alike, are not one
+/// another.
+fn named(main: &Main, element: &str) -> String {
+    format!("{:?}\n{}\n{element}", main.pane(), page(main))
+}
+
 /// Gets the pictures of an element while it is on the screen, as `loading="lazy"` does.
 /// `element` tells it from the others of its page.
 fn wanting(main: &Main, element: &str, shown: El, keys: Vec<Key>, unknown: Vec<String>) -> El {
-    // Two panes, or two texts that begin alike, are not one another.
-    let name = format!("{:?}\n{}\n{element}", main.pane(), page(main));
+    let name = named(main, element);
     let shared: Arc<(String, Vec<Key>, Vec<String>)> = Arc::new((name, keys, unknown));
     let (seen, moved, gone) = (Arc::clone(&shared), Arc::clone(&shared), shared);
     // What comes into sight is said to no pane, and the keyboard may be in another one, or on
@@ -59,8 +75,11 @@ fn wanting(main: &Main, element: &str, shown: El, keys: Vec<Key>, unknown: Vec<S
             },
         )
         // A text that was changed while on the screen names others.
-        .on_layout(move |app: &mut App, _| {
+        .on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
             let (name, keys, unknown) = &*moved;
+            pane_view::act_in(app, pane, |app| {
+                act(app, |main| main.pull_media.set_room(name, wide));
+            });
             act(app, |main| {
                 if main.pull_media.sees(name) {
                     main.see_pull_pictures(name, keys, unknown);
@@ -134,15 +153,29 @@ pub(crate) fn pulled_tuned(
     words: &str,
     tune: impl FnOnce(Markdown, &str) -> Markdown,
 ) -> El {
-    let words = &*pull_html::readable(words);
+    let read = pull_html::read(words);
+    let words = &*held::unforged(&read.words);
     let mut sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
     } else {
         Vec::new()
     };
+    // `room` is that of a text with pictures in it, whose tables are laid out in just that: no
+    // column gets narrower than its picture then.
+    let styled = |markdown: Markdown, room: Option<f32>| {
+        let mut style = look.markdown.clone();
+        if read.headless {
+            // The first row of its table is one like the others.
+            style = style.table_header_fill(look.line.alpha(0.0));
+        }
+        match room {
+            Some(room) => markdown.scroll_wide(true).style(style.text_width(room)),
+            None => markdown.style(style),
+        }
+    };
     if sources.is_empty() {
-        let plain = pull_media::placed(words).0;
-        let markdown = pulled_markdown(look, key, &plain, &detail.provider);
+        let plain = pull_media::placed(words);
+        let markdown = styled(pulled_markdown(look, key, &plain, &detail.provider), None);
         return built(look, tune(markdown, &plain));
     }
     // No text gets more than a page does, so no more is looked at.
@@ -165,42 +198,85 @@ pub(crate) fn pulled_tuned(
         })
         .collect();
     let written = pull_media::shown(words, |address| ready.contains_key(address));
-    let (written, links) = pull_media::placed(&written);
+    let written = pull_media::placed(&written);
     let keys: Vec<Key> = sources.iter().map(|source| of(source)).collect();
     let lines = missed(look, main, &keys, over);
-    let markdown = pulled_markdown(look, key.clone(), &written, &detail.provider)
-        .images(move |source| ready.get(pull_media::source_of(source)).cloned())
+    // The toolkit draws a picture that is alone in its paragraph. Any other stands in its line.
+    let room = main.pull_media.room(&named(main, &key)).unwrap_or(ROOM);
+    let lined = lined::of(&written, |one| {
+        let image = ready
+            .get(&one.source)
+            .filter(|_| one.place != Place::Alone)?;
+        let pixels = pixels(image)?;
+        let size = read.sizes.get(&one.source);
+        let wide = size.map_or(pixels[0], |size| size.wide(pixels));
+        let wide = wide.min(most(one, room));
+        Some((image.clone(), (wide, wide * pixels[1] / pixels[0])))
+    });
+    let marked = lined.as_ref().map_or(&*written, |lined| &lined.words);
+    let opened = of.clone();
+    let sizes = read.sizes.clone();
+    let markdown = pulled_markdown(look, key.clone(), marked, &detail.provider)
+        .images(move |source| ready.get(source).cloned())
         .image_frame(move |shown, frame| {
-            let key = of(pull_media::source_of(frame.src));
-            let alt = frame.alt.to_owned();
-            let link = links.get(frame.src).cloned();
-            let name = match (&link, frame.alt) {
-                (Some(link), "") => format!("Open {link}"),
-                (Some(link), alt) => format!("{alt}, opens {link}"),
-                (None, "") => "Preview image".to_owned(),
-                (None, alt) => format!("Preview {alt}"),
+            let size = sizes.get(frame.src).zip(pixels(frame.image));
+            let shown = match size {
+                Some((size, pixels)) => shown.max_w(size.wide(pixels)),
+                None => shown,
             };
-            shown
-                .key("picture")
-                .role(if link.is_some() { "link" } else { "button" })
-                .focusable(true)
-                .label(name)
-                .on_press(move |app: &mut App, tx: &mut Tx| match &link {
-                    Some(link) => crate::git_actions::pull::follow(app, link, tx),
-                    None => act(app, |main| main.open_pull_picture(&key, &alt)),
-                })
+            pressed(shown, opened(frame.src), frame.alt, None)
         });
+    let mut markdown = styled(tune(markdown, marked), lined.as_ref().map(|_| room));
+    if let Some(lined) = lined {
+        markdown = lined.drawn(markdown, of(""), move |one, image, size| {
+            let link = { one.link.clone() }.filter(|link| !pull_media::itself(link, &one.source));
+            pressed(lined::sized(image, size), of(&one.source), &one.alt, link)
+        });
+    }
     let unknown = pull_media::unknown(words);
-    let mut shown = built(look, tune(markdown, &written));
+    let mut shown = built(look, markdown);
     if !lines.is_empty() {
-        shown = col()
-            .key(format!("{key}-pictures"))
-            .w_full()
-            .gap(4.0)
-            .child(shown);
+        shown = col().key(format!("{key}-pictures")).gap(4.0).child(shown);
         shown = lines.into_iter().fold(shown, El::child);
     }
-    wanting(main, &key, shown, keys, unknown)
+    // Its width is the room its pictures have, never what they take.
+    wanting(main, &key, shown.w_full(), keys, unknown)
+}
+
+fn pixels(image: &Image) -> Option<[f32; 2]> {
+    #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+    let pixels = image.size()?.map(|side| side.max(1) as f32);
+    Some(pixels)
+}
+
+/// The widest a picture in a line may be in a text of this width: in a table the columns with
+/// pictures share what the words of the others leave.
+fn most(one: &Held, room: f32) -> f32 {
+    let Some(table) = one.table else { return room };
+    #[expect(clippy::cast_precision_loss, reason = "counts of columns and letters")]
+    let [columns, pictured, letters] =
+        [table.columns, table.pictured.max(1), table.letters].map(|count| count as f32);
+    ((room - letters * LETTER - columns * CELL_PADDING) / pictured).max(NARROWEST)
+}
+
+/// A picture that a press opens: where its link leads, else large.
+fn pressed(shown: El, key: Key, alt: &str, link: Option<String>) -> El {
+    let name = match (&link, alt) {
+        (Some(link), "") => format!("Open {link}"),
+        (Some(link), alt) => format!("{alt}, opens {link}"),
+        (None, "") => "Preview image".to_owned(),
+        (None, alt) => format!("Preview {alt}"),
+    };
+    let alt = alt.to_owned();
+    shown
+        .key("picture")
+        .role(if link.is_some() { "link" } else { "button" })
+        .focusable(true)
+        .label(name)
+        .on_press(move |app: &mut App, tx: &mut Tx| match &link {
+            Some(link) => crate::git_actions::pull::follow(app, link, tx),
+            None => act(app, |main| main.open_pull_picture(&key, &alt)),
+        })
 }
 
 /// What stands under a changed picture's name, in place of "No lines changed": the picture.

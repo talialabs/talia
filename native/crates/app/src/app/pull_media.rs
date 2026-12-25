@@ -3,7 +3,7 @@
 //! (`ChatMarkdownAssetImage`); the rest is got where it is. What is got, how many at once and what
 //! is let go is kept by [`Shelf`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, ImageLimits};
@@ -63,6 +63,9 @@ pub struct State {
     cache: Option<ImageCache>,
     /// The pull requests whose pages were open when last looked.
     open: Vec<String>,
+    /// How wide each block with pictures was laid out, also while it is out of sight: it would
+    /// change its height there.
+    rooms: HashMap<String, f32>,
 }
 
 impl State {
@@ -80,6 +83,18 @@ impl State {
     #[must_use]
     pub fn sees(&self, name: &str) -> bool {
         self.shelf.sees(name)
+    }
+
+    /// How wide the block `name` is, once it was laid out.
+    #[must_use]
+    pub fn room(&self, name: &str) -> Option<f32> {
+        self.rooms.get(name).copied()
+    }
+
+    pub(crate) fn set_room(&mut self, name: &str, wide: f32) {
+        if wide > 0.0 && self.room(name) != Some(wide) {
+            self.rooms.insert(name.to_owned(), wide);
+        }
     }
 
     /// How many blocks with pictures are on the screen.
@@ -145,6 +160,9 @@ impl Main {
             return;
         }
         let gone = self.pull_media.shelf.keep_pages(&open);
+        // A block's name has its page's in it.
+        let open_still = |name: &String| open.iter().any(|page| name.contains(page.as_str()));
+        self.pull_media.rooms.retain(|name, _| open_still(name));
         self.pull_media.free(gone);
         self.pull_media.open = open;
         self.get_pull_pictures();

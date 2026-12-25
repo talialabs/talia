@@ -90,7 +90,8 @@ pub struct Abilities {
 pub struct Provided {
     pub driver: String,
     pub machine: Abilities,
-    /// Scanned folders, by folder.
+    /// Scanned folders, by folder. Only a server that does not know
+    /// `workspaceSnapshotsOnDemand` names them in its configuration.
     pub folders: Vec<(String, Abilities)>,
 }
 
@@ -137,7 +138,7 @@ fn abilities(value: &Value) -> Abilities {
     }
 }
 
-/// Reads one provider of `server.getConfig` or `server.refreshProviders`.
+/// Reads one provider of the configuration.
 #[must_use]
 pub fn provided(provider: &Value) -> Provided {
     let folders = list(provider, "workspaceSnapshots");
@@ -151,19 +152,24 @@ pub fn provided(provider: &Value) -> Provided {
     }
 }
 
-/// The request that has the server look into a folder for commands and skills.
+/// The request that has the server look into a folder for commands and skills. Its answer is of
+/// that provider and that folder alone.
 #[must_use]
 pub fn scan(instance: &str, cwd: &str) -> (&'static str, Value) {
-    let payload = json!({"instanceId": instance, "cwd": cwd});
+    let payload = json!({
+        "instanceId": instance, "cwd": cwd, "workspaceSnapshotsOnDemand": true,
+    });
     ("server.refreshProviders", payload)
 }
 
-/// The provider `instance` in the answer to [`scan`].
+/// What `instance` offers in `cwd` by the answer to [`scan`]. `None` where it does not look into
+/// folders: the answer leaves out what it offers everywhere, which the configuration has.
 #[must_use]
-pub fn scanned(answer: &Value, instance: &str) -> Option<Provided> {
+pub fn scanned(answer: &Value, instance: &str, cwd: &str) -> Option<Abilities> {
     let mut providers = list(answer, "providers").iter();
     let provider = providers.find(|one| one["instanceId"] == instance)?;
-    Some(provided(provider))
+    let mut folders = list(provider, "workspaceSnapshots").iter();
+    folders.find(|one| one["cwd"] == cwd).map(abilities)
 }
 
 /// A file or folder of the thread's folder.

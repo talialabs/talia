@@ -47,8 +47,7 @@ impl Main {
     /// (which takes no new files here), nor to several models at once.
     #[must_use]
     pub fn model_hears(&self) -> bool {
-        self.asking.is_none()
-            && self.editing_queued().is_none()
+        self.editing_queued().is_none()
             && self.several_models().is_none()
             && self.selection().is_some_and(|chosen| {
                 let config = self.settings.config().value();

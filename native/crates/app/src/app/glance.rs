@@ -91,6 +91,10 @@ impl Main {
                 if !matches!(row.section, Section::Snoozed | Section::Settled) {
                     return true;
                 }
+                // A closed shelf shows the open thread's row.
+                if self.stays_on_shelf(row.section, &row.id) {
+                    return true;
+                }
                 let drawn = self.shelf_open_here(row.section) && shelved < SHELF_ASKED;
                 shelved += usize::from(drawn);
                 drawn

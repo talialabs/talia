@@ -1,6 +1,7 @@
 //! "Fold each turn's work": a finished turn is one line, which opens.
 
 use talia_native::app::App;
+use talia_native::app::pill::About;
 
 use crate::window::main_of;
 use crate::{scene_with, settle};
@@ -256,12 +257,20 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
     let mut runtime = scene_with(home.path().to_path_buf(), "fold-approval", low, || {
         scenes::NOW
     });
-    // The card is at the end. Wheeled up to the line, the window is too low to show it too.
-    runtime.wheel(600.0, 180.0, 200.0);
-    settle(&mut runtime);
+    // Its line is at the end. Wheeled up to that of the turn, the window is too low to show both.
     let at = rows(&runtime).iter().position(|row| row == "publish");
-    let at = at.expect("the card's row");
+    let at = at.expect("the approval's row");
     let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
+    // Closed, the pill leaves the conversation its place.
+    runtime.update(|app, _| app.main_mut().expect("main").turn_pill(About::Approval));
+    settle(&mut runtime);
+    for _ in 0..20 {
+        if !seen(&runtime).contains(&at) {
+            break;
+        }
+        runtime.wheel(600.0, 180.0, 40.0);
+        settle(&mut runtime);
+    }
     let before = seen(&runtime);
     assert!(!before.contains(&at), "{at} in {before:?}");
     let (path, name) = chip(&runtime);
@@ -286,16 +295,16 @@ fn the_chip_of_a_question_opens_it_and_gives_the_field_the_keyboard() {
         scenes::NOW
     });
     runtime.update(|app, tx| {
-        app.main_mut().expect("main").collapse();
+        app.main_mut().expect("main").turn_pill(About::Asked);
         tx.blur();
     });
     settle(&mut runtime);
-    assert!(main_of(&runtime).ask().is_some_and(|ask| ask.collapsed));
+    assert!(!main_of(&runtime).pill_is_open(About::Asked));
     let (path, name) = chip(&runtime);
-    assert!(name.ends_with(". Answer in the message field"), "{name}");
+    assert!(name.ends_with(". Answer over the message field"), "{name}");
     runtime.click(&path);
     settle(&mut runtime);
-    assert!(main_of(&runtime).ask().is_some_and(|ask| !ask.collapsed));
+    assert!(main_of(&runtime).pill_is_open(About::Asked));
     let elements = runtime.elements();
     let focused = elements
         .iter()

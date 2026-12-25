@@ -56,9 +56,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         menu = menu.item(side_item(&server, &row.id)).separator();
     }
     // Into the message being written, which is on this server's screen.
-    let adds = std::ptr::eq(main, shown)
-        && main.thread_id().is_some_and(|open| open != row.id)
-        && main.takes_quote();
+    let adds = std::ptr::eq(main, shown) && main.thread_id().is_some_and(|open| open != row.id);
     let entries = if open.only_times {
         if glance::woke(row) {
             let (id, of) = (row.id.clone(), Arc::clone(&server));

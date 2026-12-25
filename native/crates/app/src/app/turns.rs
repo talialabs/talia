@@ -280,28 +280,9 @@ impl Main {
         self.queued_edit_mut().map(|edit| &mut edit.aside)
     }
 
-    /// What the field holds apart from a question's answer: while a question has the field,
-    /// what waits beside it.
-    pub(super) fn message_words(&self) -> String {
-        match &self.asking {
-            Some(asking) => asking.kept.clone(),
-            None => self.draft_words(),
-        }
-    }
-
-    pub(super) fn set_message_words(&mut self, words: String) {
-        match &mut self.asking {
-            Some(asking) => asking.kept = words,
-            None => self.set_draft_words(&words),
-        }
-    }
-
     /// Why queued messages cannot be edited now, in the web app's words.
     #[must_use]
     pub fn edit_blocked(&self) -> Option<&'static str> {
-        if self.question().is_some() {
-            return Some("Answer the question to edit queued messages");
-        }
         // The field stays while a key in it is saved.
         self.keys_block().filter(|_| self.is_saving_keys())
     }
@@ -316,7 +297,7 @@ impl Main {
     pub(super) fn queued_edits(&self) -> Vec<(String, Editing)> {
         let edits = self.turns.edits.iter().map(|(thread, edit)| {
             let text = if self.selected.as_ref() == Some(thread) {
-                self.message_words()
+                self.draft_words()
             } else {
                 edit.aside.clone()
             };
@@ -342,8 +323,7 @@ impl Main {
     /// An edit that was kept comes back once the thread's queue is here: into the queued message
     /// while that still waits, else into the field.
     fn restore_queued_edit(&mut self) {
-        // A question has the field: its answer is not to be written over.
-        if self.asking.is_some() || self.queued_edit().is_some() {
+        if self.queued_edit().is_some() {
             return;
         }
         let Some(thread) = self.thread() else {
@@ -438,8 +418,8 @@ impl Main {
                 return;
             }
             if main.selected.as_deref() == Some(thread) {
-                let words = change(&main.message_words());
-                main.set_message_words(words);
+                let words = change(&main.draft_words());
+                main.set_draft_words(&words);
             } else if let Some(edit) = main.turns.edits.get_mut(thread) {
                 edit.aside = change(&edit.aside);
             }
@@ -463,7 +443,7 @@ impl Main {
                 self.drop_edit_files(&thread);
             }
             self.leave_quotes();
-            self.set_message_words(edit.aside);
+            self.set_draft_words(&edit.aside);
         }
     }
 
@@ -472,7 +452,7 @@ impl Main {
     pub(super) fn end_queued_edit(&mut self) {
         if let Some(edit) = self.take_queued_edit() {
             self.leave_quotes();
-            self.set_message_words(edit.aside);
+            self.set_draft_words(&edit.aside);
         }
     }
 
@@ -609,7 +589,7 @@ impl Main {
         let shown = self.thread_id() == Some(thread.as_str());
         // While another thread is open the edit's words are kept beside its field.
         let words = if shown {
-            self.message_words()
+            self.draft_words()
         } else {
             self.turns.edits[&thread].aside.clone()
         };
@@ -670,14 +650,14 @@ impl Main {
         // What was taken off or added is as much of the edit as its words are.
         let changed = !edit.removed.is_empty()
             || self.has_attached(&edit_key(&thread))
-            || self.message_words().trim() != edit.original.trim();
+            || self.draft_words().trim() != edit.original.trim();
         if changed && edit.aside.is_empty() && !self.has_attached(&thread) {
             self.keep_edit_files(&thread);
             self.lost_queued_edit(&thread, true);
             return;
         }
         self.drop_edit_files(&thread);
-        self.set_message_words(edit.aside);
+        self.set_draft_words(&edit.aside);
         if changed {
             self.lost_queued_edit(&thread, false);
         }

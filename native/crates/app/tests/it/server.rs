@@ -224,6 +224,7 @@ fn output_approvals_and_questions() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.is_running() && main.works_since().is_none())
     });
+    crate::stands(&mut runtime);
     runtime.click("approve");
     until(&mut runtime, "the allowed turn", |runtime| {
         answered(runtime, "I was allowed to.", 1) && pending(runtime).is_none()
@@ -269,6 +270,7 @@ fn output_approvals_and_questions() {
     until(&mut runtime, "the question", |runtime| {
         runtime.find("choice:1").is_some()
     });
+    crate::stands(&mut runtime);
     runtime.click("choice:1");
     until(&mut runtime, "the answer of the agent", |runtime| {
         answered(runtime, r#"They said: {"Which colour?":"Blue"}"#, 1)

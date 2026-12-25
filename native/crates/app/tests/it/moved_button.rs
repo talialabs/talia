@@ -4,17 +4,16 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
-use talia_native::scenes;
 use talia_native_client::thread::{Kind, ThreadView};
 
 use crate::double_press::{has, middle, only_approvals, places, press, wait};
 use crate::forks::side_faults::{ASIDE, asked, hear, request, waits};
 use crate::no_second_approve::{another, aside, beside, may, sent};
 use crate::window::main_of;
-use crate::{scene, scene_in, settle};
+use crate::{scene, settle};
 
 type Make = fn() -> Runtime<App>;
 type Change = fn(&mut Runtime<App>);
@@ -66,22 +65,6 @@ fn comes(runtime: &mut Runtime<App>, name: &str) {
     items(runtime, |items| *items = all.items.to_vec());
 }
 
-/// The composer's or the card's list goes without a press.
-fn escape(runtime: &mut Runtime<App>) {
-    runtime.key(KeyEvent::from(Key::Escape));
-}
-
-/// In a low window the conversation fills it, so what opens in the message field lifts the card.
-fn low() -> Runtime<App> {
-    scene_in("approval", (1360.0, 430.0), || scenes::NOW)
-}
-
-fn listed(mut runtime: Runtime<App>, list: &str) -> Runtime<App> {
-    runtime.click(list);
-    settle(&mut runtime);
-    runtime
-}
-
 fn side(name: &str) -> Runtime<App> {
     let mut runtime = aside(&[], &json!([]));
     assert!(runtime.find(name).is_none());
@@ -89,38 +72,20 @@ fn side(name: &str) -> Runtime<App> {
     runtime
 }
 
-// The lists under the field are not here: they float over their buttons and move nothing.
+// The lists, and what comes into the conversation, are not here: what asks over the message field
+// does not move with them.
 const WAYS: &[Way] = &[
     (
         "an approval comes",
         || without("approval"),
         |runtime| comes(runtime, "approval"),
-        &["approve", "decline", "session"],
+        APPROVALS,
     ),
     (
         "a question comes",
         || without("question"),
         |runtime| comes(runtime, "question"),
         &["choice:0", "choice:1"],
-    ),
-    (
-        "the list of More goes",
-        || listed(scene("approval"), "more"),
-        escape,
-        APPROVALS,
-    ),
-    (
-        "a message comes",
-        low,
-        |runtime| {
-            items(runtime, |items| {
-                let words = items.iter().find(|one| one.id == "first-words");
-                let mut words = (**words.expect("the first words")).clone();
-                words.id = "more-words".to_owned();
-                items.push(Arc::new(words));
-            });
-        },
-        APPROVALS,
     ),
     (
         ABOVE,
@@ -130,6 +95,7 @@ const WAYS: &[Way] = &[
             settle(&mut runtime);
             runtime
         },
+        // Not from here, so that nothing is said between the two.
         |runtime| only_approvals(runtime, "delete"),
         APPROVALS,
     ),
@@ -166,8 +132,7 @@ fn said(runtime: &Runtime<App>) -> String {
     let chosen = main.answer().map(|answer| answer.selected);
     let aside = main.side_asked(ASIDE);
     let aside = aside.map(|(_, ask, _, answer)| (ask.index, ask.responding, answer.selected));
-    let always = runtime.find("always-on").is_some();
-    format!("{ask:?} {chosen:?} {aside:?} {always} {:?}", sent(runtime))
+    format!("{ask:?} {chosen:?} {aside:?} {:?}", sent(runtime))
 }
 
 /// The scene with the pointer at rest where `button` will be, and that place.
@@ -247,7 +212,8 @@ fn a_press_a_moment_later_answers() {
     }
 }
 
-/// Who moves onto the button means it, however new it is.
+/// Who moves onto the button means it, however new it is. What asks over the message field has to
+/// have stood there for half a second all the same.
 #[test]
 fn a_press_after_a_move_onto_a_new_button_answers_at_once() {
     for way in WAYS {
@@ -257,7 +223,8 @@ fn a_press_after_a_move_onto_a_new_button_answers_at_once() {
             runtime.pointer_move(at[0], at[1] - 60.0);
             change(&mut runtime);
             // It is there: a card that glides is hit where it is by then.
-            wait(&mut runtime, 0.3);
+            let aside = name.ends_with("side chat");
+            wait(&mut runtime, if aside { 0.3 } else { 1.0 });
             if !under(&runtime, button, at) {
                 continue;
             }
@@ -272,9 +239,10 @@ fn a_press_after_a_move_onto_a_new_button_answers_at_once() {
 /// The first press on a card that has stood there, with a pointer that has rested on the button.
 #[test]
 fn a_quick_click_on_a_card_that_stands_counts() {
-    for button in ["approve", "decline", "session"] {
+    for button in ["approve", "decline"] {
         for rest in [false, true] {
             let mut runtime = scene("approval");
+            crate::stands(&mut runtime);
             let at = middle(places(&runtime, button)[0]);
             if rest {
                 runtime.pointer_move(at[0], at[1]);
@@ -287,6 +255,7 @@ fn a_quick_click_on_a_card_that_stands_counts() {
     }
     // Several choices one after the other, as fast as the hand goes.
     let mut runtime = scene("question");
+    crate::stands(&mut runtime);
     for choice in ["choice:0", "choice:1"] {
         let at = middle(places(&runtime, choice)[0]);
         let before = said(&runtime);

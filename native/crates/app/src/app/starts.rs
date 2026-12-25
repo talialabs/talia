@@ -305,6 +305,17 @@ impl Main {
                 .is_some_and(|draft| draft.stage == Stage::Writing && draft.offers_worktree())
     }
 
+    /// "Work in" was offered while nobody knew what the folder is; its open list does not stay
+    /// without its button. That is in the pane with the keyboard, whichever one had an answer.
+    pub(super) fn close_lost_workspaces(&mut self) {
+        let front = self.keyboard_pane();
+        if self.threads.menu == Some(Menu::Mode)
+            && self.with_pane(front, Self::chooses_workspace) != Some(true)
+        {
+            self.threads.menu = None;
+        }
+    }
+
     /// What has to be asked when a list of the strip opens.
     pub(super) fn draft_menu_opened(&mut self) {
         self.clear_ref_search();
@@ -763,10 +774,12 @@ impl Main {
 
 impl Draft {
     /// A new worktree can be chosen for it: its folder is a repository, or the project tracks
-    /// one in a folder. Never without a project.
+    /// one in a folder. A folder nobody has answered for yet counts as a repository, as it does
+    /// when the thread is sent (`knownIsGitRepo ?? true`). Never without a project.
     #[must_use]
     pub fn offers_worktree(&self) -> bool {
-        !self.no_project && (self.is_repo() || self.tracks)
+        let repository = self.refs.as_ref().is_none_or(|refs| refs.is_repo);
+        !self.no_project && (repository || self.tracks)
     }
 
     /// The worktree of an earlier thread that this one takes.

@@ -647,7 +647,7 @@ impl Main {
 
     /// Asks the server to look at one provider again.
     pub fn refresh_provider(&mut self, id: &str) {
-        let payload = json!({ "instanceId": id, "refreshModels": true });
+        let payload = json!({ "instanceId": id, "refreshModels": true, "omitProviders": true });
         self.call(
             Call::read("server.refreshProviders", payload),
             |main, answer| {
