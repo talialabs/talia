@@ -243,6 +243,7 @@ impl Main {
     /// Opens a subagent that a row or a card names. One the list no longer has opens beside too,
     /// where its tab says whether it is gone: the open thread stays.
     pub fn open_subagent(&mut self, thread: &str) {
+        self.close_background_work();
         let open = self.thread_id();
         let known = self.view.shell.thread(thread).is_some() || is_subagent_id(thread);
         if known || open.is_none_or(|open| open == thread) {

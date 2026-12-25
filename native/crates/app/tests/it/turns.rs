@@ -5,9 +5,12 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::changes::Scope;
+use talia_native::app::pill::About;
+use talia_native::app::pill_notices::Over;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -722,6 +725,115 @@ fn the_files_a_turn_changed_open_its_diff_from_the_pill() {
     let mut runtime = scene("pill-work-open");
     press_in_pill(&mut runtime, "pill-files");
     assert_ne!(main_of(&runtime).diff_scope(), Scope::Turn(None));
+
+    // Nor where every diff opens at the latest turn since that was chosen.
+    let mut runtime = scene("pill-work-open");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_scope(Scope::Turn(None));
+    main.open_diff();
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+    main.open_turn_diff();
+    assert_eq!(main.diff_scope(), Scope::Branch);
+    // The choice itself stands.
+    main.open_diff();
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+}
+
+/// Between two steps there is none to name, and the conversation does not say it again.
+#[test]
+fn between_two_steps_the_pill_alone_says_that_it_works() {
+    let runtime = scene("banners");
+    let main = main_of(&runtime);
+    let step = main.doing().and_then(|doing| doing.step).expect("a step");
+    assert_eq!(step.item, "");
+    let face = main.work_face(scenes::NOW + 60_000).expect("a turn");
+    assert_eq!(face.words, "Working");
+    let shown = runtime.elements();
+    let mut words = shown.iter().filter_map(|one| one.text.as_deref());
+    assert_eq!(words.find(|one| one.starts_with("Working for")), None);
+}
+
+/// The files a turn changed go some time after it, but not from under one who has the pill open,
+/// whatever stands in front in it.
+#[test]
+fn under_an_opened_notice_the_files_of_the_last_turn_stay() {
+    let mut runtime = scene("pill-changed");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+    let row = Arc::make_mut(row.expect("the thread's row"));
+    row.branch = Some("fix/fog-horn".into());
+    row.worktree = false;
+    main.draft.replace_text("And the door?");
+    settle(&mut runtime);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    let about = About::Notice(Over::Branch);
+    let is_front = |main: &Main| main.pill_face(scenes::NOW).map(|face| face.about) == Some(about);
+    assert!(is_front(main));
+    let says = |main: &Main, after: i64| {
+        let face = main.work_face(scenes::NOW + after);
+        face.map(|face| face.about)
+    };
+    assert_eq!(says(main, 0), Some(About::Changed));
+    assert_eq!(says(main, 13_000), None);
+    main.turn_pill(about);
+    assert_eq!(says(main, 13_000), Some(About::Changed));
+    // Closed, they are there a little longer.
+    main.turn_pill(about);
+    assert_eq!(says(main, 11_500), Some(About::Changed));
+    assert_eq!(says(main, 13_000), None);
+}
+
+/// Every notice is read out when it comes, also one that stands behind another in the closed pill,
+/// and not again when the pill opens.
+#[test]
+fn a_notice_behind_another_is_read_out_too() {
+    let mut runtime = scene("banners");
+    crate::stands(&mut runtime);
+    let read = |runtime: &Runtime<App>| -> Vec<(String, String)> {
+        { runtime.elements().into_iter() }
+            .filter(|one| !one.exiting && matches!(one.role, "alert" | "status"))
+            .filter(|one| one.key.as_deref().is_some_and(|key| key.ends_with("-told")))
+            .map(|one| (one.role.to_owned(), one.label.unwrap_or_default()))
+            .collect()
+    };
+    let closed = read(&runtime);
+    let count = main_of(&runtime).over_notices(scenes::NOW).len();
+    assert!(count > 1);
+    assert_eq!(closed.len(), count, "{closed:?}");
+    assert!(closed.iter().all(|(_, words)| !words.is_empty()));
+    assert!(runtime.find("branch-line").is_none());
+    assert!(runtime.find("branch-line-told").is_some());
+    reached(&mut runtime, "branch-line");
+    assert_eq!(read(&runtime), closed);
+}
+
+/// Over the field of a new thread the pill opens as far as there is room, and no further where
+/// there is hardly any.
+#[test]
+fn the_pill_of_a_new_thread_opens_within_its_pane() {
+    let height = |high: f32| {
+        let mut runtime = crate::scene_in("new-thread", (SIZE.0, high), || scenes::NOW);
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = Connection::Blocked {
+            reason: "Nobody answers.\n".repeat(200),
+            pair_again: false,
+        };
+        main.show_at_once(view);
+        settle(&mut runtime);
+        reached(&mut runtime, "connection-whole");
+        let above = main_of(&runtime).navigate.size.1;
+        let shown = runtime.elements();
+        let more = { shown.iter() }.find(|one| one.key.as_deref() == Some("pill-more"));
+        (above, more.expect("the opened pill").rect[3])
+    };
+    let (above, high) = height(SIZE.1);
+    assert!((high - (above - 24.0)).abs() < 1.0, "{high} of {above}");
+    let (above, high) = height(200.0);
+    assert!(above < 96.0, "{above}");
+    assert!((high - 96.0).abs() < 1.0, "{high} of {above}");
 }
 
 #[test]

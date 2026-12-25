@@ -254,8 +254,9 @@ impl Main {
             return "Working".to_owned();
         }
         if let Some(step) = &doing.step {
-            // Open, the step has a line of its own.
-            return match step.lasts(now) && !self.pill_is_open(About::Work) {
+            // Open, the step has a line of its own. Between two steps there is none to name.
+            let named = !step.item.is_empty() && step.lasts(now);
+            return match named && !self.pill_is_open(About::Work) {
                 true => step.words.clone(),
                 false => "Working".to_owned(),
             };
@@ -320,9 +321,18 @@ impl Main {
         let ended = { thread.runs.iter() }.rfind(|one| one.id == *run)?;
         let completed = ended.completed?;
         let until = self.pill.looked.map_or(completed, |at| at.max(completed)) + CHANGED_FOR;
-        let until = (!self.pill_is_open(About::Changed)).then_some(until);
+        let until = (!self.pill_is_looked_at(now)).then_some(until);
         let new = until.is_none_or(|until| now < until);
         (*of == thread.id && ended.status == RunStatus::Completed && new).then_some((run, until))
+    }
+
+    /// The pill is open at the turn that has ended, or at what goes before it, with the turn in its
+    /// list; or something in it waits for an answer.
+    fn pill_is_looked_at(&self, now: Millis) -> bool {
+        let before = self.pill_ask_face();
+        let before = before.or_else(|| self.notice_face(now, false));
+        let about = before.map_or(About::Changed, |face| face.about);
+        about.asks() || self.pill_is_open(about)
     }
 
     fn just_changed(&self, now: Millis) -> Option<String> {
@@ -409,8 +419,10 @@ impl Main {
 
     pub fn turn_pill(&mut self, about: About) {
         let thread = self.thread_id().map(str::to_owned);
-        let turned = self.pill_is_open(about) == self.pill_opens(about);
-        if about == About::Changed && !turned {
+        let open = self.pill_is_open(about);
+        let turned = open == self.pill_opens(about);
+        // What it says of the turn that has ended is old some time after one has looked.
+        if open {
             self.pill.looked = Some(self.time_noted());
         }
         self.pill.turned = turned.then_some((thread, about));

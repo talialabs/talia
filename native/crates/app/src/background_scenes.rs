@@ -95,7 +95,7 @@ pub(crate) fn open(app: &mut App, dark: bool) {
         ..Detail::default()
     };
     main.view.details = Arc::new(HashMap::from([("item-serve".to_owned(), Arc::new(detail))]));
-    main.toggle_background(false);
+    main.open_background_work(false);
 }
 
 /// "Stop" was pressed and the server has not answered.

@@ -223,6 +223,8 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
+            // The pill says that it works, and for how long.
+            let words = (!shown.pill).then_some(words);
             working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
@@ -250,14 +252,20 @@ fn thought_over(look: &Look, words: String, key: &str) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
 }
 
-/// The line at the head of a running turn, with what the turn warns of at its end.
+/// The line at the head of a running turn, with what the turn warns of at its end. Without words it
+/// is there only for the rest it has.
 fn working(
     shown: &Shown,
-    words: String,
+    words: Option<String>,
     preview: Option<&str>,
     warnings: &[Warning],
     history: Option<&History>,
 ) -> El {
+    let folds = |one: &History| one.foldable || one.trouble.is_some() || one.diff.is_some();
+    let bare = preview.is_none() && warnings.is_empty() && !history.is_some_and(folds);
+    if words.is_none() && bare {
+        return el();
+    }
     let (look, open) = (shown.look, shown.open);
     let list = match open {
         true => warnings_view::list(look, shown.links, shown.beside, warnings),
@@ -273,7 +281,7 @@ fn working(
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line);
     }
     let line = col().pt(20.0).pb(6.0).role("status").child(
-        head.child(turn_fold_view::working(look, words, history))
+        head.children(turn_fold_view::working(look, words, history))
             .children(preview.map(|line| {
                 text(line)
                     .key("answer-preview")

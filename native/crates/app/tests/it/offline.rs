@@ -132,6 +132,9 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
     tokio.block_on(server.kill());
 
     let mut runtime = start(&store);
+    // Nothing is said of a connection that has only begun to come.
+    let begun = runtime.state.main().expect("a server");
+    assert!(begun.connection_banner().is_none());
     until(&mut runtime, "the kept list", |runtime| {
         titles(runtime) == ["Door", "Lamp", "Stairs"]
     });
