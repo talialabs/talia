@@ -261,6 +261,10 @@ impl App {
             self.adding_back();
             return true;
         }
+        // Return held on the button that opened the dialog takes nothing in it.
+        if event.key == Key::Enter && tx.key_repeat() {
+            return true;
+        }
         let now = self.time();
         let step = self.adding_main().and_then(|main| {
             let adding = main.places.adding.as_ref()?;

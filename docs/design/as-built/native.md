@@ -4863,7 +4863,7 @@ once (`filesystem.getMetadata`), and once more on a new connection. While the fo
 its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
 sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
 
-- The other ways out, where the thread can be moved (`Main::may_move`): "Change project folder", or "Choose folder" for a
+- The other ways out, where the thread can be moved (`Main::may_change_folder`): "Change project folder", or "Choose folder" for a
   thread in a worktree or without a project, opens the folder browser of "Add project" as a step of its own
   (`Step::Workspace`); "Continue without project" asks in the dialog of "Move to project" (`Move.scratch`). Both send
   `threads.moveWorkspace`. The strip goes by itself: the run then speaks of a folder that is not the thread's.

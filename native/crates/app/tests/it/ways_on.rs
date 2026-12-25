@@ -59,7 +59,7 @@ fn a_servers_warning_signs_in_and_is_turned_off() {
     assert_eq!(calls.len(), 1);
     assert_eq!(
         calls[0].1,
-        json!({"patch": {"disabledAgentMcpServers": ["tides"]}})
+        json!({"patch": {"setAgentMcpServerOff": {"name": "tides", "off": true}}})
     );
     heard(
         &mut runtime,
@@ -100,10 +100,12 @@ fn a_fetch_that_failed_opens_to_the_reason() {
     assert!(on_screen(&runtime, reason));
 }
 
-/// The server's answer to the request for the thread `t9`.
+/// The server's answer to the request for the thread `thread:subagent:t9`.
 fn refused(runtime: &mut Runtime<App>, text: &str) {
     let number = { actions(runtime).iter().rev() }.find_map(|action| match action {
-        Action::Follow { number, follow } if follow.payload["threadId"] == "t9" => Some(*number),
+        Action::Follow { number, follow } if follow.payload["threadId"] == "thread:subagent:t9" => {
+            Some(*number)
+        }
         _ => None,
     });
     let refusal = Refusal {
@@ -128,7 +130,7 @@ fn a_finished_subagents_row_has_its_first_words_and_one_that_is_gone_opens_besid
     press(&mut runtime, "Open Read the tide log");
     // The thread that is read stays, and the subagent is a tab beside it.
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
-    let side = Surface::Side("t9".to_owned());
+    let side = Surface::Side("thread:subagent:t9".to_owned());
     let shown = main_of(&runtime).surface().cloned();
     assert_eq!(shown, Some(side));
     refused(&mut runtime, GONE);

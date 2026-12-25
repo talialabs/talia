@@ -43,7 +43,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         })
         .build(&look.kit)
         .key("check-folder");
-    let movable = main.thread_row().filter(|row| main.may_move(row));
+    let movable = main.thread_row().filter(|row| main.may_change_folder(row));
     let moves = movable.map(|row| {
         // Without a folder of its own the thread works in its project's, which every thread of the
         // project misses as much.
@@ -66,18 +66,19 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
                 .build(&look.kit)
                 .key(key)
         };
-        [
-            act("choose-folder", choose, |main, thread, project| {
-                main.open_workspace_folder(thread, project);
-            }),
+        let leave = main.may_leave_project(row).then(|| {
             act(
                 "leave-project",
                 "Continue without project",
                 |main, thread, _| {
                     main.open_leave_project(thread);
                 },
-            ),
-        ]
+            )
+        });
+        let choose = act("choose-folder", choose, |main, thread, project| {
+            main.open_workspace_folder(thread, project);
+        });
+        [Some(choose), leave]
     });
     let said = row()
         .min_w(0.0)
@@ -103,7 +104,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             .items_center()
             .flex_wrap()
             .child(said)
-            .children(moves.into_iter().flatten())
+            .children(moves.into_iter().flatten().flatten())
             .child(check),
     )
 }

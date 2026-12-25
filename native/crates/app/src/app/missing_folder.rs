@@ -77,6 +77,8 @@ impl Main {
         let known = { self.missing.asked.get(thread) }.is_some_and(|one| one.is_about(path, run));
         if !known || reconnected {
             self.check_folder();
+            // Whether the thread may be moved elsewhere.
+            self.ask_session();
         }
     }
 

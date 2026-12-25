@@ -1325,16 +1325,20 @@ impl Main {
     /// Where a thread goes on whose folder is gone: "Choose folder", or with `project` "Change
     /// project folder".
     pub fn open_workspace_folder(&mut self, thread: &str, project: bool) {
-        if !self.listed(thread).is_some_and(|row| self.may_move(row)) {
+        let listed = self.listed(thread);
+        if !listed.is_some_and(|row| self.may_change_folder(row)) {
             return;
         }
         self.places.elsewhere = false;
         self.places.chosen = false;
         let thread = thread.to_owned();
         self.show_adding(Step::Workspace { thread, project });
+        // The settings are read anew too, but the field is not left at home until they come.
+        let base = { self.server_config().settings()["addProjectBaseDirectory"].as_str() };
+        let start = projects::initial(base);
         if let Some(adding) = &mut self.places.adding {
             let step = adding.step.clone();
-            adding.to(step, &projects::initial(None));
+            adding.to(step, &start);
         }
         self.ask_base();
         self.list_folder();
@@ -1652,7 +1656,9 @@ impl Main {
     }
 
     fn add_failed(&mut self, title: &str, why: &str) {
-        match &mut self.places.adding {
+        // The dialog may be another by now, which asked for something else.
+        let adding = self.places.adding.as_mut();
+        match adding.filter(|one| !matches!(one.step, Step::Workspace { .. })) {
             Some(adding) => {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
@@ -1664,6 +1670,12 @@ impl Main {
     }
 
     pub(crate) fn project_added(&mut self, project: String) {
+        // A folder is being chosen for a thread meanwhile: the project is in the list, and the
+        // window does not go there.
+        let step = self.places.adding.as_ref().map(|one| &one.step);
+        if matches!(step, Some(Step::Workspace { .. })) {
+            return;
+        }
         self.places.adding = None;
         self.places.added = Some(project);
         self.open_added_project();

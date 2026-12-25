@@ -423,14 +423,23 @@ impl Main {
 
     /// Whether the thread can go on in another folder now, by this session on this server.
     #[must_use]
-    pub fn may_move(&self, row: &ThreadRow) -> bool {
+    pub fn may_change_folder(&self, row: &ThreadRow) -> bool {
         let support = self.menu_support(row);
-        support.moves && !support.read_only && row.menu.movable && row.can_archive
+        support.moves && !support.read_only && row.menu.refolds && row.can_archive
+    }
+
+    /// The same without its project. A side chat stays in that of its thread.
+    #[must_use]
+    pub fn may_leave_project(&self, row: &ThreadRow) -> bool {
+        row.menu.movable && self.may_change_folder(row)
     }
 
     /// "Continue without project" of a thread whose folder is gone: asks first.
     pub fn open_leave_project(&mut self, thread: &str) {
-        if !self.listed(thread).is_some_and(|row| self.may_move(row)) {
+        if !self
+            .listed(thread)
+            .is_some_and(|row| self.may_leave_project(row))
+        {
             return;
         }
         self.open_move(thread);

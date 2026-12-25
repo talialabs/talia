@@ -27,7 +27,7 @@ pub(crate) fn wrong(app: &mut App, dark: bool) {
         {"id": "ended", "ordinal": 4, "type": "notification", "status": "completed",
             "startedAt": at(9), "completedAt": at(9), "outcome": "completed",
             "summary": "Subagent \"Read the tide log\" finished",
-            "source": {"kind": "subagent", "childThreadId": "t9"}},
+            "source": {"kind": "subagent", "childThreadId": "thread:subagent:t9"}},
         {"id": "error", "ordinal": 5, "type": "error", "status": "failed",
             "message": error, "failure": {"class": "provider_error", "message": error}},
     ]);
@@ -40,7 +40,7 @@ pub(crate) fn wrong(app: &mut App, dark: bool) {
     let rows: Vec<_> = items.collect();
     let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
         "runs": [{"id": "r1", "ordinal": 1, "status": "failed", "rootNodeId": "node"}],
-        "subagents": [{"id": "s1", "status": "completed", "childThreadId": "t9",
+        "subagents": [{"id": "s1", "status": "completed", "childThreadId": "thread:subagent:t9",
             "threadId": "t1", "runId": "r1", "origin": "provider_native", "driver": "claudeAgent",
             "providerInstanceId": "claudeAgent", "model": "claude-sonnet-5-5",
             "title": "Read the tide log",

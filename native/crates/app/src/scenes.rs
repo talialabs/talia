@@ -2249,6 +2249,7 @@ fn folder_missing(app: &mut App, dark: bool) {
         let row = Arc::make_mut(row);
         row.cwd = "/home/keeper/code/lighthouse".to_owned();
         row.menu.movable = true;
+        row.menu.refolds = true;
     }
     let mut config = main.server_config().value().clone();
     config["environment"]["capabilities"]["threadWorkspaceMoves"] = serde_json::json!(true);

@@ -304,7 +304,14 @@ fn a_thread_goes_on_without_its_project_once_that_is_confirmed() {
 fn a_thread_that_cannot_be_moved_only_checks_again() {
     let mut runtime = scene("folder-missing");
     assert!(runtime.find("choose-folder").is_some());
+    // A side chat stays in the project of its thread, but can have another folder.
     told(&mut runtime, |_, row| row.menu.movable = false);
+    assert!(runtime.find("choose-folder").is_some());
+    assert!(runtime.find("leave-project").is_none());
+    told(&mut runtime, |_, row| {
+        row.menu.movable = false;
+        row.menu.refolds = false;
+    });
     assert!(runtime.find("check-folder").is_some());
     assert!(runtime.find("choose-folder").is_none());
     assert!(runtime.find("leave-project").is_none());

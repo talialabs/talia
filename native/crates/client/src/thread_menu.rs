@@ -26,6 +26,8 @@ pub struct Facts {
     pub side_chat: bool,
     /// Another project can take it (`threadCanChangeProject`).
     pub movable: bool,
+    /// It can go on in another folder: its project need not change for that.
+    pub refolds: bool,
     /// How the last asking for a new title ended.
     pub retitled: Option<Retitled>,
 }
@@ -74,12 +76,13 @@ impl Facts {
                 message: last["message"].as_str().map(str::to_owned),
             })
         });
+        let refolds = lineage.relationship_to_parent.as_deref() != Some("subagent")
+            && Handoff::may_start(thread.handoff.as_ref());
         Self {
             never_settles: thread.auto_settle_disabled_at.is_some(),
             side_chat,
-            movable: !side_chat
-                && lineage.relationship_to_parent.as_deref() != Some("subagent")
-                && Handoff::may_start(thread.handoff.as_ref()),
+            movable: !side_chat && refolds,
+            refolds,
             retitled,
         }
     }
