@@ -757,7 +757,7 @@ mod tests {
             (
                 "<table><tr><td>Fix</td><td>\n\n```ts\nnew\n```\n\n</td><td><pre>old</pre></td>\
                  <td>a</td><td>b</td></tr></table>\n\nAfter.",
-                "Fix\n\n```ts\nnew\n```\n\n```\nold\n```\n\na\u{2003}|\u{2003}b\n\nAfter.",
+                "Fix\n\n```ts\nnew\n```\n\n```\nold\n\n```\n\na\u{2003}|\u{2003}b\n\nAfter.",
                 false,
             ),
             // A table in a cell of one of Markdown makes no more cells of it.
@@ -787,7 +787,7 @@ mod tests {
         // The marks of a quote or a list are not lost to a table.
         let quoted = readable("> <table><tr><td>one</td><td>two</td></tr></table>");
         assert!(quoted.contains("one\u{2003}|\u{2003}two"), "{quoted}");
-        assert_eq!(readable("<pre>a"), "```\na");
+        assert_eq!(readable("<pre>a"), "```\na\n\n");
     }
 
     #[test]
