@@ -850,6 +850,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
     };
     let labels = crate::pull_list_rest_view::labels(look, &said.key, &said.labels, said.across);
     let first = row()
+        .key("pull-line-title")
         .gap(8.0)
         .items_center()
         .child(
@@ -863,6 +864,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
         .child(col().grow(1.0))
         .children(said.marks);
     let second = row()
+        .key("pull-line-who")
         .gap(8.0)
         .items_center()
         .child(author)
@@ -872,6 +874,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
     let drawn = col().grow(1.0).min_w(0.0).gap(3.0).child(first);
     if said.across < THREE_LINES {
         let third = row()
+            .key("pull-line-state")
             .h(16.0)
             .gap(8.0)
             .items_center()

@@ -24,6 +24,7 @@ pub(crate) fn instead_of(look: &Look, main: &Main, one: &Entry, need: Need, time
     let asking = main.row_merge_asked(&one.key()).is_some();
     let shown = |rest: f32, over: f32| if asking { over } else { rest };
     row()
+        .key("pull-when")
         .h(16.0)
         .min_w(if asking { ASKING } else { BUTTON })
         .justify_end()
