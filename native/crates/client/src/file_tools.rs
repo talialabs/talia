@@ -118,7 +118,9 @@ pub fn linked(path: &str, address: &str) -> Option<String> {
     let found = Url::parse(NOWHERE).ok()?.join(address).ok()?;
     let name = percent_decoded(found.path().strip_prefix('/')?)?;
     let folder = path.rfind('/').map_or("", |at| &path[..=at]);
-    (!name.is_empty()).then(|| format!("{folder}{name}"))
+    // What was written as `%2F` or `%2E` is one only now.
+    let is_inside = !name.starts_with(['/', '~']) && name.split('/').all(|part| part != "..");
+    (is_inside && !name.is_empty()).then(|| format!("{folder}{name}"))
 }
 
 /// The `_tag` of a write that was not made: the file is not what `expected` says.
@@ -295,7 +297,9 @@ mod tests {
             linked("site/index.html", "b%20c/d.html#e").as_deref(),
             Some("site/b c/d.html")
         );
-        assert_eq!(linked("index.html", "").as_deref(), None);
+        for link in ["", "%2Fetc%2Fpasswd", "~/x", "..%2f..%2fx"] {
+            assert_eq!(linked("index.html", link), None, "{link}");
+        }
     }
 
     #[test]

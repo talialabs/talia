@@ -252,7 +252,9 @@ async fn a_drawing_that_is_late_or_given_up_is_killed() {
 
 #[tokio::test]
 async fn a_hostile_page_ends_its_process_and_no_more() {
-    let drawer = drawer();
+    // An unoptimised program takes long to count a loop's rounds: the limits of the child's hold.
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::default());
+    let drawer = Drawer::new(move || Arc::clone(&clock), program());
     // What a script asks without end is stopped, and the rest of the page is there.
     let endless = page("<div style='height:70px'></div><script>for (;;) {}</script>");
     assert_eq!(drawer.heights(endless, &[300]).await, Some(vec![(300, 70)]));

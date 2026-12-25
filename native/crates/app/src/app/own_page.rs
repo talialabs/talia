@@ -58,6 +58,8 @@ const LONGEST: usize = 32 * 1024 * 1024;
 const MOST_BESIDE: usize = 300;
 const LARGEST_BESIDE: usize = 32 * 1024 * 1024;
 const ROUNDS: u32 = 6;
+/// How many of them are got at once.
+const AT_ONCE: usize = 6;
 
 /// A page as one spot shows it.
 pub type Key = (Spot, String);
@@ -226,35 +228,51 @@ struct Folder {
     /// Where the server has the page, for a short while.
     address: String,
     beside: Beside,
-    /// The files that are on their way.
-    awaited: HashSet<String>,
+    /// The files that are to be got, and how many are on their way.
+    queue: Vec<(String, String)>,
+    asking: usize,
+    /// One of them could not be got for want of a connection.
+    is_lost: bool,
     rounds: u32,
     /// Which reading of the page it is: a file that comes for another one is dropped.
     turn: u64,
 }
 
 impl Folder {
-    /// The page asked for these. Which of them are to be got.
-    fn wants(&mut self, files: Vec<String>) -> Vec<(String, String)> {
+    fn waits(&self) -> bool {
+        self.asking > 0 || !self.queue.is_empty()
+    }
+
+    /// The page asked for these.
+    fn wants(&mut self, files: Vec<String>) {
         self.rounds += 1;
-        let long = |bytes: &Bytes| bytes.len();
-        let here: usize = self.beside.files.values().flatten().map(long).sum();
-        let is_much = self.beside.files.len() + files.len() > MOST_BESIDE;
-        if is_much || here > LARGEST_BESIDE || self.rounds > ROUNDS {
+        if self.beside.files.len() + files.len() > MOST_BESIDE || self.rounds > ROUNDS {
             self.beside.is_all = true;
-            return Vec::new();
+            return;
         }
-        let mut asked = Vec::new();
         for file in files {
             // The worker runs a page nobody vouches for: it gets nothing outside the folder.
             if let Some(address) = file_tools::beside(&self.address, &file) {
-                self.awaited.insert(file.clone());
-                asked.push((file, address));
+                self.queue.push((file, address));
             } else {
                 self.beside.files.insert(file, None);
             }
         }
-        asked
+    }
+
+    /// One of them came, or cannot be had: then it is missing, as in a browser. So is what is too
+    /// much, and all after it.
+    fn came(&mut self, file: String, bytes: Option<Bytes>) {
+        self.asking -= 1;
+        let here: usize = self.beside.files.values().flatten().map(Bytes::len).sum();
+        let is_much = bytes
+            .as_ref()
+            .is_some_and(|bytes| here + bytes.len() > LARGEST_BESIDE);
+        if is_much {
+            self.beside.is_all = true;
+            self.queue.clear();
+        }
+        self.beside.files.insert(file, bytes.filter(|_| !is_much));
     }
 }
 
@@ -549,7 +567,9 @@ impl Main {
         let folder = Folder {
             address,
             beside: Beside::default(),
-            awaited: HashSet::new(),
+            queue: Vec::new(),
+            asking: 0,
+            is_lost: false,
             rounds: 0,
             turn: own.clock,
         };
@@ -576,25 +596,44 @@ impl Main {
         self.html.version += 1;
     }
 
+    /// Whether something of a page that is a file did not come for want of a connection.
+    pub(super) fn page_of_file_is_lost(&self, name: &str) -> bool {
+        let folder = self.html.own.folders.get(name);
+        folder.is_some_and(|folder| folder.is_lost)
+    }
+
     /// Gets what a page that is a file asked for, and opens it anew with that.
     fn get_beside(&mut self, key: &Key, files: Vec<String>) {
         let own = &mut self.html.own;
-        let Some(folder) = own.folders.get_mut(&key.1) else {
+        let folder = own.folders.get_mut(&key.1);
+        let Some(folder) = folder.filter(|folder| !folder.beside.is_all) else {
+            // It was told that there is no more.
+            self.refuse_own_page(&key.1, Failed::Undrawn);
             return;
         };
-        let turn = folder.turn;
-        let asked = folder.wants(files);
+        folder.wants(files);
         if let Some(one) = own.pages.get_mut(key) {
             // The worker did not open it.
             one.number = None;
             one.held = 0..0;
         }
-        if asked.is_empty() {
-            self.tend_own_page(key);
-            return;
-        }
-        for (file, address) in asked {
-            let key = key.clone();
+        self.get_next_beside(key);
+    }
+
+    fn get_next_beside(&mut self, key: &Key) {
+        while let Some(folder) = self.html.own.folders.get_mut(&key.1) {
+            if !folder.waits() {
+                self.tend_own_page(key);
+                return;
+            }
+            if folder.asking >= AT_ONCE {
+                return;
+            }
+            let Some((file, address)) = folder.queue.pop() else {
+                return;
+            };
+            folder.asking += 1;
+            let (turn, key) = (folder.turn, key.clone());
             self.get_file(
                 Source::Path(address),
                 |_| None,
@@ -603,14 +642,10 @@ impl Main {
                     let Some(folder) = folder.filter(|folder| folder.turn == turn) else {
                         return;
                     };
-                    folder.awaited.remove(&file);
-                    // One that cannot be had is missing, as in a browser.
-                    let got = got.ok().filter(|got| got.bytes.len() <= LONGEST);
-                    let bytes = got.map(|got| Bytes::copy_from_slice(&got.bytes));
-                    folder.beside.files.insert(file, bytes);
-                    if folder.awaited.is_empty() {
-                        main.tend_own_page(&key);
-                    }
+                    folder.is_lost |= matches!(&got, Err(refusal) if refusal.tag == NOT_REACHED);
+                    let bytes = got.ok().map(|got| Bytes::copy_from_slice(&got.bytes));
+                    folder.came(file, bytes);
+                    main.get_next_beside(&key);
                 },
             );
         }
@@ -662,7 +697,7 @@ impl Main {
             return;
         };
         let folder = own.folders.get(&key.1);
-        if folder.is_some_and(|folder| !folder.awaited.is_empty()) {
+        if folder.is_some_and(Folder::waits) {
             return;
         }
         let beside = folder.map(|folder| folder.beside.clone());
@@ -1230,5 +1265,39 @@ impl Main {
     /// Whether a page has the keyboard.
     pub fn own_page_focus(&mut self, key: &Key, focused: bool) {
         self.tell_own_page(key, Input::Focus(focused));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_gets_no_more_files_than_there_is_room_for() {
+        let mut folder = Folder {
+            address: "/api/assets/a.b/index.html".to_owned(),
+            beside: Beside::default(),
+            queue: Vec::new(),
+            asking: 0,
+            is_lost: false,
+            rounds: 0,
+            turn: 0,
+        };
+        folder.wants(
+            ["a.png", "b.png", "c.png", "../d.png"]
+                .map(str::to_owned)
+                .into(),
+        );
+        assert_eq!(folder.queue.len(), 3);
+        assert_eq!(folder.beside.files.get("../d.png"), Some(&None));
+        let half = Bytes::from(vec![0; LARGEST_BESIDE / 2 + 1]);
+        for file in ["c.png", "b.png"] {
+            folder.queue.pop();
+            folder.asking += 1;
+            folder.came(file.to_owned(), Some(half.clone()));
+        }
+        assert!(folder.beside.is_all && !folder.waits());
+        assert_eq!(folder.beside.files["c.png"], Some(half));
+        assert_eq!(folder.beside.files["b.png"], None);
     }
 }

@@ -46,6 +46,8 @@ pub struct Preview {
     workspace: String,
     /// The revision is being asked.
     asking: bool,
+    /// It could not be read for want of a connection.
+    is_lost: bool,
 }
 
 fn revision(answer: &Value) -> Option<String> {
@@ -151,6 +153,7 @@ impl Main {
             revision: None,
             workspace: self.workspace_revision(),
             asking: false,
+            is_lost: false,
         });
         self.call(call, move |main, answer| {
             // Left meanwhile: nothing is read.
@@ -159,11 +162,6 @@ impl Main {
             };
             let value = match answer {
                 Ok(value) => value,
-                Err(refusal) if refusal.tag == NOT_REACHED => {
-                    // Asked again once the server is back.
-                    main.close_file_page();
-                    return;
-                }
                 Err(refusal) => {
                     main.without_page(number, &refusal);
                     return;
@@ -248,6 +246,11 @@ impl Main {
         let Some(preview) = self.asked_page(number) else {
             return;
         };
+        preview.is_lost = refusal.tag == NOT_REACHED;
+        // What is drawn stays until there is a connection again.
+        if preview.is_lost && matches!(preview.at, At::Page(_)) {
+            return;
+        }
         let before = std::mem::replace(&mut preview.at, At::Failed(refusal.text.clone()));
         if let At::Page(name) = before {
             self.drop_page_of_file(&name);
@@ -266,6 +269,17 @@ impl Main {
                 self.close_file_page();
                 self.sync_file_page();
             }
+        }
+    }
+
+    /// There is a connection again: a page that lacks something for want of one is read anew.
+    pub(in crate::app) fn file_page_reconnected(&mut self) {
+        let is_lost = self.page.preview.as_ref().is_some_and(|preview| {
+            let page = matches!(&preview.at, At::Page(name) if self.page_of_file_is_lost(name));
+            preview.is_lost || page
+        });
+        if is_lost && self.connected() {
+            self.draw_file_page_again();
         }
     }
 
@@ -337,6 +351,38 @@ mod tests {
             number,
             answer: Ok(address),
         });
+    }
+
+    #[test]
+    fn a_page_whose_connection_broke_is_read_again_with_the_next_one() {
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        main.draw_file_page_again();
+        let number = *asked(main, "assets.createUrl").last().expect("asked");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: String::new(),
+            }),
+        });
+        let before = asked(main, "assets.createUrl").len();
+        // Not again and again while nothing changed.
+        main.sync_file_page();
+        assert_eq!(asked(main, "assets.createUrl").len(), before);
+        assert!(matches!(
+            main.file_page("site/index.html"),
+            Some(At::Page(_))
+        ));
+        for connection in [
+            Connection::Connecting { failures: 1 },
+            Connection::Connected { failures: 0 },
+        ] {
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        }
+        assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
     }
 
     #[test]
