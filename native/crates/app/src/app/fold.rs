@@ -124,7 +124,7 @@ impl Main {
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
-            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
             Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
             Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
             Kind::User { switch, .. } => {
@@ -132,7 +132,7 @@ impl Main {
                 aside.rewind = self.rewind_button(&item.id);
                 aside.opening = self.opening_of(item);
             }
-            Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
+            Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
@@ -195,6 +195,15 @@ impl Main {
         };
         let children = thread.items.iter().filter_map(child);
         children.filter(asks).collect()
+    }
+
+    /// What the row of a subagent says beside what is in it: one it started, or one that ended.
+    pub(super) fn agent_told(&self, item: &Item) -> Option<subagent::Told> {
+        match &item.kind {
+            Kind::Agent(agent) => Some(self.told(agent)),
+            Kind::Wake(wake) => wake.report.as_ref().map(|report| self.told(&report.agent)),
+            _ => None,
+        }
     }
 
     fn told(&self, agent: &Agent) -> subagent::Told {

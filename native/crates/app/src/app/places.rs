@@ -26,6 +26,7 @@ use talia_native_client::pull_list;
 use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::Kind as ItemKind;
+use talia_native_client::thread_menu;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
@@ -1361,6 +1362,23 @@ pub enum Step {
     Address,
     /// Where the clone of this address goes.
     Destination(String),
+    /// The folder a thread goes on in, when its own is gone.
+    Workspace {
+        thread: String,
+        /// It becomes that of the thread's project, for all its threads.
+        project: bool,
+    },
+}
+
+impl Step {
+    /// The field holds a path, with the folders under it listed.
+    #[must_use]
+    pub fn browses(&self) -> bool {
+        matches!(
+            self,
+            Self::Folder | Self::Destination(_) | Self::Workspace { .. }
+        )
+    }
 }
 
 pub struct Adding {
@@ -1396,13 +1414,13 @@ impl Adding {
     /// The step's folders that answer what is typed.
     #[must_use]
     pub fn folders(&self) -> Vec<&Folder> {
-        let browsing = matches!(self.step, Step::Folder | Step::Destination(_));
+        let browsing = self.step.browses();
         let typed = &*self.input.text;
         match &self.listed {
             Some((folder, folders)) if browsing && folder == projects::folder_of(typed) => {
                 // A clone's own folder is at the end of its destination and narrows nothing.
                 let leaf = match self.step {
-                    Step::Folder => projects::leaf(typed),
+                    Step::Folder | Step::Workspace { .. } => projects::leaf(typed),
                     _ => "",
                 };
                 projects::narrowed(folders, leaf)
@@ -1414,7 +1432,7 @@ impl Adding {
     /// Whether the field can go up a folder.
     #[must_use]
     pub fn above(&self) -> Option<String> {
-        matches!(self.step, Step::Folder)
+        matches!(self.step, Step::Folder | Step::Workspace { .. })
             .then(|| projects::up(&self.input.text))
             .flatten()
     }
@@ -1450,6 +1468,8 @@ impl Adding {
             Step::Address => "Continue",
             Step::Destination(_) if self.creates() => "Create & Clone",
             Step::Destination(_) => "Clone",
+            Step::Workspace { .. } if self.busy => "Saving…",
+            Step::Workspace { .. } => "Use folder",
         }
     }
 }
@@ -1483,6 +1503,32 @@ impl Main {
     pub fn open_add_project(&mut self) {
         self.show_adding(Step::Source);
         self.ask_hosts();
+        self.ask_base();
+    }
+
+    /// Where a thread goes on whose folder is gone: "Choose folder", or with `project` "Change
+    /// project folder".
+    pub fn open_workspace_folder(&mut self, thread: &str, project: bool) {
+        let listed = self.listed(thread);
+        if !listed.is_some_and(|row| self.may_change_folder(row)) {
+            return;
+        }
+        self.places.elsewhere = false;
+        self.places.chosen = false;
+        let thread = thread.to_owned();
+        self.show_adding(Step::Workspace { thread, project });
+        // The settings are read anew too, but the field is not left at home until they come.
+        let base = { self.server_config().settings()["addProjectBaseDirectory"].as_str() };
+        let start = projects::initial(base);
+        if let Some(adding) = &mut self.places.adding {
+            let step = adding.step.clone();
+            adding.to(step, &start);
+        }
+        self.ask_base();
+        self.list_folder();
+    }
+
+    fn ask_base(&mut self) {
         // The settings say which folder to start in.
         let call = Call::read("server.getConfig", serde_json::json!({}));
         self.call(call, |main, answer| {
@@ -1492,9 +1538,12 @@ impl Main {
             });
             if let Some(adding) = &mut main.places.adding {
                 adding.base = base;
-                if adding.step == Step::Folder && &*adding.input.text == "~/" {
-                    let start = projects::initial(adding.base.as_deref());
-                    adding.to(Step::Folder, &start);
+                let starts = matches!(adding.step, Step::Folder | Step::Workspace { .. });
+                let start = projects::initial(adding.base.as_deref());
+                // A folder marked meanwhile stays marked where there is nowhere else to begin.
+                if starts && &*adding.input.text == "~/" && start != "~/" {
+                    let step = adding.step.clone();
+                    adding.to(step, &start);
                     main.list_folder();
                 }
             }
@@ -1511,7 +1560,9 @@ impl Main {
             return;
         };
         match adding.step.clone() {
-            Step::Machine(_) | Step::Source => self.places.adding = None,
+            Step::Machine(_) | Step::Source | Step::Workspace { .. } => {
+                self.places.adding = None;
+            }
             Step::Folder | Step::Address => {
                 adding.to(Step::Source, "");
                 adding.highlighted = Some(0);
@@ -1560,7 +1611,7 @@ impl Main {
         let Some(adding) = &mut self.places.adding else {
             return;
         };
-        if !matches!(adding.step, Step::Folder | Step::Destination(_)) {
+        if !adding.step.browses() {
             return;
         }
         let typed = &*adding.input.text;
@@ -1602,7 +1653,8 @@ impl Main {
             return;
         };
         if let Some(path) = adding.above() {
-            adding.to(Step::Folder, &path);
+            let step = adding.step.clone();
+            adding.to(step, &path);
             self.list_folder();
         }
     }
@@ -1671,6 +1723,7 @@ impl Main {
                 self.list_folder();
             }
             Step::Destination(address) => self.clone_project(&address, &typed, now),
+            Step::Workspace { thread, project } => self.use_folder(thread, project, &typed),
         }
     }
 
@@ -1714,6 +1767,58 @@ impl Main {
         });
     }
 
+    /// "Use folder". The dialog stays with what went wrong.
+    fn use_folder(&mut self, thread: String, project: bool, path: &str) {
+        let refused = if !projects::is_path(path) {
+            Some("Enter a folder path.")
+        } else if path.starts_with('.') {
+            Some("Relative paths require an active project.")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            if let Some(adding) = &mut self.places.adding {
+                adding.error = Some(why.to_owned());
+            }
+            return;
+        }
+        let call = Call::change(
+            "threads.moveWorkspace",
+            thread_menu::move_to_folder(&thread, project, path),
+        );
+        self.busy_adding();
+        let asked = Step::Workspace { thread, project };
+        self.call(call, move |main, answer| {
+            // Closed meanwhile, the outcome is still said.
+            let open = main.places.adding.as_mut();
+            let open = open.filter(|one| one.busy && one.step == asked);
+            match answer {
+                Ok(_) => {
+                    if open.is_some() {
+                        main.places.adding = None;
+                    }
+                    main.notify(Notice::success(if project {
+                        "Project folder updated"
+                    } else {
+                        "Thread workspace updated"
+                    }));
+                }
+                Err(refusal) => {
+                    let title = "Could not change the workspace.";
+                    if let Some(open) = open {
+                        open.busy = false;
+                        open.error = Some(match refusal.text.as_str() {
+                            "" => title.to_owned(),
+                            text => text.to_owned(),
+                        });
+                    } else {
+                        main.notify(Notice::error(title).text(refusal.text));
+                    }
+                }
+            }
+        });
+    }
+
     fn clone_project(&mut self, address: &str, path: &str, now: Millis) {
         if !projects::is_path(path) || path.starts_with('.') {
             self.add_failed("Clone failed", "Relative paths require an active project.");
@@ -1736,7 +1841,9 @@ impl Main {
     }
 
     fn add_failed(&mut self, title: &str, why: &str) {
-        match &mut self.places.adding {
+        // The dialog may be another by now, which asked for something else.
+        let adding = self.places.adding.as_mut();
+        match adding.filter(|one| !matches!(one.step, Step::Workspace { .. })) {
             Some(adding) => {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
@@ -1748,6 +1855,12 @@ impl Main {
     }
 
     pub(crate) fn project_added(&mut self, project: String) {
+        // A folder is being chosen for a thread meanwhile: the project is in the list, and the
+        // window does not go there.
+        let step = self.places.adding.as_ref().map(|one| &one.step);
+        if matches!(step, Some(Step::Workspace { .. })) {
+            return;
+        }
         self.places.adding = None;
         self.places.added = Some(project);
         self.open_added_project();

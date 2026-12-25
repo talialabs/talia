@@ -155,7 +155,7 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
                 .on_secondary_press(crate::small_menu_view::side(&thread))
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.open_related(&thread);
+                        main.open_subagent(&thread);
                     }
                 }),
             None => entry,

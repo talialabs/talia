@@ -1013,7 +1013,6 @@ fn fold_of(
                 && match &item.kind {
                     Kind::Error(_) | Kind::Compaction { .. } => true,
                     Kind::Stopped(_) => again,
-                    Kind::Notice { sign_in, .. } => failed && *sign_in,
                     _ => false,
                 })
             || matches!(
@@ -1021,6 +1020,8 @@ fn fold_of(
                 Kind::Fork { .. } | Kind::Secret(_)
                     | Kind::Handoff(_)
                     | Kind::Link(_)
+                    // One can answer it: "Sign in", "Turn off".
+                    | Kind::Notice { sign_in: true, .. }
             )
             // Else its card under the answer stays.
             || (super::is_created(item) && (all || turn.reply.is_none()))

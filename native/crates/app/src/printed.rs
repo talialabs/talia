@@ -8,13 +8,14 @@ use talia_native_client::approval_text;
 use talia_native_client::background::command_language;
 use talia_native_client::inline_scripts::inline_scripts;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
+use talia_native_client::sign_in;
 use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::rows;
+use crate::{links_view, rows};
 
 /// The lines of a command before "Show more".
 const COMMAND_LINES: usize = 4;
@@ -30,7 +31,9 @@ pub fn opens(tool: &Tool) -> bool {
             ToolKind::Command => !tool.subject.is_empty(),
             ToolKind::Edit => true,
             ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
-            ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
+            ToolKind::Search | ToolKind::Web => {
+                tool.subject.contains('\n') || !tool.output.is_empty() || !tool.found.is_empty()
+            }
         }
 }
 
@@ -41,8 +44,61 @@ pub fn body(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, aside: &A
         ToolKind::Command => command(look, id, tool, aside.whole, detail),
         ToolKind::Edit => changed(look, item, tool, root, aside.call.as_deref()),
         ToolKind::Other => call(look, tool, detail),
-        ToolKind::Search | ToolKind::Web => boxed(look).child(mono(look, &tool.subject)),
+        ToolKind::Search | ToolKind::Web => searched(look, tool),
     }
+}
+
+/// What was looked for and what came of it: a search of files says only why it failed.
+fn searched(look: &Look, tool: &Tool) -> El {
+    let failure = (!tool.output.is_empty()).then(|| {
+        col()
+            .max_h(320.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(mono(look, &tool.output).color(look.failed))
+    });
+    let found = tool.found.iter().enumerate().map(|(at, one)| {
+        let name = text(one.name()).font(TINY_MEDIUM).wrap_anywhere();
+        let name = if sign_in::is_web_address(&one.url) {
+            let url = one.url.clone();
+            name.color(look.link)
+                .role("link")
+                .focusable(true)
+                .on_press(move |app: &mut App, tx: &mut Tx| links_view::press(app, &url, tx))
+        } else {
+            name.color(look.text).selectable(true)
+        };
+        let snippet = (!one.snippet.is_empty()).then(|| {
+            text(one.snippet.as_str())
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere()
+                .selectable(true)
+        });
+        col()
+            .key(at.to_string())
+            .gap(2.0)
+            .child(name)
+            .children(snippet)
+    });
+    let found = (!tool.found.is_empty()).then(|| {
+        col()
+            .key("found")
+            .max_h(320.0)
+            .gap(6.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .children(found)
+    });
+    boxed(look)
+        .px(12.0)
+        .py(10.0)
+        .gap(6.0)
+        .children((!tool.subject.is_empty()).then(|| mono(look, &tool.subject)))
+        .children(failure)
+        .children(found)
 }
 
 /// Commands and what they print, at the web's 12.5 points.
