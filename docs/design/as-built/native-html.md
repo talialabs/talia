@@ -4,8 +4,8 @@
 native app draws it itself, with [Blitz](https://github.com/DioxusLabs/blitz) (HTML, CSS and
 JavaScript without a browser). No browser is started for a page, here or on the server: what Blitz
 cannot show is left out or stands in a plain box (`STANDS_IN`), a line under the page names the first
-such thing (`Page::lacks`), and a page that is empty or brought the worker down twice says that it could
-not be drawn, with "Try again".
+such thing (`Page::lacks`), and a page that brought the worker down twice says that it could not be
+drawn, with "Try again".
 
 ## Parts
 

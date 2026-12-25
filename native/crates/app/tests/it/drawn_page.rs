@@ -14,9 +14,9 @@ use talia_native::html_scenes::ATTACHMENT;
 use talia_native::page::host::{Lost, Worker};
 use talia_native::page::wire::Ask;
 use talia_native::scenes;
-use talia_native_client::Action;
 use talia_native_client::attached::Source;
 use talia_native_client::tabs::Direction;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_page::{Input, Keys, Look, Mouse, Size};
 
 use crate::server::until;
@@ -201,6 +201,73 @@ fn a_page_whose_text_does_not_come_says_so_and_can_be_asked_again() {
     settle(&mut runtime);
     until(&mut runtime, "the page", is_painted);
     assert!(!has(&runtime, "page-failed"));
+}
+
+#[test]
+fn a_page_whose_connection_broke_is_asked_for_again() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let page = (
+        Spot {
+            pane: main.pane(),
+            place: Place::Conversation,
+        },
+        "scene-late-html".to_owned(),
+    );
+    let size = Size {
+        width: 400.0,
+        scale: 1.0,
+    };
+    let Server::Scripted(actions) = &mut main.server else {
+        panic!("a scene has no server");
+    };
+    actions.clear();
+    main.own_page_sized(&page, size, 1.0, &Look::default(), NOW.get());
+    let Server::Scripted(actions) = &mut main.server else {
+        panic!("a scene has no server");
+    };
+    let number = actions.iter().find_map(|action| match action {
+        Action::Call { number, .. } => Some(*number),
+        _ => None,
+    });
+    let broken = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: String::new(),
+    };
+    main.heard(Event::Answered {
+        number: number.expect("it is asked for"),
+        answer: Err(broken),
+    });
+    assert_eq!(main.html.own.failed(&page.1), None);
+    asked_for(main, &page.1);
+    main.own_page_sized(&page, size, 1.0, &Look::default(), NOW.get());
+    assert_eq!(asked_for(main, &page.1), 1);
+}
+
+#[test]
+fn the_large_view_lays_the_page_out_again_at_every_zoom() {
+    let mut runtime = open();
+    runtime.click("enlarge");
+    settle(&mut runtime);
+    let width = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let spot = Spot {
+            pane: main.pane(),
+            place: Place::Dialog,
+        };
+        let shown = main.html.own.get(spot, ATTACHMENT);
+        shown.and_then(|shown| shown.width()).expect("a width")
+    };
+    let whole = width(&runtime);
+    for percent in [125.0, 150.0, 175.0, 200.0, 200.0] {
+        runtime.click("zoom-in");
+        settle(&mut runtime);
+        let wanted = whole * 100.0 / percent;
+        assert!((width(&runtime) - wanted).abs() < 1.0, "{percent}");
+    }
+    runtime.click("zoom-reset");
+    settle(&mut runtime);
+    assert!((width(&runtime) - whole).abs() < 1.0);
 }
 
 /// A square that the arrow keys turn blue or red. Each picture is drawn in a frame of its own.

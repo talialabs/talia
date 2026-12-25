@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rune::{KeyEvent, Pixels, WakeKey, Waker};
+use talia_native_client::NOT_REACHED;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::browser;
 use talia_native_client::connection::State as Connection;
@@ -129,6 +130,12 @@ impl Shown {
             is_slow: false,
             used: 0,
         }
+    }
+
+    /// How wide the page is laid out, in CSS pixels.
+    #[must_use]
+    pub fn width(&self) -> Option<f32> {
+        self.size.map(|size| size.width)
     }
 
     /// The whole page's width and height in points, once they are known.
@@ -594,7 +601,12 @@ impl Main {
             return;
         }
         let name = key.1.clone();
+        // Only the server's "no" is said; after a broken connection `tend_own_pages` asks again.
         self.call(attached::ask(&key.1), move |main, answer| {
+            if matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
+                main.html.own.asking.remove(&name);
+                return;
+            }
             let answer = answer.ok();
             let address = answer.as_ref().and_then(attached::address);
             let Some(address) = address.map(str::to_owned) else {
@@ -605,6 +617,10 @@ impl Main {
                 Source::Path(address),
                 |_| None,
                 move |main, file| {
+                    if matches!(&file, Err(refusal) if refusal.tag == NOT_REACHED) {
+                        main.html.own.asking.remove(&name);
+                        return;
+                    }
                     let bytes = file.ok().map(|file| file.bytes);
                     let text = bytes
                         .filter(|bytes| bytes.len() <= LONGEST)

@@ -94,7 +94,8 @@ pub enum Said {
     },
 }
 
-const LONGEST_WHY: usize = 160;
+/// The longest a page is quoted in [`Said::Lacks`].
+pub const LONGEST_WHY: usize = 160;
 
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
@@ -237,9 +238,7 @@ impl Said {
             return Ok(Self::Told { page, told });
         }
         if let Some(page) = number("lacks") {
-            // It names what the page says, which may be long.
-            let why: String = part(&head["why"])?;
-            let why = why.chars().take(LONGEST_WHY).collect();
+            let why = part(&head["why"])?;
             return Ok(Self::Lacks { page, why });
         }
         if let Some(page) = number("refused") {

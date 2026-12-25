@@ -722,15 +722,12 @@ const UNKNOWN: [&str; 15] = [
 /// What stands in the place of what there is no picture of. A list to choose from shows what is
 /// chosen.
 const STANDS_IN: &str = "
-    video, audio, iframe, embed, frameset { display: inline-block; box-sizing: border-box;
-        width: 300px; max-width: 100%; height: 150px; padding: 8px; overflow: hidden;
-        border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 6px;
-        background: rgba(128, 128, 128, 0.12); font: 12px sans-serif }
-    audio { height: 34px }
-    video > *, audio > *, iframe > * { display: none }
-    video::before { content: 'Video' }
-    audio::before { content: 'Sound' }
-    iframe::before, embed::before, frameset::before { content: 'Another page' }
+    video, audio[controls], iframe, embed { display: inline-block; box-sizing: border-box;
+        max-width: 100%; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 6px;
+        background: rgba(128, 128, 128, 0.12) }
+    audio { display: none }
+    audio[controls] { width: 300px; height: 34px }
+    audio > * { display: none }
     select { display: inline-block; padding: 1px 6px; border-radius: 4px;
         border: 1px solid rgba(128, 128, 128, 0.7) }
     select option { display: none }
