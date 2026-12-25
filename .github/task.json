@@ -1,0 +1,13 @@
+{
+ "commit": "3d15fd839809b01afe3a281988e941de4d8260fc",
+ "base": "a6d65a917189a6af4928646684c9a5ed92ed9e45",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "file_page::",
+  "file_tools::",
+  "drawn_page::",
+  "machines::"
+ ]
+}
