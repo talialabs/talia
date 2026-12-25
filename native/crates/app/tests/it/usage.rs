@@ -908,7 +908,9 @@ fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
     let tab = |runtime: &mut rune::Runtime<talia_native::app::App>| {
         stroke(runtime, rune::PhysicalKeyCode::Tab, false);
         PASSED.fetch_add(500, SeqCst);
-        runtime.update(|app, tx| talia_native::app::poll(app, 0.0, tx));
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
         settle(runtime);
     };
     tab_to(&mut runtime, "usage-limit-claudeAgent-");
