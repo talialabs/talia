@@ -2,7 +2,7 @@
 
 use talia_native::app::pull_code::Tab;
 
-use crate::pulls::{press, says};
+use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -16,6 +16,8 @@ fn the_timeline_shows_the_life_of_the_request_newest_first_and_turns_round() {
     let newest = [
         "commit:2222222bbbb",
         "review:r1",
+        "thread:t1",
+        "comments:11",
         "review-request:request:2026-12-20T11:00:00.000Z:bea",
         "commit:1111111aaaa",
         "opened:created",
@@ -29,6 +31,22 @@ fn the_timeline_shows_the_life_of_the_request_newest_first_and_turns_round() {
     let mut oldest = newest;
     oldest.reverse();
     assert_eq!(keys(&runtime), oldest);
+}
+
+#[test]
+fn comments_open_from_their_line_and_a_conversation_is_resolved_there() {
+    let mut runtime = scene("pull-timeline");
+    for words in ["4 comments", "2 commits", "2 comments, 2 authors"] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    assert!(runtime.find("comment:11").is_none());
+    press(&mut runtime, "pull-timeline-comments:comments:11");
+    assert!(runtime.find("comment:11").is_some() && runtime.find("comment:12").is_some());
+    press(&mut runtime, "pull-timeline-comments:comments:11");
+    assert!(runtime.find("comment:11").is_none());
+    press(&mut runtime, "pull-resolve:t1");
+    let sent = asked(&runtime, "pullRequests.setThreadResolution");
+    assert_eq!((sent.len(), &sent[0]["threadId"]), (1, &"t1".into()));
 }
 
 #[test]

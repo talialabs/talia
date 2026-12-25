@@ -175,7 +175,10 @@ impl Main {
                     };
                     open(thread.resolved) && under_its_line
                 }),
-                Tab::Guide | Tab::Timeline | Tab::Artifacts => false,
+                Tab::Timeline => self
+                    .pull_thread(id)
+                    .is_some_and(|thread| open(thread.resolved)),
+                Tab::Guide | Tab::Artifacts => false,
             }
     }
 

@@ -135,13 +135,15 @@ fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), 
         .items_center()
         .child(icon(&icons::PULL_REQUEST, 14.0).color(state));
     let line = if says != Row::Place {
-        line.children(number(look, main, detail)).child(
-            text(detail.title.clone())
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
+        // The buttons go under it where there is no room beside it.
+        line.flex_wrap().children(number(look, main, detail)).child(
+            row().grow(1.0).min_w(140.0).child(
+                text(detail.title.clone())
+                    .font(SMALL_MEDIUM)
+                    .color(look.title)
+                    .truncate()
+                    .min_w(0.0),
+            ),
         )
     } else {
         let repository = text(detail.repository.clone())
@@ -244,14 +246,17 @@ fn state(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
                 ),
         )
         .children(next);
-    // What a button of the line asks, or why there is none.
-    let auto = match crate::pull_branch_view::auto_merge(main, page, detail) {
+    let said = said(look, main, page, detail);
+    Some(col().key("pull-stands").gap(6.0).child(line).children(said))
+}
+
+/// What the button for what comes next asks, or why there is none.
+fn said(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    let words = match crate::pull_branch_view::auto_merge(main, page, detail) {
         Ok(auto) => auto.filter(|auto| auto.first).and_then(|auto| auto.said),
         Err(why) => Some(why.to_owned()),
     };
-    let said =
-        auto.map(|words| crate::pull_branch_view::said_beside(look, "pull-auto-question", words));
-    Some(col().key("pull-stands").gap(6.0).child(line).children(said))
+    words.map(|words| crate::pull_branch_view::said_beside(look, "pull-auto-question", words))
 }
 
 /// "Check out", on the page of all pull requests: beside a thread the thread has its own folder.
@@ -918,7 +923,7 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> 
             look,
             format!("+{} −{} · {files}", detail.additions, detail.deletions),
         ));
-    let pane = main.pane();
+    let (pane, key) = (main.pane(), main.pull_key().unwrap_or_default());
     Some(
         col()
             .key("pull-head")
@@ -934,7 +939,7 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> 
             .children(state(look, main, page, detail))
             .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
                 pane_view::act_in(app, pane, |app| {
-                    act(app, |main| main.note_pull_head(rect[3]));
+                    act(app, |main| main.note_pull_head(&key, rect[3]));
                 });
                 tx.live_only();
             }),
@@ -961,9 +966,9 @@ fn short(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> E
         .key("pull-short")
         .label(format!("{}, by {}", detail.title, author(detail)))
         .w_full()
-        .h(SHORT)
+        .min_h(SHORT)
         .px(20.0)
-        .pt(6.0)
+        .py(6.0)
         .gap(2.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(first(app, look, main, (page, detail), Row::Alone))
@@ -980,6 +985,12 @@ fn short(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> E
                 )
                 .children(branches(look, "pull-short-branch", detail)),
         )
+        .children(said(look, main, page, detail))
+}
+
+/// The path of what a tab scrolls: a page in another pane has one of the same key.
+pub(crate) fn scrolled(main: &Main, key: &str) -> String {
+    format!("pull-scrolls:{}/{key}", main.place())
 }
 
 /// What a tab scrolls, by its key: its scrolling makes the header short, and whole again at its
@@ -987,18 +998,27 @@ fn short(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> E
 pub(crate) fn folds(main: &Main, tab: Tab, key: &'static str, scroller: El) -> El {
     let pane = main.pane();
     let page = main.pull_key().unwrap_or_default();
-    scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
-        // The walk that gives handlers their pane does not reach this one.
-        pane_view::act_in(app, pane, |app| {
-            let Some(main) = app.main_mut() else { return };
-            if tab == Tab::Timeline {
-                main.note_pull_timeline_scroll(at.offset[1]);
-            }
-            match main.fold_pull_head(&page, tab, at.offset[1], SHORT) {
-                Some(moved) if moved > 0.0 => tx.scroll_to_y(key, at.offset[1] - moved),
-                Some(_) => {}
-                None => tx.live_only(),
-            }
+    let path = scrolled(main, key);
+    let scroller =
+        scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            // The walk that gives handlers their pane does not reach this one.
+            pane_view::act_in(app, pane, |app| {
+                let Some(main) = app.main_mut() else { return };
+                if tab == Tab::Timeline {
+                    main.note_pull_timeline_scroll(at.offset[1]);
+                }
+                match main.fold_pull_head(&page, tab, at.offset[1], SHORT) {
+                    Some(moved) if moved > 0.0 => {
+                        tx.scroll_to_y(path.clone(), at.offset[1] - moved)
+                    }
+                    Some(_) => {}
+                    None => tx.live_only(),
+                }
+            });
         });
-    })
+    col()
+        .key(format!("pull-scrolls:{}", main.place()))
+        .grow(1.0)
+        .min_h(0.0)
+        .child(scroller)
 }

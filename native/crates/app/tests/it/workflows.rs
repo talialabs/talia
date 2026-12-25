@@ -1243,6 +1243,19 @@ fn a_runs_pull_request_opens_beside_it_and_on_its_own_page() {
     click(&mut runtime, chip);
     assert!(!calls(&runtime, "pullRequests.detail").is_empty());
     assert!(said(&runtime).contains("Back to run"));
+    // The whole page: where it is, where it stands and what can be done with it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let detail = talia_native::pull_branch_scenes::behind();
+    scenes::answer_pull(main, &detail, &Value::Null);
+    settle(&mut runtime);
+    for key in [
+        "pull-head",
+        "pull-sentence",
+        "pull-more-actions",
+        "pull-auto",
+    ] {
+        assert!(runtime.find(key).is_some(), "no {key}");
+    }
     // Another run has no subject: nothing of this one stays beside it.
     click(&mut runtime, "workflow-row-run:r-nightly");
     assert!(main_of(&runtime).workflow_beside().is_none());

@@ -69,7 +69,9 @@ with two pages beside each other the words went to the other pull request (322).
 | Upstream | Ours | State |
 |---|---|---|
 | Opened, merged, closed, review requested | `pull_timeline_view.rs:263` | same |
-| Commits, their checks, press to read one | `pull_timeline_view.rs:418` | same |
+| Commits, their checks and changed lines, press to read one | `pull_timeline_view.rs` | as refurnish |
+| Comments and conversations on lines, where they were begun, with reply, Resolve and reactions; several plain comments in a row fold into one line | `client/src/pull_timeline.rs` `with_talk`, `pull_timeline_view.rs` | as refurnish |
+| How many comments and commits there are | `Main::pull_timeline_counts` | as refurnish |
 | Reviews: verdict, "before the latest commits", text folded | `pull_timeline_view.rs:263` | same |
 | A review's conversations, press to read the file | `pull_timeline_view.rs:476` | same |
 | Add to chat, open on the host | `pull_timeline_view.rs:263` | same |
@@ -112,7 +114,7 @@ says its scrolling only as it draws, without the app's state, so nothing can be 
 | Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
 | Refresh, open on the host, copy link, number, command | Refresh on the header, open on the number and in the menu; the copies stay in the row above the description | differs (place) |
 | Could not be loaded: Retry, "Open on GitHub" | `git_actions/pull.rs` `unread` | same |
-| A short header once the page is scrolled | each tab folds it by its own scrolling (`Main::fold_pull_head`) | same |
+| A short header once the page is scrolled | each tab folds it by its own scrolling (`Main::fold_pull_head`); beside a workflow run the page has no tabs and the same header | same |
 | "Allow edits from maintainers" (writes) | in the menu | same |
 
 ### Checks

@@ -721,6 +721,86 @@ fn the_question_of_a_page_beside_another_servers_is_its_own() {
     }
 }
 
+/// With its checks passed merging comes next, and waiting for the host is in the menu.
+fn passed() -> Value {
+    let mut detail = behind();
+    detail["checks"] = json!([{"name": "test", "status": "success"}]);
+    detail
+}
+
+#[test]
+fn a_question_in_the_menu_ends_with_the_menu() {
+    type Asks = fn(&Main) -> bool;
+    let items: [(&str, Value, Asks); 2] = [
+        ("pull-merge", behind(), |main| {
+            main.pull_page().is_some_and(|page| page.armed.is_some())
+        }),
+        ("pull-auto", passed(), Main::pull_auto_armed),
+    ];
+    for (key, detail, asks) in items {
+        let mut runtime = timed("pull");
+        read(&mut runtime, detail);
+        assert!(runtime.find(key).is_none(), "{key} is in the menu only");
+        reach(&mut runtime, key);
+        assert!(asks(main_of(&runtime)), "{key}");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find(key).is_none(), "{key} went with the menu");
+        assert!(!asks(main_of(&runtime)), "{key}");
+        pass(&mut runtime, 800);
+        reach(&mut runtime, key);
+        assert!(sent(&runtime).is_empty(), "{key} asks anew");
+    }
+}
+
+#[test]
+fn an_item_of_the_menu_is_for_the_page_it_was_opened_on() {
+    let running: [(&str, Value, fn(&Main) -> bool); 2] = [
+        ("pull-merge", behind(), |main| {
+            main.pull_page().is_some_and(|page| page.merging)
+        }),
+        ("pull-auto", passed(), |main| {
+            main.pull_branch_running() == Some("enable-auto-merge")
+        }),
+    ];
+    for (key, detail, running) in running {
+        let mut runtime = timed("pull");
+        talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state, &detail);
+        settle(&mut runtime);
+        press_on(&mut runtime, "env-tower", "pull-more-actions");
+        press(&mut runtime, key);
+        pass(&mut runtime, 800);
+        press(&mut runtime, key);
+        assert!(running(on(&runtime, "env-tower")), "{key} is confirmed");
+        assert!(!running(on(&runtime, "env-desk")), "{key}");
+    }
+}
+
+#[test]
+fn a_header_gets_short_in_its_own_pane() {
+    let mut runtime = timed("pull");
+    talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state, &behind());
+    settle(&mut runtime);
+    let place = |runtime: &Runtime<App>, id: &str, key: &str| {
+        let main = on(runtime, id);
+        let pane = main.pane_ref(main.keyboard_pane()).expect("a pane").place();
+        let (inside, end) = (format!("pane:{pane}/"), format!("/{key}"));
+        let mut elements = runtime.elements().into_iter();
+        let one = elements.find(|one| one.path.contains(&inside) && one.path.ends_with(&end));
+        one.map(|one| one.rect)
+    };
+    let two = ["env-desk", "env-tower"];
+    let read = two.map(|id| place(&runtime, id, "pull-description").expect("read")[1]);
+    let page = place(&runtime, "env-tower", "pull-page").expect("a page");
+    runtime.wheel(page[0] + page[2] / 2.0, page[1] + page[3] / 2.0, -500.0);
+    settle(&mut runtime);
+    assert!(place(&runtime, "env-tower", "pull-short").is_some());
+    assert!(place(&runtime, "env-desk", "pull-short").is_none());
+    let now = two.map(|id| place(&runtime, id, "pull-description").expect("read")[1]);
+    assert!((read[0] - now[0]).abs() < 1.0, "the other page stays");
+    assert!((read[1] - now[1] - 500.0).abs() < 2.0, "{read:?} {now:?}");
+}
+
 #[test]
 fn the_approval_question_of_a_page_beside_another_servers_is_its_own() {
     const KEY: &str = "pull-head-approve";
