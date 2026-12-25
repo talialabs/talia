@@ -1,0 +1,14 @@
+{
+ "commit": "51180ed9a405d10623fb6d05a92af28ec14ff321",
+ "base": "f1029ca0529ec2f9dc262e9aa408466179be5645",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "spread::",
+  "commits::",
+  "starts::",
+  "details_card::",
+  "two_servers::"
+ ]
+}
