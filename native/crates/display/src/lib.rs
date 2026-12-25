@@ -3,7 +3,9 @@
 //! a Linux system) is seen inside the app's window, on X11 as on Wayland, and nothing of it is on
 //! the person's desktop.
 //!
-//! It knows what GTK asks for, no more: one window, its menus, shared memory. See `protocol.rs`.
+//! It knows what GTK asks for, no more: windows, their menus, shared memory. See `protocol.rs`. A
+//! window is told from another by its number, which the program puts into its title ([`TITLE`]). It is
+//! opened only when the app has said how large that one is.
 
 #![cfg(target_os = "linux")]
 
@@ -33,7 +35,10 @@ use state::State;
 /// The time from one picture to the next.
 const PACE: Duration = Duration::from_millis(16);
 
-/// How large the program's window is.
+/// What stands before a window's number in its title. A window without such a title has the number 0.
+pub const TITLE: &str = "talia ";
+
+/// How large a window of the program's is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
     /// In the units the app lays out in.
@@ -60,7 +65,7 @@ pub enum Press {
     Text(String),
 }
 
-/// What the program is told.
+/// What the program is told about one of its windows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tell {
     Size(Size),
@@ -75,17 +80,19 @@ pub enum Tell {
         down: bool,
         held: Held,
     },
-    /// Whether the window has the keys.
+    /// Whether the window has the keys. One at a time has them.
     Focus(bool),
-    /// What there is to paste from now on.
+    /// What there is to paste from now on, in every window.
     Clipboard(String),
+    /// The window is not wanted any more: another one gets its number only after this.
+    Closed,
 }
 
 /// What comes from the program.
 #[derive(Debug)]
 pub enum Heard {
-    /// Its window as it is now.
-    Shown(Picture),
+    /// The window of this number as it is now.
+    Shown(u32, Picture),
     /// The person copied this in it.
     Copied(String),
     /// It is gone, and nothing comes after this.
@@ -95,7 +102,7 @@ pub enum Heard {
 /// The display. When it is dropped the program loses its connection, and with that ends.
 #[derive(Debug)]
 pub struct Screen {
-    tell: Sender<Tell>,
+    tell: Sender<(u32, Tell)>,
     wake: UnixStream,
     /// The display of the helpers is there as long as this is.
     _helpers: Option<UnixStream>,
@@ -118,11 +125,12 @@ impl ClientData for Leaves {
 }
 
 impl Screen {
-    /// Opens it, on a thread of its own, which calls `heard`.
+    /// Opens it, on a thread of its own, which calls `heard`. A window is let in once
+    /// [`Tell::Size`] was said for its number.
     ///
     /// # Errors
     /// When the system gives no sockets or no thread.
-    pub fn open(size: Size, heard: impl Fn(Heard) + Send + 'static) -> io::Result<(Self, Way)> {
+    pub fn open(heard: impl Fn(Heard) + Send + 'static) -> io::Result<(Self, Way)> {
         let (ours, theirs) = UnixStream::pair()?;
         let (wake, woken) = UnixStream::pair()?;
         wake.set_nonblocking(true)?;
@@ -137,7 +145,7 @@ impl Screen {
                         heard.lock().unwrap_or_else(PoisonError::into_inner)(one);
                     })
                 };
-                if let Err(error) = run(ours, &woken, &told, size, &heard) {
+                if let Err(error) = run(ours, &woken, &told, &heard) {
                     eprintln!("talia: the display of the web engine ended: {error}");
                 }
                 heard(Heard::Gone);
@@ -155,9 +163,9 @@ impl Screen {
         Ok((screen, way))
     }
 
-    /// Nothing happens where the program is gone.
-    pub fn tell(&self, tell: Tell) {
-        if self.tell.send(tell).is_ok() {
+    /// Says something about the window of this number. Nothing happens where the program is gone.
+    pub fn tell(&self, window: u32, tell: Tell) {
+        if self.tell.send((window, tell)).is_ok() {
             // Full means that it is awake.
             let _ = io::Write::write(&mut &self.wake, &[0]);
         }
@@ -187,12 +195,7 @@ fn help(listens: &ListeningSocket, ends: &UnixStream) -> io::Result<()> {
     let mut display = Display::<State>::new().map_err(io::Error::other)?;
     let mut handle = display.handle();
     protocol::offer(&handle);
-    let size = Size {
-        width: 1,
-        height: 1,
-        scale: 1,
-    };
-    let mut state = State::new(handle.clone(), size, Arc::new(|_| {}));
+    let mut state = State::new(handle.clone(), Arc::new(|_| {}));
     state.shows = false;
     loop {
         while let Some(stream) = listens.accept()? {
@@ -217,8 +220,7 @@ fn help(listens: &ListeningSocket, ends: &UnixStream) -> io::Result<()> {
 fn run(
     ours: UnixStream,
     woken: &UnixStream,
-    told: &Receiver<Tell>,
-    size: Size,
+    told: &Receiver<(u32, Tell)>,
     heard: &Arc<dyn Fn(Heard) + Send + Sync>,
 ) -> io::Result<()> {
     let mut display = Display::<State>::new().map_err(io::Error::other)?;
@@ -228,7 +230,7 @@ fn run(
     handle.set_default_max_buffer_size(1 << 20);
     let is_gone = Arc::new(Mutex::new(false));
     handle.insert_client(ours, Arc::new(Leaves(Arc::clone(&is_gone))))?;
-    let mut state = State::new(handle, size, Arc::clone(heard));
+    let mut state = State::new(handle, Arc::clone(heard));
     let mut next = Instant::now();
     loop {
         display.dispatch_clients(&mut state)?;
@@ -237,7 +239,7 @@ fn run(
         }
         loop {
             match told.try_recv() {
-                Ok(tell) => state.told(tell),
+                Ok((window, tell)) => state.told(window, tell),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return Ok(()),
             }
@@ -245,8 +247,8 @@ fn run(
         let now = Instant::now();
         if state.waits_for_picture() && now >= next {
             next = now + PACE;
-            if let Some(picture) = state.picture() {
-                heard(Heard::Shown(picture));
+            for (window, picture) in state.pictures() {
+                heard(Heard::Shown(window, picture));
             }
         }
         display.flush_clients()?;

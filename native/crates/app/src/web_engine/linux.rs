@@ -148,11 +148,11 @@ impl Inner {
     fn start(&self, size: Size) -> std::io::Result<Runs> {
         let (picture, told) = (self.picture.clone(), Arc::clone(&self.told));
         let waker = self.waker.clone();
-        let (screen, theirs) = Screen::open(size, move |heard| {
+        let (screen, theirs) = Screen::open(move |heard| {
             let mut told = lock(&told);
             match heard {
                 // It draws itself anew; only the first is news to the app.
-                Heard::Shown(shown) => {
+                Heard::Shown(_, shown) => {
                     let (width, height) = (shown.width, shown.height);
                     let first = !std::mem::replace(&mut told.is_seen, true);
                     drop(told);
@@ -168,6 +168,7 @@ impl Inner {
             drop(told);
             wake(waker.as_ref());
         })?;
+        screen.tell(0, Tell::Size(size));
         let app = self.app.as_ref().map(|app| {
             let (script, secret) = script(app.copies);
             lock(&self.told).words = Words::new(secret);
@@ -210,7 +211,7 @@ impl Inner {
 
     fn tell(&self, tell: Tell) {
         if let Some(runs) = &*self.runs.borrow() {
-            runs.screen.tell(tell);
+            runs.screen.tell(0, tell);
         }
     }
 

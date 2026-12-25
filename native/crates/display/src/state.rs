@@ -1,7 +1,7 @@
 //! The surfaces of the program: what each shows, where it stands, and the picture they make
 //! together.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::FileExt as _;
@@ -15,7 +15,7 @@ use wayland_server::{DisplayHandle, Resource as _};
 
 use crate::pixels::{Part, Picture, within};
 use crate::seat::Seat;
-use crate::{Heard, Size, Tell};
+use crate::{Heard, Size, TITLE, Tell};
 
 /// No side of a picture is longer.
 const LONGEST: i32 = 16_384;
@@ -127,6 +127,18 @@ pub(crate) struct Surface {
     /// The part that counts as the window: without its shadow.
     pub(crate) geometry: Option<Part>,
     was_configured: bool,
+    /// Of a window: the one its title says.
+    number: u32,
+}
+
+/// What the app says about the window of a number.
+#[derive(Debug)]
+struct Window {
+    size: Size,
+    /// None until the program opens it.
+    surface: Option<ObjectId>,
+    /// Something of it is to be seen anew.
+    is_stale: bool,
 }
 
 impl Surface {
@@ -148,40 +160,31 @@ pub(crate) struct State {
     /// pictures, files and what is copied.
     pub(crate) shows: bool,
     pub(crate) handle: DisplayHandle,
-    pub(crate) size: Size,
     pub(crate) heard: Arc<dyn Fn(Heard) + Send + Sync>,
     pub(crate) started: Instant,
     pub(crate) surfaces: HashMap<ObjectId, Surface>,
     /// Those that are parts of another or menus, in the order they came.
     pub(crate) over: Vec<ObjectId>,
-    pub(crate) window: Option<ObjectId>,
+    windows: BTreeMap<u32, Window>,
     pub(crate) outputs: Vec<wl_output::WlOutput>,
     pub(crate) seat: Seat,
     callbacks: Vec<wl_callback::WlCallback>,
-    /// Something is to be seen anew.
-    is_stale: bool,
     serial: u32,
 }
 
 impl State {
-    pub(crate) fn new(
-        handle: DisplayHandle,
-        size: Size,
-        heard: Arc<dyn Fn(Heard) + Send + Sync>,
-    ) -> Self {
+    pub(crate) fn new(handle: DisplayHandle, heard: Arc<dyn Fn(Heard) + Send + Sync>) -> Self {
         Self {
             shows: true,
             handle,
-            size: sound(size),
             heard,
             started: Instant::now(),
             surfaces: HashMap::new(),
             over: Vec::new(),
-            window: None,
+            windows: BTreeMap::new(),
             outputs: Vec::new(),
             seat: Seat::default(),
             callbacks: Vec::new(),
-            is_stale: false,
             serial: 0,
         }
     }
@@ -197,40 +200,77 @@ impl State {
         u32::try_from(passed).unwrap_or(0)
     }
 
-    pub(crate) fn told(&mut self, tell: Tell) {
+    pub(crate) fn told(&mut self, window: u32, tell: Tell) {
         match tell {
-            Tell::Size(size) => self.resize(sound(size)),
-            Tell::Pointer(x, y, held) => self.pointer(x, y, held),
-            Tell::PointerLeft => self.pointer_left(),
+            Tell::Size(size) => self.resize(window, sound(size)),
+            Tell::Pointer(x, y, held) => self.pointer(window, x, y, held),
+            Tell::PointerLeft => self.pointer_left(window),
             Tell::Button(button, down, held) => self.button(button, down, held),
             Tell::Wheel(right, down, held) => self.wheel(right, down, held),
             Tell::Key { press, down, held } => self.key(&press, down, held),
-            Tell::Focus(focused) => self.focus(focused),
+            Tell::Focus(focused) => self.focus(window, focused),
             Tell::Clipboard(text) => self.clipboard(text),
+            Tell::Closed => {
+                let gone = self.windows.remove(&window);
+                if let Some(id) = gone.and_then(|window| window.surface) {
+                    self.close(&id);
+                    self.surface_gone(&id);
+                }
+            }
         }
     }
 
-    fn resize(&mut self, size: Size) {
-        if self.size == size {
-            return;
-        }
-        let scaled = self.size.scale != size.scale;
-        self.size = size;
-        for output in &self.outputs {
-            self.describe(output, scaled);
-        }
-        if self.is_open() {
-            self.configure_window();
+    /// Asks the program to close a window.
+    fn close(&self, id: &ObjectId) {
+        if let Some(Role::Window(_, window)) = self.surfaces.get(id).map(|one| &one.role) {
+            window.close();
         }
     }
 
-    /// The one screen, which is as large as the window.
+    fn resize(&mut self, number: u32, size: Size) {
+        let before = self.screen();
+        if let Some(window) = self.windows.get_mut(&number) {
+            if window.size == size {
+                return;
+            }
+            window.size = size;
+        } else {
+            let window = Window {
+                size,
+                surface: None,
+                is_stale: false,
+            };
+            self.windows.insert(number, window);
+        }
+        let now = self.screen();
+        if before != now {
+            for output in &self.outputs {
+                self.describe(output, before.scale != now.scale);
+            }
+        }
+        self.configure_window(number);
+    }
+
+    /// The one screen all windows are on: as large as the largest, and as fine as the finest.
+    fn screen(&self) -> Size {
+        let least = Size {
+            width: 1,
+            height: 1,
+            scale: 1,
+        };
+        { self.windows.values() }.fold(least, |all, window| Size {
+            width: all.width.max(window.size.width),
+            height: all.height.max(window.size.height),
+            scale: all.scale.max(window.size.scale),
+        })
+    }
+
     pub(crate) fn describe(&self, output: &wl_output::WlOutput, scaled: bool) {
         let Size {
             width,
             height,
             scale,
-        } = self.size;
+        } = self.screen();
         let mode = wl_output::Mode::Current | wl_output::Mode::Preferred;
         output.mode(mode, width * scale, height * scale, 60_000);
         if output.version() >= 2 {
@@ -241,23 +281,58 @@ impl State {
         }
     }
 
-    fn is_open(&self) -> bool {
-        let window = self.window.as_ref().and_then(|id| self.surfaces.get(id));
-        window.is_some_and(|window| window.was_configured)
+    /// The surface of the window of a number.
+    pub(crate) fn window(&self, number: u32) -> Option<&ObjectId> {
+        self.windows.get(&number)?.surface.as_ref()
     }
 
-    /// The window fills the screen, and so has neither a frame nor a shadow.
-    fn configure_window(&mut self) {
+    /// The window that is this surface.
+    fn number(&self, id: &ObjectId) -> Option<u32> {
+        let mut windows = self.windows.iter();
+        windows
+            .find_map(|(number, window)| (window.surface.as_ref() == Some(id)).then_some(*number))
+    }
+
+    /// The room for the window a surface is in: a menu is seen only there.
+    pub(crate) fn room(&self, id: &ObjectId) -> Option<[i32; 2]> {
+        let (number, _) = self.place(id)?;
+        let size = self.windows.get(&number)?.size;
+        Some([size.width, size.height])
+    }
+
+    /// A window fills its room, and so has neither a frame nor a shadow.
+    fn configure_window(&mut self, number: u32) {
         let serial = self.serial();
-        let window = self.window.as_ref().and_then(|id| self.surfaces.get(id));
-        if let Some(Role::Window(surface, window)) = window.map(|window| &window.role) {
+        let Some(window) = self.windows.get(&number) else {
+            return;
+        };
+        let surface = window.surface.as_ref().and_then(|id| self.surfaces.get(id));
+        if let Some(Role::Window(surface, toplevel)) = surface.map(|surface| &surface.role) {
             let states = [
                 xdg_toplevel::State::Fullscreen,
                 xdg_toplevel::State::Activated,
             ];
             let states = states.iter().flat_map(|one| (*one as u32).to_ne_bytes());
-            window.configure(self.size.width, self.size.height, states.collect());
+            toplevel.configure(window.size.width, window.size.height, states.collect());
             surface.configure(serial);
+        }
+    }
+
+    /// The window a surface is in is to be seen anew.
+    fn stale(&mut self, id: &ObjectId) {
+        if let Some((number, _)) = self.place(id)
+            && let Some(window) = self.windows.get_mut(&number)
+        {
+            window.is_stale = true;
+        }
+    }
+
+    pub(crate) fn entitle(&mut self, id: &ObjectId, title: &str) {
+        if let Some(surface) = self.surfaces.get_mut(id)
+            && !surface.was_configured
+        {
+            let number = title.strip_prefix(TITLE);
+            surface.number = number.and_then(|number| number.parse().ok()).unwrap_or(0);
         }
     }
 
@@ -270,27 +345,30 @@ impl State {
             scale: 1,
             geometry: None,
             was_configured: false,
+            number: 0,
         };
         self.surfaces.insert(resource.id(), surface);
     }
 
     pub(crate) fn remove(&mut self, id: &ObjectId) {
-        self.surfaces.remove(id);
         self.unroll(id);
+        self.surfaces.remove(id);
     }
 
     /// The surface is no window, menu or part any more.
     pub(crate) fn unroll(&mut self, id: &ObjectId) {
+        self.stale(id);
         if let Some(surface) = self.surfaces.get_mut(id) {
             surface.role = Role::None;
             surface.was_configured = false;
             surface.picture = None;
         }
         self.over.retain(|one| one != id);
-        if self.window.as_ref() == Some(id) {
-            self.window = None;
+        if let Some(number) = self.number(id)
+            && let Some(window) = self.windows.get_mut(&number)
+        {
+            window.surface = None;
         }
-        self.is_stale = true;
         self.surface_gone(id);
     }
 
@@ -310,7 +388,7 @@ impl State {
         let role = self.surfaces.get_mut(id).map(|surface| &mut surface.role);
         if let Some(Role::Part { at, .. }) = role {
             *at = to;
-            self.is_stale = true;
+            self.stale(id);
         }
     }
 
@@ -324,7 +402,7 @@ impl State {
 
     /// Where the window of a surface begins, without its shadow.
     pub(crate) fn window_corner(&self, id: &ObjectId) -> [i32; 2] {
-        let place = self.place(id).unwrap_or_default();
+        let place = self.place(id).map_or([0, 0], |(_, place)| place);
         let corner = { self.surfaces.get(id) }.map_or([0, 0], Surface::corner);
         [place[0] + corner[0], place[1] + corner[1]]
     }
@@ -389,15 +467,17 @@ impl State {
         }
         let first = !surface.was_configured;
         match &surface.role {
-            // One window is all there is.
-            Role::Window(_, window) if first && self.window.is_some() => {
-                window.close();
-                return;
-            }
-            Role::Window(..) if first => {
+            // A second one of its number, or one the app knows nothing of, is let in nowhere.
+            Role::Window(_, toplevel) if first => {
+                let number = surface.number;
+                let window = self.windows.get_mut(&number);
+                let Some(window) = window.filter(|window| window.surface.is_none()) else {
+                    toplevel.close();
+                    return;
+                };
                 surface.was_configured = true;
-                self.window = Some(id.clone());
-                self.configure_window();
+                window.surface = Some(id.clone());
+                self.configure_window(number);
                 return;
             }
             Role::Menu {
@@ -437,34 +517,46 @@ impl State {
             Some(None) => surface.picture = None,
             None => {}
         }
-        self.is_stale = true;
+        self.stale(id);
         self.surface_changed();
     }
 
     /// Whether the program or the app waits for the next picture.
     pub(crate) fn waits_for_picture(&self) -> bool {
-        self.is_stale || !self.callbacks.is_empty()
+        !self.callbacks.is_empty() || self.windows.values().any(|window| window.is_stale)
     }
 
-    /// Everything together, if it changed; the program is told that it may draw again.
-    pub(crate) fn picture(&mut self) -> Option<Picture> {
+    /// The windows that changed; the program is told that it may draw again.
+    pub(crate) fn pictures(&mut self) -> Vec<(u32, Picture)> {
         let time = self.time();
         for callback in self.callbacks.drain(..) {
             callback.done(time);
         }
-        if !std::mem::take(&mut self.is_stale) {
-            return None;
-        }
-        let window = self.window.clone()?;
-        let mut whole = self.surfaces.get(&window)?.picture.clone()?;
-        let scale = self.surfaces.get(&window)?.scale;
+        let windows = self.windows.iter_mut();
+        let stale: Vec<u32> = windows
+            .filter_map(|(number, window)| std::mem::take(&mut window.is_stale).then_some(*number))
+            .collect();
+        let whole = stale.into_iter();
+        whole
+            .filter_map(|number| Some((number, self.picture(number)?)))
+            .collect()
+    }
+
+    /// A window with everything that lies over it.
+    fn picture(&self, number: u32) -> Option<Picture> {
+        let window = self.surfaces.get(self.window(number)?)?;
+        let mut whole = window.picture.clone()?;
+        let scale = window.scale;
         for id in &self.over {
             let Some(surface) = self.surfaces.get(id) else {
                 continue;
             };
-            let (Some(at), Some(picture)) = (self.place(id), &surface.picture) else {
+            let (Some((of, at)), Some(picture)) = (self.place(id), &surface.picture) else {
                 continue;
             };
+            if of != number {
+                continue;
+            }
             let [x, y] = at.map(|side| side.saturating_mul(scale));
             if surface.scale == scale {
                 whole.lay(picture, x, y);
@@ -475,13 +567,14 @@ impl State {
         Some(whole)
     }
 
-    /// Where the corner of a surface is in the window. None for one that is not in it.
-    pub(crate) fn place(&self, id: &ObjectId) -> Option<[i32; 2]> {
+    /// The number of the window a surface is in, and where its corner is there. None for one that is
+    /// in none.
+    pub(crate) fn place(&self, id: &ObjectId) -> Option<(u32, [i32; 2])> {
         let (mut id, mut place) = (id, [0, 0]);
         // Nothing stands in itself; a program that says so gets no picture.
         for _ in 0..16 {
-            if self.window.as_ref() == Some(id) {
-                return Some(place);
+            if let Some(number) = self.number(id) {
+                return Some((number, place));
             }
             let surface = self.surfaces.get(id)?;
             let (parent, at) = match &surface.role {
@@ -502,13 +595,16 @@ impl State {
         None
     }
 
-    /// The topmost surface at a place of the window, and the place in it.
-    pub(crate) fn at(&self, x: f64, y: f64) -> Option<(ObjectId, f64, f64)> {
-        let over = self.over.iter().rev().chain(&self.window);
+    /// The topmost surface at a place of a window, and the place in it.
+    pub(crate) fn at(&self, window: u32, x: f64, y: f64) -> Option<(ObjectId, f64, f64)> {
+        let over = self.over.iter().rev().chain(self.window(window));
         over.filter_map(|id| {
             let surface = self.surfaces.get(id)?;
             surface.picture.as_ref()?;
-            let [left, top] = self.place(id)?;
+            let (of, [left, top]) = self.place(id)?;
+            if of != window {
+                return None;
+            }
             let (x, y) = (x - f64::from(left), y - f64::from(top));
             let [width, height] = surface.size();
             let [from_x, from_y, wide, tall] = match (&surface.role, surface.geometry) {
