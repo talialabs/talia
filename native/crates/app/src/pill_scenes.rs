@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_native_client::changes;
 use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::requests::Decision;
 use talia_native_client::thread::task_line::TaskLine;
@@ -132,6 +133,20 @@ fn changed(app: &mut App) {
             run.completed = Some(NOW - 1_000);
         }
         thread.runs = runs.into();
+        thread.turns = vec![changes::Turn {
+            run: "r1".into(),
+            ordinal: 1,
+            ready: true,
+            totals: changes::Totals {
+                count: 1,
+                additions: 22,
+                deletions: 4,
+            },
+            completed: Some(NOW - 1_000),
+            files: vec!["src/lamp.rs".into()],
+            cut: false,
+        }]
+        .into();
     }
     main.show_at_once(view);
 }

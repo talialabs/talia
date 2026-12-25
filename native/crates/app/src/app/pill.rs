@@ -280,6 +280,14 @@ impl Main {
         doing::changed(thread, self.turn_here(thread)?)
     }
 
+    /// Whether the newest diff of a turn is that of the turn the pill counts the files of.
+    pub(super) fn has_diff_of_now(&self) -> bool {
+        self.thread().is_some_and(|thread| {
+            let newest = thread.turns.last().map(|turn| turn.run.as_str());
+            newest.is_some() && newest == self.turn_here(thread)
+        })
+    }
+
     /// The turn that runs, or the last one that was seen at work here.
     fn turn_here<'a>(&'a self, thread: &'a ThreadView) -> Option<&'a str> {
         let ran = { self.pill.ran.as_ref() }.filter(|(of, _)| *of == thread.id);
@@ -389,6 +397,12 @@ impl Main {
             Some(request) => self.show_ask(&request),
             None => self.open_ask(),
         }
+    }
+
+    /// A notice that opens by itself has come anew: it was closed for the time before.
+    pub(super) fn unfold_notice(&mut self, over: Over) {
+        let is = |about: &About| *about == About::Notice(over);
+        self.pill.turned.take_if(|(_, about)| is(about));
     }
 
     pub fn turn_pill(&mut self, about: About) {

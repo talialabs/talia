@@ -55,6 +55,25 @@ pub(crate) fn button(
         .key(key.to_owned())
 }
 
+/// The same in the pill, where something else may have stood a moment ago.
+fn in_pill(
+    look: &Look,
+    key: &str,
+    label: &str,
+    variant: ButtonVariant,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    Button::new(label)
+        .variant(variant)
+        .on_press(once_still(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        }))
+        .build(&look.kit)
+        .key(key.to_owned())
+}
+
 fn framed(look: &Look) -> El {
     col()
         .padding(16.0)
@@ -1058,12 +1077,11 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
     };
     let mut actions = Vec::new();
     match notice.way {
-        Some(Way::SetUp(label)) => actions.push(button(
+        Some(Way::SetUp(label)) => actions.push(in_pill(
             look,
             "signed-out-set-up",
             &label,
             ButtonVariant::Contrast,
-            false,
             page,
         )),
         way => {
@@ -1083,23 +1101,21 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
                         }))
                         .build(&look.kit)
                         .key("provider-terminal"),
-                    _ => button(
+                    _ => in_pill(
                         look,
                         "provider-setup",
                         "Provider setup",
                         ButtonVariant::Ghost,
-                        false,
                         page,
                     ),
                 }
             }));
             let instance = notice.instance.clone();
-            actions.push(button(
+            actions.push(in_pill(
                 look,
                 "signed-out-refresh",
                 "Refresh",
                 ButtonVariant::Ghost,
-                false,
                 move |main| main.refresh_provider(&instance),
             ));
         }

@@ -10,7 +10,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
 use crate::notices_over_view::Said;
-use crate::opened::opened_in_pane;
+use crate::pane_view;
 use crate::pill_view::once_still;
 
 /// The goal, which stands over the message field for as long as there is one.
@@ -225,7 +225,15 @@ pub(crate) fn branch(look: &Look, main: &Main) -> Option<Said> {
             }))
             .press_on_return();
         let ends = vec![
-            opened_in_pane(cancel.press_on_return(), "cancel-switch"),
+            cancel
+                .press_on_return()
+                .on_mount(|app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut()
+                        && main.switch_question_focuses()
+                    {
+                        pane_view::focus_now(main, tx, "cancel-switch", false);
+                    }
+                }),
             switch,
         ];
         return Some(Said {

@@ -130,7 +130,7 @@ impl Said {
     }
 }
 
-fn words(look: &Look, words: &str) -> El {
+pub(crate) fn words(look: &Look, words: &str) -> El {
     text(words)
         .font(TINY)
         .color(look.muted)

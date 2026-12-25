@@ -9,8 +9,8 @@ use crate::app::PaneId;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::notices_over_view::Said;
-use crate::pill_view::once_still;
+use crate::notices_over_view::{Said, words};
+use crate::pill_view::{is_still, once_still};
 use crate::{actions, keys, pane_view};
 
 /// A "Retry" starts a run and comes up by itself, under a resting pointer too: the pointer's press
@@ -20,6 +20,17 @@ pub(crate) fn presses(
     button: El,
     run: &str,
     pane: PaneId,
+    act: impl Fn(&mut Main) + Clone + 'static,
+) -> El {
+    pressed_where(button, run, pane, false, act)
+}
+
+/// The same; `in_pill` it also has to have stood still.
+fn pressed_where(
+    button: El,
+    run: &str,
+    pane: PaneId,
+    in_pill: bool,
     act: impl Fn(&mut Main) + Clone + 'static,
 ) -> El {
     let (came, pressed) = (run.to_owned(), run.to_owned());
@@ -45,7 +56,9 @@ pub(crate) fn presses(
             }
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let been = pane_view::act_in(app, pane, |app| {
-                (app.main_mut()).is_some_and(|main| main.takes_retry(&pressed, clock, double))
+                (app.main_mut()).is_some_and(|main| {
+                    (!in_pill || is_still(main, clock)) && main.takes_retry(&pressed, clock, double)
+                })
             });
             if been {
                 pointed(app, tx);
@@ -86,7 +99,7 @@ pub(crate) fn heard(row: El, pane: PaneId) -> El {
 pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
     let failure = main.failure()?;
     let retry = failure.retry.as_ref().map(|failed| {
-        let words = if failure.retrying {
+        let label = if failure.retrying {
             "Retrying..."
         } else {
             "Retry"
@@ -98,13 +111,13 @@ pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
             .radius(8.0)
             .items_center()
             .role("button")
-            .label(words)
-            .child(text(words).font(SMALL_MEDIUM).color(look.muted));
+            .label(label)
+            .child(text(label).font(SMALL_MEDIUM).color(look.muted));
         if failure.retrying {
             button.aria_disabled(true)
         } else {
             let button = button.focusable(true).hover_fill(look.hover);
-            presses(button, &failed.run, main.pane(), Main::retry_failed)
+            pressed_where(button, &failed.run, main.pane(), true, Main::retry_failed)
         }
     });
     let dismiss = el()
@@ -127,8 +140,8 @@ pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
         sign: &icons::ERROR,
         ink: look.failed,
         title: "Run failed".to_owned(),
-        more: Some(failure.whole),
-        body: None,
+        body: (failure.whole != failure.words).then(|| words(look, &failure.whole)),
+        more: Some(failure.words),
         ends: retry.into_iter().chain([dismiss]).collect(),
         alert: true,
     })

@@ -174,10 +174,10 @@ impl<'a> Shown<'a> {
             .child(
                 Button::new(one.action)
                     .variant(ButtonVariant::Outline)
-                    .on_press(move |app: &mut App| {
+                    .on_press(once_still(move |app: &mut App, _| {
                         crate::limits::open_limits(app);
                         app.wish_credit(input.clone());
-                    })
+                    }))
                     .build(&self.look.kit)
                     .key(format!("{}:credit:{at}:{index}", self.named)),
             )

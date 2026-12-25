@@ -717,6 +717,11 @@ fn the_files_a_turn_changed_open_its_diff_from_the_pill() {
     let is_diff = |main: &mut Main| main.surface() == Some(&Surface::Diff);
     let mut panes = main.panes().into_iter();
     assert!(panes.any(|pane| main.in_pane(pane, is_diff) == Some(true)));
+
+    // A turn that runs has no diff yet: not that of the one before it.
+    let mut runtime = scene("pill-work-open");
+    press_in_pill(&mut runtime, "pill-files");
+    assert_ne!(main_of(&runtime).diff_scope(), Scope::Turn(None));
 }
 
 #[test]

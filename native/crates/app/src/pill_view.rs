@@ -60,6 +60,15 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             About::Notice(over) => notices_over_view::said(app, look, main, over),
             _ => None,
         };
+        let named = match (face.about, &front) {
+            // The same notice of another thread, or one that goes on, has other buttons.
+            (About::Notice(over), Some(said)) => format!(
+                "notice:{over:?}:{}:{}",
+                main.thread_id().unwrap_or_default(),
+                said.title.replace('/', " ")
+            ),
+            _ => name(main, face.about),
+        };
         // What it says beside this one.
         let many = main.over_notices(app.now).len() > 1 || main.work_face(app.now).is_some();
         let more = open.then(|| {
@@ -79,7 +88,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
                 }
                 _ => closed(look, main, face, open, app.now),
             });
-        (name(main, face.about), content)
+        (named, content)
     });
     let ground = mixed(look.panel, look.text, 0.046);
     let shadow = |y, blur, dense| Shadow {
@@ -135,15 +144,19 @@ fn name(main: &Main, about: About) -> String {
 /// what came under a hand on its way was not meant.
 const STILL_FOR: f64 = 0.5;
 
+/// Whether the pill of this pane has stood still for that long.
+pub(crate) fn is_still(main: &Main, clock: f64) -> bool {
+    let since = main.pill.surface.still_since(clock);
+    since.is_some_and(|since| clock - since >= STILL_FOR)
+}
+
 /// What answers in the pill, once it has stood still for a moment.
 pub(crate) fn once_still(
     act: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app, tx| {
         let clock = tx.clock();
-        let still = { app.main() }
-            .and_then(|main| main.pill.surface.still_since(clock))
-            .is_some_and(|since| clock - since >= STILL_FOR);
+        let still = app.main().is_some_and(|main| is_still(main, clock));
         // A key, or what reads the screen aloud, presses at no place; a key has its own time.
         if still || tx.press_point().is_none() {
             act(app, tx);
@@ -422,7 +435,9 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, whole: Option<El>, roo
             }
         })
     });
-    let turn = behind.map(|work| {
+    // Where a row below says the same, there is none for the turn itself.
+    let told = step.is_some() || changed.is_some() || user.is_some();
+    let turn = behind.filter(|_| !told).map(|work| {
         let sign = match work.rests {
             true => icon(&icons::BRAIN, 14.0).color(look.muted),
             false => look.resting_spinner(14.0, look.muted),

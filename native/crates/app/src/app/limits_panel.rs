@@ -10,6 +10,7 @@ use talia_native_client::usage::pools::panel::{self, Report};
 
 use super::Main;
 use super::notices::Notice;
+use super::pill_notices::Over;
 
 #[derive(Debug)]
 struct Open {
@@ -128,6 +129,7 @@ impl Main {
         self.limits_panel
             .open
             .insert(thread, Open { key, revealed });
+        self.unfold_notice(Over::Accounts);
         true
     }
 
