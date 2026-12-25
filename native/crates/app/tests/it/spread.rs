@@ -1050,6 +1050,8 @@ fn a_machine_chosen_by_hand_says_its_own_account() {
         work["instanceId"] = json!("claude_work");
         let providers = config["providers"].as_array_mut().expect("providers");
         providers.push(work);
+        config["settings"]["providerInstances"]["claude_work"] =
+            json!({"driver": "claudeAgent", "enabled": true});
         main.set_config(&config);
         let project = main
             .new_draft()
