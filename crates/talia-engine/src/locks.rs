@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use talia_contracts::{
     OrchestrationV2AppThreadForkedFrom as ForkedFrom,
@@ -21,10 +22,15 @@ use talia_contracts::{
 };
 use talia_kernel::{DispatchError, KeyedLocks, Place, ReadError, Reads, ThreadGuard, cause};
 use talia_model::*;
+use talia_prims::{Clock, timeout};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::cascade::cascade;
 use crate::policy::{self, set};
+
+/// How long a Stop waits for the messages before it. The agent it is to stop goes
+/// on working meanwhile, which is worse than a message that runs after it.
+const STOP_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub struct Locks {
@@ -56,13 +62,25 @@ pub struct Held {
 impl Locks {
     /// Calls for one thread get the locks in the order of their first poll. The
     /// place is kept for the dispatch of this command, from whichever task that
-    /// comes; [`Locks::place`] takes it.
-    pub async fn arrive(&self, command: &Command) {
+    /// comes; [`Locks::place`] takes it. A Stop goes on without one when it has
+    /// waited for [`STOP_WAIT`].
+    pub async fn arrive(&self, command: &Command, clock: &dyn Clock) {
+        let is_message = policy::sends_followup(command).is_some();
+        let lock = self.intake.lock(command.thread_id().clone());
+        let lock = async {
+            if is_message {
+                return Some(lock.await);
+            }
+            timeout(clock, STOP_WAIT, lock).await
+        };
         // Without tokio's budget, which could make the first poll return before
         // it is in the line.
-        let lock = self.intake.lock(command.thread_id().clone());
-        let place = Place(Some(tokio::task::unconstrained(lock).await));
-        let place = (command.command_id().clone(), place);
+        let Some(lock) = tokio::task::unconstrained(lock).await else {
+            let thread_id = command.thread_id();
+            tracing::warn!(%thread_id, "a Stop no longer waits for the message before it");
+            return;
+        };
+        let place = (command.command_id().clone(), Place(Some(lock)));
         self.arrived().insert(command.thread_id().clone(), place);
     }
 

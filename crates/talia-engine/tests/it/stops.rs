@@ -2,6 +2,7 @@
 //! over: each call is polled to its first wait before the next one is read.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -117,8 +118,8 @@ impl CommandIntake for SlowIntake {
     }
 }
 
-#[tokio::test]
-async fn a_stop_stays_behind_a_message_that_has_not_reached_the_engine() {
+/// A server whose messages wait in the [`SlowIntake`] for the first permit.
+async fn slow_intake() -> (Arc<Server>, Log, Arc<Semaphore>) {
     let (log, reading) = (Log::default(), Arc::new(Semaphore::new(0)));
     let (handler, gate) = (emits(&log), reading.clone());
     let server = Arc::new(Build::default().threads(family()).with(move |app| {
@@ -132,6 +133,55 @@ async fn a_stop_stays_behind_a_message_that_has_not_reached_the_engine() {
         }
     }));
     server.start().await;
+    (server, log, reading)
+}
+
+#[tokio::test]
+async fn a_stop_waits_two_seconds_at_most_and_the_messages_keep_their_order() {
+    for stop in [stop, interrupt] {
+        let (server, log, reading) = slow_intake().await;
+        let first = call(&server, queued("first", "other")).await;
+        let stopped = call(&server, stop("stop", "other")).await;
+        let second = call(&server, queued("second", "other")).await;
+        server.clock.advance(Duration::from_millis(1_999)).await;
+        settle().await;
+        assert!(!stopped.is_finished());
+        server.clock.advance(Duration::from_millis(1)).await;
+        done(stopped).await;
+        assert_eq!(log.all(), ["decide stop"]);
+        // The messages wait for as long as it takes.
+        server.clock.advance(Duration::from_secs(60)).await;
+        let third = call(&server, queued("third", "other")).await;
+        assert_eq!(log.all(), ["decide stop"]);
+        reading.add_permits(1);
+        for message in [first, second, third] {
+            done(message).await;
+        }
+        let order = ["stop", "first", "second", "third"].map(|id| format!("decide {id}"));
+        assert_eq!(log.all(), order);
+        // Nothing of it is left in the line.
+        done(call(&server, stop("again", "other")).await).await;
+    }
+}
+
+#[tokio::test]
+async fn a_stop_comes_after_a_message_that_is_read_within_two_seconds() {
+    let (server, log, reading) = slow_intake().await;
+    let message = call(&server, queued("message", "other")).await;
+    let stopped = call(&server, stop("stop", "other")).await;
+    server.clock.advance(Duration::from_millis(1_999)).await;
+    settle().await;
+    reading.add_permits(1);
+    done(message).await;
+    done(stopped).await;
+    server.clock.advance(Duration::from_secs(60)).await;
+    settle().await;
+    assert_eq!(log.all(), ["decide message", "decide stop"]);
+}
+
+#[tokio::test]
+async fn a_stop_stays_behind_a_message_that_has_not_reached_the_engine() {
+    let (server, log, reading) = slow_intake().await;
     let first = call(&server, queued("first", "other")).await;
     let second = call(&server, queued("second", "other")).await;
     let mut refused = queued("refused", "other");

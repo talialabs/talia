@@ -64,7 +64,8 @@ impl Engine {
         if !policy::keeps_its_place(command) {
             return None;
         }
-        self.0.locks.arrive(command).await;
+        let clock = self.0.services.env.get().clock.as_ref();
+        self.0.locks.arrive(command, clock).await;
         Some(Arrival {
             inner: Arc::clone(&self.0),
             thread_id: command.thread_id().clone(),
