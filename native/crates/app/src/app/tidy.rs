@@ -24,7 +24,7 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
-use crate::app::shift_guard;
+use crate::app::shift_guard::{self, Headings};
 use crate::app::short_list;
 use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
@@ -216,10 +216,13 @@ pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, 
     (open, rows)
 }
 
+/// In the order of the list.
+const SHELVES: [Section; 3] = [Section::Working, Section::Snoozed, Section::Settled];
+
 /// The shelves of the list, whether each is open, and the rows that it shows: Working, Snoozed,
 /// Settled.
 pub(super) fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
-    [Section::Working, Section::Snoozed, Section::Settled].map(|section| {
+    SHELVES.map(|section| {
         // Without its shelf the working ones are above, and there is none to open.
         if section == Section::Working && !working_shelf(main) {
             return (section, false, Vec::new());
@@ -283,6 +286,35 @@ pub(crate) fn placed(app: &App) -> Vec<Pick> {
             app.short_list(main).places()
         }
         _ => drawn(app),
+    }
+}
+
+/// Where the headings of the shelves are in a list that draws these rows, below so many drafts.
+pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick], drafts: usize) -> Headings {
+    let shelves = shelves(main, all);
+    let mut above = [0; 3];
+    // From the last row up. Of a shelf's rows a closed group hides some: those are not drawn.
+    let mut rows = drawn;
+    for (at, (_, _, on)) in shelves.iter().enumerate().rev() {
+        let on: HashSet<(&str, &str)> = { on.iter() }
+            .map(|it| (&*it.server, it.row.id.as_str()))
+            .collect();
+        while let Some((last, before)) = rows.split_last()
+            && on.contains(&(&*last.server, last.thread.as_str()))
+        {
+            rows = before;
+        }
+        above[at] = rows.len();
+    }
+    // A shelf with nothing on it has no heading either.
+    let mut heads = drafts;
+    for (at, (section, ..)) in shelves.iter().enumerate() {
+        above[at] += heads;
+        heads += usize::from(all.iter().any(|it| it.row.section == *section));
+    }
+    Headings {
+        open: SHELVES.map(|section| main.shelf_open(section)),
+        above,
     }
 }
 
@@ -827,6 +859,17 @@ impl Main {
     /// Whether a change from the list before may be seen moving.
     pub(crate) fn list_seen(&self, order: Vec<Pick>, shelves: [bool; 3], now: Millis) -> bool {
         locked(&self.tidy.window).guard.seen(order, shelves, now)
+    }
+
+    /// The list is drawn with the headings of its shelves there.
+    pub(crate) fn headings_seen(&self, headings: Headings, now: Millis) {
+        locked(&self.tidy.window).guard.heads(headings, now);
+    }
+
+    /// Whether a press of the pointer on a shelf's heading counts: not on one that just moved.
+    pub(crate) fn heading_takes_press(&self, section: Section, now: Millis) -> bool {
+        let shelf = SHELVES.iter().position(|one| *one == section);
+        shelf.is_none_or(|shelf| locked(&self.tidy.window).guard.takes_heading(shelf, now))
     }
 
     /// Whether a press of the pointer on a row counts: not one on a row that just moved.

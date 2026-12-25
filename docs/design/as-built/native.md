@@ -4513,6 +4513,13 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## A section's heading that has just moved
+
+The headings Working, Snoozed and Settled take no press of the pointer for 0.7 s after they moved by
+themselves (`shift_guard::Guard::heads`). The web app guards them with its rows, but takes what follows
+a sent message for the person's own move. Here that counts too: with a server further away the thread
+goes to Working about a second after Return, just when the next thread is being pressed.
+
 ## The short list ("Thread list: Short")
 
 A second list of threads, by what they need, as the `refurnish` fork has it: `client/src/short_list.rs`
