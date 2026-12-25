@@ -206,10 +206,10 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                             let entry = entry_at(app, pane, index);
                             entry.map_or_else(String::new, |entry| entry.row.key().to_owned())
                         },
-                        draw: broadcast_view::rows(move |app: &App, index| {
+                        draw: move |app: &App, index| {
                             let row = |main: &Main| row_at(app, main, dark, index, first_sent);
                             app.drawn_pane(pane, row).unwrap_or_else(el)
-                        }),
+                        },
                         version,
                     };
                     let room = group_box::view(

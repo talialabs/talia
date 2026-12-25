@@ -14,6 +14,7 @@ use rune_kit::{ScrollBar, ScrollBarStyle};
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main, PaneId};
+use crate::broadcast_view;
 use crate::look::Look;
 
 /// The height of the line of a step that is not opened.
@@ -125,7 +126,7 @@ pub(crate) struct Lines<K, D> {
 }
 
 /// The room of the steps `rows`, whose keys are `keys`. `live`: more may come, and a room that
-/// shows its end goes on showing it.
+/// shows its end goes on showing it. Its rows are painted over here for broadcast mode.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn view<K, D>(
     look: &Look,
@@ -176,10 +177,10 @@ where
             rows.len(),
             LINE,
             move |app: &App, index| key_at(app, start + index).into(),
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let key = row_key(app, start + index);
                 measured(draw(app, start + index), key, pane)
-            },
+            }),
         )
         .virtual_rows_version(version.wrapping_add(start as u64));
     // Another pane may show the same thread.

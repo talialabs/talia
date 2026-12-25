@@ -376,10 +376,10 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
                             let row = read.and_then(|read| read.rows(pane).get(index));
                             row.map_or_else(String::new, |row: &Row| row.key().to_owned())
                         },
-                        draw: broadcast_view::rows(move |app: &App, index| {
+                        draw: move |app: &App, index| {
                             let row = |main: &Main| row_at(app, main, pane, dark, &of_row, index);
                             app.drawn_pane(pane, row).unwrap_or_else(el)
-                        }),
+                        },
                         version: revision,
                     };
                     let room = group_box::view(
