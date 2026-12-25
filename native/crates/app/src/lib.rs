@@ -169,6 +169,7 @@ mod links_view;
 pub mod live_html_view;
 mod logo;
 pub mod look;
+mod low_limits_view;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
@@ -253,6 +254,7 @@ pub mod pull_list_rest_scenes;
 mod pull_list_rest_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
+mod pull_need_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
@@ -1015,7 +1017,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
-            limits_panel_view::pop_up(app, main, dark, cx.window_size().0, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

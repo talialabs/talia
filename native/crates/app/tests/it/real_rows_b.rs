@@ -452,6 +452,7 @@ fn usage_of_two_real_servers_is_added_up_and_an_own_price_is_saved_on_both() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 
+    press(&mut runtime, "usage-machines-trigger");
     press(&mut runtime, "usage-prices-open");
     until(&mut runtime, "leave to write to both", |runtime| {
         let table = runtime.state.main().and_then(|main| main.price_table());

@@ -15,8 +15,8 @@ use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::rows::{self, Shown};
 use crate::{
-    agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
-    pill_view, setup_card, subagent, tabs_view,
+    agent_sign, browser_float_view, composer, find_view, icons, missing_folder_view, navigate_view,
+    pane_view, pill_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -135,15 +135,15 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             None if main.view.shell.loaded => "Choose a thread.",
             _ => "",
         };
-        return hint(look, words);
+        return bare(look, main, words);
     }
     // Without its messages only what went wrong can be shown.
     let problem = thread.filter(|thread| !thread.loaded);
     if let Some(problem) = problem.and_then(|thread| thread.problem.as_ref()) {
-        return hint(look, problem);
+        return bare(look, main, problem);
     }
     if main.rows.is_empty() {
-        return hint(look, "Nothing here yet. Write the first message.");
+        return bare(look, main, "Nothing here yet. Write the first message.");
     }
     // The setup of its worktree stands under the message that started the thread.
     let first_sent = main.rows.iter().position(
@@ -162,7 +162,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .w_full()
         .max_w(look.column + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
-        .pb(16.0 + room)
+        .pb(16.0)
         // One selection across messages, as on a page.
         .selection_group(true)
         .on_selection_change(crate::quotes_view::selected)
@@ -230,6 +230,22 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .children(delegated(app, main, dark))
         .child(rows)
         .children(put_away(app, main, dark))
+        .children(missing_folder_view::view(look, main))
+        .child(el().w_full().h(room).min_h(room))
+}
+
+/// A conversation without rows. That its folder is gone holds messages back here too.
+fn bare(look: &Look, main: &Main, words: &str) -> El {
+    let hint = hint(look, words);
+    match missing_folder_view::view(look, main) {
+        Some(missing) => col()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .child(hint)
+            .child(missing),
+        None => hint,
+    }
 }
 
 /// Over the first message of a thread that an agent on another machine delegated: whose subagent it

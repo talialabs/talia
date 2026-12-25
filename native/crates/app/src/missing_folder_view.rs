@@ -1,32 +1,16 @@
-//! Over the message field while the thread's folder is gone (`ThreadWorkspaceDialog.tsx`,
-//! `missingWorkspaceBannerItem`).
+//! At the end of the conversation while the thread's folder is gone (`MissingWorkspaceWarning`).
 
-use rune::text::MiddleTruncate;
-use rune::{El, Tx, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
-use talia_native_client::middle;
 
 use crate::app::missing_folder::MISSING;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM};
 use crate::{add_project, icons};
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
     let missing = main.missing_folder()?;
-    // The path's end names the folder, so its start gives way.
-    let path = text(missing.path.clone())
-        .key("missing-folder-path")
-        .font(TINY.mono())
-        .color(look.muted)
-        .grow(1.0)
-        .min_w(0.0);
-    let path = match middle::tail(&missing.path) {
-        Some(tail) => path.truncate_middle_with(MiddleTruncate {
-            tail_graphemes: Some(tail),
-            ..MiddleTruncate::default()
-        }),
-        None => path.truncate(),
-    };
+    let pane = main.pane();
     let words = if missing.checking {
         "Checking…"
     } else {
@@ -36,9 +20,9 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Small)
         .disabled(missing.checking)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.check_folder();
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, Main::check_folder);
             }
         })
         .build(&look.kit)
@@ -53,59 +37,76 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         } else {
             "Choose folder"
         };
-        let act = |key: &'static str, words: &'static str, run: fn(&mut Main, &str, bool)| {
-            let thread = row.id.clone();
-            Button::new(words)
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Small)
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        run(main, &thread, project);
-                    }
-                    add_project::focus(app, tx);
-                })
-                .build(&look.kit)
-                .key(key)
-        };
+        let act =
+            |key: &'static str, words: &'static str, variant, run: fn(&mut Main, &str, bool)| {
+                let thread = row.id.clone();
+                Button::new(words)
+                    .variant(variant)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_with_mut(pane) {
+                            run(main, &thread, project);
+                        }
+                        add_project::focus(app, tx);
+                    })
+                    .build(&look.kit)
+                    .key(key)
+            };
+        let choose = act(
+            "choose-folder",
+            choose,
+            ButtonVariant::Contrast,
+            |main, thread, project| main.open_workspace_folder(thread, project),
+        );
         let leave = main.may_leave_project(row).then(|| {
             act(
                 "leave-project",
                 "Continue without project",
-                |main, thread, _| {
-                    main.open_leave_project(thread);
-                },
+                ButtonVariant::Outline,
+                |main, thread, _| main.open_leave_project(thread),
             )
-        });
-        let choose = act("choose-folder", choose, |main, thread, project| {
-            main.open_workspace_folder(thread, project);
         });
         [Some(choose), leave]
     });
-    let said = row()
+    let said = col()
+        .grow(1.0)
         .min_w(0.0)
-        .gap(10.0)
-        .items_center()
+        .gap(6.0)
+        .child(text(MISSING).font(TINY_MEDIUM).color(look.waiting))
+        .child(
+            text(missing.path)
+                .key("missing-folder-path")
+                .font(TINY.mono())
+                .color(look.title)
+                .wrap_anywhere(),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .flex_wrap()
+                .children(moves.into_iter().flatten().flatten())
+                .child(check),
+        );
+    let card = row()
+        .key("missing-folder")
+        .role("group")
+        .label(MISSING)
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(look.waiting.alpha(0.08))
+        .border(1.0, look.waiting.alpha(0.32))
         .child(icon(&icons::FOLDER_X, 16.0).color(look.waiting))
-        .child(text(MISSING).font(SMALL_MEDIUM).color(look.title))
-        .child(path.help(missing.path).help_above());
-    // Beside three buttons the path would have no room: it has a line of its own then.
-    let said = if moves.is_some() {
-        said.w_full()
-    } else {
-        said.grow(1.0)
-    };
+        .child(said);
     Some(
         row()
-            .key("missing-folder")
-            .role("group")
-            .label(MISSING)
-            .px(14.0)
-            .py(6.0)
-            .gap(4.0)
-            .items_center()
-            .flex_wrap()
-            .child(said)
-            .children(moves.into_iter().flatten().flatten())
-            .child(check),
+            .w_full()
+            .max_w(look.column + 2.0 * COLUMN_PAD)
+            .px(COLUMN_PAD)
+            .py(12.0)
+            .child(card),
     )
 }

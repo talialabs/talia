@@ -9,7 +9,7 @@ use regex::Regex;
 pub enum Kind {
     /// `@`: files and folders.
     Path,
-    /// `#`: pull requests and threads.
+    /// `#`: pull requests.
     Pull,
     /// `/`: commands.
     Slash,

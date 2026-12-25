@@ -6,8 +6,8 @@ use rune::{
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
-use talia_native_client::pull_list::{Entry, Group, Involvement, Label, ListState, Sort};
-use talia_native_client::pull_list_stack::{self, Item};
+use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, Label, ListState, Sort};
+use talia_native_client::pull_list_stack::Item;
 use talia_native_client::pull_query::Filters;
 
 use crate::app::pages::Page;
@@ -28,12 +28,18 @@ use crate::small_menu_view::pull_number;
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
 const LIST: f32 = 1000.0;
-/// How tall a row is: a drag from one row's "Close" counts the rows it passes by this.
-pub(crate) const ROW: f32 = 56.0;
+/// Rows narrower than this have a line of their own for where it stands (`@max-2xl/pr-list`).
+const THREE_LINES: f32 = 632.0;
 /// Under this width of the list the search has a line of its own, and beside the buttons it is
 /// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
 const ONE_LINE: f32 = 512.0;
 const SEARCH_MIN: f32 = 224.0;
+
+/// How tall each row is in a list whose rows are `across` points: a drag from one row's "Close"
+/// counts the rows it passes by this.
+pub(crate) fn tall(across: f32) -> f32 {
+    if across < THREE_LINES { 74.0 } else { 56.0 }
+}
 
 pub(crate) fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -695,9 +701,9 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
     }
     for group in &groups {
         rows.extend(head(look, group));
-        for item in pull_list_stack::folded(&group.entries) {
+        for item in group.items() {
             match item {
-                Item::Row(one) => rows.push(whole(look, main, one, now, None, wide, across)),
+                Item::Row(one) => rows.push(whole(look, main, one, now, None, across)),
                 Item::Stack { key, layers } => {
                     let last = layers.len() - 1;
                     rows.extend(pulls_stack_view::stack(
@@ -706,12 +712,12 @@ fn listed(look: &Look, main: &Main, now: i64, window: f32, wide: f32) -> Vec<El>
                         &key,
                         &layers,
                         now,
-                        wide,
+                        across,
                         || {
                             { layers.iter().enumerate() }
                                 .map(|(index, one)| {
                                     let rail = pulls_stack_view::rail(look, one, index == last);
-                                    whole(look, main, one, now, Some(rail), wide, across)
+                                    whole(look, main, one, now, Some(rail), across)
                                 })
                                 .collect()
                         },
@@ -752,6 +758,14 @@ fn head(look: &Look, group: &Group) -> Option<El> {
             .px(10.0)
             .gap(6.0)
             .items_center()
+            // In the column of the rows' own signs.
+            .child(
+                row()
+                    .w(16.0)
+                    .mr(4.0)
+                    .justify_center()
+                    .child(icon(head_sign(group.key), 14.0).color(look.muted)),
+            )
             .child(text(group.label).font(TINY).color(look.muted))
             .child(
                 text(group.entries.len().to_string())
@@ -759,6 +773,15 @@ fn head(look: &Look, group: &Group) -> Option<El> {
                     .color(look.faint),
             )
     })
+}
+
+fn head_sign(key: GroupKey) -> &'static Icon {
+    match key {
+        GroupKey::Needs => &icons::INBOX,
+        GroupKey::Authored => &icons::PEN_LINE,
+        GroupKey::ReviewRequested => &icons::EYE,
+        GroupKey::Others => &icons::USERS,
+    }
 }
 
 /// The sign of its state (`PullRequestStateGlyph`).
@@ -791,9 +814,9 @@ fn number(look: &Look, one: &Entry) -> El {
     pull_number(words, one.number, &one.url, &one.provider)
 }
 
-/// What the two lines of a row say.
+/// What the lines of a row say.
 pub(crate) struct Lines<'a> {
-    /// Whose title, author and branch.
+    /// Whose title and author.
     pub of: &'a Entry,
     pub number: El,
     /// At the end of the first line.
@@ -801,11 +824,17 @@ pub(crate) struct Lines<'a> {
     pub labels: Vec<&'a Label>,
     /// Which row it is.
     pub key: String,
-    /// How wide the page is.
-    pub wide: f32,
+    /// How wide the row is.
+    pub across: f32,
     /// Where it stands, before the time.
     pub state: Option<El>,
-    pub time: String,
+    /// When it was changed, or what is there instead.
+    pub time: El,
+}
+
+/// The words for a row's time.
+pub(crate) fn when(look: &Look, words: String) -> El {
+    text(words).font(TINY).color(look.muted).nowrap()
 }
 
 pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
@@ -813,14 +842,15 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
     let whole = |words: String| text(words).font(TINY).color(look.muted).nowrap();
     let small = |words: String| whole(words).truncate();
-    // In a narrow window the repository and the branch give way first.
+    // Where there is little room the repository gives way first.
     let author = if author.chars().count() > 16 {
         small(author.to_owned())
     } else {
         whole(author.to_owned())
     };
-    let labels = crate::pull_list_rest_view::labels(look, &said.key, &said.labels, said.wide);
+    let labels = crate::pull_list_rest_view::labels(look, &said.key, &said.labels, said.across);
     let first = row()
+        .key("pull-line-title")
         .gap(8.0)
         .items_center()
         .child(
@@ -834,37 +864,34 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
         .child(col().grow(1.0))
         .children(said.marks);
     let second = row()
+        .key("pull-line-who")
         .gap(8.0)
         .items_center()
         .child(author)
-        .child(small(one.repository.clone()))
-        .child(small(format!("{} → {}", one.head_branch, one.base_branch)).min_w(0.0))
+        .child(small(one.repository.clone()).min_w(0.0))
         .children(labels)
-        .child(col().grow(1.0))
-        .children(said.state)
-        .child(whole(said.time));
-    col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(3.0)
-        .child(first)
-        .child(second)
+        .child(col().grow(1.0));
+    let drawn = col().grow(1.0).min_w(0.0).gap(3.0).child(first);
+    if said.across < THREE_LINES {
+        let third = row()
+            .key("pull-line-state")
+            .h(16.0)
+            .gap(8.0)
+            .items_center()
+            .children(said.state)
+            .child(col().grow(1.0))
+            .child(said.time);
+        drawn.child(second).child(third)
+    } else {
+        drawn.child(second.children(said.state).child(said.time))
+    }
 }
 
-/// A row with its menu and its quick actions, marked while its page is beside the list, in a
-/// page `wide` points across, whose rows are `across`. `rail`: it is a layer
-/// of an unfolded stack.
-fn whole(
-    look: &Look,
-    main: &Main,
-    one: &Entry,
-    now: i64,
-    rail: Option<El>,
-    wide: f32,
-    across: f32,
-) -> El {
+/// A row `across` points wide with its menu and its quick actions, marked while its page is beside
+/// the list. `rail`: it is a layer of an unfolded stack.
+fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
     let entry = one.clone();
-    let line = line(look, main, one, now, rail, wide)
+    let line = line(look, main, one, now, rail, across)
         .children(crate::pull_review_view::quick(look, main, one, across))
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             act(app, |main| main.open_pull_row_menu(&entry, at));
@@ -876,7 +903,7 @@ fn whole(
     }
 }
 
-fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, wide: f32) -> El {
+fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
     let (glyph, color, words) = sign(look, one);
     let pressed = one.clone();
     let mut marks = Vec::new();
@@ -884,6 +911,12 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, wide:
         marks.extend(pulls_stack_view::chip(look, main, one));
     }
     marks.extend(pulls_stack_view::size(look, main, &[one], None));
+    let need = main.pulls.need_of(one);
+    let time = when(look, ago(&one.updated_at, now));
+    let time = match need {
+        Some(need) => crate::pull_need_view::instead_of(look, main, one, need, time),
+        None => time,
+    };
     let shown = lines(
         look,
         Lines {
@@ -892,9 +925,9 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, wide:
             marks,
             labels: one.labels.iter().collect(),
             key: one.key(),
-            wide,
-            state: pulls_stack_view::standing(look, main, one, "", ""),
-            time: ago(&one.updated_at, now),
+            across,
+            state: pulls_stack_view::standing(look, main, one, need, "", ""),
+            time,
         },
     );
     let conflicts = one.state == "open" && !one.is_draft && one.mergeability == "conflicting";
@@ -918,12 +951,13 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, wide:
             "Pull request #{}: {}, {words}",
             one.number, one.title
         ))
-        .h(ROW)
+        .h(tall(across))
         .px(10.0)
         .py(8.0)
         .gap(10.0)
         .radius(8.0)
         .hover_fill(look.hover)
+        .hover_group()
         .on_press(move |app: &mut App| act(app, |main| main.select_pull(&pressed)))
         .children(rail)
         .child(sign)

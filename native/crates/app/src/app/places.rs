@@ -320,19 +320,13 @@ impl Main {
         let Some(open) = &self.places.mentions.open else {
             return;
         };
-        // `@` offers the linked machines and their threads, `#` their threads.
-        if matches!(open.kind, Kind::Path | Kind::Pull) {
-            self.fetch_linked(now);
-        }
-        if self
-            .places
-            .mentions
-            .open
-            .as_ref()
-            .is_some_and(|one| one.kind == Kind::Pull)
-        {
+        if open.kind == Kind::Pull {
             self.fetch_pulls();
             return;
+        }
+        // `@` offers the linked machines and their threads.
+        if open.kind == Kind::Path {
+            self.fetch_linked(now);
         }
         let Some(open) = &self.places.mentions.open else {
             return;
@@ -532,9 +526,8 @@ impl Main {
         self.follow_open();
         // And one that stands in the conversation.
         if learned {
-            if self.held().is_some() {
-                self.refold();
-            }
+            // The side chats on the screen, also where the pane that asked has no conversation.
+            self.refold_side();
             self.each_pane(Self::refold);
         }
     }
@@ -596,16 +589,14 @@ impl Main {
             found.map_or("", |(_, name)| name.as_str())
         };
         let others = match open.kind {
-            // A bare `#` shows the most recent ones.
-            Kind::Path | Kind::Pull => palette::mentioned(
+            Kind::Path => palette::mentioned(
                 open.query.trim(),
                 mentions.now,
                 &self.view.shell.threads,
                 &linked,
                 &thread.id,
-                open.kind == Kind::Pull,
             ),
-            Kind::Slash | Kind::Skill => Vec::new(),
+            Kind::Pull | Kind::Slash | Kind::Skill => Vec::new(),
         };
         let scope = (open.kind == Kind::Pull)
             .then(|| self.pull_scope())
@@ -664,7 +655,6 @@ impl Main {
         let offer = Offer {
             abilities,
             driver: provided.map_or("", |one| one.driver.as_str()),
-            provider: provider.map_or("Provider", |one| one.name.as_str()),
             at_start: trigger::at_prompt_start(&field.text, open),
             compact: said && alone,
             hide_clear: if own {
@@ -787,8 +777,7 @@ impl Main {
     /// What an empty `#` list says.
     fn no_pulls(&self, query: &str) -> String {
         let Some((project, _)) = self.pull_scope() else {
-            return "No matching threads. Pull requests are not available for this project."
-                .to_owned();
+            return "Pull requests are not available for this project.".to_owned();
         };
         let held = self.places.mentions.listed.as_ref();
         let failed = held
