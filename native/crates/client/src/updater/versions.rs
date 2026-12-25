@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::fetch::{CHECKSUMS, LARGEST_SUMS, expected, kept};
 use super::place::{self, Folder, failed};
-use super::{Failure, Package, swap, unpack};
+use super::{Failure, Package, pair, swap, unpack};
 use crate::http::PROTOCOL;
 use crate::releases::{self, Newer};
 use crate::store::Store;
@@ -234,11 +234,7 @@ impl Needs {
         let said = swap::answers(&package.program(&staged), &[swap::RELEASE]);
         let said = said.map(|(_, aside)| aside).unwrap_or_default();
         let mut said = said.lines().filter_map(|line| line.strip_prefix(NEEDS));
-        let last = |app: &Path| {
-            let server = package.server(app)?;
-            let (said, _) = swap::answers(&server, &["service", "last-migration"])?;
-            said.trim().parse().ok()
-        };
+        let last = |app: &Path| pair::last_migration(&package.server(app)?);
         Self {
             protocol: said.next().and_then(|said| said.trim().parse().ok()),
             data: package.server(app).map(|_| (last(app), last(&staged))),

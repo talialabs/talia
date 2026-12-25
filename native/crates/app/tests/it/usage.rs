@@ -950,3 +950,17 @@ fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
     tab(&mut runtime);
     assert!(!open(&runtime).is_some_and(|(_, pressed)| pressed));
 }
+
+#[test]
+fn a_press_on_the_part_whose_card_a_press_opened_closes_it() {
+    let mut runtime = scene("usage-limits");
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        main_of(runtime).usage_segment().map(|(_, pressed)| pressed)
+    };
+    let work = part(&runtime, "Work: 38% left");
+    for shown in [Some(true), None, Some(true), None] {
+        runtime.click(&work);
+        settle(&mut runtime);
+        assert_eq!(open(&runtime), shown);
+    }
+}

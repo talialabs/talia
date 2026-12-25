@@ -3447,6 +3447,7 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 | `signature.rs` | on a Mac: team, bundle id, notarized, and the version under the signature |
 | `place.rs` | whose folder it is; one updater at a time; the swap of two names in one step |
 | `swap.rs` | the watcher, the notes on the disk, going back |
+| `pair.rs` | on Linux: the server beside the app, whether it is the app's, and which of two versions lies there |
 
 - What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
   which says how many threads are interrupted: those of the server that ends with the app. Others go on.
@@ -3473,14 +3474,49 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   version has changed a shape. The database is the server's. On a Mac the server is in the app, so a new version starts its
   server only after it has reported that it runs: before that nothing has touched the database, afterwards nothing goes
   back by itself. Who goes back by hand after that needs the older database too ("How to go back" in docs/running.md).
-- On Linux only `talia-desktop` is swapped. The README and licences beside it follow when the README there is that of the
-  app's own download and of the version before; those of another download of talia in the same folder stay.
+- **On Linux the server is a second file**, `talia` beside `talia-desktop`, in a folder that may hold anything of the
+  person's. No system swaps two files in one step, so `trying.json` gets the digests of both servers first; then the server is
+  swapped, and the app last. Going back it is the app first and then the server. So there is one state between the two, old app and
+  new server, whichever way it was going, and whoever starts the app then starts the old one, which puts its own server
+  back before it makes a window (`swap::starting`). Which server lies there is told by its digest, never by how far somebody
+  thinks it came; a disk that kept the two steps in the other order is put right the same way.
+  | cut off or failed | what lies there | the next start |
+  | --- | --- | --- |
+  | before the note, or after it | old, old | the old one, which says the update was cut off |
+  | after the server's swap | old app, new server | the old one puts its server back |
+  | after the app's swap, until the window was shown | new, new | the new one; two starts without a window put both back |
+  | going back, after the app's swap | old app, new server | the old one puts its server back |
+  | the swap back fails too (the disk turned read-only) | old app, new server | the app runs, says why, and starts no server; each later start tries again |
+- **Once a version has shown its window it never goes back**, whatever is wrong with the files: its server may have taken up the
+  data. So the watcher looks once more after it has ended a version that showed nothing for a minute; when the window came in that
+  moment the version stays and is started again. The two marks are removed and the folder synced before the server starts (`swap::runs`).
+  Where that fails, the version starts no server and says so, with the folder's name; the watcher puts the version before back within
+  the minute, or the next start does, because the mark of a second start cannot be written there either. If only the sync failed, the
+  marks are gone, and the next start is the same version with its server. This is the Mac's way too.
+- What that cannot do: a person or a service that starts `talia` itself between the cut and the next start of the app gets the new
+  server, and that may change the data. The same holds while a new version has not shown its window yet. While that server runs
+  its file stays (`World::is_somebodys`): the app that comes back has no server beside it that is its own, starts none and says
+  so, and its first start after that server has ended puts it back. A server that an app started which is gone does not count: it runs
+  on, and the next app takes it over.
+- **Whose server it is** (`pair::server`): a program of its own beside the app. Not a link (the terminal's command), not a script (the
+  launcher of `talia install`), and not a server's own download, known by `web/` beside it, which has `talia update`. An app
+  with none of its own **gets none**: which server it uses was the person's choice, and one that appears beside it would be
+  started from then on in place of an installed one. The README and licences beside the app follow when the README
+  there is that of the app's own download and of the version before.
+- Refused before anything is touched: an archive without a server for an app that has one, a server that does not run here or that
+  could not read the data of the one before (`service last-migration`), a `talia` that does not answer as talia's server,
+  one that cannot be read, and one from which a server runs that this app did not start (`Failure::Served`, by
+  `/proc/<pid>/exe`): without its file it could not start its helpers any more. Every process of the file counts as a server but for
+  the commands and helpers in `pair::COMMANDS`, since `talia <folder>` is one too; a test reads those out of the server's code. It is asked at the press, where the app then goes on, and again by the watcher.
 - A copy that cannot be replaced keeps the notice with "Open downloads". The disk is tried for it too, with two small files
   in the update's folder.
 - `TALIA_DISABLE_AUTO_UPDATE=1` (upstream's `T3CODE_DISABLE_AUTO_UPDATE`): nothing is looked for or told.
 - **What SHA256SUMS protects against on Linux**: a broken, cut or mixed-up download, and a mirror or cache that hands out
   another file than the release has. **What not**: it comes from the same release over the same connection, so who can
   change the release, or the account it is made with, changes both. There is no signature that would tell; on a Mac there is.
+- `scripts/linux-update-trial` (`linux-update-trial.yml`, by a push to `ci-linux-update/<name>`) updates the archive as a release has
+  it, out of a folder of versions under Xvfb: forward, back, with the app's swap failing, with the watcher killed between the two (both
+  by `strace`), under somebody else's server, and the app alone.
 - `scripts/update-end-to-end` runs it with two real builds, a release server on this machine and Xvfb, while a person who
   cannot wait starts the app again and again.
 - Every later version has to keep `--release-version`, with which an update is asked before it is installed, and
@@ -3488,6 +3524,7 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 Missing or not tried:
 
+- The Linux pair on a real desktop, on Wayland, and with a real loss of power.
 - **No Mac build has updated itself yet**: `TEAM` in `client/src/store.rs` names the team since Dec 23, but no signed app was
   made so far. The Mac's way was never run with one; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
 - Upstream's managed policy for updates (`DesktopUpdatePolicy.ts`): talia's server has none.
