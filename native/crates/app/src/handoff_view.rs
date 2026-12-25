@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, MenuItem};
-use talia_native_client::handoff::{Handoff, Target};
+use rune_kit::{Button, ButtonVariant, MenuItem, Select, SelectOption};
+use talia_native_client::handoff::{Handoff, Known, Project, Target};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::handoff::Dialog;
@@ -89,56 +89,69 @@ fn choice(
     }
 }
 
-fn machine(look: &Look, dialog: &Dialog, target: &Target, adds: bool) -> El {
+fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
     let on = dialog
         .chosen()
         .is_some_and(|one| one.environment_id == target.environment_id);
     let id = target.environment_id.clone();
-    let about = if adds {
-        Some(NOT_THERE.into())
-    } else {
-        target.about()
-    };
     choice(
         look,
         format!("handoff-machine:{id}"),
         &target.label,
-        about.as_deref(),
+        target.reason.as_deref(),
         on,
-        { target.open() || adds }
-            .then(|| Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press),
+        { target.open() }.then(|| Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press),
     )
 }
 
-/// What the chosen machine still has to be told: which of its projects.
-fn projects(look: &Look, dialog: &Dialog) -> Option<El> {
-    let target = dialog.chosen()?;
-    let choices = target
-        .project_choices
-        .as_ref()
-        .filter(|_| target.project_selection_required)?;
-    let rows = choices.iter().map(|project| {
-        let id = project.id.clone();
-        choice(
-            look,
-            format!("handoff-project:{}:{id}", target.environment_id),
-            &project.title,
-            Some(&project.workspace_root),
-            dialog.project.as_deref() == Some(id.as_str()),
-            Some(Box::new(move |main: &mut Main| {
-                main.pick_project_there(&id);
-            })),
-        )
+/// Projects of another machine as the lines of a list. None where there is none.
+pub(crate) fn options(projects: &[&Project]) -> Option<Vec<SelectOption>> {
+    let lines = projects.iter().map(|one| {
+        SelectOption::new(one.id.clone(), one.title.clone()).detail(one.workspace_root.clone())
     });
-    Some(
-        col()
-            .key("handoff-projects")
-            .role("radiogroup")
-            .label("Choose a project")
-            .gap(6.0)
-            .child(said("Choose a project", look.muted))
-            .children(rows),
-    )
+    (!projects.is_empty()).then(|| lines.collect())
+}
+
+/// How a project of a machine this app does not know can be chosen.
+pub(crate) fn connect(label: &str) -> String {
+    format!("To choose a project there, connect this app to {label}.")
+}
+
+/// What the chosen machine still has to be told: which of its projects (`useHandoffProject`). The
+/// open list goes into `layer`.
+fn projects(
+    look: &Look,
+    dialog: &Dialog,
+    known: &Known,
+    adds: bool,
+    layer: &mut Vec<El>,
+) -> Option<El> {
+    let target = { dialog.chosen() }.filter(|target| target.project_selection_required)?;
+    let Some(options) = options(&target.projects(known)) else {
+        let words = match known.on(&target.environment_id) {
+            _ if adds => return None,
+            None => connect(&target.label),
+            Some(_) => "No project is available on this machine.".to_owned(),
+        };
+        return Some(
+            col()
+                .key("handoff-no-project")
+                .role("status")
+                .label(words.clone())
+                .child(said(words, look.muted)),
+        );
+    };
+    let listing = dialog.listing;
+    let project = target.project(known, dialog.project.as_deref());
+    let list = Select::options("handoff-project", options)
+        .label("Choose a project")
+        .placeholder("Choose a project")
+        .current(project.map(|one| one.id.as_str()))
+        .open(listing)
+        .on_toggle(move |app: &mut App| act(app, |main| main.list_projects_there(!listing)))
+        .on_close(|app: &mut App| act(app, |main| main.list_projects_there(false)))
+        .on_choose(|app: &mut App, id, _: &mut Tx| act(app, |main| main.pick_project_there(id)));
+    Some(row().child(list.build(&look.kit, layer)))
 }
 
 /// The project the server found there, by its name, where this app knows that machine.
@@ -168,14 +181,14 @@ fn found_project(app: &App, look: &Look, dialog: &Dialog) -> Option<El> {
     )
 }
 
-fn move_button(look: &Look, dialog: &Dialog) -> El {
+fn move_button(look: &Look, dialog: &Dialog, known: &Known) -> El {
     let words = dialog.chosen().map_or_else(
         || "Move thread".to_owned(),
         |target| format!("Move to {}", target.label),
     );
     let button = Button::new(&words).variant(ButtonVariant::Submit);
     // The key names what the press sends, so that a list that changes under it loses the press.
-    let Some((target, project)) = dialog.ready() else {
+    let Some((target, project)) = dialog.ready(known) else {
         return button.disabled(true).build(&look.kit).key("handoff-move");
     };
     let thread = dialog.thread.clone();
@@ -187,21 +200,15 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
     );
     button
         .on_press(move |app: &mut App| {
-            act(app, |main| {
-                main.start_move(&thread, &environment, project.as_deref());
-            });
+            app.start_move(&thread, &environment, project.as_deref());
         })
         .build(&look.kit)
         .key(key)
 }
 
-pub(crate) const NOT_THERE: &str = "The project is not there yet. It can be cloned there.";
-
-/// The machine has no project for the thread, and one can be cloned there.
-pub(crate) fn can_add(clonable: &[(String, String)], target: &Target) -> bool {
-    target.project_selection_required
-        && target.choices().is_empty()
-        && clonable.iter().any(|(id, _)| *id == target.environment_id)
+/// The machine can get the thread's project.
+pub(crate) fn clonable(clonable: &[(String, String)], target: &Target) -> bool {
+    clonable.iter().any(|(id, _)| *id == target.environment_id)
 }
 
 fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
@@ -219,15 +226,21 @@ fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
         .key(key)
 }
 
-/// The question of where a thread goes on, or where a project is added, of whichever server.
-pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
+/// The question of where a thread goes on, or where a project is added, of whichever server, with
+/// the list that lies over it.
+pub fn dialog(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let asks = |main: &Main| main.handoff.add.is_some() || main.handoff.dialog.is_some();
-    let (server, main) = app.screen_with(main, asks)?;
-    let drawn = app.drawn_in(&server, || question(app, main, dark))?;
-    Some(crate::pane_view::own_machine(&server, drawn))
+    let Some((server, main)) = app.screen_with(main, asks) else {
+        return Vec::new();
+    };
+    let mut layer = Vec::new();
+    let drawn = app.drawn_in(&server, || question(app, main, dark, &mut layer));
+    let all = drawn.into_iter().chain(layer);
+    all.map(|one| crate::pane_view::own_machine(&server, one))
+        .collect()
 }
 
-fn question(app: &App, main: &Main, dark: bool) -> Option<El> {
+fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<El> {
     if let Some(form) = &main.handoff.add {
         return Some(crate::second_machine_view::dialog(app, form, dark));
     }
@@ -237,7 +250,16 @@ fn question(app: &App, main: &Main, dark: bool) -> Option<El> {
     let project = project
         .map(|row| row.project_id.clone())
         .unwrap_or_default();
-    let clonable = crate::app::second_machine::targets(app, main, &project);
+    let known = app.known_for_moves(main, &dialog.thread);
+    // Where no project there is chosen, the thread's own can be added.
+    let adds = dialog.chosen().filter(|target| {
+        target.project_selection_required
+            && target.project(&known, dialog.project.as_deref()).is_none()
+            && clonable(
+                &crate::app::second_machine::targets(app, main, &project),
+                target,
+            )
+    });
     let targets = match &dialog.targets {
         None => col()
             .key("handoff-asking")
@@ -271,11 +293,7 @@ fn question(app: &App, main: &Main, dark: bool) -> Option<El> {
             .role("radiogroup")
             .label("Machine to continue on")
             .gap(6.0)
-            .children(
-                targets
-                    .iter()
-                    .map(|target| machine(look, dialog, target, can_add(&clonable, target))),
-            ),
+            .children(targets.iter().map(|target| machine(look, dialog, target))),
     };
     // Its place is kept, so that nothing below moves when the answer comes.
     let along =
@@ -327,7 +345,7 @@ fn question(app: &App, main: &Main, dark: bool) -> Option<El> {
         )
         .children(along)
         .child(targets)
-        .children(projects(look, dialog))
+        .children(projects(look, dialog, &known, adds.is_some(), layer))
         .children(found_project(app, look, dialog))
         .child(
             row()
@@ -335,11 +353,9 @@ fn question(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .gap(8.0)
                 .child(el().grow(1.0))
                 .child(cancel)
-                .child(match dialog.chosen() {
-                    Some(target) if can_add(&clonable, target) => {
-                        add_button(look, dialog, &project, &target.environment_id)
-                    }
-                    _ => move_button(look, dialog),
+                .child(match adds {
+                    Some(target) => add_button(look, dialog, &project, &target.environment_id),
+                    None => move_button(look, dialog, &known),
                 }),
         );
     Some(

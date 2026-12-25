@@ -4,7 +4,10 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
 
 - "Continue on another machine…" in a thread's menu, where the server offers linked machines. The
   question shows the branch, the uncommitted changes, the machines with why one cannot take the
-  thread, and a project choice where the server asks for one. `threadHandoff.options`,
+  thread, and a project choice where the server asks for one (`useHandoffProject`, also for the
+  card): what the server offers, then every project this app knows of on that machine. So a thread
+  whose repository has no remote address, or is not there, still moves. Where the app is not paired
+  with that machine it says to connect to it. `threadHandoff.options`,
   `vcs.refreshStatus`, `threadHandoff.start` (sent once).
 - The notice over the message field: waiting (Keep it here), moving, continues there (Open on it,
   where this app is paired with that machine), failed (Try again, Dismiss). The message field
@@ -44,7 +47,7 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
 
 Missing: the web's draft thread on that machine and held sends while files are copied, finding a
 file in a list that was cut short, linking back, linking several at once, linking through another
-link, picking a project where the server offers none, taking unsent drafts along, reading a moved
+link, taking unsent drafts along, reading a moved
 thread over the link without being paired, following a moved thread by itself ("Open on …" is
 pressed), file names in the question.
 

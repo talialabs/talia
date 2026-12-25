@@ -12,7 +12,7 @@ use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::client::Event;
-use talia_native_client::handoff::Handoff;
+use talia_native_client::handoff::{Handoff, Known};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
@@ -827,7 +827,7 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     until(&mut runtime, "the other machine's answer", |runtime| {
         let main = runtime.state.main();
         let dialog = main.and_then(|main| main.handoff.dialog.as_ref());
-        dialog.is_some_and(|dialog| dialog.ready().is_some())
+        dialog.is_some_and(|dialog| dialog.ready(&Known::default()).is_some())
     });
     assert!(says(&runtime, "1 file with uncommitted changes"));
     let dialog = runtime

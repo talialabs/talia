@@ -4,6 +4,7 @@ use rune::{Env, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
+use talia_native_client::handoff::Known;
 use talia_native_client::handoff_request::{CANCEL, State};
 use talia_native_client::thread::Kind;
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
@@ -110,7 +111,7 @@ fn a_card_that_is_come_back_to_waits_for_its_answer_and_hears_it() {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             // Again, as after a press that came twice.
-            main.move_thread("waits");
+            main.move_thread("waits", &Known::default());
             main.decline_handoff("waits");
         }
     });

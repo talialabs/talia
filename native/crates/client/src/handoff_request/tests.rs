@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::handoff::{Known, WithRepository};
 
 fn expected() -> Value {
     serde_json::from_str(include_str!(
@@ -44,6 +45,41 @@ fn the_card_starts_on_the_same_machine() {
     }
     assert_eq!(line(&all[1]), ": It is offline.");
     assert_eq!(line(&all[2]), "");
+}
+
+#[test]
+fn a_thread_goes_into_the_same_projects() {
+    let expected = expected();
+    let there = expected["there"].as_array().expect("projects");
+    let there: Vec<WithRepository> = { there.iter() }
+        .map(|one| {
+            let key = one["repositoryIdentity"]["canonicalKey"].as_str();
+            let project = serde_json::from_value(one.clone()).expect("a project");
+            (project, key.map(str::to_owned))
+        })
+        .collect();
+    let cases = expected["projects"].as_array().expect("cases");
+    assert_eq!(cases.len(), 64);
+    for case in cases {
+        let case: Value = serde_json::from_str(case.as_str().expect("a case")).expect("a case");
+        let target: Target = serde_json::from_value(json!({
+            "environmentId": "c", "reason": "Choose.", "projectSelectionRequired": true,
+            "projectChoices": case["projectChoices"],
+        }))
+        .expect("a machine");
+        let machines = (case["known"] == true).then(|| ("c".to_owned(), there.clone()));
+        let known = Known {
+            repository: case["key"].as_str().map(str::to_owned),
+            machines: machines.into_iter().collect(),
+        };
+        let offered: Vec<&str> = { target.projects(&known).iter() }
+            .map(|one| one.id.as_str())
+            .collect();
+        assert_eq!(json!(offered), case["shown"]["offered"], "{case}");
+        let project = target.project(&known, case["picked"].as_str());
+        let project = project.map(|one| one.id.as_str());
+        assert_eq!(json!(project), case["shown"]["project"], "{case}");
+    }
 }
 
 #[test]

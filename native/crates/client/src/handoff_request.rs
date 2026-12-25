@@ -67,18 +67,11 @@ pub(crate) fn read(item: &TurnItem, local: bool) -> Option<Asked> {
     })
 }
 
-/// `handoffRequestTarget` and the list's lines: a machine the card can be on. Unlike the move from
-/// the thread's menu ([`Target::open`]), one that needs a project is offered without one there.
-#[must_use]
-pub fn can_take(target: &Target) -> bool {
-    target.reason.is_none() || target.project_selection_required
-}
-
 /// Its line in the list.
 #[must_use]
 pub fn line(target: &Target) -> String {
     match &target.reason {
-        Some(reason) if !can_take(target) => format!("{}: {reason}", target.label),
+        Some(reason) if !target.open() => format!("{}: {reason}", target.label),
         _ => target.label.clone(),
     }
 }
@@ -89,7 +82,7 @@ pub fn line(target: &Target) -> String {
 pub fn target<'a>(targets: &'a [Target], wanted: Option<&str>) -> Option<&'a Target> {
     let wanted = wanted?;
     let mut all = targets.iter();
-    all.find(|target| target.environment_id == wanted && can_take(target))
+    all.find(|target| target.environment_id == wanted && target.open())
 }
 
 /// "Move": [`handoff::start`], which also says which card it answers.
