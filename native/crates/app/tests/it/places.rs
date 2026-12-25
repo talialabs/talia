@@ -185,7 +185,7 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     assert_eq!(threads, ["t4", "t3", "t5"]);
 }
 
-/// The row of `thread` carried to a point and let go there; whether a line showed a place.
+/// The row of `thread` carried to a point and let go there; whether the list made room for it.
 fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
     let [x, y, w, h] = row_of(runtime, thread);
     runtime.pointer_down(x + w / 2.0, y + h / 2.0);
@@ -193,10 +193,10 @@ fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
     runtime.frame(crate::FRAME);
     runtime.pointer_move(to.0, to.1);
     settle(runtime);
-    let line = runtime.find("drop-line").is_some();
+    let place = runtime.state.makes_room();
     runtime.pointer_up(to.0, to.1);
     settle(runtime);
-    line
+    place
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
     let at = |runtime: &Runtime<App>, thread| row_of(runtime, thread)[1];
     let was = (at(&runtime, "t3"), at(&runtime, "t5"));
 
-    assert!(!carry(&mut runtime, "t5", field), "a line off the list");
+    assert!(!carry(&mut runtime, "t5", field), "room off the list");
     assert!(
         main_of(&runtime)
             .draft_words()
@@ -231,7 +231,7 @@ fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
 
     let words = main_of(&runtime).draft_words();
     let [x, y, w, _] = row_of(&runtime, "t3");
-    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no line");
+    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no room");
     assert!(at(&runtime, "t5") < at(&runtime, "t3"));
     assert_eq!(main_of(&runtime).draft_words(), words);
 }
@@ -250,8 +250,8 @@ fn a_row_let_go_in_the_empty_space_below_the_list_goes_under_the_last_one() {
         let foot = shelves.expect("the shelves").rect[1];
         assert!(to < foot, "{name}: no empty space at {to}, above {foot}");
 
-        let line = carry(&mut runtime, thread, (x + w / 2.0, to));
-        assert!(line, "{name}: no line");
+        let room = carry(&mut runtime, thread, (x + w / 2.0, to));
+        assert!(room, "{name}: no room");
         let (moved, last) = (row_of(&runtime, thread), row_of(&runtime, last));
         assert!(moved[1] > last[1], "{name}: it went back");
     }

@@ -137,7 +137,7 @@ pub(crate) fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> 
 }
 
 /// What letting go does (`dropVerbBadge`).
-fn verb_badge(look: &Look, verb: Option<Verb>) -> El {
+pub(crate) fn verb_badge(look: &Look, verb: Option<Verb>) -> El {
     let Some(verb) = verb else { return el() };
     let sign = match verb {
         Verb::Pin => &icons::PIN,

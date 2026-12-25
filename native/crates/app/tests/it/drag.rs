@@ -705,7 +705,7 @@ fn without_the_working_section_what_runs_is_arranged_too() {
     let [x, y] = on(&runtime, &format!("{}/card", before[other]));
     let to = [x, if other > at { y + 30.0 } else { y - 30.0 }];
     hold(&mut runtime, from, to);
-    assert!(runtime.find("drop-line").is_some());
+    assert!(runtime.state.makes_room());
     assert_eq!(pill(&runtime), None);
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
@@ -720,7 +720,7 @@ fn without_the_working_section_what_runs_is_arranged_too() {
     let to = within(frames(&runtime)[0].frame, 0.9, 0.5);
     hold(&mut runtime, from, to);
     assert!(pill(&runtime).is_some());
-    assert!(runtime.find("drop-line").is_none());
+    assert!(!runtime.state.makes_room());
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).panes().len(), 2);

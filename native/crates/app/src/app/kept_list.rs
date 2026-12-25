@@ -27,8 +27,9 @@ use super::tidy::working_shelf;
 use super::{App, Main};
 
 /// How many lists are kept: of the servers shown last. With panes of several servers beside each
-/// other the window is drawn with one after the other as the shown one.
-const LISTS: usize = 4;
+/// other the window is drawn with one after the other as the shown one. While a row is dragged,
+/// also the list as it was before.
+const LISTS: usize = 6;
 
 /// What one server adds to the list.
 #[derive(Clone)]
@@ -54,7 +55,7 @@ struct Source {
     shelf: bool,
     /// Which checkouts are one project.
     rules: Rules,
-    /// The drop that is ahead of its servers.
+    /// The drop that is ahead of its servers, or the one that letting go now would make.
     drop: Option<u64>,
 }
 
@@ -81,7 +82,7 @@ impl Source {
             several: app.several_servers(),
             shelf: working_shelf(main),
             rules: main.grouping_rules(),
-            drop: app.dragging.held_drop(),
+            drop: app.dragging.shown_drop(),
         }
     }
 
@@ -251,8 +252,19 @@ impl Kept {
     /// What is kept for this source's shown server, taken out.
     fn take(&self, source: &Source) -> Option<Entry> {
         let mut entries = self.entries.borrow_mut();
-        let at = { entries.iter() }.position(|one| one.source.shown() == source.shown())?;
-        Some(entries.remove(at))
+        let of = |one: &Entry| one.source.shown() == source.shown();
+        let same = { entries.iter() }.position(|one| of(one) && one.source.drop == source.drop);
+        // Another drop takes the place of the one before; the list without any stays.
+        let other = || { entries.iter() }.position(|one| of(one) && one.source.drop.is_some());
+        if let Some(at) = same.or_else(other) {
+            return Some(entries.remove(at));
+        }
+        let kept = entries.iter().find(|one| of(one))?;
+        Some(Entry {
+            source: kept.source.clone(),
+            names: Arc::clone(&kept.names),
+            list: None,
+        })
     }
 
     fn put(&self, entry: Entry) {
@@ -411,6 +423,18 @@ impl App {
     /// The list, with `main` the shown server's screen.
     pub(crate) fn one_list(&self, main: &Main) -> Arc<[Listed]> {
         self.kept_list.list(Source::of(self, main), &self.dragging)
+    }
+
+    /// The same without what is dragged now: as it is until that is let go.
+    pub(crate) fn list_at_rest(&self, main: &Main) -> Arc<[Listed]> {
+        if !self.dragging.is_ahead() {
+            return self.one_list(main);
+        }
+        let source = Source {
+            drop: None,
+            ..Source::of(self, main)
+        };
+        self.kept_list.list(source, &drag::State::default())
     }
 
     /// What rows call the projects of every server.

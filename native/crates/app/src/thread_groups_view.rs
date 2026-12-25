@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, PayloadHover, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
@@ -13,14 +13,13 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_parts::fold;
 
-use crate::app::drag::Over;
 use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
 use crate::app::thread_groups::Beside;
 use crate::app::thread_groups::{Asks, Grouping, Head};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::sidebar::{ThreadDrag, draggable, drop_line, takes_place};
+use crate::sidebar::{ThreadDrag, draggable, faint, takes_place};
 use crate::{composer, glance_view, group_icon_view, icons};
 
 /// The height of a group's heading in the list.
@@ -202,14 +201,9 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &Arc<[Listed]>, dark
     let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
     let icon = head.group.icon.as_ref().filter(|_| tinted);
     let line = row().h(HEADING).pt(4.0).gap(2.0).items_center();
-    // A heading of the pinned or the active block takes its group along when dragged, and
-    // takes what is dragged over it.
+    // A heading of the pinned or the active block takes its group along when dragged.
     let arranged = matches!(head.part, Part::Pinned | Part::Active);
-    let (lifted, dropped) = if arranged {
-        app.dragged_heading(head.part, &head.group.id)
-    } else {
-        (false, None)
-    };
+    let lifted = app.dragged_heading(head.part, &head.group.id);
     let toggle = if arranged {
         let (head, threads) = (Arc::clone(head), Arc::clone(threads));
         draggable(toggle, carried(&head), dark)
@@ -217,14 +211,14 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &Arc<[Listed]>, dark
     } else {
         toggle
     };
-    let line = match icon.filter(|_| !lifted) {
+    let line = match icon.filter(|_| lifted.is_none()) {
         Some(icon) => match group_icon_view::tint(look, icon) {
             Some(tint) => line.fill(tint),
             None => line,
         },
         None => line,
     };
-    let line = if lifted { line.opacity(0.5) } else { line };
+    let line = faint(line, lifted);
     // The menu's button lies over the count, and shows under the pointer or with the keyboard.
     let dots = menu(app, look, head.part, &head.group).build_trigger(&look.kit);
     let over = row()
@@ -239,14 +233,8 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &Arc<[Listed]>, dark
         } else {
             dots.group_opacity(0.0, 1.0)
         });
-    let line = line
-        .hover_group()
-        .child(toggle)
-        .child(over)
-        .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
-    if arranged {
-        takes_group_row(line, head)
-    } else if head.part == Part::Settled {
+    let line = line.hover_group().child(toggle).child(over);
+    if head.part == Part::Settled {
         takes_place(line, Marker::SettledHeader)
     } else {
         line
@@ -259,34 +247,6 @@ pub(crate) fn carried(head: &Head) -> ThreadDrag {
         thread: String::new(),
         heading: Some((head.part, head.group.id.clone())),
     }
-}
-
-/// A heading's place in the list, where what is dragged can be let go.
-fn takes_group_row(line: El, head: &Head) -> El {
-    let (part, hovered) = (head.part, head.group.id.clone());
-    let dropped = hovered.clone();
-    line.on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-        app.carry_over(hover.point().is_some(), tx);
-        let over = hover.point().map(|point| Over {
-            server: "",
-            thread: "",
-            heading: Some((part, &hovered)),
-            marker: None,
-            below: false,
-            y: point.y,
-        });
-        app.aim_row(over);
-    })
-    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
-        app.drop_row(Over {
-            server: "",
-            thread: "",
-            heading: Some((part, &dropped)),
-            marker: None,
-            below: false,
-            y: point.y,
-        });
-    })
 }
 
 /// "New thread in group", then what is done to every thread under the heading.

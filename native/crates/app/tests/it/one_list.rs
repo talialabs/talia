@@ -665,7 +665,7 @@ fn drag_above(runtime: &mut Runtime<App>, thread: &str, onto: &str) {
     runtime.frame(FRAME);
     runtime.pointer_move(x + 40.0, to);
     settle(runtime);
-    assert!(runtime.find("drop-line").is_some(), "no line");
+    assert!(runtime.state.makes_room(), "no place");
     runtime.pointer_up(x + 40.0, to);
     settle(runtime);
 }
@@ -694,7 +694,7 @@ fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
     // It stands there at once, and nothing was opened.
     assert!(above(&runtime, under, top));
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
-    assert!(runtime.find("drop-line").is_none());
+    assert!(!runtime.state.makes_room());
     let words = runtime.state.main().expect("the screen").draft_words();
     assert!(!words.contains("t3-context"), "{words}");
     // Its server has it so: a second start reads that from there.
