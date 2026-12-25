@@ -3901,6 +3901,20 @@ Missing or not tried:
   upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
   name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine
   that was never reached has no list here, so nothing can be said of it.
+- **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
+  as upstream's: another folder is another project. The project's page names the machines that are not connected and so
+  left out.
+- **The actions of a project** (`app/action_copies.rs`; `useProjectScriptSettings.ts`) are commands, so where a change
+  goes stands over the first field of the form (Return saves there, with the button out of sight), and only those
+  machines get it, after the page's own has taken it. They are settled as the form or the list of imports opens: one that
+  comes later is named and gets nothing, as nobody may have read words that changed. From the project's
+  page a new or imported action goes to every machine that is there, a change or a deletion only to those with the same
+  list, each made in the machine's own list; upstream hides lists that differ and says nothing of where it saves. The
+  form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays
+  on one machine too (upstream: all): what it brings is not to be seen here. As on one machine, a new action that runs
+  by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
+  other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
+  machine that had it already gets it twice.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown

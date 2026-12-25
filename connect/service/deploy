@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Puts the account service up, or changes it, at Cloudflare and PlanetScale. README.md says which
+# Puts the account service up, or changes it, at Cloudflare, with its database. README.md says which
 # accounts, tokens and settings it needs and how to get them; the settings come from the environment
 # and from nowhere else: no file, no signed-in tool of this machine.
 #
 #   connect/service/deploy check       are the settings complete, and is what would be ordered what was
 #                                      agreed on? Asks no account anything.
 #   connect/service/deploy prepare     once, at the very beginning: the place for the deployment's state
-#   connect/service/deploy plan        what would change; changes nothing, and ends if `prepare` never ran
+#   connect/service/deploy plan        what would change, the tables too; changes nothing, and ends if `prepare` never ran
 #   connect/service/deploy deploy      change it (--yes: without asking, as on GitHub)
 #
 # Each of them begins with the check, and nothing is asked of an account when it fails.
@@ -43,9 +43,10 @@ must CONNECT_CLOSED 'true|false' "true or false, and never left out: a service t
 must CLOUDFLARE_ACCOUNT_ID '[0-9a-f]{32}' "the account's id, 32 hex digits"
 must CLOUDFLARE_API_TOKEN '.{20,}' "Cloudflare's token for the deployment"
 must RELAY_CLOUDFLARE_API_TOKEN '.{20,}' "Cloudflare's token for the running service"
-must PLANETSCALE_ORGANIZATION '[a-z0-9_-]+' "the organization's name in PlanetScale's addresses"
-must PLANETSCALE_API_TOKEN_ID '.+' "the id of PlanetScale's service token"
-must PLANETSCALE_API_TOKEN '.+' "PlanetScale's service token"
+must DATABASE_URL 'postgres(ql)?://[^ :/@?#]+:[^ :/@?#]+@[A-Za-z0-9.-]+:[0-9]+/[^ /?#]+' \
+  "the database's address, postgresql://user:password@host:port/name, with nothing after it"
+# Hyperdrive prepares its statements, and Supabase's pooler for single transactions forgets them.
+[[ ${DATABASE_URL:-} != *:6543/* ]] || complain "DATABASE_URL leads to the transaction pooler (6543); take the session pooler (5432)"
 must ALCHEMY_STATE_PASSPHRASE '.{24,}' "at least 24 characters that nobody can guess"
 must CLERK_PUBLISHABLE_KEY 'pk_(live|test)_.+' "Clerk's publishable key"
 must CLERK_SECRET_KEY 'sk_(live|test)_.+' "Clerk's secret key"
@@ -57,6 +58,17 @@ publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
 [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ "$CLOUDFLARE_API_TOKEN" != "${RELAY_CLOUDFLARE_API_TOKEN:-}" ] ||
   complain "RELAY_CLOUDFLARE_API_TOKEN must be another token than CLOUDFLARE_API_TOKEN: the service may do much less"
 [ "$wrong" = 0 ] || exit 1
+
+# The log of a run at GitHub is public, and GitHub masks a secret only as a whole. An error may name a part of it, so
+# each part of the database's address is masked, as it is written and as it is meant.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  [[ $DATABASE_URL =~ ^[a-z]+://([^:]+):([^@]+)@([^:]+): ]]
+  # A user of Supabase's pooler is "postgres.<project>", and an error may name the project alone.
+  for part in "${BASH_REMATCH[@]:1}" "${BASH_REMATCH[1]#*.}"; do
+    echo "::add-mask::$part"
+    printf '::add-mask::%b\n' "${part//%/\\x}"
+  done
+fi
 
 [ "${secret:3:5}" = live_ ] ||
   warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
@@ -74,7 +86,7 @@ fi
 # and Android push, T3 Chat) or point to another account.
 allowed=" PATH HOME TERM LANG TMPDIR CI TALIA_CONNECT_COPIES RELAY_API_ZONE_NAME RELAY_TUNNEL_ZONE_NAME RELAY_DOMAIN \
 RELAY_MAX_TUNNELS CONNECT_CLOSED CONNECT_PAGE_ORIGIN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN RELAY_CLOUDFLARE_API_TOKEN \
-PLANETSCALE_ORGANIZATION PLANETSCALE_API_TOKEN_ID PLANETSCALE_API_TOKEN ALCHEMY_STATE_PASSPHRASE \
+DATABASE_URL ALCHEMY_STATE_PASSPHRASE \
 CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_CLI_OAUTH_CLIENT_ID \
 CLERK_WEBHOOK_SIGNING_SECRET "
 while read -r setting; do [[ $allowed == *" $setting "* ]] || unset "$setting"; done < <(compgen -e)
@@ -97,8 +109,17 @@ alchemy() { node_modules/.bin/alchemy "$@" --env-file /dev/null; }
 case "$what" in
   prepare) alchemy state bootstrap ;;
   # Without CI, alchemy makes a missing place for the state on the way, and does not ask.
-  plan) CI=1 alchemy plan --stage prod ;;
+  plan)
+    CI=1 alchemy plan --stage prod
+    "$here/run-in-copy" tables.ts look
+    ;;
   deploy)
+    # Before the service: a new one needs its new tables. T3's steps are such that the old one still runs with them.
+    if [ "${#yes[@]}" = 0 ]; then
+      read -rp "deploy: this changes the database first, and then asks about the service. Go on? (yes) " answer
+      [ "$answer" = yes ] || exit 1
+    fi
+    "$here/run-in-copy" tables.ts update
     alchemy deploy --stage prod "${yes[@]}"
     # A new name needs a moment until its certificate is there.
     curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors --max-time 10 "https://$RELAY_DOMAIN/health"

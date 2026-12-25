@@ -76,6 +76,12 @@ impl App {
         self.copies(&screens, self.shown_server(), project, false)
     }
 
+    /// The copies of a project that its settings are for: those it shares its name with.
+    pub(super) fn copies_of(&self, server: &str, project: &str) -> Vec<Copied> {
+        let screens: Vec<_> = self.all_screens().collect();
+        self.copies(&screens, server, project, true)
+    }
+
     fn copies(
         &self,
         screens: &[(&str, &Main)],

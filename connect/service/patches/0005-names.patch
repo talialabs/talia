@@ -8,10 +8,10 @@ so the beginning is free. The words on the wire stay, see README.md.
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
 diff --git a/infra/relay/alchemy.run.ts b/infra/relay/alchemy.run.ts
-index d2af740c7c..24630be751 100644
+index 4bdc85dc69..314932031b 100644
 --- a/infra/relay/alchemy.run.ts
 +++ b/infra/relay/alchemy.run.ts
-@@ -41,7 +41,7 @@ export const program = Effect.gen(function* () {
+@@ -36,7 +36,7 @@ export const program = Effect.gen(function* () {
  }).pipe(Effect.provide(RelayWorker.layer));
  
  export default Alchemy.Stack(

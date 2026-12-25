@@ -6,6 +6,7 @@ pub mod about;
 pub mod access;
 mod access_extras;
 pub mod acp_registry;
+pub(crate) mod action_copies;
 pub mod activity;
 pub(crate) mod adding;
 pub mod alerts;
@@ -712,6 +713,7 @@ pub struct Main {
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
+    pub(crate) action_copies: action_copies::State,
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
@@ -1619,6 +1621,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         });
     }
     // After the servers, shown or not, were heard.
+    // Before the settings: what a server did not take is said there.
+    changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
@@ -2068,6 +2072,7 @@ impl Main {
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
+            action_copies: action_copies::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),

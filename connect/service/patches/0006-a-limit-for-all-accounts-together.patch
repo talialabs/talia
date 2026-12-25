@@ -379,7 +379,7 @@ index 6c7e48476b..6243e3ce1d 100644
      _error: EnvironmentLinks.EnvironmentLinkUpsertPersistenceError,
      traceId: string,
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index 9da7786b58..9f82868648 100644
+index 0254b5a089..707f423a7a 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -158,6 +158,7 @@ export const layer = Api.make(

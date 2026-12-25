@@ -14,6 +14,7 @@ use talia_native_client::{
 };
 use talia_native_parts::checkbox::Checkbox;
 
+use crate::app::action_copies::{ActionChange, There};
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
@@ -77,6 +78,8 @@ pub struct Form {
     pub problem: Option<String>,
     /// What it held when it opened.
     opened: Written,
+    /// The other machines that a change could go to when it opened. No other gets it.
+    told: Vec<There>,
 }
 
 /// What of a form the person writes or picks.
@@ -183,6 +186,9 @@ impl Main {
     /// The ids a new action must not take.
     fn taken(&self, page: bool) -> Vec<Value> {
         let mut taken = actions::everywhere(&self.server_config().value()["settings"]);
+        if page {
+            taken.extend(self.action_copies.taken.iter().cloned());
+        }
         taken.extend(self.written_actions(page));
         taken
     }
@@ -372,6 +378,7 @@ impl Main {
         form.opened = form.written();
         form.project = owner.project.to_owned();
         form.on_page = page;
+        form.told = self.actions_reach(page, form.editing.is_none());
         self.places.action_forms += 1;
         form.number = self.places.action_forms;
         self.actions_open = false;
@@ -460,8 +467,9 @@ impl Main {
         self.current_form().filter(|form| form.on_page)
     }
 
-    /// Saves what the form says. The form goes when the server has taken it.
-    pub fn save_action(&mut self) {
+    /// Saves what the form says. The form goes when the server has taken it. `targets` are the
+    /// other machines that stood beside the button: not those there are now, which nobody read.
+    pub(crate) fn save_action(&mut self, targets: Vec<There>) {
         let Some(page) = self.current_form().map(|form| form.on_page) else {
             return;
         };
@@ -471,6 +479,9 @@ impl Main {
         let loaded = self.server_config().loaded();
         let listed = self.actions_of(page);
         let (written, taken) = (self.written_actions(page), self.taken(page));
+        let adding = self
+            .current_form()
+            .is_some_and(|form| form.editing.is_none());
         let Some(form) = &mut self.action_form else {
             return;
         };
@@ -511,8 +522,14 @@ impl Main {
         };
         form.saving = true;
         let number = form.number;
-        let list = actions::with(&written, &draft.over(&before));
-        self.save_actions(&list, Change::Form(number), page);
+        let after = draft.over(&before);
+        let list = actions::with(&written, &after);
+        let shared = if adding {
+            ActionChange::Add(after)
+        } else {
+            ActionChange::Edit { before, after }
+        };
+        self.save_actions(&list, Change::Form(number), page, (targets, shared));
     }
 
     /// Asks whether to delete the action of the form.
@@ -532,8 +549,9 @@ impl Main {
         }
     }
 
-    /// The user agreed to delete the action of the form.
-    pub fn delete_action(&mut self) {
+    /// The user agreed to delete the action of the form, here and on the machines that the question
+    /// named.
+    pub(crate) fn delete_action(&mut self, targets: Vec<There>) {
         if self.places.saving_actions {
             return;
         }
@@ -543,18 +561,27 @@ impl Main {
         else {
             return;
         };
+        let listed = self.actions_of(page);
         if !self.server_config().loaded() {
             self.refuse_form(UNLOADED);
-        } else if find(&self.actions_of(page), &saved.id, &saved.command).is_none() {
-            self.lose_action();
-        } else {
+        } else if let Some(action) = find(&listed, &saved.id, &saved.command) {
+            let shared = (targets, ActionChange::Remove(action.raw.clone()));
             let list = actions::without(&self.written_actions(page), &saved.id);
             self.action_form = None;
-            self.save_actions(&list, Change::Delete, page);
+            self.save_actions(&list, Change::Delete, page, shared);
+        } else {
+            self.lose_action();
         }
     }
 
-    fn save_actions(&mut self, list: &[Value], change: Change, page: bool) {
+    /// Saves the list here and, once it is, has the change made on the machines of `shared`.
+    fn save_actions(
+        &mut self,
+        list: &[Value],
+        change: Change,
+        page: bool,
+        (targets, shared): (Vec<There>, ActionChange),
+    ) {
         let Some(owner) = self.owner(page) else {
             return;
         };
@@ -574,6 +601,7 @@ impl Main {
                         main.action_form = None;
                     }
                     main.settings_saved(settings);
+                    main.share_action(targets, &shared);
                 }
                 Err(refusal) => {
                     let why = if refusal.tag == NOT_REACHED && refusal.text != NOT_CONNECTED {
@@ -630,8 +658,8 @@ impl Main {
     }
 
     /// Takes this offer into the project's actions. The file can have changed since the list was
-    /// drawn, so a place in it would not do.
-    pub fn import_action(&mut self, shown: &Offered, page: bool) {
+    /// drawn, so a place in it would not do. `targets` as for [`Main::save_action`].
+    pub(crate) fn import_action(&mut self, shown: &Offered, page: bool, targets: Vec<There>) {
         if self.places.saving_actions {
             return;
         }
@@ -646,12 +674,11 @@ impl Main {
             self.notify(Notice::error(title).text(UNLOADED));
             return;
         }
-        let list = actions::with(
-            &self.written_actions(page),
-            &offer.action(&self.taken(page)),
-        );
+        let new = offer.action(&self.taken(page));
+        let list = actions::with(&self.written_actions(page), &new);
+        let shared = (targets, ActionChange::Add(new));
         self.actions_open = false;
-        self.save_actions(&list, Change::Import(offer.name.clone()), page);
+        self.save_actions(&list, Change::Import(offer.name.clone()), page, shared);
     }
 
     /// The settings page's folder has a `t3.json` that cannot be read as one.
@@ -684,7 +711,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         let mut list: Vec<El> = all
             .map(|(index, action)| other(look, index, action))
             .collect();
-        list.extend(offers(look, &main.offered_actions(false), false));
+        list.extend(offers(look, main, &main.offered_actions(false), false));
         list.push(
             entry(
                 look,
@@ -717,7 +744,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         );
     }
     if let Some(typed) = main.shown_form() {
-        rows.push(form(look, typed, main.places.saving_actions));
+        rows.push(form(look, main, typed));
     }
     let run = main.view.run.as_deref();
     if let Some(run) = run.filter(|run| run.thread == thread.id) {
@@ -727,7 +754,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
 }
 
 /// The actions of the repository's `t3.json` that can be taken in, with what each would run.
-pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
+pub(crate) fn offers(look: &Look, main: &Main, offered: &[Offered], page: bool) -> Vec<El> {
     let heading = (!page && !offered.is_empty()).then(|| {
         row()
             .key("offered-actions")
@@ -736,7 +763,15 @@ pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
             .items_center()
             .child(text("From t3.json").font(TINY).color(look.muted))
     });
+    let told = main.told_of_import();
+    let goes = main.action_goes("Imported", page, true, told);
+    let goes = goes.filter(|_| !offered.is_empty()).map(|words| {
+        let words = text(words).font(TINY).color(look.muted).wrap();
+        col().key("import-goes").px(10.0).py(3.0).child(words)
+    });
+    let targets = main.action_targets(page, true, told);
     let entries = offered.iter().enumerate().map(|(index, offer)| {
+        let targets = targets.clone();
         let shown = offer.clone();
         let mark = offer.mark();
         let spoken = spoken(&offer.name, mark);
@@ -753,13 +788,13 @@ pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
             .label(label)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.import_action(&shown, page);
+                    main.import_action(&shown, page, targets.clone());
                 }
             })
             .child(text("Import").font(TINY).color(look.muted));
         pinned(offer, import)
     });
-    heading.into_iter().chain(entries).collect()
+    heading.into_iter().chain(goes).chain(entries).collect()
 }
 
 /// A row that stands for this and nothing else: what it would start or change is part of its key,
@@ -987,22 +1022,28 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     pinned(&(action.id(), &action.command, action.opens()), both)
 }
 
-pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
+pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
+    let saving = main.places.saving_actions;
+    let save = {
+        let targets = main.action_targets(typed.on_page, typed.editing.is_none(), &typed.told);
+        move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.save_action(targets.clone());
+            }
+        }
+    };
     let input = |edit: &rune::TextEdit,
                  key: &str,
                  label: &str,
                  hint: &str,
                  pick: fn(&mut Form) -> &mut rune::TextEdit| {
+        let save = save.clone();
         TextInput::new(edit)
             .label(label)
             .placeholder(hint)
             .width(None)
             .on_edit(move |app: &mut App| form_field(app, pick))
-            .on_submit(|app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.save_action();
-                }
-            })
+            .on_submit(move |app: &mut App, _: &mut Tx| save(app))
             .build(&look.kit)
             .key(key.to_owned())
     };
@@ -1045,17 +1086,24 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
             .build(&look.kit)
             .key("delete-action")
     });
-    let save = match (typed.saving, typed.editing.is_some()) {
+    let save_words = match (typed.saving, typed.editing.is_some()) {
         (true, _) => "Saving…",
         (false, true) => "Save changes",
         (false, false) => "Save action",
     };
-    col()
-        .key("action-form")
-        .px(6.0)
-        .py(6.0)
+    let head = col()
+        .key("action-head")
         .gap(6.0)
         .child(text(title).font(SMALL_MEDIUM).color(look.title))
+        // Over the first field, not beside the button: Return in a field saves too, and the button
+        // may then be further down than the window shows.
+        .children(
+            main.action_goes("Saved", typed.on_page, typed.editing.is_none(), &typed.told)
+                .map(|words| {
+                    let words = text(words).font(TINY).color(look.text).wrap();
+                    col().key("action-goes").child(words)
+                }),
+        )
         .child(text("Name").font(TINY).color(look.muted))
         .child(
             row()
@@ -1070,10 +1118,16 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
                     "Test",
                     |form| &mut form.name,
                 ))),
-        )
+        );
+    col()
+        .key("action-form")
+        .px(6.0)
+        .py(6.0)
+        .gap(6.0)
+        .child(head)
         .children(typed.picking.then(|| icon_choices(look, typed)))
         .child(text("Command").font(TINY).color(look.muted))
-        .child(command_field(look, &typed.command))
+        .child(command_field(look, &typed.command, save.clone()))
         .child(text("Preview URL (optional)").font(TINY).color(look.muted))
         .child(input(
             &typed.preview,
@@ -1135,13 +1189,9 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
                         .key("cancel-action"),
                 )
                 .child(
-                    button(save, ButtonVariant::Contrast)
+                    button(save_words, ButtonVariant::Contrast)
                         .disabled(saving)
-                        .on_press(|app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.save_action();
-                            }
-                        })
+                        .on_press(save.clone())
                         .build(&look.kit)
                         .key("save-action"),
                 ),
@@ -1211,7 +1261,7 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
 
 /// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it
 /// saves.
-fn command_field(look: &Look, command: &rune::TextEdit) -> El {
+fn command_field(look: &Look, command: &rune::TextEdit, save: impl Fn(&mut App) + 'static) -> El {
     TextArea::new(command)
         .label("Command")
         .placeholder("bun test")
@@ -1219,17 +1269,19 @@ fn command_field(look: &Look, command: &rune::TextEdit) -> El {
         .auto_grow(1, 8)
         .return_inserts_newline(true)
         .on_edit(|app: &mut App| form_field(app, |form| &mut form.command))
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.save_action();
-            }
-        })
+        .on_submit(move |app: &mut App, _: &mut Tx| save(app))
         .build(&look.kit)
         .key(COMMAND)
 }
 
 /// A button of the question.
-fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
+fn answer(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: ButtonVariant,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
     Button::new(words)
         .variant(variant)
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -1248,9 +1300,11 @@ fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn
 /// What the user is asked before an action goes.
 pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let asked = main.current_form().filter(|form| form.deleting);
-    let Some(saved) = asked.and_then(|form| form.editing.as_ref()) else {
+    let Some((form, saved)) = asked.and_then(|form| Some((form, form.editing.as_ref()?))) else {
         return;
     };
+    let goes = main.action_goes("Deleted", form.on_page, false, &form.told);
+    let targets = main.action_targets(form.on_page, false, &form.told);
     let look = &app.look(dark);
     let title = format!("Delete action \"{}\"?", visible(&saved.name));
     let card = col()
@@ -1282,8 +1336,13 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .color(look.muted)
                 .wrap(),
         )
+        .children(goes.map(|words| {
+            let words = text(words).font(SMALL.lh(18.0)).color(look.text).wrap();
+            col().key("delete-goes").child(words)
+        }))
         .child(
             row()
+                .key("delete-buttons")
                 .gap(8.0)
                 .pt(10.0)
                 .child(el().grow(1.0))
@@ -1302,7 +1361,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     "confirm-delete-action",
                     "Delete action",
                     ButtonVariant::Danger,
-                    Main::delete_action,
+                    move |main| main.delete_action(targets.clone()),
                 )),
         );
     layer.push(

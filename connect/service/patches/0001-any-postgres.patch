@@ -1,0 +1,136 @@
+The database: any Postgres, given by its address
+
+T3's deployment orders its database itself: a PlanetScale Postgres PS_640 with two replicas in the
+west of the United States, for hundreds of dollars a month. The service needs nothing of PlanetScale's,
+only an ordinary Postgres. Ours is given by its address (DATABASE_URL), so that it can lie anywhere: at
+first in Supabase's free plan, in Frankfurt, and the Worker runs in the same region. Hyperdrive opens at
+most 5 connections to it. The address goes to Hyperdrive alone, not into the Worker's settings.
+
+What the deployment did for a database of its own is done by ../src/tables.ts: it brings the tables up to
+date. T3's second database user, who may only read and write, is not made.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/db.ts b/infra/relay/src/db.ts
+index 09ad122a17..add3e057a8 100644
+--- a/infra/relay/src/db.ts
++++ b/infra/relay/src/db.ts
+@@ -1,15 +1,10 @@
+ import type { PgClient } from "@effect/sql-pg/PgClient";
+ import * as Cloudflare from "@alchemy.run/cloudflare";
+-import * as Drizzle from "@alchemy.run/drizzle";
+-import * as Planetscale from "@alchemy.run/planetscale";
+-import * as Alchemy from "alchemy";
+-import * as RemovalPolicy from "alchemy/RemovalPolicy";
+ import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
+ import * as Context from "effect/Context";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+-
+-import { relayDatabaseMode } from "./dbConfig.ts";
++import * as Redacted from "effect/Redacted";
+ 
+ export class RelayDb extends Context.Service<
+   RelayDb,
+@@ -35,56 +30,37 @@ export class RelayTransactions extends Context.Service<
+   );
+ }
+ 
+-export const PlanetscaleDatabase = Effect.gen(function* () {
+-  const { stage } = yield* Alchemy.Stack;
+-  const schema = yield* Drizzle.Schema("RelaySchema", {
+-    schema: "./src/persistence/schema.ts",
+-    out: "./migrations/postgres",
+-    dialect: "postgres",
+-  });
+-
+-  const mode = relayDatabaseMode(stage);
+-  const database =
+-    mode === "shared-database"
+-      ? yield* Planetscale.PostgresDatabase("RelayPostgresDatabase", {
+-          name: "t3coderelay",
+-          region: { slug: "us-west" },
+-          clusterSize: "PS_640",
+-          migrations: { dir: schema.out, table: "relay_migrations" },
+-          replicas: 2,
+-        }).pipe(RemovalPolicy.protect())
+-      : yield* Planetscale.PostgresDatabase.ref("RelayPostgresDatabase", {
+-          stage: "prod",
+-        });
+-  const branch =
+-    mode === "stage-branch"
+-      ? yield* Planetscale.PostgresBranch("RelayPostgresBranch", {
+-          database,
+-          migrations: { dir: schema.out, table: "relay_migrations" },
+-        })
+-      : undefined;
+-
+-  const runtimeRole = yield* Planetscale.PostgresRole("RelayPostgresRuntimeRole", {
+-    database,
+-    ...(branch ? { branch } : {}),
+-    inheritedRoles: ["pg_read_all_data", "pg_write_all_data"],
+-  });
+-
+-  return { branch, database, runtimeRole };
+-});
++/** An ordinary Postgres, given by its address in DATABASE_URL: postgresql://user:password@host:port/name */
++export const relayDatabaseOrigin = (address = ""): Cloudflare.Hyperdrive.PublicOrigin => {
++  // `new URL` would repeat the address, and with it the password, in its error.
++  const url = URL.canParse(address) ? new URL(address) : undefined;
++  const database = url?.pathname.slice(1);
++  if (!url || !/^postgres(?:ql)?:$/u.test(url.protocol) || !url.username || !url.password || !database) {
++    throw new Error("DATABASE_URL has to be postgresql://user:password@host:port/name");
++  }
++  return {
++    scheme: "postgres",
++    host: url.hostname,
++    port: Number(url.port || 5432),
++    database: decodeURIComponent(database),
++    user: decodeURIComponent(url.username),
++    password: Redacted.make(decodeURIComponent(url.password)),
++  };
++};
+ 
+-export const RelayHyperdrive = Effect.gen(function* () {
+-  const { stage } = yield* Alchemy.Stack;
+-  const { runtimeRole } = yield* PlanetscaleDatabase;
+-  return yield* Cloudflare.Hyperdrive.Connection("RelayHyperdrive", {
+-    // Hyperdrive pools connections itself, so a PgBouncer in front of Postgres only adds work.
+-    // Hyperdrive opens every connection the limit allows, and Postgres burns more CPU per query
+-    // as backends grow: 150 cost ~10 points of CPU on PS-320. Hyperdrive splits the limit across
+-    // its regional pools, and at 80 the busiest pool (16) queued clients at peak on PS-640.
+-    origin: runtimeRole.origin,
++export const RelayHyperdrive = Effect.suspend(() =>
++  Cloudflare.Hyperdrive.Connection("RelayHyperdrive", {
++    // Read here and not through `Config`: what the Worker's program reads with `Config` is stored
++    // with the Worker, and that one needs only Hyperdrive. When it runs it does not ask for this.
++    origin: globalThis.__ALCHEMY_RUNTIME__
++      ? { scheme: "postgres", host: "", database: "", user: "", password: Redacted.make("") }
++      : relayDatabaseOrigin(process.env["DATABASE_URL"]),
+     caching: {
+       disabled: true,
+     },
+-    originConnectionLimit: relayDatabaseMode(stage) === "shared-database" ? 120 : 40,
+-  });
+-});
++    // The least that Cloudflare allows, and a soft limit that Hyperdrive may exceed for a moment. Supabase's
++    // pooler gives out 15. When these settings change, the old connections stay open for up to 10 minutes
++    // beside the new ones, and the deployment needs one of its own.
++    originConnectionLimit: 5,
++  }),
++);
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index ad0491d9d6..9e1e3e0389 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -68,8 +68,8 @@ export const layer = Api.make(
+       },
+       // Requests run several Postgres queries in sequence. At the user's edge
+       // each one paid the round trip to the database (~300 ms from JNB); next
+-      // to PlanetScale `us-west` the request pays that distance once.
+-      placement: { region: "aws:us-west-2" },
++      // to the database, in Frankfurt, the request pays that distance once.
++      placement: { region: "aws:eu-central-1" },
+       domain: relayPublicDomain,
+       observability: RELAY_WORKER_OBSERVABILITY,
+     })),
