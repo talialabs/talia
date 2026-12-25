@@ -1414,6 +1414,8 @@ pub struct Offer {
     /// Whose it is, and through what.
     pub who: String,
     pub summary: String,
+    /// How many of it are banked.
+    pub count: u64,
     /// What using it does.
     pub about: String,
     /// What the button says.
@@ -1426,6 +1428,17 @@ pub struct Offer {
 }
 
 impl Offer {
+    /// Whether this is what `other` was: the same credits of the same login, sent to the same
+    /// place. The time until they expire goes on meanwhile and changes nothing.
+    #[must_use]
+    pub fn is_still(&self, other: &Self) -> bool {
+        let told = |one: &Self| Self {
+            summary: String::new(),
+            ..one.clone()
+        };
+        told(self) == told(other)
+    }
+
     /// The instance, or the source's account, that is redeemed for.
     #[must_use]
     pub fn target(&self) -> &str {
@@ -1463,6 +1476,7 @@ fn expiry(value: &Value, word: &str, now: Millis) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub summary: String,
+    pub count: u64,
     /// What using it does.
     pub about: String,
     /// What the button says.
@@ -1471,8 +1485,9 @@ pub struct Choice {
     pub input: Value,
 }
 
-/// What `credits` offer to use now, sent as `input` (`resetCreditChoices`).
-fn choices(credits: &Value, input: &Value, now: Millis) -> Vec<Choice> {
+/// What `credits` offer to use now, sent as `input` (`resetCreditChoices`): in few words where
+/// `compact`, as in the pop-up of an account.
+fn choices(credits: &Value, input: &Value, now: Millis, compact: bool) -> Vec<Choice> {
     if let Some(options) = credits["options"].as_array()
         && input["instanceId"].is_string()
     {
@@ -1487,6 +1502,7 @@ fn choices(credits: &Value, input: &Value, now: Millis) -> Vec<Choice> {
             let until = expiry(&one["expiresAt"], "expires", now);
             Some(Choice {
                 summary: format!("{label} · {count} left{until}"),
+                count,
                 about: format!(
                     "{label}: {} This cannot be undone.",
                     text(one, "description")
@@ -1501,10 +1517,17 @@ fn choices(credits: &Value, input: &Value, now: Millis) -> Vec<Choice> {
     if count == 0 {
         return Vec::new();
     }
-    let word = if count == 1 { "credit" } else { "credits" };
-    let until = expiry(&credits["nextExpiresAt"], "next expires", now);
+    let summary = if compact {
+        let until = expiry(&credits["nextExpiresAt"], "expires", now);
+        format!("{count} banked{until}")
+    } else {
+        let word = if count == 1 { "credit" } else { "credits" };
+        let until = expiry(&credits["nextExpiresAt"], "next expires", now);
+        format!("{count} reset {word} banked{until}")
+    };
     vec![Choice {
-        summary: format!("{count} reset {word} banked{until}"),
+        summary,
+        count,
         about: "This redeems one credit on your account and clears the current rate-limit \
                 windows. It cannot be undone."
             .to_owned(),
@@ -1532,7 +1555,7 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
         {
             who = format!("{who} · on {}", place.label);
         }
-        for choice in choices(credits, input, now) {
+        for choice in choices(credits, input, now, true) {
             let sent = &choice.input;
             if { found.iter() }.any(|seen| seen.input == *sent && seen.machine == *machine) {
                 continue;
@@ -1542,6 +1565,7 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
                 login: account.login.clone(),
                 who: who.clone(),
                 summary: choice.summary,
+                count: choice.count,
                 about: choice.about,
                 action: choice.action,
                 input: choice.input,
@@ -1608,11 +1632,13 @@ mod offer_tests {
         let found = offers(&places, &[], now);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].who, "Codex · Plus · KE · via Hub");
-        assert!(
-            found[0]
-                .summary
-                .starts_with("2 reset credits banked · next expires in 3d")
-        );
+        assert_eq!(found[0].summary, "2 banked · expires in 3d 4h");
+        // The time that is left goes on, and the question stays the same one.
+        let later = offers(&places, &[], now + 3_600_000).remove(0);
+        assert!(later != found[0] && later.is_still(&found[0]));
+        let mut fewer = later;
+        fewer.count = 1;
+        assert!(!fewer.is_still(&found[0]));
         assert_eq!(
             found[0].input,
             json!({"sourceId": "hub", "accountId": "a.json", "creditId": "c1"})

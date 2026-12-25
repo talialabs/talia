@@ -184,7 +184,7 @@ impl<'a> Shown<'a> {
                         let offer =
                             offers.find(|one| one.input == input && shown(app, &one.machine));
                         if let Some(offer) = offer {
-                            app.ask_credit(offer);
+                            app.ask_credit(offer, "");
                         }
                     })
                     .build(&self.look.kit)

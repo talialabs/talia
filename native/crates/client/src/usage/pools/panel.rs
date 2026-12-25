@@ -250,7 +250,7 @@ fn native_credits(native: &Native<'_>, keys: &Keys, shown: &[Value], now: Millis
         let instance = native.credits.unwrap_or(native.usage);
         json!({"instanceId": text(instance, "instanceId")})
     });
-    choices(banked, &input, now)
+    choices(banked, &input, now, false)
 }
 
 /// What redeems a credit of a hub's account.
@@ -386,7 +386,7 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
                 plan: some(text(one, "plan")),
                 source: some(text(source, "label")),
                 credits: hub_input(source, one).map_or_else(Vec::new, |input| {
-                    choices(&usage["resetCredits"], &input, now)
+                    choices(&usage["resetCredits"], &input, now, false)
                 }),
                 ..account(format!("{}:{id}", text(source, "id")), driver, label, usage)
             });
