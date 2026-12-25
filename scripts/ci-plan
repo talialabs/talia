@@ -28,10 +28,11 @@ else:
     names = re.search(r"^checking: (.*)$", listed, re.M)
     scope = "--workspace" if "whole workspace" in listed else " ".join(f"-p {n}" for n in names[1].split()) if names else ""
     # The app is made of these crates of the server's workspace too, and reads its contract.
-    native = any(re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc)/|crates/talia-thread-stream/src/command_output/", p)
-                 for p in changed)
+    app = [p for p in changed if re.match(r"native/|crates/talia-(json|prims|contracts|contracts-rpc)/|crates/talia-thread-stream/src/command_output/", p)]
+    native = bool(app)
     # What both workspaces are compiled with and from. talia-service holds the text of scripts/install.
-    if any(re.match(r"(Cargo\.(toml|lock)|rust-toolchain\.toml)$|\.cargo/", p) for p in changed):
+    both = [p for p in changed if re.match(r"(Cargo\.(toml|lock)|rust-toolchain\.toml)$|\.cargo/", p)]
+    if both:
         scope, native = "--workspace", True
     if "scripts/install" in changed and "talia-service" not in scope and scope != "--workspace":
         scope = f"{scope} -p talia-service".strip()
@@ -42,7 +43,7 @@ else:
         if name in modules and f"{name}::" not in words:
             words.append(f"{name}::")
     # Most files of the app have no tests of their name, and a page breaks another one's: so all that are not slow.
-    if any(p.startswith("native/crates/app/src/") for p in changed):
+    if any(not re.match(r"native/(crates/app/tests|scripts|looks|tools)/", p) for p in app + both):
         words.insert(0, "quick")
 crates = len(scope.split()) // 2
 wide = scope == "--workspace" or crates > FEW

@@ -288,7 +288,7 @@ jobs:
           retention-days: 3
 
   parity:
-    name: Same answers as T3 Code ${{ matrix.part }}
+    name: Same answers as upstream ${{ matrix.part }}
     needs: [plan, server]
     if: needs.plan.outputs.parity_parts != '[]'
     runs-on: ubuntu-24.04
@@ -322,7 +322,7 @@ jobs:
 
   # Scenarios of parity that a change of shared code asks for.
   scenarios:
-    name: Same answers as T3 Code
+    name: Same answers as upstream
     needs: [plan, server]
     if: needs.plan.outputs.parity != ''
     runs-on: ubuntu-24.04
