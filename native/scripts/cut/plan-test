@@ -21,7 +21,8 @@ if path.startswith("activity?ref=refs/heads/"):
     # $STATE/main: its pushes.
     a = [{"ref": "refs/heads/main", "after": l[0], "timestamp": f"2026-12-25T{i // 60:02}:{i % 60:02}:00Z"} for i, l in enumerate(lines("main"))][::-1]
 elif "task.yml" in path: sys.exit("plan asks for the complete run of all tests")
-elif path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]}} for r in runs]}
+elif path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]},
+         "event": "schedule", "status": "completed", "conclusion": "success", "run_started_at": "2026-12-25T00:00:00Z", "updated_at": "2026-12-25T01:00:00Z"} for r in runs]}
 else:
     run = next(r for r in runs if r[0] == path.split("/")[1])
     if "/jobs" in path: a = {"jobs": [{"name": "app", "conclusion": run[3]}, {"name": "long", "conclusion": "failure"}]}
@@ -52,30 +53,33 @@ is() {
 # The number: after the highest that is published, by hand too, and after the last cut.
 published() { git push -q origin "HEAD:refs/published/$1"; }
 begins="What came since the version before"
-printf '' >"$top/runs"; ! GITHUB_REF_NAME=cut "$here/plan" "$top/out" >"$top/said" 2>&1 && grep -q "is not known" "$top/said" || { echo "plan-test: it gives a number without knowing one"; exit 1; }
+printf '' >"$top/runs"; ! GITHUB_REF_NAME=main "$here/plan" "$top/out" >"$top/said" 2>&1 && grep -q "is not known" "$top/said" || { echo "plan-test: it gives a number without knowing one"; exit 1; }
 published 0.1.0-rehearsal.9; published 0.1.0-rehearsal.14; published 0.2.0-beta.70
-is cut "" "" 0.1.0-rehearsal.15 "" "" "$begins"
-is cut "20 cut $a success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
-is cut "20 cut $a success $T $all\n21 cut $b failure $T $all\n" 20 0.1.0-rehearsal.22 20 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut $b failure $T warm\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is main "" "" 0.1.0-rehearsal.15 "" "" "$begins"
+is main "20 main $a success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+is main "20 main $a success $T $all\n21 main $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
+is main "20 main $a success $T $all\n21 main $b failure $T $all\n" 20 0.1.0-rehearsal.22 20 20 "1 change: two"
+is main "20 main $a success $T $all\n21 main $b failure $T warm\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
 published 0.1.0-rehearsal.30
-is cut "20 cut $a success $T $all\n" 20 0.1.0-rehearsal.31 20 20 "1 change: two"
+is main "20 main $a success $T $all\n" 20 0.1.0-rehearsal.31 20 20 "1 change: two"
 V=0.1.0-rehearsal.31
 # SECURITY: a commit past next, another repository, a trial.
-is cut "20 cut $a success $T $all\n21 cut $past success $T $all\n" 20 $V 20 20 "1 change: two"
-is cut "21 cut 1234567890123456789012345678901234567890 success $T $all\n" "" $V "" "" "$begins"
-is cut "20 cut $a success $T $all\n21 cut $b success somebody/talia $all\n" 20 $V 20 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 20 $V 20 20 "1 change: two"
-is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 $V 21 21 "Nothing you can see"
-is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 $V 20 20 "1 change: two"
-two="20 cut $a success $T $all\n21 cut $b success $T $all\n"
-is cut-try/1 "20 cut $a success $T $all\n21 cut-try/2 $b success $T $all\n" "" $V "" "" "$begins"
+is main "20 main $a success $T $all\n21 main $past success $T $all\n" 20 $V 20 20 "1 change: two"
+is main "21 main 1234567890123456789012345678901234567890 success $T $all\n" "" $V "" "" "$begins"
+is main "20 main $a success $T $all\n21 main $b success somebody/talia $all\n" 20 $V 20 20 "1 change: two"
+is main "20 main $a success $T $all\n21 version-try/1 $b success $T $all\n" 20 $V 20 20 "1 change: two"
+is version-try/1 "20 main $a success $T $all\n21 version-try/1 $b success $T $all\n" 21 $V 21 21 "Nothing you can see"
+is main "20 main $a success $T $all\n21 main $back success $T $all\n" 20 $V 20 20 "1 change: two"
+two="20 main $a success $T $all\n21 main $b success $T $all\n"
+is version-try/1 "20 main $a success $T $all\n21 version-try/2 $b success $T $all\n" "" $V "" "" "$begins"
 # Without the list of pushes nothing is taken.
 mv "$top/main" "$top/main.old"; : >"$top/main"; is cut "$two" "" $V "" "" "$begins"; mv "$top/main.old" "$top/main"
 # GitHub has thrown the build folder away; and a cut that did not come to its end.
-is cut "20 cut $a success $T about,server\n" 20 $V "" 20 "1 change: two"
-is cut "20 cut $a success $T $all\n21 cut $b success $T warm,server\n" 20 $V 20 20 "1 change: two"
+is main "20 main $a success $T about,server\n" 20 $V "" 20 "1 change: two"
+is main "20 main $a success $T $all\n21 main $b success $T warm,server\n" 20 $V 20 20 "1 change: two"
+# What is new: a title without its kind and number, and none that is about the builds.
+commit "ci: quicker (#7)" native/crates/app/src/b.rs >/dev/null; commit "feat(native): Three: and four (#12)" native/crates/app/src/a.rs >/dev/null
+is main "21 main $b success $T $all\n" 21 $V 21 21 "1 change: Three: and four"
 # Every path of the list is there: one that was given another name would no longer stop a version.
 paths=$(grep -v '^#' "$here/../update-trial-paths" | grep .)
 while IFS= read -r path; do

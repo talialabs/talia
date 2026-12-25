@@ -23,6 +23,7 @@ jobs:
       - run: native/scripts/cut/decide-test
       - run: native/scripts/cut/plan-test
       - run: native/scripts/cut/linux-test
+      - run: native/scripts/cut/server-key-test
 
   mac:
     runs-on: macos-15

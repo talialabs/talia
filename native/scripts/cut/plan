@@ -3,15 +3,15 @@
 
   native/scripts/cut/plan <out file>
 
-A good cut is a run of version.yml on `main`, or of cut.yml on the branch `cut`, whose job `app` passed.
+A good cut is a run of version.yml on `main` whose job `app` passed.
 SECURITY: what it left is built into this version, which is signed. So the cut before has to be of a commit that could have been
 signed too: it is in the history of this one, and was the head of `main` (GitHub's own list of pushes says so: neither a tag of
-that name nor a commit that was merged later with others is in it). A trial (`cut-try/**`, `version-try/**`) goes on from trials
+that name nor a commit that was merged later with others is in it). A trial (`version-try/**`) goes on from trials
 of its own branch, and nothing goes on from a trial.
 It gives what is new (the commits since) and the run whose server and build folder are taken. Writes `about.json`'s fields
 as lines name=value. Needs gh and some history.
 The number is one more than the highest there was: of the versions that lie in the user's folder, by whatever way they were
-made (`cut` keeps the highest of them at GitHub as refs/published/<version>), and of the cuts before this one.
+made (refs/published/<version> at GitHub), and of the cuts before this one.
 """
 import calendar
 import json
@@ -24,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ["GITHUB_REPOSITORY"]
 BRANCH = os.environ["GITHUB_REF_NAME"]
-TRY = BRANCH.startswith(("cut-try/", "version-try/"))
+TRY = BRANCH.startswith("version-try/")
 LONGEST = 300
 
 
@@ -61,13 +61,10 @@ def earlier():
     """The runs of this branch before this one, the newest first."""
     runs = []
     if BRANCH != "main":
-        workflow = "version.yml" if BRANCH.startswith("version-try/") else "cut.yml"
-        runs = [run for run in api(f"actions/workflows/{workflow}/runs?event=push&per_page=60")["workflow_runs"] if run["head_branch"] == BRANCH]
+        runs = [run for run in api("actions/workflows/version.yml/runs?event=push&per_page=60")["workflow_runs"] if run["head_branch"] == BRANCH]
     else:
         runs = [run for run in api("actions/workflows/version.yml/runs?branch=main&per_page=100")["workflow_runs"]
                 if run["head_branch"] == "main" and run["event"] in ("schedule", "workflow_dispatch") and not idle(run)]
-        # The way before this one. It can go when the versions of version.yml have a server and a build folder.
-        runs += [run for run in api("actions/workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"] if run["head_branch"] == "cut"]
     return [run for run in sorted(runs, key=lambda run: run["id"], reverse=True)
             if str(run["id"]) != os.environ["GITHUB_RUN_ID"] and run["head_repository"]["full_name"] == REPO]
 
@@ -113,7 +110,9 @@ def new_since(commit):
     """One line for the person: what the commits of the app since then say, without what only tests change."""
     subjects = out("git", "log", "--no-merges", "--format=%s", f"{commit}..HEAD", "--",
                    "native/crates/app/src", "native/crates/client/src", "crates").splitlines()
-    subjects = [re.sub(r"^(fix\(native\)|native): *", "", s) for s in subjects if "tests:" not in s.split(" ")[:2]]
+    # A title says what a person gets: `feat(native): … (#12)`. What only the builds and the tests are about is not for them.
+    subjects = [s for s in subjects if not re.match(r"(ci|test|chore|docs|refactor|build)(\([^)]*\))?!?:", s) and "tests:" not in s.split(" ")[:2]]
+    subjects = [re.sub(r" \(#\d+\)$", "", re.sub(r"^((feat|fix|perf)(\([^)]*\))?!?|native): *", "", s)) for s in subjects]
     if not subjects:
         return "Nothing you can see"
     line = f"{len(subjects)} change{'' if len(subjects) == 1 else 's'}: " + "; ".join(subjects)
