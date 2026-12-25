@@ -1,0 +1,10 @@
+{
+ "commit": "d1e4dc21390bf1ede8af3fe91a998bac5c01d50e",
+ "base": "de25fac7ef2886e668d54207304af0ead849b983",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "outside::"
+ ]
+}
