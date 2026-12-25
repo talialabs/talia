@@ -8,7 +8,7 @@ so the beginning is free. The words on the wire stay, see README.md.
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
 diff --git a/infra/relay/alchemy.run.ts b/infra/relay/alchemy.run.ts
-index 3f12572760..bf43fd88a7 100644
+index d2af740c7c..24630be751 100644
 --- a/infra/relay/alchemy.run.ts
 +++ b/infra/relay/alchemy.run.ts
 @@ -41,7 +41,7 @@ export const program = Effect.gen(function* () {
