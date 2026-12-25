@@ -265,6 +265,10 @@ pub struct SettingsTaken {
     pub kept: Vec<String>,
     pub keybindings_taken: Vec<String>,
     pub keybindings_kept: Vec<String>,
+    /// Why no keybinding came, where that failed. The settings did.
+    pub keybindings_failed: Option<String>,
+    /// Both of the settings and the keybindings: those that were the same here.
+    pub on_both: Vec<String>,
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always

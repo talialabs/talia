@@ -397,7 +397,10 @@ async fn takes_in_what_the_other_app_has_besides() {
     let taken = take_in(&BTreeSet::new()).await;
     assert_eq!(
         taken.taken,
-        ["projectSettingsOverrides.here", "providerInstances.work"]
+        [
+            "projectSettingsOverrides.here.branchNamePrefix",
+            "providerInstances.work"
+        ]
     );
     assert_eq!(
         taken.kept,
@@ -429,6 +432,8 @@ async fn takes_in_what_the_other_app_has_besides() {
 
     let again = take_in(&BTreeSet::new()).await;
     assert_eq!((again.taken, again.keybindings_taken), (vec![], vec![]));
+    let came = [taken.taken, taken.keybindings_taken.clone()].concat();
+    assert!(came.iter().all(|name| again.on_both.contains(name)));
 
     // What came and somebody removed since does not come again.
     let removed = json!({"key": "mod+alt+3", "command": "script.test.run"});
@@ -438,6 +443,16 @@ async fn takes_in_what_the_other_app_has_besides() {
     assert_eq!(take_in(&before).await.keybindings_taken, [""; 0]);
     let again = take_in(&BTreeSet::new()).await;
     assert_eq!(again.keybindings_taken, taken.keybindings_taken);
+
+    // Keybindings that cannot be read take nothing from the settings.
+    let theirs_keys = theirs.path().join("keybindings.json");
+    fs::remove_file(&theirs_keys).unwrap();
+    fs::create_dir(&theirs_keys).unwrap();
+    let newer = json!({"threadGroupsEnabled": true}).to_string();
+    fs::write(theirs.path().join("settings.json"), newer).unwrap();
+    let last = take_in(&BTreeSet::new()).await;
+    assert_eq!(last.taken, ["threadGroupsEnabled"]);
+    assert!(last.keybindings_failed.is_some());
     store.close().await;
 }
 

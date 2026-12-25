@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 
 use super::syntax::{Resolved, encode_shortcut, encode_when, parse_shortcut, parse_when};
+use crate::take_in::Sorted;
 
 /// `MAX_KEYBINDINGS_COUNT`.
 pub(crate) const MAX_RULES: usize = 256;
@@ -419,28 +420,29 @@ pub(crate) fn upsert(
     Ok(next)
 }
 
-/// The entries of the file with those of `theirs` that are no defaults, then
-/// the rules that came and those that did not: a command, or keys, that
-/// somebody gave a shortcut here keep it.
+/// The entries of the file with those of `theirs` that are no defaults, and what
+/// became of these: a command, or keys, that somebody gave a shortcut here keep
+/// it.
 pub(crate) fn take_in(
     file: Vec<Entry>,
     theirs: &[Rule],
     came_before: impl Fn(&Rule) -> bool,
-) -> (Vec<Value>, Vec<Rule>, Vec<Rule>) {
+) -> (Vec<Value>, Sorted<Rule>) {
     let is_default = |rule: &Rule| DEFAULTS.iter().any(|default| default.same(rule));
     let own: Vec<Rule> = { file.iter() }
         .filter_map(|entry| entry.rule.clone())
         .filter(|rule| !is_default(rule))
         .collect();
     let mut entries = file;
-    let (mut came, mut stayed) = (Vec::new(), Vec::new());
+    let mut sorted = Sorted::default();
     for rule in theirs.iter().filter(|rule| !is_default(rule)) {
         if own.iter().any(|own| own.same(rule)) {
+            sorted.same.push(rule.clone());
             continue;
         }
         let is_taken = |own: &Rule| own.command == rule.command || own.clashes(rule);
         if own.iter().any(is_taken) || came_before(rule) {
-            stayed.push(rule.clone());
+            sorted.kept.push(rule.clone());
             continue;
         }
         // The default they gave up for it.
@@ -454,7 +456,7 @@ pub(crate) fn take_in(
             })
             .collect();
         let Ok(next) = upsert(before, rule, given_up) else {
-            stayed.push(rule.clone());
+            sorted.kept.push(rule.clone());
             continue;
         };
         entries = { next.into_iter() }
@@ -463,10 +465,10 @@ pub(crate) fn take_in(
                 value,
             })
             .collect();
-        came.push(rule.clone());
+        sorted.taken.push(rule.clone());
     }
     let entries = entries.into_iter().map(|entry| entry.value).collect();
-    (entries, came, stayed)
+    (entries, sorted)
 }
 
 /// The entries `removeKeybindingRule` writes.
