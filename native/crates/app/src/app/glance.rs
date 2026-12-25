@@ -230,7 +230,7 @@ impl Main {
         let Some(badge) = self.row_marks(&row).pull else {
             return;
         };
-        self.open_listed(thread);
+        self.open_thread(thread);
         if badge.several {
             self.open_pulls();
             return;
@@ -251,7 +251,7 @@ impl Main {
         if self.view.shell.thread(thread).is_none() {
             return;
         }
-        self.open_listed(thread);
+        self.open_thread(thread);
         self.open_pulls();
     }
 
@@ -260,7 +260,7 @@ impl Main {
         let Some(first) = self.running_terminals(thread).next().map(str::to_owned) else {
             return;
         };
-        self.open_listed(thread);
+        self.open_thread(thread);
         self.show_terminal(&first);
     }
 }

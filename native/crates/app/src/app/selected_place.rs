@@ -1,46 +1,14 @@
-//! The open thread's place in the list: a closed shelf shows its row alone, and the group or
-//! folder it lies in is open.
+//! The open thread's place in the list: a closed one shows its row alone.
 //!
-//! A shelf (Working, Snoozed, Settled) is open only where the user opened it, as in the web app:
-//! closed it shows the open thread's row and no other (`routeThreadOnly`).
-//!
-//! Opening a thread opens the group or folder it lies in, also one closed by hand before; so does
-//! a thread that moves somewhere else while it is open. What is closed by hand while it is open stays
-//! closed until another thread is opened, or this one again from somewhere else than the list,
-//! also when it leaves that place and comes back; its own row stays to be seen.
-//! What the user left open or closed is kept as it was: it holds again once the thread is left.
+//! A shelf (Working, Snoozed, Settled), a group and a project's folder are open only where the user
+//! opened them, as in the web app: opening a thread opens none of them, and closed each shows the
+//! open thread's row and no other (`routeThreadOnly`).
 
 use talia_native_client::shell::{Section, ThreadRow};
-use talia_native_client::thread_groups::{self, Part};
+use talia_native_client::thread_groups;
 
+use super::Main;
 use super::tidy::working_shelf;
-use super::{App, Main};
-
-/// A part of the list that opens for the open thread.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Fold {
-    Group(Part, String),
-    Folder(String),
-}
-
-/// What was closed by hand while a thread was open.
-struct Shut {
-    server: String,
-    thread: String,
-    folds: Vec<Fold>,
-}
-
-impl Shut {
-    fn of(&self, main: &Main) -> bool {
-        self.server == main.server() && main.thread_id() == Some(self.thread.as_str())
-    }
-}
-
-/// What the window knows of it. Every server's screen holds the same one.
-#[derive(Default)]
-pub(crate) struct Window {
-    shut: Option<Shut>,
-}
 
 impl Main {
     /// Where the list has this thread: without a Working shelf, and in a group, one that runs is
@@ -50,47 +18,6 @@ impl Main {
         match row.section {
             Section::Working if grouped || !working_shelf(self) => Section::Active,
             section => section,
-        }
-    }
-
-    /// Whether this was closed by hand while the open thread was.
-    pub(super) fn is_shut(&self, fold: &Fold) -> bool {
-        self.selected_window(|window| {
-            let shut = window.shut.as_ref().filter(|shut| shut.of(self));
-            shut.is_some_and(|shut| shut.folds.contains(fold))
-        })
-    }
-
-    /// Something was opened or closed by hand.
-    pub(super) fn keep_shut(&self, fold: Fold, closed: bool) {
-        let Some(thread) = self.thread_id() else {
-            return;
-        };
-        self.selected_window(|window| {
-            let before = window.shut.take().filter(|shut| shut.of(self));
-            let mut folds = before.map(|shut| shut.folds).unwrap_or_default();
-            folds.retain(|one| *one != fold);
-            folds.extend(closed.then_some(fold));
-            window.shut = Some(Shut {
-                server: self.server().to_owned(),
-                thread: thread.to_owned(),
-                folds,
-            });
-        });
-    }
-
-    /// The user asks for a thread: what it lies in is open, whatever was closed by hand.
-    pub(super) fn open_its_place(&self) {
-        self.selected_window(|window| window.shut = None);
-    }
-
-    /// Opens the thread of a row in the list. The row of the open one that is left of a closed
-    /// place opens nothing.
-    pub(super) fn open_listed(&mut self, id: &str) {
-        let shut = self.selected_window(|window| window.shut.take());
-        self.open_thread(id);
-        if let Some(shut) = shut.filter(|shut| shut.of(self)) {
-            self.selected_window(|window| window.shut = Some(shut));
         }
     }
 
@@ -135,18 +62,5 @@ impl Main {
         };
         *asked = Some(open);
         self.keep_shelf(shelf, open);
-    }
-}
-
-impl App {
-    /// Keeps in step with the open thread. What was closed while another one was open says nothing
-    /// any more.
-    pub(super) fn follow_selected(&mut self) {
-        let Some(main) = self.main() else {
-            return;
-        };
-        main.selected_window(|window| {
-            window.shut = window.shut.take().filter(|shut| shut.of(main));
-        });
     }
 }

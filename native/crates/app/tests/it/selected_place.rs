@@ -1,8 +1,8 @@
-//! A shelf stays as the user left it when a thread in it is opened, and closed it shows that
-//! thread's row alone; the open thread's group and its project's folder are open. Row 1 of the
-//! behaviours that are checked on every version, as a table: every place a thread can lie in, as
-//! the place was before, by every way a thread is opened that is not a press on its own row (a
-//! closed place shows none to press, and no key stops at it).
+//! A shelf, a group and a project's folder stay as the user left them when a thread in them is
+//! opened, and closed each shows that thread's row alone. Row 1 of the behaviours that are checked
+//! on every version, as a table: every place a thread can lie in, as the place was before, by every
+//! way a thread is opened that is not a press on its own row (a closed place shows none to press,
+//! and no key stops at it).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -34,8 +34,6 @@ struct Place {
     other: &'static str,
     /// What its heading begins with, and that of the place it lies in itself.
     headings: &'static [&'static str],
-    /// Opening the thread opens it; a shelf stays closed and shows the one row.
-    opens: bool,
     /// How it was left is kept over a start.
     kept: bool,
 }
@@ -78,7 +76,6 @@ const PLACES: &[Place] = &[
         thread: "t2",
         other: "t1",
         headings: &["Working"],
-        opens: false,
         kept: true,
     },
     Place {
@@ -91,7 +88,6 @@ const PLACES: &[Place] = &[
         thread: "t5",
         other: "t1",
         headings: &["Snoozed"],
-        opens: false,
         kept: true,
     },
     Place {
@@ -100,7 +96,6 @@ const PLACES: &[Place] = &[
         thread: "t6",
         other: "t1",
         headings: &["Settled"],
-        opens: false,
         kept: true,
     },
     Place {
@@ -109,7 +104,6 @@ const PLACES: &[Place] = &[
         thread: "t3",
         other: "t1",
         headings: &["Lamps"],
-        opens: true,
         kept: true,
     },
     Place {
@@ -125,7 +119,6 @@ const PLACES: &[Place] = &[
         thread: "t3",
         other: "t1",
         headings: &["Lamps"],
-        opens: true,
         kept: true,
     },
     Place {
@@ -139,7 +132,6 @@ const PLACES: &[Place] = &[
         thread: "t5",
         other: "t1",
         headings: &["Harbour"],
-        opens: true,
         kept: false,
     },
     Place {
@@ -148,7 +140,6 @@ const PLACES: &[Place] = &[
         thread: "h1",
         other: "t2",
         headings: &["Harbour"],
-        opens: true,
         kept: true,
     },
 ];
@@ -352,6 +343,7 @@ fn a_thread_that_is_opened_is_seen_in_what_it_lies_in() {
                     );
                 }
 
+                let left = is_open(&runtime, place);
                 open(&mut runtime, place);
                 settle(&mut runtime);
                 assert_eq!(
@@ -359,7 +351,7 @@ fn a_thread_that_is_opened_is_seen_in_what_it_lies_in() {
                     Some(place.thread),
                     "{line}: the way led elsewhere"
                 );
-                if is_open(&runtime, place) != place.opens || !drawn(&runtime, place.thread) {
+                if is_open(&runtime, place) != left || !drawn(&runtime, place.thread) {
                     wrong.push(line);
                     continue;
                 }
@@ -370,10 +362,10 @@ fn a_thread_that_is_opened_is_seen_in_what_it_lies_in() {
                 if is_open(&runtime, place) || !drawn(&runtime, place.thread) {
                     wrong.push(format!("{line}, then closed over it"));
                 }
-                // Opened another time, it is as the first time.
+                // Opened another time, it is as it was left.
                 go(&mut runtime, place.other);
                 go(&mut runtime, place.thread);
-                if is_open(&runtime, place) != place.opens || !drawn(&runtime, place.thread) {
+                if is_open(&runtime, place) || !drawn(&runtime, place.thread) {
                     wrong.push(format!("{line}, then opened again"));
                 }
             }
@@ -480,10 +472,10 @@ fn a_shelf_stays_as_it_was_left_while_the_open_thread_comes_and_goes() {
     }
 }
 
-/// A closed group or folder opens when its open thread is asked for from somewhere else, and not by
-/// a press on the row that is left of it. A shelf opens by neither.
+/// A closed place opens neither by a press on the row that is left of it nor when its open thread
+/// is asked for from somewhere else.
 #[test]
-fn asked_for_again_from_elsewhere_the_open_threads_place_opens() {
+fn asked_for_again_the_open_threads_place_stays_closed() {
     for place in PLACES {
         for (way, _, ask) in WAYS {
             if ["back", "tab"].contains(way) {
@@ -504,7 +496,7 @@ fn asked_for_again_from_elsewhere_the_open_threads_place_opens() {
             assert!(!is_open(&runtime, place), "{line}: by its own row");
             ask(&mut runtime, place);
             settle(&mut runtime);
-            assert_eq!(is_open(&runtime, place), place.opens, "{line}");
+            assert!(!is_open(&runtime, place), "{line}");
             assert!(drawn(&runtime, place.thread), "{line}");
         }
     }
