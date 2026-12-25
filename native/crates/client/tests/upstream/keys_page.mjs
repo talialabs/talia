@@ -1,5 +1,5 @@
 // Writes expected/keys_page.json: what the redesigned web app's Keybindings settings make of a table
-// of bindings, searches, conditions and key presses (`KeybindingsSettings.logic.ts`), with its
+// of bindings, searches, conditions and key presses (`KeybindingsSettings.logic.ts`), with
 // the names and the parts of the commands from the pinned one. Needs `. scripts/upstream-env.sh`,
 // then `node keys_page.mjs`.
 import { execFileSync } from "node:child_process";

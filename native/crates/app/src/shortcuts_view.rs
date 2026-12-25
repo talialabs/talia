@@ -356,6 +356,7 @@ fn when_line(look: &Look, line: &Row, edit: Option<&Edit>, command: &str) -> El 
         let id = line.id();
         pressable(look, "when", format!("Edit when clause for {command}"))
             .h(24.0)
+            .shrink()
             .child(text(words.to_owned()).font(TINY).color(color).truncate())
             .child(icon(&icons::CHEVRON_DOWN, 10.0).color(look.faint))
             .on_press(move |app: &mut App, tx: &mut Tx| {
