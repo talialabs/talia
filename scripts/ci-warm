@@ -5,13 +5,13 @@
 #   scripts/ci-warm get <area>            unpacks the newest one that fits. Exit code 1: there is none
 #   scripts/ci-warm pack <area> <folder>  packs the one here into <folder>/warm.tar.zst (warm.yml)
 #   scripts/ci-warm name <area>
-# Areas: native, server (what builds and tests need), native-check, server-check (what check and clippy need: less than half as much to fetch).
+# Areas: native, server (what builds and tests need), native-check, server-check (what clippy needs), native-small (the tests of the app's small crates).
 # Cargo compiles a crate again when a source file is younger than the last build, and a checkout is always younger. So the
 # files whose text is the same as when it was built get an old time.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 area=$2 target=target
-[ "${area%-check}" != native ] || target=native/target
+[ "${area%%-*}" != native ] || target=native/target
 # Not the lock file: cargo compiles anew what another version of a dependency touches, and most branches differ a little there.
 name() {
   { rustc --version; cat rust-toolchain.toml; uname -m; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"

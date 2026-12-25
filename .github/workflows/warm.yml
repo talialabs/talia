@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [native, native-check, server, server-check]
+        area: [native, native-check, native-small, server, server-check]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -44,14 +44,13 @@ jobs:
           cargo build --locked -p talia-native --bin talia-native
           cargo test --locked --no-run -p talia-native
           cargo test --locked --no-run -p talia-native-client
-          if [ -d crates/parts ]; then cargo test --locked --no-run -p talia-native-parts; fi
+      - if: matrix.area == 'native-small'
+        working-directory: native
+        run: cargo test --locked --no-run --workspace --exclude talia-native --exclude talia-native-client
       - if: matrix.area == 'native-check'
         working-directory: native
-        run: |
-          cargo clippy --locked --all-targets
-          cargo clippy --locked --all-targets -p talia-native
-          cargo clippy --locked --all-targets -p talia-native -p talia-native-client
-          cargo check --locked --all-targets -p talia-native
+        # Only what the lint job runs: every other choice makes the folder bigger, and all of them wait for it to arrive.
+        run: cargo clippy --locked --all-targets
       - if: matrix.area == 'server'
         run: |
           cargo build --locked -p talia-server --bins
