@@ -4,8 +4,8 @@
  * without.
  *
  * Standard input is the socket of the display (WAYLAND_SOCKET=0). Standard output is a socket with
- * lines: "show <address>" and "reload" come in; "link <address>", for the person's browser, and
- * "cursor <name>" go out. The only argument is the script that runs before the page's own.
+ * lines. "show <address>" and "reload <folder> <address>" come in: what is in the folder is loaded
+ * anew, else the address. "link <address>", for the person's browser, and "cursor <name>" go out. The only argument is the script that runs before the page's own.
  *
  * What a page may do is what crates/app/src/web_engine.rs says. */
 
@@ -38,7 +38,15 @@ static gboolean told(GIOChannel *from, GIOCondition condition, gpointer data) {
   while ((status = g_io_channel_read_line(from, &line, NULL, &end, NULL)) == G_IO_STATUS_NORMAL) {
     line[end] = 0;
     if (g_str_has_prefix(line, "show ")) webkit_web_view_load_uri(view, line + 5);
-    if (!strcmp(line, "reload")) webkit_web_view_reload(view);
+    char *address = g_str_has_prefix(line, "reload ") ? strchr(line + 7, ' ') : NULL;
+    if (address) {
+      *address++ = 0;
+      const char *now = webkit_web_view_get_uri(view);
+      if (now && g_str_has_prefix(now, line + 7))
+        webkit_web_view_reload(view);
+      else
+        webkit_web_view_load_uri(view, address);
+    }
     g_free(line);
   }
   if (status == G_IO_STATUS_AGAIN) return G_SOURCE_CONTINUE;

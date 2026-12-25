@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Runs the web engine's program on the app's display and does with a page what a person does:
+#
+#   try <program>
+#
+# Needs what the program needs (libwebkit2gtk-4.1-0), python3 and cargo. No screen.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+program=$(realpath "$1")
+work=$(mktemp -d)
+export PYTHONUNBUFFERED=1 TALIA_WEB_ENGINE=$program
+python3 -m http.server --bind 127.0.0.1 --directory "$here" 0 >"$work/server" 2>&1 & server=$!
+trap 'kill $server 2>/dev/null; rm -rf "$work"' EXIT
+cd "$here/.."
+cargo build --locked -q -p talia-native-display --example web
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$work/server")
+cargo run --locked -q -p talia-native-display --example web -- \
+  crates/app/src/web_engine/leaves.js "http://127.0.0.1:$port/try.html" <"$here/steps" >"$work/heard" 2>"$work/errors" || true
+cat "$work/heard"
+for wanted in 'link https://example.com/pressed' 'copied aZ!ж and pasted, two, scrolled 50, 700,500,2' 'cursor text' 'cursor pointer'; do
+  grep -qxF "$wanted" "$work/heard" || { cat "$work/errors"; echo "try: not heard: $wanted" >&2; exit 1; }
+done
+! grep unasked "$work/heard" || { echo "try: the page opened a window by itself" >&2; exit 1; }
+echo PASS

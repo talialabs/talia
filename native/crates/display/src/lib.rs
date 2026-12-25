@@ -9,6 +9,7 @@
 
 mod keys;
 pub mod pixels;
+pub mod program;
 mod protocol;
 mod seat;
 mod state;

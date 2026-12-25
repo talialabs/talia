@@ -51,7 +51,11 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
                 .children(lacks.map(|lacks| lacks.px(12.0).pb(8.0)))
         }
         Some(At::Web) => {
-            let place = el().key("file-page-web").w_full().grow(1.0).min_h(0.0);
+            let place = el()
+                .key(crate::web_engine::KEY)
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0);
             match main.file_web() {
                 Some(web) => web.draw(place),
                 None => place,

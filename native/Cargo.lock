@@ -5259,6 +5259,7 @@ dependencies = [
  "talia-native",
  "talia-native-client",
  "talia-native-contract",
+ "talia-native-display",
  "talia-native-page",
  "talia-native-parts",
  "talia-native-testing",

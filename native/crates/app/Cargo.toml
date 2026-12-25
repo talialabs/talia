@@ -49,6 +49,7 @@ rustix.workspace = true
 wry.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+talia-native-display.workspace = true
 rune-host.workspace = true
 
 [dev-dependencies]

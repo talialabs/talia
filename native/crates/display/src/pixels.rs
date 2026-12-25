@@ -23,6 +23,15 @@ impl Picture {
         }
     }
 
+    /// The bytes with red first, as pictures are drawn in the app.
+    #[must_use]
+    pub fn into_rgba(mut self) -> Vec<u8> {
+        for pixel in self.bgra.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        self.bgra
+    }
+
     /// The same with `to` pixels where there were `from`, each the nearest one.
     pub(crate) fn sized(&self, from: i32, to: i32) -> Self {
         let whole = |side: i32| u32::try_from(side).unwrap_or(1).max(1);

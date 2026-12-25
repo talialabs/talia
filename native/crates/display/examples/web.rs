@@ -1,7 +1,7 @@
 //! Runs the web engine's program on this display and does with a page what a person does. Each line
 //! of the input is one thing to do; what comes from the page is printed.
 //!
-//!     web <program> <script file> <address> < steps
+//!     TALIA_WEB_ENGINE=<program> cargo run --example web -- <script file> <address> < steps
 //!
 //! `wait <ms>`, `at <x> <y>`, `press`, `right`, `wheel <down>`, `type <text>`, `key <name>`,
 //! `ctrl <sign>`, `clipboard <text>`, `size <w> <h> <scale>`, `keep <file>` (a PPM picture).
@@ -17,12 +17,10 @@ fn main() {}
 #[cfg(target_os = "linux")]
 mod linux {
     use std::io::{BufRead as _, BufReader, Write as _};
-    use std::os::fd::OwnedFd;
-    use std::os::unix::net::UnixStream;
-    use std::process::{Command, Stdio};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use talia_native_display::program::start;
     use talia_native_display::{Button, Heard, Held, Picture, Press, Screen, Size, Tell};
 
     fn keep(picture: &Picture, file: &str) {
@@ -36,8 +34,8 @@ mod linux {
 
     pub fn run() {
         let mut words = std::env::args().skip(1);
-        let mut word = || words.next().expect("program, script and address");
-        let (program, script, address) = (word(), word(), word());
+        let mut word = || words.next().expect("script and address");
+        let (script, address) = (word(), word());
         let script = std::fs::read_to_string(script).expect("the script");
         let shown = Arc::new(Mutex::new((0_u32, Picture::default())));
         let size = Size {
@@ -55,17 +53,7 @@ mod linux {
             Heard::Gone => println!("gone"),
         })
         .expect("a display");
-        let (ours, line) = UnixStream::pair().expect("a pair");
-        let mut child = Command::new(program)
-            .arg(script)
-            .env("WAYLAND_SOCKET", "0")
-            .env("GDK_BACKEND", "wayland")
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .stdin(Stdio::from(OwnedFd::from(theirs)))
-            .stdout(Stdio::from(OwnedFd::from(line)))
-            .spawn()
-            .expect("the program");
+        let (mut child, ours) = start(theirs, &script).expect("the program");
         let hears = BufReader::new(ours.try_clone().expect("the same"));
         std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
@@ -111,7 +99,7 @@ mod linux {
                 })),
                 "keep" => keep(&shown.lock().expect("last").1, with),
                 "pictures" => println!("pictures {}", shown.lock().expect("last").0),
-                "reload" => writeln!(&ours, "reload").expect("told"),
+                "reload" => writeln!(&ours, "reload {address} {address}").expect("told"),
                 _ => println!("no such step: {step}"),
             }
         }

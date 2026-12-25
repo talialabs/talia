@@ -43,10 +43,20 @@ jobs:
           sparse-checkout: scripts
       - run: rustup show
         working-directory: src
+      # It is carried inside the app, which runs without the library too.
+      - name: The web engine's program, tried on a page
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends libwebkit2gtk-4.1-dev
+          web-linux/build "$RUNNER_TEMP/talia-web"
+          strip "$RUNNER_TEMP/talia-web"
+          web-linux/try "$RUNNER_TEMP/talia-web"
+        working-directory: src/native
       - run: cargo build --release --locked -p talia-native
         working-directory: src/native
         env: # the version the app can know itself by; a build from source has none
           TALIA_RELEASE_VERSION: ${{ inputs.version }}
+          TALIA_WEB_ENGINE: ${{ runner.temp }}/talia-web
       # It lies beside the app, which starts it on a computer that has no server.
       - run: cargo build --release --locked -p talia-server --bin talia
         working-directory: src

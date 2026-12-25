@@ -1,7 +1,7 @@
 //! The web engine of this computer, for what is a web page and not an answer: an HTML file of the
-//! project in its tab. On a Mac it is the system's own (`WKWebView`), which stands in the window at
-//! the place the layout has for it ([`NativeView`]). Nothing runs on the server and no browser is
-//! started.
+//! project in its tab. It is the system's own: on a Mac `WKWebView`, which stands in the window at the
+//! place the layout has for it ([`rune::NativeView`]), and on Linux WebKitGTK (`linux.rs`). Nothing
+//! runs on the server and no browser is started.
 //!
 //! Only the app itself is given a [`machine`]; a picture, a test and a system without one draw such
 //! a file as the pages agents show ([`crate::page`]).
@@ -15,20 +15,43 @@ use std::rc::Rc;
 
 use rune::{El, WakeKey, Waker};
 
+#[cfg(target_os = "linux")]
+mod linux;
+
+/// The element that holds the page.
+pub(crate) const KEY: &str = "file-page-web";
 pub(crate) const WAKE: WakeKey = WakeKey::new(262);
+
+/// Why a page runs no more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// This computer cannot run any.
+    Engine(String),
+    /// This one ended.
+    Page(String),
+}
 
 /// A page that runs. Dropping it ends it.
 pub trait Web: Debug {
     /// Goes to another address.
     fn show(&self, address: &str);
-    /// Loads what it is at anew; where the person has scrolled to stays.
+    /// Loads what it is at anew; where the person has scrolled to stays. A page that went to another
+    /// site is back at its address.
     fn reload(&self);
     /// Does what had to wait for the window. False while it waits still, and then it is to be asked
     /// again soon.
     ///
     /// # Errors
-    /// In words, when this computer cannot run the page.
-    fn tend(&self) -> Result<bool, String>;
+    /// When it does not run, or not any more.
+    fn tend(&self) -> Result<bool, Lost>;
+    /// Whether it is to be drawn anew. What changes in the page itself is not meant.
+    fn turned(&self) -> bool {
+        false
+    }
+    /// What the person copied in it, once, where the engine does not reach the clipboard itself.
+    fn copied(&self) -> Option<String> {
+        None
+    }
     /// The addresses it wants opened in the person's browser, once each.
     fn links(&self) -> Vec<String>;
     /// Puts it at `place`.
@@ -44,25 +67,25 @@ pub trait Engine {
 pub fn machine() -> Option<Rc<dyn Engine>> {
     #[cfg(target_os = "macos")]
     return Some(Rc::new(system::System));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    return linux::System::here();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     None
 }
 
 /// A link that leads out of the page's folder is asked for as a window of its own. The engine asks
 /// for one only after a press of the person's, and it is their browser that opens it: the preview
 /// stays at the file. Frames within the page are not touched.
-#[cfg(any(target_os = "macos", test))]
-const LEAVES: &str = r"addEventListener('click', event => {
-  const link = event.composedPath().find(one => one instanceof Element && one.matches('a[href], area[href]'));
-  if (!link) return;
-  const to = new URL(link.getAttribute('href'), document.baseURI);
-  if (!/^https?:$/.test(to.protocol)) return;
-  const base = location.origin + location.pathname.split('/').slice(0, 2).join('/') + '/';
-  if (!to.href.startsWith(base)) link.setAttribute('target', '_blank');
-}, true);";
+const LEAVES: &str = include_str!("web_engine/leaves.js");
+
+/// The page's folder: this machine, its port and the secret of `media_relay.rs`.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn folder(address: &str) -> &str {
+    let end = address.match_indices('/').nth(3);
+    end.map_or(address, |(at, _)| &address[..=at])
+}
 
 /// Whether the person's browser may be given this address.
-#[cfg(any(target_os = "macos", test))]
 fn is_web(address: &str) -> bool {
     ["http://", "https://"]
         .iter()
@@ -77,7 +100,7 @@ mod system {
     use rune::{El, NativeView, Waker};
     use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
 
-    use super::{Engine, LEAVES, Web, is_web};
+    use super::{Engine, LEAVES, Lost, Web, folder, is_web};
 
     pub(super) struct System;
 
@@ -148,18 +171,26 @@ mod system {
 
         fn reload(&self) {
             if let Some(view) = &*self.view.borrow() {
-                let _ = view.reload();
+                let address = self.address.borrow();
+                let is_here = view.url().is_ok_and(|at| at.starts_with(folder(&address)));
+                let _ = if is_here {
+                    view.reload()
+                } else {
+                    view.load_url(&address)
+                };
             }
         }
 
-        fn tend(&self) -> Result<bool, String> {
+        fn tend(&self) -> Result<bool, Lost> {
             if self.view.borrow().is_some() {
                 return Ok(true);
             }
             if !self.slot.in_window() {
                 return Ok(false);
             }
-            let view = self.start().map_err(|error| error.to_string())?;
+            let view = self
+                .start()
+                .map_err(|error| Lost::Engine(error.to_string()))?;
             *self.view.borrow_mut() = Some(view);
             Ok(true)
         }
@@ -190,5 +221,7 @@ mod tests {
             assert!(!is_web(address), "{address}");
         }
         assert!(LEAVES.contains("_blank"));
+        let at = "http://127.0.0.1:8/ab12/a/index.html";
+        assert_eq!(folder(at), "http://127.0.0.1:8/ab12/");
     }
 }
