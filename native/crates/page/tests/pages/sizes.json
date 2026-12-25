@@ -1,6 +1,6 @@
 {
- "360": {"height": 300, "places": [
-   ["body",0,0,360,300],
+ "360": {"height": 400, "places": [
+   ["body",0,0,360,400],
    ["div",0,0,100,90],
    ["div",17,12,61,30],
    ["div",0,100,20,40],
@@ -53,8 +53,8 @@
    "toggle second true closed open false",
    "toggle first true closed open false"
  ]},
- "728": {"height": 300, "places": [
-   ["body",0,0,728,300],
+ "728": {"height": 400, "places": [
+   ["body",0,0,728,400],
    ["div",0,0,100,90],
    ["div",17,12,61,30],
    ["div",0,100,20,40],
