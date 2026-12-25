@@ -1,8 +1,9 @@
-//! Drawing an agent's page for `html_preview` and `html_render`
-//! (`htmlRender/headlessChrome.ts`). Security-relevant: how the browser is
-//! started decides what a page the agent wrote can reach.
+//! The browser an MCP app runs in for the native app ([`live`]), started as upstream starts the
+//! one it draws agents' pages with (`htmlRender/headlessChrome.ts`; talia draws those without a
+//! browser: talia-pages). Security-relevant: how the browser is started decides what an app can
+//! reach.
 //!
-//! Every render has a browser of its own, apart from the preview's tabs:
+//! Every app has a browser of its own, apart from the preview's tabs:
 //!
 //! - its profile is an empty directory made for it and removed with it, so no
 //!   cookie or storage of a signed-in profile is there;
@@ -10,8 +11,7 @@
 //!   it gets no file of this machine;
 //! - all it asks of the network goes to [`proxy`], which refuses this machine
 //!   and its networks;
-//! - it ends by itself: [`CAPTURE_LIMIT`] or [`MEASURE_LIMIT`], and with the
-//!   server, after which the browser's process group is killed;
+//! - it ends by itself, and with the server, after which the browser's process group is killed;
 //! - what it can make this process hold is bounded: one message of the browser
 //!   ([`LONGEST_MESSAGE`]) and the answers with the page ([`page`]).
 

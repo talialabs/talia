@@ -988,8 +988,6 @@ mod tests {
         assert!(matches!(read(folder.path()), Err(Unread::Gone)));
     }
 
-    const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
-
     #[test]
     fn a_link_is_passed_once_for_a_press_and_soon_after_it() {
         let at = Duration::from_secs(100);
