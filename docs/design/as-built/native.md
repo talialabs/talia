@@ -186,7 +186,8 @@ act there. A test counts the stops: a new button in a card belongs after the car
   and presses every command.
   Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
-  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. The rows of a conversation are
+  drawn after `view`, so a list that hangs in one is asked for by its state (`warnings_view::is_open`). ⌘W is always taken
   (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command

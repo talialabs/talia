@@ -406,6 +406,31 @@ fn under_an_open_menu_the_thread_is_neither_settled_nor_pinned() {
     }
 }
 
+/// The list hangs in a row of the conversation, which is drawn later than the window around it.
+#[test]
+fn under_the_warnings_of_a_turn_the_thread_is_neither_settled_nor_pinned() {
+    for screen in ["events-running", "beside-warnings"] {
+        for key in ['s', 'p'] {
+            let mut runtime = scene(screen);
+            let chips = { runtime.elements().into_iter() }.filter(|one| one.role == "button");
+            let mut chips =
+                chips.filter(|one| one.key.as_deref().is_some_and(|key| key == "turn-warnings"));
+            let chip = chips.next().expect("a turn that warns");
+            runtime.try_click(&chip.path).expect("in reach");
+            settle(&mut runtime);
+            assert!(main_of(&runtime).is_listed_over(), "{screen}");
+            let before = actions(&runtime).len();
+            let event = with(Key::Command(key), true, false, true);
+            press(&mut runtime, event.clone());
+            assert_eq!(actions(&runtime).len(), before, "{screen}: {key}");
+            press(&mut runtime, KeyEvent::from(Key::Escape));
+            assert!(!main_of(&runtime).is_listed_over(), "{screen}");
+            press(&mut runtime, event);
+            assert!(actions(&runtime).len() > before, "{screen}: {key}, closed");
+        }
+    }
+}
+
 /// Rune closes the window, and with it the app, for a ⌘W that nobody took.
 #[test]
 fn the_key_that_closes_a_tab_is_never_left_to_the_window() {

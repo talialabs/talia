@@ -42,9 +42,10 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// answer's buttons.
 /// So do the card of a pull request's size, which lies over the button of its row and the next one's,
 /// and that of a part of a bar of the limits, which lies over the bar below: both keep a press.
+/// So do the lists over the field of a new thread, such as that of its refs.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 16] = [
+const OVER_THE_PAGE: [&str; 17] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
@@ -61,6 +62,7 @@ const OVER_THE_PAGE: [&str; 16] = [
     "suggestions",
     "device-tools",
     "menu",
+    "draft-menu",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
@@ -177,12 +179,15 @@ fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
 /// Whether it is the grip of a block of the details card, which is dragged, or picked up by Space
 /// or Enter: a click does nothing, as in the web app (`ThreadDetailsBlocks.tsx`). It shows only while
 /// the pointer is on the card, so where the pointer was there already not even that changes. The
-/// grip of a queued message only drags too.
+/// grip of a queued message only drags too, and that of a microphone, which has buttons beside it that
+/// move it up and down (`MicrophoneOrderList.tsx`).
 fn only_drags(element: &ElementInfo) -> bool {
-    element.key.as_deref() == Some("grip")
-        && ["/block-", "/queue-rows/"]
-            .iter()
-            .any(|place| element.path.contains(place))
+    let key = element.key.as_deref().unwrap_or_default();
+    key.starts_with("microphone-grip:")
+        || key == "grip"
+            && ["/block-", "/queue-rows/"]
+                .iter()
+                .any(|place| element.path.contains(place))
 }
 
 /// Whether it is a part of a bar of the limits whose card is open already, by the pointer that
@@ -454,6 +459,10 @@ const EXPECTED: &[(&str, &str)] = &[
     (
         "button \"3 MCP servers need attention\"",
         "it leads to the page that is open already in the scene of it",
+    ),
+    (
+        "button \"Claude v2.2.0 update failed. The update command exited with code 1.\"",
+        "the same: the page of the providers",
     ),
     (
         "menuitem \"Snooze\"",

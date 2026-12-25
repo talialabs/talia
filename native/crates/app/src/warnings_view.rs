@@ -2,8 +2,9 @@
 //! (`WorkingBarWarnings`).
 
 use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
-use talia_native_client::timeline::Warning;
+use talia_native_client::timeline::{Row, Warning};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
@@ -14,6 +15,22 @@ use crate::{pane_view, rows};
 /// The key of the "Working" row, by which the list is open or not.
 const ROW: &str = "working";
 const CHIP: &str = "turn-warnings";
+
+/// Whether the list of a turn is open in one of the panes, at the thread or at its side chat.
+pub(crate) fn is_open(main: &Main) -> bool {
+    let warns = |row: &Row| matches!(row, Row::Working { warnings, .. } if !warnings.is_empty());
+    let shown = |main: &Main| {
+        let beside = match main.surface() {
+            Some(Surface::Side(thread)) => main.side_chat(thread),
+            _ => None,
+        };
+        main.open.contains(ROW)
+            && main.page().is_none()
+            && (main.rows.iter().any(|entry| warns(&entry.row))
+                || beside.is_some_and(|chat| chat.rows.iter().any(warns)))
+    };
+    { main.panes().into_iter() }.any(|pane| main.with_pane(pane, shown) == Some(true))
+}
 
 /// Where the list opens: the side chat of a pane can have a running turn as its thread has.
 fn place(beside: Option<&str>) -> String {
