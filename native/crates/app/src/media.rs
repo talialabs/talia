@@ -197,7 +197,7 @@ fn gone(source: &str, seen: &viewer::Seen, beside: Option<&str>) -> bool {
     let blocked = !source.is_empty()
         && !source.starts_with("t3-context:")
         && pictures::named(source, Some("/")) == Named::Blocked;
-    blocked || seen.failed(&viewer::kept(beside, source))
+    blocked || seen.gone(&viewer::kept(beside, source))
 }
 
 /// What stands for a picture that cannot be had (`ChatMarkdownMediaUnavailableLabel`).
@@ -294,14 +294,15 @@ pub fn inline(
             let shown = seen.player(&key);
             players.insert(source.clone(), (index, said, address, key, shown));
             ready.insert(source, stand());
-        } else if let Some(image) = seen.picture(&key) {
+            continue;
+        }
+        let gone = gone(&source, seen, beside);
+        let image = seen.picture(&key).filter(|image| image.is_ready());
+        if let Some(image) = image.filter(|_| !gone) {
             ready.insert(source, image.clone());
-        } else {
-            let gone = gone(&source, seen, beside);
-            if gone || viewer::pictured(&source, Some("/")) {
-                absent.insert(source.clone(), gone);
-                ready.insert(source, stand());
-            }
+        } else if gone || viewer::pictured(&source, Some("/")) {
+            absent.insert(source.clone(), gone);
+            ready.insert(source, stand());
         }
     }
     let bare = Bare::of(look);

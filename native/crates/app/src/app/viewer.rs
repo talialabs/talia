@@ -4,7 +4,7 @@
 
 mod closer;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -148,6 +148,8 @@ pub struct State {
 pub struct Seen {
     /// By source.
     answers: HashMap<String, Answer>,
+    /// Those that could not be got, also while they are asked for again.
+    lost: HashSet<String>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
     /// What plays those here, where this app does.
@@ -281,6 +283,15 @@ impl Seen {
     #[must_use]
     pub fn failed(&self, source: &str) -> bool {
         matches!(self.answers.get(source), Some(Answer::Failed))
+    }
+
+    /// Whether a picture could not be got or read. It stays so until it is here.
+    #[must_use]
+    pub fn gone(&self, source: &str) -> bool {
+        self.lost.contains(source)
+            || self
+                .picture(source)
+                .is_some_and(|one| one.error().is_some())
     }
 
     /// How wide the row of the message `item` is, up to [`ROOM`]; as wide until it was laid out.
@@ -900,6 +911,7 @@ impl Main {
                 if shown {
                     self.seen.coming.push((key, image));
                 } else {
+                    self.seen.lost.remove(&key);
                     self.seen.answers.insert(key, Answer::Ready(image));
                 }
             }
@@ -913,6 +925,7 @@ impl Main {
                 }
             }
             Err(_) => {
+                self.seen.lost.insert(key.clone());
                 self.seen.answers.insert(key, Answer::Failed);
             }
         }
@@ -1136,6 +1149,7 @@ impl Main {
             self.viewer.open = None;
         }
         self.seen.answers.clear();
+        self.seen.lost.clear();
         self.seen.played.clear();
         self.seen.players.clear();
         self.seen.decoding.clear();

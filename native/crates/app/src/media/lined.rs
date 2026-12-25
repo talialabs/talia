@@ -1,7 +1,7 @@
 //! Pictures in a line of an answer: in a table's cell, a heading, a link, bold words, and small
 //! ones between words. The toolkit draws the alternative words of those; once such a picture is
 //! here it stands in the place of its words, which stay what is copied and searched. One that is
-//! not here yet shows its words; one that cannot be had is a small box that says so.
+//! not here yet shows its words in a cell, a heading or a link, and else takes no room; one that cannot be had is a small box that says so.
 
 use std::hash::Hash;
 
@@ -47,9 +47,10 @@ pub(crate) fn lined(
         if gone(&one.source, seen, beside) {
             return Some((stand(), told(&one.alt, most)));
         }
-        let Some(image) = seen.picture(&viewer::kept(beside, &one.source)) else {
-            // Of several without words it takes no room before its size is known.
-            let coming = one.place == Place::Together && viewer::pictured(&one.source, Some("/"));
+        let image = seen.picture(&viewer::kept(beside, &one.source));
+        let Some(image) = image.filter(|image| image.is_ready()) else {
+            // Where the toolkit would lift it out it takes no room before its size is known.
+            let coming = one.place != Place::Line && viewer::pictured(&one.source, Some("/"));
             return coming.then(|| (stand(), (0.0, 0.0)));
         };
         let image = image.clone();
@@ -155,7 +156,7 @@ impl Lined {
         let shown = self.shown;
         let markdown = markdown.on_inline_text(move |_, text| {
             let mut out = InlineDecorations::new();
-            for mark in held::marks(text) {
+            for (index, mark) in held::marks(text).into_iter().enumerate() {
                 let Some((one, image, size)) = shown.get(mark.number) else {
                     continue;
                 };
@@ -169,7 +170,11 @@ impl Lined {
                     InlineAlign::TextCenter
                 };
                 let slot = InlineBox::new(size.0, size.1).align(align);
-                let picture = draw(one, image, *size);
+                let mut picture = draw(one, image, *size);
+                if index > 0 {
+                    // Each of a text has a key of its own.
+                    picture = picture.key(format!("picture-{index}"));
+                }
                 let words = mark.before.end..mark.after.start;
                 if words.is_empty() {
                     // It has no words: it takes the place of its mark.
