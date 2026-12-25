@@ -7,10 +7,7 @@ name: CI
 
 on:
   pull_request:
-  schedule:
-    # Not at the full hour: GitHub is late or leaves out runs then.
-    - cron: "17 */4 * * *"
-  workflow_dispatch:
+  workflow_dispatch: # by clock.yml, every four hours
 
 concurrency:
   # A new push to a pull request replaces its run. A run of everything is finished.

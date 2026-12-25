@@ -297,7 +297,7 @@ class Repair:
         if ci["conclusion"] == "success":
             return ""
         known = set()
-        whole = gh("actions/workflows/ci.yml/runs?branch=main&event=schedule&status=completed&per_page=1")["workflow_runs"]
+        whole = gh("actions/workflows/ci.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=1")["workflow_runs"]
         for job in failed(whole[0]) if whole else []:
             known |= red_tests(job["log"])
         said = []
