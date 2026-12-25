@@ -56,7 +56,9 @@ fn a_move_from_another_server_is_asked_about_without_going_there() {
     far.ask_move(&thread);
     settle(&mut runtime);
     assert!(runtime.find("handoff-dialog").is_some());
-    press(&mut runtime, "handoff-cancel");
+    // By its key: the button is named "Cancel", and `press` goes by the name.
+    runtime.click("handoff-cancel");
+    settle(&mut runtime);
     assert!(runtime.find("handoff-dialog").is_none());
     assert_eq!(main_of(&runtime).environment, here);
 }
