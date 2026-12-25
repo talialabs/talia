@@ -196,6 +196,7 @@ mod tests {
                 stop_asked: false,
                 limited: false,
                 retry_preparation: false,
+                ended: false,
             }]
             .into(),
             older: Older::None,

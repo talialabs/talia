@@ -453,11 +453,13 @@ pub struct Sent {
     pub notification: Value,
 }
 
-/// One turn of that agent, of which only what it says about the context is read.
+/// One turn of that agent, of which its status and what it says about the context is read.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderTurn {
     pub id: String,
+    #[serde(default)]
+    pub status: String,
     /// The provider did not take the message of this turn.
     #[serde(default)]
     pub prompt_dropped: bool,

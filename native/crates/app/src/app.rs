@@ -79,6 +79,7 @@ mod keeping;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
+pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
 pub mod linked;
@@ -213,6 +214,7 @@ pub mod usage;
 pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
+pub mod usage_segment;
 pub mod usage_sources;
 pub mod viewer;
 mod waking;
@@ -605,6 +607,7 @@ pub struct Main {
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
+    limits_panel: limits_panel::State,
     pub links: links::State,
     pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
@@ -1714,6 +1717,7 @@ impl Main {
             }
             changed = true;
         }
+        self.settle_limits(now);
         self.offline_tick(now);
         changed |= self.side_advance_due(now);
         changed |= self.linked_retry_due(now);
@@ -1757,6 +1761,9 @@ impl Main {
         wakes.at(REWIND, self.rewind_clock(now));
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.segment_tick(now);
+        changed |= turned;
+        wakes.at(usage_segment::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
         changed |= turned | quotes;
         wakes.at(glance::card::WAKE, due);
@@ -1912,6 +1919,7 @@ impl Main {
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
+            limits_panel: limits_panel::State::default(),
             links: links::State::default(),
             small_menu: None,
             thread_pulls: thread_pulls::State::default(),

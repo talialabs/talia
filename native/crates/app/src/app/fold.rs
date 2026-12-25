@@ -52,6 +52,9 @@ impl Main {
                 }
             }
         }
+        if self.setup_goes_first() {
+            rows.retain(|row| !matches!(row, Row::Thinking { .. }));
+        }
         self.add_child_cards(&mut rows);
         if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {
             rows.extend(self.sent_rows(open));
