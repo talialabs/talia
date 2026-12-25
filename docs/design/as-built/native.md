@@ -3003,10 +3003,11 @@ thread and the width of the list stay.
 
 ### An HTML file in the system's web engine
 
-- `web_engine.rs` has the engine as a trait: a `WKWebView` through the crate `wry`, in a `NativeView` of
-  Rune's, which puts it at its place, clips it, hides it behind a dialog and cuts out what lies over
-  it. Only the running app has one (`notify`), so tests and pictures draw the file themselves.
-- The view is made at the first look after the slot is in a window: `wry` ends the program without one.
+- `web_engine.rs` has the engine as a trait. Only the running app has one (`notify`), so tests and
+  pictures draw the file themselves. On a Mac it is a `WKWebView` through the crate `wry`, in a
+  `NativeView` of Rune's, which puts it at its place, clips it, hides it behind a dialog and cuts out
+  what lies over it. Linux: the next section.
+- On a Mac the view is made at the first look after the slot is in a window: `wry` ends the program without one.
 - The page comes from this machine: `media_relay.rs` gives it an address with 128 random bits, and what
   is asked below that address is asked of the server in the page's folder (`file_tools::beside`).
   Nothing else of the server can be named, and no session goes with it. The server's `sandbox` policy
@@ -3021,8 +3022,36 @@ thread and the width of the list stay.
   that sets `location` stays in the preview.
 - After a change the page is loaded anew where it was scrolled to. The server signs a new path every
   time, so the app names the address the engine has (`Source::Shown`), and the relay puts the new path
-  behind it. A page that is open for longer than the signature holds gets a new one that way too.
+  behind it. The signature holds for an hour, and an unchanged page gets no new one: after that a file
+  it has not asked for yet is refused, until something changes or "Refresh" is pressed. A page that
+  went to another site is back at its address.
 - `mac-run` shows `native/looks/media/page` on GitHub's Mac; the page lists what works.
+
+### The web engine on Linux
+
+- It is WebKitGTK 4.1 of the system's, in a program of C (`native/web-linux/main.c`, 28 KB) that the app
+  carries in itself (`TALIA_WEB_ENGINE` at the build, `linux-app.yml`) and starts from memory: the
+  updater replaces the app as one file. A build without it, a system without the library and one that
+  starts nothing from memory draw such files themselves, and the log says so.
+- WebKitGTK cannot be put into another program's Wayland window, and GTK 3 is not wanted in the app. So
+  the app is the program's display: `crates/display` speaks as much Wayland as GTK 3 asks for, over a
+  socket pair, on X11 and Wayland alike. It gets the window and its menus as pictures in shared memory
+  (read, not mapped) and shows them as the browser tab's.
+- Up to 2.50 (Ubuntu 22.04) the process that runs the page ends when it finds no display, though it
+  shows nothing on one. It gets one apart, by a name in `XDG_RUNTIME_DIR` (`talia-web-<n>`), from which
+  nothing reaches the window. 2.52 never asks. That display keeps nothing it is sent, but `wayland-backend`
+  keeps files that come with requests that take none, until the sender leaves: a page that has broken out
+  of WebKit could use up the app's files that way. Accepted: the way out is a process for that display.
+- GTK takes whole pixels to a point: at 1.5 it draws at 2, and the picture is made smaller.
+- A key goes by its place on a US keyboard, whatever the person's is; a sign that has none there gets a
+  key made for it in a new map (`keys.rs`). Rune repeats a held key, the program does not.
+- WebKitGTK scrolls four pixels for one of the wheel's; `seat.rs` takes that back.
+- The program has the clipboard only with a paste or a right press; what is copied in it is asked for
+  at once. Choosing a file or a colour, printing and dragging out are left out, since each opens a window.
+- WebKit's own sandbox is on where `bwrap` and `xdg-dbus-proxy` work, which is tried first: it ends the
+  program where they do not, as in a container.
+- Without a graphics card for it, about 40 pictures a second at 800 by 600.
+- `native/web-linux/try <program>` does with a page what a person does, and needs no screen.
 
 ### What a page of the project can reach
 

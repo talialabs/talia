@@ -1,0 +1,18 @@
+[package]
+name = "talia-native-display"
+version = "0.0.0"
+description = "A Wayland display for one program, whose window is drawn inside the app"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+wayland-protocols.workspace = true
+wayland-server.workspace = true

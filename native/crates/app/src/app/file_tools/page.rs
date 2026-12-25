@@ -23,7 +23,7 @@ use super::super::conversation::Opened;
 use super::super::pane::PaneId;
 use super::super::right::Surface;
 use super::Main;
-use crate::web_engine::{Engine, Web};
+use crate::web_engine::{Engine, Lost, Web};
 
 /// How often a page looks whether the window has a place for it: at first, and when it takes long,
 /// as behind a dialog.
@@ -294,14 +294,22 @@ impl Main {
                 let next = if looks > SOON_LOOKS { LATER } else { SOON };
                 (false, Some(now + next))
             }
-            Some(Err(why)) => {
+            // The app draws such files itself from now on.
+            Some(Err(Lost::Engine(why))) => {
+                eprintln!("talia: no web engine for HTML files: {why}");
+                self.file_tools.engine = None;
+                self.close_file_page();
+                (true, Some(now))
+            }
+            Some(Err(Lost::Page(why))) => {
                 if let Some(preview) = &mut self.page.preview {
                     preview.web = None;
                     preview.at = At::Failed(why);
                 }
                 (true, None)
             }
-            Some(Ok(true)) | None => (false, None),
+            Some(Ok(true)) => (self.file_web().is_some_and(Web::turned), None),
+            None => (false, None),
         }
     }
 
@@ -495,7 +503,10 @@ mod tests {
 
     /// What a made-up engine was told, in its order.
     #[derive(Debug, Default)]
-    struct Told(std::cell::RefCell<Vec<String>>);
+    struct Told(
+        std::cell::RefCell<Vec<String>>,
+        std::cell::RefCell<Option<Lost>>,
+    );
 
     impl Web for Told {
         fn show(&self, address: &str) {
@@ -504,8 +515,8 @@ mod tests {
         fn reload(&self) {
             self.0.borrow_mut().push("reload".into());
         }
-        fn tend(&self) -> Result<bool, String> {
-            Ok(true)
+        fn tend(&self) -> Result<bool, Lost> {
+            self.1.borrow().clone().map_or(Ok(true), Err)
         }
         fn links(&self) -> Vec<String> {
             Vec::new()
@@ -589,9 +600,20 @@ mod tests {
             "show http://127.0.0.1:1/b/index.html",
         ];
         assert_eq!(*told.0.borrow(), wanted);
-        main.close_file_page();
-        assert!(main.file_web().is_none());
+        // It ends: the person is told, and may try again.
+        *told.1.borrow_mut() = Some(Lost::Page("It ended.".into()));
+        assert_eq!(main.tick_file_web(0), (true, None));
+        let failed = At::Failed("It ended.".into());
+        assert_eq!(main.file_page("site/index.html"), Some(&failed));
         assert_eq!(Rc::strong_count(&told), 2, "nothing of it runs on");
+        // There is no engine after all: the app draws the page.
+        main.draw_file_page_again();
+        run(main, "http://127.0.0.1:1/c/index.html", None);
+        *told.1.borrow_mut() = Some(Lost::Engine("no such library".into()));
+        assert_eq!(main.tick_file_web(0), (true, Some(0)));
+        main.sync_file_page();
+        assert!(main.file_web().is_none() && main.file_tools.engine.is_none());
+        assert_eq!(main.file_page("site/index.html"), Some(&At::Opening));
     }
 
     #[test]

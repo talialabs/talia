@@ -14,6 +14,7 @@ repository = "https://github.com/talialabs/talia"
 homepage = "https://talialabs.dev"
 
 [workspace.dependencies]
+talia-native-display = { path = "crates/display" }
 # H.264 of an emulator's screen: BSD-2-Clause, no C. A young library, so exactly this version; its
 # picture type is in the second crate.
 rusty_h264-common = { version = "=0.19.0", default-features = false }
@@ -75,6 +76,11 @@ security-framework = "3"
 # limits the PDF worker puts on itself, and swapping the app for its next version in one step (MIT
 # or Apache-2.0). Already compiled for the terminal.
 rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+# A Wayland display inside the app, for the web engine of a Linux system (MIT). In Rust alone:
+# no library of the system's.
+wayland-protocols = { version = "0.32.13", features = ["server"] }
+# The feature only names a function the Rust code has; nothing is linked.
+wayland-server = { version = "0.31.14", features = ["libwayland_1_23"] }
 # As the server unpacks its releases.
 tar = { version = "0.4.44", default-features = false }
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }

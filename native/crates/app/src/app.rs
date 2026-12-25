@@ -2109,6 +2109,9 @@ impl Main {
             tx.scroll_by_f64(key, None, Some(by));
         }
         self.every_pane(|main| {
+            if let Some(text) = main.file_web().and_then(|web| web.copied()) {
+                tx.copy(text);
+            }
             for url in main.file_web().map(|web| web.links()).unwrap_or_default() {
                 if tx.open_url(&url).is_err() {
                     main.notify(notices::Notice::error("Unable to open link").text(url));
