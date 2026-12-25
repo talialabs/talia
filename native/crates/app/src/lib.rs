@@ -393,6 +393,7 @@ mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
 mod voice_models_view;
+mod voice_page_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
@@ -538,9 +539,7 @@ fn host_in(
             PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
             PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
             PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
-                if let Some(main) = app.main_mut() {
-                    main.close_microphones();
-                }
+                app.close_microphones();
             }
             _ => {}
         }

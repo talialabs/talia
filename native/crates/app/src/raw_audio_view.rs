@@ -4,14 +4,13 @@ use rune::El;
 
 use crate::app::{App, Main};
 use crate::look::Look;
-use crate::settings_page::card;
 use crate::voice_words_view::toggle;
 
 /// None when this app cannot record.
-pub fn section(look: &Look, main: &Main) -> Option<El> {
+pub fn row(look: &Look, main: &Main) -> Option<El> {
     main.has_microphone().then(|| {
         let on = main.raw_audio();
-        let row = toggle(
+        toggle(
             look,
             "voice-raw-audio",
             "Raw audio",
@@ -20,7 +19,6 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             move |app: &mut App| {
                 app.choose_voice_device(|device| device.raw_audio = Some(!on));
             },
-        );
-        card(look, vec![row]).key("voice-raw-audio-card")
+        )
     })
 }

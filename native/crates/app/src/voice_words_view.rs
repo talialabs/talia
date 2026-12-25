@@ -1,7 +1,7 @@
 //! The dictionaries and how speech is taken on Settings → Voice.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
@@ -15,8 +15,9 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::prose::Prose as _;
-use crate::settings_page::{card, setting, switch};
+use crate::settings_page::{app_select, setting, switch};
 use crate::trackers_writing_view::{Own, able, model_row, seed};
+use crate::voice_page_view::lines;
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label.to_owned())
@@ -104,7 +105,7 @@ fn word(look: &Look, main: &Main, book: Book, one: &Word, off: bool) -> El {
         .children(typing)
 }
 
-/// A dictionary as a card: what it is, the field of new words, and a row for each word.
+/// A dictionary: what it is, the field of new words, and a row for each word.
 /// `from` stands beside its title; `locked` says why nothing of it can be changed now.
 fn dictionary(
     look: &Look,
@@ -162,10 +163,10 @@ fn dictionary(
     let mut rows = vec![add];
     let locked = locked.is_some();
     rows.extend(words.iter().map(|one| word(look, main, book, one, locked)));
-    card(look, rows).key(format!("voice-{mine}words"))
+    lines(look, rows).key(format!("voice-{mine}words"))
 }
 
-fn own(look: &Look, main: &Main) -> El {
+pub(crate) fn own(look: &Look, main: &Main) -> El {
     let locked = main
         .settings_scope()
         .map(|_| "Saved on this device. Select All projects to change it.");
@@ -176,7 +177,7 @@ fn own(look: &Look, main: &Main) -> El {
 
 /// The words everyone dictates with on this server, or in the project whose settings these are.
 /// Not drawn while they are not read.
-fn shared(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn shared(look: &Look, main: &Main) -> Option<El> {
     main.shared_words()?;
     let project = main.settings_scope().map(|id| {
         let found = main.view.shell.projects.iter().find(|one| one.id == id);
@@ -223,41 +224,42 @@ pub(crate) fn toggle(
 }
 
 /// The switches of how a recording is taken (the web app's "Recognition").
-fn recognition(look: &Look, main: &Main) -> Option<El> {
-    let way = main.voice_way()?;
+pub(crate) fn recognition(look: &Look, main: &Main) -> Vec<El> {
     let device = main.voice_device();
-    let spoken = main.voice_offer().and_then(|offer| offer.spoken.as_ref());
-    let openai = way == Way::Cloud(Provider::Openai);
+    let way = main.voice_kind();
+    let spoken = main.dictation_offer();
+    let spoken = spoken.and_then(|offer| offer.spoken.as_ref());
     let mut rows = Vec::new();
-    if way == Way::Server && spoken.is_some_and(|spoken| spoken.translates) {
-        rows.push(toggle(
+    if way == Some(Way::Server) && spoken.is_some_and(|spoken| spoken.translates) {
+        let row = toggle(
             look,
             "voice-translate",
             "Translate to English",
             "Speak any language and get English text.",
             device.translate,
             |app| app.choose_voice_device(|device| device.translate = !device.translate),
-        ));
-    }
-    if openai {
-        let said = "OpenAI handles silence itself.";
-        let row = setting(look, "Silence filtering", said, None, Vec::new());
-        rows.push(around(look, main, "speech-silence-filtering", row));
-    } else {
-        let row = toggle(
-            look,
-            "voice-silence",
-            "Silence filtering",
-            "Skip silence and background noise before transcribing.",
-            device.silence_filtering,
-            |app| {
-                app.choose_voice_device(|device| {
-                    device.silence_filtering = !device.silence_filtering;
-                });
-            },
         );
-        rows.push(around(look, main, "speech-silence-filtering", row));
+        rows.push(row.key("voice-translate-row"));
     }
+    let filtering = "Silence filtering";
+    let silence = switch(look, device.silence_filtering)
+        .key("voice-silence")
+        .label(filtering);
+    let (about, silence) = if way == Some(Way::Cloud(Provider::Openai)) {
+        ("OpenAI handles silence itself.", silence.disabled(true))
+    } else {
+        let silence = silence.on_press(|app: &mut App| {
+            app.choose_voice_device(|device| {
+                device.silence_filtering = !device.silence_filtering;
+            });
+        });
+        (
+            "Skip silence and background noise before transcribing.",
+            silence,
+        )
+    };
+    let silence = setting(look, filtering, about, None, vec![silence]);
+    rows.push(around(look, main, "speech-silence-filtering", silence));
     let fillers = toggle(
         look,
         "voice-fillers",
@@ -267,12 +269,12 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
         |app| app.choose_voice_device(|device| device.remove_fillers = !device.remove_fillers),
     );
     rows.push(around(look, main, "remove-filler-words", fillers));
-    Some(card(look, rows).key("voice-recognition"))
+    rows
 }
 
 /// "Clean up transcripts": the person's word for it.
-fn cleanup(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let row = toggle(
+pub(crate) fn cleanup(look: &Look, main: &Main) -> El {
+    toggle(
         look,
         "voice-cleanup",
         "Clean up transcripts",
@@ -280,22 +282,21 @@ fn cleanup(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
          model.",
         main.voice_device().cleanup,
         |app| app.choose_voice_device(VoiceDevice::switch_cleanup),
-    );
-    let mut rows = vec![around(look, main, "speech-post-processing", row)];
-    if main.voice_device().cleanup {
-        rows.push(instructions(look, main));
-        rows.extend(
-            model(look, main, layer)
-                .map(|row| around(look, main, "speech-post-processing-model", row)),
-        );
-        rows.push(around(
-            look,
-            main,
-            "speech-correction-word",
-            cue(look, main),
-        ));
+    )
+}
+
+/// How transcripts are cleaned; nothing while they are not.
+pub(crate) fn cleaning(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+    if !main.voice_device().cleanup {
+        return Vec::new();
     }
-    card(look, rows).key("voice-cleanup-card")
+    let mut rows = vec![instructions(look, main, layer)];
+    rows.extend(
+        model(look, main, layer).map(|row| around(look, main, "speech-post-processing-model", row)),
+    );
+    let cue = cue(look, main);
+    rows.push(around(look, main, "speech-correction-word", cue));
+    rows
 }
 
 /// The server's model for cleanup, when it is not the one that writes other text.
@@ -359,32 +360,26 @@ fn cleaning_with(main: &Main, config: Config, catalog: &Catalog, key: &str) -> C
 }
 
 /// Built-in instructions, or the person's own.
-fn instructions(look: &Look, main: &Main) -> El {
+fn instructions(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let own = main.voice_device().own_instructions;
-    let choice = |mine: bool, key: &'static str, name: &str| {
-        Button::new(name.to_owned())
-            .variant(if mine == own {
-                ButtonVariant::Neutral
-            } else {
-                ButtonVariant::Ghost
-            })
-            .build(&look.kit)
-            .key(key)
-            .checked(mine == own)
-            .on_press(move |app: &mut App| app.choose_instructions(mine))
-    };
     let about = if own {
         "Your own instructions for cleanup."
     } else {
         "Fix punctuation, numbers, lists, and spoken corrections."
     };
-    let buttons = vec![
-        choice(false, "voice-instructions-default", "Built-in"),
-        choice(true, "voice-instructions-custom", "Custom"),
+    let options = vec![
+        SelectOption::new("default", "Built-in"),
+        SelectOption::new("custom", "Custom"),
     ];
+    let now = if own { "custom" } else { "default" };
+    let name = ("voice-instructions-kind", "Cleanup instructions");
+    let select = app_select(main, name, options, Some(now), |app, id, _| {
+        app.choose_instructions(id == "custom");
+    });
+    let select = select.build(&look.kit, layer);
     let typed = own.then(|| {
         TextArea::new(main.typed_instructions())
-            .label("Cleanup instructions")
+            .label("Custom cleanup instructions")
             .width(None)
             .rows(6)
             .on_edit(|app: &mut App| app.field(|main| Some(main.instructions_field())))
@@ -395,7 +390,7 @@ fn instructions(look: &Look, main: &Main) -> El {
     });
     col()
         .key("voice-instructions-row")
-        .child(setting(look, "Instructions", about, None, buttons))
+        .child(setting(look, "Instructions", about, None, vec![select]))
         .children(typed.map(|typed| col().px(16.0).py(8.0).child(typed)))
 }
 
@@ -415,51 +410,36 @@ fn cue(look: &Look, main: &Main) -> El {
 }
 
 /// What the dictation shortcut does (`voiceShortcutMode`).
-fn shortcut(look: &Look, main: &Main) -> El {
-    let now = main.voice_device().shortcut;
-    let (about, modes) = (
-        match now {
-            Shortcut::Auto => "Hold to talk, or tap to start and tap again to stop.",
-            Shortcut::Hold => "Records while you hold it.",
-            Shortcut::Toggle => "Press to start and again to stop.",
-        },
-        [
-            (Shortcut::Auto, "voice-shortcut-auto", "Auto"),
-            (Shortcut::Hold, "voice-shortcut-hold", "Hold"),
-            (Shortcut::Toggle, "voice-shortcut-toggle", "Toggle"),
-        ],
-    );
-    let buttons = modes.map(|(mode, key, name)| {
-        Button::new(name.to_owned())
-            .variant(if mode == now {
-                ButtonVariant::Neutral
-            } else {
-                ButtonVariant::Ghost
-            })
-            .build(&look.kit)
-            .key(key)
-            .checked(mode == now)
-            .on_press(move |app: &mut App| {
-                app.choose_voice_device(|device| device.shortcut = mode);
-            })
-    });
-    let row = setting(look, "Dictation shortcut", about, None, buttons.to_vec());
-    let part = card(look, vec![row]).key("voice-shortcut");
-    around(look, main, "dictation-shortcut-mode", part)
-}
+const MODES: [(Shortcut, &str, &str, &str); 3] = [
+    (
+        Shortcut::Auto,
+        "auto",
+        "Auto",
+        "Tap to toggle, hold to talk",
+    ),
+    (Shortcut::Hold, "hold", "Hold", "Record while held"),
+    (
+        Shortcut::Toggle,
+        "toggle",
+        "Toggle",
+        "Tap to start, tap to stop",
+    ),
+];
 
-pub fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
-    main.has_microphone().then(|| {
-        col()
-            .key("voice-taking")
-            .gap(12.0)
-            .child(shortcut(look, main))
-            .child(around(look, main, "speech-dictionary", own(look, main)))
-            .children(
-                shared(look, main)
-                    .map(|part| around(look, main, "speech-project-dictionary", part)),
-            )
-            .children(recognition(look, main))
-            .child(cleanup(look, main, layer))
-    })
+pub(crate) fn shortcut(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let now = main.voice_device().shortcut;
+    let (_, id, _, hint) = { MODES.into_iter() }
+        .find(|(mode, ..)| *mode == now)
+        .unwrap_or(MODES[0]);
+    let options = MODES.map(|(_, id, name, hint)| SelectOption::new(id, name).detail(hint));
+    let name = ("voice-shortcut", "Dictation shortcut mode");
+    let select = app_select(main, name, options.to_vec(), Some(id), |app, id, _| {
+        if let Some((mode, ..)) = MODES.into_iter().find(|(_, one, ..)| *one == id) {
+            app.choose_voice_device(|device| device.shortcut = mode);
+        }
+    });
+    let select = select.build(&look.kit, layer);
+    let about = format!("{hint}.");
+    let row = setting(look, "Dictation shortcut", &about, None, vec![select]);
+    around(look, main, "dictation-shortcut-mode", row)
 }

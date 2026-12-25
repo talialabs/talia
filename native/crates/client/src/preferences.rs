@@ -183,12 +183,17 @@ pub const BUILT: &[&str] = &[
     "scheduled-tasks",
     "source-control",
     "issue-trackers",
-    "voice-transcription-destination",
     "app-version",
     "archive",
     // Appearance
     "sidebar-row-layout",
     // Voice
+    "voice-transcription-destination",
+    "voice-raw-audio",
+    "speech-models",
+    "speech-hardware",
+    "speech-streaming",
+    "transcription-test",
     "read-aloud",
     "voice-microphone",
     "microphone-test",

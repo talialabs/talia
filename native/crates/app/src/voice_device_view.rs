@@ -1,5 +1,4 @@
-//! This device on Settings → Voice: which language is spoken, and which microphones
-//! record.
+//! The language on Settings → Voice, and the lists that open there.
 
 use rune::{Align, El, ScrollSpec, Side, col, icon, row, text};
 use talia_native_client::dictation::{
@@ -11,21 +10,23 @@ use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, SMALL};
 use crate::preferences_view::around;
-use crate::voice_mic_view;
+use crate::settings_page::setting;
 
-/// What a press would send sound to: the languages it speaks, whether it finds them by itself,
-/// and what is said of that.
+const LANGUAGE: &str = "voice-language";
+
+/// What sound goes to: the languages it speaks, whether it finds them by itself, and what is said
+/// of that. Also before its model is there: it is for the one that is offered.
 fn spoken(main: &Main) -> Option<(Vec<String>, bool, String)> {
-    match main.voice_way()? {
+    match main.voice_kind()? {
         Way::Cloud(_) => {
             let all = CLOUD_LANGUAGES.map(|(code, _)| code.to_owned()).to_vec();
             let about = "The provider detects your language automatically.".to_owned();
             Some((all, true, about))
         }
         Way::Server => {
-            let spoken = main.voice_offer()?.spoken.as_ref()?;
+            let spoken = main.dictation_offer()?.spoken.as_ref()?;
             let model = if spoken.model.is_empty() {
                 "This model"
             } else {
@@ -58,22 +59,14 @@ fn said(languages: &[String], detects: bool, wanted: &str) -> String {
     }
 }
 
-/// A row with its name, what it means and the button that opens its list.
-fn setting(
-    look: &Look,
-    main: &Main,
-    pick: Pick,
-    key: &'static str,
-    name: &str,
-    about: String,
-    now: String,
-) -> El {
-    let open = main.voice_picking() == Some(pick);
-    let button = row()
-        .key(key)
+/// The button that opens the list of languages.
+fn button(look: &Look, main: &Main, now: String) -> El {
+    let open = main.voice_picking() == Some(Pick::Language);
+    row()
+        .key(LANGUAGE)
         .role("button")
         .focusable(true)
-        .label(format!("{name}: {now}"))
+        .label(format!("Language: {now}"))
         .opens_list(open, "voice-pick", |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.pick_voice(None);
@@ -90,22 +83,9 @@ fn setting(
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.pick_voice((!open).then_some(pick));
+                main.pick_voice((!open).then_some(Pick::Language));
             }
-        });
-    row()
-        .key(format!("{key}-setting"))
-        .items_center()
-        .gap(12.0)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(text(name.to_owned()).font(TITLE).color(look.text))
-                .child(text(about).font(TINY).color(look.muted).wrap()),
-        )
-        .child(button)
+        })
 }
 
 pub(crate) fn entry(
@@ -167,7 +147,13 @@ pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<
     [scrim, list]
 }
 
-fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
+pub(crate) fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
+    if main.voice_is_asked() {
+        let about = "Checking which languages the model supports…";
+        return Some(
+            setting(look, "Language", about, None, Vec::new()).key("voice-language-asked"),
+        );
+    }
     let (languages, detects, about) = spoken(main)?;
     let wanted = main.voice_device().language.as_str();
     if main.voice_picking() == Some(Pick::Language) {
@@ -190,34 +176,9 @@ fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
             let key = format!("language:{code}");
             entry(look, key, &name, wanted == code, choose(code))
         }));
-        layers.extend(list(
-            look,
-            "voice-language",
-            "Transcription language",
-            entries,
-        ));
+        layers.extend(list(look, LANGUAGE, "Transcription language", entries));
     }
-    Some(setting(
-        look,
-        main,
-        Pick::Language,
-        "voice-language",
-        "Language",
-        about,
-        said(&languages, detects, wanted),
-    ))
-}
-
-/// The language and the microphones; none when this app cannot record.
-pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
-    main.has_microphone().then(|| {
-        col()
-            .key("voice-device")
-            .gap(12.0)
-            .children(
-                language(look, main, layers)
-                    .map(|part| around(look, main, "speech-language", part)),
-            )
-            .child(voice_mic_view::section(look, main))
-    })
+    let button = button(look, main, said(&languages, detects, wanted));
+    let row = setting(look, "Language", &about, None, vec![button]);
+    Some(around(look, main, "speech-language", row))
 }
