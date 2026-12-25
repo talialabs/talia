@@ -90,6 +90,12 @@ What `native/` does with a thread. The layout of the workspace is in
   repaired, put in its place by `[patch]`; its README says when to delete it.
   That a covered window rests was seen on the Mac and on X. That an uncovered
   one draws at once, in the new fonts, was seen on X only: the Mac half is open.
+- On Linux a start without `XAUTHORITY` could die after about 200 ms (`malloc_consolidate():
+  unaligned fastbin chunk detected`, 27 of 100 in one container). The accessibility bus only
+  changed the timing. libXau keeps the name `$HOME/.Xauthority` in one buffer without a lock, and
+  Rune's main thread and its GPU prewarm connect to X at the same moment. `main` now puts that name
+  into the environment before the first thread, and libXau uses no buffer
+  (`native/vendor/rune-host/src/platform/xauthority.rs`). What the app starts inherits the variable.
 
 ## Keys and the menu bar
 
