@@ -4,7 +4,7 @@ T3's deployment orders its database itself: a PlanetScale Postgres PS_640 with t
 west of the United States, for hundreds of dollars a month. The service needs nothing of PlanetScale's,
 only an ordinary Postgres. Ours is given by its address (DATABASE_URL), so that it can lie anywhere: at
 first in Supabase's free plan, in Frankfurt, and the Worker runs in the same region. Hyperdrive opens at
-most 10 connections to it. The address goes to Hyperdrive alone, not into the Worker's settings.
+most 5 connections to it. The address goes to Hyperdrive alone, not into the Worker's settings.
 
 What the deployment did for a database of its own is done by ../src/tables.ts: it brings the tables up to
 date. T3's second database user, who may only read and write, is not made.
@@ -12,7 +12,7 @@ date. T3's second database user, who may only read and write, is not made.
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
 diff --git a/infra/relay/src/db.ts b/infra/relay/src/db.ts
-index 09ad122a17..9310c84582 100644
+index 09ad122a17..add3e057a8 100644
 --- a/infra/relay/src/db.ts
 +++ b/infra/relay/src/db.ts
 @@ -1,15 +1,10 @@
@@ -113,10 +113,10 @@ index 09ad122a17..9310c84582 100644
 -    originConnectionLimit: relayDatabaseMode(stage) === "shared-database" ? 120 : 40,
 -  });
 -});
-+    // A soft limit that Hyperdrive may exceed for a moment. The smallest database at Supabase gives
-+    // 15 connections to its pooler, and the deployment needs one of its own. Cloudflare allows no
-+    // less than 5.
-+    originConnectionLimit: 10,
++    // The least that Cloudflare allows, and a soft limit that Hyperdrive may exceed for a moment. Supabase's
++    // pooler gives out 15. When these settings change, the old connections stay open for up to 10 minutes
++    // beside the new ones, and the deployment needs one of its own.
++    originConnectionLimit: 5,
 +  }),
 +);
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts

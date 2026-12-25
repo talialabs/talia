@@ -22,7 +22,7 @@ a private copy of it and puts the patches on it, and everything else here works 
 ## What is different from T3's
 
 1. **The database** is any Postgres, given by its address (`DATABASE_URL`): now one in Supabase's free
-   plan, in Frankfurt, with the Worker beside it and at most 10 connections. T3 orders a `PS_640` with two
+   plan, in Frankfurt, with the Worker beside it and at most 5 connections. T3 orders a `PS_640` with two
    replicas at PlanetScale. `src/tables.ts` brings the tables up to date, with T3's own steps.
 2. **Taken out**: Axiom, AWS, the phone app's telemetry, the email about a deleted account. Switched
    off by settings: push for Apple and Android, T3 Chat. The deployment's state is sealed with a
@@ -167,12 +167,19 @@ it"). Neon's and Prisma's free plans are too small for a timer that asks every m
    `postgresql://postgres.<project>:<password>@aws-<n>-eu-central-1.pooler.supabase.com:5432/postgres`. Not the
    direct one, which has no IPv4 address in the free plan, so GitHub's machines cannot reach it. And not the
    transaction pooler (6543): it forgets the prepared statements that Hyperdrive uses. `deploy` refuses that one.
+   Cloudflare [advises the direct one](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/)
+   for Hyperdrive, as it pools by itself; two pools in a row should only cost a little time.
+
+The pooler gives out 15 connections, and Hyperdrive takes at most 5 of them: when its settings change, its old ones
+stay open for up to 10 minutes beside the new ones, and `tables.ts` needs one too. For many more people, raise both
+(at Supabase: Database > Settings).
 
 The service gets the owner's user of this database, which holds nothing else. `tables.ts` checks the server's
 certificate; Hyperdrive encrypts without checking it, as it does for T3 (checking needs Supabase's authority
 uploaded at Cloudflare).
 
-To move to another Postgres: close the service (below), copy the data with `pg_dump` and `pg_restore`, change
+To move to another Postgres: close the service (below), copy the data with `pg_dump -n public -n drizzle` (the second holds which
+steps the tables have taken) and `pg_restore`, change
 `DATABASE_URL`, run `deploy`.
 
 ### 3. Clerk
@@ -336,8 +343,7 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
 - T3's page shows our text only when a machine is linked. At its other buttons it says "unexpected HTTP
   503".
 
-`deploy` takes nothing down for good, on purpose: that would delete the database. By hand, in this
-order, each thing that this made:
+`deploy` has no way to take everything down. By hand, in this order, each thing that this made:
 
 1. Close it, as above.
 2. **Cloudflare**: the tunnels `talia-connect-…` and their DNS records `prod-…`; the Worker's custom domain

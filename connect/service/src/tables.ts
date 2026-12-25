@@ -4,7 +4,8 @@
 //   run-in-copy tables.ts look       which steps are missing? Changes nothing.
 //   run-in-copy tables.ts update     take them, all or none
 //
-// The database is the one in DATABASE_URL. Nothing of the address is printed.
+// The database is the one in DATABASE_URL. The password is never printed, but an error can name the user or
+// the host: `deploy` has GitHub mask each part of the address, as the log is public there.
 import * as Path from "node:path";
 import * as Tls from "node:tls";
 
@@ -80,20 +81,21 @@ const run = async () => {
  * users below. We switch that off there; and here they lose their rights, so that it does not hang on
  * that switch. A database without these users is left as it is.
  */
-const without = (statements: string) =>
+const forEachOfThem = (statements: string) =>
   sql.raw(`do $$ declare who text; begin
     for who in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') loop
       ${statements}
     end loop;
   end $$`);
-const CLOSE_DEFAULTS = without(`
+const CLOSE_DEFAULTS = forEachOfThem(`
       execute format('alter default privileges in schema public revoke all on tables from %I', who);
       execute format('alter default privileges in schema public revoke all on sequences from %I', who);
-      execute format('alter default privileges in schema public revoke all on functions from %I', who);`);
-const CLOSE_TABLES = without(`
+      execute format('alter default privileges in schema public revoke all on functions from %I', who);
+      -- Everybody may run a new function, unless that is taken from everybody.
+      alter default privileges revoke execute on functions from public;`);
+const CLOSE_TABLES = forEachOfThem(`
       execute format('revoke all on all tables in schema public from %I', who);
-      execute format('revoke all on all sequences in schema public from %I', who);
-      execute format('revoke usage on schema public from %I', who);`);
+      execute format('revoke all on all sequences in schema public from %I', who);`);
 
 await run().catch((error: unknown) => {
   // Drizzle's own message is only the statement; the reason is behind it.

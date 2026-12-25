@@ -59,6 +59,17 @@ publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
   complain "RELAY_CLOUDFLARE_API_TOKEN must be another token than CLOUDFLARE_API_TOKEN: the service may do much less"
 [ "$wrong" = 0 ] || exit 1
 
+# The log of a run at GitHub is public, and GitHub masks a secret only as a whole. An error may name a part of it, so
+# each part of the database's address is masked, as it is written and as it is meant.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  [[ $DATABASE_URL =~ ^[a-z]+://([^:]+):([^@]+)@([^:]+): ]]
+  # A user of Supabase's pooler is "postgres.<project>", and an error may name the project alone.
+  for part in "${BASH_REMATCH[@]:1}" "${BASH_REMATCH[1]#*.}"; do
+    echo "::add-mask::$part"
+    printf '::add-mask::%b\n' "${part//%/\\x}"
+  done
+fi
+
 [ "${secret:3:5}" = live_ ] ||
   warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
 # The last two labels: a browser counts everything below a registered domain as one site. For an ending
@@ -104,6 +115,10 @@ case "$what" in
     ;;
   deploy)
     # Before the service: a new one needs its new tables. T3's steps are such that the old one still runs with them.
+    if [ "${#yes[@]}" = 0 ]; then
+      read -rp "deploy: this changes the database first, and then asks about the service. Go on? (yes) " answer
+      [ "$answer" = yes ] || exit 1
+    fi
     "$here/run-in-copy" tables.ts update
     alchemy deploy --stage prod "${yes[@]}"
     # A new name needs a moment until its certificate is there.

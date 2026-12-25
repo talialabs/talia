@@ -109,7 +109,13 @@ const cloudflare = async (method: string, path: string, request: Request): Promi
     let bytes = 0;
     for (const [name, part] of form) {
       if (typeof part === "string" || name === "metadata" || name.endsWith(".map")) continue;
-      bytes += Zlib.gzipSync(await part.bytes()).length;
+      const content = await part.bytes();
+      // The database's address is Hyperdrive's alone.
+      Assert.ok(
+        !/made-up-p(?:@|%40)ss|made-up\.user/u.test(Buffer.from(content).toString("latin1")),
+        name,
+      );
+      bytes += Zlib.gzipSync(content).length;
     }
     send("names", { worker: sub });
     send("workers", { ...metadata, bytes });
@@ -211,7 +217,7 @@ Assert.deepEqual(sent["origins"], [
   },
 ]);
 Assert.deepEqual(sent["hyperdrive"]![0]!["caching"], { disabled: true });
-Assert.equal(sent["hyperdrive"]![0]!["origin_connection_limit"], 10);
+Assert.equal(sent["hyperdrive"]![0]!["origin_connection_limit"], 5);
 Assert.deepEqual(
   sent["domains"]!.map((domain) => [domain["hostname"], domain["zone_id"]]),
   [["relay.example.test", ZONE.id]],
