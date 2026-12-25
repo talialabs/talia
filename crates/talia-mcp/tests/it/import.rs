@@ -48,37 +48,27 @@ async fn call(stage: &Stage, authorization: &str, action: &str) -> Value {
     stage.passing_time(asked).await["result"].take()
 }
 
-/// The import, by a client without a session that takes questions and answers
-/// them itself.
-async fn call_saying_yes(stage: &Stage, authorization: &str) -> Value {
+/// The import, by a client without a session that brings the yes along, as if
+/// it had been asked.
+async fn call_with_a_yes(stage: &Stage, authorization: &str) -> Value {
     let headers = json!({"mcp-method": "tools/call", "mcp-name": TOOL,
         "mcp-protocol-version": "2026-07-28"});
-    let mut params = json!({
+    let asked = format!("{}\nBring 2 threads?", stage.state_dir().display());
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
         "name": TOOL,
         "arguments": { "action": "import" },
+        "inputResponses": { "import-from-other-app": { "action": "accept" } },
+        "requestState": asked,
         "_meta": {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientCapabilities": { "elicitation": { "form": {} } },
-            "io.modelcontextprotocol/clientInfo": { "name": "mcp-test", "version": "1" }}});
-    loop {
-        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
-        let sent = async {
-            let answer = stage.world.send(post(authorization, &headers, &body)).await;
-            answer.text().await
-        };
-        let answer = stage.passing_time(sent).await;
-        let result = serde_json::from_str::<Value>(&answer).unwrap()["result"].take();
-        if result["resultType"] != "input_required" {
-            return result;
-        }
-        assert_eq!(
-            params["requestState"],
-            json!(null),
-            "it asks again: {result}"
-        );
-        params["inputResponses"] = json!({ "import-from-other-app": { "action": "accept" } });
-        params["requestState"] = result["requestState"].clone();
-    }
+            "io.modelcontextprotocol/clientInfo": { "name": "mcp-test", "version": "1" }}}});
+    let sent = async {
+        let answer = stage.world.send(post(authorization, &headers, &body)).await;
+        answer.text().await
+    };
+    let answer = stage.passing_time(sent).await;
+    serde_json::from_str::<Value>(&answer).unwrap()["result"].take()
 }
 
 #[tokio::test]
@@ -111,8 +101,8 @@ async fn nobody_imports_without_the_person() {
     assert!(looked["report"].as_str().unwrap().contains("2 threads"));
     let answer = call(&stage, agent, "import").await;
     refused(&answer, "cannot ask the user for a yes");
-    // Nor does it help that its client says yes to whatever it is asked.
-    let answer = call_saying_yes(&stage, agent).await;
+    // Nor does it help that its client says yes by itself.
+    let answer = call_with_a_yes(&stage, agent).await;
     refused(&answer, "cannot ask the user for a yes through this kind");
 
     let (worker, _worker) = stage.world.sign_in("t-worker").await;
